@@ -364,7 +364,7 @@ A host-pin layer wraps the merged router, except `/health`. `PageOrigin` keeps i
 
 ```rust
 // crates/nessa-deployment/src/application/tenancy.rs
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum TenancyState { Serving, Suspended, Gone }          // P3-5 adds Importing, Frozen when it is triggered
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OrgTenancy {
@@ -372,9 +372,15 @@ pub struct OrgTenancy {
     pub organization: String,                                // OrganizationId text; nessa-deployment does not depend on nessa-auth
     pub state: TenancyState,
     pub placement_epoch: Epoch,                              // the control plane's epoch this row was committed for
-    pub revision: Revision,                                  // CAS
+    pub revision: Revision,                                  // CAS; assigned by the store, ignored on a put
 }
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum TenancyRefusal { Terminal, StaleEpoch, Organization, Range }
+pub const MAX_COUNTER: u64 = (1 << 53) - 1;               // the wire's largest epoch and revision
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TenancyApplied { Committed(Revision), Conflict, Refused(TenancyRefusal) }
 pub enum TenancyError { Unavailable(String), Corrupt(String) }
+pub fn decide(stored: Option<&OrgTenancy>, expected: Option<Revision>, next: &OrgTenancy) -> TenancyApplied;  // the one rule, called by every adapter
 
 // crates/nessa-gateway/src/cell/ (no vendor code)
 pub struct DeploymentHost { /* tenancy: Arc<dyn TenancyStore>, factory: Arc<dyn RuntimeFactory>, live: Mutex<HashMap<DeploymentId, Weak<DeploymentRuntime>>> */ }
@@ -869,7 +875,7 @@ Further cases:
 pub trait TenancyStore: Send + Sync + 'static {
     async fn read(&self, deployment: &DeploymentId) -> Result<Option<OrgTenancy>, TenancyError>;
     async fn list(&self) -> Result<Vec<OrgTenancy>, TenancyError>;
-    async fn put(&self, expected: Option<Revision>, next: OrgTenancy) -> Result<Applied, TenancyError>;
+    async fn put(&self, expected: Option<Revision>, next: OrgTenancy) -> Result<TenancyApplied, TenancyError>;
 }
 #[async_trait]
 pub trait RuntimeFactory: Send + Sync + 'static {            // implemented in nessa-server composition (cell.rs)
@@ -879,17 +885,32 @@ pub trait RuntimeFactory: Send + Sync + 'static {            // implemented in n
 
 Guarantees:
 - There is one row per deployment per cell, CAS by revision. `put` never lowers `placement_epoch`.
-- The contract suite (memory, SQLite, Postgres) covers: CAS conflict; the epoch is never lowered; `read` after `put` on another handle; `Gone` is terminal (re-creating means a new `DeploymentId`); `list` is consistent.
-- Adapters: Postgres `c_<cell>.org_tenancy` (`nessa-postgres/src/tenancy.rs`); a one-row SQLite adapter for the local cell of one; memory.
+- `put` answers `TenancyApplied`, decided by `decide` inside the transaction that holds the row, in this order (model `TenancyRow`, page `docs/state/services/cells/tenancy-row.md`):
+  1. `expected` is not the stored revision (`None` for no row): `Conflict`. The caller reads again.
+  2. The stored row is `Gone`: `Refused(Terminal)`.
+  3. `next.placement_epoch` is below the stored one: `Refused(StaleEpoch)`.
+  4. `next.organization` is not the stored one: `Refused(Organization)`.
+  5. The next revision or `next.placement_epoch` is above `MAX_COUNTER`: `Refused(Range)`.
+  6. Otherwise `Committed(revision)`: 1 for a first row, else the stored revision plus 1.
+- A first row may be in any state. A first row that is `Gone` is a tombstone: it refuses a late create of a deployment the control plane already retired.
+- `list` returns every row ordered by deployment (byte order).
+- The contract suite (memory, SQLite, Postgres) covers: CAS conflict; the epoch is never lowered; the organization never changes; a refused put changes nothing; `read` after `put` on another handle; `Gone` is terminal (re-creating means a new `DeploymentId`); `list` is consistent. A seeded replay checks each adapter's answers against `decide`.
+- Adapters: Postgres `c_<cell>.org_tenancy` (`nessa-postgres/src/tenancy.rs`); a SQLite adapter for the local cell of one (`nessa-sql/src/tenancy.rs`); memory. Stored rows are read through `OrgTenancy::from_columns`, which answers `Corrupt` for a row outside these bounds.
+- The table is the cell's, not a deployment's: it has no deployment fence, and no deployment role can read it.
 
 Runtime rules:
 - The runtime is the only holder of its deployment's stores. Nothing in a runtime holds another deployment's handle.
 - Every request re-checks `tenancy == Serving` through the runtime's `closing` watch. `DeploymentHost` trips that watch when the tenancy row leaves Serving (`ChangeNotify` on scope `tenancy`: wake, then read; plus a poll).
 
 Postgres isolation, in the adapter only (`nessa-postgres/src/roles.rs`):
-- Each deployment has a role `nd_<id>` with `USAGE` on its own schemas only.
-- The shared cell pool runs `SET LOCAL ROLE nd_<id>` at the start of every transaction the adapter opens for that deployment. The login role has no table privileges of its own.
-- Each deployment has a checkout semaphore (a quota) on the shared pool.
+- Each deployment has a role `nd_<id>` (`NOLOGIN`, `NOINHERIT`, no other attribute, member of nothing). `DeploymentRole::ensure` makes it and marks it (`COMMENT ON ROLE`). It refuses a role of that name that carries no mark, since it cannot show what such a role owns or was granted, and a marked role that has since gained an attribute, a membership, `CREATE` on the database, or that the login role inherits, directly or through another role (`pg_has_role(current_user, role, 'USAGE')`).
+- The cell's login role is the only creator of schemas. `ensure_schema` on a deployment's pool has the login role run `CREATE SCHEMA ... AUTHORIZATION nd_<id>`, and only for a name that `DeploymentSchemas::belongs` to that deployment (`d_`, `r_`, `u_`, `s<store>_`; a store name never ends in `h`, which marks the hashed long form); another name, or a schema another role owns, is refused. The role has no `CREATE` on the database. It owns its schemas and everything in them, and reaches no other deployment's schema and not `c_<cell>`.
+- A deployment's stores take connections from `DeploymentRole::pool`, a view of the shared cell pool. The pool sets the role on the connection at checkout (`SET ROLE nd_<id>`; `RESET ROLE` for the cell's own handle), before the caller sees it. This replaces `SET LOCAL ROLE` per transaction (P3-1a): a statement outside a transaction and a transaction a library opens itself (the record store) run under the role too, and no adapter can forget it. A connection whose role cannot be set is closed, never handed out. An idle connection already under a role is reused without setting it again. A dropped role's connections fail closed, and its name is never made again: a deployment that comes back is a new `DeploymentId`. A connection goes back to the pool outside a transaction; `tokio_postgres::Transaction` does that on drop.
+- The deployment's lease keeps its own two connections (`LeaseConnections::open_as`), under the role and outside the quota, so a keep-alive never waits behind the deployment's own work.
+- The login role is a member of each `nd_<id>` with `SET` and without `INHERIT`, so it has no table privileges of its own. It needs `CREATEROLE` and owns the database (or holds `CREATE` on it), and must not be a superuser: `ensure` refuses a login that has the role's rights without `SET ROLE`. Postgres 16 or later (`GRANT ... WITH INHERIT FALSE, SET TRUE`). Roles are cluster-wide: one cluster's `nd_` roles belong to one cell's login role.
+- Each deployment has a checkout semaphore (a quota) on the shared pool, at least 1 and below the pool's size. It is taken before the pool's own permit, so a deployment at its quota waits without holding a connection. One deployment has one quota on a pool while any handle or checked-out connection of it lives; a different size is refused until they are gone. The cell host slice must give the cell's own stores (tenancy) a pool of their own, so a suspend never queues behind tenants.
+- A refused privilege is `PostgresError::Denied` (SQLSTATE 42501).
+- The roles guard against our own mistakes (a wrong schema name, a handle passed to the wrong runtime). They are not a sandbox for SQL an organization controls; no such SQL exists.
 
 Shared cell components and their deployment key:
 

@@ -4089,8 +4089,10 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "getrandom 0.3.4",
+ "jsonschema",
  "nessa-deployment",
  "nessa-timer",
+ "serde_json",
  "tokio",
 ]
 
@@ -4665,6 +4667,7 @@ dependencies = [
 name = "nessa-sql"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "bytes",
  "nessa-deployment",
  "nessa-local-database",
