@@ -16,6 +16,8 @@ import {
 } from "@nessa/client"
 import {
   sendTeamChange,
+  type InviteSent,
+  type Invited,
   type ProfileDraft,
   type Team,
   type TeamChange,
@@ -50,7 +52,11 @@ export interface TeamsGateway {
   profiles(teamId: string): Promise<TeamProfiles>
   saveProfile(revision: number, teamId: string, draft: ProfileDraft): Promise<number>
   removeProfile(revision: number, profileId: string): Promise<number>
+  invited(): Promise<Invited>
+  sendInvite(sent: InviteSent): Promise<void>
 }
+
+const INVITE_PAGES = 16
 
 async function teamApi(connected: () => Promise<TeamsClient>) {
   const { team } = await connected()
@@ -154,6 +160,38 @@ export function teamsGateway({
     async removeProfile(revision, profileId) {
       const team = await teamApi(connected)
       return (await team.removeProfile(revision, profileId)).revision
+    },
+    async invited() {
+      const { people } = await connected()
+      const { managed, source } = await people.membership()
+      if (!managed) return { managed: false }
+      const invites = []
+      let after: string | undefined
+      let whole = false
+      for (let page = 0; page < INVITE_PAGES && !whole; page++) {
+        const read = await people.invites(after)
+        invites.push(...read.invites)
+        after = read.next
+        whole = after === undefined
+      }
+      return {
+        managed: true,
+        keeper: source === "listing" ? "provider" : "gateway",
+        whole,
+        invites: invites.map(({ inviteId, email, role, displayName, expiresAt }) => ({
+          id: inviteId,
+          email,
+          role,
+          ...(displayName ? { name: displayName } : {}),
+          ...(expiresAt === undefined ? {} : { expiresAt }),
+        })),
+      }
+    },
+    async sendInvite(sent) {
+      const { people } = await connected()
+      if (sent.kind === "withdraw") return people.withdrawInvite(sent.id)
+      const { email, role, name } = sent.invite
+      await people.invite(email, role, name)
     },
   }
 }

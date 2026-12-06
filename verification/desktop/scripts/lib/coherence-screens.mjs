@@ -375,6 +375,18 @@ export const screens = [
       await page.getByRole("dialog", { name: "New profile" }).waitFor()
     },
   },
+  {
+    ...teams("invites", ["team-page.tsx", "invites-section.tsx"]),
+    page: `${teamsPreview.page}?view=team&team=org&invites=waiting`,
+  },
+  {
+    ...teams("invite-dialog", ["invites-section.tsx", "radio-list.tsx"]),
+    page: `${teamsPreview.page}?view=team&team=org&invites=waiting`,
+    open: async (page) => {
+      await page.getByRole("button", { name: "Invite someone" }).click()
+      await page.getByRole("dialog", { name: "Invite someone" }).waitFor()
+    },
+  },
   teams("access", ["project-access.tsx"]),
   teams("owner", ["owner-choices.tsx", "radio-list.tsx"]),
   ...[

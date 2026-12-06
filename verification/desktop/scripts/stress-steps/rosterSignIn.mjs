@@ -6,12 +6,14 @@ import { log } from "../lib/cli.mjs"
 import { FAKE_OIDC_CLIENT } from "../lib/fake-oidc.mjs"
 import { waitFor } from "../lib/gateway-stack.mjs"
 import { refusalOf, startHostedGateway } from "../lib/hosted-gateway.mjs"
+import { css, storage } from "../lib/selectors.mjs"
 import { explain, prompt, turnText } from "../lib/stress-shared.mjs"
+import { openTeams } from "./teams.mjs"
 
 export const plan = {
   knob: "rosterSignIns",
   default: 1,
-  what: "times a hosted gateway keeps its own invite list for a plain OpenID Connect provider that sends no organization and no role (NESSA_IDENTITY_MEMBERS=roster): the first admin the settings name signs in as an admin and person.membership answers roster; a stranger with a valid token and a person whose invited email is unverified or carries no email_verified are refused; an admin invites a mixed-case address, person.invites lists it lower-cased, the invited person signs in with no refresh token as a member under the invited name whatever role their token claims, and the invite is used up, so a second subject with the same address is refused; the member is refused person.invite as forbidden, runs a scripted turn in a chat, and is removed while signed in: the socket closes 4004 authorization_lost, nobody else's does, and a new sign-in is refused; person.restore lets them back in as the same principal with their chat; person.setRole makes them an admin; the only admin can neither remove themselves nor make themselves a member (person_last_admin), can once there is a second admin, and the one left alone is then refused the same way; a withdrawn invite lets nobody in",
+  what: "times a hosted gateway keeps its own invite list for a plain OpenID Connect provider that sends no organization and no role (NESSA_IDENTITY_MEMBERS=roster): the first admin the settings name signs in as an admin and person.membership answers roster; a stranger with a valid token and a person whose invited email is unverified or carries no email_verified are refused; an admin invites a mixed-case address, person.invites lists it lower-cased, the invited person signs in with no refresh token as a member under the invited name whatever role their token claims, and the invite is used up, so a second subject with the same address is refused; the member is refused person.invite as forbidden, runs a scripted turn in a chat, and is removed while signed in: the socket closes 4004 authorization_lost, nobody else's does, and a new sign-in is refused; person.restore lets them back in as the same principal with their chat; person.setRole makes them an admin; the only admin can neither remove themselves nor make themselves a member (person_last_admin), can once there is a second admin, and the one left alone is then refused the same way; a withdrawn invite lets nobody in; and in the window the gateway serves, signed in as the admin, Settings › Teams › the organization offers Invite someone (+ on People): an address typed there with a name and the Admin role is listed under Invited and by person.invites lower-cased with that role, Invite stays disabled for text that is no address, and Withdraw takes the row and the invite away",
   after: 371,
 }
 
@@ -95,6 +97,96 @@ async function scriptedTurn(client, conversationId, text, failures, who) {
   return Boolean(turn)
 }
 
+async function windowInvites(run, hosted, admin, tag, failures) {
+  const typed = `Window.Invite.${tag.toUpperCase()}@Roster.Example`
+  const stored = typed.toLowerCase()
+  const origin = new URL(hosted.gateway.url).origin
+  const root = (await admin.groups.list()).groups[0]
+  hosted.idp.signInAs(ADMIN)
+  const browser = run.page.context().browser()
+  const context = await browser.newContext({ viewport: run.page.viewportSize() })
+  try {
+    await context.addInitScript(
+      ([key, value]) => window.localStorage.setItem(key, value),
+      [storage.appMode, JSON.stringify({ mode: "advanced", picks: {} })],
+    )
+    const page = await context.newPage()
+    await page.goto(`${origin}/`, { waitUntil: "domcontentloaded", timeout: 60_000 })
+    const ready = await page
+      .locator(css.composer)
+      .first()
+      .waitFor({ timeout: 60_000 })
+      .then(
+        () => true,
+        () => false,
+      )
+    if (!ready) {
+      failures.push(
+        `the roster gateway's window did not sign the admin in (${page.url()})`,
+      )
+      return
+    }
+    await openTeams(page)
+    await page
+      .locator(".settings-teams .teams-list")
+      .getByText(root.name, { exact: true })
+      .first()
+      .click({ timeout: 15_000 })
+    const invite = page.getByRole("button", { name: "Invite someone" })
+    if (
+      !(await invite.waitFor({ timeout: 15_000 }).then(
+        () => true,
+        () => false,
+      ))
+    ) {
+      failures.push("the organization's team page offers no Invite someone to an admin")
+      return
+    }
+    await invite.click()
+    const send = page.getByRole("button", { name: "Invite", exact: true })
+    await page.getByRole("textbox", { name: "Email" }).fill("not an address")
+    if (!(await send.isDisabled()))
+      failures.push("Invite is offered for text that is no address")
+    await page.getByRole("textbox", { name: "Email" }).fill(typed)
+    await page.getByRole("textbox", { name: "Name" }).fill(`Window ${tag}`)
+    await page.getByRole("radio", { name: /^Admin/ }).click()
+    await send.click()
+    const row = page.locator("[data-invite-row]", { hasText: stored })
+    if (
+      !(await row.waitFor({ timeout: 15_000 }).then(
+        () => true,
+        () => false,
+      ))
+    )
+      failures.push("an invite sent from the window is not listed under Invited")
+    else if (!(await row.textContent())?.includes("Admin · 14 days left"))
+      failures.push(`the invited row reads ${JSON.stringify(await row.textContent())}`)
+    if (run.evidence)
+      await page
+        .screenshot({ path: join(run.evidence, `roster-window-invited-${tag}.png`) })
+        .catch(() => {})
+    const listed = (await waitingInvites(admin)).filter((each) => each.email === stored)
+    if (
+      listed.length !== 1 ||
+      listed[0].role !== "admin" ||
+      listed[0].displayName !== `Window ${tag}`
+    )
+      failures.push(`the window's invite is stored as ${JSON.stringify(listed)}`)
+    await row.getByRole("button", { name: `Withdraw the invite for ${stored}` }).click()
+    const gone = await waitFor(
+      async () =>
+        (await row.count()) === 0 &&
+        !(await waitingInvites(admin)).some((each) => each.email === stored),
+      15_000,
+    )
+    if (!gone) failures.push("Withdraw in the window left the invite waiting")
+    else if (!(await waitFor(() => invite.isEnabled(), 15_000)))
+      failures.push("the window never came to rest after a withdrawal")
+  } finally {
+    await context.close()
+  }
+}
+
 export default async function rosterSignInStep(run, step, failures) {
   const tag = `r${step.index ?? 0}.s${run.knobs.seed}`
   const firstAdmin = `first.admin.${tag}@roster.example`
@@ -106,6 +198,7 @@ export default async function rosterSignInStep(run, step, failures) {
 
   const hosted = await startHostedGateway(run, {
     instance: `roster-sign-in-${step.index ?? 0}`,
+    web: run.stack.webDirectory ?? undefined,
     provider: "oidc",
     identity: { organization: false, groupsClaim: "role" },
     environment: {
@@ -336,6 +429,8 @@ export default async function rosterSignInStep(run, step, failures) {
       "a person whose invite was withdrawn",
       failures,
     )
+    if (run.stack.webDirectory && run.page)
+      await windowInvites(run, hosted, admin.client, tag, failures)
     if (admin.closedAt !== undefined || restored.closedAt !== undefined)
       failures.push(
         `a session nobody removed closed (${admin.closedBy ?? restored.closedBy})`,
