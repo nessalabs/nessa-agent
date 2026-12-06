@@ -155,7 +155,13 @@ Claude's from the keychain). The desktop's real-gateway check runs it with
 instead of the recorded frames (`scripted-scenario.mjs`). A step emits text,
 asks a permission and follows the answer (allow once, deny once, or a
 withdrawn review), calls an MCP tool, fails the turn, waits for
-`session/cancel`, or ends it. `--scenario` replaces that path for every prompt
+`session/cancel`, runs a fixed script, or ends it. A `run` step executes its
+`script`, text the scenario file wrote, with `/bin/sh` in the session's folder
+as the agent's own process, the way a harness's shell tool runs a command, and
+keeps `{ code, stdout, stderr }` under its `save` name. Where a sandbox keeps
+the session's folder under another name on its machine, the script runs in the
+agent's own working folder. The script takes nothing from the prompt: a
+reference in it is refused. `--scenario` replaces that path for every prompt
 the file answers. A run without `--scenario` is the default above: the first
 completed prompt is one recorded call, and a later prompt is text and no tool
 call. `scenarios/text-reply.json` is the

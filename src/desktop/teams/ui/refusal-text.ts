@@ -26,6 +26,7 @@ const texts: Readonly<Record<GroupErrorCode | PersonErrorCode, string>> = {
   membership_managed_by_provider: "People are managed at your identity provider.",
   invite_not_found: "That invite isn't waiting any more.",
   person_standing_conflict: "That person changed just now. Try again.",
+  person_last_admin: "They’re the only admin. Make someone else an admin first.",
 }
 
 export function refusalText({ code, change }: TeamRefusal): string {

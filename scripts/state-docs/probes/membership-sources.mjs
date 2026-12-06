@@ -63,4 +63,15 @@ export const probes = [
     mutate: (spec) =>
       replaceOnce(spec, "\nAdmitNeverCreates == TRUE", "\nAdmitNeverCreates == FALSE"),
   },
+  {
+    document: sources,
+    name: "An admin removes or demotes the only admin",
+    expectedRules: ["RosterKeepsAnAdmin"],
+    mutate: (spec) =>
+      replaceOnce(
+        replaceOnce(spec, "\nKeepAnAdmin == TRUE", "\nKeepAnAdmin == FALSE"),
+        "\nControlScope == TRUE",
+        '\nControlScope == scenario = "roster" /\\ epoch["b"] = 0',
+      ),
+  },
 ]

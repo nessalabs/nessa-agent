@@ -114,6 +114,7 @@ fn refused(request_id: &str, error: HostedPeopleError, missing: &str) -> Outgoin
             HostedPeopleError::Invalid => "invalid_request",
             HostedPeopleError::NotFound => missing,
             HostedPeopleError::Conflict => "person_standing_conflict",
+            HostedPeopleError::LastAdmin => "person_last_admin",
             HostedPeopleError::Capacity => "person_capacity",
             HostedPeopleError::Deposed | HostedPeopleError::Unavailable => {
                 "person_store_unavailable"
