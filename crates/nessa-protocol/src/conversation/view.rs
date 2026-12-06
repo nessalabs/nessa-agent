@@ -305,6 +305,29 @@ pub struct ConversationMessage {
     /// continuation is scheduled is added when the gateway publishes the view.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage_limit: Option<ConversationUsageLimit>,
+    /// Who the turn ran for and who pays, as its record fixed them at
+    /// admission. Present on a turn of a group-owned conversation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn_facts: Option<ConversationTurnFacts>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationTurnFacts {
+    pub initiator_id: String,
+    pub owning_group_id: String,
+    pub payer_kind: ConversationPayerKind,
+    pub payer_id: String,
+    pub payer_fallback: bool,
+    pub profile_id: String,
+    pub profile_revision: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ConversationPayerKind {
+    Team,
+    Organization,
 }
 
 /// A place in a turn: the part, counted from the turn's first, and the byte

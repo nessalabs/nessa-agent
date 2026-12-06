@@ -10,6 +10,7 @@ description = "The one bounded fold of a conversation's committed SDK records in
 [dependencies]
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-sdk = { path = "../nessa-sdk" }
+nessa-agent-launch = { path = "../nessa-agent-launch" }
 serde = "1"
 serde_json = "1"
 sha2 = "0.10"

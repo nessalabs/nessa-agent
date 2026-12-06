@@ -10,6 +10,7 @@ use crate::application::agent_execution::{
 use crate::domain::agent_execution::permissions::{
     PermissionDeadlinePolicy, PermissionOfferPolicy,
 };
+use crate::domain::agent_execution::sessions::SessionId;
 use crate::infrastructure::acp::executions::prompt_content;
 use crate::infrastructure::clock::Clock;
 use crate::infrastructure::workspace_paths::WorkspacePaths;
@@ -239,6 +240,16 @@ pub trait McpServerSource: Send + Sync {
     /// The servers a provider open is given now. Called on the open's task,
     /// so it must not block; it may be called from several opens at once.
     fn servers(&self) -> Vec<StdioMcpServer>;
+
+    /// The servers an open of `session` is given now; [`Self::servers`]
+    /// unless the source tells sessions apart.
+    fn servers_for<'a>(
+        &'a self,
+        _session: &'a SessionId,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Vec<StdioMcpServer>> + Send + 'a>> {
+        let servers = self.servers();
+        Box::pin(async move { servers })
+    }
 }
 
 /// The MCP servers an [`AcpConfig`] gives its provider opens: a fixed list,
@@ -286,6 +297,18 @@ impl McpServerList {
         Self {
             source: None,
             servers: self.current(),
+        }
+    }
+    /// [`Self::opened`] for an open of `session`: what the source says for
+    /// that session now.
+    pub async fn opened_for(&self, session: Option<&SessionId>) -> Self {
+        let servers = match (&self.source, session) {
+            (Some(source), Some(session)) => source.servers_for(session).await.into(),
+            _ => self.current(),
+        };
+        Self {
+            source: None,
+            servers,
         }
     }
 }

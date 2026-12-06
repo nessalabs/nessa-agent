@@ -29,9 +29,9 @@ use nessa_gateway::{
 use nessa_sandbox::{
     application::{
         sandbox_root_ca, wall_clock, AdoptionConfig, Budgets, ControllerParts, ControllerTerm,
-        EgressAllowSet, EgressError, NativeSnapshots, NoProfileConnectors, RunnerAdmission,
-        RunnerTokens, SandboxController, SandboxProvider, SandboxSecrets, SnapshotUploads,
-        SpecTemplate,
+        EgressAllowSet, EgressError, MeteredAudit, MeteredProvider, NativeSnapshots,
+        NoProfileConnectors, RunnerAdmission, RunnerTokens, SandboxController, SandboxMeter,
+        SandboxProvider, SandboxSecrets, SnapshotUploads, SpecTemplate,
     },
     infrastructure::{
         local_process::{ChildRunners, LocalProcessConfig, LocalProcessProvider},
@@ -42,6 +42,7 @@ use nessa_sandbox::{
 };
 
 use super::leader::{Leader, SANDBOXES};
+use super::sandbox_meter::SandboxTelemetry;
 use super::stores::secrets::DeploymentSecrets;
 use crate::core::RunError;
 
@@ -103,6 +104,7 @@ impl LeaderSandboxes {
         leader: &Leader,
         organization: OrganizationId,
         deployment_secrets: Option<&DeploymentSecrets>,
+        telemetry: nessa_telemetry::Telemetry,
     ) -> Result<Option<Arc<Self>>, RunError> {
         let Some(chosen) = config.sandbox_provider() else {
             return Ok(None);
@@ -128,6 +130,8 @@ impl LeaderSandboxes {
         ensure_root(secrets.as_ref()).map_err(failed("workload root"))?;
         let placed = Placed::choose(config, chosen, secrets.clone())?;
         let timing = placed.timing;
+        let meter: Arc<dyn SandboxMeter> = Arc::new(SandboxTelemetry::new(telemetry));
+        let provider = placed.provider.clone();
         let audit = MemorySandboxAudit::new();
         let conversations = Arc::new(LateConversations::default());
         let policy = CedarConversationAccessPolicy::new().map_err(failed("egress policy"))?;
@@ -140,7 +144,11 @@ impl LeaderSandboxes {
                 cell: cell.clone(),
             },
             store: Arc::new(SqlSandboxStore::new(store.store)),
-            provider: placed.provider.clone(),
+            provider: Arc::new(MeteredProvider::new(
+                provider.clone(),
+                meter.clone(),
+                wall_clock(),
+            )),
             secrets: secrets.clone(),
             tokens: RunnerTokens::new(deployment_secrets.runner_tokens(), deployment, cell),
             egress: EgressAllowSet::new(
@@ -159,7 +167,12 @@ impl LeaderSandboxes {
                 lost_runner: timing.lost_runner.unwrap_or(defaults.lost_runner),
             },
             clock: wall_clock(),
-            audit: Arc::new(audit.clone()),
+            audit: Arc::new(MeteredAudit::new(
+                audit.clone(),
+                meter,
+                provider.capabilities().kind,
+                wall_clock(),
+            )),
         }));
         controller
             .acquire()

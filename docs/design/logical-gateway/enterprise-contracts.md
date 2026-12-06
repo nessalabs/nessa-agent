@@ -274,6 +274,12 @@ impl TeamTurnFacts { pub fn encode(&self) -> Result<HostTurnFacts, FactsError>; 
 
 `Payer`, `TurnAccounts` and `OriginKind` are the `nessa_agent_launch::protocol` types (§1.2). `ProfileId` is a domain value (`domain::ProfileId`, `domain/profile_id.rs`) that `agent_profiles` (5b) uses. The codec sits in `application` because the domain layer may not name serde or `nessa_deployment::application`; `Revision` is `nessa_deployment::application::Revision`. The encoding is versioned camelCase JSON with unknown fields refused; it checks the shape of each id (including the payer group and the three accounts) on encode and on decode, and refuses facts over `HostTurnFacts::MAX_BYTES` as `FactsError::TooLarge` and decides nothing about who pays (that is `model_accounts::payer`, §2.2). A successor turn keeps its predecessor's `origin_kind` (m4). When the ledger or audit needs "this turn was resumed", it derives it from the turn's `Resumption` link, never from the facts.
 
+As built (P2-5a PR 2c-1, `design/features/gateway/team-turns.md`):
+- The encoding is `nessa_agent_launch::protocol::TurnFactsRecord` (`v` 1, camelCase, unknown fields refused), the one codec: `TeamTurnFacts` adds the typed id checks, and the projection reads the same record for `ConversationMessage.turnFacts`. `ConversationTurnFacts` has no `runEpoch`: no turn record holds the epoch a turn ran under.
+- Admission (`service/team_profiles.rs`): before the submission takes the chat's mode lock, the leader moves a team chat to its profile's agent (`switchAgent`) or model (`setModel`), as the sender, inside the caller's admission, only while the chat holds no work and no change is pending (checked again under the lock, after a restored chat's history is prepared), best effort (a failure is logged and the turn runs on what the chat runs), under a request id derived from the turn and the chat's and profile's agent and model (TeamProfile `Align`). The record names the agent and model the chat runs (`FactsFromSession`): a turn admitted while the chat is busy, or by a scheduled send, runs on those. `TeamTurnStart::facts` picks the payer for that agent's `LaunchAgent::provider`, before the chat is marked as owing work, and the submitter saves the facts (`Submitter::with_host_facts`). A retry the agent already has carries its live record's facts. A person's `setModel` or `switchAgent` in a team chat is refused `profile_not_usable` (Cedar `conversation.choose_runtime`, §14.2). The facts are taken from the owner and profile read again under `OwnerMoves::steady`, held until the turn record is saved.
+- `TurnAccounts.team` is the owning group unless the organization's root owns the chat.
+- The turn-origin audit record does not carry the facts yet.
+
 ### 1.5 Sandbox ids and spec (P2-6; `nessa-sandbox::domain::{ids, spec}`)
 
 ```rust
@@ -383,11 +389,26 @@ pub enum TenancyError { Unavailable(String), Corrupt(String) }
 pub fn decide(stored: Option<&OrgTenancy>, expected: Option<Revision>, next: &OrgTenancy) -> TenancyApplied;  // the one rule, called by every adapter
 
 // crates/nessa-gateway/src/cell/ (no vendor code)
-pub struct DeploymentHost { /* tenancy: Arc<dyn TenancyStore>, factory: Arc<dyn RuntimeFactory>, live: Mutex<HashMap<DeploymentId, Weak<DeploymentRuntime>>> */ }
-impl DeploymentHost {
-    pub async fn admit(&self, host: &DeploymentId) -> Result<Arc<DeploymentRuntime>, Refusal>;  // Serving -> runtime (started if idle); else Refusal::Misdirected { placement_epoch }
+pub struct Generation(u64);                                 // one per factory start, never reused in a process
+pub enum Slot { Idle, Starting(Generation), Running(Generation), Closing { generation: Generation, flight: bool, runtime: bool } }
+pub enum Event { Serving { next: Generation }, NotServing, Started(Generation), StartFailed(Generation), Stopped(Generation) }
+pub fn step(slot: Slot, event: Event) -> (Slot, Effect);    // the one rule for a slot (model DeploymentHost)
+#[async_trait]
+pub trait Runtime: Send + Sync + 'static {
+    fn close(&self);                                         // trips the runtime's closing flag; cheap, called under the host's lock
+    async fn stopped(&self);                                 // resolves once the runtime has let go of every store of the deployment
 }
-pub struct DeploymentRuntime { pub deployment: DeploymentId, pub route_state: ProductRouteState, /* leadership, stores */ }
+#[async_trait]
+pub trait RuntimeFactory<R: Runtime>: Send + Sync + 'static {   // implemented in nessa-server composition (cell.rs)
+    async fn start(&self, tenancy: &OrgTenancy) -> Result<Arc<R>, StartError>;
+}
+pub enum Refusal { Misdirected { placement_epoch: Epoch }, Unavailable }
+pub struct DeploymentHost<R: Runtime> { /* tenancy: Arc<dyn TenancyStore>, factory: Arc<dyn RuntimeFactory<R>>, one slot per deployment */ }
+impl<R: Runtime> DeploymentHost<R> {
+    pub async fn admit(&self, deployment: &DeploymentId) -> Result<Arc<R>, Refusal>;  // reads the row; Serving -> the runtime (started if idle); else Misdirected with the row's placement epoch (1 for no row)
+    pub async fn observe(&self) -> Result<(), TenancyError>;                          // lists the rows and closes the runtime of each deployment that left Serving
+}
+// cell.rs (with the hosted composition): R = DeploymentRuntime { deployment: DeploymentId, route_state: ProductRouteState, /* leadership, stores */ }
 ```
 
 ### 1.8 Placement (P3-2; new crate `nessa-placement`)
@@ -689,7 +710,9 @@ Contract suites:
 - `ConsentCallbackHost`: an unknown or expired nonce is refused; a state for deployment B is never delivered to A; a delivered callback reaches only the leader; a confirm from another browser session is refused; nothing is stored before the confirm; a second callback with a delivered nonce finds `NoSuchAttempt`; **a callback refused for its session ends the attempt**, so the same nonce later presented from the starting session, with any code, finds `NoSuchAttempt`; every authorize URL of a provider that supports it carries `prompt=consent`.
 - `GithubInstallationTokens`: one mint for N concurrent callers; expiry is respected.
 
-**As built (5b, consent half).** `ConnectorCredentials::load` answers `(SecretRevision, Option<ConnectorRow>)`, so a deleted row keeps its revision, and `apply(org, id, expected, Option<row>)` takes its epoch from the store. Until P2-3's `SecretStore`, the row is in its own fenced SQL store, `connector_credentials`, sealed with a key that is itself a row of the deployment secrets store (org scope `connector-credentials-key`, made once, `DeploymentSecrets::connector_row_key`), so every leader opens the same rows; shared deployments do not compose the consent site yet. `connector.authorize` answers, as `consentUrl`, a one-time start link on the gateway's own origin; the browser that opens it first is the attempt's session (the desktop app has no browser cookie to bind instead). `ConsentCallbackHost` is `RoutedCallbackHost` over `ConsentLeaders`; locally one deployment, `local`, served on the gateway's own origin (`/oauth/start/{token}`, `/oauth/callback`, `/oauth/confirm`). The account shown at the confirm page is the provider's `id_token` claim, or a warning that none was named. `CallbackQuery` is named `ConsentCallbackQuery`, beside the personal owner's `CallbackQuery`. Relay admission, `connector.use` and `GithubInstallationTokens` come with the relay PR.
+**As built (5b, consent half).** `ConnectorCredentials::load` answers `(SecretRevision, Option<ConnectorRow>)`, so a deleted row keeps its revision, and `apply(org, id, expected, Option<row>)` takes its epoch from the store. Until P2-3's `SecretStore`, the row is in its own fenced SQL store, `connector_credentials`, sealed with a key that is itself a row of the deployment secrets store (org scope `connector-credentials-key`, made once, `DeploymentSecrets::connector_row_key`), so every leader opens the same rows; shared deployments do not compose the consent site yet. `connector.authorize` answers, as `consentUrl`, a one-time start link on the gateway's own origin; the browser that opens it first is the attempt's session (the desktop app has no browser cookie to bind instead). `ConsentCallbackHost` is `RoutedCallbackHost` over `ConsentLeaders`; locally one deployment, `local`, served on the gateway's own origin (`/oauth/start/{token}`, `/oauth/callback`, `/oauth/confirm`). The account shown at the confirm page is the provider's `id_token` claim, or a warning that none was named. `CallbackQuery` is named `ConsentCallbackQuery`, beside the personal owner's `CallbackQuery`. `GithubInstallationTokens` comes with the next PR.
+
+**As built (5b, relay half).** A team chat's MCP stand-ins are chosen per provider open: `McpServerSource::servers_for(session)` asks `ConversationService::team_session`, which answers `Personal` for a person's chat (the configured servers, as before) or the stand-ins for its profile's remote connectors now (an unbound or unusable profile gets none), beside the built-in servers whose `person_credentials()` is false. The relay holds the same `TeamRelay` (a `TeamSlot` filled once the conversation service and the team owner are composed, before the relay listens; unfilled, every hello is refused `unavailable`) and admits a team chat's hello only against that list, keyed `team_digest(org, connector, url)`. The remote is opened with `McpServers::open_remote_authorized`, whose authorization is `TeamConnectorOwner::bearer(org, connector)` for that session alone; a 401 passes the last generation back as `rejected`, so a refresh runs through real turns. Every request that reaches what the server holds asks the owner's `CallGate`, here `ConversationService::connector_use`: the turn running now (its initiator as the `AgentTurn` principal), the profile read now, the chat's owner as context `chat`, and Cedar `connector.use`; a refusal answers JSON-RPC -32001 (`connector_use_denied`) and is not sent. Each decision goes to `ConnectorUseAudit` (locally `DurableConnectorUseAudit`, one synced record a decision under `audit/connector-use`) before it is answered, and a decision that cannot be recorded is refused (`connector_use_unavailable`). A GitHub App connector is not offered as a stand-in; its tokens are minted by `gitCredential.mint`.
 
 ### 2.5 `SandboxProvider` (P2-6; `nessa-sandbox::application::provider`)
 
@@ -898,10 +921,6 @@ pub trait TenancyStore: Send + Sync + 'static {
     async fn list(&self) -> Result<Vec<OrgTenancy>, TenancyError>;
     async fn put(&self, expected: Option<Revision>, next: OrgTenancy) -> Result<TenancyApplied, TenancyError>;
 }
-#[async_trait]
-pub trait RuntimeFactory: Send + Sync + 'static {            // implemented in nessa-server composition (cell.rs)
-    async fn start(&self, tenancy: &OrgTenancy) -> Result<Arc<DeploymentRuntime>, StartError>;
-}
 ```
 
 Guarantees:
@@ -922,6 +941,20 @@ Guarantees:
 Runtime rules:
 - The runtime is the only holder of its deployment's stores. Nothing in a runtime holds another deployment's handle.
 - Every request re-checks `tenancy == Serving` through the runtime's `closing` watch. `DeploymentHost` trips that watch when the tenancy row leaves Serving (`ChangeNotify` on scope `tenancy`: wake, then read; plus a poll).
+
+Cell host rules (model `DeploymentHost`, page `docs/state/services/cells/deployment-host.md`; feature `design/features/gateway/cell-host.md`):
+- The host keeps one slot per deployment, changed only by `step`. A deployment has at most one factory start in flight or one runtime holding its stores in a process.
+- `admit` reads the tenancy row every time. A runtime is handed out only on a row read as Serving. Requests that arrive while a start is in flight wait for it; none starts a second one.
+- When `admit` or `observe` reads a row that is not Serving, the host calls `close` on the runtime and the slot is Closing. The slot is Idle again only after an unwanted start has come back and `stopped` has resolved, so a deployment that is resumed starts its next runtime after the last one let go of its stores.
+- A start runs in its own task, so a request that goes away does not cancel it. A start that fails or panics refuses with `Unavailable` every request that asked for it or waited while it was in flight, whether or not the row left Serving in between; the next request starts again. Each start has its own outcome, marked from the start's result alone. A request keeps the outcome of the start it asked for or joined until it is answered, and the host checks it, under the lock that marks outcomes, whenever that request is about to start, join or wait: a request whose start failed never starts or waits for another, whatever happened to the row or the slot in between. It is still handed a runtime that is already running, and still refused `Misdirected` when the row is not Serving. A start that comes back unwanted is closed and its waiters read the row again. A request that waits for an old runtime to stop is not refused by that runtime's fate; it reads the row again.
+- The host starts tasks and calls `close` only after it has released its lock, so a task dropped at process shutdown cannot wait on the host. A runtime whose `stopped` panics counts as stopped. A runtime whose `close` panics leaves its slot Closing for the life of the process.
+- The host puts no time bound on a start or a stop. The factory must bound `start`, a runtime must bound `stopped`, and a caller puts its own deadline on `admit`.
+- A runtime keeps running when its row is replaced by another Serving row (a higher placement epoch, or a suspend and resume the host never read). A runtime therefore must not keep the row's placement epoch or revision; `admit` answers from the row it has just read.
+- A panic in a runtime's `close` stays with that deployment: every other deployment found by the same observation is still closed, and the host still waits for the one that panicked to stop before its slot is free.
+- A read is applied only if its revision is not below the last one applied to that slot (no row counts as below every revision). An older read is read again, three times at most, then refused `Unavailable`. A failed read is refused `Unavailable` and changes nothing.
+- No slot is made for a deployment whose row is not Serving, so requests for unknown deployments hold no memory. A slot, once made, is kept for the life of the process: it holds the last revision applied.
+- The composition calls `observe` on each wake of `ChangeNotify` (scope `tenancy`) and on a poll. The host does not read the clock.
+- Idle runtimes are not stopped: a deployment's runtime does background work without requests. Stopping an idle one is a later policy with its own model.
 
 Postgres isolation, in the adapter only (`nessa-postgres/src/roles.rs`):
 - Each deployment has a role `nd_<id>` (`NOLOGIN`, `NOINHERIT`, no other attribute, member of nothing). `DeploymentRole::ensure` makes it and marks it (`COMMENT ON ROLE`). It refuses a role of that name that carries no mark, since it cannot show what such a role owns or was granted, and a marked role that has since gained an attribute, a membership, `CREATE` on the database, or that the login role inherits, directly or through another role (`pg_has_role(current_user, role, 'USAGE')`).
@@ -1359,11 +1392,12 @@ Schema additions:
   - `actorRole: String` (`"admin"` or `"member"`, copied from the membership);
   - `profile: { owner: Entity Owner, ownerIsRoot: Bool, connectors: Set<String> }`, the profile as read now;
   - `connector: { connectorId: String, ownerKind: String, owner: Entity Owner, ownerIsRoot: Bool }`;
-  - `hosted: Bool`.
+  - `hosted: Bool`;
+  - `teamProfiles: Bool` (the gateway binds team chats to profiles).
 - Actions:
   - `profile.read`, `profile.manage` and `connector.attach`: Person -> Profile;
   - `connector.read` and `connector.manage`: Person -> Connector;
-  - `conversation.set_profile` and `conversation.steer`: Person -> Conversation;
+  - `conversation.set_profile`, `conversation.steer` and `conversation.choose_runtime`: Person -> Conversation;
   - `connector.use`: AgentTurn -> Connector;
   - `sandbox.reset`: Person -> Conversation;
   - `sandbox.egress`: Conversation -> EgressHost.
@@ -1424,6 +1458,16 @@ when { resource.ownerKind == "person" };
 @id("conversation.steer")
 permit (principal is NessaConversation::Person, action == NessaConversation::Action::"conversation.steer", resource is NessaConversation::Conversation)
 when { principal.organization == resource.organization && principal in resource.owner && resource.ownerKind == "group" && !resource.deleted };
+
+// The owner picks a chat's agent and model (setModel, switchAgent), except in
+// a team chat, which runs its profile's (P2-5a PR 2c-1; answered profile_not_usable).
+@id("conversation.choose_runtime")
+permit (principal is NessaConversation::Person, action == NessaConversation::Action::"conversation.choose_runtime", resource is NessaConversation::Conversation)
+when { principal in resource.owner && principal.organization == resource.organization && !resource.deleted };
+
+@id("team_chat.runtime_from_profile")
+forbid (principal, action == NessaConversation::Action::"conversation.choose_runtime", resource is NessaConversation::Conversation)
+when { resource.ownerKind == "group" && context has teamProfiles && context.teamProfiles };
 
 // A hosted organization gateway keeps no person-owned work (answered owner_required).
 @id("hosted.no_person_owner")

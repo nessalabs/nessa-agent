@@ -95,7 +95,7 @@ at most three committed revisions. Reads and puts interleave in any order.
 The counter range is outside the model; `decide`'s own tests cover it.
 The model checks the decision rule and its order. It does not model how the
 runtime reacts to a row leaving Serving (`DeploymentHost`, modelled in
-[cell routing](cell-routing.md)), store failures, or the Postgres role and
+[the cell host](deployment-host.md)), store failures, or the Postgres role and
 quota that keep one deployment's connections apart from another's.
 
 ## Model coverage

@@ -122,6 +122,26 @@ function wrappers(scratch, runner, argv, before) {
 }
 
 /**
+ * The sandbox measures a gateway logged, oldest first: each
+ * `{ measure, provider, phase, value }`, with `phase` null when it has none.
+ */
+export function sandboxMeasures(logText) {
+  return logText
+    .split("\n")
+    .filter((line) => line.includes("sandbox measure"))
+    .map((line) => {
+      const field = (name) =>
+        new RegExp(`\\b${name}=(?:"([^"]*)"|(\\S+))`).exec(line)?.slice(1).find(Boolean)
+      return {
+        measure: field("measure") ?? null,
+        provider: field("provider") ?? null,
+        phase: field("phase") ?? null,
+        value: Number(field("value")),
+      }
+    })
+}
+
+/**
  * A local address that hands each new connection to the replica that leads
  * when it arrives: what a runner dials to follow the leader of a pair.
  */
@@ -391,6 +411,7 @@ export async function startSandboxGateway(run, { name, instance, before, environ
     pidFiles,
     runnerPids,
     liveRunners: () => runnerPids().filter(alive),
+    measures: () => sandboxMeasures(gateway.log()),
     async sandbox(conversationId, wanted, ms = 30_000) {
       let last
       await waitFor(async () => {

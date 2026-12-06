@@ -15,6 +15,7 @@ import { prompt, setWindowLinking } from "../lib/stress-shared.mjs"
 
 export const plan = {
   knob: "guestShares",
+  needs: ["modelProvider"],
   default: 1,
   what: "a chat on a person's own gateway, shared with a teammate of the organization and offered to them through the organization's gateway, is reached from the teammate's own gateway over the organization's relay: the teammate's reach signs a guest session, dials it on their gateway and opens the bridged session there with their own credential; shared to read they read it and their comment and send are refused, to comment their note is kept and their send refused, to use they drive it; a stopped share refuses their next read, a team share ends for them once they leave the team and the bridge is refreshed, the personal gateway going away shows away and coming back shows it live again, and unlinking the personal gateway from the organization ends the reach",
   after: 341,

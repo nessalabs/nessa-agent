@@ -9,6 +9,7 @@ pub mod app;
 pub mod attachments;
 pub mod backup;
 pub mod browser_session;
+pub mod cell;
 pub mod cli;
 pub use nessa_conversation as conversation;
 pub mod core;

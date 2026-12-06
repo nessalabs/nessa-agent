@@ -3,6 +3,7 @@ import { groupWithPeople, refusal } from "../lib/stress-groups.mjs"
 
 export const plan = {
   knob: "usageSummaries",
+  needs: ["modelProvider"],
   default: 1,
   what: "an organization admin reads usage.summary for a window of UTC days by organization, team and person: a team's new chat, new issue and closed issue appear on the team's row, on the row of the person who did each, and in the totals; every page's rows are in the answer once; each grouping's costs add up to the total, which is the sum of the usage ledger's rows (no rows, so zero, until team turns go through the egress); a member is refused, and so are a window over 366 days and an unknown team",
   after: 354,
