@@ -4478,3 +4478,73 @@ fn a_cut_off_turn_the_host_stops_resuming_stays_cancelled() {
         ConversationMessageStatus::Cancelled
     );
 }
+
+#[test]
+fn spec_ttoken_012_a_refused_team_turn_shows_budget_exhausted_in_place_of_its_own_failure() {
+    use nessa_agent_launch::protocol::{
+        BudgetExhaustedOutcome, BudgetPeriodKind, BudgetScopeKind, TurnOutcomeRecord,
+    };
+    use nessa_protocol::conversation::view::{
+        ConversationBudgetExhausted, ConversationBudgetPeriod, ConversationBudgetScope,
+    };
+    use nessa_sdk::application::agent_execution::sessions::{
+        HostTurnOutcome, TurnOutcomeRecord as SavedOutcome,
+    };
+    let id = ExecutionId::new("execution").unwrap();
+    let outcome = TurnOutcomeRecord::budget_exhausted(BudgetExhaustedOutcome {
+        scope: BudgetScopeKind::Team,
+        period: BudgetPeriodKind::Month,
+        period_end_ms: 1_800_000_000_000,
+    });
+    let read = |record: InvocationRecord, bytes: Option<Vec<u8>>| {
+        let mut snapshot = review_snapshot(Vec::new());
+        snapshot.invocations = vec![record];
+        snapshot.turn_outcomes = bytes
+            .into_iter()
+            .map(|bytes| SavedOutcome {
+                turn: id.clone(),
+                outcome: HostTurnOutcome::new(bytes).unwrap(),
+            })
+            .collect();
+        Projection::new(
+            "conversation".into(),
+            ConversationCapabilities::read_only(),
+            Some(&snapshot),
+        )
+        .read()
+        .messages[0]
+            .clone()
+    };
+    let signed_out = || {
+        failed_turn(
+            &id,
+            AgentError::AuthenticationRequired {
+                diagnostic: Some(ProviderDiagnostic::new("authentication_failed")),
+            },
+        )
+    };
+    let refused = read(signed_out(), outcome.encode());
+    assert_eq!(
+        refused.budget_exhausted,
+        Some(ConversationBudgetExhausted {
+            scope: ConversationBudgetScope::Team,
+            period: ConversationBudgetPeriod::Month,
+            period_end_ms: 1_800_000_000_000,
+        })
+    );
+    assert_eq!(refused.authentication_required, None);
+    assert_eq!(refused.usage_limit, None);
+
+    let without = read(signed_out(), None);
+    assert_eq!(without.budget_exhausted, None);
+    assert_eq!(without.authentication_required, Some(true));
+
+    let unreadable = read(signed_out(), Some(b"not an outcome".to_vec()));
+    assert_eq!(unreadable.budget_exhausted, None);
+
+    let mut completed = failed_turn(&id, overloaded());
+    completed.result = Some(Ok(ExecutionOutcome::Completed));
+    completed.provider_report = None;
+    completed.scheduling[2].cause = SchedulingCause::ExecutionSettled;
+    assert_eq!(read(completed, outcome.encode()).budget_exhausted, None);
+}

@@ -1393,6 +1393,8 @@ pub struct ConversationMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage_limit: Option<ConversationUsageLimit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget_exhausted: Option<ConversationBudgetExhausted>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn_facts: Option<ConversationTurnFacts>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steering_target: Option<String>,

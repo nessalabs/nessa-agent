@@ -89,6 +89,57 @@ impl TurnFactsRecord {
     }
 }
 
+pub const TURN_OUTCOME_VERSION: u8 = 1;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BudgetScopeKind {
+    Organization,
+    Team,
+    Person,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BudgetPeriodKind {
+    Day,
+    Month,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BudgetExhaustedOutcome {
+    pub scope: BudgetScopeKind,
+    pub period: BudgetPeriodKind,
+    pub period_end_ms: u64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TurnOutcomeRecord {
+    pub v: u8,
+    pub budget_exhausted: BudgetExhaustedOutcome,
+}
+
+impl TurnOutcomeRecord {
+    pub fn budget_exhausted(outcome: BudgetExhaustedOutcome) -> Self {
+        Self {
+            v: TURN_OUTCOME_VERSION,
+            budget_exhausted: outcome,
+        }
+    }
+
+    pub fn encode(&self) -> Option<Vec<u8>> {
+        serde_json::to_vec(self).ok()
+    }
+
+    pub fn decode(bytes: &[u8]) -> Option<Self> {
+        serde_json::from_slice::<Self>(bytes)
+            .ok()
+            .filter(|record| record.v == TURN_OUTCOME_VERSION)
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TurnTokenClaims {
