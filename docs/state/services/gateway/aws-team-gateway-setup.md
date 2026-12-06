@@ -153,6 +153,20 @@ and asks AWS for nothing more. Leaving a setup records, under the flow's own
 lock, that the outcome of each such change is not known; an answer that
 arrives later finds nothing to record over.
 
+Two rules keep the records and the calls from drifting apart. Each call in
+the flow's port that changes AWS makes exactly one changing call in AWS:
+making a change set and reading its changes are two calls, so when a change
+set cannot be read, the flow deletes it with its own recorded call instead of
+the client doing it unseen, and the first trouble of a step is the one shown.
+A test runs a whole setup against the stand-in and holds that the changing
+calls CloudFormation received are, one for one and in order, the askings that
+were recorded. And a record is only moved on by an answer the flow accepts:
+how an applied change set ended is written in the same step that takes the
+stack's answer for the current attempt, so a late answer from an earlier
+attempt ends no record. In the same way an apply is followed only when the
+flow takes its answer for the current attempt; one answered after the admin
+started over is recorded as not followed.
+
 ## Why each step is there
 
 - **A stack named Nessa is ours only with the deployment tag.** The app finds

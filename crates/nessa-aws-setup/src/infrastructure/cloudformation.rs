@@ -1,6 +1,4 @@
-use crate::application::{
-    Change, ChangeAction, Form, HostImages, Plan, Release, StackError, Stacks,
-};
+use crate::application::{Change, ChangeAction, Form, HostImages, Release, StackError, Stacks};
 use crate::domain::{ChangeSetId, ExecuteAnswer, Offer, Run, Seen, Settled};
 use async_trait::async_trait;
 use nessa_aws::query::{CallError, QueryApi};
@@ -550,7 +548,7 @@ impl CloudFormationStacks {
             .ok_or_else(lost)
     }
 
-    async fn shown(&self, set: &ChangeSetId) -> Result<Vec<Change>, StackError> {
+    async fn changes(&self, set: &ChangeSetId) -> Result<Vec<Change>, StackError> {
         let mut waits = 0;
         let (mut all, mut next) = loop {
             match self.page(set, None).await? {
@@ -699,7 +697,7 @@ impl Stacks for CloudFormationStacks {
         offer: Offer,
         form: Option<&Form>,
         release: &Release,
-    ) -> Result<Option<Plan>, StackError> {
+    ) -> Result<Option<ChangeSetId>, StackError> {
         let stack = match (offer, self.ours().await?) {
             (Offer::Create, None) => None,
             (Offer::Create, Some(stack)) if stack.standing() == Standing::InReview => None,
@@ -735,17 +733,14 @@ impl Stacks for CloudFormationStacks {
             Err(CallError::Api { status, .. }) if status >= 500 => None,
             Err(error) => return Err(refused(error)),
         };
-        let set = match made {
+        Ok(Some(match made {
             Some(id) => ChangeSetId::new(id),
             None => self.named(&name, &target).await?,
-        };
-        match self.shown(&set).await {
-            Ok(changes) => Ok(Some(Plan { set, changes })),
-            Err(error) => {
-                let _ = self.drop_set(&set).await;
-                Err(error)
-            }
-        }
+        }))
+    }
+
+    async fn shown(&self, set: &ChangeSetId) -> Result<Vec<Change>, StackError> {
+        self.changes(set).await
     }
 
     async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError> {

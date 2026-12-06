@@ -62,7 +62,8 @@ pub trait Stacks: Send + Sync {
         offer: Offer,
         form: Option<&Form>,
         release: &Release,
-    ) -> Result<Option<Plan>, StackError>;
+    ) -> Result<Option<ChangeSetId>, StackError>;
+    async fn shown(&self, set: &ChangeSetId) -> Result<Vec<Change>, StackError>;
     async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError>;
     async fn execute(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError>;
     async fn settled(&self) -> Result<Option<Settled>, StackError>;
@@ -99,8 +100,12 @@ impl<T: Stacks + ?Sized> Stacks for std::sync::Arc<T> {
         offer: Offer,
         form: Option<&Form>,
         release: &Release,
-    ) -> Result<Option<Plan>, StackError> {
+    ) -> Result<Option<ChangeSetId>, StackError> {
         (**self).plan(run, offer, form, release).await
+    }
+
+    async fn shown(&self, set: &ChangeSetId) -> Result<Vec<Change>, StackError> {
+        (**self).shown(set).await
     }
 
     async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError> {

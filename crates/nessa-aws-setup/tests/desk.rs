@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use nessa_aws_setup::application::{
-    Accounts, Answer, Desk, DeskError, DeskView, Evidence, Form, Opened, Plan, Press, Release,
+    Accounts, Answer, Change, Desk, DeskError, DeskView, Evidence, Form, Opened, Press, Release,
     ReleaseSource, Releases, StackError, Stacks, Stage, Write,
 };
 use nessa_aws_setup::domain::{
@@ -715,6 +715,7 @@ async fn spec_awsdep_017_protection_turned_on_when_a_stack_is_found_names_who_op
 enum Apply {
     Hangs,
     Denied,
+    Unshown,
 }
 
 struct Troubled(MemoryCloud, Apply);
@@ -730,8 +731,14 @@ impl Stacks for Troubled {
         offer: Offer,
         form: Option<&Form>,
         release: &Release,
-    ) -> Result<Option<Plan>, StackError> {
+    ) -> Result<Option<ChangeSetId>, StackError> {
         self.0.plan(run, offer, form, release).await
+    }
+    async fn shown(&self, set: &ChangeSetId) -> Result<Vec<Change>, StackError> {
+        match self.1 {
+            Apply::Unshown => Err(StackError::Unavailable("it cannot be read".to_owned())),
+            Apply::Hangs | Apply::Denied => self.0.shown(set).await,
+        }
     }
     async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError> {
         self.0.discard(set).await
@@ -740,6 +747,7 @@ impl Stacks for Troubled {
         match self.1 {
             Apply::Hangs => std::future::pending().await,
             Apply::Denied => Err(StackError::Denied("not allowed".to_owned())),
+            Apply::Unshown => self.0.execute(_set).await,
         }
     }
     async fn settled(&self) -> Result<Option<Settled>, StackError> {
@@ -849,14 +857,32 @@ async fn spec_awsdep_017_a_setup_is_not_opened_when_leaving_the_earlier_one_cann
     assert!(!other.is_protected(), "the other account was not touched");
 }
 
-struct FirstPlanWaits {
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum FirstWaits {
+    Plan,
+    Follow,
+    Apply,
+}
+
+struct Waits {
     cloud: MemoryCloud,
     waited: std::sync::atomic::AtomicBool,
     go: Arc<tokio::sync::Notify>,
+    at: FirstWaits,
+}
+
+impl Waits {
+    async fn waits(&self, at: FirstWaits) -> bool {
+        if self.at != at || self.waited.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return false;
+        }
+        self.go.notified().await;
+        true
+    }
 }
 
 #[async_trait]
-impl Stacks for FirstPlanWaits {
+impl Stacks for Waits {
     async fn look(&self, release: &Release) -> Result<Seen, StackError> {
         self.cloud.look(release).await
     }
@@ -866,19 +892,26 @@ impl Stacks for FirstPlanWaits {
         offer: Offer,
         form: Option<&Form>,
         release: &Release,
-    ) -> Result<Option<Plan>, StackError> {
-        if !self.waited.swap(true, std::sync::atomic::Ordering::SeqCst) {
-            self.go.notified().await;
-        }
+    ) -> Result<Option<ChangeSetId>, StackError> {
+        self.waits(FirstWaits::Plan).await;
         self.cloud.plan(run, offer, form, release).await
+    }
+    async fn shown(&self, set: &ChangeSetId) -> Result<Vec<Change>, StackError> {
+        self.cloud.shown(set).await
     }
     async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError> {
         self.cloud.discard(set).await
     }
     async fn execute(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError> {
+        if self.waits(FirstWaits::Apply).await {
+            return Err(StackError::Unavailable("no answer came".to_owned()));
+        }
         self.cloud.execute(set).await
     }
     async fn settled(&self) -> Result<Option<Settled>, StackError> {
+        if self.waits(FirstWaits::Follow).await {
+            return Ok(Some(Settled::Undone(None)));
+        }
         self.cloud.settled().await
     }
     async fn protect(&self) -> Result<(), StackError> {
@@ -889,7 +922,7 @@ impl Stacks for FirstPlanWaits {
     }
 }
 
-struct WaitingAccount(MemoryCloud, Arc<tokio::sync::Notify>);
+struct WaitingAccount(MemoryCloud, Arc<tokio::sync::Notify>, FirstWaits);
 
 #[async_trait]
 impl Accounts for WaitingAccount {
@@ -903,10 +936,11 @@ impl Accounts for WaitingAccount {
 
     async fn open(&self, _profile: &Profile, _region: &str) -> Result<Opened, StackError> {
         Ok(Opened {
-            stacks: Arc::new(FirstPlanWaits {
+            stacks: Arc::new(Waits {
                 cloud: self.0.clone(),
                 waited: std::sync::atomic::AtomicBool::new(false),
                 go: self.1.clone(),
+                at: self.2,
             }),
             releases: Arc::new(self.0.clone()),
         })
@@ -919,7 +953,7 @@ async fn spec_awsdep_017_an_answer_that_comes_after_a_later_call_is_kept_under_i
     let audit = MemoryAudit::default();
     let go = Arc::new(tokio::sync::Notify::new());
     let desk = Desk::new(
-        Arc::new(WaitingAccount(cloud.clone(), go.clone())),
+        Arc::new(WaitingAccount(cloud.clone(), go.clone(), FirstWaits::Plan)),
         Arc::new(Shipped),
         Arc::new(audit.clone()),
         Duration::from_millis(2),
@@ -993,5 +1027,245 @@ async fn spec_awsdep_017_an_answer_that_comes_after_a_later_call_is_kept_under_i
         shown_set(&desk.read().expect("still open")),
         later_set,
         "the late answer does not replace what is shown"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_017_a_change_set_that_cannot_be_shown_is_deleted_under_its_own_record() {
+    let cloud = MemoryCloud::empty();
+    let audit = MemoryAudit::default();
+    let desk = Desk::new(
+        Arc::new(TroubledAccount(cloud.clone(), Apply::Unshown)),
+        Arc::new(Shipped),
+        Arc::new(audit.clone()),
+        Duration::from_millis(2),
+    );
+    desk.begin("team", None, "admin").await.expect("a setup");
+    let offered = until(&desk, "the offer", |view| {
+        view.view.step == Step::Offering(Offer::Create)
+    })
+    .await;
+    let (setup, run) = at(&offered);
+    desk.press(setup, run, Press::Plan(Some(form())), "admin")
+        .expect("the press is taken");
+    let view = until(&desk, "the trouble", |view| view.view.trouble.is_some()).await;
+    assert_eq!(view.view.step, Step::Planning(Offer::Create));
+    for _ in 0..500 {
+        if audit.kept().len() == 4 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    let told = told(&audit);
+    let Some((_, _, Stage::Answered(Ok(Answer::Planned(Some(set)))))) = told.get(1).cloned() else {
+        panic!("the change set that was made is not named: {told:?}");
+    };
+    assert_eq!(
+        told,
+        vec![
+            ("admin".to_owned(), Write::Plan(Offer::Create), Stage::Asked),
+            (
+                "admin".to_owned(),
+                Write::Plan(Offer::Create),
+                Stage::Answered(Ok(Answer::Planned(Some(set.clone()))))
+            ),
+            (
+                "admin".to_owned(),
+                Write::Discard(set.clone()),
+                Stage::Asked
+            ),
+            (
+                "admin".to_owned(),
+                Write::Discard(set),
+                Stage::Answered(Ok(Answer::Done))
+            ),
+        ]
+    );
+    assert_eq!(cloud.change_sets(), 0);
+    assert_eq!(
+        desk.read().expect("still open").view.trouble,
+        Some(StackError::Unavailable("it cannot be read".to_owned())),
+        "the trouble shown is why the changes could not be read"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_017_a_late_word_on_an_earlier_change_does_not_end_the_record_of_a_later_one() {
+    let cloud = MemoryCloud::empty();
+    let audit = MemoryAudit::default();
+    let go = Arc::new(tokio::sync::Notify::new());
+    let desk = Desk::new(
+        Arc::new(WaitingAccount(
+            cloud.clone(),
+            go.clone(),
+            FirstWaits::Follow,
+        )),
+        Arc::new(Shipped),
+        Arc::new(audit.clone()),
+        Duration::from_millis(2),
+    );
+    let view = shown(&desk, "first").await;
+    let earlier = shown_set(&view);
+    let (setup, run) = at(&view);
+    desk.press(setup, run, Press::Approve, "first")
+        .expect("the approval is taken");
+    until(&desk, "the stack changing", |_| cloud.is_changing()).await;
+    let following = until(&desk, "following", |view| {
+        matches!(view.view.step, Step::Following { .. })
+    })
+    .await;
+    assert!(cloud.settle(Outcome::Undone));
+    desk.press(setup, at(&following).1, Press::Again, "second")
+        .expect("starting over is taken");
+    let removable = until(&desk, "removable", |view| view.view.step == Step::Removable).await;
+    desk.press(setup, at(&removable).1, Press::Remove, "second")
+        .expect("the removal is taken");
+    let offered = until(&desk, "the offer again", |view| {
+        view.view.step == Step::Offering(Offer::Create)
+    })
+    .await;
+    desk.press(setup, at(&offered).1, Press::Plan(Some(form())), "second")
+        .expect("the press is taken");
+    let view = until(&desk, "the later change set", |view| {
+        matches!(view.view.step, Step::Shown { .. })
+    })
+    .await;
+    let later = shown_set(&view);
+    desk.press(setup, at(&view).1, Press::Approve, "second")
+        .expect("the approval is taken");
+    until(&desk, "the later change under way", |view| {
+        cloud.is_changing() && matches!(view.view.step, Step::Following { .. })
+    })
+    .await;
+
+    go.notify_one();
+    tokio::time::sleep(Duration::from_millis(40)).await;
+    let of = |set: &ChangeSetId| -> Vec<(String, Stage)> {
+        audit
+            .kept()
+            .into_iter()
+            .filter(|evidence| evidence.write == Write::Execute(set.clone()))
+            .map(|evidence| (evidence.by, evidence.stage))
+            .collect()
+    };
+    let started = Stage::Answered(Ok(Answer::Executed(ExecuteAnswer::Started)));
+    assert_eq!(
+        of(&later),
+        vec![
+            ("second".to_owned(), Stage::Asked),
+            ("second".to_owned(), started.clone()),
+        ],
+        "the late word on the earlier change ended nothing"
+    );
+
+    assert!(cloud.settle(Outcome::Done { boots: true }));
+    until(&desk, "ready", |view| view.view.step == Step::Ready).await;
+    assert_eq!(
+        of(&later),
+        vec![
+            ("second".to_owned(), Stage::Asked),
+            ("second".to_owned(), started.clone()),
+            (
+                "second".to_owned(),
+                Stage::Settled(Settled::Applied(Some(later.clone())))
+            ),
+        ]
+    );
+    assert_eq!(
+        of(&earlier),
+        vec![
+            ("first".to_owned(), Stage::Asked),
+            ("first".to_owned(), started),
+            ("first".to_owned(), Stage::Unfollowed),
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_017_a_late_answer_to_an_earlier_apply_is_not_followed_with_a_later_one() {
+    let cloud = MemoryCloud::empty();
+    let audit = MemoryAudit::default();
+    let go = Arc::new(tokio::sync::Notify::new());
+    let desk = Desk::new(
+        Arc::new(WaitingAccount(cloud.clone(), go.clone(), FirstWaits::Apply)),
+        Arc::new(Shipped),
+        Arc::new(audit.clone()),
+        Duration::from_millis(2),
+    );
+    let view = shown(&desk, "first").await;
+    let earlier = shown_set(&view);
+    let (setup, run) = at(&view);
+    desk.press(setup, run, Press::Approve, "first")
+        .expect("the approval is taken");
+    let of = |set: &ChangeSetId| -> Vec<(String, Stage)> {
+        audit
+            .kept()
+            .into_iter()
+            .filter(|evidence| evidence.write == Write::Execute(set.clone()))
+            .map(|evidence| (evidence.by, evidence.stage))
+            .collect()
+    };
+    for _ in 0..500 {
+        if !of(&earlier).is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    let applying = desk.read().expect("open");
+    desk.press(setup, at(&applying).1, Press::Again, "second")
+        .expect("starting over is taken");
+    let offered = until(&desk, "the offer again", |view| {
+        view.view.run.get() > run && view.view.step == Step::Offering(Offer::Create)
+    })
+    .await;
+    desk.press(setup, at(&offered).1, Press::Plan(Some(form())), "second")
+        .expect("the press is taken");
+    let view = until(&desk, "the later change set", |view| {
+        matches!(view.view.step, Step::Shown { .. })
+    })
+    .await;
+    let later = shown_set(&view);
+    assert_ne!(earlier, later);
+    desk.press(setup, at(&view).1, Press::Approve, "second")
+        .expect("the approval is taken");
+    until(&desk, "the later change under way", |view| {
+        cloud.is_changing() && matches!(view.view.step, Step::Following { .. })
+    })
+    .await;
+
+    go.notify_one();
+    for _ in 0..500 {
+        if of(&earlier).len() == 3 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    assert!(cloud.settle(Outcome::Done { boots: true }));
+    until(&desk, "ready", |view| view.view.step == Step::Ready).await;
+    assert_eq!(
+        of(&earlier),
+        vec![
+            ("first".to_owned(), Stage::Asked),
+            (
+                "first".to_owned(),
+                Stage::Answered(Ok(Answer::Executed(ExecuteAnswer::Lost)))
+            ),
+            ("first".to_owned(), Stage::Unfollowed),
+        ],
+        "the earlier apply is not said to have ended as the later one did"
+    );
+    assert_eq!(
+        of(&later),
+        vec![
+            ("second".to_owned(), Stage::Asked),
+            (
+                "second".to_owned(),
+                Stage::Answered(Ok(Answer::Executed(ExecuteAnswer::Started)))
+            ),
+            (
+                "second".to_owned(),
+                Stage::Settled(Settled::Applied(Some(later.clone())))
+            ),
+        ]
     );
 }

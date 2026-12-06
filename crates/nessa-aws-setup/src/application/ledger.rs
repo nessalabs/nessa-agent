@@ -19,6 +19,8 @@ struct Asked {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Asking(u64);
 
+pub(super) struct Applying(Asked);
+
 pub(super) struct Ledger {
     audit: Arc<dyn SetupAudit>,
     subject: Subject,
@@ -84,11 +86,13 @@ impl Ledger {
         Some(Asking(self.made))
     }
 
-    pub(super) fn answered(&mut self, asking: Asking, answer: Result<Answer, StackError>) {
-        let Some(asked) = self.asking.remove(&asking.0) else {
-            return;
-        };
-        let follows = matches!(
+    pub(super) fn answered(
+        &mut self,
+        asking: Asking,
+        answer: Result<Answer, StackError>,
+    ) -> Option<Applying> {
+        let asked = self.asking.remove(&asking.0)?;
+        let applies = matches!(
             (&asked.write, &answer),
             (
                 Write::Execute(_),
@@ -98,9 +102,21 @@ impl Ledger {
             )
         );
         self.keep(&asked, &asked.by, Stage::Answered(answer));
-        if follows && !self.unsettled.iter().any(|held| held.write == asked.write) {
-            self.unsettled.push(asked);
+        applies.then_some(Applying(asked))
+    }
+
+    pub(super) fn follow(&mut self, applying: Applying) {
+        if !self
+            .unsettled
+            .iter()
+            .any(|held| held.write == applying.0.write)
+        {
+            self.unsettled.push(applying.0);
         }
+    }
+
+    pub(super) fn unfollowed(&mut self, applying: &Applying) {
+        self.keep(&applying.0, &applying.0.by, Stage::Unfollowed);
     }
 
     pub(super) fn settled(&mut self, settled: &Settled) {
@@ -153,6 +169,7 @@ mod tests {
         run: u64,
         write: Write,
         by: &'static str,
+        taken: bool,
     }
 
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -248,8 +265,12 @@ mod tests {
                 }
                 Move::Ask(_) => {}
                 Move::Answer(call) => {
-                    if let Some(asking) = handles[call] {
-                        ledger.answered(asking, answer_to(&calls[call]));
+                    let applying = handles[call]
+                        .and_then(|asking| ledger.answered(asking, answer_to(&calls[call])));
+                    match applying {
+                        Some(applying) if calls[call].taken => ledger.follow(applying),
+                        Some(applying) => ledger.unfollowed(&applying),
+                        None => {}
                     }
                 }
                 Move::Settle => ledger.settled(&Settled::Applied(Some(set()))),
@@ -272,6 +293,7 @@ mod tests {
         let mut answered = vec![0_u32; calls.len()];
         let mut dropped = vec![0_u32; calls.len()];
         let mut over = vec![false; calls.len()];
+        let mut untaken = vec![false; calls.len()];
         let mut followed = false;
         let mut taken = 0;
         for (step, mark) in order.iter().zip(&marks) {
@@ -296,11 +318,20 @@ mod tests {
                             told("another call's answer")
                         );
                         answered[call] += 1;
-                        followed |= applies;
+                        followed |= applies && calls[call].taken;
+                        untaken[call] = applies && !calls[call].taken;
+                    }
+                    Stage::Unfollowed if untaken[call] => {
+                        assert_eq!(record.by, calls[call].by, "{}", told("asker"));
+                        untaken[call] = false;
                     }
                     Stage::Settled(_) | Stage::Unfollowed => {
                         assert_eq!(record.by, calls[call].by, "{}", told("asker"));
-                        assert!(applies && followed, "{}", told("an ending of nothing"));
+                        assert!(
+                            applies && followed && calls[call].taken,
+                            "{}",
+                            told("an ending of nothing")
+                        );
                         followed = false;
                     }
                     Stage::Left => {
@@ -316,6 +347,11 @@ mod tests {
                 }
             }
             taken = *mark;
+            assert!(
+                !untaken.contains(&true),
+                "{}",
+                told("an apply the flow did not take was left open")
+            );
             if matches!(step, Move::Settle | Move::Rest | Move::Leave) {
                 assert!(
                     !followed,
@@ -340,32 +376,43 @@ mod tests {
             run,
             write: Write::Plan(Offer::Create),
             by,
+            taken: true,
         }
     }
 
-    fn apply(run: u64, by: &'static str) -> Call {
+    fn apply(run: u64, by: &'static str, taken: bool) -> Call {
         Call {
             run,
             write: Write::Execute(set()),
             by,
+            taken,
         }
     }
 
     #[test]
     fn spec_awsdep_017_calls_that_overlap_in_any_order_each_keep_their_own_record() {
-        let calls = [plan(1, "ada"), plan(2, "bo"), apply(2, "bo")];
-        let orders = orders(calls.len());
+        let orders = orders(3);
         assert_eq!(orders.len(), 45_360);
-        for order in &orders {
-            holds(&calls, order);
+        for taken in [true, false] {
+            let calls = [plan(1, "ada"), plan(2, "bo"), apply(2, "bo", taken)];
+            for order in &orders {
+                holds(&calls, order);
+            }
         }
     }
 
     #[test]
     fn spec_awsdep_017_an_apply_asked_twice_in_any_order_ends_once_each_time_it_is_followed() {
-        let calls = [apply(2, "bo"), apply(3, "cy"), plan(1, "ada")];
-        for order in &orders(calls.len()) {
-            holds(&calls, order);
+        let orders = orders(3);
+        for (earlier, later) in [(true, true), (false, true), (true, false), (false, false)] {
+            let calls = [
+                apply(2, "bo", earlier),
+                apply(3, "cy", later),
+                plan(1, "ada"),
+            ];
+            for order in &orders {
+                holds(&calls, order);
+            }
         }
     }
 }
