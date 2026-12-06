@@ -102,6 +102,10 @@ pub enum OAuthCallFailure {
 #[async_trait]
 pub trait OAuthHttp: Send + Sync {
     async fn get(&self, url: &str) -> Result<OAuthResponse, OAuthCallFailure>;
+    /// Status and headers only: the body, which may be a stream that stays open, is not read.
+    async fn probe(&self, url: &str) -> Result<OAuthResponse, OAuthCallFailure> {
+        self.get(url).await
+    }
     /// `application/x-www-form-urlencoded`, for the token and revocation endpoints.
     async fn post_form(&self, url: &str, body: &str) -> Result<OAuthResponse, OAuthCallFailure>;
     /// `application/json`, for dynamic client registration (RFC 7591).

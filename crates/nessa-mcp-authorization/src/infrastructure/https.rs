@@ -51,7 +51,12 @@ impl HttpsOAuth {
 #[async_trait]
 impl OAuthHttp for HttpsOAuth {
     async fn get(&self, url: &str) -> Result<OAuthResponse, OAuthCallFailure> {
-        self.call(reqwest::Method::GET, url, None, None).await
+        self.call(reqwest::Method::GET, url, None, None, true).await
+    }
+
+    async fn probe(&self, url: &str) -> Result<OAuthResponse, OAuthCallFailure> {
+        self.call(reqwest::Method::GET, url, None, None, false)
+            .await
     }
 
     async fn post_form(&self, url: &str, body: &str) -> Result<OAuthResponse, OAuthCallFailure> {
@@ -60,6 +65,7 @@ impl OAuthHttp for HttpsOAuth {
             url,
             Some("application/x-www-form-urlencoded"),
             Some(body),
+            true,
         )
         .await
     }
@@ -70,6 +76,7 @@ impl OAuthHttp for HttpsOAuth {
             url,
             Some("application/json"),
             Some(body),
+            true,
         )
         .await
     }
@@ -82,6 +89,7 @@ impl HttpsOAuth {
         url: &str,
         content_type: Option<&str>,
         body: Option<&str>,
+        drain: bool,
     ) -> Result<OAuthResponse, OAuthCallFailure> {
         if !allowed(url) {
             return Err(OAuthCallFailure::NotSent);
@@ -103,6 +111,13 @@ impl HttpsOAuth {
             .get(reqwest::header::WWW_AUTHENTICATE)
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned);
+        if !drain {
+            return Ok(OAuthResponse {
+                status,
+                body: String::new(),
+                www_authenticate,
+            });
+        }
         let mut collected = Vec::new();
         loop {
             match response.chunk().await {
@@ -257,6 +272,27 @@ mod tests {
         let client = HttpsOAuth::bounded(Duration::from_millis(500), 64);
         let result = client.get(&format!("http://127.0.0.1:{port}/probe")).await;
         assert_eq!(result, Err(OAuthCallFailure::NotSent));
+    }
+
+    #[tokio::test]
+    async fn a_probe_answers_from_the_headers_of_an_open_stream() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            read_headers(&mut stream).await;
+            let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n\r\n: open\n\n";
+            let _ = stream.write_all(head.as_bytes()).await;
+            std::future::pending::<()>().await;
+        });
+        let client = HttpsOAuth::bounded(Duration::from_secs(2), 64);
+        let started = std::time::Instant::now();
+        let probed = client
+            .probe(&format!("http://127.0.0.1:{port}/mcp"))
+            .await
+            .unwrap();
+        assert_eq!(probed.status, 200);
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 
     #[tokio::test]

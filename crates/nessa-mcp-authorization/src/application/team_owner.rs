@@ -413,7 +413,7 @@ impl OwnerCore {
             });
         }
         let resource = url.as_str().to_owned();
-        let probed = self.wire.http.get(&resource).await;
+        let probed = self.wire.http.probe(&resource).await;
         let unauthorized = matches!(&probed, Ok(response) if response.status == 401);
         let challenge = match probed {
             Ok(response) if response.status == 401 => response.www_authenticate,

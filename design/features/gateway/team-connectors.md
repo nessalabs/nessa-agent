@@ -220,6 +220,9 @@ the missing outcome later; the intent record, the visible failure and the
 next step's records carry the generation. A sweep entry kept for a failed
 outcome record counts that pass as a try, so a long audit outage can end in
 "abandoned" for a token the provider already revoked.
+Codex on the same round: the resource probe drained the body, so a public
+MCP server whose GET opens an event stream timed out as a discovery failure.
+The probe now answers from the status and headers and never reads the body.
 
 Accepted, with reason: whoever can manage a connector can hand its start link
 to someone else, who then consents with their own account. The start and
