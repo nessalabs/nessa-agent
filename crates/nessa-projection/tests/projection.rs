@@ -4429,6 +4429,7 @@ fn spec_tturn_004_a_team_turn_shows_the_facts_its_record_fixed() {
     );
     assert_eq!(read(None), None);
     assert_eq!(read(HostTurnFacts::new(b"not facts".to_vec())), None);
+}
 
 fn not_resumed(record: &mut InvocationRecord) {
     let last = record.scheduling.last().expect("ending edge").clone();
