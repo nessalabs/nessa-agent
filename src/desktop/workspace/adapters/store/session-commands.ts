@@ -58,7 +58,7 @@ import { accessToStart } from "../../application/usecases/access"
 import type { AccessMode } from "../../model/access"
 import type { WorkspaceCommand } from "./commands"
 import {
-  profileBound,
+  profileBindingAnswered,
   readChatProfiles,
   profileToBindNow,
   profileStartNow,
@@ -99,7 +99,6 @@ function deliver(
   message: TurnMessage,
   model: ModelRef,
   initiator: Initiator,
-  retrying: boolean,
 ): WorkspaceCommand<Promise<SendOutcome>> {
   return async (dispatch, getState, { workspace, newId }) => {
     const asked = sessionOf(getState().workspace, sessionId)
@@ -167,16 +166,11 @@ function deliver(
               profileId: binding.profileId,
               profileIfUnbound,
               profileRequestId,
-              onProfileBindingResult: (applied) => {
-                const refresh = retrying || (profileIfUnbound && !applied)
+              onProfileBindingResult: () => {
                 dispatch(
-                  profileBound({
-                    sessionId,
-                    requestId: profileRequestId,
-                    profileId: refresh ? undefined : binding.profileId,
-                  }),
+                  profileBindingAnswered({ sessionId, requestId: profileRequestId }),
                 )
-                if (refresh) void dispatch(readChatProfiles(sessionId, true))
+                void dispatch(readChatProfiles(sessionId, true))
               },
             }
           : {}),
@@ -362,12 +356,11 @@ function deliverOnStagedModel(
   message: TurnMessage,
   model: ModelRef,
   initiator: Initiator,
-  retrying = false,
 ): WorkspaceCommand<Promise<SendOutcome>> {
   return async (dispatch, getState) => {
     const staged = await dispatch(applyStagedModel(sessionId, message))
     if (staged.applied)
-      return dispatch(deliver(sessionId, message, staged.model, initiator, retrying))
+      return dispatch(deliver(sessionId, message, staged.model, initiator))
     if (!holdsOutboxEntry(getState().workspace, sessionId, message)) return "not-asked"
     dispatch(
       sendFailed({
@@ -413,7 +406,7 @@ export function resendMessage({
       (row) => row.id === messageId && row.delivery?.state === "sending",
     )
     if (!admitted) return "not-asked"
-    return dispatch(deliverOnStagedModel(sessionId, admitted, model, initiator, true))
+    return dispatch(deliverOnStagedModel(sessionId, admitted, model, initiator))
   }
 }
 

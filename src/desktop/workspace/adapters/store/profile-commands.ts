@@ -19,10 +19,10 @@ import type { AccessMode } from "../../model/access"
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
-const { chatProfilesAsked, chatProfilesAnswered, profilePicked, profileBound } =
+const { chatProfilesAsked, chatProfilesAnswered, profilePicked, profileBindingAnswered } =
   workspaceActions
 
-export { profileBound }
+export { profileBindingAnswered }
 
 export function pickProfile({
   sessionId,
@@ -101,12 +101,17 @@ export function profileStartNow(
     : { model: { provider, modelId: profile.model }, access: profile.access }
 }
 
-const readsInFlight = new WeakMap<object, Map<string, Promise<void>>>()
+interface ProfileReadFlight {
+  readonly read: Promise<void>
+  readonly byConversation: boolean
+}
 
-function inFlight(workspace: object): Map<string, Promise<void>> {
+const readsInFlight = new WeakMap<object, Map<string, ProfileReadFlight>>()
+
+function inFlight(workspace: object): Map<string, ProfileReadFlight> {
   const known = readsInFlight.get(workspace)
   if (known) return known
-  const made = new Map<string, Promise<void>>()
+  const made = new Map<string, ProfileReadFlight>()
   readsInFlight.set(workspace, made)
   return made
 }
@@ -119,7 +124,7 @@ export function chatProfilesSettled(sessionId: string): WorkspaceCommand<Promise
       const token = entry(state.chatProfileReads, sessionId)
       if (token === undefined && entry(state.chatProfiles, sessionId) !== undefined)
         return
-      await (inFlight(workspace).get(`${sessionId}\u{1f}${token ?? ""}`) ??
+      await (inFlight(workspace).get(`${sessionId}\u{1f}${token ?? ""}`)?.read ??
         dispatch(readChatProfiles(sessionId)))
     }
   }
@@ -132,13 +137,21 @@ export function readChatProfiles(
   return (dispatch, getState, { workspace, newId }) => {
     const state = getState().workspace
     if (!workspace.profiles || !teamChat(state, sessionId)) return Promise.resolve()
-    const token = newId()
+    const session = sessionOf(state, sessionId)
+    const channelId =
+      byConversation || (session && knownToSource(session))
+        ? undefined
+        : startsIn(state, channelIdOf(state, sessionId) ?? "", sessionId)
     const reads = inFlight(workspace)
+    const pendingToken = entry(state.chatProfileReads, sessionId)
+    const pending = reads.get(`${sessionId}\u{1f}${pendingToken ?? ""}`)
+    if (channelId !== undefined && pending?.byConversation) return pending.read
+    const token = newId()
     const key = `${sessionId}\u{1f}${token}`
-    const read = dispatch(askChatProfiles(sessionId, token, byConversation)).finally(() =>
+    const read = dispatch(askChatProfiles(sessionId, token, channelId)).finally(() =>
       reads.delete(key),
     )
-    reads.set(key, read)
+    reads.set(key, { read, byConversation: channelId === undefined })
     return read
   }
 }
@@ -146,16 +159,10 @@ export function readChatProfiles(
 function askChatProfiles(
   sessionId: string,
   token: string,
-  byConversation: boolean,
+  channelId: string | undefined,
 ): WorkspaceCommand<Promise<void>> {
-  return async (dispatch, getState, { workspace }) => {
-    const state = getState().workspace
+  return async (dispatch, _getState, { workspace }) => {
     if (!workspace.profiles) return
-    const session = sessionOf(state, sessionId)
-    const channelId =
-      byConversation || (session && knownToSource(session))
-        ? undefined
-        : startsIn(state, channelIdOf(state, sessionId) ?? "", sessionId)
     dispatch(chatProfilesAsked({ sessionId, token }))
     try {
       const value = await workspace.profiles(sessionId, channelId)

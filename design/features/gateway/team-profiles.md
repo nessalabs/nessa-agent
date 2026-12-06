@@ -120,6 +120,7 @@ desktop supplies the intent, and the binding transaction decides the effect.
 | The composer reads an unbound chat, a teammate binds B, then the composer submits an implicit A | Record a no-op and keep B. |
 | An implicit A arrives while the chat is unbound | Bind A. A subsequent explicit choice can replace it. |
 | The caller reuses a recorded request ID with a different profile or binding condition | Refuse the conflicting request. |
-| The desktop retries a send after the profile binding reply is lost | Reuse the picker action's request ID. Refresh the binding from the gateway after the reply. |
+| The desktop retries or sends a new message after the profile binding reply is lost | Reuse the picker action's request ID. A new send can use the same held ID. After each reply, read the binding from the gateway because the reply describes the original outcome. |
+| A new chat's channel read starts while a conversation binding read is pending | Keep the conversation read in flight. A channel list cannot say which profile the conversation is using. |
 | The person picks a profile again, including the same profile | Send a new explicit binding request. A late reply can only clear its own pick. |
 | A profile write and a chat deletion overlap | The conversation's mode lock orders the write before the tombstone, or the tombstone refuses the write. Chat erasure removes binding receipts. |

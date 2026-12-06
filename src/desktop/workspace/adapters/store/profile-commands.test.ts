@@ -124,7 +124,10 @@ describe("team chat profiles in the store", () => {
   })
 
   it("takes a bind the gateway took as the chat's binding and lets the pick go", async () => {
-    const source = teamSource([async () => ({ profiles: [reviewer, builder] })])
+    const source = teamSource([
+      async () => ({ profiles: [reviewer, builder] }),
+      async () => ({ profiles: [reviewer, builder], bound: builder.id }),
+    ])
     const { store } = await ready(source)
     store.dispatch(openSession({ sessionId: "t" }))
     await store.dispatch(readChatProfiles("t"))
@@ -144,7 +147,10 @@ describe("team chat profiles in the store", () => {
   })
 
   it("takes a bind the gateway took even when the turn after it fails", async () => {
-    const source = teamSource([async () => ({ profiles: [reviewer, builder] })])
+    const source = teamSource([
+      async () => ({ profiles: [reviewer, builder] }),
+      async () => ({ profiles: [reviewer, builder], bound: builder.id }),
+    ])
     const send = source.send
     source.send = (message) => {
       message.onProfileBindingResult?.(true)
@@ -164,38 +170,49 @@ describe("team chat profiles in the store", () => {
     expect(workspace.chatProfiles.t).toMatchObject({ value: { bound: "pf_two" } })
   })
 
-  it("retries a lost binding reply under the original picker request", async () => {
-    const source = teamSource([
-      async () => ({ profiles: [reviewer, builder] }),
-      async () => ({ profiles: [reviewer, builder], bound: builder.id }),
-    ])
-    const requests: (string | undefined)[] = []
-    source.send = async (message) => {
-      requests.push(message.profileRequestId)
-      if (requests.length === 1) throw new Error("binding reply lost")
-      message.onProfileBindingResult?.(true)
-    }
-    const { store } = await ready(source)
-    store.dispatch(openSession({ sessionId: "t" }))
-    await store.dispatch(readChatProfiles("t"))
-    store.dispatch(pickProfile({ sessionId: "t", profileId: reviewer.id }))
-    const send = { initiator: "person" as const, sessionId: "t", messageId: "lost-reply" }
-    await store.dispatch(sendMessage({ ...send, text: "Go" }))
-    await store.dispatch(resendMessage(send))
-    await settle()
-    expect(requests).toEqual([expect.any(String), requests[0]])
-    expect(store.getState().workspace.profilePicks.t).toBeUndefined()
-    expect(store.getState().workspace.chatProfiles.t).toMatchObject({
-      value: { bound: builder.id },
-    })
-    store.dispatch(pickProfile({ sessionId: "t", profileId: reviewer.id }))
-    await store.dispatch(
-      sendMessage({ initiator: "person", sessionId: "t", text: "Again" }),
-    )
-    expect(requests).toHaveLength(3)
-    expect(requests[2]).toEqual(expect.any(String))
-    expect(requests[2]).not.toBe(requests[0])
-  })
+  it.each(["Retry", "Send"])(
+    "%s after a lost binding reply refreshes the original picker request",
+    async (action) => {
+      const source = teamSource([
+        async () => ({ profiles: [reviewer, builder] }),
+        async () => ({ profiles: [reviewer, builder], bound: builder.id }),
+      ])
+      const requests: (string | undefined)[] = []
+      source.send = async (message) => {
+        requests.push(message.profileRequestId)
+        if (requests.length === 1) throw new Error("binding reply lost")
+        message.onProfileBindingResult?.(true)
+      }
+      const { store } = await ready(source)
+      store.dispatch(openSession({ sessionId: "t" }))
+      await store.dispatch(readChatProfiles("t"))
+      store.dispatch(pickProfile({ sessionId: "t", profileId: reviewer.id }))
+      const send = {
+        initiator: "person" as const,
+        sessionId: "t",
+        messageId: "lost-reply",
+      }
+      await store.dispatch(sendMessage({ ...send, text: "Go" }))
+      if (action === "Retry") await store.dispatch(resendMessage(send))
+      else
+        await store.dispatch(
+          sendMessage({ sessionId: "t", initiator: "person", text: "New message" }),
+        )
+      await settle()
+      expect(requests).toEqual([expect.any(String), requests[0]])
+      expect(store.getState().workspace.profilePicks.t).toBeUndefined()
+      expect(store.getState().workspace.chatProfiles.t).toMatchObject({
+        value: { bound: builder.id },
+      })
+      store.dispatch(pickProfile({ sessionId: "t", profileId: reviewer.id }))
+      await store.dispatch(
+        sendMessage({ initiator: "person", sessionId: "t", text: "Again" }),
+      )
+      expect(requests).toHaveLength(3)
+      expect(requests[2]).toEqual(expect.any(String))
+      expect(requests[2]).not.toBe(requests[0])
+    },
+  )
 
   it("binds a pick again when the bind's answer was lost, and a pick of the bound profile", async () => {
     const source = teamSource([
@@ -318,7 +335,7 @@ describe("team chat profiles in the store", () => {
   it("keeps a binding the window made when a later read goes by channel", async () => {
     const source = teamSource([
       async () => ({ profiles: [reviewer, builder] }),
-      async () => ({ profiles: [reviewer, builder] }),
+      async () => ({ profiles: [reviewer, builder], bound: builder.id }),
     ])
     const { store } = await ready(source)
     store.dispatch(openSession({ sessionId: "t" }))
@@ -339,6 +356,28 @@ describe("team chat profiles in the store", () => {
     )
     expect(store.getState().workspace.chatProfiles.t).toMatchObject({
       value: { bound: "pf_two" },
+    })
+  })
+
+  it("keeps a conversation read in flight when a draft asks by channel", async () => {
+    const source = teamSource([])
+    const { store } = await ready(source)
+    const draftId = store.dispatch(newSession({ channelId: "team" }))
+    if (!draftId) throw new Error("no draft")
+    let resolveBinding: (value: ChatProfiles) => void = () => {}
+    source.profiles = (sessionId, channelId) => {
+      source.asked.push([sessionId, channelId])
+      return new Promise((resolve) => {
+        resolveBinding = resolve
+      })
+    }
+    const conversationRead = store.dispatch(readChatProfiles(draftId, true))
+    const channelRead = store.dispatch(readChatProfiles(draftId))
+    expect(source.asked.at(-1)).toEqual([draftId, undefined])
+    resolveBinding({ profiles: [reviewer, builder], bound: builder.id })
+    await Promise.all([conversationRead, channelRead])
+    expect(store.getState().workspace.chatProfiles[draftId]).toMatchObject({
+      value: { bound: builder.id },
     })
   })
 
