@@ -302,6 +302,26 @@ impl LeaderSandboxes {
     }
 }
 
+pub(crate) fn provider(
+    config: &Environment,
+    deployment_secrets: Option<&DeploymentSecrets>,
+) -> Result<Option<Arc<dyn nessa_sandbox::application::SandboxProvider>>, RunError> {
+    let Some(SandboxProviderConfig::LocalProcess { runner, .. }) = config.sandbox_provider() else {
+        return Ok(None);
+    };
+    let namespace = config
+        .namespace()
+        .ok_or_else(|| failed("data root")("no namespace".to_owned()))?;
+    let secrets = deployment_secrets
+        .ok_or_else(|| failed("secrets")("the secrets store is not open".to_owned()))?
+        .sandbox_secrets();
+    Ok(Some(Arc::new(local_provider(
+        &namespace.join("sandboxes"),
+        runner,
+        secrets,
+    )?)))
+}
+
 fn local_provider(
     root: &Path,
     runner: &Path,

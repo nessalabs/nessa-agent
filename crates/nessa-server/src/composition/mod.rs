@@ -86,6 +86,7 @@ mod tunnel;
 mod voice;
 
 mod deployment_command;
+mod deployment_restore;
 mod egress;
 mod hosted;
 mod identity;
