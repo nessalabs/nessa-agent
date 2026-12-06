@@ -1,18 +1,19 @@
 import { useEffect, useReducer, useRef, type ReactNode } from "react"
-import { NessaRpcError, personRefusal } from "@nessa/client"
+import { NessaRpcError, personInviteFault, personRefusal } from "@nessa/client"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Input } from "@nessa-ui/react/input"
 import { DesktopIcon } from "../../ui/icons"
 import { IconButton } from "../../ui/icon-button"
 import {
-  INVITE_NAME_LENGTH,
   initialInvites,
   inviteDetail,
   inviteRoles,
   inviteToSend,
   invitesReducer,
   type InviteDraft,
+  type InviteFault,
+  type InviteFits,
   type InviteKeeper,
   type InviteRole,
   type InviteToSend,
@@ -36,6 +37,11 @@ const roleWords: Record<InviteRole, { name: string; detail: string }> = {
 const keeperWords: Record<InviteKeeper, string> = {
   gateway: "They join the first time they sign in with this email.",
   provider: "They get an email with a temporary password to sign in with.",
+}
+
+const fits: InviteFits = (invite) => {
+  const fault = personInviteFault({ email: invite.email, displayName: invite.name })
+  return fault === "displayName" ? "name" : fault
 }
 
 function refusalCode(error: unknown): string | undefined {
@@ -180,7 +186,8 @@ export function useInvites({
             refusal={drafting.refusal ? inviteRefusalText(drafting.refusal) : undefined}
             sending={sending}
             onDraft={(draft) => dispatch({ type: "draft", draft })}
-            onSend={() => dispatch({ type: "send" })}
+            fault={fits(inviteToSend(drafting.draft))}
+            onSend={() => dispatch({ type: "send", fits })}
             onCancel={() => dispatch({ type: "cancel" })}
           />
         ) : null}
@@ -194,11 +201,13 @@ function InviteDialog({
   keeper,
   refusal,
   sending,
+  fault,
   onDraft,
   onSend,
   onCancel,
 }: {
   draft: InviteDraft
+  fault: InviteFault | undefined
   keeper: InviteKeeper
   refusal: string | undefined
   sending: boolean
@@ -206,6 +215,7 @@ function InviteDialog({
   onSend: () => void
   onCancel: () => void
 }) {
+  const told = fault === "name" ? "That name is too long." : refusal
   return (
     <Dialog
       open
@@ -223,7 +233,7 @@ function InviteDialog({
           <Button
             variant="inverse"
             size="30"
-            disabled={sending || inviteToSend(draft) === undefined}
+            disabled={sending || fault !== undefined}
             onClick={onSend}
           >
             Invite
@@ -256,7 +266,6 @@ function InviteDialog({
           aria-label="Name"
           placeholder="Name (optional)"
           autoComplete="off"
-          maxLength={INVITE_NAME_LENGTH}
           disabled={sending}
           value={draft.name}
           onChange={(event) => onDraft({ ...draft, name: event.target.value })}
@@ -279,9 +288,9 @@ function InviteDialog({
         <p
           className="teams-invite-note"
           role="status"
-          {...(refusal ? { "data-refusal": "" } : {})}
+          {...(told ? { "data-refusal": "" } : {})}
         >
-          {refusal ?? keeperWords[keeper]}
+          {told ?? keeperWords[keeper]}
         </p>
         <button type="submit" hidden />
       </form>

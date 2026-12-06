@@ -630,7 +630,12 @@ export {
   type TeamApi,
   teamRefusal,
 } from "./presentation/team-api.js"
-export { type PeopleApi, personRefusal } from "./presentation/people-api.js"
+export {
+  type PeopleApi,
+  type PersonInviteFault,
+  personInviteFault,
+  personRefusal,
+} from "./presentation/people-api.js"
 export { type ShareApi, shareRefusal } from "./presentation/share-api.js"
 export { type OrgApi, orgRefusal, orgLinkRefusal } from "./presentation/org-api.js"
 export { type GuestApi, guestDialRefusal } from "./presentation/guest-api.js"

@@ -43,7 +43,9 @@ const events: readonly InvitesEvent[] = [
   { type: "draft", draft: unready },
   { type: "draft", draft: ready },
   { type: "cancel" },
-  { type: "send" },
+  { type: "send", fits: () => undefined },
+  { type: "send", fits: () => "email" },
+  { type: "send", fits: () => "name" },
   { type: "withdraw", id: "inv_9" },
   { type: "settled", seq: 4 },
   { type: "settled", seq: 3 },
@@ -86,7 +88,7 @@ describe("[IDP-012|test|every-state-against-every-event] invites reducer", () =>
     for (const { state, event, next } of every) {
       if (next === state || next.kind !== "sending") continue
       if (next.change.kind === "invite") {
-        expect(event.type).toBe("send")
+        expect(event.type === "send" && event.fits(next.change.invite)).toBeUndefined()
         expect(state.kind).toBe("drafting")
         expect(next.change.invite).toEqual(inviteToSend(next.change.draft))
       } else {
@@ -139,9 +141,9 @@ describe("[IDP-012|test|every-state-against-every-event] invites reducer", () =>
 })
 
 describe("[IDP-012|test|one-press-sends-one-invite-and-a-refusal-keeps-the-draft] what an invite sends", () => {
-  it("trims the address and the name and leaves an empty name out", () => {
+  it("sends the address as typed, trims the name and leaves an empty name out", () => {
     expect(inviteToSend(ready)).toEqual({
-      email: "Priya@Nessa.dev",
+      email: " Priya@Nessa.dev ",
       role: "admin",
       name: "Priya",
     })
@@ -149,13 +151,6 @@ describe("[IDP-012|test|one-press-sends-one-invite-and-a-refusal-keeps-the-draft
       email: "a@b",
       role: "member",
     })
-  })
-
-  it("holds back what is not one local part and one domain", () => {
-    for (const email of ["", "priya", "@b.dev", "a@", "a@b@c", "a b@c.dev"])
-      expect(inviteToSend({ email, name: "", role: "member" })).toBeUndefined()
-    const long = `${"a".repeat(250)}@b.dev`
-    expect(inviteToSend({ email: long, name: "", role: "member" })).toBeUndefined()
   })
 })
 

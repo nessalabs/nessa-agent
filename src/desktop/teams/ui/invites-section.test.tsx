@@ -187,7 +187,7 @@ describe("inviting from the organization's team page", () => {
     expect(document.body.textContent).not.toContain("1 waiting")
   })
 
-  it("[IDP-012|test|one-press-sends-one-invite-and-a-refusal-keeps-the-draft] sends the trimmed invite once and closes when the list has been read again", async () => {
+  it("[IDP-012|test|one-press-sends-one-invite-and-a-refusal-keeps-the-draft] sends the invite once and closes when the list has been read again", async () => {
     const priya: WaitingInvite = { id: "inv_3", email: "priya@nessa.dev", role: "admin" }
     const again = held<Invited>()
     const read = vi
@@ -228,6 +228,24 @@ describe("inviting from the organization's team page", () => {
     await flush()
     expect(document.querySelector('input[aria-label="Email"]')).toBeNull()
     expect(rows()).toEqual(["priya@nessa.devAdmin"])
+  })
+
+  it("[IDP-012|test|one-press-sends-one-invite-and-a-refusal-keeps-the-draft] holds back only what the gateway's published limits rule out", async () => {
+    const send = vi.fn((_: InviteSent) => Promise.resolve())
+    await shown(() => Promise.resolve(managed([])), send)
+    press("Invite someone")
+    type("Email", "a@b@c")
+    expect(button("Invite")?.disabled).toBe(false)
+    type("Name", "\u{1F600}".repeat(64))
+    expect(button("Invite")?.disabled).toBe(false)
+    type("Name", "\u{1F600}".repeat(65))
+    expect(button("Invite")?.disabled).toBe(true)
+    expect(document.querySelector(".teams-invite-note")?.textContent).toBe(
+      "That name is too long.",
+    )
+    press("Invite")
+    await flush()
+    expect(send).not.toHaveBeenCalled()
   })
 
   it("[IDP-012|test|one-press-sends-one-invite-and-a-refusal-keeps-the-draft] keeps the draft and says why when the gateway refuses", async () => {

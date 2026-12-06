@@ -60,7 +60,7 @@ export type InvitesEvent =
   | { readonly type: "open" }
   | { readonly type: "draft"; readonly draft: InviteDraft }
   | { readonly type: "cancel" }
-  | { readonly type: "send" }
+  | { readonly type: "send"; readonly fits: InviteFits }
   | { readonly type: "withdraw"; readonly id: string }
   | { readonly type: "settled"; readonly seq: number }
   | { readonly type: "refused"; readonly seq: number; readonly code: string | undefined }
@@ -69,19 +69,18 @@ export const initialInvites: InvitesState = { kind: "idle", seq: 0 }
 
 export const emptyInvite: InviteDraft = { email: "", name: "", role: "member" }
 
-const EMAIL_BYTES = 254
-export const INVITE_NAME_LENGTH = 64
 const DAY = 86_400
 
-export function inviteToSend(draft: InviteDraft): InviteToSend | undefined {
-  const email = draft.email.trim()
-  const at = email.indexOf("@")
-  if (at <= 0 || at !== email.lastIndexOf("@") || at === email.length - 1)
-    return undefined
-  if (/\s/.test(email) || new TextEncoder().encode(email).length > EMAIL_BYTES)
-    return undefined
+export type InviteFault = "email" | "name"
+export type InviteFits = (invite: InviteToSend) => InviteFault | undefined
+
+export function inviteToSend(draft: InviteDraft): InviteToSend {
   const name = draft.name.trim()
-  return { email, role: draft.role, ...(name.length > 0 ? { name } : {}) }
+  return {
+    email: draft.email,
+    role: draft.role,
+    ...(name.length > 0 ? { name } : {}),
+  }
 }
 
 export function lapseWords(expiresAt: number | undefined, now: number): string {
@@ -115,8 +114,9 @@ export function invitesReducer(state: InvitesState, event: InvitesEvent): Invite
     case "cancel":
       return state.kind === "drafting" ? { kind: "idle", seq } : state
     case "send": {
-      const invite = state.kind === "drafting" ? inviteToSend(state.draft) : undefined
-      return state.kind === "drafting" && invite
+      if (state.kind !== "drafting") return state
+      const invite = inviteToSend(state.draft)
+      return event.fits(invite) === undefined
         ? send(state, { kind: "invite", draft: state.draft, invite })
         : state
     }
