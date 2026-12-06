@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { noRead, teamReadReducer, type TeamRead, type TeamReadEvent } from "./team-reads"
+import {
+  noRead,
+  shownRead,
+  teamReadReducer,
+  type TeamRead,
+  type TeamReadEvent,
+} from "./team-reads"
 
 function random(seed: number) {
   let state = seed >>> 0 || 1
@@ -12,6 +18,24 @@ function random(seed: number) {
 }
 
 describe("a team read", () => {
+  it("keeps what it read when reading it again fails, and says the reread failed until one answers", () => {
+    const retry = () => {}
+    let state = noRead<string>()
+    state = teamReadReducer(state, { type: "ask", key: "a" })
+    state = teamReadReducer(state, { type: "answer", seq: 1, value: "first" })
+    expect(shownRead(state, retry)).toEqual({ kind: "read", value: "first" })
+    state = teamReadReducer(state, { type: "ask", key: "a" })
+    state = teamReadReducer(state, { type: "fail", seq: 2, error: "down" })
+    expect(shownRead(state, retry)).toEqual({
+      kind: "read",
+      value: "first",
+      stale: { error: "down", retry },
+    })
+    state = teamReadReducer(state, { type: "ask", key: "a" })
+    state = teamReadReducer(state, { type: "answer", seq: 3, value: "second" })
+    expect(shownRead(state, retry)).toEqual({ kind: "read", value: "second" })
+  })
+
   it("drops an answer older than the one shown", () => {
     let state = noRead<string>()
     state = teamReadReducer(state, { type: "ask", key: "a" })

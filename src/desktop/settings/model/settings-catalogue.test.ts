@@ -113,7 +113,7 @@ describe("the settings catalogue", () => {
       "devices",
       "gateways",
     ])
-    expect(tabsOf("teams").map((tab) => tab.id)).toEqual(["teams"])
+    expect(tabsOf("teams").map((tab) => tab.id)).toEqual(["teams", "usage"])
     expect(tabsOf("privacy").map((tab) => tab.id)).toEqual(["access", "native-hooks"])
     for (const category of settingsCategories) expect("dek" in category).toBe(false)
   })

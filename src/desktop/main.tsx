@@ -500,6 +500,7 @@ function startWindow(
                                                         >
                                                           <TeamsProvider
                                                             gateway={dependencies.teams}
+                                                            usage={dependencies.usage}
                                                           >
                                                             <SharesProvider
                                                               gateway={
