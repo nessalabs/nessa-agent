@@ -79,7 +79,7 @@ impl ProviderUsageReport for AnthropicCostReport {
             )
             .await?;
             for bucket in answer.data {
-                if bucket.starting_at != from {
+                if !bucket.starting_at.starts_with(&format!("{day}T00:00:00")) {
                     return Err(ReportError::Malformed("a bucket of another day".into()));
                 }
                 found = true;

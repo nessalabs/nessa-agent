@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use super::super::budgets::tests::{call, holding, ledger, spend, NOW};
 use super::super::groups::tests::{code, registry, session};
@@ -74,7 +74,7 @@ impl UsageQuery for NoLedger {
 
 struct Reconciling {
     ledger: Ledger,
-    payers: Arc<std::sync::Mutex<Vec<PayerDays>>>,
+    payers: Arc<Mutex<Vec<PayerDays>>>,
 }
 
 #[async_trait]
@@ -194,7 +194,7 @@ struct Fixture {
     state: ProductRouteState,
     session: AuthenticatedSession,
     ledger: Ledger,
-    payers: Arc<std::sync::Mutex<Vec<PayerDays>>>,
+    payers: Arc<Mutex<Vec<PayerDays>>>,
     issues: Arc<LocalIssueStore>,
     _directory: tempfile::TempDir,
 }
@@ -204,7 +204,7 @@ async fn fixture(role: MembershipRole, creations: Vec<CreationCount>) -> Fixture
     let (state, session) = session(role, registry(&directory)).await;
     let ledger = ledger(&directory);
     holding(&ledger).await;
-    let payers = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let payers = Arc::new(Mutex::new(Vec::new()));
     let private = directory.path().join("issues");
     nessa_local_storage::create_directory(&private).unwrap();
     let issues = Arc::new(LocalIssueStore::open(&private.join("issues.sqlite3")).unwrap());

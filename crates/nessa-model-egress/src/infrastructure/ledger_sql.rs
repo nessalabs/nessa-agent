@@ -177,10 +177,7 @@ fn limit_id(scope: &BudgetScope) -> &str {
     }
 }
 
-fn last_day_in(
-    tx: &mut dyn nessa_sql::Tx,
-    days: &PayerDays,
-) -> Result<Option<UtcDay>, EgressStoreError> {
+fn last_day_in(tx: &mut dyn Tx, days: &PayerDays) -> Result<Option<UtcDay>, EgressStoreError> {
     let last: Option<String> = tx
         .query_one(
             "SELECT MAX(day) FROM provider_days
@@ -858,7 +855,7 @@ impl SqlLedger {
                 Some(last) if day != last.next() => return Ok(DayRecorded::Ahead),
                 Some(last) => {
                     let found = tx.query_one(
-                        "SELECT provider_micros, ledger_micros FROM provider_days
+                        "SELECT carried_micros FROM provider_days
                          WHERE organization_id = ?1 AND payer_kind = ?2 AND payer_id = ?3 AND provider = ?4 AND day = ?5",
                         params![
                             days.organization.clone(),
@@ -868,7 +865,7 @@ impl SqlLedger {
                             last.to_string()
                         ],
                     )?;
-                    micros(found.get(1)?)?.over(micros(found.get(0)?)?)
+                    micros(found.get(0)?)?
                 }
                 None => CostMicros::ZERO,
             };
@@ -895,10 +892,11 @@ impl SqlLedger {
                 .checked_add(before)
                 .ok_or_else(|| corrupt("a reconciled day"))?;
             let unattributed = provider.over(explained);
+            let carried = explained.over(provider).min(ledger);
             let landed = tx.execute(
                 "INSERT INTO provider_days(organization_id, payer_kind, payer_id, provider, day,
-                   provider_micros, ledger_micros, unattributed_micros, checked_at_ms)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) ON CONFLICT DO NOTHING",
+                   provider_micros, ledger_micros, unattributed_micros, carried_micros, checked_at_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) ON CONFLICT DO NOTHING",
                 params![
                     days.organization.clone(),
                     kind,
@@ -908,6 +906,7 @@ impl SqlLedger {
                     provider.get(),
                     ledger.get(),
                     unattributed.get(),
+                    carried.get(),
                     as_i64(now)?
                 ],
             )?;

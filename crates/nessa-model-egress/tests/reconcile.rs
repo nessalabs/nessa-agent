@@ -585,6 +585,9 @@ async fn spec_recon_005_the_report_accounts_file_names_payers_and_the_schedule()
         r#"{"accounts":[
             {"payerKind":"team","payerGroup":"g","provider":"openai","adminKey":"k"},
             {"payerKind":"team","payerGroup":"h","provider":"openai","adminKey":"k"}]}"#,
+        r#"{"accounts":[
+            {"payerKind":"team","payerGroup":"g","provider":"openai","adminKey":"k","scope":"proj"},
+            {"payerKind":"team","payerGroup":"h","provider":"openai","adminKey":"k"}]}"#,
     ] {
         std::fs::write(&path, bad).unwrap();
         assert!(

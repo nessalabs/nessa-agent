@@ -200,9 +200,13 @@ pub async fn ledger_suite(fresh: impl Fn() -> LedgerUnderTest) {
     rows_page_in_admission_order(held(fresh()).await).await;
     usage_sums_by_organization_team_and_person(held(fresh()).await).await;
     usage_leaves_out_refusals_other_windows_and_other_organizations(held(fresh()).await).await;
-    a_provider_day_is_written_and_charged_once(held(fresh()).await).await;
-    a_provider_day_waits_for_its_open_requests(held(fresh()).await).await;
-    a_provider_day_under_the_ledger_is_carried_to_the_next_day(held(fresh()).await).await;
+    provider_day_suite(fresh).await;
+}
+
+async fn provider_day_suite(fresh: impl Fn() -> LedgerUnderTest) {
+    a_provider_day_is_written_and_charged_once(fresh()).await;
+    a_provider_day_waits_for_its_open_requests(fresh()).await;
+    a_provider_day_under_the_ledger_is_carried_to_the_next_day(fresh()).await;
 }
 
 async fn a_second_process_waits_for_the_hold(ledger: LedgerUnderTest) {
@@ -1363,7 +1367,8 @@ async fn organization_settled(ledger: &LedgerUnderTest, period: LimitPeriod, at:
         .sum()
 }
 
-async fn a_provider_day_is_written_and_charged_once(ledger: LedgerUnderTest) {
+pub async fn a_provider_day_is_written_and_charged_once(ledger: LedgerUnderTest) {
+    let ledger = held(ledger).await;
     (ledger.set_clock)(Some(NOW));
     let day = UtcDay::containing(NOW);
     spend(
@@ -1501,7 +1506,8 @@ async fn a_provider_day_is_written_and_charged_once(ledger: LedgerUnderTest) {
     assert_eq!(elsewhere.unattributed, CostMicros::ZERO);
 }
 
-async fn a_provider_day_waits_for_its_open_requests(ledger: LedgerUnderTest) {
+pub async fn a_provider_day_waits_for_its_open_requests(ledger: LedgerUnderTest) {
+    let ledger = held(ledger).await;
     (ledger.set_clock)(Some(NOW));
     let day = UtcDay::containing(NOW);
     let run = run(1, "turn_1", 1);
@@ -1583,7 +1589,8 @@ async fn counters_match_ledger_before(ledger: &LedgerUnderTest, before: u64) {
     );
 }
 
-async fn a_provider_day_under_the_ledger_is_carried_to_the_next_day(ledger: LedgerUnderTest) {
+pub async fn a_provider_day_under_the_ledger_is_carried_to_the_next_day(ledger: LedgerUnderTest) {
+    let ledger = held(ledger).await;
     (ledger.set_clock)(Some(NOW));
     let day = UtcDay::containing(NOW);
     spend(
@@ -1618,8 +1625,24 @@ async fn a_provider_day_under_the_ledger_is_carried_to_the_next_day(ledger: Ledg
     (ledger.set_clock)(Some(NOW + 9 * DAY));
     assert_eq!(record(day, 4).await, written(4, 7, 0));
     counters_match_ledger(ledger.store.as_ref()).await;
-    assert_eq!(record(day.next(), 5).await, written(5, 0, 2));
-    assert_eq!(record(day.next().next(), 5).await, written(5, 0, 5));
+    (ledger.set_clock)(Some(NOW + DAY));
+    spend(
+        &ledger,
+        ORG,
+        Spend {
+            n: 2,
+            conversation: "conv_1",
+            turn: "turn_2",
+            group: "grp_red",
+            person: "user_alice",
+            cost: 2,
+        },
+    )
+    .await;
+    (ledger.set_clock)(Some(NOW + 9 * DAY));
+    assert_eq!(record(day.next(), 4).await, written(4, 2, 0));
+    assert_eq!(record(day.next().next(), 3).await, written(3, 0, 2));
+    assert_eq!(record(day.next().next().next(), 5).await, written(5, 0, 5));
     assert_eq!(
         organization_settled(&ledger, LimitPeriod::Day, NOW + 9 * DAY).await,
         7

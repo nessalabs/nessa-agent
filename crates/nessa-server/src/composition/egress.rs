@@ -347,16 +347,18 @@ impl LedgerRoutes {
                             .unwrap_or_else(|| openai::DEFAULT_BASE.into()),
                     )),
                 });
+                let mut every = RECONCILE_EVERY;
                 loop {
                     let (schedule, any) = match accounts.read().await {
                         Ok(Some(file)) => (Some(file.schedule), !file.accounts.is_empty()),
                         Ok(None) => (None, false),
                         Err(error) => {
                             tracing::warn!(%error, "the report accounts file could not be read");
-                            (None, false)
+                            nessa_timer::clock::sleep(every).await;
+                            continue;
                         }
                     };
-                    let every = schedule
+                    every = schedule
                         .and_then(|schedule| schedule.every_ms)
                         .map_or(RECONCILE_EVERY, Duration::from_millis)
                         .max(RECONCILE_AT_LEAST_EVERY);

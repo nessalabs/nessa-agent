@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { writeFileSync } from "node:fs"
+import { renameSync, writeFileSync } from "node:fs"
 import { connectClient } from "../lib/gateway-stack.mjs"
 import { INSTANCE } from "../lib/stress-shared.mjs"
 
@@ -7,7 +7,7 @@ export const plan = {
   knob: "usageReconciles",
   default: 1,
   needs: ["modelProvider"],
-  what: "the leader's reconciliation job reads a payer's provider cost report for the days that are over, with the admin key and workspace the report accounts file names: cost the provider billed that no ledger row explains shows as the organization's unattributed cost for that day in usage.summary, the summary names the day reconciled through, and later runs of the job charge the day no second time",
+  what: "the leader's reconciliation job reads a payer's provider cost report for the days that are over, with the admin key and workspace the report accounts file names: cost the provider billed that no ledger row explains shows as the organization's unattributed cost for that day in usage.summary, the summary names the day reconciled through, later runs of the job add nothing to the day, and with the account taken out of the file the summary names no reconciled day while the written day's cost stays",
   after: 355,
 }
 
@@ -32,12 +32,17 @@ export default async function usageReconcileStep(run, step, failures) {
   const [yesterday, today] = [dayOf(now - DAY_MS), dayOf(now)]
   const window = { from: yesterday, to: today, by: "organization" }
   const scope = `wrkspc-${tag}`
-  const write = (accounts) =>
+  const write = (accounts) => {
+    const next = `${provider.reportAccounts}.${randomUUID()}`
     writeFileSync(
-      provider.reportAccounts,
+      next,
       `${JSON.stringify({ everyMs: 300, finalAfterMs: 0, accounts })}\n`,
-      { mode: 0o600 },
+      {
+        mode: 0o600,
+      },
     )
+    renameSync(next, provider.reportAccounts)
+  }
   try {
     const before = await admin.usage.summary(window)
     if (!Number.isSafeInteger(before.unattributedMicros))

@@ -1,3 +1,4 @@
+use std::io;
 use std::path::PathBuf;
 
 use async_trait::async_trait;
@@ -56,11 +57,10 @@ impl FileReportAccounts {
     pub async fn read(&self) -> Result<Option<ReportFile>, EgressStoreError> {
         let path = self.path.clone();
         tokio::task::spawn_blocking(move || {
-            let unavailable =
-                |error: std::io::Error| EgressStoreError::Unavailable(error.to_string());
+            let unavailable = |error: io::Error| EgressStoreError::Unavailable(error.to_string());
             let size = match std::fs::metadata(&path) {
                 Ok(found) => found.len(),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
                 Err(error) => return Err(unavailable(error)),
             };
             if size > MAX_FILE_BYTES {
@@ -70,27 +70,24 @@ impl FileReportAccounts {
             let written: Written = serde_json::from_slice(&text)
                 .map_err(|_| EgressStoreError::Corrupt("the report accounts file".into()))?;
             let mut accounts = Vec::new();
-            let mut payers = Vec::new();
-            let mut sources = Vec::new();
             for account in written.accounts {
                 if account.payer_group.is_empty() || account.admin_key.is_empty() {
                     return Err(EgressStoreError::Corrupt("the report accounts file".into()));
                 }
-                let payer = (
-                    account.payer_kind,
-                    account.payer_group.clone(),
-                    account.provider,
-                );
-                let source = (
-                    account.provider,
-                    account.admin_key.clone(),
-                    account.scope.clone(),
-                );
-                if payers.contains(&payer) || sources.contains(&source) {
+                let shared = accounts.iter().any(|earlier: &ReportAccount| {
+                    let payer = earlier.payer_kind == account.payer_kind
+                        && earlier.payer_group == account.payer_group
+                        && earlier.access.provider == account.provider;
+                    let whole = account.provider == EgressProvider::Openai
+                        && (earlier.access.scope.is_empty() || account.scope.is_empty());
+                    let source = earlier.access.provider == account.provider
+                        && earlier.access.key.expose() == account.admin_key
+                        && (earlier.access.scope == account.scope || whole);
+                    payer || source
+                });
+                if shared {
                     return Err(EgressStoreError::Corrupt("the report accounts file".into()));
                 }
-                payers.push(payer);
-                sources.push(source);
                 accounts.push(ReportAccount {
                     payer_kind: account.payer_kind,
                     payer_group: account.payer_group,

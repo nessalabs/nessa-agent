@@ -10,8 +10,10 @@
 \* is in the provider's report and reaches the ledger only when it settles.
 \* The store's clock may roll the period between a runner's reads and its
 \* write. The provider may bill a request admitted late in a day on the next
-\* day, so the model has two days: the ledger's surplus of a day (what it
-\* holds over the provider's cost) explains that much of the next day's cost.
+\* day, so the model has three days and a request late on each of the first
+\* two: what a day's ledger rows hold over the provider's cost, net of what
+\* the day itself took from the day before, explains that much of the next
+\* day's cost.
 EXTENDS Naturals, FiniteSets, TLC
 
 CONSTANTS Runners, None, C
@@ -22,15 +24,17 @@ ChargeInWritePeriod == TRUE  \* FALSE: the charge lands on the period read befor
 WaitForOpenPermits == TRUE   \* FALSE: a day is written while a request admitted in it is still in flight
 LedgerReadInWrite == TRUE    \* FALSE: the ledger's cost for the day is read before the write transaction
 CarryTheSurplus == TRUE      \* FALSE: a day's cost is compared with that day's ledger rows alone
+CarryNetOfUse == TRUE        \* FALSE: a day carries its ledger sum over its provider sum, whatever it took from the day before
 
 Periods == {1, 2}
-Days == {1, 2}
+Days == {1, 2, 3}
+Late == {1, 2}
 
 VARIABLES
   period,   \* the store clock's current period (owner: the egress store)
   extra,    \* cost the provider billed on day 1 that no ledger row explains (ghost)
-  billed,   \* the day the provider bills the request admitted on day 1 (owner: the provider)
-  req,      \* the one request, admitted on day 1: "inflight" or "settled" (owner: the egress proxy)
+  billed,   \* [Late -> the day the provider bills the request admitted on that day] (owner: the provider)
+  req,      \* the request admitted on day 1: "inflight" or "settled"; day 2's is settled (owner: the egress proxy)
   rows,     \* [Days -> the provider_days row of the day, or None] (owner: the reconciler)
   charged,  \* [Periods -> Nat]: unattributed cost added to the org account (owner: the reconciler)
   pend,     \* [Runners -> record | None]: what a runner read before its write
@@ -38,16 +42,18 @@ VARIABLES
 
 vars == <<period, extra, billed, req, rows, charged, pend, ran>>
 
-Provider(d) == (IF billed = d THEN C ELSE 0) + (IF d = 1 THEN extra ELSE 0)
-Ledger(d) == IF d = 1 /\ req = "settled" THEN C ELSE 0
+Provider(d) ==
+  (IF billed[1] = d THEN C ELSE 0) + (IF billed[2] = d THEN C ELSE 0) + (IF d = 1 THEN extra ELSE 0)
+Ledger(d) == (IF d = 1 /\ req = "settled" THEN C ELSE 0) + (IF d = 2 THEN C ELSE 0)
+Min(a, b) == IF a < b THEN a ELSE b
 Over(p, l) == IF p > l THEN p - l ELSE 0
 Unattributed(d) == IF rows[d] = None THEN 0 ELSE rows[d].unattr
-Due == IF rows[1] = None THEN 1 ELSE 2
+Due == IF rows[1] = None THEN 1 ELSE IF rows[2] = None THEN 2 ELSE 3
 
 Init ==
   /\ period = 1
   /\ extra \in {0, 1}
-  /\ billed = 1
+  /\ billed = [q \in Late |-> q]
   /\ req = "inflight"
   /\ rows = [d \in Days |-> None]
   /\ charged = [p \in Periods |-> 0]
@@ -71,8 +77,11 @@ Read(r) ==
 Write(r) ==
   LET d == pend[r].day
       led == IF LedgerReadInWrite THEN Ledger(d) ELSE pend[r].led
-      before == IF d = 2 /\ CarryTheSurplus THEN Over(rows[1].led, rows[1].prov) ELSE 0
+      before == IF d > 1 /\ CarryTheSurplus THEN rows[d - 1].carry ELSE 0
       un == Over(Provider(d), led + before)
+      carry == IF CarryNetOfUse
+               THEN Min(led, Over(led + before, Provider(d)))
+               ELSE Over(led, Provider(d))
       lands == rows[d] = None
       charge == IF InsertGuardsCharge THEN lands ELSE pend[r].absent
       bp == IF ChargeInWritePeriod THEN period ELSE pend[r].per
@@ -83,7 +92,7 @@ Write(r) ==
      THEN UNCHANGED <<rows, charged>>
      ELSE /\ rows' = IF lands
                      THEN [rows EXCEPT ![d] =
-                            [unattr |-> un, per |-> period, led |-> led, prov |-> Provider(d)]]
+                            [unattr |-> un, per |-> period, carry |-> carry]]
                      ELSE rows
           /\ charged' = IF charge THEN [charged EXCEPT ![bp] = @ + un] ELSE charged
   /\ UNCHANGED <<period, extra, billed, req, ran>>
@@ -93,22 +102,22 @@ Settle ==
   /\ req = "inflight" /\ req' = "settled"
   /\ UNCHANGED <<period, extra, billed, rows, charged, pend, ran>>
 
-\* The provider bills the request, admitted late on day 1, on day 2.
-BillNextDay ==
-  /\ billed = 1 /\ rows[1] = None /\ \A r \in Runners : pend[r] = None
-  /\ billed' = 2
+\* The provider bills a request, admitted late on its day, on the next day.
+BillNextDay(q) ==
+  /\ billed[q] = q /\ rows[1] = None /\ \A r \in Runners : pend[r] = None
+  /\ billed' = [billed EXCEPT ![q] = q + 1]
   /\ UNCHANGED <<period, extra, req, rows, charged, pend, ran>>
 
-\* The store's clock rolls the period.
+\* The store's clock rolls the period (bound: while day 1 has no row).
 Tick ==
-  /\ period = 1 /\ period' = 2
+  /\ period = 1 /\ rows[1] = None /\ period' = 2
   /\ UNCHANGED <<extra, billed, req, rows, charged, pend, ran>>
 
 Next ==
   \/ \E r \in Runners : Read(r)
   \/ \E r \in Runners : Write(r)
   \/ Settle
-  \/ BillNextDay
+  \/ \E q \in Late : BillNextDay(q)
   \/ Tick
 
 Spec == Init /\ [][Next]_vars
@@ -119,23 +128,24 @@ Sym == Permutations(Runners)
 \* period holds the unattributed cost of the rows written in it, once.
 ChargedIn(p, d) == IF rows[d] # None /\ rows[d].per = p THEN rows[d].unattr ELSE 0
 ChargedOncePerDay ==
-  \A p \in Periods : charged[p] = ChargedIn(p, 1) + ChargedIn(p, 2)
+  \A p \in Periods : charged[p] = ChargedIn(p, 1) + ChargedIn(p, 2) + ChargedIn(p, 3)
 
 \* No cost is counted twice: what the rows call unattributed plus what the
-\* ledger holds never passes what the provider billed over the two days.
+\* ledger holds never passes what the provider billed over the three days.
 NoCostCountedTwice ==
-  Unattributed(1) + Unattributed(2) + Ledger(1) + Ledger(2) <= C + extra
+  Unattributed(1) + Unattributed(2) + Unattributed(3) + Ledger(1) + Ledger(2) <= C + C + extra
 
 TypeOK ==
   /\ period \in Periods
-  /\ billed \in Days
+  /\ \A q \in Late : billed[q] \in Days
   /\ req \in {"inflight", "settled"}
 
 \* Witnesses (each must be breakable).
 NoSecondRunnerOnAWrittenDay == \A r \in Runners : pend[r] # None => rows[pend[r].day] = None
-NoUnattributedCost == Unattributed(1) + Unattributed(2) = 0
+NoUnattributedCost == Unattributed(1) + Unattributed(2) + Unattributed(3) = 0
 NoWriteAfterRoll == \A d \in Days : rows[d] # None => rows[d].per = 1
-NoSurplusCarried == rows[2] # None => Over(rows[1].led, rows[1].prov) = 0
+NoSurplusCarried == \A d \in Days : rows[d] # None => rows[d].carry = 0
+NoSurplusCarriedTwice == rows[2] # None => rows[1].carry = 0 \/ rows[2].carry = 0
 
 Witness == TRUE
 ControlScope == TRUE

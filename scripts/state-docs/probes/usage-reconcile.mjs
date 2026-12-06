@@ -40,6 +40,12 @@ export const probes = [
   },
   {
     document,
+    name: "Carry a day's ledger sum over its provider sum, whatever it took from the day before",
+    expectedRules: ["NoCostCountedTwice"],
+    mutate: off("CarryNetOfUse"),
+  },
+  {
+    document,
     name: "Witness: a second runner reaches a day that is already written",
     expectedRules: ["Witness"],
     mutate: witness("NoSecondRunnerOnAWrittenDay"),
@@ -58,8 +64,14 @@ export const probes = [
   },
   {
     document,
-    name: "Witness: a day takes the surplus of the day before",
+    name: "Witness: a day carries a surplus to the next",
     expectedRules: ["Witness"],
     mutate: witness("NoSurplusCarried"),
+  },
+  {
+    document,
+    name: "Witness: two days in a row carry a surplus",
+    expectedRules: ["Witness"],
+    mutate: witness("NoSurplusCarriedTwice"),
   },
 ]
