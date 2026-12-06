@@ -4,9 +4,9 @@ title: Stop following the end only when the reader leaves it
 kind: statechart
 status: implemented
 summary: The stack keeps the scroller's reach between its passes, so content
-  getting shorter cannot lower the scroll position on its own, and it knows
-  where a taller screen puts the position. Any other change of the position is
-  the reader's move.
+  getting shorter cannot lower the scroll position on its own, and it measures a
+  position that changed from the end the reader saw, so content arriving in the
+  same frame as a small move does not read as the reader leaving.
 parent: desktop-workspace
 sourceRevision: "0a5d2a9beaf40a9a48fcaaecc03e08a33cd211e6"
 sources:
@@ -22,10 +22,10 @@ model:
 modelCheck:
   sourceRevision: "0a5d2a9beaf40a9a48fcaaecc03e08a33cd211e6"
   checker: tlc-1.7.4
-  date: 2026-12-06T12:08:35.769Z
+  date: 2026-12-06T14:41:33.307Z
   config: tla/services/desktop/workspace/transcript-follow.cfg
-  modelDigest: 0b8f5274f7e8d6422c106d3d3eb236d9fae3f2024cef09d50647a59df197fc61
-  states: 112
+  modelDigest: e4fb121b331afb8b9b23b9c2c80b5ca9441702b13b92917130d38044c1f24d28
+  states: 209
   held:
     - TypeOK
     - EndFollowed
@@ -78,14 +78,23 @@ follows the stack through the transcript's, which asks the stack to settle.
 Between a change and its pass the scroller can reach a little past the
 content, for at most a frame.
 
-The floor cannot cover the screen itself getting taller: the composer gets
-shorter when a message is sent, the transcript gets that room, and the
+The floor cannot cover the screen itself getting taller. When a message is
+sent the transcript's screen is two pixels taller for a moment, and the
 browser lowers a position at the end to fit. The new turn arrives in the same
-frame, so the lowered position is no longer at the end when the pass runs.
-The pass therefore remembers the reach it held. Content cannot end before the
-floor, so a taller screen puts the position at exactly that reach less the
-screen's height. A position found there, below the one the last pass left, is
-the browser's and is not read as the reader moving.
+frame, and by the time the pass runs the screen is back at its height, so
+nothing the pass can read says the browser moved the position.
+
+The pass therefore measures a position that changed from the end the reader
+saw: the end the last pass left, which the floor still marks, or the content's
+end where that is nearer. Content that grew since is not distance the reader
+moved. A reader within the follow threshold of that end is following, and when
+the end grew since they are shown the new end in the same pass. A reader who
+stopped further away has left the end and keeps their place. With nothing
+grown, a reader who nudged up a little is not pulled back by their own scroll.
+
+A screen taller by more than the threshold for only a moment, with content
+arriving in that frame, is still read as the reader leaving. Nothing in the
+window does that today.
 
 ```mermaid
 stateDiagram-v2
@@ -98,15 +107,16 @@ stateDiagram-v2
 
 ## Bounded rule model
 
-Content whose end is zero to three units from the start, a floor, and a
+Content whose end is zero to four units from the start, a floor, and a
 position. Events are the reader moving the screen anywhere the scroller
 reaches, the content growing, the content getting shorter (staying shorter, or
 back at its size before the pass) with the browser lowering the position to
-what the scroller still reaches, the screen getting taller (with or without
-content growing in the same frame) with the browser lowering the position and
-the floor's reach by the same amount, the host asking to follow, and the pass. A
+what the scroller still reaches, the screen getting a little taller (for a
+moment or for good, with or without content growing in the same frame) with
+the browser lowering a position at the end, the host asking to follow, and the
+pass. A position within two units of an end follows it. A
 ghost records where the reader stopped and whether they left the end. The
-rules: settled and following, the end is shown (`EndFollowed`); settled and
+rules: settled and following, the position is the end or just short of it (`EndFollowed`); settled and
 not following, the reader left the end themselves (`FollowUntilReader`);
 settled, a reader who left is where they stopped (`ReaderStays`); settled, the
 floor is at the content's end (`FloorAtEnd`). Rows, measuring and drawing are
