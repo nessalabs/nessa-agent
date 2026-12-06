@@ -210,7 +210,86 @@ async function mainNotLeftAway(run, failures) {
     .locator(css.focusedPane)
     .getByRole("button", { name: "Jump to Latest" })
   if (await away.isVisible().catch(() => false))
-    failures.push("the step left the main chat scrolled away from its newest turn")
+    failures.push(
+      `the step left the main chat scrolled away from its newest turn; ${await scrollWatchReport(run.page)}`,
+    )
+}
+
+async function scrollWatchStart(page) {
+  await page
+    .evaluate(() => {
+      const watch = { log: [], stop: false, last: new Map() }
+      if (window.__scrollWatch) window.__scrollWatch.stop = true
+      window.__scrollWatch = watch
+      const t0 = performance.now()
+      const note = (ev, el, index) => {
+        const entry = [
+          ev,
+          Math.round(performance.now() - t0),
+          index,
+          Math.round(el.scrollTop),
+          Math.round(el.scrollHeight),
+          Math.round(el.clientHeight),
+        ]
+        watch.log.push(entry.join(","))
+        if (watch.log.length > 400) watch.log.splice(0, watch.log.length - 400)
+      }
+      const scrollers = () =>
+        Array.from(document.querySelectorAll(".workspace-transcript"))
+      document.addEventListener(
+        "scroll",
+        (event) => {
+          const list = scrollers()
+          const index = list.indexOf(event.target)
+          if (index >= 0) note("s", event.target, index)
+        },
+        { capture: true, passive: true },
+      )
+      const frame = () => {
+        if (watch.stop) return
+        scrollers().forEach((el, index) => {
+          const key = `${Math.round(el.scrollTop)},${Math.round(el.scrollHeight)},${el.clientHeight}`
+          if (watch.last.get(index) !== key) {
+            watch.last.set(index, key)
+            note("f", el, index)
+          }
+        })
+        requestAnimationFrame(frame)
+      }
+      requestAnimationFrame(frame)
+    })
+    .catch(() => {})
+}
+
+async function scrollWatchReport(page) {
+  return page
+    .evaluate(() => {
+      const watch = window.__scrollWatch
+      const panes = Array.from(document.querySelectorAll(".workspace-transcript")).map(
+        (el, index) => {
+          const stack = el.querySelector('[data-slot="virtual-stack"]')
+          const rows = stack
+            ? Array.from(stack.children)
+                .slice(-8)
+                .map(
+                  (row) =>
+                    `${row.dataset.key ?? (row.dataset.virtualSpace !== undefined ? "space" : row.tagName)}:${Math.round(row.getBoundingClientRect().height)}`,
+                )
+            : []
+          const after = stack
+            ? Array.from(stack.parentElement?.children ?? [])
+                .slice(Array.from(stack.parentElement.children).indexOf(stack) + 1)
+                .map(
+                  (child) =>
+                    `${child.className || child.tagName}:${Math.round(child.getBoundingClientRect().height)}`,
+                )
+            : []
+          return `pane${index}{top ${Math.round(el.scrollTop)} height ${el.scrollHeight} client ${el.clientHeight} rows ${stack?.children.length ?? 0} last [${rows.join(" ")}] after [${after.join(" ")}] view ${el.dataset.transcriptView ?? ""} focused ${!!el.closest("[data-focused], .focused")}}`
+        },
+      )
+      return `${panes.join(" ")} log ${(watch?.log ?? []).slice(-160).join(" | ")}`
+    })
+    .catch((error) => `no scroll report: ${error.message}`)
 }
 
 /**
@@ -795,6 +874,7 @@ await main(
             step,
             async (failures) => {
               const restarts = run.restarts
+              await scrollWatchStart(run.page)
               const action = () => steps[step.kind](run, step, failures)
               await (step.kind === "voice" && stack.realtime
                 ? voiceFixtureEvidence(stack, INSTANCE, failures, action)
