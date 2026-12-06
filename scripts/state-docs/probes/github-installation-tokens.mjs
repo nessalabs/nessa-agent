@@ -39,7 +39,7 @@ export const probes = [
     name: "Witness: two callers share one mint",
     expectedRules: ["Witness"],
     mutate: (spec) =>
-      witness(spec, '~(posts = 1 /\\ \\A c \\in Callers : \\E i \\in issued : i.c = c)'),
+      witness(spec, "~(posts = 1 /\\ \\A c \\in Callers : \\E i \\in issued : i.c = c)"),
   },
   {
     document,
@@ -48,7 +48,7 @@ export const probes = [
     mutate: (spec) =>
       witness(
         spec,
-        '~(\\E i, j \\in issued : i.c # j.c /\\ i.exp = j.exp /\\ i.at # j.at /\\ posts = 1)',
+        "~(\\E i, j \\in issued : i.c # j.c /\\ i.exp = j.exp /\\ i.at # j.at /\\ posts = 1)",
       ),
   },
   {

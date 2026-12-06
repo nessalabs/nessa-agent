@@ -32,20 +32,26 @@ export const probes = [
     document,
     name: "Witness: an App is registered",
     expectedRules: ["Witness"],
-    mutate: (spec) => witness(spec, 'registered = None'),
+    mutate: (spec) => witness(spec, "registered = None"),
   },
   {
     document,
     name: "Witness: a forged callback from another session ends the attempt",
     expectedRules: ["Witness"],
     mutate: (spec) =>
-      witness(spec, '~(\\E n \\in Nonces : attempt[n] = "ended" /\\ pending[n] = None /\\ registered = None /\\ n \\in leaked)'),
+      witness(
+        spec,
+        '~(\\E n \\in Nonces : attempt[n] = "ended" /\\ pending[n] = None /\\ registered = None /\\ n \\in leaked)',
+      ),
   },
   {
     document,
     name: "Witness: a second confirmed attempt replaces nothing",
     expectedRules: ["Witness"],
     mutate: (spec) =>
-      witness(spec, '~(\\A n \\in Nonces : attempt[n] = "ended" /\\ registered = "own" /\\ writes = 1)'),
+      witness(
+        spec,
+        '~(\\A n \\in Nonces : attempt[n] = "ended" /\\ registered = "own" /\\ writes = 1)',
+      ),
   },
 ]
