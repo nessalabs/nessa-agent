@@ -30,8 +30,7 @@ diagramLinks: {}
 
 An organization admin opens Settings › Teams › Usage & limits. The tab shows
 what the organization spent in a period, the cost of each UTC day as bars,
-the chats started and the tasks created and closed, and a table by team or
-by person. A team row opens that team's people. The organization, a team and
+and a table by team or by person with only cost and limit. A team row opens that team's people. The organization, a team and
 a person can each hold a cost limit for a day and for a month. A team's page
 has a Cost limit section, and a person's ⋯ menu there has Set cost limit….
 
@@ -44,7 +43,7 @@ requirements are in `design/features/desktop/usage-and-limits.md`.
 | --- | --- | --- |
 | Which limits exist, their amounts, what was spent and when they reset | the gateway's budget store | shows `budget.list` at its revision |
 | Whether a change is saved | the gateway (`budget.set`, `budget.remove`) | sends it at the revision it read and shows the refusal |
-| Cost, chats and tasks per team, person and day | the gateway (`usage.summary`) | shows the rows and totals as answered, sorted by cost |
+| Cost per team, person and day | the gateway (`usage.summary`) | shows the rows and totals as answered, sorted by cost |
 | Who may read usage and limits | the gateway | shows "Only an admin of this organization sees usage." on `forbidden`, and no Cost limit section |
 | Which period and grouping are shown | the tab | one button each, naming the choice |
 | What is typed in the editor | the limit editor | kept through a refusal |
