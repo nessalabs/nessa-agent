@@ -24,7 +24,7 @@ The restore order is the HostedRestore model
 - **DADM-002**: `schema_report` names every registered part of the deployment's database with the version found and the version this build needs, and writes nothing, not even for a deployment that never started. A part from another version is reported as a conflict, fails `nessa deployment check`, and refuses a restore as `Mismatch`.
   Required scenarios: a-new-deployment-reports-nothing-and-creates-nothing, another-version-is-reported-and-refuses-a-restore, check-lists-every-part-and-writes-nothing
 - **DADM-003**: `recreate` is refused unless it is confirmed with this deployment's id and no replica holds the lease. It then drops every schema of the deployment and makes the registered parts again in one transaction, on a new store incarnation. The epoch never goes back: the new lease starts above the old lease epoch and every fence, and the new fences start there too, so a process of the old deployment is refused by the new stores.
-  Required scenarios: recreate-needs-this-deployments-id-and-a-free-lease, the-old-epoch-cannot-open-or-write-any-store-before-the-new-leader-does
+  Required scenarios: recreate-needs-this-deployments-id-and-a-free-lease, the-old-epoch-cannot-open-or-write-any-store-before-the-new-leader-does, a-recreate-waits-for-a-write-in-flight-instead-of-deadlocking
 
 - **DADM-004**: A restore ends every browser session of the deployment in one journal record with the reason `Restored`. Replay refuses a `Restored` record that leaves any session standing, and `remove_all` takes no other reason.
   Required scenarios: a-restore-ends-every-session-in-one-journal-record, a-restored-record-that-keeps-a-session-is-refused-on-replay
@@ -61,6 +61,17 @@ whether a version fits (`SchemaVersion`), made a restore take every fence
 table's lock before it truncates (a writer in flight used to deadlock it),
 checks the source's fences before copying, and reads the scratch copy with
 `search_path = pg_catalog` and no panicking reads.
+
+Codex round 1 found two things. A recreate emptied the record tables before it
+took the record store's fence, so a write in flight (fence first, then tables)
+could deadlock it. Round 2 had fixed that order for a restore only: the rule
+"take every fence before touching a store" lived in one of its two callers. It
+is now one step (`gate`) that both a restore and a recreate run first, with a
+test that holds a write open across a recreate. The other: the check that the
+source is not the cell compared the cluster's system identifier, which a
+point-in-time copy of the cluster shares, so the real restore source would have
+been refused. The check now asks the source whether it can see a lock the
+cell's own transaction holds, which is true only for the same running database.
 
 Known limits, recorded in the tracking issue: a record store of another format,
 or one that was never made, is dropped by `recreate` and has no fence until the

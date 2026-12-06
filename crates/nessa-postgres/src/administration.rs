@@ -365,18 +365,42 @@ impl PostgresAdministration {
     }
 
     async fn apart(cell: &Transaction<'_>, scratch: &Transaction<'_>) -> Result<(), Refusal> {
-        const IDENTITY: &str =
-            "SELECT (SELECT system_identifier::text FROM pg_control_system()), current_database()::text";
-        let here = cell.query_one(IDENTITY, &[]).await?;
-        let there = scratch
-            .query_one(IDENTITY, &[])
+        let mark = cell
+            .query_one(
+                "SELECT a, b, pg_advisory_xact_lock(a, b)::text
+                   FROM (SELECT (random() * 2000000000)::int AS a,
+                                (random() * 2000000000)::int AS b) AS mark",
+                &[],
+            )
+            .await?;
+        let (first, second): (i32, i32) = (mark.try_get(0)?, mark.try_get(1)?);
+        let seen = scratch
+            .query_opt(
+                "SELECT 1 FROM pg_locks l JOIN pg_database d ON d.oid = l.database
+                  WHERE l.locktype = 'advisory' AND d.datname = current_database()
+                    AND l.classid::bigint = $1::bigint AND l.objid::bigint = $2::bigint
+                    AND l.objsubid = 2 AND l.granted",
+                &[&i64::from(first), &i64::from(second)],
+            )
             .await
             .map_err(Refusal::Scratch)?;
-        let pair = |row: &tokio_postgres::Row| -> Result<(String, String), tokio_postgres::Error> {
-            Ok((row.try_get(0)?, row.try_get(1)?))
-        };
-        if pair(&here)? == pair(&there).map_err(Refusal::Scratch)? {
+        if seen.is_some() {
             return Err(AdminError::Source("the source is the cell's own database".into()).into());
+        }
+        Ok(())
+    }
+
+    async fn gate(
+        transaction: &Transaction<'_>,
+        standing: &[(&SchemaLayout, &Found)],
+    ) -> Result<(), tokio_postgres::Error> {
+        for (layout, found) in standing {
+            for fence in layout.fences.iter().filter(|fence| fence.within(found)) {
+                let (table, _) = layout.fence(fence);
+                transaction
+                    .batch_execute(&format!("LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE"))
+                    .await?;
+            }
         }
         Ok(())
     }
@@ -409,11 +433,14 @@ impl PostgresAdministration {
             return Err(AdminError::Mismatch(conflicts).into());
         }
 
+        let standing: Vec<(&SchemaLayout, &Found)> = copied
+            .iter()
+            .map(|(layout, found)| (*layout, found))
+            .collect();
+        Self::gate(cell, &standing).await?;
         for (layout, found) in &copied {
             for fence in layout.fences.iter().filter(|fence| fence.within(found)) {
                 let (table, column) = layout.fence(fence);
-                cell.batch_execute(&format!("LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE"))
-                    .await?;
                 let theirs = Fence::stored(scratch, &table, &column)
                     .await
                     .map_err(Refusal::Scratch)?;
@@ -602,6 +629,9 @@ impl DeploymentAdministration for PostgresAdministration {
         for layout in &self.layouts {
             let found = found(&transaction, layout).await.map_err(unavailable)?;
             if let Some(found) = &found {
+                Self::gate(&transaction, &[(layout, found)])
+                    .await
+                    .map_err(unavailable)?;
                 for fence in layout.fences.iter().filter(|fence| fence.within(found)) {
                     let (table, column) = layout.fence(fence);
                     let stored = Fence::stored(&transaction, &table, &column)

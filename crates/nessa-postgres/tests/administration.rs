@@ -587,3 +587,42 @@ async fn spec_dadm_005_audit_records_outlive_a_recreate_and_a_restore() {
     assert!(!report.iter().any(SchemaVersion::conflicts), "{report:?}");
     cell.drop_scratch().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_dadm_003_a_recreate_waits_for_a_write_in_flight_instead_of_deadlocking() {
+    let Some(url) = url() else { return };
+    let cell = std::sync::Arc::new(Cell::open(&url).await);
+    let schemas = DeploymentSchemas::for_deployment(&cell.deployment);
+    let records = schemas.records.clone();
+    let mut writer = cell.pool.get().await.unwrap();
+    let write = writer.transaction().await.unwrap();
+    write
+        .execute(
+            &format!("UPDATE \"{records}\".es_store SET revision=revision+1"),
+            &[],
+        )
+        .await
+        .unwrap();
+    let recreating = {
+        let cell = cell.clone();
+        tokio::spawn(async move { cell.admin.recreate(&cell.deployment).await })
+    };
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(
+        !recreating.is_finished(),
+        "recreate did not wait for the writer"
+    );
+    write
+        .execute(
+            &format!(
+                "INSERT INTO \"{records}\".es_lifetimes(lifetime,public_id,incarnation)
+                 VALUES(1,'late',decode(repeat('00',16),'hex'))"
+            ),
+            &[],
+        )
+        .await
+        .unwrap();
+    write.commit().await.unwrap();
+    recreating.await.unwrap().unwrap();
+    assert!(cell.rows("records").await.is_empty());
+}
