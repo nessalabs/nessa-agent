@@ -94,3 +94,25 @@ fn every_refusal_says_what_was_wrong() {
         ]
     );
 }
+
+#[test]
+fn a_sandbox_names_its_own_deployments_egress() {
+    let deployment = DeploymentId::new("acme").unwrap();
+    let sandbox = deployment.sandbox_name("s1-0a1b2c3d-g1");
+    assert_eq!(sandbox, "s1-0a1b2c3d-g1.sandboxes.acme.nessa.internal");
+    assert_eq!(
+        DeploymentId::of_sandbox_name(&sandbox),
+        Some(deployment.clone())
+    );
+    assert_eq!(deployment.egress_name(), "egress.acme.nessa.internal");
+    for other in [
+        "acme.replicas.nessa.internal",
+        ".sandboxes.acme.nessa.internal",
+        "a.b.sandboxes.acme.nessa.internal",
+        "s1.sandboxes.a.b.nessa.internal",
+        "s1.sandboxes.ACME.nessa.internal",
+        "s1.sandboxes.acme.nessa.internal.evil",
+    ] {
+        assert_eq!(DeploymentId::of_sandbox_name(other), None, "{other}");
+    }
+}

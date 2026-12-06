@@ -4,6 +4,7 @@ use std::{
     time::Duration,
 };
 
+use nessa_deployment::DeploymentId;
 use rustls::{
     pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer, ServerName},
     ClientConfig, RootCertStore,
@@ -33,14 +34,9 @@ fn invalid(what: &str, error: impl std::fmt::Display) -> io::Error {
 }
 
 pub fn egress_name(subject: &str) -> io::Result<String> {
-    let (_, deployment) = subject
-        .strip_suffix(".nessa.internal")
-        .and_then(|rest| rest.split_once(".sandboxes."))
-        .filter(|(instance, deployment)| {
-            !instance.is_empty() && !deployment.is_empty() && !deployment.contains('.')
-        })
-        .ok_or_else(|| invalid("workload subject", "not a sandbox workload name"))?;
-    Ok(format!("egress.{deployment}.nessa.internal"))
+    DeploymentId::of_sandbox_name(subject)
+        .map(|deployment| deployment.egress_name())
+        .ok_or_else(|| invalid("workload subject", "not a sandbox workload name"))
 }
 
 fn workload_roots(chain_pem: &str) -> io::Result<RootCertStore> {

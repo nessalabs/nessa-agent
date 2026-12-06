@@ -4581,6 +4581,7 @@ dependencies = [
  "libc",
  "nessa-agent-install",
  "nessa-agent-launch",
+ "nessa-deployment",
  "nessa-protocol",
  "nessa-timer",
  "rcgen",
