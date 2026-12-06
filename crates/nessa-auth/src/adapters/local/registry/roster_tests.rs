@@ -245,10 +245,69 @@ fn spec_idp_002_a_withdrawn_invite_lets_nobody_in() {
     );
 }
 
+fn second_admin(store: &LocalCredentialStore) -> PrincipalId {
+    invite(store, "grace@example.com", ExternalRole::Admin, None, 900).unwrap();
+    let grace = token("sub_grace", Some("grace@example.com"), None);
+    let credential = sign_in(store, &grace, 901).unwrap();
+    membership(store, &credential).principal_id().clone()
+}
+
+#[test]
+fn spec_idp_010_the_only_admin_is_neither_removed_nor_made_a_member() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    invite(&store, "ada@example.com", ExternalRole::Admin, None, 1_000).unwrap();
+    let ada = token("sub_1", Some("ada@example.com"), None);
+    let credential = sign_in(&store, &ada, 1_001).unwrap();
+    let person = membership(&store, &credential).principal_id().clone();
+    let before = external(&store).transitions.len();
+    assert_eq!(
+        ready(store.remove(&person, &act(1_002))),
+        Err(HostedPeopleError::LastAdmin)
+    );
+    assert_eq!(
+        ready(store.set_role(&person, ExternalRole::Member, &act(1_003))),
+        Err(HostedPeopleError::LastAdmin)
+    );
+    assert_eq!(
+        membership(&store, &credential).role(),
+        MembershipRole::Admin
+    );
+    assert_eq!(
+        external(&store).transitions.len(),
+        before,
+        "a refused change leaves no record"
+    );
+}
+
+#[test]
+fn spec_idp_010_with_another_admin_either_one_may_go_but_not_both() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    let grace = second_admin(&store);
+    invite(&store, "ada@example.com", ExternalRole::Admin, None, 1_000).unwrap();
+    let ada = token("sub_1", Some("ada@example.com"), None);
+    let credential = sign_in(&store, &ada, 1_001).unwrap();
+    let person = membership(&store, &credential).principal_id().clone();
+    ready(store.set_role(&person, ExternalRole::Member, &act(1_002))).unwrap();
+    assert_eq!(
+        ready(store.remove(&grace, &act(1_003))),
+        Err(HostedPeopleError::LastAdmin),
+        "a removed or demoted admin does not count"
+    );
+    ready(store.set_role(&person, ExternalRole::Admin, &act(1_004))).unwrap();
+    ready(store.remove(&grace, &act(1_005))).unwrap();
+    assert_eq!(
+        ready(store.remove(&person, &act(1_006))),
+        Err(HostedPeopleError::LastAdmin)
+    );
+}
+
 #[test]
 fn spec_idp_002_an_admin_removes_restores_and_changes_roles_with_evidence() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(&directory);
+    second_admin(&store);
     invite(&store, "ada@example.com", ExternalRole::Member, None, 1_000).unwrap();
     let ada = token("sub_1", Some("ada@example.com"), None);
     let credential = sign_in(&store, &ada, 1_001).unwrap();
@@ -287,7 +346,7 @@ fn spec_idp_002_an_admin_removes_restores_and_changes_roles_with_evidence() {
     let recorded: Vec<_> = external(&store)
         .transitions
         .into_iter()
-        .skip(1)
+        .skip(2)
         .map(|change| {
             (
                 change.before,
@@ -331,6 +390,7 @@ fn spec_idp_002_an_admin_removes_restores_and_changes_roles_with_evidence() {
 fn a_removed_person_invited_again_keeps_their_principal_and_another_subject_is_a_new_person() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(&directory);
+    second_admin(&store);
     invite(&store, "ada@example.com", ExternalRole::Admin, None, 1_000).unwrap();
     let ada = token("sub_1", Some("ada@example.com"), None);
     let credential = sign_in(&store, &ada, 1_001).unwrap();

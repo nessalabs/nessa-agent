@@ -39,6 +39,7 @@ pub struct CognitoConfig {
 
 pub struct CognitoUsers {
     calls: Calls,
+    taking_admin: tokio::sync::Mutex<()>,
     pool: String,
     issuer: String,
     admin_group: String,
@@ -92,6 +93,7 @@ impl CognitoUsers {
                 credentials,
                 config.call_timeout,
             )?,
+            taking_admin: tokio::sync::Mutex::new(()),
             pool: config.user_pool_id,
             issuer: config.issuer,
             admin_group: config.admin_group,
@@ -127,14 +129,18 @@ impl CognitoUsers {
         self.pages("ListUsers", "PaginationToken", ask).await
     }
 
-    async fn admins(&self) -> Result<HashSet<String>, Refusal> {
+    async fn admin_users(&self) -> Result<Vec<PoolUser>, Refusal> {
         let ask = json!({
             "UserPoolId": self.pool,
             "GroupName": self.admin_group,
             "Limit": PAGE_USERS,
         });
+        self.pages("ListUsersInGroup", "NextToken", ask).await
+    }
+
+    async fn admins(&self) -> Result<HashSet<String>, Refusal> {
         Ok(self
-            .pages("ListUsersInGroup", "NextToken", ask)
+            .admin_users()
             .await?
             .into_iter()
             .map(|user| user.subject)
@@ -310,8 +316,27 @@ impl CognitoUsers {
         }
     }
 
+    async fn another_admin_stays(&self, subject: &str) -> Result<(), HostedPeopleError> {
+        let admins: Vec<PoolUser> = self
+            .admin_users()
+            .await
+            .map_err(refused)?
+            .into_iter()
+            .filter(PoolUser::is_member)
+            .collect();
+        let is_admin = admins.iter().any(|admin| admin.subject == subject);
+        let another = admins.iter().any(|admin| admin.subject != subject);
+        if is_admin && !another {
+            Err(HostedPeopleError::LastAdmin)
+        } else {
+            Ok(())
+        }
+    }
+
     async fn remove_person(&self, subject: &str) -> Result<(), HostedPeopleError> {
         let user = self.by_subject(subject).await?;
+        let _one_at_a_time = self.taking_admin.lock().await;
+        self.another_admin_stays(subject).await?;
         self.change("AdminDisableUser", &user.username)
             .await
             .map_err(refused)?;
@@ -343,6 +368,10 @@ impl CognitoUsers {
         let user = self.by_subject(subject).await?;
         if !user.enabled {
             return Err(HostedPeopleError::Conflict);
+        }
+        let _one_at_a_time = self.taking_admin.lock().await;
+        if role == ExternalRole::Member {
+            self.another_admin_stays(subject).await?;
         }
         self.give_role(&user, role).await.map_err(refused)
     }

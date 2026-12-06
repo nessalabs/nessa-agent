@@ -224,6 +224,7 @@ impl ProviderHarness for Groups {
 #[derive(Default)]
 struct WorkosState {
     members: BTreeMap<String, &'static str>,
+    names: BTreeMap<String, String>,
     events: Vec<Value>,
     listed_at: usize,
 }
@@ -234,6 +235,15 @@ struct FakeWorkos(Mutex<WorkosState>);
 fn membership(user: &str, role: &str) -> Value {
     json!({"object": "organization_membership", "id": format!("om_{user}"), "user_id": user,
            "organization_id": ORGANIZATION, "role": {"slug": role}, "status": "active"})
+}
+
+fn workos_user(user: &str, name: Option<&String>) -> Value {
+    let (first, last) = match name.and_then(|name| name.split_once(' ')) {
+        Some((first, last)) => (Some(first), Some(last)),
+        None => (name.map(String::as_str), None),
+    };
+    json!({"object": "user", "id": user, "email": format!("{user}@example.com"),
+           "email_verified": true, "first_name": first, "last_name": last})
 }
 
 fn query<'a>(path: &'a str, name: &str) -> Option<&'a str> {
@@ -264,6 +274,15 @@ impl WorkosApi for FakeWorkos {
                     .map(|(user, role)| membership(user, role))
                     .collect();
                 json!({"data": data, "list_metadata": {"after": null}})
+            } else if path.starts_with("/user_management/users?") {
+                let data: Vec<Value> = state
+                    .members
+                    .keys()
+                    .map(|user| workos_user(user, state.names.get(user)))
+                    .collect();
+                json!({"data": data, "list_metadata": {"after": null}})
+            } else if let Some(user) = path.strip_prefix("/user_management/users/") {
+                workos_user(user, state.names.get(user))
             } else {
                 return Err(AccessError::Unavailable);
             };
@@ -296,6 +315,9 @@ impl ProviderHarness for Workos {
     }
     fn mint(&self, request: &TokenRequest<'_>) -> Option<CredentialEvidence> {
         let mut claims = identity_claims(request);
+        claims.remove("name");
+        claims.remove("email");
+        claims.remove("email_verified");
         let organization = match request.tenant {
             Tenant::Own => ORGANIZATION,
             Tenant::Other => "org_other",
@@ -312,7 +334,10 @@ impl ProviderHarness for Workos {
     fn change(&self, subject: &str, change: ProviderChange<'_>) {
         let mut state = self.api.0.lock().unwrap();
         let (kind, role) = match change {
-            ProviderChange::Member { role, .. } => {
+            ProviderChange::Member { role, name } => {
+                if let Some(name) = name {
+                    state.names.insert(subject.to_owned(), name.to_owned());
+                }
                 let kind = if state.members.contains_key(subject) {
                     "organization_membership.updated"
                 } else {

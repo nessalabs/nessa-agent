@@ -118,6 +118,9 @@ describe("people", () => {
     expect(personRefusal(new NessaRpcError("person_standing_conflict", "no"))).toBe(
       "person_standing_conflict",
     )
+    expect(personRefusal(new NessaRpcError("person_last_admin", "no"))).toBe(
+      "person_last_admin",
+    )
     expect(personRefusal(new NessaRpcError("revision_conflict", "moved"))).toBe(
       "revision_conflict",
     )

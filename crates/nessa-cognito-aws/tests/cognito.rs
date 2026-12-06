@@ -616,11 +616,7 @@ async fn spec_idp_005_a_wrong_key_scope_pool_or_group_reads_as_unavailable() {
         );
         assert_eq!(
             users.remove("sub-1").await,
-            if number == 4 {
-                Ok(())
-            } else {
-                Err(HostedPeopleError::Unavailable)
-            },
+            Err(HostedPeopleError::Unavailable),
             "case {number}"
         );
         fake.change_user("sub-1", |user| user.enabled = true);
@@ -916,6 +912,8 @@ async fn spec_idp_008_a_removal_disables_and_signs_out_and_a_restore_enables() {
 async fn spec_idp_008_a_role_is_the_admin_group_and_changes_only_when_it_differs() {
     let fake = pool();
     fake.put_user("sub-1", None, None);
+    fake.put_user("sub-0", None, None);
+    admin(&fake, "sub-0");
     let users = users(&fake);
     users.set_role("sub-1", ExternalRole::Member).await.unwrap();
     users.set_role("sub-1", ExternalRole::Admin).await.unwrap();
@@ -930,6 +928,66 @@ async fn spec_idp_008_a_role_is_the_admin_group_and_changes_only_when_it_differs
         .filter(|call| call.starts_with("Admin"))
         .collect();
     assert_eq!(changes, ["AdminAddUserToGroup", "AdminRemoveUserFromGroup"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_idp_010_the_only_admin_of_the_pool_is_neither_removed_nor_made_a_member() {
+    let fake = pool();
+    for subject in ["sub-1", "sub-2", "sub-3"] {
+        fake.put_user(subject, None, None);
+    }
+    admin(&fake, "sub-1");
+    admin(&fake, "sub-2");
+    assert!(fake.change_user("sub-2", |user| user.enabled = false));
+    let users = users(&fake);
+    assert_eq!(
+        users.remove("sub-1").await,
+        Err(HostedPeopleError::LastAdmin),
+        "a disabled admin does not count"
+    );
+    assert_eq!(
+        users.set_role("sub-1", ExternalRole::Member).await,
+        Err(HostedPeopleError::LastAdmin)
+    );
+    assert!(!fake.calls().iter().any(|call| call.starts_with("Admin")));
+    users.remove("sub-3").await.unwrap();
+    users.set_role("sub-1", ExternalRole::Admin).await.unwrap();
+
+    admin(&fake, "sub-3");
+    assert!(fake.change_user("sub-3", |user| user.enabled = true));
+    users.set_role("sub-1", ExternalRole::Member).await.unwrap();
+    assert_eq!(
+        users.remove("sub-3").await,
+        Err(HostedPeopleError::LastAdmin)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_idp_010_two_admins_removed_at_once_leave_one() {
+    let fake = pool();
+    for subject in ["sub-1", "sub-2"] {
+        fake.put_user(subject, None, None);
+        admin(&fake, subject);
+    }
+    let users = Arc::new(users(&fake));
+    let (first, second) = tokio::join!(users.remove("sub-1"), users.remove("sub-2"));
+    assert!(
+        matches!(
+            (first, second),
+            (Ok(()), Err(HostedPeopleError::LastAdmin))
+                | (Err(HostedPeopleError::LastAdmin), Ok(()))
+        ),
+        "one goes and the other is refused"
+    );
+    assert_eq!(
+        listed(&users)
+            .await
+            .unwrap()
+            .iter()
+            .filter(|member| member.role == ExternalRole::Admin)
+            .count(),
+        1
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1091,6 +1149,8 @@ async fn spec_idp_008_a_pool_that_signs_in_by_username_is_managed_the_same_way()
         Ok(&subject)
     );
     fake.accept_invite("ned@example.com").unwrap();
+    fake.put_user("sub-0", None, None);
+    admin(&fake, "sub-0");
     users.remove(&subject).await.unwrap();
     assert!(!fake.user(&subject).unwrap().enabled);
     users.restore(&subject, ExternalRole::Member).await.unwrap();

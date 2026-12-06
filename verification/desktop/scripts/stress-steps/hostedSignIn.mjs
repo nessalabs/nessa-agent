@@ -17,7 +17,7 @@ import { FAKE_OIDC_CLIENT, FAKE_OIDC_ORGANIZATION } from "../lib/fake-oidc.mjs"
 export const plan = {
   knob: "hostedSignIns",
   default: 1,
-  what: "times a hosted organization gateway signs people in through a fake WorkOS-shaped provider: the gateway describes its provider, a member signs in through it (PKCE code exchange) and connects with the ID token, session.refresh moves the session's end to the new token's, a refresh the provider rate-limits keeps the sign-in and the next one succeeds, another person's token is refused, the sign-in's token is never handed to another gateway, the phone's Rust path (hosted_phone) signs in into its Keychain, opens over the gateway's WebSocket with the ID token, refreshes, and signs out, the gateway's own credential still works, a browser signs in with the ID token and its cookie ends with it, and a person the provider removed is refused; with a plain OIDC provider (no directory feed) a demotion arrives with the next token and an older token does not undo it",
+  what: "times a hosted organization gateway signs people in through a fake WorkOS-shaped provider: the gateway describes its provider, a member signs in through it (PKCE code exchange) and connects with the ID token, a person whose access token carries no name is named from the provider's user record, session.refresh moves the session's end to the new token's, a refresh the provider rate-limits keeps the sign-in and the next one succeeds, another person's token is refused, the sign-in's token is never handed to another gateway, the phone's Rust path (hosted_phone) signs in into its Keychain, opens over the gateway's WebSocket with the ID token, refreshes, and signs out, the gateway's own credential still works, a browser signs in with the ID token and its cookie ends with it, and a person the provider removed is refused; with a plain OIDC provider (no directory feed) a demotion arrives with the next token and an older token does not undo it",
   after: 350,
 }
 
@@ -70,12 +70,20 @@ export default async function hostedSignInStep(run, step, failures) {
     if ((await fetch(`${run.stack.gateway.url}${DISCOVERY}`)).status !== 404)
       failures.push("a gateway with no identity provider describes a hosted sign-in")
 
+    idp.person("user_admin", { name: "Ada Admin" })
     idp.member("user_admin", "admin")
     idp.member("user_member", "member")
     if (!(await hosted.applied()))
       failures.push("the hosted gateway's leader did not read the provider's directory")
     const admin = await hosted.signIn("user_admin")
     const ready = admin.client.productSession
+    const named = (await admin.client.shares.candidates()).people.find(
+      (each) => each.principalId === ready.principalId,
+    )?.displayName
+    if (named !== "Ada Admin")
+      failures.push(
+        `a person whose token carries no name is named ${named}, not the provider's user record`,
+      )
     if (!ready.principalId?.startsWith("ext_principal_"))
       failures.push(`a hosted sign-in became principal ${ready.principalId}`)
     const held = await admin.signIn.tokens()

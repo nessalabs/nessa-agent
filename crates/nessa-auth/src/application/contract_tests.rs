@@ -484,6 +484,27 @@ fn asks(address: &str, role: ExternalRole, name: Option<&str>) -> InviteRequest 
     }
 }
 
+async fn the_roster_keeps_its_only_admin(world: &World<'_>) {
+    let admin = world.sign_in(&ADMIN, 1).await.unwrap();
+    let (_, _, principal) = world.standing(&admin).await;
+    let people = world.store.people.as_ref();
+    assert_eq!(
+        people.remove(&principal, &world.act(1)).await,
+        Err(HostedPeopleError::LastAdmin),
+        "the only admin is not removed"
+    );
+    assert_eq!(
+        people
+            .set_role(&principal, ExternalRole::Member, &world.act(1))
+            .await,
+        Err(HostedPeopleError::LastAdmin),
+        "nor made a member"
+    );
+    let (active, role, _) = world.standing(&admin).await;
+    assert!(active);
+    assert_eq!(role, MembershipRole::Admin);
+}
+
 async fn only_a_managing_source_takes_an_admins_word(world: &World<'_>) {
     assert_eq!(
         world
@@ -644,7 +665,9 @@ pub async fn identity_provider_contract(harness: &dyn ProviderHarness) {
     removal_ends_access_and_return_keeps_the_person(&world, &member).await;
     if harness.manages_people() {
         the_provider_manages_people(&world).await;
-    } else if world.source != MembershipSource::Roster {
+    } else if world.source == MembershipSource::Roster {
+        the_roster_keeps_its_only_admin(&world).await;
+    } else {
         only_a_managing_source_takes_an_admins_word(&world).await;
     }
     a_deposed_leader_writes_nothing(&world).await;
