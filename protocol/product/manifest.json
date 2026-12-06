@@ -92,6 +92,48 @@
       "lane": "requests",
       "result": "PersonRenameResult"
     },
+    "person.membership": {
+      "params": null,
+      "grant": "person.manage",
+      "lane": "requests",
+      "result": "PersonMembershipResult"
+    },
+    "person.invite": {
+      "params": "PersonInviteParams",
+      "grant": "person.manage",
+      "lane": "requests",
+      "result": "PersonInviteResult"
+    },
+    "person.invites": {
+      "params": "PersonInvitesParams",
+      "grant": "person.manage",
+      "lane": "requests",
+      "result": "PersonInvitesResult"
+    },
+    "person.withdrawInvite": {
+      "params": "PersonWithdrawInviteParams",
+      "grant": "person.manage",
+      "lane": "requests",
+      "result": "PersonChangeResult"
+    },
+    "person.remove": {
+      "params": "PersonRemoveParams",
+      "grant": "person.manage",
+      "lane": "requests",
+      "result": "PersonChangeResult"
+    },
+    "person.restore": {
+      "params": "PersonRestoreParams",
+      "grant": "person.manage",
+      "lane": "requests",
+      "result": "PersonChangeResult"
+    },
+    "person.setRole": {
+      "params": "PersonSetRoleParams",
+      "grant": "person.manage",
+      "lane": "requests",
+      "result": "PersonChangeResult"
+    },
     "group.rename": {
       "params": "GroupRenameParams",
       "grant": "group.manage",

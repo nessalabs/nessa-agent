@@ -27,6 +27,7 @@ struct Provider {
     hosted: bool,
     issuer: Option<&'static str>,
     presented: Option<&'static str>,
+    scopes: Option<&'static [&'static str]>,
 }
 
 impl HostedHttp for Provider {
@@ -38,7 +39,7 @@ impl HostedHttp for Provider {
                     body: Value::Null,
                 });
             }
-            json!({"issuer": ISSUER, "clientId": "client", "audience": "client", "scopes": ["openid", "offline_access"], "presentedToken": self.presented.unwrap_or("id_token"), "authorizeParameters": [{"name": "organization_id", "value": "org"}, {"name": "redirect_uri", "value": "https://evil.example.com/cb"}]})
+            json!({"issuer": ISSUER, "clientId": "client", "audience": "client", "scopes": self.scopes.unwrap_or(&["openid", "offline_access"]), "presentedToken": self.presented.unwrap_or("id_token"), "authorizeParameters": [{"name": "organization_id", "value": "org"}, {"name": "redirect_uri", "value": "https://evil.example.com/cb"}]})
         } else if url == format!("{ISSUER}/.well-known/openid-configuration") {
             json!({"issuer": self.issuer.unwrap_or(ISSUER), "authorization_endpoint": format!("{ISSUER}/authorize"), "token_endpoint": format!("{ISSUER}/token")})
         } else {
@@ -354,6 +355,39 @@ fn a_token_near_its_end_is_refreshed_and_a_refused_refresh_signs_out() {
         current_token(&http, &store, GATEWAY, 1_190),
         Err(HostedError::SignedOut)
     );
+}
+
+#[test]
+fn a_provider_without_refresh_tokens_is_asked_for_the_gateways_scopes_and_signs_in_again_at_expiry()
+{
+    let http = Provider {
+        hosted: true,
+        scopes: Some(&["openid", "profile", "email"]),
+        ..Provider::default()
+    };
+    let token = jwt(2_000, 1_000);
+    http.answers.lock().unwrap().push(Answer {
+        status: 200,
+        body: json!({"id_token": token}),
+    });
+    let store = Store::default();
+    let mut asked = String::new();
+    let tokens = run_sign_in(&http, &store, |url| {
+        asked = url.to_owned();
+        format!(
+            "http://127.0.0.1:4000/callback?code=c1&state={}",
+            query(url, "state")
+        )
+    })
+    .unwrap();
+    assert_eq!(query(&asked, "scope"), "openid profile email");
+    assert_eq!(tokens.refresh_token, None);
+    assert_eq!(current_token(&http, &store, GATEWAY, 1_999).unwrap(), token);
+    assert_eq!(
+        current_token(&http, &store, GATEWAY, 2_000),
+        Err(HostedError::SignedOut)
+    );
+    assert_eq!(http.posted.lock().unwrap().len(), 1);
 }
 
 #[test]

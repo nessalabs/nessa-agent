@@ -1305,9 +1305,12 @@ R = required in a hosted cell, O = optional, — = must be unset in hosted. Owne
 | `NESSA_RELAY_LISTEN` | P2-2 | R `[::]:7443` | |
 | `NESSA_RELAY_ADDRESS` | P2-2 | R | `<machine>.vm.<app>.internal:7443` |
 | `NESSA_WORKLOAD_IDENTITY_DIR` | P2-2 `leader_relay::FileIdentity` | R | `/run/nessa/workload` (secret files) |
-| `NESSA_IDENTITY_ISSUER`, `_PROVIDER`, `_CLIENT_ID`, `_ORGANIZATION` | P2-4 `env::environment` | R | |
-| `NESSA_IDENTITY_ADMIN_ROLE`, `_ORGANIZATION_CLAIM`, `_ROLE_CLAIM`, `_API_URL` | P2-4 | O | |
-| `NESSA_IDENTITY_API_KEY` | P2-4 | R secret if `workos` | |
+| `NESSA_IDENTITY_ISSUER`, `_CLIENT_ID` | P2-4 `env::hosted_identity` | R | every setting and refusal: [membership sources](../../state/services/auth/auth-membership-sources.md#settings) |
+| `NESSA_IDENTITY_PROVIDER`, `_ADMIN_ROLE`, `_SCOPES`, `_ORGANIZATION_CLAIM`, `_ROLE_CLAIM`, `_API_URL` | P2-4 | O | |
+| `NESSA_IDENTITY_ORGANIZATION` | P2-4 | R if `workos` | |
+| `NESSA_IDENTITY_MEMBERS`, `_FIRST_ADMIN` | P2-4 | R if `oidc` has no organization | `roster` and the first admin's email |
+| `NESSA_IDENTITY_USER_POOL_ID` | P2-4 `nessa-cognito-aws` | R if `cognito` | `<region>_<id>`; the issuer must be `https://cognito-idp.<region>.amazonaws.com/<pool id>`; signs with the `AWS_*` keys below or the instance role; IAM actions: [membership sources](../../state/services/auth/auth-membership-sources.md#cognito) |
+| `NESSA_IDENTITY_API_KEY`, `_TOKEN_AUDIENCE` | P2-4 | R (key: secret) if `workos` | |
 | `NESSA_BLOB_ENDPOINT`, `_BUCKET`, `_REGION` | P2-3 S3 adapter | R | R2: `https://<acct>.r2.cloudflarestorage.com`, region `auto` |
 | `NESSA_BLOB_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` | P2-3 | R secret | scoped to the bucket |
 | `NESSA_KMS_KEY_ID`, `NESSA_KMS_REGION` | `nessa-kms-aws` (P2-H) | R for a shared deployment | the org's key; a shared deployment without it does not start, a local one seals with key files in `<auth>/secret-keys/` |

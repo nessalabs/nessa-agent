@@ -6,7 +6,7 @@
 //! fact with its cursor in one fenced registry write that lands only while
 //! the stored cursor is the one it read. A refused write is dropped and read
 //! again; nothing outside the registry remembers progress.
-use super::identity_verifier::{ExternalMembers, ExternalRole};
+use super::identity_verifier::{ExternalMembers, ExternalProfile, ExternalRole};
 use super::ports::{AccessError, PortFuture};
 
 /// An opaque feed position: the provider's own event id or page token.
@@ -24,7 +24,15 @@ impl FeedCursor {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+    pub fn listing(digest: &str) -> Result<Self, AccessError> {
+        Self::new(format!("{LISTING_CURSOR}{digest}"))
+    }
+    pub fn is_listing(&self) -> bool {
+        self.0.starts_with(LISTING_CURSOR)
+    }
 }
+
+const LISTING_CURSOR: &str = "list:";
 
 /// What the provider says about one membership now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,6 +52,7 @@ pub struct DirectoryFact {
     pub subject: String,
     pub organization: String,
     pub change: MembershipChange,
+    pub profile: ExternalProfile,
     pub cursor: FeedCursor,
 }
 
@@ -56,14 +65,27 @@ pub enum DirectoryRead {
     CursorExpired,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DirectoryMember {
+    pub subject: String,
+    pub role: ExternalRole,
+    pub profile: ExternalProfile,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SnapshotKind {
+    Resync,
+    Listing,
+}
+
 /// Every current member of one organization, and the feed position the
 /// list is current at.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DirectorySnapshot {
     pub issuer: String,
     pub organization: String,
-    /// (subject, role) of every current member.
-    pub members: Vec<(String, ExternalRole)>,
+    pub kind: SnapshotKind,
+    pub members: Vec<DirectoryMember>,
     pub cursor: Option<FeedCursor>,
     /// When the list was read (Unix seconds, before the read): a token issued
     /// before it may belong to a person the list cannot show as removed.
