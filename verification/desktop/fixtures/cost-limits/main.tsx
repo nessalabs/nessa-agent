@@ -230,9 +230,15 @@ function change(at: number, next: (was: readonly Held[]) => readonly Held[]) {
   return { revision }
 }
 
+let limitsAsked = false
+
 const budgets: Pick<BudgetApi, "list" | "set" | "remove"> = {
   list: async () => {
     refuseMember()
+    if (state === "limits-down" && !limitsAsked) {
+      limitsAsked = true
+      throw new NessaRpcError("budget_store_unavailable", "store unavailable")
+    }
     return { revision, limits: held.map(limitView) }
   },
   set: async (_requestId, at, scope, period, limitMicros) =>

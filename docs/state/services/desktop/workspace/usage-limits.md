@@ -85,8 +85,15 @@ stateDiagram-v2
     Reading --> Reading: answer for another key or an older ask / dropped
     Reading --> Unread: failed / "Usage couldn’t be read." with Try again
     Reading --> Refused: forbidden / only the admin line is shown
+    Unread --> Reading: Try again / every failed read is asked again
     Shown --> Reading: another pick, or a limit change settled or was refused
 ```
+
+The tab reads the summary, the limits, the day bars, the teams and the people.
+Each of them follows this chart, and the tab shows one Try again line for all
+that failed, so no read can fail without a way back. Limits cannot be changed
+until the limits read answers. The team page's cost limit section shows the
+same line for its limits read.
 
 A read is keyed by the period's two UTC dates, the grouping and the team. A
 pick changes the key, so an answer asked for the pick before is never shown

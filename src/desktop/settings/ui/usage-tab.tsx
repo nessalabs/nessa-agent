@@ -20,7 +20,7 @@ import { DesktopIcon } from "../../ui/icons"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import type { UsageGateway } from "../adapters/usage-gateway"
 import { TeamsContext, UsageContext } from "./teams-context"
-import { useLimits } from "./use-limits"
+import { recoverable, useLimits } from "./use-limits"
 
 const minute = 60_000
 
@@ -126,6 +126,7 @@ function Usage({ usage, teams }: { usage: UsageGateway; teams: TeamsGateway }) {
         days={days}
         limits={limits.limits}
         busy={editor.sending || limits.read.kind !== "read"}
+        failure={recoverable([summary, limits.read, days, list, everyone])}
         onLimit={editor.open}
       />
       {editor.element}

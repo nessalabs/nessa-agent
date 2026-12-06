@@ -115,6 +115,7 @@ function Harness({
         scope={{ kind: "organization" }}
         scopeName="Nessa Labs"
         today="2026-12-06"
+        failure={undefined}
         summary={{
           kind: "read",
           value: {

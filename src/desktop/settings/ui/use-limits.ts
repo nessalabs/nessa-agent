@@ -1,6 +1,12 @@
 import { useCallback, useMemo, useState } from "react"
 import { useTeamRead, type Shown } from "../../teams"
-import type { CostLimit, LimitChange, Limits } from "../../usage"
+import {
+  forbidden,
+  type CostLimit,
+  type LimitChange,
+  type Limits,
+  type UsageReadFailure,
+} from "../../usage"
 import type { UsageGateway } from "../adapters/usage-gateway"
 
 const none: readonly CostLimit[] = []
@@ -8,6 +14,7 @@ const none: readonly CostLimit[] = []
 export interface LimitsRead {
   readonly read: Shown<Limits>
   readonly limits: readonly CostLimit[]
+  readonly failure: UsageReadFailure | undefined
   readonly change: (change: LimitChange) => Promise<void>
 }
 
@@ -30,5 +37,22 @@ export function useLimits(gateway: UsageGateway | undefined): LimitsRead {
     },
     [gateway, revision, reread],
   )
-  return { read, limits: read.kind === "read" ? read.value.limits : none, change }
+  return {
+    read,
+    limits: read.kind === "read" ? read.value.limits : none,
+    failure: recoverable([read]),
+    change,
+  }
+}
+
+export function recoverable(
+  reads: readonly Shown<unknown>[],
+): UsageReadFailure | undefined {
+  const failed = reads.flatMap((read) =>
+    read.kind === "failed" && !forbidden(read.error) ? [read] : [],
+  )
+  const [first] = failed
+  return first
+    ? { error: first.error, retry: () => failed.forEach((read) => read.retry()) }
+    : undefined
 }

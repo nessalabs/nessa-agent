@@ -197,3 +197,51 @@ it("an admin's team page has the cost limit section", async () => {
   await act(async () => {})
   expect(host.querySelector("[data-usage-cost-limit]")?.textContent).toContain("None")
 })
+
+const again = () =>
+  [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+    (each) => each.textContent === "Try again",
+  )
+
+it("[USAGE-008|test|limits-read-retried] a limits read that fails offers Try again, and limits can be changed once it reads", async () => {
+  let reads = 0
+  await show(
+    gateway({
+      limits: async () => {
+        if (reads++ === 0) throw new Error("store unavailable")
+        return { revision: 4, limits: [] }
+      },
+    }),
+  )
+  const cap = () => host.querySelector<HTMLButtonElement>("[data-usage-cap]")
+  expect(total()).toBe("$10.00")
+  expect(cap()?.disabled).toBe(true)
+  expect(host.textContent).toContain("Usage couldn’t be read.")
+  await act(async () => again()?.click())
+  await act(async () => {})
+  expect(again()).toBeUndefined()
+  expect(cap()?.disabled).toBe(false)
+})
+
+it("[USAGE-008|test|team-limit-read-retried] a team page whose limits read fails offers Try again in the cost limit section", async () => {
+  let reads = 0
+  await show(
+    gateway({
+      limits: async () => {
+        if (reads++ === 0) throw new Error("store unavailable")
+        return { revision: 4, limits: [] }
+      },
+    }),
+    TeamsTab,
+  )
+  const design = [...host.querySelectorAll<HTMLElement>(".teams-row-main, button")].find(
+    (each) => each.textContent?.includes("Design"),
+  )
+  await act(async () => design?.click())
+  await act(async () => {})
+  const section = () => host.querySelector<HTMLElement>("[data-usage-cost-limit]")
+  expect(section()?.textContent).toContain("Try again")
+  await act(async () => section()?.querySelector("button")?.click())
+  await act(async () => {})
+  expect(section()?.textContent).toContain("None")
+})

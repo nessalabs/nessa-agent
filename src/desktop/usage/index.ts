@@ -7,4 +7,9 @@ export { CostLimitLine, costLimitWords } from "./ui/cost-limit-line"
 export { CostLimitSection } from "./ui/cost-limit-section"
 export { useLimitEditor, type LimitEditor } from "./ui/limit-editor"
 export { forbidden, limitRefusalText, usageRefusalText } from "./ui/refusal-text"
-export { UsageView, type UsageViewRow, type UsageViewSummary } from "./ui/usage-view"
+export {
+  UsageView,
+  type UsageReadFailure,
+  type UsageViewRow,
+  type UsageViewSummary,
+} from "./ui/usage-view"

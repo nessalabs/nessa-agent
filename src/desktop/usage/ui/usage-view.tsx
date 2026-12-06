@@ -40,6 +40,11 @@ export interface UsageViewSummary {
   readonly complete: boolean
 }
 
+export interface UsageReadFailure {
+  readonly error: unknown
+  readonly retry: () => void
+}
+
 const groupings: readonly { readonly id: UsageGrouping; readonly label: string }[] = [
   { id: "team", label: "Teams" },
   { id: "person", label: "People" },
@@ -61,6 +66,7 @@ export function UsageView({
   days,
   limits,
   busy,
+  failure,
   onLimit,
 }: {
   window: UsageWindowId
@@ -76,6 +82,7 @@ export function UsageView({
   days: Shown<readonly DayCost[]>
   limits: readonly CostLimit[]
   busy: boolean
+  failure: UsageReadFailure | undefined
   onLimit: (scope: LimitScope, anchor: HTMLElement) => void
 }) {
   const read = summary.kind === "read" ? summary.value : undefined
@@ -184,8 +191,8 @@ export function UsageView({
             <span role="columnheader">Limit</span>
             <span role="columnheader" aria-hidden="true" />
           </div>
-          {summary.kind === "failed" ? (
-            <ReadFailure text={usageRefusalText(summary.error)} retry={summary.retry} />
+          {failure ? (
+            <ReadFailure text={usageRefusalText(failure.error)} retry={failure.retry} />
           ) : null}
           {read && read.rows.length === 0 ? (
             <p className="teams-empty">Nothing yet</p>

@@ -173,7 +173,7 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
                   limitEditor.open({ kind: "person", id: person.principalId }, anchor),
               }
             : {})}
-          {...(limitsShown && team.parentId !== null
+          {...((limitsShown || limits.failure) && team.parentId !== null
             ? {
                 costLimit: (
                   <CostLimitSection
@@ -181,6 +181,7 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
                     name={team.name}
                     limits={limits.limits}
                     busy={limitEditor.sending}
+                    failure={limits.failure}
                     onLimit={limitEditor.open}
                   />
                 ),
