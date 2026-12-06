@@ -9,13 +9,13 @@ apt-get update
 apt-get install -y --no-install-recommends \
   ca-certificates curl git nftables tini jq docker.io
 
-scratch=""
-for device in /dev/nvme1n1 /dev/sdf /dev/xvdf; do
-  if [ -b "$device" ]; then
-    scratch="$device"
+scratch="$(lsblk -dnpo NAME,TYPE | awk '$2 == "disk" { print $1 }' | while read -r disk; do
+  if [ -z "$(lsblk -nro MOUNTPOINT "$disk" | tr -d '[:space:]')" ] &&
+     [ "$(lsblk -nro NAME "$disk" | wc -l)" -eq 1 ]; then
+    echo "$disk"
     break
   fi
-done
+done)"
 if [ -z "$scratch" ]; then
   echo "the scratch volume is not attached" >&2
   exit 1

@@ -20,14 +20,14 @@ use super::{
     boot,
     sigv4::{self, Request, Signing},
     xml::escape,
-    IMAGE_TAG, PARAMETER_MISMATCH,
+    IMAGE_TAG, PARAMETER_MISMATCH, TOKEN_TERMINATED,
 };
 use crate::{
     application::{PresignedUpload, RunnerArchives, RunnerSnapshot, SandboxError},
     domain::InstanceKey,
     infrastructure::{
         file_blobs::url_path,
-        labels::{hex, KEY},
+        labels::{hex, DEPLOYMENT, KEY},
         runner_cli::{tree_digest, EntryKind, TreeEntry, RESTORE_SHA256, RESTORE_URL},
     },
 };
@@ -36,6 +36,7 @@ pub const ACCESS_KEY: &str = "AKIAFAKEFAKEFAKEFAKE";
 pub const SECRET_KEY: &str = "fake-secret-key-never-shown";
 pub const REGION: &str = "us-test-1";
 pub const LAUNCH_TEMPLATE: &str = "lt-0fake";
+pub const ROOT_DEVICE: &str = "/dev/sda1";
 
 pub type Tree = BTreeMap<String, Vec<u8>>;
 type Params = BTreeMap<String, String>;
@@ -57,6 +58,7 @@ pub struct Ec2 {
     pub instances: Vec<FakeInstance>,
     pub tokens: BTreeMap<String, ([u8; 32], String)>,
     pub images: BTreeMap<String, String>,
+    pub image_root_gib: u32,
     pub made: u64,
     pub lag: u32,
     pub requests: Vec<String>,
@@ -66,6 +68,7 @@ pub struct Ec2 {
     pub failing_lists: bool,
     pub forgets_tokens: bool,
     pub settles_slowly: bool,
+    pub unknown_to_changes: bool,
 }
 
 #[derive(Clone)]
@@ -119,7 +122,7 @@ fn view(instance: &FakeInstance) -> String {
         "<item><instanceId>{}</instanceId><imageId>{}</imageId>\
          <instanceState><code>0</code><name>{}</name></instanceState>\
          <launchTime>2026-12-06T00:00:{:02}.000Z</launchTime>\
-         <blockDeviceMapping><item><deviceName>/dev/xvda</deviceName></item></blockDeviceMapping>\
+         <blockDeviceMapping><item><deviceName>{ROOT_DEVICE}</deviceName></item></blockDeviceMapping>\
          <tagSet>{tags}</tagSet></item>",
         escape(&instance.id),
         escape(instance.launch.get("ImageId").map_or("", String::as_str)),
@@ -200,10 +203,10 @@ fn unpack(environment: &BTreeMap<String, String>) -> Tree {
     read().unwrap_or_default()
 }
 
-fn tags_of(params: &Params) -> BTreeMap<String, String> {
+fn tags_of(params: &Params, specification: u8) -> BTreeMap<String, String> {
     let mut tags = BTreeMap::new();
     for index in 1.. {
-        let prefix = format!("TagSpecification.1.Tag.{index}");
+        let prefix = format!("TagSpecification.{specification}.Tag.{index}");
         match (
             params.get(&format!("{prefix}.Key")),
             params.get(&format!("{prefix}.Value")),
@@ -254,6 +257,10 @@ impl Ec2 {
                 );
             }
             return match self.instances.iter().find(|instance| &instance.id == id) {
+                Some(instance) if instance.state == "terminated" => invalid(
+                    TOKEN_TERMINATED,
+                    "the instance of this client token is terminated",
+                ),
                 Some(instance) => success(
                     "RunInstances",
                     &format!("<instancesSet>{}</instancesSet>", view(instance)),
@@ -275,6 +282,36 @@ impl Ec2 {
         if !self.images.values().any(|known| known == &image) {
             return invalid("InvalidAMIID.NotFound", "no such image");
         }
+        if params
+            .get("BlockDeviceMapping.1.DeviceName")
+            .map(String::as_str)
+            != Some(ROOT_DEVICE)
+            || params
+                .get("BlockDeviceMapping.1.Ebs.VolumeSize")
+                .and_then(|size| size.parse::<u32>().ok())
+                .is_none_or(|size| size < self.image_root_gib.max(1))
+        {
+            return invalid(
+                "InvalidBlockDeviceMapping",
+                "the root volume is smaller than the image's or is not the root device",
+            );
+        }
+        let tags = tags_of(params, 1);
+        let kinds = [1, 2].map(|index| {
+            params
+                .get(&format!("TagSpecification.{index}.ResourceType"))
+                .map(String::as_str)
+        });
+        if kinds != [Some("instance"), Some("volume")]
+            || tags != tags_of(params, 2)
+            || !tags.contains_key(DEPLOYMENT)
+        {
+            return failure(
+                StatusCode::FORBIDDEN,
+                "UnauthorizedOperation",
+                "the role launches only instances and volumes tagged with the deployment",
+            );
+        }
         let environment = params
             .get("UserData")
             .and_then(|data| base64::engine::general_purpose::STANDARD.decode(data).ok())
@@ -293,7 +330,7 @@ impl Ec2 {
             id: format!("i-{:017x}", self.made),
             state: "pending".to_owned(),
             launched: self.made,
-            tags: tags_of(params),
+            tags,
             workspace: unpack(&environment),
             environment,
             hidden_for: self.lag,
@@ -329,7 +366,7 @@ impl Ec2 {
                 .iter()
                 .all(|(name, value)| match name.strip_prefix("tag:") {
                     Some(tag) => instance.tags.get(tag) == Some(value),
-                    None => false,
+                    None => name == "tag-key" && instance.tags.contains_key(value),
                 });
             if !matches {
                 continue;
@@ -364,8 +401,13 @@ impl Ec2 {
             .filter(|(tag, _)| Some(*tag) == wanted.as_ref())
             .map(|(_, id)| {
                 format!(
-                    "<item><imageId>{}</imageId><imageState>available</imageState><creationDate>2026-12-06T00:00:00.000Z</creationDate></item>",
-                    escape(id)
+                    "<item><imageId>{}</imageId><imageState>available</imageState>\
+                     <creationDate>2026-12-06T00:00:00.000Z</creationDate>\
+                     <rootDeviceName>{ROOT_DEVICE}</rootDeviceName><blockDeviceMapping><item>\
+                     <deviceName>{ROOT_DEVICE}</deviceName><ebs><volumeSize>{}</volumeSize></ebs>\
+                     </item></blockDeviceMapping></item>",
+                    escape(id),
+                    self.image_root_gib.max(1)
                 )
             })
             .collect();
@@ -374,7 +416,12 @@ impl Ec2 {
 
     fn change(&mut self, action: &str, params: &Params) -> Response {
         let id = params.get("InstanceId.1").cloned().unwrap_or_default();
-        let Some(instance) = self.instances.iter_mut().find(|instance| instance.id == id) else {
+        let known = !self.unknown_to_changes;
+        let Some(instance) = self
+            .instances
+            .iter_mut()
+            .find(|instance| known && instance.id == id)
+        else {
             return failure(
                 StatusCode::BAD_REQUEST,
                 "InvalidInstanceID.NotFound",
@@ -481,6 +528,27 @@ impl FakeEc2 {
         self.shared
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub fn foreign_instance(&self, tags: &[(&str, &str)]) -> String {
+        let mut ec2 = self.lock();
+        ec2.made += 1;
+        let id = format!("i-{:017x}", ec2.made);
+        let launched = ec2.made;
+        ec2.instances.push(FakeInstance {
+            id: id.clone(),
+            state: "running".to_owned(),
+            launched,
+            tags: tags
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect(),
+            environment: BTreeMap::new(),
+            workspace: Tree::new(),
+            hidden_for: 0,
+            launch: Params::new(),
+        });
+        id
     }
 
     pub fn admit_image(&self, tag: &str) -> String {

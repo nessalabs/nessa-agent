@@ -78,6 +78,13 @@ pub struct Launch {
     pub tags: BTreeMap<String, String>,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Image {
+    pub id: String,
+    pub root_device: String,
+    pub root_gib: u32,
+}
+
 pub struct Ec2QueryApi {
     client: reqwest::Client,
     endpoint: String,
@@ -109,8 +116,7 @@ fn host_of(endpoint: &str) -> Option<&str> {
     let rest = endpoint
         .strip_prefix("https://")
         .or_else(|| endpoint.strip_prefix("http://"))?;
-    let host = rest.split('/').next()?;
-    (!host.is_empty() && !host.contains('@')).then_some(host)
+    (!rest.is_empty() && !rest.contains(['/', '@', '?', '#'])).then_some(rest)
 }
 
 fn error_kind(error: &reqwest::Error) -> String {
@@ -325,13 +331,20 @@ impl Ec2QueryApi {
         made.ok_or_else(|| unreadable("RunInstances"))
     }
 
-    pub async fn instances(&self, tag: &str, value: &str) -> Result<Vec<Instance>, CallError> {
+    pub async fn instances(
+        &self,
+        tag: &str,
+        value: &str,
+        carrying: &str,
+    ) -> Result<Vec<Instance>, CallError> {
         let mut found = Vec::new();
         let mut next: Option<String> = None;
         for _ in 0..MAX_PAGES {
             let mut pairs = vec![
                 ("Filter.1.Name".to_owned(), format!("tag:{tag}")),
                 ("Filter.1.Value.1".to_owned(), value.to_owned()),
+                ("Filter.2.Name".to_owned(), "tag-key".to_owned()),
+                ("Filter.2.Value.1".to_owned(), carrying.to_owned()),
                 ("MaxResults".to_owned(), "1000".to_owned()),
             ];
             if let Some(token) = &next {
@@ -342,7 +355,9 @@ impl Ec2QueryApi {
                 for element in reservation.items("instancesSet") {
                     let instance =
                         instance(element).ok_or_else(|| unreadable("DescribeInstances"))?;
-                    if instance.tags.get(tag).map(String::as_str) == Some(value) {
+                    if instance.tags.get(tag).map(String::as_str) == Some(value)
+                        && instance.tags.contains_key(carrying)
+                    {
                         found.push(instance);
                     }
                 }
@@ -357,7 +372,7 @@ impl Ec2QueryApi {
         )))
     }
 
-    pub async fn images(&self, tag: &str, value: &str) -> Result<Vec<String>, CallError> {
+    pub async fn images(&self, tag: &str, value: &str) -> Result<Vec<Image>, CallError> {
         let pairs = vec![
             ("Owner.1".to_owned(), "self".to_owned()),
             ("Filter.1.Name".to_owned(), format!("tag:{tag}")),
@@ -366,18 +381,29 @@ impl Ec2QueryApi {
             ("Filter.2.Value.1".to_owned(), "available".to_owned()),
         ];
         let root = self.call("DescribeImages", pairs).await?;
-        let mut images: Vec<(String, String)> = root
-            .items("imagesSet")
-            .map(|image| {
-                (
-                    image.text_of("creationDate").to_owned(),
-                    image.text_of("imageId").to_owned(),
-                )
-            })
-            .filter(|(_, id)| !id.is_empty())
-            .collect();
-        images.sort();
-        Ok(images.into_iter().map(|(_, id)| id).collect())
+        let mut images = Vec::new();
+        for element in root.items("imagesSet") {
+            let root_device = element.text_of("rootDeviceName");
+            let root_gib = element
+                .items("blockDeviceMapping")
+                .find(|mapping| mapping.text_of("deviceName") == root_device)
+                .and_then(|mapping| mapping.child("ebs")?.text_of("volumeSize").parse().ok());
+            let id = element.text_of("imageId");
+            let (false, false, Some(root_gib)) = (id.is_empty(), root_device.is_empty(), root_gib)
+            else {
+                return Err(unreadable("DescribeImages"));
+            };
+            images.push((
+                element.text_of("creationDate").to_owned(),
+                Image {
+                    id: id.to_owned(),
+                    root_device: root_device.to_owned(),
+                    root_gib,
+                },
+            ));
+        }
+        images.sort_by(|left, right| (&left.0, &left.1.id).cmp(&(&right.0, &right.1.id)));
+        Ok(images.into_iter().map(|(_, image)| image).collect())
     }
 
     async fn change(&self, action: &str, id: &str) -> Result<(), CallError> {

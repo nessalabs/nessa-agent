@@ -17,7 +17,7 @@ use axum::{
 use nessa_sandbox::{
     application::{
         contract_tests::{provider_contract, EgressReport, Fixture, ProviderHarness},
-        EgressEnforcement, InstanceState, SandboxError, SandboxProvider, SandboxRefusal,
+        Destroyed, EgressEnforcement, InstanceState, SandboxError, SandboxProvider, SandboxRefusal,
         SecretSource, SecretValue, SnapshotBlobs, SnapshotRequest,
     },
     infrastructure::{
@@ -345,6 +345,103 @@ async fn a_repeated_create_that_ec2_answers_with_a_terminated_instance_is_retire
         Some("RunInstances"),
         "the answer came from the instance EC2 named, not from a listing"
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_repeated_create_that_ec2_refuses_for_a_terminated_token_is_retired() {
+    let setup = setup().await;
+    let key = Fixture::new().key(A, 1);
+    let spec = spec_for(&key);
+    setup.provider.create(&key, &spec).await.unwrap();
+    setup.provider.destroy(&key).await.unwrap();
+    assert_eq!(
+        setup.provider.state(&key).await.unwrap(),
+        InstanceState::Gone
+    );
+    {
+        let mut ec2 = setup.ec2.lock();
+        assert_eq!(ec2.instances[0].state, "terminated");
+        ec2.instances[0].hidden_for = 1;
+    }
+    assert_eq!(
+        setup.provider.create(&key, &spec).await,
+        Err(SandboxError::Refused(SandboxRefusal::KeyRetired))
+    );
+    let ec2 = setup.ec2.lock();
+    assert_eq!(ec2.instances.len(), 1);
+    assert_eq!(
+        ec2.requests.last().map(String::as_str),
+        Some("RunInstances")
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_cells_other_instances_are_not_sandboxes() {
+    let setup = setup().await;
+    let fixture = Fixture::new();
+    let key = fixture.key(A, 1);
+    setup.provider.create(&key, &spec_for(&key)).await.unwrap();
+    let deployment = fixture.deployment.as_str().to_owned();
+    let gateway = setup
+        .ec2
+        .foreign_instance(&[("nessa_deployment", &deployment), ("Name", "gateway")]);
+    let listed = setup
+        .provider
+        .list_deployment(&fixture.deployment)
+        .await
+        .unwrap();
+    assert_eq!(
+        listed.iter().map(|listed| &listed.key).collect::<Vec<_>>(),
+        [&key]
+    );
+    assert_eq!(setup.provider.list(&key.sandbox).await.unwrap().len(), 1);
+    setup.provider.destroy(&key).await.unwrap();
+    let ec2 = setup.ec2.lock();
+    let kept = ec2
+        .instances
+        .iter()
+        .find(|instance| instance.id == gateway)
+        .unwrap();
+    assert_eq!(kept.state, "running");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_disk_smaller_than_the_images_root_is_refused_before_any_secret_is_read() {
+    let setup = setup().await;
+    setup.ec2.lock().image_root_gib = 8;
+    let key = Fixture::new().key(A, 1);
+    let mut spec = spec_for(&key);
+    spec.size.disk_gib = 7;
+    assert_eq!(
+        setup.provider.create(&key, &spec).await,
+        Err(SandboxError::Refused(SandboxRefusal::SizeNotOffered))
+    );
+    assert!(setup.ec2.lock().instances.is_empty());
+    spec.size.disk_gib = 8;
+    setup.provider.create(&key, &spec).await.unwrap();
+    let ec2 = setup.ec2.lock();
+    assert_eq!(
+        ec2.instances[0]
+            .launch
+            .get("BlockDeviceMapping.1.DeviceName")
+            .map(String::as_str),
+        Some(fake::ROOT_DEVICE)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_instance_ec2_does_not_know_yet_is_not_taken_for_terminated() {
+    let setup = setup().await;
+    let key = Fixture::new().key(A, 1);
+    setup.provider.create(&key, &spec_for(&key)).await.unwrap();
+    setup.ec2.lock().unknown_to_changes = true;
+    assert_eq!(setup.provider.destroy(&key).await, Ok(Destroyed::Uncertain));
+    assert!(matches!(
+        setup.provider.stop(&key).await,
+        Err(SandboxError::Unavailable(_))
+    ));
+    setup.ec2.lock().unknown_to_changes = false;
+    assert_eq!(setup.provider.destroy(&key).await, Ok(Destroyed::Confirmed));
 }
 
 #[tokio::test(flavor = "multi_thread")]

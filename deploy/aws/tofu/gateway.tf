@@ -21,6 +21,16 @@ resource "aws_vpc_security_group_ingress_rule" "gateway_public" {
   cidr_ipv4         = each.value[0]
 }
 
+resource "aws_vpc_security_group_ingress_rule" "gateway_admin" {
+  for_each          = toset(var.admin_ingress_cidrs)
+  security_group_id = aws_security_group.gateway.id
+  description       = "Whoever installs and updates the gateway"
+  ip_protocol       = "tcp"
+  from_port         = 22
+  to_port           = 22
+  cidr_ipv4         = each.value
+}
+
 resource "aws_vpc_security_group_ingress_rule" "gateway_sandboxes" {
   security_group_id            = aws_security_group.gateway.id
   description                  = "Sandbox runners dial the leader and the model egress"
@@ -69,6 +79,12 @@ data "aws_iam_policy_document" "gateway" {
       variable = "ec2:LaunchTemplate"
       values   = [aws_launch_template.sandbox.arn]
     }
+
+    condition {
+      test     = "StringEquals"
+      variable = "ec2:InstanceType"
+      values   = var.sandbox_instance_types
+    }
   }
 
   statement {
@@ -90,6 +106,7 @@ data "aws_iam_policy_document" "gateway" {
     resources = concat(
       [
         "${local.ec2_arn}:network-interface/*",
+        "arn:aws:ec2:${var.region}::snapshot/*",
         aws_security_group.sandbox.arn,
         aws_launch_template.sandbox.arn,
       ],
@@ -187,6 +204,7 @@ resource "aws_instance" "gateway" {
   subnet_id              = aws_subnet.public[0].id
   vpc_security_group_ids = [aws_security_group.gateway.id]
   iam_instance_profile   = aws_iam_instance_profile.gateway.name
+  key_name               = var.admin_key_name
 
   metadata_options {
     http_endpoint               = "enabled"

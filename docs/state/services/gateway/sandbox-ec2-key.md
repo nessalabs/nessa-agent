@@ -109,8 +109,17 @@ against it.
   key again until the listing shows the first instance, which is the answer.
 - **The instance EC2 answers is read before it is believed.** A repeated
   `RunInstances` answers the instance of the first, in whatever state it is
-  now. One that is shutting down or terminated means the key was destroyed, so
-  the create answers `KeyRetired`.
+  now. One that is shutting down means the key was destroyed, so the create
+  answers `KeyRetired`. Once the instance is terminated EC2 refuses the token
+  with `IdempotentInstanceTerminated`, which is the same answer.
+- **Only instances that carry `nessa_key` are sandboxes.** The gateway, the
+  NAT instance and an AMI build carry the cell's `nessa_deployment` tag too.
+  Every listing also filters on the tag key `nessa_key`, so `list_deployment`
+  and the sweep never see or touch them.
+- **An instance EC2 does not know yet is not a terminated one.** EC2 can
+  answer `InvalidInstanceID.NotFound` for an instance it has just made. A
+  terminate that gets it leaves the destroy `Uncertain`, and a stop is
+  `Unavailable`, so both are asked again.
 - **Tags are written with the instance.** `RunInstances` carries the labels of
   `labels.rs` as the instance's tags in the same call, so there is no moment
   when an instance exists without the key it belongs to. Every other call
@@ -122,21 +131,28 @@ against it.
   image is found by the tag `nessa_image` on an AMI the account owns, written
   by the AMI build (`deploy/aws/ami`); none is `ImageNotAdmitted`. The size is
   looked up in `Ec2Config.sizes`, a table of instance types, and the disk is
-  the root volume's size; a size not in the table or a disk above
-  `max_disk_gib` is `SizeNotOffered`. The fake-API test
+  the root volume's size, written to the root device the AMI names; a size
+  not in the table, a disk above `max_disk_gib` or a disk smaller than the
+  AMI's own root volume is `SizeNotOffered`. The fake-API test
   `every_spec_field_reaches_the_instance_or_is_refused` destructures
   `SandboxSpec` without `..`.
 - **The boot environment is the user data.** `ec2/boot.rs` owns its one
   format: a JSON document of the runner's environment, at most 16 KB, which
   the AMI's boot unit reads from the instance metadata service as root and
   hands to the runner. Secret values are revealed through `SecretSource` when
-  the instance is made and are written nowhere else: not in tags, not in an
-  answer, not in a log line. The launch template gives the instance no
-  instance profile, so nothing inside holds AWS credentials; the runner's
-  nftables keeps turn uids away from the metadata address.
+  the instance is made and appear in no tag, no answer and no log line. They
+  do stay in the instance's `userData` attribute and in cloud-init's
+  root-only copy on its disk until the instance is terminated, so an AWS
+  principal that may call `DescribeInstanceAttribute` in the account can read
+  them; the account is the trust boundary (`deploy/aws/README.md`). The
+  launch template gives the instance no instance profile, so nothing inside
+  holds AWS credentials; the runner's nftables keeps turn uids away from the
+  metadata address.
 - **A subnet is chosen by the key.** With several subnets configured, the
   adapter picks one from a hash of `key.name()`, so a retry sends the same
-  parameter and EC2's idempotency still holds.
+  parameter and EC2's idempotency still holds. A zone with no capacity
+  answers `Unavailable` for that key; the next generation is another key and
+  hashes again.
 - **A snapshot is taken through the runner's own connection.** EC2 has no
   exec call, and the sandbox has no instance profile for Systems Manager. The
   adapter asks its `RunnerArchives` port, which reaches the runner's one
@@ -166,12 +182,13 @@ it. It saves a `RunInstances` for a key that is already retired.
 
 ## What the model leaves out
 
-EC2 lists a terminated instance for about an hour, and does not say how long
-it remembers a client token. Once both are gone EC2 knows nothing of the key,
-and a create for it would make a new instance. The key's incarnation in its
+EC2 lists a terminated instance for about an hour and remembers its client
+token for longer, without promising how long. While the token is remembered
+a create is refused; once both are gone EC2 knows nothing of the key, and a
+create for it would make a new instance. The key's incarnation in its
 name is the authority that no wake asks for a destroyed key
 (`NoRetiredKeyAsked`, [sandbox-lifecycle.md](sandbox-lifecycle.md)); the
-provider's refusal is a second line that holds for that hour.
+provider's refusal is a second line that holds for that time.
 
 A destroy that runs while a lost-answer create's instance is not yet listed
 cannot see that instance (`destroyed = "partial"`). The adapter answers a

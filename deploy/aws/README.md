@@ -48,8 +48,10 @@ tofu apply -var region=us-east-1 -var deployment=acme -var cell=use1
 Keep the state in a bucket of your own (`tofu init -backend-config=...`); the
 module names no backend.
 
-The module does not install the gateway. On the gateway instance, install it
-as on any host (`nessa service install`), and give it the outputs below.
+The module does not install the gateway. Set `admin_key_name` and
+`admin_ingress_cidrs` to reach the gateway instance over SSH, install the
+gateway there as on any host (`nessa service install`), and give it the
+outputs below. Without those two variables nobody can log in.
 
 ## From outputs to the provider
 
@@ -104,15 +106,28 @@ uids reach only the runner's two loopback ports. cloud-init stays in the image
 because it sets up the network and grows the root disk; its own copy of the
 user data is readable by root only. The SSH server is disabled.
 
+## Who can read a sandbox's secrets
+
+The user data of a sandbox holds its bootstrap token, the secret values of
+its environment and, on a restore, a presigned download address. EC2 keeps it
+as the instance's `userData` attribute until the instance is terminated, so
+any AWS principal in the account that may call `DescribeInstanceAttribute`
+(the AWS `ReadOnlyAccess` policy can) reads it. Treat the account as the
+trust boundary: one account per cell, and no broad read-only roles in it.
+The gateway role cannot read it.
+
 ## What is not here yet
 
 - **Snapshots need the hosted composition.** EC2 has no exec call and a
   sandbox has no instance role, so the provider takes a snapshot through its
   `RunnerArchives` port. The hosted gateway composition must give it the
   runner hub's snapshot call.
-- **A live run.** Everything is tested against `FakeEc2`. A nightly run
-  against a real account needs an AWS account, this module applied and an AMI
-  built.
+- **A live run.** Everything is tested against `FakeEc2`, which knows
+  nothing of IAM. The first run against a real account should launch once
+  under the gateway role (`RunInstances` with `DryRun=true` is enough) to
+  prove the policy, and check what EC2 answers a repeated client token after
+  its instance is terminated. A nightly run needs an AWS account, this
+  module applied and an AMI built.
 - **Wake time.** A wake is a new instance restored from the last snapshot.
   Measure it on the first live run (launch to the runner's hello) before
   choosing sizes; a stopped instance that starts again is not used by the

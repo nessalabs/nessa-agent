@@ -184,9 +184,17 @@ impl AwsCredentials for InstanceRoleKeys {
         if let Some(keys) = held.as_ref().filter(|keys| fresh(keys)) {
             return Ok(keys.clone());
         }
-        let keys = self.fetch().await?;
-        *held = Some(keys.clone());
-        Ok(keys)
+        match self.fetch().await {
+            Ok(keys) => {
+                *held = Some(keys.clone());
+                Ok(keys)
+            }
+            Err(error) => held
+                .as_ref()
+                .filter(|keys| keys.expires_at_ms.is_none_or(|expires| expires > wall_ms()))
+                .cloned()
+                .ok_or(error),
+        }
     }
 }
 

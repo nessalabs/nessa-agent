@@ -48,7 +48,6 @@ pub struct Ec2Config {
     pub launch_template: String,
     pub launch_template_version: String,
     pub subnets: Vec<String>,
-    pub root_device: String,
     pub sizes: Vec<Ec2Size>,
     pub snapshot_max_bytes: u64,
     pub max_disk_gib: u32,
@@ -85,7 +84,6 @@ impl Ec2Config {
             launch_template: launch_template.into(),
             launch_template_version: "$Default".to_owned(),
             subnets: Vec::new(),
-            root_device: "/dev/xvda".to_owned(),
             sizes: default_sizes(),
             snapshot_max_bytes: 2 * 1024 * 1024 * 1024,
             max_disk_gib: 50,
@@ -105,7 +103,6 @@ pub struct Ec2SandboxProvider {
     launch_template: String,
     launch_template_version: String,
     subnets: Vec<String>,
-    root_device: String,
     sizes: Vec<Ec2Size>,
     snapshot_max_bytes: u64,
     max_disk_gib: u32,
@@ -166,6 +163,7 @@ const NOT_AN_IMAGE: [&str; 3] = [
 const NO_INSTANCE: &str = "InvalidInstanceID.NotFound";
 const WRONG_STATE: &str = "IncorrectInstanceState";
 pub const PARAMETER_MISMATCH: &str = "IdempotentParameterMismatch";
+pub const TOKEN_TERMINATED: &str = "IdempotentInstanceTerminated";
 
 fn answered(status: u16, code: &str, message: &str) -> String {
     format!("ec2 answered {status} {code}: {message}")
@@ -207,7 +205,6 @@ fn write_error(error: CallError) -> SandboxError {
                 || code.starts_with("InvalidBlockDeviceMapping")
                 || code.starts_with("InvalidUserData")
                 || code == "MissingParameter"
-                || code == "Unsupported"
             {
                 SandboxError::InvalidSpec(answered(status, code, &message))
             } else {
@@ -258,7 +255,6 @@ impl Ec2SandboxProvider {
             launch_template: config.launch_template,
             launch_template_version: config.launch_template_version,
             subnets: config.subnets,
-            root_device: config.root_device,
             sizes: config.sizes,
             snapshot_max_bytes: config.snapshot_max_bytes,
             max_disk_gib: config.max_disk_gib,
@@ -270,7 +266,7 @@ impl Ec2SandboxProvider {
 
     async fn lookup(&self, key: &InstanceKey) -> Result<Vec<Instance>, SandboxError> {
         self.api
-            .instances(KEY, &key.name())
+            .instances(KEY, &key.name(), KEY)
             .await
             .map_err(read_error)
     }
@@ -333,6 +329,9 @@ impl Ec2SandboxProvider {
             .map_err(read_error)?
             .pop()
             .ok_or(SandboxError::Refused(SandboxRefusal::ImageNotAdmitted))?;
+        if spec.size.disk_gib < image.root_gib {
+            return Err(SandboxError::Refused(SandboxRefusal::SizeNotOffered));
+        }
         let restore = match from {
             Some(from) => Some((self.blobs.download(from).await?.url, from.sha256)),
             None => None,
@@ -355,10 +354,10 @@ impl Ec2SandboxProvider {
             client_token: key.name(),
             launch_template: self.launch_template.clone(),
             launch_template_version: self.launch_template_version.clone(),
-            image,
+            image: image.id,
             instance_type,
             subnet: self.subnet(key),
-            root_device: self.root_device.clone(),
+            root_device: image.root_device,
             disk_gib: spec.size.disk_gib,
             user_data: boot::user_data(environment)?,
             tags,
@@ -389,6 +388,9 @@ impl Ec2SandboxProvider {
             match self.api.run(launch).await {
                 Ok(instance) => return self.checked(key, instance).await,
                 Err(error) if error.code() == PARAMETER_MISMATCH => continue,
+                Err(error) if error.code() == TOKEN_TERMINATED => {
+                    return Err(SandboxError::Refused(SandboxRefusal::KeyRetired))
+                }
                 Err(error) => return Err(write_error(error)),
             }
         }
@@ -407,11 +409,10 @@ impl Ec2SandboxProvider {
         }
         let listed = self.lookup(key).await.map_err(after_change)?;
         if listed.iter().any(gone) {
-            match self.api.terminate(&instance.id).await {
-                Ok(()) => {}
-                Err(error) if error.code() == NO_INSTANCE => {}
-                Err(error) => return Err(after_change(write_error(error))),
-            }
+            self.api
+                .terminate(&instance.id)
+                .await
+                .map_err(|error| after_change(write_error(error)))?;
             return Err(SandboxError::Refused(SandboxRefusal::KeyRetired));
         }
         Ok(created(&instance))
@@ -480,7 +481,11 @@ impl SandboxProvider for Ec2SandboxProvider {
             ) {
                 match self.api.stop(&instance.id).await {
                     Ok(()) => {}
-                    Err(error) if error.code() == NO_INSTANCE => {}
+                    Err(error) if error.code() == NO_INSTANCE => {
+                        return Err(SandboxError::Unavailable(format!(
+                            "EC2 does not know the instance of {key} yet"
+                        )))
+                    }
                     Err(error) if error.code() == WRONG_STATE => {
                         return Err(SandboxError::Unavailable(format!(
                             "{key} is still {} and cannot be stopped yet",
@@ -552,8 +557,8 @@ impl SandboxProvider for Ec2SandboxProvider {
         for instance in instances.iter().filter(|instance| !gone(instance)) {
             match self.api.terminate(&instance.id).await {
                 Ok(()) => changed = true,
-                Err(error) if error.code() == NO_INSTANCE => changed = true,
                 Err(CallError::Lost(_)) => answer = Destroyed::Uncertain,
+                Err(error) if error.code() == NO_INSTANCE => answer = Destroyed::Uncertain,
                 Err(error) if changed => return Err(after_change(write_error(error))),
                 Err(error) => return Err(write_error(error)),
             }
@@ -564,7 +569,7 @@ impl SandboxProvider for Ec2SandboxProvider {
     async fn list(&self, sandbox: &SandboxId) -> Result<Vec<Listed>, SandboxError> {
         let instances = self
             .api
-            .instances(SANDBOX, sandbox.as_str())
+            .instances(SANDBOX, sandbox.as_str(), KEY)
             .await
             .map_err(read_error)?;
         Self::listed(instances)
@@ -576,7 +581,7 @@ impl SandboxProvider for Ec2SandboxProvider {
     ) -> Result<Vec<Listed>, SandboxError> {
         let instances = self
             .api
-            .instances(DEPLOYMENT, deployment.as_str())
+            .instances(DEPLOYMENT, deployment.as_str(), KEY)
             .await
             .map_err(read_error)?;
         Self::listed(instances)
@@ -701,14 +706,18 @@ mod tests {
             "InvalidBlockDeviceMapping",
             "InvalidUserData.Malformed",
             "MissingParameter",
-            "Unsupported",
         ] {
             assert!(
                 matches!(write_error(api(400, code)), SandboxError::InvalidSpec(_)),
                 "{code}"
             );
         }
-        for code in ["UnauthorizedOperation", "AuthFailure", WRONG_STATE] {
+        for code in [
+            "UnauthorizedOperation",
+            "AuthFailure",
+            "Unsupported",
+            WRONG_STATE,
+        ] {
             assert!(unavailable(api(403, code)), "{code}");
         }
     }
