@@ -662,21 +662,24 @@ impl SandboxController {
 
     async fn end_upload(&self, trail: &mut Trail, upload: &str, end: UploadEnd) -> EffectOutcome {
         let outcome = match self.parts.uploads.discard(upload).await {
-            Ok(()) => EffectOutcome::Asked,
+            Ok(()) => {
+                tracing::info!(upload, ?end, "an upload that is no snapshot was deleted");
+                EffectOutcome::Asked
+            }
             Err(error) => {
-                tracing::warn!(%error, upload, "an upload that is no snapshot was not deleted");
+                tracing::warn!(%error, upload, ?end, "an upload that is no snapshot was not deleted");
                 EffectOutcome::Failed(error.to_string())
             }
         };
         let event = UploadEndedEvent {
             upload: upload.to_owned(),
-            end,
+            end: end.clone(),
             initiator: trail.initiator.clone(),
             epoch: self.parts.term.epoch,
             outcome: outcome.clone(),
         };
         if let Err(failure) = self.parts.audit.upload_ended(event) {
-            tracing::warn!(%failure, "the end of an upload was not audited");
+            tracing::warn!(%failure, upload, ?end, ?outcome, "the end of an upload was not audited");
             trail.failed.get_or_insert(failure);
         }
         outcome
@@ -724,6 +727,7 @@ impl SandboxController {
                 .filter_map(|stored| stored.record.snapshot.map(|snapshot| snapshot.id))
                 .collect::<BTreeSet<_>>(),
             Err(error) => {
+                tracing::warn!(%error, "the sandbox records were not read, so no upload was ended");
                 swept.uploads_unread = Some(error.to_string());
                 return;
             }
@@ -737,7 +741,10 @@ impl SandboxController {
                     }
                 }
             }
-            Err(error) => swept.uploads_unread = Some(error.to_string()),
+            Err(error) => {
+                tracing::warn!(%error, "the snapshot folder was not listed, so no upload was ended");
+                swept.uploads_unread = Some(error.to_string());
+            }
         }
     }
 

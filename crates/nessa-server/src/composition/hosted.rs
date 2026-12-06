@@ -123,12 +123,9 @@ impl SnapshotUploads for S3Snapshots {
         named: &BTreeSet<String>,
         now_ms: u64,
     ) -> Result<Vec<String>, SandboxError> {
-        let every = u64::try_from(LIST_EVERY.as_millis()).unwrap_or(u64::MAX);
-        let listed = self.listed_ms.load(Ordering::SeqCst);
-        if listed != NEVER_LISTED && now_ms < listed.saturating_add(every) {
+        if !listing_due(self.listed_ms.load(Ordering::SeqCst), now_ms) {
             return Ok(Vec::new());
         }
-        self.listed_ms.store(now_ms, Ordering::SeqCst);
         let folder = self.key("");
         let held = self
             .bucket
@@ -147,8 +144,14 @@ impl SnapshotUploads for S3Snapshots {
                 })
             })
             .collect();
+        self.listed_ms.store(now_ms, Ordering::SeqCst);
         Ok(unnamed_of(held, named, now_ms))
     }
+}
+
+fn listing_due(listed_ms: u64, now_ms: u64) -> bool {
+    let every = u64::try_from(LIST_EVERY.as_millis()).unwrap_or(u64::MAX);
+    listed_ms == NEVER_LISTED || now_ms.abs_diff(listed_ms) >= every
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -491,6 +494,17 @@ mod tests {
             archived_by(Some(("s1", 40)), Some(40), wall_ms()).await,
             Err(SandboxError::Unavailable(_))
         ));
+    }
+
+    #[test]
+    fn spec_hcmp_004_the_folder_is_listed_at_most_every_fifteen_minutes() {
+        let every = u64::try_from(LIST_EVERY.as_millis()).unwrap();
+        assert!(listing_due(NEVER_LISTED, 0));
+        assert!(!listing_due(5_000, 5_000));
+        assert!(!listing_due(5_000, 5_000 + every - 1));
+        assert!(listing_due(5_000, 5_000 + every));
+        assert!(!listing_due(every, 1));
+        assert!(listing_due(every + 1, 1));
     }
 
     #[test]

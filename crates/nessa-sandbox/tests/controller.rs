@@ -547,6 +547,10 @@ async fn spec_hcmp_003_an_upload_that_became_no_snapshot_is_abandoned() {
             outcome: EffectOutcome::Asked,
         }]
     );
+
+    world.audit.fail(true);
+    assert!(controller.sleep(CHAT, person(), &link).await.is_err());
+    assert_eq!(uploads.discarded.lock().unwrap().len(), 2);
     assert!(matches!(world.record().state, SandboxState::Awake { .. }));
 }
 

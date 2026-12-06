@@ -24,7 +24,7 @@ runner reported, which is read by the upload's id and replaced by the next.
 - **HCMP-003**: `RunnerArchives` on the hosted gateway answers what the runner reported for that upload id, instance key and generation over its link, and only when the bucket holds an object of exactly that size and no larger than the bound. An upload no runner reported is not a snapshot; an object of another size, or too large, is refused. The sandbox controller is the one place that deletes a snapshot object: it ends every upload it asked for that became no snapshot (the runner did not answer, or the provider refused), the hosted store deletes that object for it, and the controller writes an `upload_ended` audit record with the instance, the cause, who started the operation, and whether the delete held. An audit record that cannot be written fails the operation after the delete has been tried.
   Required scenarios: a-snapshot-is-what-the-runner-reported-and-the-bucket-holds, an-upload-the-runner-never-reported-is-not-a-snapshot, an-object-larger-or-other-than-reported-is-refused, the-hub-answers-only-the-upload-its-runner-reported, an-upload-that-became-no-snapshot-is-abandoned
 - **HCMP-004**: Every object in the snapshot folder is either named by a sandbox record or deleted. A signed upload address cannot be taken back, so a delete alone does not end an upload: a slow or late write can put the object back. The controller's sweep therefore asks the hosted store, which lists the folder at most every fifteen minutes, and ends each upload that no sandbox record names and that was last written at least thirty minutes ago, twice the life of an upload address. Each ending is an `upload_ended` audit record with the cause `unnamed`, the sweep as its initiator and the outcome of the delete; a delete that fails is recorded as failed and tried again at the next listing, and a record that cannot be written fails the sweep. No record can come to name such an object later, because an upload is confirmed as a snapshot only before its address runs out. When the records cannot be read, or the folder cannot be listed to its end, nothing is deleted. The rule reads the records as they are now: after the database is put back to an earlier time, snapshots written after that time are no longer named and are deleted, as a replaced snapshot always was. Putting the database forward again then needs those objects back from the bucket's kept versions.
-  Required scenarios: an-object-is-unnamed-once-no-record-names-it-and-no-address-can-write-it, the-sweep-ends-each-upload-no-record-names-and-audits-it, an-upload-confirmed-after-its-address-ran-out-is-refused, a-listing-reads-as-objects-and-whether-more-follow
+  Required scenarios: an-object-is-unnamed-once-no-record-names-it-and-no-address-can-write-it, the-folder-is-listed-at-most-every-fifteen-minutes, the-sweep-ends-each-upload-no-record-names-and-audits-it, an-upload-confirmed-after-its-address-ran-out-is-refused, a-listing-reads-as-objects-and-whether-more-follow
 
 The stress step `sandboxHosted` holds the four together end to end: a gateway
 on the EC2 provider, a fake EC2 (`nessa-local-sandbox-host --ec2-cell`) that
@@ -79,3 +79,10 @@ asked (`discard`); `RunnerUploads::archive` deletes nothing; the controller
 ends uploads in its own sweep and audits each one. The second finding, a
 lost hosted runner that strands its chat, was the open `lost` item and is
 closed by the controller's give-up rule.
+
+Local round on the round 2 fix (one independent reviewer): no unaudited
+delete and no race that deletes a named object. Fixed: a listing or record
+read that fails is logged at each sweep and the listing is tried again at
+the next sweep (the time of a listing is kept only once it succeeds); the
+log line for an audit record that could not be written names the upload,
+its cause and its outcome; the listing interval has its own check.
