@@ -337,7 +337,7 @@ test("each planned skip names an output the changes job declares and a job guard
   }
 })
 
-test("a merge queue entry passes with only the long suites outside stress smoke and the platform legs skipped", () => {
+test("a merge queue entry passes with only the long suites other than the platform legs skipped", () => {
   const merge = planChange([], null, { event: "merge_group" })
   const outputs = Object.fromEntries(
     githubOutput(merge)
@@ -357,6 +357,7 @@ test("a merge queue entry passes with only the long suites outside stress smoke 
   )
   assert.deepEqual(skippable.toSorted(), [
     "conversation-checks",
+    "conversation-stress",
     "linux-desktop",
     "sdk-domain-coverage",
     "windows-server-tests",

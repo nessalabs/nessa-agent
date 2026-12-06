@@ -187,18 +187,27 @@ the state models and workflow lint run as always. The `local-auth` legs run
 every crate on their own platform and run their smoke and platform checks,
 with the shared Rust test suite skipped (`platform_tests=false`), because a break that only one platform's compiler
 sees was the second most common way two clean pull requests broke `main`
-together (2026-12-02 to 12-06: 62 runs failed on Windows alone). The first
-stress shard runs as the queue's smoke check (below). The rest of the long
-behaviour suites (the other stress shards, scripted and chaos, the native
-desktop job, the Windows server suites and SDK coverage) say `false` and are
-skipped there. They ran on the pull request and run again on the push to
-`main`. `scripts/ci-result.mjs` accepts those skips only when the plan output
+together (2026-12-02 to 12-06: 62 runs failed on Windows alone). The rest of
+the long behaviour suites (scripted and chaos, the native desktop job, the
+Windows server suites and SDK coverage) say `false` and are skipped there.
+They ran on the pull request and run again on the push to `main`. The
+conversation stress check runs on neither (below). `scripts/ci-result.mjs` accepts those skips only when the plan output
 says `false`, and its tests try every combination of skipped jobs for a queue
 entry.
 
 ### Stress shards
 
-The conversation stress check runs its plan split over `STRESS_SHARDS`
+The conversation stress check does not run per change: only a scheduled run
+of `local-auth.yml` on `main` (every six hours) and a run started by hand
+(`workflow_dispatch`) plan it (`STRESS_EVENTS` in `scripts/ci-plan.mjs`).
+Pull requests, merge queue entries and pushes to `main` skip it with
+`stress=false`. It held a runner for up to two hours on every push, while
+merges landed faster than the runners could start them. A change that adds
+a stress step still adds it in the same pull request, and its author runs
+that step with `--only <kind>` before asking for review; a failing scheduled
+run is triaged like a red `main`.
+
+It runs its plan split over `STRESS_SHARDS`
 runners (`scripts/ci-plan.mjs`), each with `--shard i/n`
 (`verification/desktop/scripts/lib/stress-plan.mjs`). The plan is made whole
 and then divided, so the n shards together run every planned step exactly
@@ -213,7 +222,7 @@ step goes to one shard by a hash of its name, so adding a step never moves an
 existing one. A step that follows another (`after`, such as the reply after a
 failed turn) stays in its shard. Shard 1 also runs the job's one-off checks
 (host service, remote host, the Codex and OpenCode scenarios, the sandbox
-steps as root), and it is the smoke run a merge queue entry gets.
+steps as root).
 
 Each shard still stops at its own first failure, since a step that failed can
 leave the main conversation in a state that makes every later step wait out

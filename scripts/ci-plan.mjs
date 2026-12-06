@@ -109,6 +109,8 @@ export const FILES_API_LIMIT = 3000
 
 export const STRESS_SHARDS = 4
 
+export const STRESS_EVENTS = ["schedule", "workflow_dispatch"]
+
 export function stressShards(count) {
   return Array.from({ length: count }, (_, n) => `${n + 1}/${count}`)
 }
@@ -271,14 +273,7 @@ function changedLines(patch) {
     .filter((line) => /^[+-]/.test(line) && !/^(\+\+\+|---) /.test(line))
 }
 
-/**
- * The plan for one change.
- *
- * @param {{ filename: string, previous_filename?: string, patch?: string }[]} files
- * @param {ReturnType<typeof workspaceGraph>} graph
- * @param {{ event?: string }} [options] `pull_request` narrows; anything else runs all.
- */
-export function planChange(files, graph, { event = "pull_request" } = {}) {
+function planScope(files, graph, event) {
   const everything = (reason) => ({
     code: true,
     rust: true,
@@ -287,7 +282,6 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
     platformTests: true,
     full: true,
     matrix: true,
-    stressShards: stressShards(STRESS_SHARDS),
     reasons: [reason],
   })
   const paths = files.flatMap((file) =>
@@ -302,7 +296,6 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
       platformTests: false,
       full: false,
       matrix: true,
-      stressShards: stressShards(STRESS_SHARDS).slice(0, 1),
       reasons: ["merge_group checks how the change builds on the newest main"],
     }
   if (event === "superseded")
@@ -314,7 +307,6 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
       platformTests: false,
       full: false,
       matrix: false,
-      stressShards: [],
       reasons: ["a newer commit on the branch has a run that checks this one too"],
     }
   if (event !== "pull_request") return everything(`${event} runs everything`)
@@ -329,7 +321,6 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
       platformTests: false,
       full: true,
       matrix: true,
-      stressShards: stressShards(STRESS_SHARDS),
       reasons: ["documentation only"],
     }
 
@@ -388,8 +379,23 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
     platformTests: rust && platformTests,
     full: true,
     matrix: true,
-    stressShards: stressShards(STRESS_SHARDS),
     reasons,
+  }
+}
+
+/**
+ * The plan for one change.
+ *
+ * @param {{ filename: string, previous_filename?: string, patch?: string }[]} files
+ * @param {ReturnType<typeof workspaceGraph>} graph
+ * @param {{ event?: string }} [options] `pull_request` narrows; anything else runs all.
+ */
+export function planChange(files, graph, { event = "pull_request" } = {}) {
+  const scope = planScope(files, graph, event)
+  return {
+    ...scope,
+    stressShards:
+      scope.code && STRESS_EVENTS.includes(event) ? stressShards(STRESS_SHARDS) : [],
   }
 }
 

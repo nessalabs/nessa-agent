@@ -4,6 +4,8 @@ on:
   merge_group:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 */6 * * *"
   workflow_dispatch:
     inputs:
       rust-cache:
@@ -351,9 +353,10 @@ jobs:
   # the desktop window, with the scripted agent as the model, while other
   # conversations run beside it. Every feature a person reaches through a
   # conversation is flexed here (CODING_STANDARDS.md, "Conversation stress").
-  # The pull request runs its default numbers; the nightly load run in
-  # conversation-stress-load.yml raises them. The plan is split over shards
-  # that run side by side; shard 1 is a merge queue entry's smoke run
+  # It runs its default numbers every six hours on main and when started by
+  # hand, not on pull requests, queue entries or main pushes; the nightly load
+  # run in conversation-stress-load.yml raises them. The plan is split over
+  # shards that run side by side
   # (docs/state/services/tooling/verification.md, "Stress shards").
   #
   # The scripted, browser, focused WebKit and chaos checks run beside it in
