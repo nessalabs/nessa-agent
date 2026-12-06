@@ -97,7 +97,7 @@ whenever Amazon publishes an image.
 
 ## What is kept
 
-The database, both buckets, the cell key, the user pool and the first admin
+The database, both buckets, both keys, the user pool and the first admin
 are kept if the stack is deleted, and the database and the pool also refuse
 deletion. A team that deletes the stack still has its data.
 
@@ -149,7 +149,7 @@ instances and a small database before sandboxes.
 | An S3 gateway endpoint and no interface endpoints | The gateway endpoint is free and keeps blob traffic off the NAT. Interface endpoints bill by the hour. |
 | Logs go to S3, not CloudWatch Logs | S3 storage is a fraction of the ingestion price. Only refused traffic is logged, and the trail records management events only. |
 | Lifecycle rules on both buckets | Old object versions go after 30 days, unfinished uploads after 2, logs after a year. |
-| One KMS key, with S3 bucket keys | Bucket keys cut KMS requests for blobs. |
+| Two KMS keys, with S3 bucket keys | The gateway keeps the organization's secrets and the cell's under separate keys, about $1 a month each. Bucket keys cut KMS requests for blobs. |
 | Cognito without the paid threat protection add-on | The free tier covers 10,000 people a month. |
 | A sandbox runs only while its chat does | The sandbox controller puts an idle chat's sandbox away and wakes it from its last snapshot, so an idle chat costs storage and no instance. Detailed monitoring is off. |
 | A cost alarm at $150 a month by default | `MonthlyBudgetUsd` emails the admin at 80%. The first two budgets in an account are free. |
@@ -188,6 +188,7 @@ gateway which version it serves and reports an update that did not take.
 The outputs name what the hosted gateway and the EC2 sandbox provider read:
 `Region`, `SandboxLaunchTemplateId`, `SandboxLaunchTemplateVersion`,
 `PrivateSubnetIds`, `BlobBucketName`, `BlobPrefix`, `CellKeyArn`,
+`OrganizationKeyArn`,
 `DatabaseEndpoint`, `DatabaseSecretArn`, `GatewayPrivateAddress`,
 `UserPoolId`, `UserPoolClientId`, `UserPoolIssuer`.
 

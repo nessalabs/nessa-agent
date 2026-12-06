@@ -2,11 +2,14 @@ use std::{collections::BTreeMap, fmt, sync::Arc, time::Duration};
 
 use base64::Engine;
 
-use super::{
-    credentials::{wall_ms, AwsCredentials},
+use nessa_aws::{
+    credentials::wall_ms,
+    install_tls_backend,
     sigv4::{self, Request, Signing},
-    xml::{self, Element},
+    AwsCredentials,
 };
+
+use super::xml::{self, Element};
 
 pub const API_VERSION: &str = "2016-11-15";
 const SERVICE: &str = "ec2";
@@ -95,12 +98,6 @@ pub struct Ec2QueryApi {
     host: String,
     region: String,
     credentials: Arc<dyn AwsCredentials>,
-}
-
-pub fn install_tls_backend() {
-    if rustls::crypto::CryptoProvider::get_default().is_none() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    }
 }
 
 fn plain(text: &str, what: &str) -> Result<(), CallError> {
@@ -216,7 +213,11 @@ impl Ec2QueryApi {
         pairs.push(("Action".to_owned(), action.to_owned()));
         pairs.push(("Version".to_owned(), API_VERSION.to_owned()));
         let body = sigv4::form(&pairs);
-        let keys = self.credentials.keys().await?;
+        let keys = self
+            .credentials
+            .keys()
+            .await
+            .map_err(|error| CallError::NotSent(error.0))?;
         let amz_date = sigv4::amz_date(i64::try_from(wall_ms() / 1000).unwrap_or(i64::MAX))
             .ok_or_else(|| CallError::NotSent("the clock reads no date".to_owned()))?;
         let mut headers = vec![

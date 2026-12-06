@@ -1,0 +1,379 @@
+use super::{PlacementEpoch, RouteKey};
+use nessa_deployment::{CellId, DeploymentId, RelayAddress, SlotId};
+use std::collections::BTreeMap;
+
+pub type RouteAddress = RelayAddress;
+
+pub const MAX_CELL_REPLICAS: usize = 1024;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ReplicaWeight {
+    pub replica: SlotId,
+    pub address: RouteAddress,
+    pub weight: u16,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CellPlacement {
+    pub cell: CellId,
+    pub epoch: PlacementEpoch,
+    pub replicas: Vec<ReplicaWeight>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DeploymentPlacement {
+    pub deployment: DeploymentId,
+    pub cell: CellId,
+    pub epoch: PlacementEpoch,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PlacementUpdate {
+    Deployment(DeploymentPlacement),
+    Removed {
+        deployment: DeploymentId,
+        epoch: PlacementEpoch,
+    },
+    Cell(CellPlacement),
+    Key {
+        key: RouteKey,
+        deployment: DeploymentId,
+    },
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct PlacementSnapshot {
+    pub deployments: BTreeMap<DeploymentId, DeploymentPlacement>,
+    pub removed: BTreeMap<DeploymentId, PlacementEpoch>,
+    pub cells: BTreeMap<CellId, CellPlacement>,
+    pub keys: BTreeMap<RouteKey, DeploymentId>,
+}
+
+impl PlacementSnapshot {
+    pub fn deployment_epoch(&self, deployment: &DeploymentId) -> Option<PlacementEpoch> {
+        self.deployments
+            .get(deployment)
+            .map(|placed| placed.epoch)
+            .or_else(|| self.removed.get(deployment).copied())
+    }
+
+    pub fn deployment_for<'a>(&'a self, key: &'a RouteKey) -> Option<&'a DeploymentId> {
+        match key {
+            RouteKey::Deployment(deployment) => Some(deployment),
+            bound => self.keys.get(bound),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RouteDecision {
+    Forward { cell: CellId, replica: SlotId },
+    UnknownHost,
+    NoReplica,
+}
+
+pub fn route(cache: &PlacementSnapshot, key: &RouteKey, pick: u64) -> RouteDecision {
+    let placed = cache
+        .deployment_for(key)
+        .and_then(|deployment| cache.deployments.get(deployment));
+    let Some(placed) = placed else {
+        return RouteDecision::UnknownHost;
+    };
+    let Some(cell) = cache.cells.get(&placed.cell) else {
+        return RouteDecision::NoReplica;
+    };
+    let total: u64 = cell.replicas.iter().map(|one| u64::from(one.weight)).sum();
+    if total == 0 {
+        return RouteDecision::NoReplica;
+    }
+    let mut point = pick % total;
+    for one in &cell.replicas {
+        let weight = u64::from(one.weight);
+        if point < weight {
+            return RouteDecision::Forward {
+                cell: cell.cell.clone(),
+                replica: one.replica.clone(),
+            };
+        }
+        point -= weight;
+    }
+    RouteDecision::NoReplica
+}
+
+pub fn apply(cache: &mut PlacementSnapshot, update: PlacementUpdate) -> bool {
+    match update {
+        PlacementUpdate::Deployment(placed) => {
+            if cache.deployment_epoch(&placed.deployment) >= Some(placed.epoch) {
+                return false;
+            }
+            cache.removed.remove(&placed.deployment);
+            cache.deployments.insert(placed.deployment.clone(), placed);
+            true
+        }
+        PlacementUpdate::Removed { deployment, epoch } => {
+            if cache.deployment_epoch(&deployment) >= Some(epoch) {
+                return false;
+            }
+            cache.deployments.remove(&deployment);
+            cache.removed.insert(deployment, epoch);
+            true
+        }
+        PlacementUpdate::Cell(cell) => {
+            let known = cache.cells.get(&cell.cell).map(|known| known.epoch);
+            if known >= Some(cell.epoch) {
+                return false;
+            }
+            cache.cells.insert(cell.cell.clone(), cell);
+            true
+        }
+        PlacementUpdate::Key { key, deployment } => {
+            if matches!(key, RouteKey::Deployment(_)) || cache.keys.contains_key(&key) {
+                return false;
+            }
+            cache.keys.insert(key, deployment);
+            true
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::HostName;
+
+    fn epoch(value: u64) -> PlacementEpoch {
+        PlacementEpoch::new(value).unwrap()
+    }
+
+    fn deployment(id: &str) -> DeploymentId {
+        DeploymentId::new(id).unwrap()
+    }
+
+    fn cell_id(id: &str) -> CellId {
+        CellId::new(id).unwrap()
+    }
+
+    fn placed(id: &str, cell: &str, at: u64) -> PlacementUpdate {
+        PlacementUpdate::Deployment(DeploymentPlacement {
+            deployment: deployment(id),
+            cell: cell_id(cell),
+            epoch: epoch(at),
+        })
+    }
+
+    fn removed(id: &str, at: u64) -> PlacementUpdate {
+        PlacementUpdate::Removed {
+            deployment: deployment(id),
+            epoch: epoch(at),
+        }
+    }
+
+    fn cell(id: &str, at: u64, weights: &[(&str, u16)]) -> PlacementUpdate {
+        PlacementUpdate::Cell(CellPlacement {
+            cell: cell_id(id),
+            epoch: epoch(at),
+            replicas: weights
+                .iter()
+                .map(|(slot, weight)| ReplicaWeight {
+                    replica: SlotId::new(*slot).unwrap(),
+                    address: RouteAddress::new("10.0.0.1:7443").unwrap(),
+                    weight: *weight,
+                })
+                .collect(),
+        })
+    }
+
+    fn alias(host: &str, id: &str) -> PlacementUpdate {
+        PlacementUpdate::Key {
+            key: RouteKey::Host(HostName::new(host).unwrap()),
+            deployment: deployment(id),
+        }
+    }
+
+    fn folded(updates: &[PlacementUpdate]) -> PlacementSnapshot {
+        let mut cache = PlacementSnapshot::default();
+        for update in updates {
+            apply(&mut cache, update.clone());
+        }
+        cache
+    }
+
+    fn newest(updates: &[PlacementUpdate]) -> PlacementSnapshot {
+        let mut expected = PlacementSnapshot::default();
+        let mut deployments: BTreeMap<DeploymentId, &PlacementUpdate> = BTreeMap::new();
+        let at = |update: &PlacementUpdate| match update {
+            PlacementUpdate::Deployment(placed) => placed.epoch,
+            PlacementUpdate::Removed { epoch, .. } => *epoch,
+            PlacementUpdate::Cell(cell) => cell.epoch,
+            PlacementUpdate::Key { .. } => PlacementEpoch::FIRST,
+        };
+        for update in updates {
+            match update {
+                PlacementUpdate::Deployment(DeploymentPlacement { deployment, .. })
+                | PlacementUpdate::Removed { deployment, .. } => {
+                    let known = deployments.entry(deployment.clone()).or_insert(update);
+                    if at(update) > at(known) {
+                        *known = update;
+                    }
+                }
+                PlacementUpdate::Cell(cell) => {
+                    let known = expected
+                        .cells
+                        .entry(cell.cell.clone())
+                        .or_insert_with(|| cell.clone());
+                    if cell.epoch > known.epoch {
+                        *known = cell.clone();
+                    }
+                }
+                PlacementUpdate::Key { key, deployment } => {
+                    expected.keys.insert(key.clone(), deployment.clone());
+                }
+            }
+        }
+        for (id, update) in deployments {
+            match update {
+                PlacementUpdate::Deployment(placed) => {
+                    expected.deployments.insert(id, placed.clone());
+                }
+                PlacementUpdate::Removed { epoch, .. } => {
+                    expected.removed.insert(id, *epoch);
+                }
+                _ => unreachable!(),
+            }
+        }
+        expected
+    }
+
+    fn orders(items: &[PlacementUpdate], visit: &mut dyn FnMut(&[PlacementUpdate])) {
+        fn walk(
+            rest: &mut Vec<PlacementUpdate>,
+            taken: &mut Vec<PlacementUpdate>,
+            visit: &mut dyn FnMut(&[PlacementUpdate]),
+        ) {
+            if rest.is_empty() {
+                visit(taken);
+                return;
+            }
+            for index in 0..rest.len() {
+                let item = rest.remove(index);
+                taken.push(item);
+                walk(rest, taken, visit);
+                let item = taken.pop().unwrap();
+                rest.insert(index, item);
+            }
+        }
+        walk(&mut items.to_vec(), &mut Vec::new(), visit);
+    }
+
+    #[test]
+    fn any_order_and_any_redelivery_of_a_history_leaves_its_newest_facts() {
+        let history = [
+            placed("acme", "eu1", 3),
+            removed("acme", 5),
+            placed("acme", "us1", 8),
+            placed("beta", "eu1", 4),
+            cell("eu1", 1, &[("a", 0)]),
+            cell("eu1", 6, &[("a", 100), ("b", 0)]),
+            alias("chat.acme.com", "acme"),
+        ];
+        let mut sequences = 0u32;
+        for mask in 0u32..(1 << history.len()) {
+            let subset: Vec<PlacementUpdate> = history
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| mask & (1 << index) != 0)
+                .map(|(_, update)| update.clone())
+                .collect();
+            let expected = newest(&subset);
+            orders(&subset, &mut |order| {
+                sequences += 1;
+                let mut cache = folded(order);
+                assert_eq!(cache, expected, "{order:?}");
+                for update in order.iter().rev() {
+                    assert!(!apply(&mut cache, update.clone()), "redelivered {update:?}");
+                }
+                assert_eq!(cache, expected, "after redelivery of {order:?}");
+                assert!(cache
+                    .deployments
+                    .keys()
+                    .all(|id| !cache.removed.contains_key(id)));
+            });
+        }
+        assert_eq!(sequences, 13_700);
+    }
+
+    #[test]
+    fn apply_says_whether_the_cache_moved() {
+        let mut cache = PlacementSnapshot::default();
+        assert!(apply(&mut cache, placed("acme", "eu1", 3)));
+        assert!(!apply(&mut cache, placed("acme", "us1", 3)));
+        assert!(!apply(&mut cache, removed("acme", 3)));
+        assert!(!apply(&mut cache, removed("acme", 2)));
+        assert!(apply(&mut cache, removed("acme", 4)));
+        assert!(!apply(&mut cache, placed("acme", "eu1", 4)));
+        assert!(apply(&mut cache, placed("acme", "eu1", 5)));
+        assert!(apply(&mut cache, alias("chat.acme.com", "acme")));
+        assert!(!apply(&mut cache, alias("chat.acme.com", "beta")));
+        assert_eq!(
+            cache.keys.values().collect::<Vec<_>>(),
+            [&deployment("acme")]
+        );
+        assert!(!apply(
+            &mut cache,
+            PlacementUpdate::Key {
+                key: RouteKey::Deployment(deployment("beta")),
+                deployment: deployment("acme"),
+            }
+        ));
+    }
+
+    #[test]
+    fn every_pick_lands_on_a_replica_in_proportion_to_its_weight() {
+        let cache = folded(&[
+            placed("acme", "eu1", 2),
+            cell("eu1", 1, &[("a", 3), ("b", 0), ("c", 1), ("d", 65_535)]),
+        ]);
+        let key = RouteKey::Deployment(deployment("acme"));
+        let mut counts: BTreeMap<String, u64> = BTreeMap::new();
+        let total = 3 + 1 + 65_535u64;
+        for pick in 0..total * 2 {
+            let RouteDecision::Forward { cell, replica } = route(&cache, &key, pick) else {
+                panic!("pick {pick} found no replica");
+            };
+            assert_eq!(cell, cell_id("eu1"));
+            *counts.entry(replica.as_str().to_owned()).or_default() += 1;
+        }
+        let expected: BTreeMap<String, u64> = [("a", 6), ("c", 2), ("d", 131_070)]
+            .into_iter()
+            .map(|(slot, count)| (slot.to_owned(), count))
+            .collect();
+        assert_eq!(counts, expected);
+        assert!(matches!(
+            route(&cache, &key, u64::MAX),
+            RouteDecision::Forward { .. }
+        ));
+    }
+
+    #[test]
+    fn a_key_routes_only_to_a_placed_deployment_with_a_weighted_replica() {
+        let key = |id: &str| RouteKey::Deployment(deployment(id));
+        let host = RouteKey::Host(HostName::new("chat.acme.com").unwrap());
+        let native = RouteKey::NativeKey([7; 32]);
+        let mut cache = folded(&[placed("acme", "eu1", 2), alias("chat.acme.com", "acme")]);
+        assert_eq!(route(&cache, &key("beta"), 0), RouteDecision::UnknownHost);
+        assert_eq!(route(&cache, &native, 0), RouteDecision::UnknownHost);
+        assert_eq!(route(&cache, &key("acme"), 0), RouteDecision::NoReplica);
+        apply(&mut cache, cell("eu1", 3, &[("a", 0), ("b", 0)]));
+        assert_eq!(route(&cache, &host, 9), RouteDecision::NoReplica);
+        apply(&mut cache, cell("eu1", 4, &[("a", 0), ("b", 1)]));
+        let forward = RouteDecision::Forward {
+            cell: cell_id("eu1"),
+            replica: SlotId::new("b").unwrap(),
+        };
+        assert_eq!(route(&cache, &host, 9), forward);
+        assert_eq!(route(&cache, &key("acme"), 0), forward);
+        apply(&mut cache, removed("acme", 5));
+        assert_eq!(route(&cache, &host, 9), RouteDecision::UnknownHost);
+        assert_eq!(route(&cache, &key("acme"), 0), RouteDecision::UnknownHost);
+    }
+}

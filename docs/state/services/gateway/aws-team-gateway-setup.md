@@ -15,6 +15,7 @@ sources:
   - design/features/gateway/aws-team-gateway.md
   - deploy/aws/cdk/README.md
   - deploy/aws/cdk/lib/nessa-stack.ts
+  - crates/nessa-aws-setup/src/domain/setup.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AwsTeamGatewaySetup.tla

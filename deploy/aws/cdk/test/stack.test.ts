@@ -255,7 +255,9 @@ test("[AWSDEP-002|test|private-and-encrypted] the database and the blobs are pri
     )
     assert.equal(denies.length, 1, id)
   }
-  assert.equal(only("AWS::KMS::Key").Properties.EnableKeyRotation, true)
+  const keys = ofType("AWS::KMS::Key")
+  assert.equal(keys.length, 2)
+  for (const [id, key] of keys) assert.equal(key.Properties.EnableKeyRotation, true, id)
 })
 
 test("[AWSDEP-007|test|outputs] the outputs are the ones the gateway and the app read", () => {
@@ -272,6 +274,7 @@ test("[AWSDEP-007|test|outputs] the outputs are the ones the gateway and the app
     "GatewayPublicAddress",
     "GatewayRoleArn",
     "GatewayVersion",
+    "OrganizationKeyArn",
     "PrivateSubnetIds",
     "Region",
     "SandboxLaunchTemplateId",
@@ -325,7 +328,7 @@ test("[AWSDEP-001|test|every-resource] the stack holds exactly these resources",
     "AWS::EC2::VPCGatewayAttachment": 1,
     "AWS::IAM::InstanceProfile": 2,
     "AWS::IAM::Role": 2,
-    "AWS::KMS::Key": 1,
+    "AWS::KMS::Key": 2,
     "AWS::RDS::DBInstance": 1,
     "AWS::RDS::DBParameterGroup": 1,
     "AWS::RDS::DBSubnetGroup": 1,

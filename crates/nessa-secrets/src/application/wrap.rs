@@ -125,6 +125,8 @@ pub trait KeyWrap: Send + Sync + 'static {
     fn unwrap(&self, context: &WrapContext<'_>, wrapped: &[u8]) -> Result<DataKey, WrapError>;
 }
 
+const CHECK_SUBJECT: &str = "key-service-check";
+
 #[derive(Clone)]
 pub struct KeyWraps {
     org: (Arc<str>, Arc<dyn KeyWrap>),
@@ -156,6 +158,23 @@ impl KeyWraps {
             org: (organization.into(), org),
             cell: (cell_id.into(), cell),
         })
+    }
+
+    pub fn check(&self) -> Result<(), WrapError> {
+        for scope in [SecretScope::Deployment, SecretScope::Cell] {
+            let at = SecretRef::new(scope, CHECK_SUBJECT)
+                .map_err(|error| WrapError::Refused(error.to_string()))?;
+            let (context, wrap) = self.of(&at);
+            let key = DataKey::generate()?;
+            let wrapped = wrap.wrap(&context, &key)?;
+            if wrap.unwrap(&context, &wrapped)?.expose() != key.expose() {
+                return Err(WrapError::Damaged(format!(
+                    "the {} key did not give back the key it wrapped",
+                    wrap.class().as_str()
+                )));
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn of<'a>(&'a self, at: &'a SecretRef) -> (WrapContext<'a>, &'a dyn KeyWrap) {

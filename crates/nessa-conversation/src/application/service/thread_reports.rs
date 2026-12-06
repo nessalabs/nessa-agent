@@ -1237,6 +1237,13 @@ fn in_record(history: &[InvocationRecord], record: &InvocationRecord, failure: b
     if settled(record) {
         return match &record.result {
             Some(result) => Found::Finished(outcome(result), reply(record)),
+            None if last.is_some_and(|event| event.stage == InvocationStage::Cancelled)
+                && record
+                    .ending()
+                    .is_some_and(|event| event.stage == InvocationStage::Settled) =>
+            {
+                Found::Finished("failed", None)
+            }
             None => Found::Finished("cancelled", None),
         };
     }
