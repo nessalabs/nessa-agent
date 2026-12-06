@@ -34,6 +34,7 @@ import { probes as appPackageTransfer } from "./probes/app-package-transfer.mjs"
 import { probes as directoryGrants } from "./probes/directory-grants.mjs"
 import { probes as groupAccess } from "./probes/group-access.mjs"
 import { probes as personNames } from "./probes/person-names.mjs"
+import { probes as membershipSources } from "./probes/membership-sources.mjs"
 import { probes as resourceShares } from "./probes/resource-shares.mjs"
 import { probes as guestSession } from "./probes/guest-session.mjs"
 import { probes as orgAttest } from "./probes/org-attest.mjs"
@@ -151,6 +152,7 @@ const probes = [
   ...listFirstRows,
   ...saveTakeover,
   ...personNames,
+  ...membershipSources,
 ]
 async function main() {
   const install = process.argv.includes("--install")
