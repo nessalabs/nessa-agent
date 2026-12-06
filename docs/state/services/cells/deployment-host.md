@@ -25,13 +25,14 @@ model:
     Started: "A factory start comes back with a runtime."
     StartFailed: "A factory start fails; nothing was made."
     Stopped: "A runtime that was told to stop has let go of its stores."
+    Lost: "The running runtime ended by itself; the host treats it as told to stop."
     Work: "A request that holds a runtime does a piece of work on it."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-06T11:29:25.418Z
+  date: 2026-12-06T19:40:12.901Z
   config: tla/services/cells/DeploymentHost.cfg
-  modelDigest: b44bcb6eacf3d5eac2d00baa61d8622a3bb6d2675a654994a4490dc6852e97ae
-  states: 203
+  modelDigest: bb46508ad73576b46ea45df877d58e03bd91a00100a6b046e1d9c2e927905f86
+  states: 525
   held:
     - TypeOK
     - OneRuntime
@@ -57,7 +58,7 @@ stateDiagram-v2
  Starting --> Running: start came back
  Starting --> Idle: start failed
  Starting --> Closing: row left Serving
- Running --> Closing: row left Serving
+ Running --> Closing: row left Serving, or the runtime ended by itself
  Closing --> Idle: start came back or failed, and the runtime let go of its stores
 ```
 
@@ -87,6 +88,11 @@ changed.
   row leave Serving while the factory was starting, the slot is already
   Closing and the runtime is stopped at once. If the host has not seen it
   yet, the next admit or observe reads the row before anything is handed out.
+- **A runtime that ends by itself takes the same path.** A runtime can be a
+  process, and a process can exit. The host is told (`lost`) and treats the
+  runtime as told to stop: the slot is Closing until the runtime has let go
+  of its stores, then Idle, and the next request on a Serving row starts a
+  new one. The row is not involved.
 - **The slot may not be freed early.** If it is freed when the runtime is
   told to stop, or while an unwanted start is in flight, a resume starts a
   second runtime beside the first.
@@ -129,7 +135,9 @@ rules are in `design/features/gateway/cell-host.md`.
 | The slot is free as soon as the runtime is told to stop | `OneRuntime` |
 | The slot is free while an unwanted start is still in flight | `OneRuntime` |
 | A request works on a runtime that was told to stop | `NoWorkOnClosing` |
+| The slot is free as soon as the running runtime is found lost | `OneRuntime` |
 | Witness: a second runtime runs after the first was stopped | `Witness` |
 | Witness: a start comes back unwanted and its runtime is stopped at once | `Witness` |
 | Witness: a start fails | `Witness` |
+| Witness: a running runtime ends by itself | `Witness` |
 | Witness: a request is handed a runtime | `Witness` |

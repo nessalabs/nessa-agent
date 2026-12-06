@@ -19,6 +19,7 @@ export const STORE_OWNERS = [
       "crates/nessa-postgres/src/blocking.rs",
       "crates/nessa-server/src/composition/leader.rs",
       "crates/nessa-postgres/src/administration.rs",
+      "crates/nessa-server/src/composition/cell.rs",
     ],
   },
   {
