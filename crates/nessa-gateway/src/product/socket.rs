@@ -2704,7 +2704,9 @@ async fn dispatch_authorized(
         | ProductMethod::ProfileDetachConnector
         | ProductMethod::ConnectorList
         | ProductMethod::ConnectorCreate
-        | ProductMethod::ConnectorRemove => {
+        | ProductMethod::ConnectorRemove
+        | ProductMethod::ConnectorAuthorize
+        | ProductMethod::ConnectorRevoke => {
             super::team_profiles::dispatch(state, session, method, frame).await
         }
         ProductMethod::GroupList
@@ -2724,6 +2726,7 @@ async fn dispatch_authorized(
         | ProductMethod::ModelUsageList => {
             super::budgets::dispatch(state, session, method, frame).await
         }
+        ProductMethod::UsageSummary => super::usage::dispatch(state, session, frame).await,
         ProductMethod::ModelAccountGet
         | ProductMethod::ModelAccountSetKey
         | ProductMethod::ModelAccountClearKey => {

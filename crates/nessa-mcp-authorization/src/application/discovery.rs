@@ -15,6 +15,7 @@ pub struct Discovered {
     pub revocation_endpoint: Option<String>,
     pub pkce_s256: bool,
     pub scopes: Vec<String>,
+    pub openid: bool,
     pub resource_matches: bool,
     pub issuer_matches: bool,
 }
@@ -25,6 +26,7 @@ pub enum DiscoverFailure {
     UnsupportedRegistration,
     Binding,
     Malformed,
+    Unprotected,
 }
 
 /// The challenge's `scope` parameter, which is authoritative when present.
@@ -111,8 +113,10 @@ pub async fn discover(
         Some(_) => return Err(DiscoverFailure::Binding),
         None => {
             let mut found = None;
+            let mut absent = true;
             for candidate in protected_resource_urls(resource) {
                 if !https_url(&candidate) {
+                    absent = false;
                     continue;
                 }
                 match http.get(&candidate).await {
@@ -120,13 +124,17 @@ pub async fn discover(
                         found = Some((candidate, response.body));
                         break;
                     }
-                    Ok(_) => continue,
-                    Err(OAuthCallFailure::NotSent) => continue,
+                    Ok(response) => absent &= response.status == 404,
+                    Err(OAuthCallFailure::NotSent) => absent = false,
                     Err(OAuthCallFailure::Lost) => return Err(DiscoverFailure::Unreachable),
                 }
             }
             let Some((url, body)) = found else {
-                return Err(DiscoverFailure::Malformed);
+                return Err(if absent {
+                    DiscoverFailure::Unprotected
+                } else {
+                    DiscoverFailure::Malformed
+                });
             };
             return finish(http, resource, &url, &body).await;
         }
@@ -200,10 +208,14 @@ fn read_server(
     let revocation = optional_https(&document, "revocation_endpoint")?;
     let methods = strings(document.get("code_challenge_methods_supported"));
     let pkce_s256 = methods.iter().any(|method| method == "S256");
+    let openid = strings(document.get("scopes_supported"))
+        .iter()
+        .any(|scope| scope == "openid");
     if registration.is_none() {
         return Err(DiscoverFailure::UnsupportedRegistration);
     }
     Ok(Discovered {
+        openid,
         issuer: declared.clone(),
         authorization_endpoint,
         token_endpoint,

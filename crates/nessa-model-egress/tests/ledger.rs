@@ -16,6 +16,7 @@ fn under_test(open: Arc<dyn Fn() -> Ledger + Send + Sync>) -> LedgerUnderTest {
     LedgerUnderTest {
         store: ledger.clone(),
         revocations: ledger.clone(),
+        usage: ledger.clone(),
         limits: ledger,
         set_clock: Arc::new(move |at| clock.set_store_clock(at)),
         restarted: Arc::new(move || Arc::new(open()) as Arc<dyn EgressStore>),
