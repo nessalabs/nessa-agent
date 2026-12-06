@@ -255,7 +255,6 @@ pub use workspace_windows::{
 };
 // Input resolution holds a lease on every host, independently of composition.
 pub use environment::LeaseHold;
-#[cfg(any(unix, test, feature = "test-support"))]
 pub use environment::{
     EnvironmentDeclaration, EnvironmentLease, GrantedTerms, LeaseRelease, LeaseScope,
 };
@@ -277,10 +276,7 @@ pub use app_call_policy::{
     admit_app_question, message_skips_review, AppCallPolicyEvaluator, AppQuestion,
     UnreviewedMessage,
 };
-#[cfg(any(unix, test, feature = "test-support"))]
-pub use placement::Environments;
-#[cfg(any(unix, test, feature = "test-support"))]
-pub use placement::{ConversationPlaces, PlacementError, SandboxEnvironments};
+pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
 // For the paired environment adapter, which lives with the Unix-only SSH one.
 pub use agent_switches::{ConversationAgentSwitch, ConversationAgentSwitchState};
 pub use drive_tools::MAX_ADMITTED_POLICIES;

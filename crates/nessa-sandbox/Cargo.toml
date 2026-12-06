@@ -7,10 +7,12 @@ publish = false
 description = "A team chat's org sandbox: its ids and spec, the provider, record store and workload issuer ports, their memory adapters and contract suites, and the default egress hosts (ADR 1705, P2-6)."
 
 [features]
-contract-tests = ["dep:x509-parser"]
+contract-tests = ["dep:axum", "dep:x509-parser"]
 
 [dependencies]
 async-trait = "0.1"
+axum = { version = "0.8", optional = true }
+base64 = "0.22"
 getrandom = "0.3"
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-protocol = { path = "../nessa-protocol" }
@@ -30,9 +32,7 @@ x509-parser = { version = "0.18", features = ["verify"], optional = true }
 zeroize = "=1.9.0"
 
 [dev-dependencies]
-axum = "0.8"
 nessa-agent-launch = { path = "../nessa-agent-launch" }
-base64 = "0.22"
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-sandbox = { path = ".", features = ["contract-tests"] }
 tempfile = "3"

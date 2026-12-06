@@ -62,11 +62,14 @@ import { probes as leaderRelay } from "./probes/leader-relay.mjs"
 import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
 import { probes as egressLedgerHold } from "./probes/egress-ledger-hold.mjs"
 import { probes as modelAccountKeys } from "./probes/model-account-keys.mjs"
+import { probes as deploymentSecrets } from "./probes/deployment-secrets.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
 import { probes as connectorRefresh } from "./probes/connector-refresh.mjs"
 import { probes as teamProfile } from "./probes/team-profile.mjs"
 import { probes as sandboxController } from "./probes/sandbox-controller.mjs"
 import { probes as sandboxLifecycle } from "./probes/sandbox-lifecycle.mjs"
+import { probes as sandboxEc2Key } from "./probes/sandbox-ec2-key.mjs"
+import { probes as awsTeamGatewaySetup } from "./probes/aws-team-gateway-setup.mjs"
 import { probes as sandboxProviderKey } from "./probes/sandbox-provider-key.mjs"
 import { probes as sandboxRunner } from "./probes/sandbox-runner.mjs"
 import { probes as sandboxRuns } from "./probes/sandbox-runs.mjs"
@@ -136,11 +139,14 @@ const probes = [
   ...sandboxTurn,
   ...egressLedgerHold,
   ...modelAccountKeys,
+  ...deploymentSecrets,
   ...modelEgress,
   ...connectorRefresh,
   ...teamProfile,
   ...sandboxController,
   ...sandboxLifecycle,
+  ...sandboxEc2Key,
+  ...awsTeamGatewaySetup,
   ...sandboxProviderKey,
   ...sandboxRunner,
   ...sandboxRuns,

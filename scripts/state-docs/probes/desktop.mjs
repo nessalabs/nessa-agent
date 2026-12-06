@@ -756,4 +756,35 @@ export const probes = [
         '/\\ helper\' = "ready"\n  /\\ shell\' = "none"\n  /\\ model\' = 0\n  /\\ reply\' = "none"\n  /\\ UNCHANGED <<session, owed, viewTold, epoch, kept>>',
       ),
   },
+  ...[
+    [
+      "Nothing holds the scroller's reach between passes",
+      "FollowUntilReader",
+      "Hold(e) == IF e > floor THEN e ELSE floor",
+      "Hold(e) == e",
+    ],
+    [
+      "No change of the position is the reader's move",
+      "ReaderStays",
+      "moved == top # settled",
+      "moved == FALSE",
+    ],
+    [
+      "Following leaves the position where it is",
+      "EndFollowed",
+      "t2 == IF p2 THEN end ELSE Min(top, end)",
+      "t2 == Min(top, end)",
+    ],
+    [
+      "The pass leaves the floor where it was",
+      "FloorAtEnd",
+      "/\\ floor' = end /\\ place'",
+      "/\\ floor' = floor /\\ place'",
+    ],
+  ].map(([name, rule, from, to]) => ({
+    document: "desktop-transcript-follow",
+    name,
+    expectedRules: [rule],
+    mutate: (spec) => spec.replace(from, to),
+  })),
 ]

@@ -6,7 +6,11 @@ use nessa_deployment::Fenced;
 use nessa_local_database::rusqlite::{
     self, types::Value as SqliteValue, Connection, TransactionBehavior,
 };
-use std::{path::Path, sync::Mutex};
+use std::{
+    io,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, MutexGuard},
+};
 
 const FENCE: &str = "CREATE TABLE IF NOT EXISTS nessa_store_fence(
     singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
@@ -15,6 +19,88 @@ INSERT INTO nessa_store_fence(singleton, epoch) VALUES(1, 0) ON CONFLICT DO NOTH
 
 pub(crate) struct SqliteEngine {
     connection: Mutex<Connection>,
+    path: PathBuf,
+    version: u32,
+}
+
+pub(crate) struct SqliteReader {
+    path: PathBuf,
+    version: u32,
+}
+
+const READ_ONLY: &str = "a read-only handle does not write";
+
+impl SqliteReader {
+    pub(crate) fn new(path: &Path, schema: SqlSchema) -> Result<Self, SqlError> {
+        Ok(Self::at(path, schema.stated()?.version()))
+    }
+
+    fn at(path: &Path, version: u32) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            version,
+        }
+    }
+
+    fn connection(&self) -> Result<Connection, SqlError> {
+        match nessa_local_storage::open(&self.path, nessa_local_storage::OpenMode::ReadNonblocking)
+        {
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Err(SqlError::Unopened)
+            }
+            Err(error) => return Err(SqlError::Unavailable(error.to_string())),
+        }
+        Ok(Connection::open_with_flags(
+            &self.path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?)
+    }
+
+    fn opened(&self, transaction: &rusqlite::Transaction<'_>) -> Result<(), SqlError> {
+        let fenced: i64 = transaction.query_row(
+            "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'nessa_store_fence'",
+            [],
+            |row| row.get(0),
+        )?;
+        if fenced == 0 {
+            return Err(SqlError::Unopened);
+        }
+        let found: i64 = transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if found != i64::from(self.version) {
+            return Err(SqlError::SchemaMismatch {
+                found,
+                expected: self.version,
+            });
+        }
+        Ok(())
+    }
+}
+
+impl Engine for SqliteReader {
+    fn transaction(&self, fenced: Option<Epoch>, body: Body<'_>) -> Result<(), SqlError> {
+        if fenced.is_some() {
+            return Err(SqlError::Invalid(READ_ONLY.into()));
+        }
+        let mut connection = self.connection()?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
+        self.opened(&transaction)?;
+        let mut tx = SqliteTx(&transaction, true);
+        body(&mut tx)?;
+        Ok(())
+    }
+
+    fn raise(&self, _: Epoch) -> Result<(), SqlError> {
+        Err(SqlError::Invalid(READ_ONLY.into()))
+    }
+
+    fn dialect(&self) -> Dialect {
+        Dialect::Sqlite
+    }
+
+    fn reader(&self) -> Arc<dyn Engine> {
+        Arc::new(Self::at(&self.path, self.version))
+    }
 }
 
 impl SqliteEngine {
@@ -24,10 +110,12 @@ impl SqliteEngine {
         connection.execute_batch(FENCE)?;
         Ok(Self {
             connection: Mutex::new(connection),
+            path: path.to_path_buf(),
+            version: stated.version(),
         })
     }
 
-    fn connection(&self) -> Result<std::sync::MutexGuard<'_, Connection>, SqlError> {
+    fn connection(&self) -> Result<MutexGuard<'_, Connection>, SqlError> {
         self.connection
             .lock()
             .map_err(|_| SqlError::Unavailable("a store write panicked".into()))
@@ -80,7 +168,7 @@ impl Engine for SqliteEngine {
                 return Err(SqlError::Deposed);
             }
         }
-        let mut tx = SqliteTx(&transaction);
+        let mut tx = SqliteTx(&transaction, false);
         if body(&mut tx)? {
             transaction.commit()?;
         }
@@ -103,9 +191,13 @@ impl Engine for SqliteEngine {
     fn dialect(&self) -> Dialect {
         Dialect::Sqlite
     }
+
+    fn reader(&self) -> Arc<dyn Engine> {
+        Arc::new(SqliteReader::at(&self.path, self.version))
+    }
 }
 
-struct SqliteTx<'a>(&'a rusqlite::Transaction<'a>);
+struct SqliteTx<'a>(&'a rusqlite::Transaction<'a>, bool);
 
 fn bound(params: &[&dyn ToSql]) -> Result<Vec<SqliteValue>, SqlError> {
     Ok(values(params)?
@@ -122,6 +214,9 @@ fn bound(params: &[&dyn ToSql]) -> Result<Vec<SqliteValue>, SqlError> {
 
 impl Tx for SqliteTx<'_> {
     fn execute(&mut self, sql: &str, params: &[&dyn ToSql]) -> Result<u64, SqlError> {
+        if self.1 {
+            return Err(SqlError::Invalid(READ_ONLY.into()));
+        }
         let params = bound(params)?;
         let mut statement = self.0.prepare(sql)?;
         let changed = statement.execute(rusqlite::params_from_iter(params))?;
@@ -129,6 +224,9 @@ impl Tx for SqliteTx<'_> {
     }
 
     fn query(&mut self, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<Row>, SqlError> {
+        if self.1 {
+            crate::selects(sql)?;
+        }
         let params = bound(params)?;
         let mut statement = self.0.prepare(sql)?;
         let columns = statement.column_count();
@@ -151,6 +249,9 @@ impl Tx for SqliteTx<'_> {
     }
 
     fn execute_batch(&mut self, sql: &str) -> Result<(), SqlError> {
+        if self.1 {
+            return Err(SqlError::Invalid(READ_ONLY.into()));
+        }
         self.0.execute_batch(sql)?;
         Ok(())
     }

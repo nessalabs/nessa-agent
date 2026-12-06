@@ -54,6 +54,7 @@ export function SharedProject({
 }) {
   const work = { kind: "channel", id: channelId } as const
   const { share, viewer, ended, refuse, place } = useSharedViewer(work, opened, gatewayId)
+  const [front, setFront] = useState<SharedTab>("chats")
   if (ended)
     return (
       <AccessEnded title={share?.title} endsAtMs={share?.endsAtMs} onClose={onClose} />
@@ -66,6 +67,8 @@ export function SharedProject({
       owner={share.owner}
       viewer={viewer}
       place={place}
+      front={front}
+      onFront={setFront}
       onRefused={refuse}
       onOpenChat={onOpenChat}
     />
@@ -79,6 +82,8 @@ function SharedProjectPage({
   owner,
   viewer,
   place,
+  front,
+  onFront: setFront,
   onRefused,
   onOpenChat,
 }: {
@@ -87,6 +92,9 @@ function SharedProjectPage({
   owner: ShareSubject
   viewer: ShareAccess
   place: SharedPlace
+  /** The tab in front, kept by the page's owner so it outlives an ended share given back. */
+  front: SharedTab
+  onFront: (tab: SharedTab) => void
   onRefused: () => void
   onOpenChat: (sessionId: string) => void
 }) {
@@ -104,7 +112,6 @@ function SharedProjectPage({
   const lead = share.lead === undefined ? undefined : qualified(share.lead)
   const candidates = useShareCandidates()
   const known = candidates.kind === "read" ? candidates.value : undefined
-  const [front, setFront] = useState<SharedTab>("chats")
   const [page, setPage] = useState<string | null>(null)
   const [sort, setSort] = useState<ChatsSort>("activity")
   const refused = useCallback(
