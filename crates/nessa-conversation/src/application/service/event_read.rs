@@ -12,7 +12,7 @@ use nessa_sdk::application::agent_execution::{
     },
 };
 use nessa_sdk::domain::agent_execution::{
-    executions::{ExecutionOutcome, InvocationStage},
+    executions::{ExecutionOutcome, InvocationStage, SchedulingCause},
     tools::ToolStatus,
 };
 use serde::Serialize;
@@ -206,6 +206,15 @@ pub fn project_events(
                         InvocationStage::Running => "running",
                         InvocationStage::Injected => "injected",
                         InvocationStage::Settled => "settled",
+                        InvocationStage::Cancelled
+                            if event.cause == SchedulingCause::NotResumed
+                                && matches!(
+                                    event.before,
+                                    Some(InvocationStage::Settled | InvocationStage::Cancelled)
+                                ) =>
+                        {
+                            "not_resumed"
+                        }
                         InvocationStage::Cancelled => "cancelled",
                     });
                     if event.stage == InvocationStage::Running {

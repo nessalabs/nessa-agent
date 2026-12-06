@@ -5,7 +5,8 @@ use nessa_aws_setup::application::{
 };
 use nessa_aws_setup::infrastructure::fake::{self, FakeCloudFormation};
 use nessa_aws_setup::infrastructure::{
-    CloudFormationStacks, MemoryCloud, Template, DEPLOYMENT_TAG, STACK_NAME,
+    CloudFormationStacks, GatewayOrigin, GatewayRelease, KeyExport, MemoryCloud, ProfileKeys,
+    SsmHostImages, Template, DEPLOYMENT_TAG, STACK_NAME,
 };
 use nessa_aws_setup::{ChangeSetId, ExecuteAnswer, Failure, Offer, Run, Seen, Settled, Step};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,13 +25,25 @@ enum Outcome {
     Undone,
 }
 
-struct FixedImage;
+struct FixedOrigin(String);
 
 #[async_trait]
-impl HostImages for FixedImage {
-    async fn current(&self) -> Result<String, StackError> {
-        Ok(IMAGE.to_owned())
+impl GatewayOrigin for FixedOrigin {
+    async fn origin(&self) -> Result<Option<String>, StackError> {
+        Ok(Some(self.0.clone()))
     }
+}
+
+fn images(cloud: &FakeCloudFormation) -> Arc<dyn HostImages> {
+    Arc::new(
+        SsmHostImages::new(
+            &cloud.endpoint(),
+            fake::REGION,
+            keys(),
+            Duration::from_secs(10),
+        )
+        .expect("the image reader is built"),
+    )
 }
 
 fn release(version: &str) -> Release {
@@ -166,16 +179,13 @@ fn client(cloud: &FakeCloudFormation) -> CloudFormationStacks {
         Duration::from_secs(10),
     )
     .expect("the client is built");
-    CloudFormationStacks::new(
-        api,
-        template(),
-        Arc::new(FixedImage),
-        Duration::from_millis(2),
-    )
+    CloudFormationStacks::new(api, template(), images(cloud), Duration::from_millis(2))
 }
 
 async fn serve() -> FakeCloudFormation {
-    FakeCloudFormation::serve().await.expect("the fake serves")
+    let cloud = FakeCloudFormation::serve().await.expect("the fake serves");
+    cloud.lock().host_image = Some(IMAGE.to_owned());
+    cloud
 }
 
 fn put_created(cloud: &FakeCloudFormation, version: &str, protected: bool) {
@@ -223,7 +233,15 @@ impl Stand for Real {
     }
 
     fn releases(&self) -> Arc<dyn Releases> {
-        Arc::new(self.0.clone())
+        Arc::new(
+            GatewayRelease::new(
+                Arc::new(FixedOrigin(self.0.endpoint())),
+                Duration::from_secs(5),
+                Duration::from_millis(2),
+                3,
+            )
+            .expect("the release reader is built"),
+        )
     }
 
     fn settle(&self, outcome: Outcome) -> bool {
@@ -621,7 +639,7 @@ fn mutations(cloud: &FakeCloudFormation) -> Vec<String> {
         .lock()
         .requests
         .iter()
-        .filter(|action| !action.starts_with("Describe") && !action.starts_with("List"))
+        .filter(|action| !action.starts_with("Describe") && !action.starts_with("AmazonSSM.Get"))
         .cloned()
         .collect()
 }
@@ -733,12 +751,8 @@ async fn spec_awsdep_013_a_refused_profile_reads_as_denied() {
         Duration::from_secs(10),
     )
     .expect("the client is built");
-    let stacks = CloudFormationStacks::new(
-        api,
-        template(),
-        Arc::new(FixedImage),
-        Duration::from_millis(2),
-    );
+    let stacks =
+        CloudFormationStacks::new(api, template(), images(&other), Duration::from_millis(2));
     assert!(matches!(
         stacks.look(&release("1.0.0")).await,
         Err(StackError::Denied(_))
@@ -924,4 +938,183 @@ async fn spec_awsdep_013_a_change_set_whose_answer_was_lost_is_found_by_its_name
         assert_eq!(sets[0].id, plan.set.as_str());
         assert!(!plan.changes.is_empty());
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_015_a_first_setup_takes_the_regions_current_amazon_linux_image() {
+    let cloud = serve().await;
+    assert_eq!(images(&cloud).current().await, Ok(IMAGE.to_owned()));
+    cloud.lock().host_image = Some("not an image".to_owned());
+    assert!(matches!(
+        images(&cloud).current().await,
+        Err(StackError::Unavailable(_))
+    ));
+    cloud.lock().host_image = None;
+    let planned = client(&cloud)
+        .plan(Run::FIRST, Offer::Create, Some(&form()), &release("1.0.0"))
+        .await;
+    assert!(
+        matches!(planned, Err(StackError::Unavailable(_))),
+        "{planned:?}"
+    );
+    assert!(
+        mutations(&cloud).is_empty(),
+        "nothing is made without an image"
+    );
+    cloud
+        .lock()
+        .denied
+        .push("AmazonSSM.GetParameter".to_owned());
+    assert!(matches!(
+        images(&cloud).current().await,
+        Err(StackError::Denied(_))
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_011_the_gateway_is_asked_until_it_names_the_release() {
+    let cloud = serve().await;
+    let asks = |count| {
+        GatewayRelease::new(
+            Arc::new(FixedOrigin(cloud.endpoint())),
+            Duration::from_secs(5),
+            Duration::from_millis(20),
+            count,
+        )
+        .expect("the release reader is built")
+    };
+    assert_eq!(asks(2).serves(&release("1.1.0")).await, Ok(false));
+    cloud.lock().serving = Some("1.0.0".to_owned());
+    assert_eq!(asks(2).serves(&release("1.1.0")).await, Ok(false));
+    let later = tokio::spawn({
+        let cloud = cloud.clone();
+        async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            cloud.lock().serving = Some("1.1.0".to_owned());
+        }
+    });
+    assert_eq!(asks(200).serves(&release("1.1.0")).await, Ok(true));
+    later.await.expect("the gateway came up");
+}
+
+struct Exports {
+    answers: std::sync::Mutex<Vec<Result<Option<String>, String>>>,
+    asked: std::sync::Mutex<Vec<String>>,
+}
+
+#[async_trait]
+impl KeyExport for Exports {
+    async fn export(&self, profile: &str) -> Result<Option<String>, String> {
+        self.asked.lock().unwrap().push(profile.to_owned());
+        self.answers.lock().unwrap().remove(0)
+    }
+}
+
+fn exports(answers: Vec<Result<Option<String>, String>>) -> Arc<Exports> {
+    Arc::new(Exports {
+        answers: std::sync::Mutex::new(answers),
+        asked: std::sync::Mutex::new(Vec::new()),
+    })
+}
+
+fn exported(access: &str, expiration: Option<&str>) -> Result<Option<String>, String> {
+    let mut answer = serde_json::json!({
+        "Version": 1,
+        "AccessKeyId": access,
+        "SecretAccessKey": "exported secret",
+        "SessionToken": "exported token",
+    });
+    if let Some(expiration) = expiration {
+        answer["Expiration"] = expiration.into();
+    }
+    Ok(Some(answer.to_string()))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_014_a_profile_gives_the_keys_the_aws_cli_exports_and_asks_again_near_expiry() {
+    let export = exports(vec![
+        exported("AKIAFIRST", Some("2020-01-01T00:00:00+00:00")),
+        exported("AKIASECOND", Some("2999-01-01T00:00:00Z")),
+    ]);
+    let keys = ProfileKeys::new("team", export.clone(), "/nonexistent".into()).expect("a profile");
+    let first = keys.keys().await.expect("keys");
+    assert_eq!(first.access_key, "AKIAFIRST");
+    assert_eq!(
+        first.session_token.expect("a token").expose(),
+        "exported token"
+    );
+    assert_eq!(keys.keys().await.expect("keys").access_key, "AKIASECOND");
+    assert_eq!(keys.keys().await.expect("keys").access_key, "AKIASECOND");
+    assert_eq!(*export.asked.lock().unwrap(), ["team", "team"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_014_without_the_aws_cli_a_profile_with_keys_in_the_file_still_works() {
+    let folder = std::env::temp_dir().join(format!("nessa-aws-setup-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let file = folder.join("credentials");
+    std::fs::write(
+        &file,
+        "[default]\naws_access_key_id = AKIADEFAULT\naws_secret_access_key = one\n\n[team]\naws_access_key_id=AKIATEAM\naws_secret_access_key = two\n\n[sso]\nregion = us-east-1\n",
+    )
+    .expect("a file");
+    let keys = |profile: &str| {
+        ProfileKeys::new(profile, exports(vec![Ok(None)]), file.clone()).expect("a profile")
+    };
+    let team = keys("team").keys().await.expect("keys");
+    assert_eq!(team.access_key, "AKIATEAM");
+    assert_eq!(team.secret_key.expose(), "two");
+    assert!(team.session_token.is_none());
+    let refused = keys("sso").keys().await.expect_err("no keys in the file");
+    assert!(refused.0.contains("needs the AWS CLI"), "{}", refused.0);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_014_what_the_aws_cli_refuses_is_said_and_nothing_is_kept() {
+    let export = exports(vec![
+        Err("Error loading SSO Token: Token for team does not exist".to_owned()),
+        Ok(Some("{\"Version\":2}".to_owned())),
+        exported("AKIATHIRD", None),
+    ]);
+    let keys = ProfileKeys::new("team", export, "/nonexistent".into()).expect("a profile");
+    assert!(keys
+        .keys()
+        .await
+        .expect_err("refused")
+        .0
+        .contains("SSO Token"));
+    assert!(keys.keys().await.is_err());
+    assert_eq!(keys.keys().await.expect("keys").access_key, "AKIATHIRD");
+    assert!(ProfileKeys::new("--debug", exports(vec![]), "/nonexistent".into()).is_err());
+    assert!(ProfileKeys::new("a b", exports(vec![]), "/nonexistent".into()).is_err());
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_014_the_aws_cli_is_asked_for_the_profile_and_its_refusal_is_read() {
+    use nessa_aws_setup::infrastructure::AwsCli;
+    use std::os::unix::fs::PermissionsExt;
+    let folder = std::env::temp_dir().join(format!("nessa-aws-cli-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let program = folder.join("aws");
+    std::fs::write(
+        &program,
+        "#!/bin/sh\nif [ \"$3\" = \"--profile=team\" ]; then echo \"said $*\"; else echo >&2; echo 'no such profile' >&2; echo 'more' >&2; exit 3; fi\n",
+    )
+    .expect("a program");
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("a mode");
+    let cli = AwsCli::new(&program);
+    assert_eq!(
+        cli.export("team").await,
+        Ok(Some(
+            "said configure export-credentials --profile=team --format=process\n".to_owned()
+        ))
+    );
+    assert_eq!(cli.export("other").await, Err("no such profile".to_owned()));
+    assert_eq!(
+        AwsCli::new(folder.join("absent")).export("team").await,
+        Ok(None)
+    );
+    let _ = std::fs::remove_dir_all(&folder);
 }

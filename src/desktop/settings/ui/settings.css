@@ -1760,6 +1760,23 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   color: var(--desktop-muted, currentColor);
 }
 
+.choice-menu[data-tone="quiet"] {
+  min-width: 0;
+  margin-inline-start: -8px;
+  padding-inline: 8px;
+  color: var(--desktop-muted);
+}
+
+.choice-menu[data-tone="quiet"][data-state="open"] {
+  color: var(--foreground);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .choice-menu[data-tone="quiet"]:hover {
+    color: var(--foreground);
+  }
+}
+
 /* Apps: an app row's buttons side by side. */
 .settings-installed-app-actions {
   display: inline-flex;

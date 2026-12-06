@@ -138,7 +138,10 @@ await main(meta, async ({ options, rep, url }) => {
                 .catch(() => {})
             await page.waitForTimeout(250)
             await page.screenshot({ path: hover })
-            const failures = at === 0 ? screenFindings(measured) : []
+            const failures =
+              at === 0
+                ? [...screenFindings(measured), ...((await screen.check?.(page)) ?? [])]
+                : []
             summary.screens.push({
               screen: screen.name,
               theme,
