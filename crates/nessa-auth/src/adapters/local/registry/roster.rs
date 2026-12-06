@@ -23,37 +23,46 @@ fn refusal(error: LocalStoreError) -> HostedPeopleError {
     }
 }
 
-fn drop_lapsed(external: &mut ExternalState, at: u64) {
-    external.invites.retain(|invite| at < invite.expires_at);
+fn drop_lapsed(external: &mut ExternalState, revision: u64, at: u64) {
+    external.end_invites(revision, &ExternalInitiator::Deployment, at, |invite| {
+        (at >= invite.expires_at).then_some(InviteChange::Lapsed)
+    });
 }
 
 fn store_invite(
     external: &mut ExternalState,
+    revision: u64,
     request: InviteRequest,
     invited_by: ExternalInitiator,
     at: u64,
 ) -> Result<InviteId, HostedPeopleError> {
-    drop_lapsed(external, at);
-    external
-        .invites
-        .retain(|invite| invite.email != request.email.as_str());
-    if external.invites.len() >= MAX_WAITING_INVITES {
-        return Err(HostedPeopleError::Capacity);
-    }
-    external.invites_issued = external
+    drop_lapsed(external, revision, at);
+    let issued = external
         .invites_issued
         .checked_add(1)
         .ok_or(HostedPeopleError::Capacity)?;
-    let id = InviteId::numbered(external.invites_issued);
-    external.invites.push(Invite {
-        id: id.as_str().to_owned(),
-        email: request.email.as_str().to_owned(),
-        role: InvitedRole::of(request.role),
-        display_name: request.display_name.map(|name| name.as_str().to_owned()),
-        invited_by,
-        at,
-        expires_at: at.saturating_add(INVITE_LIFETIME_SECONDS),
+    let id = InviteId::numbered(issued);
+    external.end_invites(revision, &invited_by, at, |invite| {
+        (invite.email == request.email.as_str()).then(|| InviteChange::Replaced {
+            by: id.as_str().to_owned(),
+        })
     });
+    if external.invites.len() >= MAX_WAITING_INVITES {
+        return Err(HostedPeopleError::Capacity);
+    }
+    external.invites_issued = issued;
+    external.issue_invite(
+        revision,
+        Invite {
+            id: id.as_str().to_owned(),
+            email: request.email.as_str().to_owned(),
+            role: InvitedRole::of(request.role),
+            display_name: request.display_name.map(|name| name.as_str().to_owned()),
+            invited_by,
+            at,
+            expires_at: at.saturating_add(INVITE_LIFETIME_SECONDS),
+        },
+    );
     Ok(id)
 }
 
@@ -123,24 +132,30 @@ fn run(
 ) -> Result<Option<InviteId>, HostedPeopleError> {
     match command {
         Command::Invite(request) => {
+            let revision = registry.revision;
             return store_invite(
                 &mut registry.external,
+                revision,
                 request,
                 ExternalInitiator::Principal {
                     id: act.by.as_str().to_owned(),
                 },
                 act.at,
             )
-            .map(Some)
+            .map(Some);
         }
         Command::Withdraw(id) => {
-            drop_lapsed(&mut registry.external, act.at);
-            let before = registry.external.invites.len();
-            registry
-                .external
-                .invites
-                .retain(|invite| invite.id != id.as_str());
-            if registry.external.invites.len() == before {
+            let revision = registry.revision;
+            drop_lapsed(&mut registry.external, revision, act.at);
+            let withdrawn = registry.external.end_invites(
+                revision,
+                &ExternalInitiator::Principal {
+                    id: act.by.as_str().to_owned(),
+                },
+                act.at,
+                |invite| (invite.id == id.as_str()).then_some(InviteChange::Withdrawn),
+            );
+            if withdrawn == 0 {
                 return Err(HostedPeopleError::NotFound);
             }
         }
@@ -277,12 +292,14 @@ impl LocalCredentialStore {
         if !fenced(&mut next, epoch) {
             return Err(HostedPeopleError::Deposed);
         }
-        drop_lapsed(&mut next.external, at);
+        let revision = next.revision;
+        drop_lapsed(&mut next.external, revision, at);
         if !next.external.people.is_empty() || !next.external.invites.is_empty() {
             return Ok(false);
         }
         store_invite(
             &mut next.external,
+            revision,
             InviteRequest {
                 email: email.clone(),
                 role: ExternalRole::Admin,

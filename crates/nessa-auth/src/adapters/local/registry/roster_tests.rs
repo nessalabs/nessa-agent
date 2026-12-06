@@ -638,3 +638,78 @@ fn spec_idp_006_a_principal_resolves_to_the_subject_its_row_holds() {
         Err(HostedPeopleError::NotFound)
     );
 }
+
+fn invite_evidence(
+    store: &LocalCredentialStore,
+) -> Vec<(String, InviteChange, ExternalInitiator, u64)> {
+    external(store)
+        .invite_transitions
+        .iter()
+        .map(|each| {
+            (
+                each.invite_id.clone(),
+                each.change.clone(),
+                each.initiator.clone(),
+                each.at,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn spec_idp_002_every_end_of_an_invite_is_kept_with_who_and_when() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    let owner = || ExternalInitiator::Principal { id: "owner".into() };
+    let first = invite(&store, "ada@example.com", ExternalRole::Member, None, 1_000).unwrap();
+    let second = invite(&store, "ada@example.com", ExternalRole::Admin, None, 1_010).unwrap();
+    let other = invite(&store, "bob@example.com", ExternalRole::Member, None, 1_020).unwrap();
+    ready(store.withdraw(&other, &act(1_030))).unwrap();
+    let ada = token("sub_ada", Some("ada@example.com"), None);
+    sign_in(&store, &ada, 1_040).unwrap();
+    let lapsing = invite(&store, "cy@example.com", ExternalRole::Member, None, 1_050).unwrap();
+    let late = 1_050 + 14 * DAY;
+    let after = invite(&store, "dee@example.com", ExternalRole::Member, None, late).unwrap();
+
+    let id = |invite: &InviteId| invite.as_str().to_owned();
+    let (principal, _, _) = ids(ISSUER, "sub_ada");
+    let expected = vec![
+        (id(&first), InviteChange::Issued, owner(), 1_000),
+        (
+            id(&first),
+            InviteChange::Replaced { by: id(&second) },
+            owner(),
+            1_010,
+        ),
+        (id(&second), InviteChange::Issued, owner(), 1_010),
+        (id(&other), InviteChange::Issued, owner(), 1_020),
+        (id(&other), InviteChange::Withdrawn, owner(), 1_030),
+        (
+            id(&second),
+            InviteChange::Used {
+                issuer: ISSUER.into(),
+                subject: "sub_ada".into(),
+            },
+            ExternalInitiator::Principal { id: principal },
+            1_040,
+        ),
+        (id(&lapsing), InviteChange::Issued, owner(), 1_050),
+        (
+            id(&lapsing),
+            InviteChange::Lapsed,
+            ExternalInitiator::Deployment,
+            late,
+        ),
+        (id(&after), InviteChange::Issued, owner(), late),
+    ];
+    assert_eq!(invite_evidence(&store), expected);
+    let sequences: Vec<u64> = external(&store)
+        .invite_transitions
+        .iter()
+        .map(|each| each.sequence)
+        .collect();
+    assert_eq!(sequences, (1..=9).collect::<Vec<u64>>());
+    drop(store);
+    let reopened = open_store(directory.path().join("auth/credentials.v1.json")).unwrap();
+    assert_eq!(invite_evidence(&reopened), expected);
+}

@@ -109,6 +109,29 @@ struct Invite {
     expires_at: u64,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub(super) enum InviteChange {
+    Issued,
+    Replaced { by: String },
+    Withdrawn,
+    Lapsed,
+    Used { issuer: String, subject: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct InviteTransition {
+    sequence: u64,
+    revision: u64,
+    invite_id: String,
+    email: String,
+    role: InvitedRole,
+    change: InviteChange,
+    initiator: ExternalInitiator,
+    at: u64,
+}
+
 pub const KEPT_PROVIDER_REQUESTS: usize = 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -233,12 +256,68 @@ pub(super) struct ExternalState {
     #[serde(default)]
     invites_issued: u64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    invite_transitions: Vec<InviteTransition>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     provider_requests: Vec<ProviderRequestRecord>,
 }
 
 impl ExternalState {
     pub(super) fn is_empty(&self) -> bool {
         *self == Self::default()
+    }
+
+    fn note_invite(
+        &mut self,
+        revision: u64,
+        invite: &Invite,
+        change: InviteChange,
+        initiator: ExternalInitiator,
+        at: u64,
+    ) {
+        let sequence = self
+            .invite_transitions
+            .last()
+            .map_or(1, |last| last.sequence + 1);
+        self.invite_transitions.push(InviteTransition {
+            sequence,
+            revision,
+            invite_id: invite.id.clone(),
+            email: invite.email.clone(),
+            role: invite.role,
+            change,
+            initiator,
+            at,
+        });
+        let overflow = self
+            .invite_transitions
+            .len()
+            .saturating_sub(KEPT_EXTERNAL_TRANSITIONS);
+        self.invite_transitions.drain(..overflow);
+    }
+
+    fn issue_invite(&mut self, revision: u64, invite: Invite) {
+        let (initiator, at) = (invite.invited_by.clone(), invite.at);
+        self.note_invite(revision, &invite, InviteChange::Issued, initiator, at);
+        self.invites.push(invite);
+    }
+
+    fn end_invites(
+        &mut self,
+        revision: u64,
+        initiator: &ExternalInitiator,
+        at: u64,
+        ended: impl Fn(&Invite) -> Option<InviteChange>,
+    ) -> usize {
+        let (gone, kept): (Vec<Invite>, Vec<Invite>) = std::mem::take(&mut self.invites)
+            .into_iter()
+            .partition(|invite| ended(invite).is_some());
+        self.invites = kept;
+        for invite in &gone {
+            if let Some(change) = ended(invite) {
+                self.note_invite(revision, invite, change, initiator.clone(), at);
+            }
+        }
+        gone.len()
     }
 
     fn person(&self, issuer: &str, subject: &str) -> Option<&ExternalPerson> {
@@ -719,9 +798,20 @@ impl LocalCredentialStore {
             change,
         );
         if let Entry::Invited(used) = &entry {
-            next.external
-                .invites
-                .retain(|invite| invite.email != used.email);
+            let revision = next.revision;
+            next.external.end_invites(
+                revision,
+                &ExternalInitiator::Principal {
+                    id: principal_id.clone(),
+                },
+                admission.at,
+                |invite| {
+                    (invite.id == used.id).then(|| InviteChange::Used {
+                        issuer: identity.issuer.clone(),
+                        subject: identity.subject.clone(),
+                    })
+                },
+            );
         }
         if held && moves {
             take_token_role(&mut next, &mut index, identity, admission.at);

@@ -120,7 +120,7 @@ When a deployment's source changes, people already let in keep their standing un
 
 ### Roster: Nessa keeps the invite list
 
-An admin invites an email with a role and optionally a name. Each invite is a new one with its own id, there is at most one waiting per normalised email, and it lapses after 14 days. The first sign-in whose token carries that email under the email rule uses the invite up: in one write the subject gets its row, principal, membership and credential, with the invite's role and name. From then on the person is found by (issuer, subject); their email no longer matters, and the token's role claim is never read.
+An admin invites an email with a role and optionally a name. Each invite is a new one with its own id, there is at most one waiting per normalised email, and it lapses after 14 days. The first sign-in whose token carries that email under the email rule uses the invite up: in one write the subject gets its row, principal, membership and credential, with the invite's role and name. From then on the person is found by (issuer, subject); their email no longer matters, and the token's role claim is never read. Every change to an invite is kept with it in the same write: issued, replaced by a newer invite for the same email, withdrawn, lapsed, or used by a subject, each with who did it and when (`invite_transitions`, the newest kept like standing changes).
 
 Removing a member is one registry write, and their open sockets close at the next one-second re-check. A removed person comes back in one of two ways, and never by a token alone:
 
