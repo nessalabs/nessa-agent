@@ -2148,6 +2148,117 @@ fn a_forget_resume_off_does_not_take_leaves_the_file() {
 }
 
 #[test]
+fn enabling_resume_before_inventory_keeps_the_next_save() {
+    let saved = |argv: &str| {
+        ResumeChange::Saved(AcceptedRecord {
+            pid: 30,
+            started: None,
+            uid: 501,
+            argv: vec![argv.into()],
+            cwd: None,
+            owner_cwd: None,
+            time: 4,
+        })
+    };
+    let store = Arc::new(MemoryResumeStore::default());
+    let engine = Arc::new(FakeEngine::default());
+    let hub = TerminalHub::with_resume(
+        Some(engine.clone()),
+        Arc::new(Fixed),
+        Some(ResumeParts {
+            store: store.clone(),
+            processes: Arc::new(OneAccount),
+        }),
+    );
+    let (link, _out) = hub.connect(owner("ana"));
+    let id = link
+        .open(request(&owner("ana"), "r1"), "/bin/sh".into())
+        .unwrap()
+        .id;
+    let events = engine.events.lock().unwrap().clone().expect("started");
+    events.resume(&id, saved("nvim"));
+    assert!(store.saved().is_empty());
+    hub.set_resume_settings(
+        &owner("ana"),
+        ResumeSettings {
+            enabled: true,
+            rules: Vec::new(),
+        },
+    )
+    .unwrap();
+    events.resume(&id, saved("vim"));
+    assert_eq!(store.saved().len(), 1);
+    assert_eq!(store.saved()[0].id, id);
+    assert_eq!(store.saved()[0].record.argv, vec!["vim".to_owned()]);
+    let audit = store
+        .audits()
+        .into_iter()
+        .find(|audit| audit.fact == ResumeFact::Saved)
+        .expect("save");
+    assert_eq!(audit.target, id);
+    assert_eq!(audit.cause, ResumeCause::Helper);
+    assert_eq!(audit.initiator, "program");
+
+    let store = Arc::new(MemoryResumeStore::default());
+    let engine = Arc::new(SnapshotEngine {
+        sessions: Mutex::new(Vec::new()),
+        omitted: Mutex::new(Vec::new()),
+        starts: std::sync::atomic::AtomicUsize::new(0),
+        hook: Mutex::new(None),
+        bound: Mutex::new(Vec::new()),
+        refuse_rename: std::sync::atomic::AtomicBool::new(false),
+        refuse_forget: std::sync::atomic::AtomicBool::new(false),
+        retain: std::sync::atomic::AtomicBool::new(false),
+        refuse_retention: std::sync::atomic::AtomicBool::new(false),
+        unknown_retention: std::sync::atomic::AtomicBool::new(false),
+    });
+    let hub = TerminalHub::with_resume(
+        Some(engine.clone()),
+        Arc::new(Fixed),
+        Some(ResumeParts {
+            store: store.clone(),
+            processes: Arc::new(OneAccount),
+        }),
+    );
+    let (link, _out) = hub.connect(owner("ana"));
+    let id = link
+        .open(request(&owner("ana"), "r1"), "/bin/sh".into())
+        .unwrap()
+        .id;
+    hub.set_resume_settings(
+        &owner("ana"),
+        ResumeSettings {
+            enabled: true,
+            rules: Vec::new(),
+        },
+    )
+    .unwrap();
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(
+        vec![described(
+            &id,
+            ipc::SessionLife::Running,
+            ipc::InventoryResume::Saved {
+                record: AcceptedRecord {
+                    pid: 31,
+                    started: None,
+                    uid: 501,
+                    argv: vec!["nvim".into()],
+                    cwd: None,
+                    owner_cwd: None,
+                    time: 5,
+                },
+            },
+        )],
+        Vec::new(),
+    );
+    assert_eq!(store.saved().len(), 1);
+    assert_eq!(store.saved()[0].id, id);
+    assert_eq!(store.saved()[0].record.argv, vec!["nvim".to_owned()]);
+    assert!(engine.retain.load(std::sync::atomic::Ordering::SeqCst));
+}
+
+#[test]
 fn a_save_after_resume_is_off_stays_gone_when_resume_comes_back() {
     let store = Arc::new(MemoryResumeStore::default());
     store

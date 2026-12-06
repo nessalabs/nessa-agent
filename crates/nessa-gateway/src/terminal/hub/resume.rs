@@ -387,6 +387,7 @@ impl TerminalHub {
                     if let Ok(mut held) = resume.settings.lock() {
                         *held = settings.clone();
                     }
+                    resume.suppress.store(false, Ordering::Release);
                     self.clear_saved_rows(&remove);
                     for id in &remove {
                         resume.record_gone(id);
@@ -432,9 +433,6 @@ impl TerminalHub {
             }
         }
         resume.retention_dirty.store(false, Ordering::Release);
-        if !settings.enabled {
-            resume.suppress.store(false, Ordering::Release);
-        }
         Ok(settings)
     }
 
@@ -727,8 +725,8 @@ impl TerminalHub {
         match engine.set_retention(desired) {
             Ok(()) => {
                 resume.retention_dirty.store(false, Ordering::Release);
+                resume.suppress.store(false, Ordering::Release);
                 if !desired {
-                    resume.suppress.store(false, Ordering::Release);
                     self.drop_saved(resume, false);
                     let saved = engine
                         .inventory()

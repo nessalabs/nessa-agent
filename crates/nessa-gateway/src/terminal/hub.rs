@@ -93,6 +93,9 @@ struct Resume {
     /// since its programs end because the gateway does, not because the
     /// person ended them.
     frozen: AtomicBool,
+    /// Set when this gateway started with resume off. A program save is
+    /// ignored while it is set. A successful settings commit clears it, so
+    /// turning resume on keeps the next save.
     suppress: AtomicBool,
     syncing: Mutex<()>,
     /// Set when a retention tell was sent and the helper then went away.
