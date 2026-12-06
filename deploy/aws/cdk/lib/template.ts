@@ -6,7 +6,7 @@ import { STACK_NAME, TEMPLATE_BODY_LIMIT_BYTES } from "./names.ts"
 
 export interface Synthesized {
   readonly template: Record<string, any>
-  readonly pretty: string
+  readonly body: string
   readonly bodyBytes: number
 }
 
@@ -27,13 +27,14 @@ export function synthesize(): Synthesized {
       throw new Error("The stack needs assets. It must deploy from its template alone.")
     }
     const template = artifact.template as Record<string, any>
-    const bodyBytes = Buffer.byteLength(JSON.stringify(template))
+    const body = JSON.stringify(template)
+    const bodyBytes = Buffer.byteLength(body)
     if (bodyBytes > TEMPLATE_BODY_LIMIT_BYTES) {
       throw new Error(
         `The template is ${bodyBytes} bytes. CloudFormation takes at most ${TEMPLATE_BODY_LIMIT_BYTES} in a request.`,
       )
     }
-    return { template, pretty: `${JSON.stringify(template, null, 2)}\n`, bodyBytes }
+    return { template, body, bodyBytes }
   } finally {
     rmSync(outdir, { recursive: true, force: true })
   }

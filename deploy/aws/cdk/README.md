@@ -40,12 +40,14 @@ The Nessa app deploys this stack for an admin: Add device, Add a cloud, AWS.
 It reads `template/nessa.template.json`, which is built into the app, and
 sends it to CloudFormation as a change set with the AWS profile the admin
 picked, so the admin sees every change before it is applied and needs no Node
-or CDK. Each release also publishes the same template as
-`nessa-aws.template.json`, written without spaces so it fits in one request.
+or CDK. Each release also publishes that same file as
+`nessa-aws.template.json`.
 
 That works because the template stands alone. It has no assets, no Lambda, no
 custom resources and needs no CDK bootstrap, and it is small enough to send in
-one request (51,200 bytes). `pnpm test` fails if any of that stops being true.
+one request (51,200 bytes). The committed file is written without spaces and
+is byte for byte what is sent, so its size on disk is the size that counts.
+`pnpm test` fails if any of that stops being true.
 
 Everything that differs between teams is a stack parameter:
 
@@ -114,6 +116,44 @@ gateway keeps on its own disk goes with it: the Caddy certificate, which
 Caddy asks for again, and the workload certificate, which the boot script
 makes again. What a team cares about is in the database and the bucket.
 
+## Secure by default
+
+Each line is held by a test in `test/stack.test.ts`.
+
+- Nothing is public but the gateway's ports 80 and 443. The database hears
+  only the gateway, on 5432. A sandbox hears nothing. No subnet hands out
+  public addresses by itself.
+- Everything at rest is encrypted: the blobs with the cell key (which
+  rotates), the database, every disk and the log bucket. Both buckets refuse
+  plain HTTP and public access, and the database requires TLS.
+- Every instance and the sandbox launch template take the metadata service
+  v2 only. There is no SSH key anywhere.
+- One role acts for Nessa, and the test holds its whole policy document.
+- Sign-in is by invitation only, with passwords of 12 characters or more and
+  optional authenticator-app MFA.
+- CloudTrail records account activity with log file validation, the VPC
+  records refused traffic, and the blob bucket records access. All three go
+  to one bucket that is kept.
+- The database keeps 7 days of backups and refuses deletion.
+
+## What it costs, and why it is not more
+
+The defaults are the smallest sizes that work, about the price of three small
+instances and a small database before sandboxes.
+
+| Choice | Why |
+| --- | --- |
+| A NAT instance (`t3.micro`), not a NAT gateway | A NAT gateway costs about $33 a month before traffic. The instance is about $8. |
+| No load balancer | Caddy on the gateway ends TLS. A load balancer is about $17 a month for one instance behind it. |
+| `t3.small` gateway, `db.t4g.micro` database with 20 GB of gp3, one zone | Enough for a small team. Each is a parameter, and `DatabaseMultiAz` adds a standby. |
+| An S3 gateway endpoint and no interface endpoints | The gateway endpoint is free and keeps blob traffic off the NAT. Interface endpoints bill by the hour. |
+| Logs go to S3, not CloudWatch Logs | S3 storage is a fraction of the ingestion price. Only refused traffic is logged, and the trail records management events only. |
+| Lifecycle rules on both buckets | Old object versions go after 30 days, unfinished uploads after 2, logs after a year. |
+| One KMS key, with S3 bucket keys | Bucket keys cut KMS requests for blobs. |
+| Cognito without the paid threat protection add-on | The free tier covers 10,000 people a month. |
+| A sandbox runs only while its chat does | The sandbox controller puts an idle chat's sandbox away and wakes it from its last snapshot, so an idle chat costs storage and no instance. Detailed monitoring is off. |
+| A cost alarm at $150 a month by default | `MonthlyBudgetUsd` emails the admin at 80%. The first two budgets in an account are free. |
+
 ## The gateway role
 
 Only the gateway instance's role acts for Nessa. Sandboxes have no role, and
@@ -161,7 +201,7 @@ pnpm test       # cdk-nag, the template checks and the rules' tests
 pnpm typecheck
 ```
 
-Commit the template with the change that causes it. The `AWS stack` workflow
+Commit the template with the change that causes it. The `gateway-contract` job of the pull request gate
 fails when the committed template is stale. `npx cdk diff` works too, with
 `cdk.json`.
 

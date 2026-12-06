@@ -5,7 +5,7 @@ import { nessaApp } from "../lib/app.ts"
 import { SANDBOX_KEY_TAG, STACK_NAME, TEMPLATE_BODY_LIMIT_BYTES } from "../lib/names.ts"
 import { synthesize, TEMPLATE_PATH } from "../lib/template.ts"
 
-const { template, pretty, bodyBytes } = synthesize()
+const { template, body } = synthesize()
 const resources = Object.entries(template.Resources) as [string, any][]
 const ofType = (type: string) =>
   resources.filter(([, resource]) => resource.Type === type)
@@ -23,11 +23,12 @@ const statements = () =>
   gatewayRole().Properties.Policies[0].PolicyDocument.Statement as any[]
 
 test("[AWSDEP-001|test|committed-template-current] the committed template is what the app synthesizes", () => {
-  assert.equal(readFileSync(TEMPLATE_PATH, "utf8"), pretty)
+  assert.equal(readFileSync(TEMPLATE_PATH, "utf8"), body)
 })
 
 test("[AWSDEP-001|test|fits-one-request] the template fits in one CloudFormation request", () => {
-  assert.ok(bodyBytes <= TEMPLATE_BODY_LIMIT_BYTES, `${bodyBytes} bytes`)
+  const published = readFileSync(TEMPLATE_PATH).byteLength
+  assert.ok(published <= TEMPLATE_BODY_LIMIT_BYTES, `${published} bytes`)
 })
 
 test("[AWSDEP-001|test|one-stack] there is one stack, named Nessa, with termination protection", () => {
@@ -291,4 +292,179 @@ test("[AWSDEP-001|test|body-only] the template needs no Lambda, custom resource 
   }
   assert.equal(template.Rules, undefined)
   assert.ok(!Object.keys(template.Parameters).includes("BootstrapVersion"))
+})
+
+test("[AWSDEP-001|test|every-resource] the stack holds exactly these resources", () => {
+  const counts: Record<string, number> = {}
+  for (const [, resource] of resources) {
+    counts[resource.Type] = (counts[resource.Type] ?? 0) + 1
+  }
+  assert.deepEqual(counts, {
+    "AWS::Budgets::Budget": 1,
+    "AWS::CloudTrail::Trail": 1,
+    "AWS::Cognito::UserPool": 1,
+    "AWS::Cognito::UserPoolClient": 1,
+    "AWS::Cognito::UserPoolDomain": 1,
+    "AWS::Cognito::UserPoolGroup": 1,
+    "AWS::Cognito::UserPoolUser": 1,
+    "AWS::Cognito::UserPoolUserToGroupAttachment": 1,
+    "AWS::EC2::EIP": 1,
+    "AWS::EC2::EIPAssociation": 1,
+    "AWS::EC2::FlowLog": 1,
+    "AWS::EC2::Instance": 2,
+    "AWS::EC2::InternetGateway": 1,
+    "AWS::EC2::LaunchTemplate": 2,
+    "AWS::EC2::Route": 4,
+    "AWS::EC2::RouteTable": 4,
+    "AWS::EC2::SecurityGroup": 4,
+    "AWS::EC2::SecurityGroupIngress": 2,
+    "AWS::EC2::Subnet": 4,
+    "AWS::EC2::SubnetRouteTableAssociation": 4,
+    "AWS::EC2::VPC": 1,
+    "AWS::EC2::VPCEndpoint": 1,
+    "AWS::EC2::VPCGatewayAttachment": 1,
+    "AWS::IAM::InstanceProfile": 2,
+    "AWS::IAM::Role": 2,
+    "AWS::KMS::Key": 1,
+    "AWS::RDS::DBInstance": 1,
+    "AWS::RDS::DBParameterGroup": 1,
+    "AWS::RDS::DBSubnetGroup": 1,
+    "AWS::Route53::HostedZone": 1,
+    "AWS::Route53::RecordSet": 2,
+    "AWS::S3::Bucket": 2,
+    "AWS::S3::BucketPolicy": 2,
+    "AWS::SecretsManager::Secret": 1,
+    "AWS::SecretsManager::SecretTargetAttachment": 1,
+  })
+})
+
+test("[AWSDEP-002|test|closed-network] only the gateway's 80 and 443 are open to the world, and the database hears only the gateway", () => {
+  const open: string[] = []
+  for (const [id, group] of ofType("AWS::EC2::SecurityGroup")) {
+    for (const rule of group.Properties.SecurityGroupIngress ?? []) {
+      if (rule.CidrIp === "0.0.0.0/0" || rule.CidrIpv6) {
+        open.push(`${id.replace(/[0-9A-F]{8}$/, "")}:${rule.FromPort}-${rule.ToPort}`)
+      }
+    }
+  }
+  assert.deepEqual(open.sort(), [
+    "GatewaySecurityGroup:443-443",
+    "GatewaySecurityGroup:80-80",
+  ])
+  const database = ofType("AWS::EC2::SecurityGroup").find(([id]) =>
+    id.startsWith("DataDatabaseSecurityGroup"),
+  )!
+  assert.equal(database[1].Properties.SecurityGroupIngress, undefined)
+  const into = ofType("AWS::EC2::SecurityGroupIngress").map(([, rule]) => [
+    rule.Properties.GroupId["Fn::GetAtt"][0].replace(/[0-9A-F]{8}$/, ""),
+    rule.Properties.SourceSecurityGroupId["Fn::GetAtt"][0].replace(/[0-9A-F]{8}$/, ""),
+    rule.Properties.FromPort,
+    rule.Properties.ToPort,
+  ])
+  assert.deepEqual(into.sort(), [
+    ["DataDatabaseSecurityGroup", "GatewaySecurityGroup", 5432, 5432],
+    ["GatewaySecurityGroup", "SandboxesSecurityGroup", 443, 443],
+  ])
+  for (const [id, subnet] of ofType("AWS::EC2::Subnet")) {
+    assert.equal(subnet.Properties.MapPublicIpOnLaunch, false, id)
+  }
+  const database_ = only("AWS::RDS::DBInstance").Properties
+  assert.equal(database_.BackupRetentionPeriod, 7)
+  assert.equal(database_.DeletionProtection, true)
+})
+
+test("[AWSDEP-002|test|audited] account activity, refused traffic and blob access are logged to a bucket that is kept", () => {
+  const trail = only("AWS::CloudTrail::Trail").Properties
+  assert.equal(trail.IsLogging, true)
+  assert.equal(trail.EnableLogFileValidation, true)
+  assert.equal(trail.IsMultiRegionTrail, true)
+  const flow = only("AWS::EC2::FlowLog").Properties
+  assert.equal(flow.ResourceType, "VPC")
+  assert.equal(flow.LogDestinationType, "s3")
+  const [logsId] = ofType("AWS::S3::Bucket").find(([id]) => id.startsWith("AuditLogs"))!
+  assert.deepEqual(trail.S3BucketName, { Ref: logsId })
+  const [, blobs] = ofType("AWS::S3::Bucket").find(([id]) => id.startsWith("DataBlobs"))!
+  assert.deepEqual(blobs.Properties.LoggingConfiguration.DestinationBucketName, {
+    Ref: logsId,
+  })
+  assert.equal(
+    blobs.Properties.BucketEncryption.ServerSideEncryptionConfiguration[0]
+      .ServerSideEncryptionByDefault.SSEAlgorithm,
+    "aws:kms",
+  )
+})
+
+test("[AWSDEP-006|test|metadata-v2] every instance and the sandbox template take metadata service v2 only", () => {
+  const templates = new Map(ofType("AWS::EC2::LaunchTemplate"))
+  for (const [id, template_] of templates) {
+    assert.equal(
+      template_.Properties.LaunchTemplateData.MetadataOptions.HttpTokens,
+      "required",
+      id,
+    )
+  }
+  for (const [id, instance] of ofType("AWS::EC2::Instance")) {
+    const viaTemplate = instance.Properties.LaunchTemplate !== undefined
+    assert.ok(
+      viaTemplate || instance.Properties.MetadataOptions?.HttpTokens === "required",
+      id,
+    )
+    assert.equal(instance.Properties.BlockDeviceMappings[0].Ebs.VolumeType, "gp3", id)
+  }
+})
+
+test("[AWSDEP-008|test|small-by-default] the defaults are the smallest sizes that work, and nothing bills by the hour that an instance can do", () => {
+  const defaults = Object.fromEntries(
+    Object.entries(template.Parameters).map(([name, parameter]: [string, any]) => [
+      name,
+      parameter.Default,
+    ]),
+  )
+  assert.equal(defaults.GatewayInstanceType, "t3.small")
+  assert.equal(defaults.DatabaseInstanceClass, "db.t4g.micro")
+  assert.equal(defaults.DatabaseMultiAz, "false")
+  assert.equal(defaults.MonthlyBudgetUsd, 150)
+  const [, nat] = ofType("AWS::EC2::Instance").find(([id]) => id.includes("NatInstance"))!
+  assert.equal(nat.Properties.InstanceType, "t3.micro")
+  const types = new Set(resources.map(([, resource]) => resource.Type))
+  for (const hourly of [
+    "AWS::EC2::NatGateway",
+    "AWS::ElasticLoadBalancingV2::LoadBalancer",
+    "AWS::Logs::LogGroup",
+    "AWS::RDS::DBProxy",
+  ]) {
+    assert.ok(!types.has(hourly), hourly)
+  }
+  const endpoint = only("AWS::EC2::VPCEndpoint").Properties
+  assert.equal(endpoint.VpcEndpointType, "Gateway")
+  const database = only("AWS::RDS::DBInstance").Properties
+  assert.equal(database.AllocatedStorage, "20")
+  assert.equal(database.StorageType, "gp3")
+  assert.equal(database.EnablePerformanceInsights, undefined)
+  assert.equal(database.MonitoringInterval, undefined)
+  const pool = only("AWS::Cognito::UserPool").Properties
+  assert.equal(pool.UserPoolAddOns, undefined)
+  const sandbox = ofType("AWS::EC2::LaunchTemplate").find(([id]) =>
+    id.startsWith("Sandboxes"),
+  )![1].Properties.LaunchTemplateData
+  assert.equal(sandbox.Monitoring.Enabled, false)
+  assert.equal(sandbox.InstanceInitiatedShutdownBehavior, "stop")
+})
+
+test("[AWSDEP-008|test|old-data-expires] old object versions, unfinished uploads and old logs expire, and refused traffic is the only traffic logged", () => {
+  for (const [id, bucket] of ofType("AWS::S3::Bucket")) {
+    const [rule] = bucket.Properties.LifecycleConfiguration.Rules
+    assert.equal(rule.Status, "Enabled", id)
+    assert.equal(rule.NoncurrentVersionExpiration.NoncurrentDays, 30, id)
+    assert.equal(rule.AbortIncompleteMultipartUpload.DaysAfterInitiation, 2, id)
+    assert.equal(rule.ExpirationInDays, id.startsWith("AuditLogs") ? 365 : undefined, id)
+  }
+  assert.equal(only("AWS::EC2::FlowLog").Properties.TrafficType, "REJECT")
+  assert.deepEqual(only("AWS::CloudTrail::Trail").Properties.EventSelectors, [])
+  const [, blobs] = ofType("AWS::S3::Bucket").find(([id]) => id.startsWith("DataBlobs"))!
+  assert.equal(
+    blobs.Properties.BucketEncryption.ServerSideEncryptionConfiguration[0]
+      .BucketKeyEnabled,
+    true,
+  )
 })

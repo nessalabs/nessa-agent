@@ -77,7 +77,7 @@ export function declareParameters(stack: Stack) {
   })
   const monthlyBudgetUsd = new CfnParameter(stack, "MonthlyBudgetUsd", {
     type: "Number",
-    default: 0,
+    default: 150,
     minValue: 0,
     description:
       "Email AdminEmail when the month's cost passes 80% of this. 0 makes no alarm.",
