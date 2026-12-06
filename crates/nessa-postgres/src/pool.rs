@@ -177,12 +177,13 @@ impl Pool {
             .as_ref()
             .and_then(|tenant| tenant.quota.as_ref())
         {
-            Some(quota) => Some(
+            Some(quota) => Some((
                 Arc::clone(&quota.permits)
                     .acquire_owned()
                     .await
                     .map_err(closed)?,
-            ),
+                Arc::clone(quota),
+            )),
             None => None,
         };
         let permit = Arc::clone(&self.inner.permits)
@@ -236,7 +237,7 @@ pub struct PooledClient {
     role: Option<Arc<str>>,
     pool: Arc<Inner>,
     _permit: OwnedSemaphorePermit,
-    _quota: Option<OwnedSemaphorePermit>,
+    _quota: Option<(OwnedSemaphorePermit, Arc<Quota>)>,
 }
 
 impl Deref for PooledClient {

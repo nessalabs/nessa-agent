@@ -20,7 +20,7 @@ model:
   steps:
     Read: "A control-plane writer reads the row and keeps its revision."
     Put: "The writer puts a next row with the revision it read; the store commits it
-      or refuses with conflict, terminal, stale or organization."
+      or refuses with conflict, terminal, stale, organization or range."
 modelCheck:
   checker: tlc-1.7.4
   date: 2026-12-06T08:20:45.569Z

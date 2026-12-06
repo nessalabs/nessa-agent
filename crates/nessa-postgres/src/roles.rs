@@ -2,6 +2,7 @@ use crate::{DeploymentSchemas, Pool, PostgresError};
 use nessa_deployment::DeploymentId;
 
 const ROLES_LOCK: &str = "nessa-roles";
+const MADE_BY_A_CELL: &str = "nessa deployment role";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DeploymentRole {
@@ -21,14 +22,28 @@ impl DeploymentRole {
                 &[&ROLES_LOCK],
             )
             .await?;
-        let exists = transaction
-            .query_opt("SELECT 1 FROM pg_roles WHERE rolname=$1", &[&name])
+        let made: Option<Option<String>> = transaction
+            .query_opt(
+                "SELECT shobj_description(oid, 'pg_authid') FROM pg_roles WHERE rolname=$1",
+                &[&name],
+            )
             .await?
-            .is_some();
-        if !exists {
-            transaction
-                .batch_execute(&format!("CREATE ROLE \"{name}\" NOLOGIN NOINHERIT"))
-                .await?;
+            .map(|row| row.get(0));
+        match made {
+            None => {
+                transaction
+                    .batch_execute(&format!(
+                        "CREATE ROLE \"{name}\" NOLOGIN NOINHERIT;
+                         COMMENT ON ROLE \"{name}\" IS '{MADE_BY_A_CELL}';"
+                    ))
+                    .await?;
+            }
+            Some(mark) if mark.as_deref() == Some(MADE_BY_A_CELL) => {}
+            Some(_) => {
+                return Err(PostgresError::Invalid(format!(
+                    "role {name} exists and no cell made it"
+                )))
+            }
         }
         transaction
             .batch_execute(&format!(
@@ -37,18 +52,25 @@ impl DeploymentRole {
             .await?;
         let plain: bool = transaction
             .query_one(
-                "SELECT NOT (rolcanlogin OR rolsuper OR rolcreaterole OR rolcreatedb
-                             OR rolreplication OR rolbypassrls)
-                        AND NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE member = oid)
-                        AND NOT has_database_privilege(oid, current_database(), 'CREATE')
-                 FROM pg_roles WHERE rolname=$1",
+                "SELECT NOT (role.rolcanlogin OR role.rolsuper OR role.rolinherit
+                             OR role.rolcreaterole OR role.rolcreatedb
+                             OR role.rolreplication OR role.rolbypassrls)
+                        AND NOT EXISTS (SELECT 1 FROM pg_auth_members held
+                                        WHERE held.member = role.oid)
+                        AND NOT EXISTS (SELECT 1 FROM pg_auth_members mine
+                                        JOIN pg_roles login ON login.oid = mine.member
+                                        WHERE mine.roleid = role.oid
+                                          AND login.rolname = current_user
+                                          AND mine.inherit_option)
+                        AND NOT has_database_privilege(role.oid, current_database(), 'CREATE')
+                 FROM pg_roles role WHERE role.rolname=$1",
                 &[&name],
             )
             .await?
             .get(0);
         if !plain {
             return Err(PostgresError::Invalid(format!(
-                "role {name} exists and can do more than a deployment role may"
+                "role {name} can do more than a deployment role may, or the login role inherits it"
             )));
         }
         transaction.commit().await?;

@@ -44,6 +44,14 @@ owner; `ensure` checks the role it finds. The smaller findings were bounds and
 texts with more than one owner: the counter range, the stored-row decoder and
 the wire's refusal texts now each have one, in the port.
 
+Round 2, one independent local review, no blocker. `ensure` tried to show a
+role it found was harmless by listing bad properties, and the list had a
+scoping bug and could never be complete. It now refuses any role it cannot
+show a cell made (a mark set when the role is created), and still checks the
+attributes of a marked one. A quota is now kept alive by checked-out
+connections too, and a store name may no longer end in `h`, which made one
+schema name readable as two deployments'.
+
 ## Verification
 
 - `prop_tenancy_002` in `crates/nessa-deployment/src/application/tenancy.rs`.

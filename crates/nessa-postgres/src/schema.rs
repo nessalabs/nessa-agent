@@ -53,7 +53,8 @@ impl DeploymentSchemas {
 
     pub fn store(id: &DeploymentId, store: &str) -> Result<String, PostgresError> {
         let plain = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
-        if store.is_empty() || !store.bytes().all(plain) || store.len() > 24 {
+        if store.is_empty() || !store.bytes().all(plain) || store.len() > 24 || store.ends_with('h')
+        {
             return Err(PostgresError::Invalid(format!("store name {store:?}")));
         }
         Ok(name(&format!("s{store}"), id.as_str()))

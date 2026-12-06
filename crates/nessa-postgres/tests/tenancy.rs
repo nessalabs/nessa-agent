@@ -333,16 +333,45 @@ async fn spec_tenancy_004_role_with_more_rights_refused() {
     let Some(admin) = url() else { return };
     let mut cell = Cell::open(&admin).await;
     let cell_pool = sized(&cell.url, 2);
-    let deployment = DeploymentId::new(unique("strong")).unwrap();
-    let name = DeploymentSchemas::role(&deployment);
-    run(&cell_pool, &format!("CREATE ROLE \"{name}\" LOGIN"))
-        .await
-        .unwrap();
-    cell.roles.push(name);
-    assert!(matches!(
-        DeploymentRole::ensure(&cell_pool, &deployment).await,
-        Err(PostgresError::Invalid(_))
-    ));
+    let victim = cell.role(&cell_pool, "victim").await;
+    let mark = "COMMENT ON ROLE \"{name}\" IS 'nessa deployment role'";
+    let found = [
+        vec!["CREATE ROLE \"{name}\" NOLOGIN NOINHERIT".to_owned()],
+        vec![
+            "CREATE ROLE \"{name}\" LOGIN NOINHERIT".to_owned(),
+            mark.to_owned(),
+        ],
+        vec![
+            "CREATE ROLE \"{name}\" NOLOGIN INHERIT".to_owned(),
+            mark.to_owned(),
+        ],
+        vec![
+            "CREATE ROLE \"{name}\" NOLOGIN NOINHERIT".to_owned(),
+            mark.to_owned(),
+            format!("GRANT \"{}\" TO \"{{name}}\"", victim.name()),
+        ],
+        vec![
+            "CREATE ROLE \"{name}\" NOLOGIN NOINHERIT".to_owned(),
+            mark.to_owned(),
+            "GRANT CREATE ON DATABASE \"{database}\" TO \"{name}\"".to_owned(),
+        ],
+    ];
+    for (index, statements) in found.iter().enumerate() {
+        let deployment = DeploymentId::new(unique(&format!("strong{index}"))).unwrap();
+        let name = DeploymentSchemas::role(&deployment);
+        cell.roles.push(name.clone());
+        for statement in statements {
+            let statement = statement
+                .replace("{name}", &name)
+                .replace("{database}", &cell.name);
+            run(&cell_pool, &statement).await.unwrap();
+        }
+        let refused = DeploymentRole::ensure(&cell_pool, &deployment).await;
+        assert!(
+            matches!(refused, Err(PostgresError::Invalid(_))),
+            "{statements:?}: {refused:?}"
+        );
+    }
     drop(cell_pool);
     cell.close().await;
 }
@@ -388,7 +417,13 @@ async fn spec_tenancy_004_quota_waits() {
     let third = third.await.unwrap();
     drop((second, third));
 
+    let held = acme_pool.get().await.unwrap();
     drop((acme_pool, shared));
+    assert!(
+        matches!(acme.pool(&cell_pool, 3), Err(PostgresError::Invalid(_))),
+        "a checked-out connection keeps the deployment's quota alive"
+    );
+    drop(held);
     let resized = acme.pool(&cell_pool, 3).unwrap();
     let held = (
         resized.get().await.unwrap(),
