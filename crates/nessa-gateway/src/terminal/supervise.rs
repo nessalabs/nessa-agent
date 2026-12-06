@@ -1630,9 +1630,6 @@ impl Supervisor {
                     .sessions
                     .get(&id)
                     .map(|session| Arc::clone(&session.events));
-                if let Some(events) = &events {
-                    events.resume_revision(&id, revision);
-                }
                 let waiter = if matches!(change, super::ResumeChange::Forget) {
                     take_session(&mut self.lock().forgetting, &id, token)
                 } else {
@@ -1642,7 +1639,7 @@ impl Supervisor {
                     waiter.wait.finish(Ok(()));
                 } else if let Some(events) = events {
                     if !(matches!(change, super::ResumeChange::Forget) && token != 0) {
-                        events.resume(&id, change);
+                        events.resume(&id, change, revision);
                     }
                 }
             }
@@ -1979,7 +1976,7 @@ mod delivery {
         fn exited(&self, _: &str, _: Option<i32>, _: Option<ProgramStatus>) {}
         fn thread_ended(&self, _: &str) {}
         fn program_status(&self, _: &str, _: Option<ProgramStatus>) {}
-        fn resume(&self, _: &str, _: crate::terminal::ResumeChange) {
+        fn resume(&self, _: &str, _: crate::terminal::ResumeChange, _: u64) {
             let _held = self.0.lock();
         }
     }
@@ -1990,7 +1987,7 @@ mod delivery {
         fn exited(&self, _: &str, _: Option<i32>, _: Option<ProgramStatus>) {}
         fn thread_ended(&self, _: &str) {}
         fn program_status(&self, _: &str, _: Option<ProgramStatus>) {}
-        fn resume(&self, _: &str, _: crate::terminal::ResumeChange) {
+        fn resume(&self, _: &str, _: crate::terminal::ResumeChange, _: u64) {
             self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
     }

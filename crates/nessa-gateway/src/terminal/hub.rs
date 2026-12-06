@@ -62,21 +62,6 @@ pub struct ResumeParts {
     pub processes: Arc<dyn Processes>,
 }
 
-#[derive(Clone)]
-enum RecordGap {
-    Forget {
-        generation: u64,
-        cause: ResumeCause,
-        initiator: String,
-    },
-    Title {
-        generation: u64,
-    },
-    Save {
-        generation: u64,
-    },
-}
-
 pub(crate) fn forget_still_applies(file: u64, gap: u64) -> bool {
     file <= gap
 }
@@ -85,42 +70,44 @@ pub(crate) fn save_still_applies(file: u64, gap: u64) -> bool {
     file < gap
 }
 
+struct ResumeBody {
+    settings: ResumeSettings,
+    phase: ResumePhase,
+    pending: HashMap<String, ResumePending>,
+    /// Set as the gateway stops. It is not a phase: stopping does not turn
+    /// resume off and does not delete files. A transition that has not
+    /// entered yet does not forget a record because the process is exiting.
+    frozen: bool,
+    owner: Option<std::thread::ThreadId>,
+    depth: u32,
+}
+
 struct Resume {
     store: Arc<dyn ResumeStore>,
     processes: Arc<dyn Processes>,
-    settings: Mutex<ResumeSettings>,
-    /// Set as the gateway stops: from then on nothing kept is forgotten,
-    /// since its programs end because the gateway does, not because the
-    /// person ended them.
-    frozen: AtomicBool,
-    /// Set when this gateway started with resume off. A program save is
-    /// ignored while it is set. A successful settings commit clears it, so
-    /// turning resume on keeps the next save.
-    suppress: AtomicBool,
-    syncing: Mutex<()>,
-    /// Set when a retention tell was sent and the helper then went away.
-    retention_dirty: AtomicBool,
-    /// Per terminal: the helper, the file, or the mirror moved and another
-    /// copy did not. One list, so reconcile has one place to catch up.
-    gaps: Mutex<HashMap<String, Vec<RecordGap>>>,
-    /// The newest helper revision reported for each terminal.
-    revisions: Mutex<HashMap<String, u64>>,
-    /// Held across "is it still open" and the write that follows, so a
-    /// terminal closed meanwhile never has a record written after its
-    /// close forgot it.
-    writing: Mutex<()>,
+    /// One lock for the resume record. A second transition waits from the
+    /// read of the phase through the helper ask and the commit. The mutex
+    /// itself is not held across the ask; `depth` is, so the ask can take
+    /// its own locks and the same thread can re-enter.
+    body: Mutex<ResumeBody>,
+    wake: Condvar,
     /// Set by a test that needs one settings update to wait inside the
     /// critical section, after the lock is held and before the store.
     #[cfg(test)]
     settings_hold: Mutex<Option<Arc<SettingsHold>>>,
     /// Runs once after a restore has listed the saved ids and before it
-    /// takes the writing lock, so a test can forget or disable in that gap.
+    /// takes the lock, so a test can forget or disable in that gap.
     #[cfg(test)]
     resume_window: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// Runs once after a restore has re-read a record and before that
-    /// record's command is launched, while the admission still holds its locks.
+    /// record's command is launched, while the admission still holds the lock.
     #[cfg(test)]
     admission_window: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
+
+/// Held for one resume transition, including a re-entry on the same thread.
+pub(crate) struct ResumeHold<'a> {
+    resume: &'a Resume,
 }
 
 /// A test pause inside `set_resume_settings`, after the settings lock is
@@ -173,45 +160,77 @@ impl SettingsHold {
     }
 }
 
-impl Resume {
-    fn settings(&self) -> ResumeSettings {
-        self.settings
+impl Drop for ResumeHold<'_> {
+    fn drop(&mut self) {
+        let mut body = self
+            .resume
+            .body
             .lock()
-            .map(|settings| settings.clone())
-            .unwrap_or_default()
-    }
-
-    fn writing(&self) -> std::sync::MutexGuard<'_, ()> {
-        self.writing
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-    }
-
-    fn syncing(&self) -> std::sync::MutexGuard<'_, ()> {
-        #[cfg(test)]
-        if let Some(hold) = self
-            .settings_hold
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .as_ref()
-        {
-            hold.arrivals.fetch_add(1, Ordering::SeqCst);
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        body.depth = body.depth.saturating_sub(1);
+        if body.depth == 0 {
+            body.owner = None;
+            self.resume.wake.notify_all();
         }
-        self.syncing
+    }
+}
+
+impl Resume {
+    fn body(&self) -> std::sync::MutexGuard<'_, ResumeBody> {
+        self.body
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn generation_of(&self, id: &str) -> u64 {
-        self.revisions
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .get(id)
-            .copied()
-            .unwrap_or(0)
+    /// The one resume lock. A caller that does not already hold it waits.
+    fn hold(&self) -> ResumeHold<'_> {
+        let id = std::thread::current().id();
+        let mut body = self.body();
+        let owns = body.owner == Some(id);
+        #[cfg(test)]
+        if !owns {
+            if let Some(hold) = self
+                .settings_hold
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .as_ref()
+            {
+                hold.arrivals.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        while body.depth > 0 && body.owner != Some(id) {
+            body = self
+                .wake
+                .wait(body)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+        body.owner = Some(id);
+        body.depth += 1;
+        drop(body);
+        ResumeHold { resume: self }
     }
 
-    fn stored_generation(&self, id: &str) -> Option<u64> {
+    fn settings(&self) -> ResumeSettings {
+        self.body().settings.clone()
+    }
+
+    fn phase(&self) -> ResumePhase {
+        self.body().phase.clone()
+    }
+
+    fn frozen(&self) -> bool {
+        self.body().frozen
+    }
+
+    fn set_frozen(&self, frozen: bool) {
+        self.body().frozen = frozen;
+    }
+
+    fn stores_saves(&self) -> bool {
+        matches!(self.phase(), ResumePhase::On)
+    }
+
+    fn file_generation(&self, id: &str) -> Option<u64> {
         self.store
             .saved()
             .into_iter()
@@ -219,102 +238,91 @@ impl Resume {
             .map(|saved| saved.generation)
     }
 
-    fn note_gap(&self, id: &str, gap: RecordGap) {
-        let mut gaps = self
-            .gaps
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let list = gaps.entry(id.to_owned()).or_default();
-        let kind = std::mem::discriminant(&gap);
-        list.retain(|held| std::mem::discriminant(held) != kind);
-        list.push(gap);
+    fn pending_map(&self) -> HashMap<String, ResumePending> {
+        self.body().pending.clone()
     }
 
-    fn clear_gaps<F>(&self, id: &str, mut remove: F)
-    where
-        F: FnMut(&RecordGap) -> bool,
-    {
-        let mut gaps = self
-            .gaps
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let Some(list) = gaps.get_mut(id) else {
-            return;
-        };
-        list.retain(|gap| !remove(gap));
-        if list.is_empty() {
-            gaps.remove(id);
-        }
+    fn pending_of(&self, id: &str) -> Option<ResumePending> {
+        self.body().pending.get(id).cloned()
     }
 
-    fn gap_open(&self, id: &str, kind: impl Fn(&RecordGap) -> bool) -> bool {
-        self.gaps
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .get(id)
-            .is_some_and(|list| list.iter().any(kind))
-    }
-
-    fn gaps_snapshot(&self) -> Vec<(String, RecordGap)> {
-        self.gaps
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    fn pending_entries(&self) -> Vec<(String, ResumePending)> {
+        self.body()
+            .pending
             .iter()
-            .flat_map(|(id, list)| list.iter().map(|gap| (id.clone(), gap.clone())))
+            .map(|(id, pending)| (id.clone(), pending.clone()))
             .collect()
     }
 
-    fn record_gone(&self, id: &str) {
-        self.gaps
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .remove(id);
+    fn pending_list(pending: &HashMap<String, ResumePending>) -> Vec<PendingEntry> {
+        let mut entries: Vec<PendingEntry> = pending
+            .iter()
+            .map(|(id, pending)| PendingEntry {
+                id: id.clone(),
+                pending: pending.clone(),
+            })
+            .collect();
+        entries.sort_by(|left, right| left.id.cmp(&right.id));
+        entries
     }
 
-    fn settled(&self, id: &str, write: &ResumeWrite) {
-        if write.remove.iter().any(|removed| removed == id) {
-            self.record_gone(id);
-            return;
+    /// The pending map after `id` takes `next`, with a save's generation
+    /// clearing an older forget and rewriting a title debt.
+    fn pending_for_save(&self, id: &str, generation: u64, title_commit: bool) -> Vec<PendingEntry> {
+        let mut pending = self.pending_map();
+        match pending.get(id) {
+            Some(ResumePending::Forget {
+                generation: owed, ..
+            }) if *owed < generation => {
+                pending.remove(id);
+            }
+            Some(ResumePending::Title { .. }) if title_commit => {
+                pending.remove(id);
+            }
+            Some(ResumePending::Title { .. }) => {
+                pending.insert(id.to_owned(), ResumePending::Title { generation });
+            }
+            Some(ResumePending::Save { .. }) => {
+                pending.remove(id);
+            }
+            _ => {}
         }
-        let Some(generation) = write
-            .save
-            .iter()
-            .find(|saved| saved.id == id)
-            .map(|saved| saved.generation)
-        else {
-            return;
-        };
-        let title_commit = write
-            .audits
-            .iter()
-            .any(|audit| audit.fact == ResumeFact::Title && audit.target == id);
-        self.clear_gaps(id, |gap| match gap {
-            RecordGap::Forget { .. } => true,
-            RecordGap::Title { .. } => title_commit,
-            RecordGap::Save { generation: owed } => *owed <= generation,
-        });
-        if !title_commit && self.gap_open(id, |gap| matches!(gap, RecordGap::Title { .. })) {
-            self.note_gap(id, RecordGap::Title { generation });
-        }
+        Self::pending_list(&pending)
     }
 
-    fn commit_or_gap(&self, id: &str, write: ResumeWrite, gap: RecordGap) -> Result<(), String> {
+    fn pending_replacing(&self, id: &str, next: Option<ResumePending>) -> Vec<PendingEntry> {
+        let mut pending = self.pending_map();
+        match next {
+            Some(entry) => {
+                pending.insert(id.to_owned(), entry);
+            }
+            None => {
+                pending.remove(id);
+            }
+        }
+        Self::pending_list(&pending)
+    }
+
+    /// Phase, pending, files, and audits move together. A failed commit
+    /// leaves the in-memory record where it was; the store rolls the files back.
+    fn commit(&self, write: ResumeWrite) -> Result<(), String> {
         let result = self.store.commit(&write);
         if result.is_ok() {
-            self.settled(id, &write);
-        } else {
-            self.note_gap(id, gap);
+            let mut body = self.body();
+            if let Some(settings) = &write.settings {
+                body.settings = settings.clone();
+            }
+            if let Some(phase) = &write.phase {
+                body.phase = phase.clone();
+            }
+            if let Some(pending) = &write.pending {
+                body.pending = pending
+                    .iter()
+                    .map(|entry| (entry.id.clone(), entry.pending.clone()))
+                    .collect();
+            }
         }
         result
-    }
-
-    fn forget(&self, id: &str, audit: ResumeAudit) -> Result<(), String> {
-        let noted = self.generation_of(id);
-        let generation = self
-            .stored_generation(id)
-            .map(|file| file.max(noted))
-            .unwrap_or(noted);
-        self.forget_generation(id, generation, audit)
     }
 
     fn forget_generation(
@@ -323,61 +331,46 @@ impl Resume {
         generation: u64,
         audit: ResumeAudit,
     ) -> Result<(), String> {
-        if let Some(file) = self.stored_generation(id) {
+        if let Some(file) = self.file_generation(id) {
             if !forget_still_applies(file, generation) {
-                self.clear_gaps(id, |gap| {
-                    matches!(gap, RecordGap::Forget { generation: owed, .. } if *owed == generation)
-                });
+                let stale = matches!(
+                    self.pending_of(id),
+                    Some(ResumePending::Forget {
+                        generation: owed, ..
+                    }) if owed == generation
+                );
+                if stale {
+                    let pending = self.pending_replacing(id, None);
+                    let _ = self.commit(ResumeWrite {
+                        settings: None,
+                        phase: None,
+                        pending: Some(pending),
+                        save: Vec::new(),
+                        remove: Vec::new(),
+                        audits: Vec::new(),
+                    });
+                }
                 return Ok(());
             }
         }
-        let cause = audit.cause;
-        let initiator = audit.initiator.clone();
-        let result = self.commit_or_gap(
-            id,
-            ResumeWrite {
-                settings: None,
-                save: Vec::new(),
-                remove: vec![id.to_owned()],
-                audits: vec![audit],
-            },
-            RecordGap::Forget {
-                generation,
-                cause,
-                initiator,
-            },
-        );
+        let pending = self.pending_replacing(id, None);
+        let result = self.commit(ResumeWrite {
+            settings: None,
+            phase: None,
+            pending: Some(pending),
+            save: Vec::new(),
+            remove: vec![id.to_owned()],
+            audits: vec![audit],
+        });
         if let Err(error) = &result {
             tracing::warn!(target: "nessa::terminal", terminal = %id, %error, "resume record not forgotten");
         }
         result
     }
 
-    fn keep(&self, id: &str) {
-        self.clear_gaps(id, |gap| matches!(gap, RecordGap::Forget { .. }));
-    }
-
-    fn note_revision(&self, id: &str, revision: u64) {
-        let mut revisions = self
-            .revisions
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        revisions
-            .entry(id.to_owned())
-            .and_modify(|current| {
-                if revision > *current {
-                    *current = revision;
-                }
-            })
-            .or_insert(revision);
-    }
-
-    /// The restored file belongs to the helper that is starting this session.
-    fn adopt_revision(&self, id: &str, revision: u64) {
-        self.revisions
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(id.to_owned(), revision);
+    fn forget(&self, id: &str, audit: ResumeAudit) -> Result<(), String> {
+        let generation = self.file_generation(id).unwrap_or(0);
+        self.forget_generation(id, generation, audit)
     }
 }
 
@@ -458,8 +451,7 @@ struct CloseNote<'a> {
 }
 
 enum CloseClaim {
-    Calling(String),
-    Unresolved(String),
+    Calling,
 }
 
 impl Drop for CloseNote<'_> {
@@ -569,17 +561,9 @@ impl EngineEvents for HubEvents {
         }
     }
 
-    fn resume(&self, terminal: &str, change: ResumeChange) {
+    fn resume(&self, terminal: &str, change: ResumeChange, revision: u64) {
         if let Some(hub) = self.0.upgrade() {
-            hub.resume_changed(terminal, change);
-        }
-    }
-
-    fn resume_revision(&self, terminal: &str, revision: u64) {
-        if let Some(hub) = self.0.upgrade() {
-            if let Some(resume) = &hub.resume {
-                resume.note_revision(terminal, revision);
-            }
+            hub.resume_changed(terminal, change, revision);
         }
     }
 
@@ -631,18 +615,29 @@ impl TerminalHub {
     ) -> Arc<Self> {
         let resume = resume.map(|parts| {
             let initial = parts.store.settings();
-            let suppress = !initial.enabled;
+            let loaded = parts.store.record();
+            // A process that has not committed its first reconcile is
+            // Starting, unless a tell was already in flight.
+            let phase = match loaded.phase {
+                ResumePhase::Reconciling { .. } => loaded.phase,
+                _ => ResumePhase::Starting,
+            };
             Resume {
-                settings: Mutex::new(initial),
                 store: parts.store,
                 processes: parts.processes,
-                frozen: AtomicBool::new(false),
-                suppress: AtomicBool::new(suppress),
-                syncing: Mutex::new(()),
-                retention_dirty: AtomicBool::new(false),
-                gaps: Mutex::new(HashMap::new()),
-                revisions: Mutex::new(HashMap::new()),
-                writing: Mutex::new(()),
+                body: Mutex::new(ResumeBody {
+                    settings: initial,
+                    phase,
+                    pending: loaded
+                        .pending
+                        .into_iter()
+                        .map(|entry| (entry.id, entry.pending))
+                        .collect(),
+                    frozen: false,
+                    owner: None,
+                    depth: 0,
+                }),
+                wake: Condvar::new(),
                 #[cfg(test)]
                 settings_hold: Mutex::new(None),
                 #[cfg(test)]
@@ -671,9 +666,7 @@ impl TerminalHub {
             let weak = Arc::downgrade(&hub);
             engine.on_inventory(Arc::new(move |sessions, omitted| {
                 if let Some(hub) = weak.upgrade() {
-                    hub.adopt(sessions, omitted, true);
-                    hub.snapshot_applied.store(true, Ordering::Release);
-                    hub.sync_retention_after_inventory();
+                    hub.sync_retention_after_inventory(sessions, omitted);
                 }
             }));
         }
@@ -1160,7 +1153,10 @@ impl TerminalHub {
             return;
         };
         let dirty = self.resume.as_ref().is_some_and(|resume| {
-            resume.gap_open(&session.id, |gap| matches!(gap, RecordGap::Title { .. }))
+            matches!(
+                resume.pending_of(&session.id),
+                Some(ResumePending::Title { .. })
+            )
         });
         if dirty || live.entry.title == identity.title {
             return;
@@ -1174,19 +1170,22 @@ impl TerminalHub {
     }
 
     fn apply_resume(&self, id: &str, session: &ipc::InventorySession) {
-        if let Some(resume) = &self.resume {
-            resume.note_revision(id, session.resume_revision);
-        }
         if matches!(session.life, ipc::SessionLife::Exited { .. }) {
-            self.resume_changed(id, ResumeChange::Forget);
+            self.resume_changed(id, ResumeChange::Forget, session.resume_revision);
             return;
         }
         match &session.resume {
             ipc::InventoryResume::Unset => {}
             ipc::InventoryResume::Saved { record } => {
-                self.resume_changed(id, ResumeChange::Saved(record.clone()));
+                self.resume_changed(
+                    id,
+                    ResumeChange::Saved(record.clone()),
+                    session.resume_revision,
+                );
             }
-            ipc::InventoryResume::Forgotten => self.resume_changed(id, ResumeChange::Forget),
+            ipc::InventoryResume::Forgotten => {
+                self.resume_changed(id, ResumeChange::Forget, session.resume_revision)
+            }
         }
     }
 
@@ -1209,7 +1208,7 @@ impl TerminalHub {
 
     fn ended(&self, terminal: &str, status: Option<i32>, program_status: Option<ProgramStatus>) {
         let at_ms = self.clock.now_ms();
-        let _writing = self.resume.as_ref().map(|resume| resume.writing());
+        let _hold = self.resume.as_ref().map(|resume| resume.hold());
         let mut hub = self.lock();
         let (owner, listed, kept) = {
             let Some(live) = hub
@@ -1237,10 +1236,7 @@ impl TerminalHub {
             self.announce(&mut hub, &owner);
         }
         drop(hub);
-        let frozen = self
-            .resume
-            .as_ref()
-            .is_some_and(|resume| resume.frozen.load(Ordering::Acquire));
+        let frozen = self.resume.as_ref().is_some_and(|resume| resume.frozen());
         if !kept || frozen {
             return;
         }
@@ -1504,8 +1500,11 @@ impl TerminalHub {
             return Err(TerminalError::NotFound);
         }
         let initiator = resume::actor(owner);
-        self.begin_close(id, &initiator);
+        self.begin_close(id);
         let _note = CloseNote { hub: self, id };
+        // Held across the helper ask and the file commit. #1808 is the
+        // unknown outcome: the file stays and no audit is written.
+        let _resume = self.resume.as_ref().map(|resume| resume.hold());
         let confirmed = if let Some(engine) = &self.engine {
             match engine.close_session(id) {
                 Ok(close) => matches!(close, super::SessionClose::Confirmed),
@@ -1513,7 +1512,9 @@ impl TerminalHub {
                     if !self.lock().terminals.iter().any(|live| live.entry.id == id) {
                         self.forget_kept(id, true, &initiator)?;
                     } else if matches!(error, TerminalError::Unknown) {
-                        self.unresolved_close(id);
+                        // #1808 keeps this person's initiator until the session
+                        // ends. Until then an unknown close leaves the file
+                        // and writes no audit.
                     }
                     return Err(error);
                 }
@@ -1535,11 +1536,11 @@ impl TerminalHub {
         Ok(())
     }
 
-    fn begin_close(&self, id: &str, initiator: &str) {
+    fn begin_close(&self, id: &str) {
         self.closing
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(id.to_owned(), CloseClaim::Calling(initiator.to_owned()));
+            .insert(id.to_owned(), CloseClaim::Calling);
     }
 
     fn end_close_call(&self, id: &str) {
@@ -1547,34 +1548,8 @@ impl TerminalHub {
             .closing
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if matches!(closing.get(id), Some(CloseClaim::Calling(_))) {
+        if matches!(closing.get(id), Some(CloseClaim::Calling)) {
             closing.remove(id);
-        }
-    }
-
-    fn unresolved_close(&self, id: &str) {
-        let mut closing = self
-            .closing
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(CloseClaim::Calling(person)) = closing.get(id) {
-            let person = person.clone();
-            closing.insert(id.to_owned(), CloseClaim::Unresolved(person));
-        }
-    }
-
-    fn take_unresolved_close(&self, id: &str) -> Option<String> {
-        let mut closing = self
-            .closing
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        match closing.get(id) {
-            Some(CloseClaim::Unresolved(person)) => {
-                let person = person.clone();
-                closing.remove(id);
-                Some(person)
-            }
-            _ => None,
         }
     }
 
@@ -1584,15 +1559,13 @@ impl TerminalHub {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
                 .get(id),
-            Some(CloseClaim::Calling(_))
+            Some(CloseClaim::Calling)
         )
     }
 
     fn forget_ended(&self, id: &str) {
-        if let Some(person) = self.take_unresolved_close(id) {
-            let _ = self.forget_kept(id, true, &person);
-            return;
-        }
+        // #1808 would remove the file as the person who closed it when the
+        // helper outcome was unknown. Until then the end is the gateway's.
         if self.close_owns(id) {
             return;
         }
@@ -1624,8 +1597,8 @@ impl TerminalHub {
         let Some(resume) = &self.resume else {
             return Ok(());
         };
-        let _writing = resume.writing();
-        let forget = by_person || !resume.frozen.load(Ordering::Acquire);
+        let _hold = resume.hold();
+        let forget = by_person || !resume.frozen();
         if !forget {
             return Ok(());
         }
@@ -1702,31 +1675,30 @@ impl TerminalHub {
             None => title,
         };
         if let Some(resume) = &self.resume {
-            let _writing = resume.writing();
-            if let Some(mut saved) = self.saved_terminal(id) {
+            let _hold = resume.hold();
+            if let Some(mut saved) = self.saved_terminal(id, None) {
                 let before = saved.title.clone();
                 if before != title {
-                    saved.title = title.clone();
                     let generation = saved.generation;
-                    if let Err(error) = resume.commit_or_gap(
-                        id,
-                        ResumeWrite {
-                            settings: None,
-                            save: vec![saved],
-                            remove: Vec::new(),
-                            audits: vec![ResumeAudit {
-                                at_ms: self.clock.now_ms(),
-                                fact: ResumeFact::Title,
-                                target: id.to_owned(),
-                                before: before.clone(),
-                                after: title.clone(),
-                                cause: ResumeCause::Person,
-                                initiator: resume::actor(owner),
-                            }],
-                        },
-                        RecordGap::Title { generation },
-                    ) {
-                        drop(_writing);
+                    saved.title = title.clone();
+                    let pending = resume.pending_for_save(id, generation, true);
+                    if let Err(error) = resume.commit(ResumeWrite {
+                        settings: None,
+                        phase: None,
+                        pending: Some(pending),
+                        save: vec![saved],
+                        remove: Vec::new(),
+                        audits: vec![ResumeAudit {
+                            at_ms: self.clock.now_ms(),
+                            fact: ResumeFact::Title,
+                            target: id.to_owned(),
+                            before: before.clone(),
+                            after: title.clone(),
+                            cause: ResumeCause::Person,
+                            initiator: resume::actor(owner),
+                        }],
+                    }) {
+                        drop(_hold);
                         self.restore_title(id, &before, generation);
                         return Err(TerminalError::Storage(error));
                     }
@@ -1768,13 +1740,29 @@ impl TerminalHub {
             .and_then(|engine| engine.rename_session(id, title).ok())
             .is_some();
         if restored {
-            resume.clear_gaps(
-                id,
-                |gap| matches!(gap, RecordGap::Title { generation: owed } if *owed == generation),
-            );
-        } else {
-            resume.note_gap(id, RecordGap::Title { generation });
+            return;
         }
+        // The file commit failed and the helper kept the new title. The debt
+        // is its own commit of the file as it still is. If that commit fails
+        // too, no title debt is kept.
+        let Some(saved) = resume
+            .store
+            .saved()
+            .into_iter()
+            .find(|saved| saved.id == id && saved.generation == generation)
+        else {
+            return;
+        };
+        let mut pending = resume.pending_map();
+        pending.insert(id.to_owned(), ResumePending::Title { generation });
+        let _ = resume.commit(ResumeWrite {
+            settings: None,
+            phase: None,
+            pending: Some(Resume::pending_list(&pending)),
+            save: vec![saved],
+            remove: Vec::new(),
+            audits: Vec::new(),
+        });
     }
 
     /// A connection went: every view it had goes with it.

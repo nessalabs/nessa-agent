@@ -231,6 +231,8 @@ On every completed inventory, reconcile runs from one list of gaps. It sends `Re
 
 ### Resume record copies
 
+The copies in this section are what the separate flags kept. The contract that replaces them is [One resume phase](#one-resume-phase).
+
 One terminal's resume record has three copies. The helper holds the revision (`resume_revision`), which advances when it accepts a save. The file holds that same number as `generation`; a file from before generations reads as `0`. The gateway mirror holds the row, the settings, and the gap list. A transaction is one function per operation. It asks the helper, then commits the file and the audit together. A failed commit leaves the copies at the pre-transaction state, or records one gap for that generation. Reconcile applies a gap only while the generation still wins: a forget applies when `file.generation <= gap`, and a save retry applies when `file.generation < gap`. A newer save clears an older forget gap. A person forget, a close, and a resume the rules reject name the file's own generation when the helper has not reported a later revision, so a replacement session at revision 0 still removes that file. A program report stays conditional on the revision it names. A restore writes the file at the new helper's starting revision, and a program clear at that revision removes it. It does not clear a title the helper has not taken back: that gap moves to the generation the save wrote, and reconcile still writes the file title to the helper. Turning retention off forgets a live save and a save gap that never reached a file, including a terminal the cached inventory does not list, and clears those gaps. Turning retention on clears the startup suppression a gateway that began with resume off still carries, including when that enable runs before the first inventory reconcile, so a program save after the commit is kept. A person action that writes an audit keeps that person's initiator. An explicit forget tells the helper the revision it read and deletes the file only when no newer revision was noted after that acknowledgement. A close whose outcome is unknown keeps that person's initiator until the session ends or inventory drops the row, and that later delete is the person's audit. A deferred restore re-reads each file under the writing lock and writes only a record that is still stored and still allowed. That admission holds the terminal transaction and the retention lock from the re-read through the launch, so a forget or a settings change waits and cannot commit in between.
 
 | Operation | Fault | Helper | File | Mirror | Audit |
@@ -281,6 +283,76 @@ One terminal's resume record has three copies. The helper holds the revision (`r
 | Reconnect inventory | The snapshot commits | The helper's revision is noted | A save in the snapshot is written at that generation. A forget in the snapshot removes the file only when the generation still applies | Rows follow the snapshot. Gaps retry from the one list | The audit of the gap that lands, with the cause and initiator stored on that gap |
 | Reconnect inventory | Store commit of a retried gap fails | Unchanged by the retry | The gap stays | The gap stays | None |
 | Reconnect inventory | The previous socket's reader or writer reports failure after the new socket is up | The new socket stays up. The old epoch cannot mark it dead or deliver a frame | Unchanged by the old epoch | Unchanged by the old epoch | None from the old epoch |
+
+### One resume phase
+
+The table above is the behavior those separate flags produced: startup suppression, a dirty retention bit, a gap list, a revision map, and two locks. A new ordering of startup, settings, forget, and restore found a cell where they disagreed. They are replaced by one phase and one pending entry per terminal. Both sit under one lock. A phase change or a pending change is written only in the commit that writes the settings file or that terminal's file, and the audit row, together. Nothing else stores them.
+
+The phase is a field on the settings file. `enabled` flips only in the commit that leaves for `On` or `Off`. A reader of the switch sees the last accepted bit.
+
+| Phase | Meaning | A program save |
+| --- | --- | --- |
+| `Off` | Resume is off. The helper has accepted retention off, or the file was loaded that way and reconcile has committed. | Not stored |
+| `Starting` | This process has loaded the file and has not committed the first reconcile. | Not stored |
+| `Reconciling` toward `On` or `Off` | A retention tell is owed. `enabled` is still the last accepted bit. The initiator of the tell is on this phase. | Not stored |
+| `On` | Resume is on. The helper has accepted retention on. | Stored at the generation this commit writes |
+
+One pending entry per terminal, or none. It is `Save` at a generation, `Forget` at a generation with a cause and an initiator, or `Title` at a generation. A commit writes that entry, or clears it, with the file and the audit. A failed commit writes none of them. The helper is asked again on the next transition. There is no gap list and no revision map beside the generation on the committed file.
+
+The lock is held from the read of the phase through the helper ask and the commit. Startup reconcile, a settings change, a forget, a close, and a deferred restore are transitions on this phase. A second transition waits. The gateway stopping is not a fifth phase. It is set under the same lock, and a transition that has not entered yet does not forget a record because the process is exiting.
+
+| From | Event | Commit | To |
+| --- | --- | --- | --- |
+| `Starting` | First inventory, and the loaded bit is off | Helper accepts retention off. Files and pending entries go. Audit `Settings` | `Off` |
+| `Starting` | First inventory, and the loaded bit is on | Helper accepts retention on. Audit `Settings` | `On` |
+| `Starting` or `Off` | Person turns resume on | Enter `Reconciling` toward `On` (settings file and audit, `enabled` unchanged). Helper accepts. Then `enabled` and phase become `On` in the second commit | `On` |
+| `On` | Person turns resume off | Enter `Reconciling` toward `Off`. Helper accepts retention off. A live save the helper did not mark `Forgotten` becomes that terminal's `Forget` pending. Files, other pending entries, `enabled`, and the phase become `Off` in that same commit, with one `Forget` audit per removed file | `Off` |
+| `Reconciling` | Helper refuses | Phase returns to the phase the tell left. `enabled` unchanged. No file change | Previous `On` or `Off` |
+| `Reconciling` | Helper times out, or the socket drops | No further commit. The phase stays `Reconciling`. The next inventory or the next settings change retries the tell | `Reconciling` |
+| `On` | Program save, commit succeeds | File at that generation, audit `Saved`. A `Forget` pending for an older generation is cleared in this commit. A `Title` pending is rewritten at this generation in this commit | `On` |
+| `On` | Program save, commit fails | No commit. Phase, file, and pending stay. The next inventory commits the save | `On` |
+| `On` | Program forget at the committed generation | File removed, audit `Forget`, pending cleared | `On` |
+| `On` | Program forget naming an older generation than the committed file | No commit. The file stays | `On` |
+| `On` | Deferred restore of one saved command | Re-read under the lock, through the launch and that session's first attach. File generation becomes the new helper's starting revision. Audit `Saved` | `On` |
+| Any | Person forget or disable waits on this lock | It runs after the transition that holds the lock commits. It does not commit between a re-read and a launch | The later transition |
+
+A later attach of a view stays the terminal transaction it is now. It does not hold this lock while the data queue waits. An inventory that finds the phase already `On` or `Off` does not apply the `Starting` rows. A save notification dropped because the phase was not yet `On` stays on the helper record, and the next inventory commits it.
+
+#### Invariants
+
+| Invariant | What it rules out |
+| --- | --- |
+| A program save is stored only when the committed phase is `On`. Turning resume on writes `On` in the commit that follows the helper's accept. There is no second suppression flag. | A gateway that started with resume off drops every later save when an enable runs before the first inventory reconcile. A save reported while resume is off is stored anyway. |
+| `enabled`, the phase, the files, and the audit row change in one commit. A failed commit leaves all of them. A tell whose outcome is unknown leaves the phase `Reconciling` and does not set a dirty bit beside it. | A settings commit fails and the files are already gone. A timeout sets a dirty bit the next reconcile misses. Two settings updates read the bit before either commits. |
+| One pending entry per terminal, written only in a commit that writes that file. A save at a newer generation clears an older `Forget` pending and rewrites a `Title` pending, in that commit. A forget applies only when the committed generation is that generation or older. | A newer save is removed by an older pending forget. A title the helper has not taken back is dropped by the next save. A disable misses a save that never reached a file, because that save is still the one pending entry. |
+| The generation a forget compares is the generation on the committed file. A restore commit sets that generation to the new helper's starting revision before the command is launched. | A program clear on a replacement helper leaves the file, because the file still carries the previous helper's generation and the new helper starts at revision 0. |
+| Startup reconcile, settings, forget, close, and deferred restore take the one lock from the read through the commit. Restore holds it through the launch. | A forget or a disable commits after a restore has re-read the file and before the command is launched. A settings change reads the retention bit while another settings change has not committed. |
+| The restart path does not depend on a second lock or a side flag. The helper keeps the shells, the next server reattaches, and the save of a restored command and its first attach are the restore transition above. | A frame from the previous socket, or a second adoption, is not this phase. Those stay as they are. |
+
+#### What stays on this pull request, and what waits
+
+This pull request keeps the restart path on top of this phase: the helper keeps the shells, the next server reattaches, and a save and the first attach of a restored command are one transition. Audit rows stay on every commit this phase makes.
+
+Two behaviors wait for a follow-up pull request. They are not more flags.
+
+- A close or a forget whose helper outcome is unknown leaves the file and writes no audit yet. The follow-up carries that person's initiator until the session ends or a later inventory drops the row, and that later delete is that person's audit.
+- An explicit forget deletes only the revision the helper acknowledged. A save the helper accepted after that acknowledgement stays, even when this gateway's lock was held and the helper's own revision moved during the ask.
+
+Until [#1808](https://github.com/nessalabs/nessa-agent/issues/1808), an unknown close or forget leaves the file and writes no audit, and a forget commit removes the generation it read under the lock. That second gap is accepted here so this pull request does not keep patching it. #1808 is that follow-up: keep the person's close and forget when the helper outcome is unknown.
+
+#### Review of this plan
+
+Brief: treat the phase, the one pending entry, and the one lock as the only resume state. Try to find an ordering of startup, enable, disable, save, forget, restore, and an unknown helper outcome where the committed phase, the committed file, and the audit disagree, or where a failure listed above still happens. The follow-up gaps are in scope only as gaps, not as work this pull request still has to patch.
+
+What the plan does not survive unless it is written this way:
+
+- A save while the phase is `Reconciling` toward `On` is not stored. The person has asked for resume, and the helper has not accepted yet. Storing it early is the dirty-bit bug. Dropping it until the accept commit is the rule. The helper record still has that save, and the next inventory commits it once the phase is `On`.
+- The lock is held across the helper ask. A tell that waits blocks every other resume transition. Releasing the lock during the wait lets a second transition commit against the previous phase. The stall is the cost of one lock.
+- One pending entry cannot record a failed save and a title correction as two debts. A failed commit records neither. The next inventory commits the helper's save, and that commit writes the file title. A second gap list is the bug.
+- The one lock does not see the helper accept a new save during an explicit forget. That race stays in the follow-up. Claiming the lock closes it would send the next review back to this pull request.
+- Gateway stopping stays out of the phase. Set under the same lock, it does not become `Off` and does not delete files. An atomic beside the lock would be another flag.
+
+The plan stands with those five called out. It does not stand if `Reconciling` is only an atomic, if a failed file commit still writes a gap the commit did not include, or if enable writes `enabled` without writing `On` in that same commit.
 
 The record is a session the pump can still serve. When the pump thread
 leaves `drive`, the record is removed before `ThreadEnded` is sent, and
@@ -542,6 +614,7 @@ owner.
   always-on process would be another thing to install, supervise, and
   upgrade, to get a record and an adopt the library already provides.
 - **One shared kept helper.** This is the decision.
+- **Keep suppression, a dirty retention bit, a gap list, and a second lock beside the file commit.** Each new ordering of startup, settings, forget, and restore finds a cell where those disagree with the committed file. One phase, one pending entry per terminal, and one lock replace them. The phase changes only in the commit that writes the file and the audit.
 - **Another queue for each message that arrives too early.** An exit buffer,
   a resume buffer, and a view buffer each remember one finding and forget
   the next message that has the same shape. The record already has the

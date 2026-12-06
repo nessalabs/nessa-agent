@@ -743,7 +743,7 @@ impl Run {
         };
         for body in reports {
             if let Some(change) = tracker.report(&body, wall_ms(), &*self.processes) {
-                events.resume(&self.id, change);
+                events.resume(&self.id, change, 0);
             }
         }
     }
@@ -755,7 +755,7 @@ impl Run {
             return;
         };
         if let Some(change) = tracker.poll(wall_ms(), &*self.processes) {
-            events.resume(&self.id, change);
+            events.resume(&self.id, change, 0);
         }
     }
 

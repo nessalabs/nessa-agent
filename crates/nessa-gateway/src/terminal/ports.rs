@@ -12,10 +12,9 @@ pub trait EngineEvents: Send + Sync {
     fn thread_ended(&self, terminal: &str);
     /// The terminal's effective OSC 7501 program status changed.
     fn program_status(&self, terminal: &str, status: Option<ProgramStatus>);
-    /// The terminal's OSC 7577 record changed.
-    fn resume(&self, _terminal: &str, _change: ResumeChange) {}
-    /// The helper's revision of that record. A later report has a greater one.
-    fn resume_revision(&self, _terminal: &str, _revision: u64) {}
+    /// The terminal's OSC 7577 record changed. `revision` is the helper's
+    /// revision of that report. The file stores it when the commit lands.
+    fn resume(&self, _terminal: &str, _change: ResumeChange, _revision: u64) {}
     /// What reads the processes a resume report names.
     fn processes(&self) -> Arc<dyn Processes> {
         Arc::new(SystemProcesses)
