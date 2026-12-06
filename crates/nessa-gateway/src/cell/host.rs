@@ -5,6 +5,7 @@ use nessa_deployment::application::{
 };
 use nessa_deployment::{DeploymentId, Epoch};
 use std::collections::HashMap;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::watch;
@@ -144,12 +145,12 @@ impl<R: Runtime> Inner<R> {
     }
 
     fn close(self: &Arc<Self>, leaving: Leaving<R>) {
-        leaving.runtime.close();
         let stop = Stop {
             inner: self.clone(),
             deployment: leaving.deployment,
             generation: leaving.generation,
         };
+        let _ = catch_unwind(AssertUnwindSafe(|| leaving.runtime.close()));
         tokio::spawn(async move {
             leaving.runtime.stopped().await;
             drop(leaving.runtime);
@@ -408,6 +409,9 @@ mod tests {
     impl Runtime for Fake {
         fn close(&self) {
             self.closed.store(true, Ordering::SeqCst);
+            if self.broken.load(Ordering::SeqCst) {
+                panic!("closing");
+            }
         }
 
         async fn stopped(&self) {
@@ -470,9 +474,18 @@ mod tests {
     }
 
     async fn put(store: &MemoryTenancy, state: TenancyState, epoch: u64) -> OrgTenancy {
-        let stored = store.read(&acme()).await.unwrap();
+        put_for(store, &acme(), state, epoch).await
+    }
+
+    async fn put_for(
+        store: &MemoryTenancy,
+        deployment: &DeploymentId,
+        state: TenancyState,
+        epoch: u64,
+    ) -> OrgTenancy {
+        let stored = store.read(deployment).await.unwrap();
         let next = OrgTenancy {
-            deployment: acme(),
+            deployment: deployment.clone(),
             organization: "o1".into(),
             state,
             placement_epoch: Epoch::new(epoch).unwrap(),
@@ -486,7 +499,7 @@ mod tests {
             matches!(applied, TenancyApplied::Committed(_)),
             "{applied:?}"
         );
-        store.read(&acme()).await.unwrap().unwrap()
+        store.read(deployment).await.unwrap().unwrap()
     }
 
     async fn settled() {
@@ -879,6 +892,38 @@ mod tests {
         let host = host(&store, &factory);
         assert_eq!(host.admit(&acme()).await.err(), Some(Refusal::Unavailable));
         assert_eq!(host.slot(&acme()), Some(Slot::Idle));
+    }
+
+    #[tokio::test]
+    async fn spec_cellhost_001_a_runtime_that_panics_on_close_does_not_keep_others_open() {
+        let store = MemoryTenancy::new();
+        let factory = Arc::new(Factory::default());
+        let names = ["acme", "bolt", "core", "dune"];
+        let host = host(&store, &factory);
+        let mut runtimes = Vec::new();
+        for name in names {
+            let deployment = DeploymentId::new(name).unwrap();
+            put_for(&store, &deployment, TenancyState::Serving, 1).await;
+            runtimes.push(host.admit(&deployment).await.unwrap());
+        }
+        for runtime in &runtimes {
+            runtime.broken.store(true, Ordering::SeqCst);
+        }
+        for name in names {
+            let deployment = DeploymentId::new(name).unwrap();
+            put_for(&store, &deployment, TenancyState::Suspended, 1).await;
+        }
+        host.observe().await.unwrap();
+        for runtime in &runtimes {
+            assert!(runtime.closed.load(Ordering::SeqCst));
+            runtime.broken.store(false, Ordering::SeqCst);
+            runtime.release.notify_one();
+        }
+        settled().await;
+        for name in names {
+            let deployment = DeploymentId::new(name).unwrap();
+            assert_eq!(host.slot(&deployment), Some(Slot::Idle));
+        }
     }
 
     #[tokio::test]

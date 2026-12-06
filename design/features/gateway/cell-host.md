@@ -20,7 +20,7 @@ state page is `docs/state/services/cells/deployment-host.md`.
 ## Requirements
 
 - **CELLHOST-001**: A request is handed a deployment's runtime only on a tenancy row read as Serving; requests during a start share that start; a row that left Serving closes the runtime; a resumed deployment starts its next runtime only after the last one stopped; a failed start refuses its waiters and the next request tries again.
-  Required scenarios: many-requests-share-one-start, a-row-that-is-not-serving-is-refused-with-its-epoch, a-suspended-deployment-is-closed-and-resumes-after-it-stopped, admit-itself-closes-a-runtime-whose-row-left-serving, a-start-that-is-no-longer-wanted-is-closed-when-it-comes-back, a-failed-start-refuses-its-waiters-and-the-next-request-tries-again, a-waiter-learns-its-own-start-failed-after-a-later-start-failed, a-waiter-learns-its-start-failed-after-the-row-left-and-came-back, in-every-order-a-request-whose-start-failed-starts-nothing-more, a-start-that-panics-counts-as-failed, a-runtime-that-panics-while-stopping-frees-its-slot, a-request-caught-by-shutdown-does-not-hold-the-host
+  Required scenarios: many-requests-share-one-start, a-row-that-is-not-serving-is-refused-with-its-epoch, a-suspended-deployment-is-closed-and-resumes-after-it-stopped, admit-itself-closes-a-runtime-whose-row-left-serving, a-start-that-is-no-longer-wanted-is-closed-when-it-comes-back, a-failed-start-refuses-its-waiters-and-the-next-request-tries-again, a-waiter-learns-its-own-start-failed-after-a-later-start-failed, a-waiter-learns-its-start-failed-after-the-row-left-and-came-back, in-every-order-a-request-whose-start-failed-starts-nothing-more, a-start-that-panics-counts-as-failed, a-runtime-that-panics-on-close-does-not-keep-others-open, a-runtime-that-panics-while-stopping-frees-its-slot, a-request-caught-by-shutdown-does-not-hold-the-host
 - **CELLHOST-002** [model]: A deployment has at most one start in flight or runtime holding its stores; no runtime is open once the host has read a row that is not Serving; no request works on a runtime that was told to stop; a result for another generation changes no slot.
   Model rules: cells-deployment-host#OneRuntime, cells-deployment-host#HandedOnlyWhenServing, cells-deployment-host#ClosedOnceKnown, cells-deployment-host#NoWorkOnClosing, cells-deployment-host#SlotMatches
 - **CELLHOST-003**: A read older than the last one applied to a slot, and a read that failed, change nothing.
@@ -74,6 +74,16 @@ start failed never starts or waits for another. A test walks every ordering
 of the request's steps, the row leaving and returning, the host observing,
 and a start failing or succeeding, to ten steps, with the store yielding
 inside each read; run against the two previous heads it fails.
+
+Round 5, Codex: a runtime whose `close` panics unwound the loop that closes
+every deployment an observation found, so the others were never told to
+close and their slots stayed Closing. Local round 1 had the same cause for
+`start` and `stopped`: code the host does not own ended early. The host
+makes three calls into a runtime or its factory, and each now runs behind
+its own guard: `start` and `stopped` in tasks with a drop guard, `close`
+caught where it is called, after the guard that frees the slot exists. A
+runtime whose `close` panicked is still waited for, so its deployment gets
+no second runtime until it stopped.
 
 ## Verification
 
