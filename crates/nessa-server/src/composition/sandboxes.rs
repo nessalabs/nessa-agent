@@ -1,5 +1,5 @@
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, OnceLock},
     time::Duration,
 };
@@ -14,6 +14,7 @@ use nessa_conversation::{
         background_tasks::RoutedBackgroundTasks, CedarConversationAccessPolicy,
         OrgSandboxEnvironments,
     },
+    mcp_servers::infrastructure::{Relay, StandInOrigin},
 };
 use nessa_deployment::application::Scheduler;
 use nessa_deployment::{CellId, DeploymentId};
@@ -21,9 +22,9 @@ use nessa_gateway::{
     core::served_origin::ServedOrigin,
     env::{Environment, SandboxProviderConfig, SandboxTimingConfig, Stage},
     sandbox_runner::{
-        router, CedarEgressHosts, HubTiming, NoGithubInstallations, NoModelAccounts,
-        OrgSandboxService, RunTiming, RunnerHub, SandboxConversation, SandboxConversations,
-        SandboxRuns, SANDBOX_RUNNER_PATH,
+        router, CedarEgressHosts, HubTiming, McpChannel, McpServing, McpStream,
+        NoGithubInstallations, NoModelAccounts, OrgSandboxService, RunTiming, RunnerHub,
+        SandboxConversation, SandboxConversations, SandboxMcp, SandboxRuns, SANDBOX_RUNNER_PATH,
     },
 };
 use nessa_sandbox::{
@@ -57,6 +58,7 @@ pub(crate) struct LeaderSandboxes {
     runs: Arc<SandboxRuns>,
     conversations: Arc<LateConversations>,
     sweep_every: Duration,
+    mcp_stand_in: PathBuf,
 }
 
 #[derive(Default)]
@@ -238,7 +240,14 @@ impl LeaderSandboxes {
             runs,
             conversations,
             sweep_every: timing.sweep.unwrap_or(SWEEP_EVERY),
+            mcp_stand_in: placed.mcp_stand_in.clone(),
         })))
+    }
+
+    #[cfg_attr(not(unix), allow(dead_code))]
+    pub(crate) fn serve_mcp(&self, relay: Arc<Relay>) {
+        self.runs
+            .serve_mcp(Arc::new(RelayedMcp(relay)), self.mcp_stand_in.clone());
     }
 
     #[cfg_attr(not(unix), allow(dead_code))]
@@ -303,6 +312,7 @@ struct Placed {
     uploads: Arc<dyn SnapshotUploads>,
     template: SpecTemplate,
     timing: SandboxTimingConfig,
+    mcp_stand_in: PathBuf,
     hosted: Option<super::hosted::Hosted>,
 }
 
@@ -315,6 +325,7 @@ impl Placed {
         match chosen {
             SandboxProviderConfig::LocalProcess {
                 runner,
+                mcp_stand_in,
                 runner_address,
                 timing,
             } => {
@@ -354,6 +365,7 @@ impl Placed {
                         }],
                     },
                     timing: *timing,
+                    mcp_stand_in: mcp_stand_in.clone(),
                     hosted: None,
                 })
             }
@@ -364,6 +376,7 @@ impl Placed {
                     uploads: hosted.uploads.clone(),
                     template: hosted.template.clone(),
                     timing: ec2.timing,
+                    mcp_stand_in: PathBuf::from(nessa_protocol::mcp_stand_in::IMAGE_PATH),
                     hosted: Some(hosted),
                 })
             }
@@ -401,4 +414,19 @@ fn local_provider(
         Arc::new(blobs),
     )
     .map_err(|error| failed("provider")(format!("{error:?}")))
+}
+
+struct RelayedMcp(Arc<Relay>);
+
+impl SandboxMcp for RelayedMcp {
+    fn serve(&self, channel: McpChannel, stream: McpStream) -> McpServing {
+        let relay = self.0.clone();
+        Box::pin(async move {
+            let origin = StandInOrigin {
+                conversation: channel.conversation,
+                server: channel.server,
+            };
+            relay.serve_from(stream, Some(&origin)).await;
+        })
+    }
 }

@@ -58,6 +58,7 @@ pub mod key {
     pub const SANDBOX_PROVIDER: &str = "NESSA_SANDBOX_PROVIDER";
     /// The runner executable a `local-process` sandbox starts; required with it.
     pub const SANDBOX_RUNNER: &str = "NESSA_SANDBOX_RUNNER";
+    pub const SANDBOX_MCP_STAND_IN: &str = "NESSA_SANDBOX_MCP_STAND_IN";
     /// How long a `local-process` sandbox stays awake with no turn, in
     /// milliseconds. Unset, the built-in window.
     pub const SANDBOX_IDLE_SLEEP_MS: &str = "NESSA_SANDBOX_IDLE_SLEEP_MS";

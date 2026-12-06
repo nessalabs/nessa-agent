@@ -21,7 +21,7 @@ pub const MAX_UNACKED_BYTES: u64 = nessa_protocol::sandbox_runner::MAX_UNACKED_O
 pub const KEEPALIVE_MS: u64 = nessa_protocol::lease::KEEPALIVE_INTERVAL.as_millis() as u64;
 pub const SILENCE_MS: u64 = nessa_protocol::lease::SILENCE_LIMIT.as_millis() as u64;
 pub const GRACE_MS: u64 = nessa_protocol::sandbox_runner::RUN_GRACE.as_millis() as u64;
-pub use nessa_protocol::sandbox_runner::ACP_CHANNEL;
+pub use nessa_protocol::sandbox_runner::{ACP_CHANNEL, MCP_CHANNEL_PREFIX};
 pub const ROOT_UID: u32 = 0;
 pub const HELPER_V1: u8 = nessa_agent_launch::protocol::HELPER_VERSION;
 pub const OWED_RUNS: usize = 4;
@@ -237,6 +237,7 @@ struct OutStream {
     next_seq: u64,
     unacked: VecDeque<(u64, Data)>,
     closed: bool,
+    unread: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -636,11 +637,21 @@ impl Runner {
                 self.send(RunnerFrame::Ack(ack), effects);
             }
             LeaderFrame::InputClosed(closed) => {
-                if self
+                if let Some(run) = self
                     .runs
-                    .get(&closed.run)
-                    .is_some_and(|run| run.cmd_epoch == closed.cmd_epoch)
+                    .get_mut(&closed.run)
+                    .filter(|run| run.cmd_epoch == closed.cmd_epoch)
                 {
+                    if closed.channel.starts_with(MCP_CHANNEL_PREFIX) {
+                        let stream = run.outputs.entry(closed.channel.clone()).or_default();
+                        stream.unread = true;
+                        let freed: u64 = stream
+                            .unacked
+                            .drain(..)
+                            .map(|(_, data)| data.0.len() as u64)
+                            .sum();
+                        run.unacked_bytes = run.unacked_bytes.saturating_sub(freed);
+                    }
                     effects.push(Effect::CloseInput {
                         run: closed.run,
                         channel: closed.channel,
@@ -1146,7 +1157,7 @@ impl Runner {
             return;
         }
         let stream = run.outputs.entry(channel.to_owned()).or_default();
-        if stream.closed {
+        if stream.closed || stream.unread {
             return;
         }
         let mut frames = Vec::new();
@@ -1294,7 +1305,7 @@ impl Runner {
         let Some(run) = self.runs.get_mut(&name) else {
             return;
         };
-        let channel = format!("mcp:{}", run.mcp_next);
+        let channel = format!("{MCP_CHANNEL_PREFIX}{}", run.mcp_next);
         run.mcp_next += 1;
         let opened = McpOpened {
             run: name.clone(),

@@ -1,0 +1,204 @@
+---
+id: gateway-sandbox-mcp-channels
+title: "MCP stand-ins of a sandbox turn are served through the run's channels"
+kind: statechart
+status: proposed
+parent: gateway
+summary: "A turn that runs in a team chat's sandbox reaches the gateway's MCP
+  servers through stand-ins that connect to the runner. The runner gives each
+  one a channel of the turn's run; the leader's run table holds the channel and
+  the gateway's relay serves it as it serves a local stand-in. A channel is
+  served only for the live run it belongs to and only under a grant of that
+  run's chat, a run holds a bounded number of them, they end with the run, and a
+  stand-in the leader does not serve is told to close."
+sources:
+  - docs/state/tla/services/gateway/SandboxMcpChannels.tla
+  - crates/nessa-sandbox/src/domain/runs.rs
+  - crates/nessa-gateway/src/sandbox_runner/runs.rs
+  - crates/nessa-conversation/src/mcp_servers/infrastructure/relay.rs
+  - crates/nessa-sandbox-runner/src/bin/nessa-mcp-stand-in.rs
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/SandboxMcpChannels.tla
+  config: tla/services/gateway/SandboxMcpChannels.cfg
+  steps:
+    Connect: "A stand-in of the turn connects to the runner with a grant: the runner
+      names its channel to the leader and the stand-in's hello follows as
+      bytes."
+    LoseOpened: "The runner's connection drops with the opened frame on it; the
+      runner sends that frame once and replays only the bytes."
+    Opened: "The opened frame reaches the leader: an admitted channel is held by the
+      run table and served by the relay under a grant of the run's chat;
+      anything else is told to close."
+    Bytes: "Stand-in bytes reach the leader: fed to the server of a served channel,
+      answered with a close on a channel the run table does not hold open."
+    RelayEnds: "The relay's session ends: refused later, or its server ended."
+    Close: "The close reaches the runner, which closes the stand-in's socket."
+    Leave: "The stand-in leaves by itself and the runner says its channel closed."
+    RunEnds: "The run ends in the leader's table: its channels end with it."
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-06T15:52:22.808Z
+  config: tla/services/gateway/SandboxMcpChannels.cfg
+  modelDigest: f74c0f4fe796becec334491fbc472222f394251d0d801ec6f1ca80499ce1ba9d
+  states: 861
+  held:
+    - TypeOK
+    - ServedOnlyInLiveRun
+    - OnlyOwnChatServed
+    - ChannelsBounded
+    - NoStrandedStandIn
+    - Witness
+  broke: []
+  unchecked: []
+---
+# MCP stand-ins of a sandbox turn are served through the run's channels
+
+A harness on this machine reaches the gateway's MCP servers through
+stand-ins: small programs that connect to the gateway's relay socket, say
+which server they stand for and which grant they hold, and then copy bytes
+(`crates/nessa-conversation/src/mcp_servers/infrastructure/relay.rs`). A harness in a sandbox cannot reach that
+socket. Its stand-ins connect to the runner's socket instead, and the bytes
+travel over the runner's one connection to the leader.
+
+```mermaid
+sequenceDiagram
+  participant H as Harness in the sandbox
+  participant S as Stand-in
+  participant R as Runner
+  participant T as Leader run table
+  participant G as Gateway relay
+  H->>S: start with server, digest and grant
+  S->>R: connect and name the server
+  R->>T: mcpOpened on a new channel of the run
+  S->>R: relay hello, then MCP bytes
+  R->>T: output on that channel
+  T->>G: the channel as one stand-in connection
+  G->>G: admit as a local stand-in, bound to the run's chat
+  G-->>S: accepted, then answers, back over the channel
+```
+
+The pieces and who owns each fact:
+
+- **The runner** owns which turn a stand-in belongs to. It reads the uid of
+  the process that connected, finds that uid's live turn, and gives the
+  stand-in the next channel of that run (`mcp:0`, `mcp:1`, ...). It never
+  reads the grant.
+- **The leader's run table** (`RunTable`) owns the channels of a run, as it
+  owns the run. It holds a channel only when the opened frame names a run
+  that is live at the entry's command epoch, on the connection it adopted. It
+  holds at most `MAX_MCP_CHANNELS` per run. Each channel has its own numbered
+  output and its own unacknowledged input, exactly like the run's agent
+  stream. When the run ends, every channel ends in the same step.
+- **The gateway's relay** (`Relay`) owns admission, as it does locally: the
+  grant says whose stand-in it is, the digest says the server is still
+  configured that way, a team chat reaches only its profile's connectors, and
+  every call there is checked by `connector.use` on the session. One thing is
+  added for a sandbox: the grant must be the grant of the chat whose run the
+  channel belongs to, and the hello must name the server the runner named.
+
+Rules the model checks:
+
+- `ServedOnlyInLiveRun`: a server is reached only through a channel of a run
+  that is live. An opened frame that arrives after its run ended is refused,
+  and a run's end closes its channels.
+- `OnlyOwnChatServed`: a server is reached only under a grant of the run's
+  own chat. A grant that leaked from another chat is useless in this sandbox.
+- `ChannelsBounded`: a run holds at most the cap. One more is told to close.
+- `NoStrandedStandIn`: a connected stand-in the leader does not serve always
+  has a frame on its way that ends it. The runner sends the opened frame
+  once, so a dropped connection can lose it while the stand-in's bytes are
+  replayed; the leader answers bytes on a channel it does not hold with a
+  close, the runner closes the stand-in's socket, and the stand-in exits. The
+  harness then reports the server as closed instead of waiting for ever.
+
+## Checked in code
+
+- `crates/nessa-sandbox/tests/run_table_channels.rs`: a channel opens only for a live turn
+  at its epoch, the cap, bytes on an unknown channel answered with a close,
+  channels closed at the run's end, per-channel resend after a re-adopt.
+- `crates/nessa-conversation/tests/mcp_servers/`: a stand-in bound to a chat
+  is refused under another chat's grant and under another server's name.
+- `crates/nessa-gateway/tests/sandbox_runner/runs.rs`: a channel is served
+  for its run's chat and ends when either side ends; a gateway that serves no
+  MCP maps no stand-in and closes what opens.
+- Stress step `sandboxMcp`: two turns in a sandbox each call tools of the
+  test MCP server through the runner, the gateway keeps every call with its
+  status, and the window shows the agent's answer.
+
+## A writer that waits for room
+
+The gateway side of a channel stops writing when the runner has not
+acknowledged 4 MiB of its bytes, and waits. What it waits for is "the answer
+to my next write may have changed", not "an acknowledgement arrived": the
+channel's end, the stand-in leaving and the run's end wake it too, and it
+then finds the channel gone and stops. This holds for the agent's own stream
+as well.
+
+## What a channel's end settles
+
+A channel carries two counts besides its bytes: the gateway's writer that
+may be waiting for room, and the runner's count of bytes the leader has not
+acknowledged, which is shared by the whole run and kills the run past 4 MiB.
+Both must be settled when the channel ends, whichever side ends it:
+
+- The stand-in leaves: the leader acknowledges everything it received on the
+  channel in the step that removes it, so the runner frees those bytes.
+- The leader closes the channel, or answers bytes on a channel it does not
+  hold: the runner drops what it kept for that channel when the close
+  arrives, and keeps nothing more for it.
+
+So stand-ins that come and go cannot use up the run's budget.
+
+## Where the stand-in program is
+
+The agent protocol takes only an absolute command for an MCP server, and the
+gateway writes that command, so the gateway has to know where the stand-in
+is inside the sandbox. In a sandbox image it is always
+`/opt/nessa/bin/nessa-mcp-stand-in` (`nessa_protocol::mcp_stand_in::IMAGE_PATH`,
+the same constant the runner's image check reads). The `local-process`
+provider has no image: there the stand-in is the file beside
+`NESSA_SANDBOX_RUNNER`, or the absolute path in `NESSA_SANDBOX_MCP_STAND_IN`
+when the runner is started through a wrapper, as the stress helper does.
+
+A helper finds the runner's sockets from `NESSA_RUNNER_ROOT`. Outside an
+image the socket folder is named by a digest of that root, so the runner and
+its helpers read the root by its path components: a trailing slash names the
+same root.
+
+| Probe | Expected to break |
+| --- | --- |
+| Hold a channel whose opened frame arrives after its run ended | `ServedOnlyInLiveRun` |
+| Leave a run's channels served when the run ends | `ServedOnlyInLiveRun` |
+| Hold every channel a turn opens | `ChannelsBounded` |
+| Drop bytes on a channel the run table does not hold | `NoStrandedStandIn` |
+| Serve a stand-in under any live grant, whatever chat it belongs to | `OnlyOwnChatServed` |
+| Witness: a stand-in is served | `Witness` |
+| Witness: a second stand-in is served after the first one left | `Witness` |
+
+## Adversary actions
+
+Each row is an action of the model that the design text gives an adversary
+or a fault, the defence that stops it, and the negative control that removes
+that defence and must break the named rule.
+`scripts/state-docs/adversary-actions.test.mjs` checks that each action and
+defence is in the model and that the control removes the defence.
+
+| Adversary action | Defence | Control | Breaks |
+| --- | --- | --- | --- |
+| `Opened`: an opened frame reaches the leader after its run ended | `OpenOnlyLiveRun` | Hold a channel whose opened frame arrives after its run ended | `ServedOnlyInLiveRun` |
+| `RunEnds`: the run ends with stand-ins still connected | `CloseWithRun` | Leave a run's channels served when the run ends | `ServedOnlyInLiveRun` |
+| `Connect`: a turn starts stand-in after stand-in | `CapChannels` | Hold every channel a turn opens | `ChannelsBounded` |
+| `LoseOpened`: the connection drops with the opened frame on it | `AnswerUnknown` | Drop bytes on a channel the run table does not hold | `NoStrandedStandIn` |
+| `Connect`: a process in the sandbox presents another chat's grant | `BoundToChat` | Serve a stand-in under any live grant, whatever chat it belongs to | `OnlyOwnChatServed` |
+
+## What the model leaves out
+
+The command epoch and the adopted connection: the run table drops any frame
+of another epoch or connection before it looks at the channel
+([sandbox-runs](sandbox-runs.md)). The numbering, acknowledgement and replay
+of bytes on a channel, which are the run's agent stream rules applied per
+channel. What the relay decides once it has the hello (digest, team
+connectors, `connector.use`), which is unchanged. In the model the grant is read when the
+channel opens; in code it is read from the hello, the first bytes on the
+channel, and nothing reaches a server before it.
