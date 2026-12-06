@@ -1,3 +1,4 @@
+pub mod ec2;
 mod file_blobs;
 pub mod fly;
 pub mod labels;
@@ -14,6 +15,7 @@ mod sql_store;
 mod stored_secrets;
 mod workload_signing;
 
+pub use ec2::{Ec2Config, Ec2SandboxProvider, Ec2Size};
 pub use file_blobs::{file_url, url_path, FileSnapshotBlobs};
 pub use fly::{FlyConfig, FlyMachinesProvider};
 pub use labels::secret_variable_name;
