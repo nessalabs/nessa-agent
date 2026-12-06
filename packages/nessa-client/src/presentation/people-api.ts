@@ -17,11 +17,13 @@ import { checkedRequests } from "./checked-requests.js"
  * Names share the registry revision groups read; a rename from any other
  * revision is refused `revision_conflict` and nothing changes.
  *
- * `membership` says who decides which people are members. Only where it
- * answers `roster` does the gateway keep the invite list, and only there do
- * `invite`, `invites`, `withdrawInvite`, `remove`, `restore` and `setRole`
- * work; everywhere else they are refused `membership_managed_by_provider`,
- * because people come and go at the identity provider.
+ * `membership` says who decides which people are members and whether
+ * admins manage them here. Where it answers `managed: true` (the gateway's
+ * own roster, or a member list at a provider the gateway writes to, such as
+ * Amazon Cognito), `invite`, `invites`, `withdrawInvite`, `remove`,
+ * `restore` and `setRole` work; everywhere else they are refused
+ * `membership_managed_by_provider`, because people come and go at the
+ * identity provider.
  */
 export type PeopleApi = {
   rename(
@@ -29,7 +31,10 @@ export type PeopleApi = {
     principalId: string,
     displayName: string,
   ): Promise<PersonRenameResult>
-  /** Who decides membership here; `source` is absent without an identity provider. */
+  /**
+   * Who decides membership here and whether admins manage people here;
+   * `source` is absent without an identity provider.
+   */
   membership(): Promise<PersonMembershipResult>
   /** Invite an email address; the first person to sign in with it gets `role`. */
   invite(

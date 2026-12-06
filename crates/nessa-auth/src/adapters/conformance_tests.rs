@@ -10,8 +10,9 @@ use crate::application::contract_tests::{
 };
 use crate::application::directory_feed::DirectoryFeed;
 use crate::application::identity_verifier::{
-    ExternalRole, IdentityVerifier, MembershipSource, PresentedToken,
+    ExternalRole, IdentityVerifier, ListingNudge, MembershipSource, PresentedToken,
 };
+use crate::application::managed_people::ManagedPeople;
 use crate::application::ports::{AccessError, CredentialEvidence, PortFuture};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -153,6 +154,13 @@ struct Groups {
     base: Base,
     list: Arc<MemoryList>,
     feed: Arc<ListingFeed<Arc<MemoryList>>>,
+    managed: bool,
+}
+
+struct NoNudge;
+
+impl ListingNudge for NoNudge {
+    fn nudge(&self) {}
 }
 
 impl ProviderHarness for Groups {
@@ -195,7 +203,21 @@ impl ProviderHarness for Groups {
         }
     }
     fn store(&self) -> HostedStore {
-        self.base.fresh.hosted()
+        let mut hosted = self.base.fresh.hosted();
+        if self.managed {
+            hosted.people = Arc::new(ManagedPeople {
+                provider: self.list.clone(),
+                requests: self.base.fresh.store.clone(),
+                nudge: Arc::new(NoNudge),
+            });
+        }
+        hosted
+    }
+    fn manages_people(&self) -> bool {
+        self.managed
+    }
+    fn accept_invite(&self, email: &str) -> Option<String> {
+        self.list.accept(email)
     }
 }
 
@@ -360,11 +382,10 @@ async fn workos_conforms_as_a_feed_source() {
     identity_provider_contract(&harness).await;
 }
 
-#[tokio::test]
-async fn a_member_list_with_a_list_valued_role_claim_conforms_as_a_listing_source() {
+fn groups(managed: bool) -> Groups {
     let list = Arc::new(MemoryList::default());
     list.set(listed("first_admin", ExternalRole::Admin, None));
-    let harness = Groups {
+    Groups {
         base: Base::new(oidc(
             Tenancy::WholeIssuer {
                 organization: POOL.into(),
@@ -378,6 +399,16 @@ async fn a_member_list_with_a_list_valued_role_claim_conforms_as_a_listing_sourc
             Arc::new(FixedClock(CONTRACT_NOW)),
         )),
         list,
-    };
-    identity_provider_contract(&harness).await;
+        managed,
+    }
+}
+
+#[tokio::test]
+async fn a_member_list_with_a_list_valued_role_claim_conforms_as_a_listing_source() {
+    identity_provider_contract(&groups(false)).await;
+}
+
+#[tokio::test]
+async fn spec_idp_006_a_member_list_that_manages_people_conforms() {
+    identity_provider_contract(&groups(true)).await;
 }

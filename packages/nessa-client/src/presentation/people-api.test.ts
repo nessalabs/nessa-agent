@@ -23,7 +23,7 @@ describe("people", () => {
   it("asks who decides membership and manages the roster's invites and people", async () => {
     const asked: unknown[] = []
     const answers: Record<string, unknown> = {
-      "person.membership": { source: "roster" },
+      "person.membership": { source: "roster", managed: true },
       "person.invite": { inviteId: "inv_1" },
       "person.invites": {
         invites: [
@@ -43,7 +43,7 @@ describe("people", () => {
         return answers[method] ?? {}
       },
     } as never)
-    expect(await api.membership()).toEqual({ source: "roster" })
+    expect(await api.membership()).toEqual({ source: "roster", managed: true })
     expect(await api.invite("grace@example.com", "member")).toEqual({ inviteId: "inv_1" })
     expect(await api.invite("ada@example.com", "admin", "Ada")).toEqual({
       inviteId: "inv_1",
@@ -65,6 +65,45 @@ describe("people", () => {
       ["person.restore", { principalId: "person-1", role: "member" }],
       ["person.setRole", { principalId: "person-1", role: "admin" }],
     ])
+  })
+
+  it("[IDP-006|test|membership-says-whether-people-are-managed-here] reads a managed listing's invites, which the provider keeps", async () => {
+    const answers: Record<string, unknown> = {
+      "person.membership": { source: "listing", managed: true },
+      "person.invite": { inviteId: "sub_3f1c2d4e-0000-4000-8000-000000000001" },
+      "person.invites": {
+        invites: [
+          {
+            inviteId: "sub_3f1c2d4e-0000-4000-8000-000000000001",
+            email: "grace@example.com",
+            role: "admin",
+            invitedAt: 100,
+          },
+        ],
+        next: "sub_3f1c2d4e-0000-4000-8000-000000000001",
+      },
+    }
+    const api = createPeopleApi({
+      request: async (method: string) => answers[method] ?? {},
+    } as never)
+    expect((await api.membership()).managed).toBe(true)
+    const invited = await api.invite("grace@example.com", "admin")
+    const page = await api.invites()
+    expect(page.invites[0]?.inviteId).toBe(invited.inviteId)
+    expect(page.invites[0]?.expiresAt).toBeUndefined()
+    expect(page.invites[0]?.invitedBy).toBeUndefined()
+    expect(await api.withdrawInvite(invited.inviteId)).toBeUndefined()
+  })
+
+  it("[IDP-006|test|membership-says-whether-people-are-managed-here] refuses a membership answer that does not say whether people are managed here", async () => {
+    for (const answer of [{ source: "listing" }, {}, { managed: "yes" }]) {
+      const api = createPeopleApi({ request: async () => answer } as never)
+      await expect(api.membership()).rejects.toThrow()
+    }
+    const local = createPeopleApi({
+      request: async () => ({ managed: false }),
+    } as never)
+    expect(await local.membership()).toEqual({ managed: false })
   })
 
   it("names the refusals this build knows", () => {

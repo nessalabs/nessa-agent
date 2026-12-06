@@ -1144,19 +1144,23 @@
     "MembershipSource": {
       "type": "string",
       "enum": ["feed", "listing", "roster", "token"],
-      "description": "Who decides which people are members of a hosted organization. feed: the identity provider's membership events. listing: the identity provider's member list. roster: this gateway's own invite list, which organization admins manage with person.invite, person.withdrawInvite, person.remove, person.restore and person.setRole. token: the identity provider's tokens alone. Under feed, listing and token, people are added and removed at the identity provider and those methods are refused membership_managed_by_provider."
+      "description": "Who decides which people are members of a hosted organization. feed: the identity provider's membership events. listing: the identity provider's member list. roster: this gateway's own invite list. token: the identity provider's tokens alone. Whether organization admins manage people here with person.invite, person.withdrawInvite, person.remove, person.restore and person.setRole is PersonMembershipResult.managed, not the source: a roster is always managed, and a listing is managed when this gateway can write to the provider."
     },
     "PersonMembershipResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": [],
+      "required": ["managed"],
       "properties": {
         "source": {
           "$ref": "#/$defs/MembershipSource",
           "description": "Who decides membership on this gateway. Absent when the gateway has no identity provider: its people are the ones it issued credentials to."
+        },
+        "managed": {
+          "type": "boolean",
+          "description": "True when organization admins add and remove people here: person.invite, person.invites, person.withdrawInvite, person.remove, person.restore and person.setRole work. That is a roster, and a listing whose provider this gateway writes to (Amazon Cognito). False everywhere else: people come and go at the identity provider and those methods are refused membership_managed_by_provider."
         }
       },
-      "description": "How this gateway's people come and go, so a client offers inviting only where the gateway keeps the roster."
+      "description": "How this gateway's people come and go, so a client offers inviting only where managed is true."
     },
     "PersonInviteParams": {
       "type": "object",
@@ -1189,8 +1193,8 @@
         "inviteId": {
           "type": "string",
           "minLength": 5,
-          "maxLength": 24,
-          "pattern": "^inv_[0-9]+$",
+          "maxLength": 132,
+          "pattern": "^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$",
           "description": "The new invite, as person.invites lists it and person.withdrawInvite names it."
         }
       },
@@ -1204,8 +1208,8 @@
         "inviteId": {
           "type": "string",
           "minLength": 5,
-          "maxLength": 24,
-          "pattern": "^inv_[0-9]+$",
+          "maxLength": 132,
+          "pattern": "^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$",
           "description": "A waiting invite, as person.invite answered or person.invites listed it."
         }
       },
@@ -1274,13 +1278,13 @@
     "PersonInvite": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["inviteId", "email", "role", "invitedAt", "expiresAt"],
+      "required": ["inviteId", "email", "role", "invitedAt"],
       "properties": {
         "inviteId": {
           "type": "string",
           "minLength": 5,
-          "maxLength": 24,
-          "pattern": "^inv_[0-9]+$",
+          "maxLength": 132,
+          "pattern": "^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$",
           "description": "Names this invite to person.withdrawInvite."
         },
         "email": {
@@ -1303,7 +1307,7 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The admin who invited. Absent for the first admin, whom the deployment's settings name."
+          "description": "The admin who invited. Absent for the first admin, whom the deployment's settings name, and for an invite the identity provider keeps, which does not say who made it."
         },
         "invitedAt": {
           "type": "integer",
@@ -1315,7 +1319,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "description": "When the invite lapses, in Unix seconds."
+          "description": "When the invite lapses, in Unix seconds. Absent for an invite the identity provider keeps: the provider decides how long its temporary password works, and inviting the address again sends a new one."
         }
       },
       "description": "One invite nobody has signed in with yet."
@@ -1328,8 +1332,8 @@
         "after": {
           "type": "string",
           "minLength": 5,
-          "maxLength": 24,
-          "pattern": "^inv_[0-9]+$",
+          "maxLength": 132,
+          "pattern": "^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$",
           "description": "The next of the page before. Left out, the list starts at the oldest waiting invite."
         }
       },
@@ -1349,8 +1353,8 @@
         "next": {
           "type": "string",
           "minLength": 5,
-          "maxLength": 24,
-          "pattern": "^inv_[0-9]+$",
+          "maxLength": 132,
+          "pattern": "^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$",
           "description": "Present when more invites wait after this page: pass it as after to read them. An invite made, used or withdrawn between two pages is never listed twice."
         }
       },

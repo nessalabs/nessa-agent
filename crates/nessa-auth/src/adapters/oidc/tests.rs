@@ -32,6 +32,7 @@ fn verifier(signers: &[&Signer]) -> (OidcVerifier, Arc<Provider>) {
 
 fn verifier_with(signers: &[&Signer], discovered_issuer: &str) -> (OidcVerifier, Arc<Provider>) {
     let provider = Arc::new(Provider {
+        issuer: ISSUER.into(),
         discovery: json!({"issuer": discovered_issuer, "jwks_uri": format!("{ISSUER}/jwks")}),
         jwks: std::sync::Mutex::new(
             json!({"keys": signers.iter().map(|s| s.jwk()).collect::<Vec<_>>()}),
@@ -267,6 +268,7 @@ async fn workos_signs_in_with_its_access_token_and_never_its_id_token() {
         scopes: vec!["profile".into(), "email".into(), "offline_access".into()],
     };
     let provider = Arc::new(Provider {
+        issuer: ISSUER.into(),
         discovery: json!({"issuer": ISSUER, "jwks_uri": format!("{ISSUER}/jwks")}),
         jwks: std::sync::Mutex::new(json!({"keys": [signer.jwk()]})),
         reads: AtomicUsize::new(0),

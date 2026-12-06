@@ -68,6 +68,12 @@ pub trait ProviderHarness: Send + Sync {
     fn mint(&self, request: &TokenRequest<'_>) -> Option<CredentialEvidence>;
     fn change(&self, subject: &str, change: ProviderChange<'_>);
     fn store(&self) -> HostedStore;
+    fn manages_people(&self) -> bool {
+        false
+    }
+    fn accept_invite(&self, _email: &str) -> Option<String> {
+        None
+    }
 }
 
 struct FixedClock;
@@ -281,6 +287,9 @@ const UNSEEN: Person<'static> = Person {
     email: "unseen@example.com",
 };
 
+const INVITED_EMAIL: &str = "ivy.invited@example.com";
+const WITHDRAWN_EMAIL: &str = "withdrawn@example.com";
+
 async fn members_admins_and_names(world: &World<'_>) -> CredentialId {
     world.enroll(&MEMBER, 1).await;
     let member = world.sign_in(&MEMBER, 1).await.unwrap();
@@ -467,6 +476,160 @@ async fn a_deposed_leader_writes_nothing(world: &World<'_>) {
     assert!(world.sign_in(unseen, 2).await.is_ok());
 }
 
+fn asks(address: &str, role: ExternalRole, name: Option<&str>) -> InviteRequest {
+    InviteRequest {
+        email: NormalizedEmail::parse(address).unwrap(),
+        role,
+        display_name: name.map(|name| PersonName::new(name).unwrap()),
+    }
+}
+
+async fn only_a_managing_source_takes_an_admins_word(world: &World<'_>) {
+    assert_eq!(
+        world
+            .store
+            .people
+            .invite(
+                asks("refused@example.com", ExternalRole::Member, None),
+                &world.act(1)
+            )
+            .await,
+        Err(HostedPeopleError::ManagedByProvider),
+        "people are added at the provider"
+    );
+    assert_eq!(
+        world.store.people.list_invites(&world.act(1)).await,
+        Err(HostedPeopleError::ManagedByProvider)
+    );
+}
+
+async fn the_provider_manages_people(world: &World<'_>) {
+    let people = world.store.people.as_ref();
+    let act = world.act(1);
+    let invite = people
+        .invite(
+            asks(INVITED_EMAIL, ExternalRole::Admin, Some("Ivy Invited")),
+            &act,
+        )
+        .await
+        .expect("the provider takes the invite");
+    let waiting = people.list_invites(&act).await.unwrap();
+    assert!(
+        waiting.iter().any(|each| each.id == invite
+            && each.email.as_str() == INVITED_EMAIL
+            && each.role == ExternalRole::Admin),
+        "the invite waits at the provider"
+    );
+    assert_eq!(
+        people
+            .invite(
+                asks(INVITED_EMAIL, ExternalRole::Admin, Some("Ivy Invited")),
+                &act
+            )
+            .await
+            .as_ref(),
+        Ok(&invite),
+        "asking again is the same invite"
+    );
+    assert_eq!(world.poll(1).await, None, "an invite is not a member");
+
+    let subject = world
+        .harness
+        .accept_invite(INVITED_EMAIL)
+        .expect("the invited person signs in at the provider");
+    assert_eq!(world.poll(1).await, None);
+    let invited = Person {
+        subject: &subject,
+        role: ProviderRole::Admin,
+        name: Some("Ivy Invited"),
+        email: INVITED_EMAIL,
+    };
+    let credential = world.sign_in(&invited, 1).await.unwrap();
+    let (active, role, principal) = world.standing(&credential).await;
+    assert!(active, "an invite then a sign-in works");
+    assert_eq!(role, MembershipRole::Admin);
+    assert!(
+        !people
+            .list_invites(&act)
+            .await
+            .unwrap()
+            .iter()
+            .any(|each| each.id == invite),
+        "an invite that was taken up no longer waits"
+    );
+    assert_eq!(
+        people.withdraw(&invite, &act).await,
+        Err(HostedPeopleError::NotFound),
+        "a member is not withdrawn as an invite"
+    );
+
+    people
+        .set_role(&principal, ExternalRole::Member, &act)
+        .await
+        .unwrap();
+    assert_eq!(world.poll(1).await, None);
+    assert_eq!(world.standing(&credential).await.1, MembershipRole::Member);
+
+    assert_eq!(
+        people.remove(&principal, &world.act(0)).await,
+        Err(HostedPeopleError::Deposed),
+        "a deposed leader asks the provider for nothing"
+    );
+    assert_eq!(world.poll(1).await, None);
+    assert!(world.standing(&credential).await.0);
+
+    people.remove(&principal, &act).await.unwrap();
+    assert!(
+        world.standing(&credential).await.0,
+        "only the next list changes standing"
+    );
+    assert_eq!(world.poll(1).await, None);
+    assert!(
+        !world.standing(&credential).await.0,
+        "a removal ends the session"
+    );
+    people.remove(&principal, &act).await.unwrap();
+    assert_eq!(
+        people.set_role(&principal, ExternalRole::Admin, &act).await,
+        Err(HostedPeopleError::Conflict),
+        "a removed person takes no role"
+    );
+
+    people
+        .restore(&principal, ExternalRole::Admin, &act)
+        .await
+        .unwrap();
+    assert_eq!(world.poll(1).await, None);
+    let (active, role, again) = world.standing(&credential).await;
+    assert!(active, "a restored person is let in again");
+    assert_eq!(role, MembershipRole::Admin);
+    assert_eq!(again, principal, "as the same principal");
+    assert_eq!(
+        people.restore(&principal, ExternalRole::Admin, &act).await,
+        Err(HostedPeopleError::Conflict),
+        "only a removed person is restored"
+    );
+
+    let other = people
+        .invite(asks(WITHDRAWN_EMAIL, ExternalRole::Member, None), &act)
+        .await
+        .unwrap();
+    people.withdraw(&other, &act).await.unwrap();
+    assert!(people.list_invites(&act).await.unwrap().is_empty());
+    assert_eq!(
+        people.withdraw(&other, &act).await,
+        Err(HostedPeopleError::NotFound)
+    );
+    assert_eq!(world.harness.accept_invite(WITHDRAWN_EMAIL), None);
+    assert_eq!(
+        people
+            .remove(&PrincipalId::new("contract-nobody").unwrap(), &act)
+            .await,
+        Err(HostedPeopleError::NotFound)
+    );
+    assert_eq!(world.poll(1).await, None);
+}
+
 pub async fn identity_provider_contract(harness: &dyn ProviderHarness) {
     let world = World {
         harness,
@@ -479,5 +642,10 @@ pub async fn identity_provider_contract(harness: &dyn ProviderHarness) {
     let member = members_admins_and_names(&world).await;
     strangers_stay_out(&world).await;
     removal_ends_access_and_return_keeps_the_person(&world, &member).await;
+    if harness.manages_people() {
+        the_provider_manages_people(&world).await;
+    } else if world.source != MembershipSource::Roster {
+        only_a_managing_source_takes_an_admins_word(&world).await;
+    }
     a_deposed_leader_writes_nothing(&world).await;
 }

@@ -373,6 +373,7 @@ impl MembershipSource {
 pub struct PersonMembershipResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<MembershipSource>,
+    pub managed: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -423,7 +424,8 @@ pub struct PersonInvite {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invited_by: Option<String>,
     pub invited_at: u64,
-    pub expires_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

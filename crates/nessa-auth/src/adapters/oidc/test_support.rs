@@ -6,15 +6,15 @@ use ring::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_FIXED_SIGNING};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-pub(crate) const ISSUER: &str = "https://idp.example";
+pub const ISSUER: &str = "https://idp.example";
 
-pub(crate) struct Signer {
+pub struct Signer {
     pair: EcdsaKeyPair,
-    pub(crate) kid: String,
+    pub kid: String,
 }
 
 impl Signer {
-    pub(crate) fn new(kid: &str) -> Self {
+    pub fn new(kid: &str) -> Self {
         let rng = SystemRandom::new();
         let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng).unwrap();
         let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref(), &rng)
@@ -24,12 +24,12 @@ impl Signer {
             kid: kid.into(),
         }
     }
-    pub(crate) fn jwk(&self) -> Value {
+    pub fn jwk(&self) -> Value {
         let point = self.pair.public_key().as_ref();
         json!({"kty": "EC", "crv": "P-256", "kid": self.kid, "use": "sig",
                "x": URL_SAFE_NO_PAD.encode(&point[1..33]), "y": URL_SAFE_NO_PAD.encode(&point[33..])})
     }
-    pub(crate) fn sign_with(&self, header: Value, claims: Value) -> String {
+    pub fn sign_with(&self, header: Value, claims: Value) -> String {
         let input = format!(
             "{}.{}",
             URL_SAFE_NO_PAD.encode(header.to_string()),
@@ -41,10 +41,10 @@ impl Signer {
             .unwrap();
         format!("{input}.{}", URL_SAFE_NO_PAD.encode(signature.as_ref()))
     }
-    pub(crate) fn sign(&self, claims: Value) -> String {
+    pub fn sign(&self, claims: Value) -> String {
         self.sign_with(json!({"alg": "ES256", "kid": self.kid}), claims)
     }
-    pub(crate) fn sign_text(&self, header: &str, claims: &str) -> String {
+    pub fn sign_text(&self, header: &str, claims: &str) -> String {
         let input = format!(
             "{}.{}",
             URL_SAFE_NO_PAD.encode(header),
@@ -58,19 +58,21 @@ impl Signer {
     }
 }
 
-pub(crate) struct Provider {
-    pub(crate) discovery: Value,
-    pub(crate) jwks: std::sync::Mutex<Value>,
-    pub(crate) reads: AtomicUsize,
+pub struct Provider {
+    pub issuer: String,
+    pub discovery: Value,
+    pub jwks: std::sync::Mutex<Value>,
+    pub reads: AtomicUsize,
 }
 
 impl JsonFetch for Provider {
     fn get<'a>(&'a self, url: &'a str) -> PortFuture<'a, Vec<u8>> {
         Box::pin(async move {
-            if url == format!("{ISSUER}/.well-known/openid-configuration") {
+            let issuer = &self.issuer;
+            if url == format!("{issuer}/.well-known/openid-configuration") {
                 return Ok(self.discovery.to_string().into_bytes());
             }
-            if url == format!("{ISSUER}/jwks") {
+            if url == format!("{issuer}/jwks") {
                 self.reads.fetch_add(1, Ordering::SeqCst);
                 return Ok(self.jwks.lock().unwrap().to_string().into_bytes());
             }
@@ -80,9 +82,14 @@ impl JsonFetch for Provider {
 }
 
 impl Provider {
-    pub(crate) fn serving(signers: &[&Signer]) -> std::sync::Arc<Self> {
+    pub fn serving(signers: &[&Signer]) -> std::sync::Arc<Self> {
+        Self::serving_as(ISSUER, signers)
+    }
+
+    pub fn serving_as(issuer: &str, signers: &[&Signer]) -> std::sync::Arc<Self> {
         std::sync::Arc::new(Self {
-            discovery: json!({"issuer": ISSUER, "jwks_uri": format!("{ISSUER}/jwks")}),
+            issuer: issuer.to_owned(),
+            discovery: json!({"issuer": issuer, "jwks_uri": format!("{issuer}/jwks")}),
             jwks: std::sync::Mutex::new(
                 json!({"keys": signers.iter().map(|signer| signer.jwk()).collect::<Vec<_>>()}),
             ),

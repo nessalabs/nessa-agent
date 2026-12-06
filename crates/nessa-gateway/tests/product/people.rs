@@ -140,17 +140,28 @@ mod hosted {
     use super::super::super::socket::{close_reason, current_identity};
     use super::super::super::state::{HostedPeopleRoutes, ProductRouteState};
     use nessa_auth::adapters::local::LocalCredentialStore;
-    use nessa_auth::application::identity_verifier::{
-        ExternalIdentity, ExternalProfile, ExternalRole, HostedCredentials, IdentityVerifier,
-        MembershipSource, PresentedToken, SignInDescriptor,
+    use nessa_auth::application::directory_feed::{
+        ApplyOutcome, DirectoryMember, DirectorySnapshot, FeedCursor, SnapshotKind,
     };
-    use nessa_auth::application::ports::{AccessError, CredentialEvidence, PortFuture};
+    use nessa_auth::application::hosted_people::{
+        HostedPeopleError, InviteId, InviteRequest, MemberManagement, ProviderInvite,
+        INVITE_ID_PATTERN, MAX_INVITE_ID_BYTES,
+    };
+    use nessa_auth::application::identity_verifier::{
+        Admission, Admitted, ExternalIdentity, ExternalMembers, ExternalProfile, ExternalRole,
+        HostedCredentials, IdentityVerifier, ListingNudge, MembershipSource, PresentedToken,
+        SignInDescriptor,
+    };
+    use nessa_auth::application::managed_people::ManagedPeople;
+    use nessa_auth::application::ports::{
+        AccessError, AccessReader, CredentialEvidence, PortFuture,
+    };
     use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
     use nessa_auth::domain::MembershipRole;
     use nessa_protocol::product_contract::generated::SessionCloseReason;
     use serde_json::{json, Value};
-    use std::sync::atomic::AtomicBool;
-    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
 
     const NOW: u64 = 100;
     const FOURTEEN_DAYS: u64 = 14 * 24 * 60 * 60;
@@ -278,15 +289,376 @@ mod hosted {
             let (state, session, _) = under(Some(source), MembershipRole::Admin, &directory).await;
             assert_eq!(
                 call(&state, &session, "person.membership", json!({})).await,
-                Ok(json!({"source": wire}))
+                Ok(json!({"source": wire, "managed": source == MembershipSource::Roster}))
             );
         }
         let directory = tempfile::tempdir().unwrap();
         let (state, session, _) = under(None, MembershipRole::Admin, &directory).await;
         assert_eq!(
             call(&state, &session, "person.membership", json!({})).await,
-            Ok(json!({}))
+            Ok(json!({"managed": false}))
         );
+    }
+
+    #[derive(Default)]
+    struct Pool {
+        invited: Mutex<Vec<ProviderInvite>>,
+        calls: Mutex<Vec<String>>,
+        refusal: Mutex<Option<HostedPeopleError>>,
+    }
+
+    impl Pool {
+        fn called(&self, call: String) -> Result<(), HostedPeopleError> {
+            self.calls.lock().unwrap().push(call);
+            match *self.refusal.lock().unwrap() {
+                Some(refusal) => Err(refusal),
+                None => Ok(()),
+            }
+        }
+    }
+
+    fn role_text(role: ExternalRole) -> &'static str {
+        match role {
+            ExternalRole::Admin => "admin",
+            ExternalRole::Member => "member",
+        }
+    }
+
+    impl MemberManagement for Pool {
+        fn issuer(&self) -> &str {
+            "https://id.example"
+        }
+
+        fn invite<'a>(
+            &'a self,
+            request: &'a InviteRequest,
+        ) -> PortFuture<'a, String, HostedPeopleError> {
+            Box::pin(async move {
+                self.called(format!("invite {}", request.email.as_str()))?;
+                let mut invited = self.invited.lock().unwrap();
+                let subject = format!("pool-{}", invited.len() + 1);
+                invited.push(ProviderInvite {
+                    subject: subject.clone(),
+                    email: request.email.clone(),
+                    role: request.role,
+                    display_name: request.display_name.clone(),
+                    at: NOW,
+                });
+                Ok(subject)
+            })
+        }
+
+        fn invited(&self) -> PortFuture<'_, Vec<ProviderInvite>, HostedPeopleError> {
+            Box::pin(async move {
+                self.called("invited".into())?;
+                Ok(self.invited.lock().unwrap().clone())
+            })
+        }
+
+        fn withdraw<'a>(&'a self, subject: &'a str) -> PortFuture<'a, (), HostedPeopleError> {
+            Box::pin(async move { self.called(format!("withdraw {subject}")) })
+        }
+
+        fn remove<'a>(&'a self, subject: &'a str) -> PortFuture<'a, (), HostedPeopleError> {
+            Box::pin(async move { self.called(format!("remove {subject}")) })
+        }
+
+        fn restore<'a>(
+            &'a self,
+            subject: &'a str,
+            role: ExternalRole,
+        ) -> PortFuture<'a, (), HostedPeopleError> {
+            Box::pin(async move { self.called(format!("restore {subject} {}", role_text(role))) })
+        }
+
+        fn set_role<'a>(
+            &'a self,
+            subject: &'a str,
+            role: ExternalRole,
+        ) -> PortFuture<'a, (), HostedPeopleError> {
+            Box::pin(async move { self.called(format!("setRole {subject} {}", role_text(role))) })
+        }
+    }
+
+    #[derive(Default)]
+    struct Nudged(AtomicUsize);
+
+    impl ListingNudge for Nudged {
+        fn nudge(&self) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    async fn under_a_managed_listing(
+        directory: &tempfile::TempDir,
+    ) -> (
+        ProductRouteState,
+        AuthenticatedSession,
+        Arc<LocalCredentialStore>,
+        Arc<Pool>,
+        Arc<Nudged>,
+    ) {
+        let (mut state, session, store) = under(
+            Some(MembershipSource::Listing),
+            MembershipRole::Admin,
+            directory,
+        )
+        .await;
+        let pool = Arc::new(Pool::default());
+        let nudged = Arc::new(Nudged::default());
+        state.accounts.hosted_people = Some(HostedPeopleRoutes {
+            people: Arc::new(ManagedPeople {
+                provider: pool.clone(),
+                requests: store.clone(),
+                nudge: nudged.clone(),
+            }),
+            source: MembershipSource::Listing,
+            epoch: 1,
+        });
+        (state, session, store, pool, nudged)
+    }
+
+    async fn listed(store: &LocalCredentialStore, subject: &str) -> String {
+        let snapshot = DirectorySnapshot {
+            issuer: "https://id.example".into(),
+            organization: "acme".into(),
+            kind: SnapshotKind::Listing,
+            members: vec![DirectoryMember {
+                subject: subject.into(),
+                role: ExternalRole::Member,
+                profile: ExternalProfile::default(),
+            }],
+            cursor: Some(FeedCursor::listing("one").unwrap()),
+            taken_at: NOW,
+        };
+        assert_eq!(
+            store.resync(None, &snapshot, 1).await,
+            Ok(ApplyOutcome::Applied)
+        );
+        let identity = Provider
+            .verify(
+                &CredentialEvidence::new(subject.as_bytes().to_vec()).unwrap(),
+                NOW,
+            )
+            .await
+            .unwrap();
+        let admission = Admission {
+            epoch: 1,
+            source: MembershipSource::Listing,
+            at: NOW,
+        };
+        let audience = nessa_auth::domain::AudienceId::new("gateway").unwrap();
+        let Admitted::Credential(credential) =
+            store.admit(&identity, &audience, &admission).await.unwrap()
+        else {
+            panic!("the list shows this person");
+        };
+        AccessReader::read(store, &credential)
+            .await
+            .unwrap()
+            .membership
+            .principal_id()
+            .as_str()
+            .to_owned()
+    }
+
+    #[tokio::test]
+    async fn spec_idp_006_a_managed_listing_sends_every_method_to_the_provider() {
+        let directory = tempfile::tempdir().unwrap();
+        let (state, session, store, pool, nudged) = under_a_managed_listing(&directory).await;
+        assert_eq!(
+            call(&state, &session, "person.membership", json!({})).await,
+            Ok(json!({"source": "listing", "managed": true}))
+        );
+        let person = listed(&store, "sub-grace").await;
+        assert_eq!(
+            call(
+                &state,
+                &session,
+                "person.invite",
+                json!({"email": "Ned@Example.com", "role": "admin", "displayName": "Ned"})
+            )
+            .await,
+            Ok(json!({"inviteId": "sub_pool-1"}))
+        );
+        assert_eq!(
+            call(&state, &session, "person.invites", json!({})).await,
+            Ok(json!({"invites": [{
+                "inviteId": "sub_pool-1",
+                "email": "ned@example.com",
+                "role": "admin",
+                "displayName": "Ned",
+                "invitedAt": NOW,
+            }]}))
+        );
+        for (method, params) in [
+            ("person.withdrawInvite", json!({"inviteId": "sub_pool-1"})),
+            (
+                "person.setRole",
+                json!({"principalId": person, "role": "admin"}),
+            ),
+            ("person.remove", json!({"principalId": person})),
+            (
+                "person.restore",
+                json!({"principalId": person, "role": "member"}),
+            ),
+        ] {
+            assert_eq!(
+                call(&state, &session, method, params).await,
+                Ok(json!({})),
+                "{method}"
+            );
+        }
+        assert_eq!(
+            *pool.calls.lock().unwrap(),
+            [
+                "invite ned@example.com",
+                "invited",
+                "withdraw pool-1",
+                "setRole sub-grace admin",
+                "remove sub-grace",
+                "restore sub-grace member",
+            ]
+        );
+        assert_eq!(nudged.0.load(Ordering::SeqCst), 5);
+        assert_eq!(
+            code(
+                call(
+                    &state,
+                    &session,
+                    "person.withdrawInvite",
+                    json!({"inviteId": "inv_1"})
+                )
+                .await
+            ),
+            "invite_not_found"
+        );
+        assert_eq!(
+            code(
+                call(
+                    &state,
+                    &session,
+                    "person.remove",
+                    json!({"principalId": "reader"})
+                )
+                .await
+            ),
+            "person_not_found"
+        );
+        assert_eq!(pool.calls.lock().unwrap().len(), 6);
+    }
+
+    #[tokio::test]
+    async fn spec_idp_006_each_provider_refusal_has_its_wire_code() {
+        let directory = tempfile::tempdir().unwrap();
+        let (state, session, _, pool, _) = under_a_managed_listing(&directory).await;
+        for (refusal, wire) in [
+            (HostedPeopleError::Invalid, "invalid_request"),
+            (HostedPeopleError::Conflict, "person_standing_conflict"),
+            (HostedPeopleError::Capacity, "person_capacity"),
+            (HostedPeopleError::Unavailable, "person_store_unavailable"),
+            (HostedPeopleError::NotFound, "invite_not_found"),
+            (
+                HostedPeopleError::ManagedByProvider,
+                "membership_managed_by_provider",
+            ),
+        ] {
+            *pool.refusal.lock().unwrap() = Some(refusal);
+            assert_eq!(
+                code(
+                    call(
+                        &state,
+                        &session,
+                        "person.invite",
+                        json!({"email": "ned@example.com", "role": "member"})
+                    )
+                    .await
+                ),
+                wire,
+                "{refusal:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_idp_006_provider_invites_page_by_their_subject() {
+        let directory = tempfile::tempdir().unwrap();
+        let (state, session, _, _, _) = under_a_managed_listing(&directory).await;
+        for number in 1..=34 {
+            call(
+                &state,
+                &session,
+                "person.invite",
+                json!({"email": format!("person{number}@example.com"), "role": "member"}),
+            )
+            .await
+            .unwrap();
+        }
+        let ids = |page: &Value| -> Vec<String> {
+            page["invites"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|invite| invite["inviteId"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let first = call(&state, &session, "person.invites", json!({}))
+            .await
+            .unwrap();
+        let mut every: Vec<String> = (1..=34)
+            .map(|number| format!("sub_pool-{number}"))
+            .collect();
+        every.sort();
+        assert_eq!(ids(&first), every[..32]);
+        assert_eq!(first["next"], every[31]);
+        let second = call(
+            &state,
+            &session,
+            "person.invites",
+            json!({"after": first["next"]}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(ids(&second), every[32..]);
+        assert_eq!(second.get("next"), None);
+    }
+
+    #[test]
+    fn spec_idp_006_the_schema_carries_the_invite_id_the_registry_parses() {
+        let schema: Value = serde_json::from_str(
+            &std::fs::read_to_string(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../protocol/product/v1.json"
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+        let sites = [
+            ("PersonInvite", "inviteId"),
+            ("PersonInviteResult", "inviteId"),
+            ("PersonWithdrawInviteParams", "inviteId"),
+            ("PersonInvitesParams", "after"),
+            ("PersonInvitesResult", "next"),
+        ];
+        for (shape, field) in sites {
+            let site = &schema["$defs"][shape]["properties"][field];
+            assert_eq!(site["pattern"], INVITE_ID_PATTERN, "{shape}.{field}");
+            assert_eq!(site["maxLength"], MAX_INVITE_ID_BYTES, "{shape}.{field}");
+        }
+        for (id, parses) in [
+            ("inv_1", true),
+            ("inv_01", false),
+            ("sub_3f1c-9a", true),
+            ("sub_a.b:c_d", true),
+            ("sub_", false),
+            ("sub_a b", false),
+            ("sub_a/b", false),
+            ("user_1", false),
+        ] {
+            assert_eq!(InviteId::parse(id).is_some(), parses, "{id}");
+        }
+        assert!(InviteId::parse(&format!("sub_{}", "a".repeat(128))).is_some());
+        assert!(InviteId::parse(&format!("sub_{}", "a".repeat(129))).is_none());
     }
 
     #[tokio::test]

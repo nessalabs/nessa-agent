@@ -16,7 +16,7 @@ use nessa_protocol::product::generated::{
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde_json::json;
 
-const NOT_ROSTER: &str = "membership_managed_by_provider";
+const MANAGED_BY_PROVIDER: &str = "membership_managed_by_provider";
 const PERSON_NOT_FOUND: &str = "person_not_found";
 const INVITE_NOT_FOUND: &str = "invite_not_found";
 const INVITES_PAGE: usize = 32;
@@ -29,19 +29,19 @@ pub(super) async fn dispatch(
 ) -> OutgoingMessage {
     match method {
         ProductMethod::PersonRename => rename(state, session, frame).await,
-        ProductMethod::PersonMembership => success(
-            &frame.id,
-            &PersonMembershipResult {
-                source: state
-                    .accounts
-                    .hosted_people
-                    .as_ref()
-                    .map(|hosted| wire_source(hosted.source)),
-            },
-        ),
-        roster_method => {
+        ProductMethod::PersonMembership => {
+            let hosted = state.accounts.hosted_people.as_ref();
+            success(
+                &frame.id,
+                &PersonMembershipResult {
+                    source: hosted.map(|hosted| wire_source(hosted.source)),
+                    managed: hosted.is_some_and(|hosted| hosted.people.manages(hosted.source)),
+                },
+            )
+        }
+        managing_method => {
             let Some(hosted) = state.accounts.hosted_people.as_ref() else {
-                return failure(&frame.id, NOT_ROSTER);
+                return failure(&frame.id, MANAGED_BY_PROVIDER);
             };
             let act = HostedAct {
                 by: session.context().principal_id().clone(),
@@ -49,7 +49,7 @@ pub(super) async fn dispatch(
                 at: state.clock.unix_seconds(),
                 source: hosted.source,
             };
-            roster(hosted, &act, roster_method, frame).await
+            manage(hosted, &act, managing_method, frame).await
         }
     }
 }
@@ -85,16 +85,16 @@ fn wire_invite(invite: WaitingInvite) -> PersonInvite {
         display_name: invite.display_name.map(|name| name.as_str().to_owned()),
         invited_by: match invite.invited_by {
             InvitedBy::Principal(principal) => Some(principal.as_str().to_owned()),
-            InvitedBy::Deployment => None,
+            InvitedBy::Deployment | InvitedBy::Provider => None,
         },
         invited_at: invite.at,
         expires_at: invite.expires_at,
     }
 }
 
-fn invites_page(mut waiting: Vec<WaitingInvite>, after: u64) -> PersonInvitesResult {
-    waiting.retain(|invite| invite.id.sequence() > after);
-    waiting.sort_by_key(|invite| invite.id.sequence());
+fn invites_page(mut waiting: Vec<WaitingInvite>, after: Option<&InviteId>) -> PersonInvitesResult {
+    waiting.retain(|invite| after.is_none_or(|after| &invite.id > after));
+    waiting.sort_by(|left, right| left.id.cmp(&right.id));
     let more = waiting.len() > INVITES_PAGE;
     waiting.truncate(INVITES_PAGE);
     PersonInvitesResult {
@@ -110,7 +110,8 @@ fn refused(request_id: &str, error: HostedPeopleError, missing: &str) -> Outgoin
     failure(
         request_id,
         match error {
-            HostedPeopleError::NotRoster => NOT_ROSTER,
+            HostedPeopleError::ManagedByProvider => MANAGED_BY_PROVIDER,
+            HostedPeopleError::Invalid => "invalid_request",
             HostedPeopleError::NotFound => missing,
             HostedPeopleError::Conflict => "person_standing_conflict",
             HostedPeopleError::Capacity => "person_capacity",
@@ -147,7 +148,7 @@ fn params<T: serde::de::DeserializeOwned>(frame: RequestFrame) -> Option<T> {
     serde_json::from_value(frame.params).ok()
 }
 
-async fn roster(
+async fn manage(
     hosted: &HostedPeopleRoutes,
     act: &HostedAct,
     method: ProductMethod,
@@ -174,14 +175,14 @@ async fn roster(
         ProductMethod::PersonInvites => {
             let Some(after) =
                 params::<PersonInvitesParams>(frame).and_then(|params| match params.after {
-                    Some(after) => InviteId::parse(&after).map(|id| id.sequence()),
-                    None => Some(0),
+                    Some(after) => InviteId::parse(&after).map(Some),
+                    None => Some(None),
                 })
             else {
                 return invalid();
             };
             match people.list_invites(act).await {
-                Ok(invites) => success(&id, &invites_page(invites, after)),
+                Ok(invites) => success(&id, &invites_page(invites, after.as_ref())),
                 Err(error) => refused(&id, error, INVITE_NOT_FOUND),
             }
         }

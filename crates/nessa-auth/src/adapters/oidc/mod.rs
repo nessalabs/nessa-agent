@@ -3,8 +3,8 @@
 //! settings, so the WorkOS adapter and the stress suite's fake provider use
 //! the same verifier.
 pub mod jwt;
-#[cfg(test)]
-pub(crate) mod test_support;
+#[cfg(any(test, feature = "contract-tests"))]
+pub mod test_support;
 #[cfg(test)]
 mod tests;
 

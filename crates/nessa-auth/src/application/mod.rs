@@ -49,6 +49,7 @@ pub mod group_admin;
 pub mod hosted_people;
 /// Hosted sign-in: identity tokens from an OpenID Connect provider.
 pub mod identity_verifier;
+pub mod managed_people;
 mod mapping;
 pub mod org_link;
 pub mod org_offers;

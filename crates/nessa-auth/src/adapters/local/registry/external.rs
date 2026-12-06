@@ -109,6 +109,29 @@ struct Invite {
     expires_at: u64,
 }
 
+pub const KEPT_PROVIDER_REQUESTS: usize = 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+enum AskedOfProvider {
+    Invite { email: String, role: InvitedRole },
+    Withdraw { subject: String },
+    Remove { subject: String },
+    Restore { subject: String, role: InvitedRole },
+    SetRole { subject: String, role: InvitedRole },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ProviderRequestRecord {
+    sequence: u64,
+    revision: u64,
+    issuer: String,
+    asked: AskedOfProvider,
+    initiator: ExternalInitiator,
+    at: u64,
+}
+
 /// Why a hosted person's standing changed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
@@ -209,6 +232,8 @@ pub(super) struct ExternalState {
     invites: Vec<Invite>,
     #[serde(default)]
     invites_issued: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    provider_requests: Vec<ProviderRequestRecord>,
 }
 
 impl ExternalState {

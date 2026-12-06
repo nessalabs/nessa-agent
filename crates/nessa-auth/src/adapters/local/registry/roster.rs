@@ -1,8 +1,12 @@
 use super::*;
 use crate::application::hosted_people::{
-    HostedAct, HostedPeople, HostedPeopleError, InviteId, InviteRequest, InvitedBy, WaitingInvite,
-    INVITE_LIFETIME_SECONDS, MAX_WAITING_INVITES,
+    HostedAct, HostedPeople, HostedPeopleError, HostedSubject, InviteId, InviteRequest, InvitedBy,
+    ProviderRequest, ProviderRequests, WaitingInvite, INVITE_LIFETIME_SECONDS, MAX_WAITING_INVITES,
 };
+
+fn keeps_roster(source: MembershipSource) -> bool {
+    source == MembershipSource::Roster
+}
 
 enum Command<'a> {
     Invite(InviteRequest),
@@ -171,8 +175,59 @@ fn waiting(invite: &Invite) -> Option<WaitingInvite> {
             }
         },
         at: invite.at,
-        expires_at: invite.expires_at,
+        expires_at: Some(invite.expires_at),
     })
+}
+
+fn asked(request: &ProviderRequest) -> AskedOfProvider {
+    let subject = |subject: &String| subject.clone();
+    match request {
+        ProviderRequest::Invite { email, role } => AskedOfProvider::Invite {
+            email: email.as_str().to_owned(),
+            role: InvitedRole::of(*role),
+        },
+        ProviderRequest::Withdraw { subject: of } => AskedOfProvider::Withdraw {
+            subject: subject(of),
+        },
+        ProviderRequest::Remove { subject: of } => AskedOfProvider::Remove {
+            subject: subject(of),
+        },
+        ProviderRequest::Restore { subject: of, role } => AskedOfProvider::Restore {
+            subject: subject(of),
+            role: InvitedRole::of(*role),
+        },
+        ProviderRequest::SetRole { subject: of, role } => AskedOfProvider::SetRole {
+            subject: subject(of),
+            role: InvitedRole::of(*role),
+        },
+    }
+}
+
+fn keep_request(registry: &mut Registry, issuer: &str, request: &ProviderRequest, act: &HostedAct) {
+    let sequence = registry
+        .external
+        .provider_requests
+        .last()
+        .map_or(1, |last| last.sequence + 1);
+    registry
+        .external
+        .provider_requests
+        .push(ProviderRequestRecord {
+            sequence,
+            revision: registry.revision,
+            issuer: issuer.to_owned(),
+            asked: asked(request),
+            initiator: ExternalInitiator::Principal {
+                id: act.by.as_str().to_owned(),
+            },
+            at: act.at,
+        });
+    let overflow = registry
+        .external
+        .provider_requests
+        .len()
+        .saturating_sub(KEPT_PROVIDER_REQUESTS);
+    registry.external.provider_requests.drain(..overflow);
 }
 
 impl LocalCredentialStore {
@@ -181,8 +236,8 @@ impl LocalCredentialStore {
         act: &HostedAct,
         command: Command<'_>,
     ) -> Result<Option<InviteId>, HostedPeopleError> {
-        if act.source != MembershipSource::Roster {
-            return Err(HostedPeopleError::NotRoster);
+        if !keeps_roster(act.source) {
+            return Err(HostedPeopleError::ManagedByProvider);
         }
         let mut slot = self.slot().map_err(refusal)?;
         let current = slot.as_ref().ok_or(HostedPeopleError::Unavailable)?;
@@ -196,8 +251,8 @@ impl LocalCredentialStore {
     }
 
     fn waiting_invites(&self, act: &HostedAct) -> Result<Vec<WaitingInvite>, HostedPeopleError> {
-        if act.source != MembershipSource::Roster {
-            return Err(HostedPeopleError::NotRoster);
+        if !keeps_roster(act.source) {
+            return Err(HostedPeopleError::ManagedByProvider);
         }
         let slot = self.registry().map_err(refusal)?;
         let current = slot.as_ref().ok_or(HostedPeopleError::Unavailable)?;
@@ -241,7 +296,57 @@ impl LocalCredentialStore {
     }
 }
 
+impl LocalCredentialStore {
+    fn hosted_subject(&self, person: &PrincipalId) -> Result<HostedSubject, HostedPeopleError> {
+        let slot = self.registry().map_err(refusal)?;
+        let current = slot.as_ref().ok_or(HostedPeopleError::Unavailable)?;
+        let (issuer, subject, _) = hosted_person(&current.external, person)?;
+        Ok(HostedSubject { issuer, subject })
+    }
+
+    fn record_provider_request(
+        &self,
+        issuer: &str,
+        request: &ProviderRequest,
+        act: &HostedAct,
+    ) -> Result<(), HostedPeopleError> {
+        if act.source != MembershipSource::Listing {
+            return Err(HostedPeopleError::ManagedByProvider);
+        }
+        let mut slot = self.slot().map_err(refusal)?;
+        let current = slot.as_ref().ok_or(HostedPeopleError::Unavailable)?;
+        let mut next = next_of(current).map_err(refusal)?;
+        if !fenced(&mut next, act.epoch) {
+            return Err(HostedPeopleError::Deposed);
+        }
+        keep_request(&mut next, issuer, request, act);
+        self.commit_external(&mut slot, next).map_err(refusal)
+    }
+}
+
+impl ProviderRequests for LocalCredentialStore {
+    fn subject_of<'a>(
+        &'a self,
+        person: &'a PrincipalId,
+    ) -> PortFuture<'a, HostedSubject, HostedPeopleError> {
+        Box::pin(async move { self.hosted_subject(person) })
+    }
+
+    fn record<'a>(
+        &'a self,
+        issuer: &'a str,
+        request: &'a ProviderRequest,
+        act: &'a HostedAct,
+    ) -> PortFuture<'a, (), HostedPeopleError> {
+        Box::pin(async move { self.record_provider_request(issuer, request, act) })
+    }
+}
+
 impl HostedPeople for LocalCredentialStore {
+    fn manages(&self, source: MembershipSource) -> bool {
+        keeps_roster(source)
+    }
+
     fn invite<'a>(
         &'a self,
         request: InviteRequest,

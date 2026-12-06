@@ -398,7 +398,7 @@ export interface PersonRenameResult {
   /** The registry revision that saved the rename. */
   revision: number
 }
-/** Who decides which people are members of a hosted organization. feed: the identity provider's membership events. listing: the identity provider's member list. roster: this gateway's own invite list, which organization admins manage with person.invite, person.withdrawInvite, person.remove, person.restore and person.setRole. token: the identity provider's tokens alone. Under feed, listing and token, people are added and removed at the identity provider and those methods are refused membership_managed_by_provider. */
+/** Who decides which people are members of a hosted organization. feed: the identity provider's membership events. listing: the identity provider's member list. roster: this gateway's own invite list. token: the identity provider's tokens alone. Whether organization admins manage people here with person.invite, person.withdrawInvite, person.remove, person.restore and person.setRole is PersonMembershipResult.managed, not the source: a roster is always managed, and a listing is managed when this gateway can write to the provider. */
 export const MembershipSource = {
   Feed: "feed",
   Listing: "listing",
@@ -406,10 +406,12 @@ export const MembershipSource = {
   Token: "token",
 } as const
 export type MembershipSource = (typeof MembershipSource)[keyof typeof MembershipSource]
-/** How this gateway's people come and go, so a client offers inviting only where the gateway keeps the roster. */
+/** How this gateway's people come and go, so a client offers inviting only where managed is true. */
 export interface PersonMembershipResult {
   /** Who decides membership on this gateway. Absent when the gateway has no identity provider: its people are the ones it issued credentials to. */
   source?: MembershipSource
+  /** True when organization admins add and remove people here: person.invite, person.invites, person.withdrawInvite, person.remove, person.restore and person.setRole work. That is a roster, and a listing whose provider this gateway writes to (Amazon Cognito). False everywhere else: people come and go at the identity provider and those methods are refused membership_managed_by_provider. */
+  managed: boolean
 }
 /** An organization admin invites an email address. The first person who signs in with that verified address is let in with this role. An earlier waiting invite for the same address is replaced. An invite lapses after 14 days. */
 export interface PersonInviteParams {
@@ -461,12 +463,12 @@ export interface PersonInvite {
   role: MembershipRole
   /** The name the invite gives the person, when it names one. */
   displayName?: PersonName
-  /** The admin who invited. Absent for the first admin, whom the deployment's settings name. */
+  /** The admin who invited. Absent for the first admin, whom the deployment's settings name, and for an invite the identity provider keeps, which does not say who made it. */
   invitedBy?: string
   /** When the invite was stored, in Unix seconds. */
   invitedAt: number
-  /** When the invite lapses, in Unix seconds. */
-  expiresAt: number
+  /** When the invite lapses, in Unix seconds. Absent for an invite the identity provider keeps: the provider decides how long its temporary password works, and inviting the address again sends a new one. */
+  expiresAt?: number
 }
 /** Read one page of the invites waiting on this gateway's roster. */
 export interface PersonInvitesParams {
