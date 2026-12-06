@@ -232,7 +232,7 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
       assert.match(
         block,
         block === local
-          ? /if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.code != 'false' && needs\.changes\.outputs\.full != 'false' \}\}/
+          ? /if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.code != 'false' && needs\.changes\.outputs\.matrix != 'false' \}\}/
           : /if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.code != 'false' && needs\.changes\.outputs\.platform_tests != 'false' \}\}/,
       )
       assert.match(
@@ -337,7 +337,7 @@ test("each planned skip names an output the changes job declares and a job guard
   }
 })
 
-test("a merge queue entry passes with every long suite skipped and nothing else", () => {
+test("a merge queue entry passes with only the long suites other than the platform legs skipped", () => {
   const merge = planChange([], null, { event: "merge_group" })
   const outputs = Object.fromEntries(
     githubOutput(merge)
@@ -359,7 +359,6 @@ test("a merge queue entry passes with every long suite skipped and nothing else"
     "conversation-checks",
     "conversation-stress",
     "linux-desktop",
-    "local-auth",
     "sdk-domain-coverage",
     "windows-server-tests",
   ])

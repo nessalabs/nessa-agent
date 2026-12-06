@@ -5,6 +5,8 @@ import test from "node:test"
 import {
   FILES_API_LIMIT,
   RUST_TEST_PACKAGES,
+  STRESS_EVENTS,
+  STRESS_SHARDS,
   githubOutput,
   memberManifest,
   packageArguments,
@@ -12,6 +14,7 @@ import {
   PLATFORM_CODE,
   platformModuleFiles,
   readWorkspace,
+  stressShards,
   stringLiterals,
   workspaceGraph,
   workspaceMembers,
@@ -201,8 +204,50 @@ test("a merge queue entry lints every crate and leaves the long suites to its pu
     assert.equal(merge.full, false)
     assert.equal(merge.sdk, false)
     assert.equal(merge.platformTests, false)
+    assert.equal(merge.matrix, true)
+    assert.deepEqual(merge.stressShards, [])
     assert.match(githubOutput(merge), /^full=false$/m)
+    assert.match(githubOutput(merge), /^stress=false$/m)
   }
+})
+
+test("only a scheduled or hand-started run runs the stress shards", () => {
+  const shards = stressShards(STRESS_SHARDS)
+  assert.equal(shards.length, STRESS_SHARDS)
+  assert.equal(new Set(shards).size, STRESS_SHARDS)
+  for (const event of STRESS_EVENTS) {
+    const plan = planChange([], null, { event })
+    assert.deepEqual(plan.stressShards, shards)
+    assert.match(githubOutput(plan), /^stress=true$/m)
+    assert.ok(
+      githubOutput(plan)
+        .split("\n")
+        .includes(`stress_shards=${JSON.stringify(shards)}`),
+    )
+  }
+  assert.deepEqual(STRESS_EVENTS.toSorted(), ["schedule", "workflow_dispatch"])
+  for (const plan of [
+    planChange([], graph),
+    planChange([{ filename: "README.md" }], graph),
+    planChange([{ filename: "src/styles.css" }], graph),
+    planChange([{ filename: "crates/nessa-sdk/src/lib.rs" }], graph),
+    planChange([], null, { event: "push" }),
+    planChange([], null, { event: "merge_group" }),
+    planChange([], null, { event: "superseded" }),
+  ]) {
+    assert.deepEqual(plan.stressShards, [])
+    assert.match(githubOutput(plan), /^stress=false$/m)
+    assert.match(githubOutput(plan), /^stress_shards=\["none"\]$/m)
+  }
+  assert.match(
+    githubOutput(planChange([], null, { event: "superseded" })),
+    /^matrix=false$/m,
+  )
+  const workflow = readFileSync(
+    new URL("../.github/workflows/local-auth.yml", import.meta.url),
+    "utf8",
+  )
+  assert.match(workflow, /^ {2}schedule:\r?\n {4}- cron: "17 \*\/6 \* \* \*"\r?$/m)
 })
 
 test("every plan outside the merge queue runs the long suites", () => {
@@ -428,6 +473,9 @@ test("the GitHub output spells every answer, the package list as cargo takes it"
       "sdk=false",
       "platform_tests=false",
       "full=true",
+      "matrix=true",
+      "stress=false",
+      'stress_shards=["none"]',
       "",
     ].join("\n"),
   )
