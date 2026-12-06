@@ -25,6 +25,7 @@ use crate::core::RunError;
 pub(crate) const LOCAL: &str = "local";
 const KEY_FOLDER: &str = "secret-keys";
 const ATTEMPTS: usize = 8;
+const CONNECTOR_ROW_KEY: &str = "connector-credentials-key";
 const SIGNING_KEY: &str = "the signing key did not open; the store was sealed with another key (restore that key, or remove the secrets store to start empty)";
 const RUNNER_TOKENS: SigningDomain = SigningDomain::new(b"nessa-sandbox-runner-token/v1");
 
@@ -247,6 +248,44 @@ impl DeploymentSecrets {
         Err(SecretError::Unavailable(format!(
             "{at} kept changing while it was written"
         )))
+    }
+
+    fn ensure_key(&self, at: &SecretRef) -> Result<SecretBody, SecretError> {
+        for _ in 0..ATTEMPTS {
+            if let Some(stored) = self.store.load(at)? {
+                return Ok(stored.body);
+            }
+            let made = nessa_secrets::application::DataKey::generate()?;
+            let body = SecretBody::new(made.expose());
+            match self
+                .store
+                .apply(self.epoch, at, SecretRevision::ABSENT, &body)?
+            {
+                SecretApplied::Applied(_) => return Ok(body),
+                SecretApplied::Stale(_) => {}
+                SecretApplied::Deposed => {
+                    return Err(SecretError::Unavailable(
+                        "a newer leader holds the secrets".into(),
+                    ))
+                }
+            }
+        }
+        Err(SecretError::Unavailable(format!(
+            "{at} kept changing while it was made"
+        )))
+    }
+
+    pub(crate) async fn connector_row_key(&self) -> Result<SecretBody, RunError> {
+        let secrets = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let at = SecretRef::new(SecretScope::Org, CONNECTOR_ROW_KEY)
+                .map_err(|error| failed("connector key")(&error))?;
+            secrets
+                .ensure_key(&at)
+                .map_err(|error| failed("connector key")(&error))
+        })
+        .await
+        .map_err(|error| failed("connector key")(&error))?
     }
 
     async fn change_model_key(
@@ -636,6 +675,25 @@ mod tests {
         assert_eq!(sandbox.read(&token).unwrap().unwrap().as_slice(), b"two");
         sandbox.delete(&kept).unwrap();
         assert!(sandbox.read(&kept).unwrap().is_none());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn spec_dsec_007_the_connector_row_key_is_made_once() {
+        let (rows, wraps) = (MemorySealedRows::new(), wraps());
+        let first = leader(&rows, &wraps, 2);
+        let made = first.connector_row_key().await.unwrap();
+        assert_eq!(made.expose().len(), 32);
+        let again = first.connector_row_key().await.unwrap();
+        assert_eq!(again.expose(), made.expose());
+
+        let second = leader(&rows, &wraps, 3);
+        let inherited = second.connector_row_key().await.unwrap();
+        assert_eq!(inherited.expose(), made.expose());
+        assert!(first.connector_row_key().await.is_ok());
+
+        let other = leader(&MemorySealedRows::new(), &wraps, 2);
+        let unrelated = other.connector_row_key().await.unwrap();
+        assert_ne!(unrelated.expose(), made.expose());
     }
 
     #[test]
