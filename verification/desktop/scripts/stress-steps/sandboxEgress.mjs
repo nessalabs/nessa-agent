@@ -16,10 +16,6 @@ export const plan = {
   after: 357,
 }
 
-/**
- * Checks this step does not make yet. Each waits for the thread that wires
- * its minter into `composition/sandboxes.rs`, which then adds the check here.
- */
 export const waiting = {
   gitFetchUsesInstallationToken:
     "P2-5b: a git fetch of the organization's repository uses an installation token (sandboxes.rs still wires NoGithubInstallations and NoProfileConnectors)",

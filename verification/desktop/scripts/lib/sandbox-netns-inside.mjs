@@ -1,6 +1,3 @@
-// Runs inside a sandbox runner's own network namespace: forwards the leader's
-// loopback port to a unix socket the stress process serves, and answers as the
-// package registry and as a host outside the policy on 10.99.0.1:443.
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
 import { createServer as createTls } from "node:https"
 import { connect, createServer } from "node:net"
