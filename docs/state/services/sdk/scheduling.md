@@ -13,6 +13,7 @@ sources:
   - "crates/nessa-sdk/src/application/agent_execution/agents/scheduling.rs"
   - "crates/nessa-sdk/src/application/agent_execution/agents/resumption.rs"
   - "crates/nessa-sdk/src/application/agent_execution/agents/submissions.rs"
+  - "crates/nessa-sdk/src/application/agent_execution/sessions/storage.rs"
   - "crates/nessa-sdk/tests/application/agent_execution/agents/conformance/resu\
     mption.rs"
   - "crates/nessa-sdk/docs/agent_execution/scheduling.md"

@@ -60,7 +60,7 @@ export const probes = [
   },
   {
     document,
-    name: "Record NotResumed on a try that is still running",
+    name: "Record NotResumed on a try that did not end owing work",
     expectedRules: ["DeclinedIsEnded"],
     mutate: (spec) =>
       spec.replace(

@@ -439,18 +439,7 @@ async fn failed_turn_as(
         )
         .await
         .unwrap();
-    *durable.provider.execution_reply.lock().unwrap() = Some(ProviderExecutionReply::Finished(
-        ExecutionReport::new(Some(Err(error.clone())), None, state),
-    ));
-    // The provider's event stream ends with the same failure.
-    *durable
-        .provider
-        .execution_observation_failure
-        .lock()
-        .unwrap() = Some(ObservationFailure::new(
-        error,
-        ObservationFailureCause::ExecutionFailed,
-    ));
+    arm_failure(durable, &error, state);
     service
         .submit(
             id.clone(),
@@ -603,15 +592,10 @@ async fn a_failure_a_retry_cannot_fix_is_not_retried() {
     tokio::time::timeout(BOUND, retries).await.unwrap().unwrap();
 }
 
-fn arm_failure(durable: &Durable, error: &AgentError) {
-    *durable.provider.execution_reply.lock().unwrap() =
-        Some(ProviderExecutionReply::Finished(ExecutionReport::new(
-            Some(Err(error.clone())),
-            None,
-            ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
-                forced: false,
-            })),
-        )));
+fn arm_failure(durable: &Durable, error: &AgentError, state: ProviderSessionState) {
+    *durable.provider.execution_reply.lock().unwrap() = Some(ProviderExecutionReply::Finished(
+        ExecutionReport::new(Some(Err(error.clone())), None, state),
+    ));
     *durable
         .provider
         .execution_observation_failure
@@ -637,15 +621,10 @@ async fn a_failure_that_outlasts_its_retries_stays_failed_once_the_host_stops_re
         release
     };
     let mut release = hold();
-    let id = failed_turn(
-        &service,
-        &durable,
-        error.clone(),
-        ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
-            forced: false,
-        })),
-    )
-    .await;
+    let state = ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
+        forced: false,
+    }));
+    let id = failed_turn(&service, &durable, error.clone(), state.clone()).await;
     let tries = 4;
     for sent in 1..=tries {
         until(|| {
@@ -658,7 +637,7 @@ async fn a_failure_that_outlasts_its_retries_stays_failed_once_the_host_stops_re
                     .is_none()
         })
         .await;
-        arm_failure(&durable, &error);
+        arm_failure(&durable, &error, state.clone());
         let next = if sent < tries { Some(hold()) } else { None };
         release.send(()).unwrap();
         let Some(next) = next else { break };

@@ -1,18 +1,20 @@
-import { STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { join } from "node:path"
 import { log } from "../lib/cli.mjs"
 import { waitFor } from "../lib/gateway-stack.mjs"
 import { prompt, send } from "../lib/stress-shared.mjs"
 
+/** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
   knob: "spent",
   default: 1,
   what: "turns that fail for a passing reason on every try, still shown failed after the gateway stops resuming them",
-  after: 45,
+  after: 370,
 }
 
 const TRIES = 4
 const FAILED_ROW = /^Failed after 4 tries\s*·\s*Send again$/
+const SETTLE_MS = 5_000
 
 const triesOf = async (run, seen, text) =>
   (await run.client.conversation.read(run.main.id)).messages.filter(
@@ -26,23 +28,47 @@ const leftEnded = (run, from, executionId) =>
     .split("\n")
     .some((line) => line.includes("is left ended") && line.includes(executionId))
 
+const failedRow = (run, text) =>
+  run.page
+    .locator('[data-role="user"]', { hasText: text })
+    .locator("[data-message-failed]")
+
+const drawnCancelled = (run) =>
+  run.page
+    .locator('[data-turn-terminal="cancelled"]', { hasText: SAYS.overloaded })
+    .count()
+
 async function shownFailed(run, text, failures, when) {
-  const bubble = run.page.locator('[data-role="user"]', { hasText: text })
-  const row = bubble.locator("[data-message-failed]")
+  const row = failedRow(run, text)
   const said = await row
     .waitFor({ timeout: 30_000 })
     .then(() => row.innerText())
     .catch(() => "")
   if (!FAILED_ROW.test(said.trim()))
     failures.push(`${when}, the failed message reads ${JSON.stringify(said.trim())}`)
-  const cancelled = await run.page
-    .locator('[data-turn-terminal="cancelled"]')
-    .filter({ hasText: "could not complete" })
-    .count()
-  if (cancelled > 0)
+  if ((await drawnCancelled(run)) > 0)
     failures.push(`${when}, the window shows the failed turn as cancelled`)
 }
 
+async function staysFailed(run, text, failures, when) {
+  const row = failedRow(run, text)
+  const changed = await waitFor(async () => {
+    if ((await drawnCancelled(run)) > 0)
+      return "the window shows the failed turn as cancelled"
+    const said = (await row.innerText({ timeout: 1_000 }).catch(() => "")).trim()
+    return FAILED_ROW.test(said)
+      ? undefined
+      : `the failed message reads ${JSON.stringify(said)}`
+  }, SETTLE_MS)
+  if (changed) failures.push(`${when}, ${changed}`)
+}
+
+/**
+ * retrySpent: every try fails for a passing reason; once the chain is spent
+ * the message reads "Failed after 4 tries", and it still does, in the
+ * gateway's view and in the window, after the retry loop has taken the spent
+ * chain up and recorded that it stops resuming it
+ */
 export default async function retrySpentStep(run, step, failures) {
   const text = prompt(run, STRESS.retrySpent, step)
   const logFrom = run.stack.gateway.log().length
@@ -77,7 +103,7 @@ export default async function retrySpentStep(run, step, failures) {
     )
   if (after.some((each) => each.retryOwed))
     failures.push("a try is marked owed after the gateway stopped resuming the chain")
-  await shownFailed(run, text, failures, "after the gateway stopped resuming it")
+  await staysFailed(run, text, failures, "after the gateway stopped resuming it")
   if (run.evidence)
     await run.page
       .screenshot({
