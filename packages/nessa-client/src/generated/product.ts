@@ -214,7 +214,9 @@ export interface ProductSessionReady {
   audienceId: string
   /** Exclusive Unix seconds, or null for no expiry. */
   expiresAt: number | null
-  /** Current credential restrictions; not permanent authorization. */
+  /** Every restriction on the session credential is included. If the complete snapshot cannot fit, the gateway refuses the response. */
+  complete: true
+  /** Every current credential restriction. The response must fit an ordinary frame. */
   grants: ProductGrant[]
   /** Registered product methods; permission is checked for every command. */
   methods: string[]
@@ -275,7 +277,7 @@ export interface ProductCredentialMetadata {
   expiresAt: number | null
   /** Revocation time in Unix seconds, or null if not revoked. */
   revokedAt: number | null
-  /** Action/resource restrictions evaluated along with current server policy. */
+  /** All action/resource restrictions evaluated along with current server policy. */
   grants: ProductGrant[]
 }
 /** Wire input for issuing a scoped credential. Prefer client.credentials.issue, whose IssueCredentialParams allows the SDK to generate requestId. Reuse the same ID and inputs when explicitly retrying an uncertain result. */
@@ -291,8 +293,11 @@ export interface CredentialIssueParams {
   /** Requested action/resource restrictions; at least one is required. */
   grants: ProductGrant[]
 }
-/** Empty wire input for credential.list. The SDK list() method supplies this object. */
-export interface CredentialListParams {}
+/** Request one page of credential metadata. */
+export interface CredentialListParams {
+  /** The previous page's next cursor. Omit for the first page. */
+  after?: string
+}
 /** Wire input for credential.revoke. Prefer client.credentials.revoke to generate and preserve the request ID. */
 export interface CredentialRevokeParams {
   /** Idempotency key to reuse for retries of this revocation. */
@@ -318,6 +323,8 @@ export interface ExistingCredentialResult {
 export interface CredentialListResult {
   /** Non-secret credential records returned by the gateway. */
   credentials: ProductCredentialMetadata[]
+  /** Send as after to read the next page. Absent at the end. */
+  next?: string
 }
 /** Acknowledgement of a credential revocation. */
 export interface CredentialRevokeResult {
@@ -2766,6 +2773,8 @@ export interface McpServersAuthorizationHeldDetails {
 }
 /** Result of mcpServers.list: the stored servers and the revision a save or remove must name. */
 export interface McpServersListResult {
+  /** Includes the complete server configuration at this revision. A configuration that cannot fit produces an error. */
+  complete: true
   /** A digest of the stored server list, keyed with a secret this gateway process mints at start: compare for equality only, and list again after a restart, since the same list has another revision then. A save or remove naming any other revision is refused mcp_servers_revision_conflict. */
   revision: string
   /** The stored servers in stored order, then the managed one. */
@@ -3651,6 +3660,8 @@ export interface PairingCreateResult {
 }
 /** Result of pairing.pending: the enrollments an owner can still act on, without any code. */
 export interface PairingPendingResult {
+  /** All unfinished enrollments visible to the caller are included. */
+  complete: true
   /** The caller's unfinished enrollments, including ended ones still owed cleanup. Bounded by the registry's configured capacity rather than a wire constant. */
   items: PairingOwnerStatus[]
 }
@@ -5347,6 +5358,8 @@ export interface CloudBoxRenameParams {
 }
 /** All active persistent cloud gateway VMs. */
 export interface CloudBoxesListResult {
+  /** All active boxes are included. */
+  complete: true
   /** Active persistent cloud gateway VMs ordered by creation time. */
   boxes: CloudBoxSummary[]
 }
@@ -6561,10 +6574,17 @@ export interface DirectoryGrant {
   /** What it allows. Empty once revoked. */
   capabilities: DirectoryCapability[]
 }
-/** Result of directory.grants: every party that holds or held a folder grant on this computer. */
+/** Request one page of live and revoked folder grants. */
+export interface DirectoryGrantsParams {
+  /** The previous page's next cursor. Omit for the first page. */
+  after?: string
+}
+/** One page of parties that hold or held a folder grant on this computer. */
 export interface DirectoryGrantsResult {
   /** The grants, live and revoked. */
   grants: DirectoryGrant[]
+  /** Send as after to read the next page. Absent at the end. */
+  next?: string
 }
 /** A gateway on another machine this gateway keeps, added with `nessa host add <ssh-name>`. Its credential stays in this gateway's vault; only remote.credential reads it. */
 export interface RemoteGateway {
@@ -7558,6 +7578,8 @@ export const bounds = {
   minNativeHooksRequestIdCharacters: 1,
   maxNativeHooksRequestIdBytes: 256,
   maxSavedTerminalPrograms: 64,
+  maxListedCredentials: 1000,
+  maxListedDirectoryGrants: 1000,
   maxConfiguredAgents: 4,
   maxToolPolicyPatterns: 16,
   maxToolPatternBytes: 48,

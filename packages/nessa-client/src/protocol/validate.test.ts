@@ -103,9 +103,13 @@ it("accepts the actual manifest ready inventory and refuses one beyond its publi
     audienceId: "gateway",
     expiresAt: null,
     grants: [],
+    complete: true,
     methods: [...productReadyMethods],
   }
   expect(assertProductSessionReady(ready)).toBe(ready)
+  expect(() => assertProductSessionReady({ ...ready, complete: false })).toThrow(
+    "invalid grants",
+  )
   expect(ready.methods.length).toBe(bounds.maxReadyMethods)
   expect(() =>
     assertProductSessionReady({ ...ready, methods: [...ready.methods, "extra"] }),

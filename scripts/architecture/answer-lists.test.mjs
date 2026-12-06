@@ -150,6 +150,25 @@ test("with several lists, a continuation covers only the lists it names", () => 
   assert.match(only, /^ThingListResult\.names /)
 })
 
+test("a result-specific marker covers only its explicitly named list", () => {
+  for (const name of ["queueComplete", "unreadableTruncated", "artifactsTotal"]) {
+    const field = name === "artifactsTotal" ? { type: "integer" } : { type: "boolean" }
+    assert.equal(
+      answerListViolations(root, answer(rows(), { [name]: field }), manifest, {}).length,
+      1,
+    )
+    assert.deepEqual(
+      answerListViolations(
+        root,
+        answer(rows(), { [name]: { ...field, "x-continues": "rows" } }),
+        manifest,
+        {},
+      ),
+      [],
+    )
+  }
+})
+
 test("a field that only starts with more is not a continuation", () => {
   assert.equal(
     answerListViolations(

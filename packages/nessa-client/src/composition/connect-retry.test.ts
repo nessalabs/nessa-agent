@@ -123,6 +123,7 @@ class FakeSocket extends EventTarget {
         credentialId: "credential",
         expiresAt: 2_000_000_000,
         grants: [],
+        complete: true,
         methods: ["auth.session"],
       },
     })

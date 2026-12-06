@@ -103,8 +103,6 @@ pub struct PermissionMemory {
 }
 
 impl PermissionMemory {
-    /// Open the rules file, skipping rows that are not rules.
-    ///
     /// `clock` dates an audit row. It is the time this process observed the
     /// commit, not a time the caller claimed. The Cedar bundle is validated
     /// here, so a broken policy refuses to open.
@@ -112,8 +110,11 @@ impl PermissionMemory {
         let evaluator =
             CedarPermissionRuleEvaluator::validated().map_err(|_| RulesOpenError::Policy)?;
         let store = RuleStore::open(path).map_err(RulesOpenError::Store)?;
-        let rows = store.load().map_err(|error| match error {
+        let rows = store.load(MAX_RULES).map_err(|error| match error {
             LoadError::Database(cause) => RulesOpenError::Store(OpenError::Database(cause)),
+            LoadError::TooManyRules => RulesOpenError::Store(OpenError::Damaged(format!(
+                "permission rule count exceeds {MAX_RULES}"
+            ))),
             LoadError::NotARule => RulesOpenError::Store(OpenError::Damaged(
                 "a permission rule row is not a rule".to_owned(),
             )),
@@ -429,7 +430,6 @@ impl PermissionRuleCatalog for PermissionMemory {
         Ok(rules
             .rows
             .iter()
-            .take(MAX_RULES)
             .map(|rule| ListedPermissionRule {
                 id: rule.id.clone(),
                 revision: rule.revision.clone(),
@@ -497,6 +497,7 @@ fn noted_key(conversation: &str, execution: &ExecutionId, request_id: &str) -> S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nessa_local_database::rusqlite::Connection;
     use nessa_sdk::application::agent_execution::permissions::RememberRequest;
     use nessa_sdk::domain::agent_execution::executions::ExecutionId;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -794,7 +795,7 @@ mod tests {
         let rules = lock(&memory.rules);
         assert!(rules.rows.is_empty());
         assert!(rules.store.audits().unwrap().is_empty());
-        assert!(rules.store.load().unwrap().is_empty());
+        assert!(rules.store.load(MAX_RULES).unwrap().is_empty());
     }
 
     #[test]
@@ -970,6 +971,39 @@ mod tests {
     }
 
     #[test]
+    fn an_oversized_catalog_is_refused_without_discarding_rules() {
+        let (dir, memory) = open();
+        drop(memory);
+        let path = dir.path().join("rules").join("permission-rules.sqlite3");
+        let db = Connection::open(&path).unwrap();
+        db.execute(
+            "WITH RECURSIVE ids(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM ids WHERE i < ?1)
+             INSERT INTO permission_rule
+             SELECT 'r'||i,'1','/work','claude','tool'||i,'allow','owner','surface','request' FROM ids",
+            [MAX_RULES],
+        ).unwrap();
+        assert_eq!(
+            PermissionMemory::open(&path, clock())
+                .unwrap()
+                .list(RulePrincipal::Owner)
+                .unwrap()
+                .len(),
+            MAX_RULES
+        );
+        db.execute("INSERT INTO permission_rule VALUES ('extra','1','/work','claude','extra','deny','owner','surface','request')", []).unwrap();
+        assert!(matches!(
+            PermissionMemory::open(&path, clock()),
+            Err(RulesOpenError::Store(OpenError::Damaged(_)))
+        ));
+        assert_eq!(
+            db.query_row("SELECT COUNT(*) FROM permission_rule", [], |r| r
+                .get::<_, usize>(0))
+                .unwrap(),
+            MAX_RULES + 1
+        );
+    }
+
+    #[test]
     fn a_row_that_is_not_a_rule_is_left_in_place() {
         let (directory, memory) = open();
         let path = directory
@@ -988,7 +1022,7 @@ mod tests {
             RuleCatalogError::Unavailable
         );
         assert!(matches!(
-            lock(&memory.rules).store.load().unwrap_err(),
+            lock(&memory.rules).store.load(MAX_RULES).unwrap_err(),
             LoadError::NotARule
         ));
         assert!(lock(&memory.rules).store.audits().unwrap().is_empty());

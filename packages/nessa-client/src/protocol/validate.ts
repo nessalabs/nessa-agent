@@ -64,7 +64,7 @@ export function assertProductSessionReady(value: unknown): ProductSessionReady {
   if (value.expiresAt !== null && !isNonNegativeInteger(value.expiresAt)) {
     throw new Error("session response has invalid expiresAt")
   }
-  if (!Array.isArray(value.grants)) {
+  if (value.complete !== true || !Array.isArray(value.grants)) {
     throw new Error("session response has invalid grants")
   }
   for (const grantValue of value.grants) {

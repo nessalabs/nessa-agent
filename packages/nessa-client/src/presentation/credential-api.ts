@@ -3,7 +3,6 @@ import { ProductMethod } from "../protocol/product-types.js"
 import type {
   BrowserLoginCodeResult,
   CredentialIssueParams,
-  CredentialListResult,
   CredentialRevokeResult,
   ExistingCredentialResult,
   IssuedCredentialResult,
@@ -40,7 +39,7 @@ export type CredentialApi = {
   /** Issue once; retries with the same requestId return metadata without replaying the secret. */
   issue: (params: IssueCredentialParams) => Promise<IssueCredentialResult>
   /** List authorized credential metadata without secret evidence. */
-  list: () => Promise<CredentialListResult>
+  list: () => Promise<{ credentials: CredentialMetadata[] }>
   /** Revoke once. Reuse requestId after an uncertain failure; omit to generate a UUID. */
   revoke: (
     credentialId: string,
@@ -102,6 +101,14 @@ function metadata(value: unknown): CredentialMetadata {
   return item as unknown as CredentialMetadata
 }
 
+function precedes(left: Uint8Array, right: Uint8Array): boolean {
+  const common = Math.min(left.length, right.length)
+  for (let index = 0; index < common; index++) {
+    if (left[index] !== right[index]) return left[index]! < right[index]!
+  }
+  return left.length < right.length
+}
+
 function issueResult(value: unknown): IssuedCredentialResult | ExistingCredentialResult {
   const result = record(value)
   const credential = metadata(result.credential)
@@ -137,10 +144,29 @@ export function createCredentialApi(
       )
     },
     list: async () => {
-      const result = record(await session.request(ProductMethod.CredentialList, {}))
-      if (!Array.isArray(result.credentials))
-        throw new Error("credential list response is invalid")
-      return { credentials: result.credentials.map(metadata) }
+      const credentials: CredentialMetadata[] = []
+      const encoder = new TextEncoder()
+      let previous: Uint8Array | undefined
+      let after: string | undefined
+      for (;;) {
+        const result = record(
+          await session.request(ProductMethod.CredentialList, after ? { after } : {}),
+        )
+        if (!Array.isArray(result.credentials))
+          throw new Error("credential list response is invalid")
+        const page = result.credentials.map(metadata)
+        for (const credential of page) {
+          const id = encoder.encode(credential.id)
+          if (previous && !precedes(previous, id))
+            throw new Error("credential list returned an invalid continuation order")
+          previous = id
+          credentials.push(credential)
+        }
+        if (result.next === undefined) return { credentials }
+        if (typeof result.next !== "string" || result.next !== page.at(-1)?.id)
+          throw new Error("credential list returned an invalid continuation")
+        after = result.next
+      }
     },
     revoke: async (credentialId, requestId = newRequestId()) =>
       mutate(requestId, async () => {

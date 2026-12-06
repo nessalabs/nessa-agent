@@ -229,8 +229,11 @@ fn external_values(external: &[ExternalIssue]) -> Value {
 }
 
 fn external_from(value: &Value) -> Option<Vec<ExternalIssue>> {
-    value
-        .as_array()?
+    let links = value.as_array()?;
+    if links.len() > Issue::MAX_EXTERNAL {
+        return None;
+    }
+    links
         .iter()
         .map(|link| {
             ExternalIssue::parse(link["source"].as_str()?, link["reference"].as_str()?).ok()

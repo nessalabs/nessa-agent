@@ -77,10 +77,15 @@ const readyMethods = Object.keys(productMethods).filter(
   (method) => method !== manifest.handshakeMethod,
 )
 const ownedSchema = JSON.stringify(schema)
-applyCoreWireBounds(schema, coreWireContract(root))
+const core = coreWireContract(root)
+applyCoreWireBounds(schema, core)
+schema.$defs.ConversationListResult.properties.sharedConversationIds.maxItems =
+  core.catalogue_max_entries
 // Pairing identity, key and code widths have one owner: Auth's wire-values.json.
 schema.$defs = derivePairingValues(schema, pairingValues).schema.$defs
 schema.$defs.ProductSessionReady.properties.methods.maxItems = readyMethods.length
+schema.$defs.ProductSessionReady.properties.grants.maxItems =
+  schema["x-frameBytes"].maxPayloadBytes
 let schemaOutput
 if (JSON.stringify(schema) !== ownedSchema) {
   if (process.argv.includes("--check"))
@@ -743,6 +748,8 @@ const bounds = {
     schema.$defs.AgentsSetNativeHooksResult.properties.requestId["x-utf8MaxBytes"],
   ]),
   maxSavedTerminalPrograms: schema.$defs.TerminalResumeState.properties.saved.maxItems,
+  maxListedCredentials: schema.$defs.CredentialListResult.properties.credentials.maxItems,
+  maxListedDirectoryGrants: schema.$defs.DirectoryGrantsResult.properties.grants.maxItems,
   maxConfiguredAgents: schema.$defs.AgentsListResult.properties.agents.maxItems,
   // A drive grant's tool policy, as the share dialog budgets it: each list of
   // patterns.
@@ -939,6 +946,8 @@ for (const name of [
   "maxRecordPagePayloadBytes",
   "maxRecordResponseBytes",
   "maxSavedTerminalPrograms",
+  "maxListedCredentials",
+  "maxListedDirectoryGrants",
   "maxSharePage",
   // The most of a review one conversation.permissionReview answers.
   "maxReviewRangeBytes",

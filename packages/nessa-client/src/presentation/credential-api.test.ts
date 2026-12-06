@@ -57,3 +57,40 @@ it("mints a browser login code with empty params and refuses an answer off its s
   expect(request.mock.calls[0]).toEqual(["browser.loginCode", {}])
   await expect(api.loginCode()).rejects.toThrow()
 })
+
+it("follows credential pages and refuses a non-advancing continuation", async () => {
+  const credential = (id: string) => ({
+    id,
+    principalId: "owner",
+    organizationId: "org",
+    audienceId: "gateway",
+    issuedAt: 1,
+    expiresAt: null,
+    revokedAt: null,
+    grants: Array.from({ length: 17 }, (_, i) => ({
+      action: "conversation.read",
+      resource: { organizationId: "org", id: `conversation-${i}` },
+    })),
+  })
+  const first = { credentials: [credential("a")], next: "a" }
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce({ credentials: [credential("b")] })
+  const api = createCredentialApi({ request }, () => "unused")
+  expect(await api.list()).toEqual({ credentials: [credential("a"), credential("b")] })
+  expect(request.mock.calls).toEqual([
+    ["credential.list", {}],
+    ["credential.list", { after: "a" }],
+  ])
+  request
+    .mockResolvedValueOnce({ credentials: [credential("b")], next: "b" })
+    .mockResolvedValueOnce({ credentials: [credential("a"), credential("b")] })
+  await expect(api.list()).rejects.toThrow("invalid continuation")
+  request
+    .mockResolvedValueOnce({ credentials: [credential("\ue000")], next: "\ue000" })
+    .mockResolvedValueOnce({ credentials: [credential("😀")] })
+  expect((await api.list()).credentials.map((row) => row.id)).toEqual(["\ue000", "😀"])
+  request.mockResolvedValue(first)
+  await expect(api.list()).rejects.toThrow("invalid continuation")
+})

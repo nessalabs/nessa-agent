@@ -85,6 +85,7 @@ pub(super) enum LoadError {
     Database(rusqlite::Error),
     /// A row in this file is not a rule. It is not skipped and not rewritten.
     NotARule,
+    TooManyRules,
 }
 
 pub(super) struct RuleStore {
@@ -151,7 +152,7 @@ impl RuleStore {
     ///
     /// A row that is not a rule refuses the read. Opening then refuses the
     /// file, and nothing here deletes or rewrites that row.
-    pub(super) fn load(&self) -> Result<Vec<StoredPermissionRule>, LoadError> {
+    pub(super) fn load(&self, limit: usize) -> Result<Vec<StoredPermissionRule>, LoadError> {
         let mut statement = self
             .connection
             .prepare(
@@ -165,6 +166,9 @@ impl RuleStore {
             .map_err(LoadError::Database)?;
         let mut rules = Vec::new();
         for row in rows {
+            if rules.len() == limit {
+                return Err(LoadError::TooManyRules);
+            }
             let raw = row.map_err(LoadError::Database)?;
             rules.push(validate(raw).ok_or(LoadError::NotARule)?);
         }

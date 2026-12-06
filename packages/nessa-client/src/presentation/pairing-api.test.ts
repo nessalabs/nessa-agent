@@ -70,7 +70,8 @@ describe("client.pairing", () => {
         const saved = { ...status, class: consentClass, samePerson: choice }
         const { api } = session((method) => {
           if (method === "pairing.create") return { code: "ABCD-2345", status: saved }
-          if (method === "pairing.pending") return { items: [saved] }
+          if (method === "pairing.pending")
+            return { complete: true as const, items: [saved] }
           if (method === "pairing.approve") return { status: saved }
           return saved
         })
@@ -127,7 +128,9 @@ describe("client.pairing", () => {
       claimedDeviceKey: deviceKey,
     }
     const { api, calls } = session((method) =>
-      method === "pairing.pending" ? { items: [claimed] } : claimed,
+      method === "pairing.pending"
+        ? { complete: true as const, items: [claimed] }
+        : claimed,
     )
     expect((await api.pending()).items).toHaveLength(1)
     const read = await api.status(invitationId)

@@ -6498,6 +6498,11 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
         }]),
         "{listed}"
     );
+    assert!(listed["payload"].get("next").is_none());
+    let rest = fixture
+        .call("directory.grants", json!({"after": "r:phone-receiver"}))
+        .await;
+    assert_eq!(rest["payload"], json!({"grants":[]}));
     let revoke = json!({"requestId": "revoke-phone", "credentialId": "phone"});
     let revoked = fixture.call("directory.revoke", revoke.clone()).await;
     assert!(revoked["payload"]["revision"].as_u64().unwrap() > 0, "{revoked}");
