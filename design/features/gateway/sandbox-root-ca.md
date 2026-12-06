@@ -25,15 +25,16 @@ secrets store's (`docs/state/services/gateway/deployment-secrets.md`).
   Required scenarios: an-import-records-who-ran-it-which-root-and-which-it-replaced, an-import-with-no-one-to-name-an-unread-file-or-a-bad-root-writes-nothing, an-audit-that-fails-or-stalls-fails-the-command-and-says-the-import-happened
 - **SRCA-004**: A shared deployment outside the `ci` stage never makes up a root. With a sandbox provider set and no imported root, its gateway refuses to start and names the command. A laptop gateway, which has no shared deployment, and the `ci` stage keep making their own root when none is stored. A stored root is never overwritten by a start.
   Required scenarios: a-shared-deployment-outside-ci-starts-only-with-an-imported-root
-- **SRCA-005**: With `--if-absent` the command stores the root only when none is stored. When one is, it keeps it, reads neither file, writes no audit record, says so and succeeds, so a machine can run it before every start of its gateway and import exactly once. It still takes the lease, so it is still refused while a gateway of the deployment leads.
-  Required scenarios: an-import-if-absent-stores-the-first-root-and-keeps-it-afterwards
+- **SRCA-005**: With `--if-absent` the command stores the root only when none is stored. When one is, it keeps it, reads neither file, writes no audit record, says so and succeeds, so a machine can run it before every start of its gateway and import exactly once. A stored root that cannot be read, such as when the key service does not answer, is not written over: the command is refused. It still takes the lease, so it is still refused while a gateway of the deployment leads or while a stopped gateway's lease has not run out; a machine that runs it before a start asks again for longer than a lease lasts. The gateway itself still never makes up a root (SRCA-004): on the AWS stack the root is made on the gateway's instance by its unit, not offline by an operator, and goes in through this command, so who imported it is the gateway's service account. If that first import's audit record cannot be written the command fails and says so, and the next start finds the root stored and records nothing more.
+  Required scenarios: an-import-if-absent-stores-the-first-root-and-keeps-it-afterwards, a-stored-root-that-cannot-be-read-is-not-written-over
 
 ## Evidence
 
 The stress step `sandboxRootImport` (in `two-replica.mjs`) runs the command
 against a real deployment on Postgres with the fake KMS: an import before the
 first start, a refusal while a gateway leads, a refusal of a certificate with
-another root's key, and a second import that names the root it replaces. It
+another root's key, an import asked only if none is stored that keeps
+the stored root, and a second import that names the root it replaces. It
 reads the two audit records and checks that a dump of the deployment's
 database holds neither root's private key, as text or as the bytes of a
 sealed column. The roots are made with the guide's own `openssl` command. The
@@ -48,7 +49,7 @@ harness runs in the `ci` stage with no sandbox provider, so the start rule
 - [x] `stress` step `sandboxRootImport`.
 - [ ] `egress` After a replacement, certificates signed by the old root stay valid for at most a day. The sandbox egress has to trust both roots for that long (§11.1); today it trusts the stored one. Owner: the sandbox egress listener (P2-6).
 - [ ] `offline` `deploy/hosted/workload/issue.sh`, the offline script that makes the root next to the replica CA, comes with the hosted image.
-- [ ] `stack` The AWS stack's first boot has to run the import before the gateway starts with a sandbox provider. Until it does, a stack with a sandbox image set does not start its gateway. Owner: the AWS deploy thread.
+- [x] `stack` The AWS stack's gateway brings a root in before it starts with a sandbox provider: its unit makes one on the instance and imports it with `--if-absent` (AWSDEP-006 in `aws-team-gateway.md`).
 
 ## Adversarial review
 

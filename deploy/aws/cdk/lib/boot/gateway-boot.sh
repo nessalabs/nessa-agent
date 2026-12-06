@@ -145,8 +145,13 @@ trap 'rm -rf "$dir"' EXIT
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
   -keyout "$dir/root.key" -out "$dir/root.pem" -subj "/CN=Nessa sandbox root" \
   -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
-  -addext "keyUsage=critical,keyCertSign,cRLSign" 2>/dev/null
-/opt/nessa/current/nessa deployment import-sandbox-ca --cert "$dir/root.pem" --key "$dir/root.key" --if-absent
+  -addext "keyUsage=critical,keyCertSign,cRLSign"
+tries=0
+until /opt/nessa/current/nessa deployment import-sandbox-ca --cert "$dir/root.pem" --key "$dir/root.key" --if-absent; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 6 ] || exit 1
+  sleep 5
+done
 SCRIPT
 chmod 0755 /opt/nessa/sandbox-root
 

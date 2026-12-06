@@ -253,7 +253,7 @@ async fn import(
     let released = leader.release().await;
     match (done, released) {
         (Ok(()), Err(error)) => Err(refused(&format!(
-            "the sandbox root CA WAS imported, but the deployment's lease was not released: {error}. Wait for the lease to run out before you start its replicas"
+            "the sandbox root CA is stored, but the deployment's lease was not released: {error}. Wait for the lease to run out before you start its replicas"
         ))),
         (done, _) => done,
     }
@@ -641,6 +641,59 @@ mod tests {
         .await
         .expect("a stored root is kept without an operator or files");
         assert_eq!(audit.events().len(), 1);
+    }
+
+    struct Unread;
+
+    impl nessa_sandbox::application::SandboxSecrets for Unread {
+        fn read(
+            &self,
+            _: &nessa_sandbox::domain::SecretRef,
+        ) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>, nessa_sandbox::application::SecretError>
+        {
+            Err(nessa_sandbox::application::SecretError(
+                "the key service did not answer".to_owned(),
+            ))
+        }
+
+        fn write(
+            &self,
+            _: &nessa_sandbox::domain::SecretRef,
+            _: &[u8],
+        ) -> Result<(), nessa_sandbox::application::SecretError> {
+            panic!("a root that could not be read is never written over")
+        }
+
+        fn delete(
+            &self,
+            _: &nessa_sandbox::domain::SecretRef,
+        ) -> Result<(), nessa_sandbox::application::SecretError> {
+            panic!("a root that could not be read is never deleted")
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_srca_005_a_stored_root_that_cannot_be_read_is_not_written_over() {
+        let deployment = DeploymentId::new("acme").unwrap();
+        let audit = MemoryAudit::default();
+        let pair = root();
+        let mut out = Vec::new();
+        let refused = super::import_root(
+            super::RootImport {
+                if_absent: true,
+                ..importing(&deployment, operator())
+            },
+            &Held::pair(&pair),
+            &Unread,
+            &audit,
+            &mut out,
+        )
+        .await
+        .expect_err("refused");
+        let refused = format!("{refused:?}");
+        assert!(refused.contains("nothing was changed"), "{refused}");
+        assert!(audit.events().is_empty());
+        assert!(out.is_empty());
     }
 
     #[tokio::test]

@@ -301,7 +301,7 @@ test("[AWSDEP-006|test|checks-the-database-before-it-starts] the gateway starts 
   )
 })
 
-function sandboxRoot(provider: string, stored = "") {
+function sandboxRoot(provider: string, refusals = 0) {
   const script = readFileSync(
     new URL("../lib/boot/gateway-boot.sh", import.meta.url),
     "utf8",
@@ -315,20 +315,23 @@ function sandboxRoot(provider: string, stored = "") {
   writeFileSync(
     nessa,
     `#!/bin/bash
-echo "$*" > "${run}/asked"
+echo "$*" >> "${run}/asked"
 openssl x509 -in "$4" -noout -ext basicConstraints,keyUsage > "${run}/root" 2>&1
 openssl pkey -in "$6" -noout && head -1 "$6" > "${run}/key"
 stat -c %a "$6" > "${run}/mode"
-exit ${stored === "fails" ? 1 : 0}
+[ "$(wc -l < "${run}/asked")" -gt ${refusals} ]
 `,
     { mode: 0o755 },
   )
+  writeFileSync(join(run, "sleep"), `#!/bin/bash\necho "$1" >> "${run}/slept"\n`, {
+    mode: 0o755,
+  })
   const step = spawnSync(
     "bash",
     ["-c", found[1].replaceAll("/opt/nessa/current/nessa", nessa)],
     {
       env: {
-        PATH: process.env.PATH,
+        PATH: `${run}:${process.env.PATH}`,
         RUNTIME_DIRECTORY: run,
         ...(provider ? { NESSA_SANDBOX_PROVIDER: provider } : {}),
       },
@@ -337,9 +340,11 @@ exit ${stored === "fails" ? 1 : 0}
   )
   const read = (name: string) =>
     existsSync(join(run, name)) ? readFileSync(join(run, name), "utf8").trim() : undefined
+  const asked = read("asked")?.split("\n") ?? []
   return {
     status: step.status,
-    asked: read("asked"),
+    asked,
+    waited: read("slept")?.split("\n").length ?? 0,
     root: read("root"),
     key: read("key"),
     mode: read("mode"),
@@ -350,7 +355,8 @@ exit ${stored === "fails" ? 1 : 0}
 test("[AWSDEP-006|test|brings-in-a-sandbox-root-before-it-starts] a gateway told to run sandboxes makes a root and imports it, once, before it starts", () => {
   assert.deepEqual(sandboxRoot(""), {
     status: 0,
-    asked: undefined,
+    asked: [],
+    waited: 0,
     root: undefined,
     key: undefined,
     mode: undefined,
@@ -358,8 +364,9 @@ test("[AWSDEP-006|test|brings-in-a-sandbox-root-before-it-starts] a gateway told
   })
   const made = sandboxRoot("ec2")
   assert.equal(made.status, 0)
+  assert.equal(made.asked.length, 1)
   assert.match(
-    made.asked ?? "",
+    made.asked[0],
     /^deployment import-sandbox-ca --cert \S+\/root\.pem --key \S+\/root\.key --if-absent$/,
   )
   assert.match(made.root ?? "", /CA:TRUE, pathlen:0/)
@@ -367,8 +374,17 @@ test("[AWSDEP-006|test|brings-in-a-sandbox-root-before-it-starts] a gateway told
   assert.equal(made.key, "-----BEGIN PRIVATE KEY-----")
   assert.equal(made.mode, "600")
   assert.deepEqual(made.left, [], "the key does not outlive the step")
-  const refused = sandboxRoot("ec2", "fails")
-  assert.equal(refused.status, 1, "a refused import stops the start")
+
+  const late = sandboxRoot("ec2", 2)
+  assert.equal(late.status, 0, "a lease that runs out is waited for")
+  assert.equal(late.asked.length, 3)
+  assert.equal(new Set(late.asked).size, 1, "the same root is offered each time")
+  assert.equal(late.waited, 2)
+
+  const refused = sandboxRoot("ec2", 100)
+  assert.equal(refused.status, 1, "an import that stays refused stops the start")
+  assert.equal(refused.asked.length, 6)
+  assert.equal(refused.waited, 5)
   assert.deepEqual(refused.left, [], "the key does not outlive a refused import")
 
   const script = readFileSync(
