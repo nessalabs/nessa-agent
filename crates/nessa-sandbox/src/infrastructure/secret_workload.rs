@@ -28,6 +28,31 @@ use crate::{
 struct RootMaterial {
     cert_pem: String,
     key_pem: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    unrecorded: Option<Unrecorded>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Unrecorded {
+    initiator: String,
+    epoch: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    replaced: Option<String>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ImportedBy {
+    pub initiator: String,
+    pub epoch: u64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StoredRoot {
+    Absent,
+    Recorded,
+    Unrecorded(ImportedRoot),
+    Unreadable(String),
 }
 
 pub struct SecretWorkloadIssuer {
@@ -46,6 +71,7 @@ pub fn write_test_root(secrets: &dyn SandboxSecrets) -> Result<String, IssueErro
         serde_json::to_vec(&RootMaterial {
             cert_pem: root_pem.clone(),
             key_pem: key.serialize_pem(),
+            unrecorded: None,
         })
         .map_err(|error| IssueError::Signing(error.to_string()))?,
     );
@@ -97,6 +123,7 @@ pub enum ImportError {
     NotSelfSigned,
     OtherKey,
     NotInForce,
+    Unrecorded(String),
     Store(String),
 }
 
@@ -122,6 +149,10 @@ impl fmt::Display for ImportError {
             Self::NotInForce => {
                 formatter.write_str("the certificate is not in force now (not yet, or expired)")
             }
+            Self::Unrecorded(fingerprint) => write!(
+                formatter,
+                "the stored root {fingerprint} has no audit record yet, and a root is not replaced before its import is recorded"
+            ),
             Self::Store(detail) => write!(formatter, "the root was not stored: {detail}"),
         }
     }
@@ -132,6 +163,7 @@ pub struct ImportedRoot {
     pub fingerprint: String,
     pub replaced: Option<String>,
     pub not_after_secs: u64,
+    pub by: ImportedBy,
 }
 
 const KEY_BEGIN: &str = "-----BEGIN PRIVATE KEY-----";
@@ -210,36 +242,126 @@ fn checked(cert_pem: &str, key_pem: &str, now: SystemTime) -> Result<(String, u6
     Ok((hex(&Sha256::digest(&pem.contents)), not_after_secs))
 }
 
+fn expiry_of(cert_pem: &str) -> Option<u64> {
+    let pem = only_certificate(cert_pem).ok()?;
+    let certificate = pem.parse_x509().ok()?;
+    u64::try_from(certificate.validity().not_after.timestamp()).ok()
+}
+
+fn stored(error: crate::application::SecretError) -> ImportError {
+    ImportError::Store(error.to_string())
+}
+
+enum Held {
+    Absent,
+    Root(RootMaterial),
+    Unreadable(String),
+}
+
+fn held(secrets: &dyn SandboxSecrets) -> Result<Held, ImportError> {
+    let Some(row) = secrets.read(&sandbox_root_ca()).map_err(stored)? else {
+        return Ok(Held::Absent);
+    };
+    Ok(match serde_json::from_slice::<RootMaterial>(&row) {
+        Ok(material) => Held::Root(material),
+        Err(error) => Held::Unreadable(format!(
+            "the stored row is not a root ({:?} at line {} column {})",
+            error.classify(),
+            error.line(),
+            error.column()
+        )),
+    })
+}
+
+fn keep(secrets: &dyn SandboxSecrets, material: RootMaterial) -> Result<(), ImportError> {
+    let written = serde_json::to_vec(&material)
+        .map(Zeroizing::new)
+        .map_err(|error| ImportError::Store(error.to_string()));
+    drop(Zeroizing::new(material.key_pem));
+    secrets.write(&sandbox_root_ca(), &written?).map_err(stored)
+}
+
+pub fn stored_root(secrets: &dyn SandboxSecrets) -> Result<StoredRoot, ImportError> {
+    let material = match held(secrets)? {
+        Held::Absent => return Ok(StoredRoot::Absent),
+        Held::Unreadable(why) => return Ok(StoredRoot::Unreadable(why)),
+        Held::Root(material) => material,
+    };
+    drop(Zeroizing::new(material.key_pem));
+    let Some(unrecorded) = material.unrecorded else {
+        return Ok(StoredRoot::Recorded);
+    };
+    let (Some(fingerprint), Some(not_after_secs)) = (
+        fingerprint_of(&material.cert_pem),
+        expiry_of(&material.cert_pem),
+    ) else {
+        return Ok(StoredRoot::Unreadable(
+            "the stored root's certificate could not be read back".to_owned(),
+        ));
+    };
+    Ok(StoredRoot::Unrecorded(ImportedRoot {
+        fingerprint,
+        replaced: unrecorded.replaced,
+        not_after_secs,
+        by: ImportedBy {
+            initiator: unrecorded.initiator,
+            epoch: unrecorded.epoch,
+        },
+    }))
+}
+
+pub fn import_recorded(secrets: &dyn SandboxSecrets, fingerprint: &str) -> Result<(), ImportError> {
+    let Held::Root(mut material) = held(secrets)? else {
+        return Ok(());
+    };
+    if material.unrecorded.is_none()
+        || fingerprint_of(&material.cert_pem).as_deref() != Some(fingerprint)
+    {
+        drop(Zeroizing::new(material.key_pem));
+        return Ok(());
+    }
+    material.unrecorded = None;
+    keep(secrets, material)
+}
+
 pub fn import_root(
     secrets: &dyn SandboxSecrets,
     cert_pem: &str,
     key_pem: &str,
     now: SystemTime,
+    by: &ImportedBy,
 ) -> Result<ImportedRoot, ImportError> {
     let (fingerprint, not_after_secs) = checked(cert_pem, key_pem, now)?;
-    let store = |error: crate::application::SecretError| ImportError::Store(error.to_string());
-    let replaced = secrets
-        .read(&sandbox_root_ca())
-        .map_err(store)?
-        .and_then(|held| serde_json::from_slice::<RootMaterial>(&held).ok())
-        .and_then(|held| {
-            drop(Zeroizing::new(held.key_pem));
-            fingerprint_of(&held.cert_pem)
-        });
-    let material = Zeroizing::new(
-        serde_json::to_vec(&RootMaterial {
+    let replaced = match held(secrets)? {
+        Held::Absent | Held::Unreadable(_) => None,
+        Held::Root(material) => {
+            drop(Zeroizing::new(material.key_pem));
+            let replaced = fingerprint_of(&material.cert_pem);
+            if material.unrecorded.is_some() {
+                return Err(ImportError::Unrecorded(
+                    replaced.unwrap_or_else(|| "(unreadable)".to_owned()),
+                ));
+            }
+            replaced
+        }
+    };
+    keep(
+        secrets,
+        RootMaterial {
             cert_pem: format!("{}\n", cert_pem.trim()),
             key_pem: format!("{}\n", key_pem.trim()),
-        })
-        .map_err(|error| ImportError::Store(error.to_string()))?,
-    );
-    secrets
-        .write(&sandbox_root_ca(), &material)
-        .map_err(store)?;
+            unrecorded: Some(Unrecorded {
+                initiator: by.initiator.clone(),
+                epoch: by.epoch,
+                replaced: replaced.clone(),
+            }),
+        },
+    )?;
     Ok(ImportedRoot {
         fingerprint,
         replaced,
         not_after_secs,
+        by: by.clone(),
     })
 }
 
