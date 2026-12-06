@@ -66,7 +66,30 @@ enum Read<R> {
     Hand(Arc<R>),
     Refuse(Refusal),
     Stale,
+    Start(Generation, watch::Receiver<u64>, OrgTenancy),
     Wait(Generation, watch::Receiver<u64>),
+}
+
+struct Leaving<R> {
+    deployment: DeploymentId,
+    generation: Generation,
+    runtime: Arc<R>,
+}
+
+struct Stop<R: Runtime> {
+    inner: Arc<Inner<R>>,
+    deployment: DeploymentId,
+    generation: Generation,
+}
+
+impl<R: Runtime> Drop for Stop<R> {
+    fn drop(&mut self) {
+        let mut table = self.inner.table();
+        if let Some(entry) = table.entries.get_mut(&self.deployment) {
+            entry.slot = step(entry.slot, Event::Stopped(self.generation)).0;
+            entry.turn.send_modify(|turn| *turn += 1);
+        }
+    }
 }
 
 struct Flight<R: Runtime> {
@@ -101,28 +124,46 @@ impl<R: Runtime> Inner<R> {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn close(self: &Arc<Self>, deployment: &DeploymentId, generation: Generation, runtime: Arc<R>) {
-        runtime.close();
-        let inner = self.clone();
-        let deployment = deployment.clone();
+    fn close(self: &Arc<Self>, leaving: Leaving<R>) {
+        leaving.runtime.close();
+        let stop = Stop {
+            inner: self.clone(),
+            deployment: leaving.deployment,
+            generation: leaving.generation,
+        };
         tokio::spawn(async move {
-            runtime.stopped().await;
-            drop(runtime);
-            let mut table = inner.table();
-            if let Some(entry) = table.entries.get_mut(&deployment) {
-                entry.slot = step(entry.slot, Event::Stopped(generation)).0;
-                entry.turn.send_modify(|turn| *turn += 1);
-            }
+            leaving.runtime.stopped().await;
+            drop(leaving.runtime);
+            drop(stop);
         });
     }
 
-    fn left(self: &Arc<Self>, deployment: &DeploymentId, entry: &mut Entry<R>) {
+    fn left(deployment: &DeploymentId, entry: &mut Entry<R>) -> Option<Leaving<R>> {
         let (slot, effect) = step(entry.slot, Event::NotServing);
         entry.slot = slot;
-        if let (Effect::Close(generation), Some(runtime)) = (effect, entry.runtime.take()) {
-            self.close(deployment, generation, runtime);
-        }
         entry.turn.send_modify(|turn| *turn += 1);
+        match (effect, entry.runtime.take()) {
+            (Effect::Close(generation), Some(runtime)) => Some(Leaving {
+                deployment: deployment.clone(),
+                generation,
+                runtime,
+            }),
+            _ => None,
+        }
+    }
+
+    fn fly(self: &Arc<Self>, deployment: &DeploymentId, generation: Generation, row: OrgTenancy) {
+        let mut flight = Flight {
+            inner: self.clone(),
+            deployment: deployment.clone(),
+            generation,
+            landed: false,
+        };
+        tokio::spawn(async move {
+            let started = flight.inner.factory.start(&row).await.ok();
+            flight.landed = true;
+            flight.inner.settle(&flight.deployment, generation, started);
+        });
     }
 
     fn read(self: &Arc<Self>, deployment: &DeploymentId, row: Option<&OrgTenancy>) -> Read<R> {
@@ -147,7 +188,11 @@ impl<R: Runtime> Inner<R> {
         }
         entry.seen = revision;
         let Some(row) = row.filter(|_| serving(row)) else {
-            self.left(deployment, entry);
+            let leaving = Self::left(deployment, entry);
+            drop(table);
+            if let Some(leaving) = leaving {
+                self.close(leaving);
+            }
             return Read::Refuse(misdirected(row));
         };
         let (slot, effect) = step(entry.slot, Event::Serving { next });
@@ -160,19 +205,7 @@ impl<R: Runtime> Inner<R> {
             Effect::Start(generation) => {
                 let waiting = entry.turn.subscribe();
                 table.next = generation.next();
-                let mut flight = Flight {
-                    inner: self.clone(),
-                    deployment: deployment.clone(),
-                    generation,
-                    landed: false,
-                };
-                let row = row.clone();
-                tokio::spawn(async move {
-                    let started = flight.inner.factory.start(&row).await.ok();
-                    flight.landed = true;
-                    flight.inner.settle(&flight.deployment, generation, started);
-                });
-                Read::Wait(generation, waiting)
+                Read::Start(generation, waiting, row.clone())
             }
             Effect::Wait(generation) => Read::Wait(generation, entry.turn.subscribe()),
             Effect::Nothing | Effect::Keep(_) | Effect::Close(_) | Effect::Failed(_) => {
@@ -187,30 +220,45 @@ impl<R: Runtime> Inner<R> {
         generation: Generation,
         started: Option<Arc<R>>,
     ) {
+        let leaving = |generation, runtime| Leaving {
+            deployment: deployment.clone(),
+            generation,
+            runtime,
+        };
         let mut table = self.table();
-        let Some(entry) = table.entries.get_mut(deployment) else {
-            if let Some(runtime) = started {
-                self.close(deployment, generation, runtime);
+        let closing = match table.entries.get_mut(deployment) {
+            None => started.map(|runtime| leaving(generation, runtime)),
+            Some(entry) => {
+                let event = match started {
+                    Some(_) => Event::Started(generation),
+                    None => Event::StartFailed(generation),
+                };
+                let (slot, effect) = step(entry.slot, event);
+                entry.slot = slot;
+                entry.turn.send_modify(|turn| *turn += 1);
+                match (effect, started) {
+                    (Effect::Keep(_), Some(runtime)) => {
+                        entry.runtime = Some(runtime);
+                        None
+                    }
+                    (Effect::Failed(failed), _) => {
+                        entry.failed = Some(failed);
+                        None
+                    }
+                    (Effect::Close(closing), Some(runtime)) => Some(leaving(closing, runtime)),
+                    _ => None,
+                }
             }
-            return;
         };
-        let event = match started {
-            Some(_) => Event::Started(generation),
-            None => Event::StartFailed(generation),
-        };
-        let (slot, effect) = step(entry.slot, event);
-        entry.slot = slot;
-        match (effect, started) {
-            (Effect::Keep(_), Some(runtime)) => entry.runtime = Some(runtime),
-            (Effect::Close(closing), Some(runtime)) => self.close(deployment, closing, runtime),
-            (Effect::Failed(failed), _) => entry.failed = Some(failed),
-            _ => {}
+        drop(table);
+        if let Some(closing) = closing {
+            self.close(closing);
         }
-        entry.turn.send_modify(|turn| *turn += 1);
     }
 
     fn observed(self: &Arc<Self>, rows: &HashMap<DeploymentId, OrgTenancy>) {
         let mut table = self.table();
+        let mut leaving = Vec::new();
         for (deployment, entry) in table.entries.iter_mut() {
             let row = rows.get(deployment);
             let revision = row.map(|row| row.revision);
@@ -219,8 +267,12 @@ impl<R: Runtime> Inner<R> {
             }
             entry.seen = revision;
             if !serving(row) {
-                self.left(deployment, entry);
+                leaving.extend(Self::left(deployment, entry));
             }
+        }
+        drop(table);
+        for leaving in leaving {
+            self.close(leaving);
         }
     }
 
@@ -263,6 +315,10 @@ impl<R: Runtime> DeploymentHost<R> {
                     continue;
                 }
                 Read::Stale => return Err(Refusal::Unavailable),
+                Read::Start(generation, waiting, row) => {
+                    self.inner.fly(deployment, generation, row);
+                    (generation, waiting)
+                }
                 Read::Wait(generation, waiting) => (generation, waiting),
             };
             if waiting.changed().await.is_err() || self.inner.failed(deployment, generation) {
@@ -305,6 +361,7 @@ mod tests {
     struct Fake {
         number: usize,
         closed: AtomicBool,
+        broken: AtomicBool,
         release: Notify,
         live: Arc<AtomicUsize>,
     }
@@ -317,6 +374,10 @@ mod tests {
 
         async fn stopped(&self) {
             self.release.notified().await;
+            if self.broken.load(Ordering::SeqCst) {
+                self.live.fetch_sub(1, Ordering::SeqCst);
+                panic!("stopping");
+            }
             self.live.fetch_sub(1, Ordering::SeqCst);
         }
     }
@@ -351,6 +412,7 @@ mod tests {
             let fake = Arc::new(Fake {
                 number,
                 closed: AtomicBool::new(false),
+                broken: AtomicBool::new(false),
                 release: Notify::new(),
                 live: self.live.clone(),
             });
@@ -578,6 +640,68 @@ mod tests {
         put(&store, TenancyState::Serving, 1).await;
         let host = host(&store, &factory);
         assert_eq!(host.admit(&acme()).await.err(), Some(Refusal::Unavailable));
+        assert_eq!(host.slot(&acme()), Some(Slot::Idle));
+    }
+
+    #[tokio::test]
+    async fn spec_cellhost_001_a_runtime_that_panics_while_stopping_frees_its_slot() {
+        let store = MemoryTenancy::new();
+        let factory = Arc::new(Factory::default());
+        put(&store, TenancyState::Serving, 1).await;
+        let host = host(&store, &factory);
+        let first = host.admit(&acme()).await.unwrap();
+        first.broken.store(true, Ordering::SeqCst);
+        put(&store, TenancyState::Suspended, 1).await;
+        host.observe().await.unwrap();
+        put(&store, TenancyState::Serving, 1).await;
+        first.release.notify_one();
+        assert_eq!(host.admit(&acme()).await.unwrap().number, 2);
+    }
+
+    struct Slow(MemoryTenancy, Arc<Notify>);
+
+    #[async_trait]
+    impl TenancyStore for Slow {
+        async fn read(
+            &self,
+            deployment: &DeploymentId,
+        ) -> Result<Option<OrgTenancy>, TenancyError> {
+            let row = self.0.read(deployment).await;
+            self.1.notify_one();
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            row
+        }
+
+        async fn list(&self) -> Result<Vec<OrgTenancy>, TenancyError> {
+            self.0.list().await
+        }
+
+        async fn put(
+            &self,
+            expected: Option<Revision>,
+            next: OrgTenancy,
+        ) -> Result<TenancyApplied, TenancyError> {
+            self.0.put(expected, next).await
+        }
+    }
+
+    #[test]
+    fn spec_cellhost_001_a_request_caught_by_shutdown_does_not_hold_the_host() {
+        let reading = Arc::new(Notify::new());
+        let memory = MemoryTenancy::new();
+        let factory = Arc::new(Factory::default());
+        let host = DeploymentHost::new(Arc::new(Slow(memory.clone(), reading.clone())), factory);
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .build()
+            .unwrap();
+        runtime.block_on(put(&memory, TenancyState::Serving, 1));
+        let asking = host.clone();
+        runtime.spawn(async move { asking.admit(&acme()).await });
+        runtime.block_on(reading.notified());
+        runtime.shutdown_background();
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        assert!(host.inner.table.try_lock().is_ok());
         assert_eq!(host.slot(&acme()), Some(Slot::Idle));
     }
 

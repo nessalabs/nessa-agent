@@ -100,6 +100,12 @@ interleave in any order. The model does not cover the store failing a read
 deployments (each slot is independent), or what a runtime does while it
 stops.
 
+In the model a read of the row and the change to the slot are one step. In
+the code the read comes back first and is applied afterwards, so two reads
+can be applied out of order. The host applies a read only if its revision is
+not below the last one applied to that slot; that rule is outside the model
+and has its own tests (`spec_cellhost_003`).
+
 ## Model coverage
 
 Disposition: direct model. The bounded rule model section names the modeled

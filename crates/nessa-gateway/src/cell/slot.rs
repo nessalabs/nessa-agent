@@ -309,6 +309,73 @@ mod tests {
     }
 
     #[test]
+    fn spec_cellhost_002_each_slot_answers_a_read_and_a_result_as_the_page_says() {
+        let one = generation(1);
+        let two = generation(2);
+        let serving = Event::Serving { next: two };
+        let unwanted = Slot::Closing {
+            generation: one,
+            flight: true,
+            runtime: false,
+        };
+        let stopping = Slot::Closing {
+            generation: one,
+            flight: false,
+            runtime: true,
+        };
+        assert_eq!(
+            step(Slot::Idle, serving),
+            (Slot::Starting(two), Effect::Start(two))
+        );
+        assert_eq!(
+            step(Slot::Starting(one), serving),
+            (Slot::Starting(one), Effect::Wait(one))
+        );
+        assert_eq!(
+            step(Slot::Running(one), serving),
+            (Slot::Running(one), Effect::Hand(one))
+        );
+        assert_eq!(step(unwanted, serving), (unwanted, Effect::Wait(one)));
+        assert_eq!(step(stopping, serving), (stopping, Effect::Wait(one)));
+        assert_eq!(
+            step(Slot::Idle, Event::NotServing),
+            (Slot::Idle, Effect::Nothing)
+        );
+        assert_eq!(
+            step(Slot::Starting(one), Event::NotServing),
+            (unwanted, Effect::Nothing)
+        );
+        assert_eq!(
+            step(Slot::Running(one), Event::NotServing),
+            (stopping, Effect::Close(one))
+        );
+        assert_eq!(
+            step(Slot::Starting(one), Event::Started(one)),
+            (Slot::Running(one), Effect::Keep(one))
+        );
+        assert_eq!(
+            step(unwanted, Event::Started(one)),
+            (stopping, Effect::Close(one))
+        );
+        assert_eq!(
+            step(Slot::Starting(one), Event::StartFailed(one)),
+            (Slot::Idle, Effect::Failed(one))
+        );
+        assert_eq!(
+            step(unwanted, Event::StartFailed(one)),
+            (Slot::Idle, Effect::Nothing)
+        );
+        assert_eq!(
+            step(stopping, Event::Stopped(one)),
+            (Slot::Idle, Effect::Nothing)
+        );
+        assert_eq!(
+            step(unwanted, Event::Stopped(one)),
+            (unwanted, Effect::Nothing)
+        );
+    }
+
+    #[test]
     fn spec_cellhost_003_an_older_read_is_not_fresh() {
         let revision = |number| Some(Revision::new(number));
         assert!(fresh(None, None));
