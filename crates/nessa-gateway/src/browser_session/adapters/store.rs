@@ -270,6 +270,7 @@ impl From<SqlError> for JournalOpenError {
             },
             SqlError::Deposed => Self::Deposed,
             SqlError::Unavailable(_)
+            | SqlError::Unopened
             | SqlError::NotFound
             | SqlError::Constraint(_)
             | SqlError::Invalid(_) => Self::Unavailable,

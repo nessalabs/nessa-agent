@@ -1,0 +1,25 @@
+[package]
+name = "nessa-secrets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "A deployment's secrets: sealed rows with a revision behind a fenced compare-and-set, the key wrap that seals each scope class, and the deployment's signing key (ADR 1705, P2-3)."
+
+[features]
+contract-tests = []
+
+[dependencies]
+getrandom = "0.3"
+nessa-deployment = { path = "../nessa-deployment" }
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-sql = { path = "../nessa-sql" }
+ring = "=0.17.14"
+zeroize = "=1.9.0"
+
+[dev-dependencies]
+nessa-secrets = { path = ".", features = ["contract-tests"] }
+tempfile = "3"
+
+[lints]
+workspace = true

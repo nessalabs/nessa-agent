@@ -5,6 +5,7 @@ pub enum SqlError {
     Open(nessa_local_database::OpenError),
     Unavailable(String),
     Deposed,
+    Unopened,
     NotFound,
     Constraint(String),
     Conversion(String),
@@ -18,6 +19,7 @@ impl fmt::Display for SqlError {
             Self::Open(error) => write!(formatter, "store could not be opened: {error}"),
             Self::Unavailable(detail) => write!(formatter, "store unavailable: {detail}"),
             Self::Deposed => formatter.write_str("a newer leader holds this store"),
+            Self::Unopened => formatter.write_str("no leader has opened this store yet"),
             Self::NotFound => formatter.write_str("no row"),
             Self::Constraint(detail) => write!(formatter, "constraint refused the write: {detail}"),
             Self::Conversion(detail) => {
