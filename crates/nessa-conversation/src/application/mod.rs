@@ -276,11 +276,7 @@ pub use app_call_policy::{
     admit_app_question, message_skips_review, AppCallPolicyEvaluator, AppQuestion,
     UnreviewedMessage,
 };
-#[cfg(any(unix, test, feature = "test-support"))]
-pub use placement::Environments;
-pub use placement::SandboxEnvironments;
-#[cfg(any(unix, test, feature = "test-support"))]
-pub use placement::{ConversationPlaces, PlacementError};
+pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
 // For the paired environment adapter, which lives with the Unix-only SSH one.
 pub use agent_switches::{ConversationAgentSwitch, ConversationAgentSwitchState};
 pub use drive_tools::MAX_ADMITTED_POLICIES;
