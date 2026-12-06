@@ -60,6 +60,35 @@ pub enum OriginKind {
     Internal,
 }
 
+pub const TURN_FACTS_VERSION: u8 = 1;
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TurnFactsRecord {
+    pub v: u8,
+    pub owning_team: String,
+    pub payer: Payer,
+    pub accounts: TurnAccounts,
+    pub initiator: String,
+    pub origin_kind: OriginKind,
+    pub profile: String,
+    pub profile_revision: u64,
+    pub agent: String,
+    pub model: String,
+}
+
+impl TurnFactsRecord {
+    pub fn encode(&self) -> Option<Vec<u8>> {
+        serde_json::to_vec(self).ok()
+    }
+
+    pub fn decode(bytes: &[u8]) -> Option<Self> {
+        serde_json::from_slice::<Self>(bytes)
+            .ok()
+            .filter(|record| record.v == TURN_FACTS_VERSION)
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TurnTokenClaims {

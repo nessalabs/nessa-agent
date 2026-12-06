@@ -128,6 +128,32 @@ when
   !resource.deleted
 };
 
+@id("conversation.choose_runtime")
+permit (
+  principal is NessaConversation::Person,
+  action == NessaConversation::Action::"conversation.choose_runtime",
+  resource is NessaConversation::Conversation
+)
+when
+{
+  principal in resource.owner &&
+  principal.organization == resource.organization &&
+  !resource.deleted
+};
+
+@id("team_chat.runtime_from_profile")
+forbid (
+  principal,
+  action == NessaConversation::Action::"conversation.choose_runtime",
+  resource is NessaConversation::Conversation
+)
+when
+{
+  resource.ownerKind == "group" &&
+  context has teamProfiles &&
+  context.teamProfiles
+};
+
 @id("hosted.no_person_owner")
 forbid (
   principal,

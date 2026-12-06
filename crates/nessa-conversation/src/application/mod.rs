@@ -148,7 +148,7 @@ pub mod agent_profiles;
 mod app_reviews;
 pub mod model_accounts;
 mod team_turn;
-pub use team_turn::{FactsError, TeamTurnFacts};
+pub use team_turn::{FactsError, StartRefusal, TeamTurnFacts, TeamTurnStart};
 mod audit_records;
 mod change_watch;
 /// The room an app's review takes of a view, which the schema states too.
@@ -353,7 +353,7 @@ pub use service::{CommandStanding, LinkOrgError, SharedRefusal, SharedUse, Share
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
 pub use service::{
     ConversationProfiles, ListedConnector, ListedProfile, ProfileTarget, RegistryApplied,
-    RegistryCaller, TeamRegistryError, TurnProfile,
+    RegistryCaller, TeamRegistryError,
 };
 pub use service::{
     DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,

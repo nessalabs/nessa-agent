@@ -11,6 +11,7 @@ import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
   knob: "projectShares",
+  needs: ["modelProvider"],
   default: 1,
   what: "a person's project with two chats and a task in it: the person it is shared with lists none of its chats through share.chats until something is shared, only the one chat shared with them, both once the project is shared, none again once both shares stop, and none for a project that is not there; in their own window the shared project opens from Shared with you with only its Chats and Tasks tabs and no New chat, New tab or New task, its Chats tab lists both chats and opens one read only in the window's own chat view, its Tasks tab lists the task, a chat the owner archives leaves both share.chats and the Chats tab, once the shares stop the page says their access ended, and once the project is shared again its Tasks tab lists the task again",
   after: 310,

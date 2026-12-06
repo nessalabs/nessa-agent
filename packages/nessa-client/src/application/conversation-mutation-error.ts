@@ -192,6 +192,7 @@ export function rejectedBeforeDispatch(code: ConversationErrorCode): boolean {
       return true
     case ConversationErrorCode.ProfileRequired:
     case ConversationErrorCode.ProfileNotUsable:
+    case ConversationErrorCode.ModelAccountMissing:
     case ConversationErrorCode.OwnerRequired:
     case ConversationErrorCode.SandboxResetDenied:
       return true

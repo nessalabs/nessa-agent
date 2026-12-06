@@ -31,22 +31,29 @@ model:
     Detach: "A connector is detached."
     SetModel: "The profile's model changes."
     Transfer: "The chat moves to another team (owner.transfer)."
-    StartTurn: "The leader writes the turn record: owning team, model, attachments now."
+    Align: "Before a person's team turn, the leader moves the chat to the profile's
+      agent and model, only while no turn runs."
+    PersonSets: "Control only: a person changes a team chat's agent or model."
+    Resolve: "A submission reads the chat's owning team before it opens the agent."
+    StartTurn: "The leader writes the turn record: owning team (read again with
+      owner moves held until the save), the agent and model the session runs,
+      attachments now."
     EndTurn: "The turn ends."
     Request: "The agent sends a model request."
     Call: "The leader sends a connector call the agent asked for."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-04T12:00:10.971Z
+  date: 2026-12-06T12:24:02.849Z
   config: tla/services/gateway/TeamProfile.cfg
-  modelDigest: 10d7e032cf101483a2ed465a60b9309317f41255ec8579c144dee8d5f383b45b
-  states: 464
+  modelDigest: 83f5b5127b7e4a8fffe1858546b946222ed49469906e817ba7121b6f47229f18
+  states: 552
   held:
     - TypeOK
     - NoPersonCredential
     - CallOwnedByTurnTeamOrOrg
     - AttachedAtCall
     - ModelFixedPerTurn
+    - FactsNameOwnerAtSave
     - Witness
   broke: []
   unchecked: []

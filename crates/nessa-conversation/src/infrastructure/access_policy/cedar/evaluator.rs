@@ -767,6 +767,12 @@ fn context(
     if hosted {
         pairs.push(("hosted".to_owned(), RestrictedExpression::new_bool(true)));
     }
+    if ask.request.team_profiles {
+        pairs.push((
+            "teamProfiles".to_owned(),
+            RestrictedExpression::new_bool(true),
+        ));
+    }
     if let Some(role) = ask.request.actor_role {
         let role = match role {
             MembershipRole::Admin => "admin",

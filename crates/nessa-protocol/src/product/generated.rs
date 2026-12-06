@@ -1288,6 +1288,8 @@ pub struct ConversationMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage_limit: Option<ConversationUsageLimit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_facts: Option<ConversationTurnFacts>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steering_target: Option<String>,
     pub parts: Vec<ConversationPart>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7681,7 +7683,6 @@ pub struct ConversationTurnFacts {
     pub payer_fallback: bool,
     pub profile_id: String,
     pub profile_revision: u64,
-    pub run_epoch: u64,
 }
 pub type CostMicros = u64;
 #[derive(Deserialize, Serialize)]
