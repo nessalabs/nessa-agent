@@ -4441,12 +4441,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-placement"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "nessa-deployment",
+ "nessa-placement",
+ "regex",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "nessa-postgres"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "event-stream",
+ "futures-util",
  "nessa-deployment",
+ "nessa-placement",
  "nessa-sdk",
  "nessa-timer",
  "sha2 0.10.9",

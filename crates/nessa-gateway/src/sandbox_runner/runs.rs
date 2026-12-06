@@ -447,6 +447,46 @@ impl SandboxRuns {
         }
     }
 
+    fn accounted(&self, conversation: &str, run: &str) -> Option<LeaseCleanup> {
+        let sandbox = SandboxId::for_conversation(conversation).ok()?;
+        {
+            let side = self.side(&sandbox);
+            let state = side.state();
+            if let Some(entry) = state.table.entry(run) {
+                match (entry.ended(), release(entry.ended())) {
+                    (_, LeaseRelease::Released(cleanup)) => return Some(cleanup),
+                    (None, _) => return None,
+                    (Some(_), _) => {}
+                }
+            }
+        }
+        let record = self.controller.record(conversation).ok()?;
+        let Some(record) = record else {
+            return Some(LeaseCleanup::NotHeld);
+        };
+        match record.state {
+            SandboxState::Awake { .. } => {}
+            SandboxState::Asleep => return Some(LeaseCleanup::NotHeld),
+            _ => return None,
+        }
+        let side = self.side(&record.sandbox);
+        let state = side.state();
+        match state.table.holds(&record.instance_key(), run) {
+            Some(false) => Some(LeaseCleanup::NotHeld),
+            Some(true) | None => None,
+        }
+    }
+
+    async fn until_accounted(self: Arc<Self>, conversation: String, run: String) {
+        let mut changes = self.changes.subscribe();
+        while self.accounted(&conversation, &run).is_none() {
+            tokio::select! {
+                _ = changes.recv() => {}
+                () = nessa_timer::clock::sleep(self.timing.tick) => {}
+            }
+        }
+    }
+
     fn let_go(&self, side: &Side, run: &str) {
         let now = self.now_ms();
         self.with_side(side, |state, effects| {
@@ -775,6 +815,10 @@ impl RunLease {
         self.runs.stop(&self.opened.side, &self.run, ask);
     }
 
+    fn accounted(&self) -> Option<LeaseCleanup> {
+        self.runs.accounted(&self.conversation, &self.run)
+    }
+
     fn stop_within(&self, ask: StopAsk) -> Duration {
         Duration::from_millis(ask.grace_ms.saturating_add(ask.kill_ms))
             + self.runs.timing.stop_margin
@@ -813,8 +857,20 @@ impl SandboxRun for SandboxLease {
                 .await;
             let released = release(ended.as_ref());
             lease.runs.let_go(&lease.opened.side, &lease.run);
-            released
+            match released {
+                LeaseRelease::Unanswered => lease
+                    .accounted()
+                    .map_or(LeaseRelease::Unanswered, LeaseRelease::Released),
+                released => released,
+            }
         })
+    }
+
+    fn accounted(&self) -> SandboxFuture<'static, ()> {
+        let lease = &self.0;
+        Box::pin(
+            Arc::clone(&lease.runs).until_accounted(lease.conversation.clone(), lease.run.clone()),
+        )
     }
 }
 
@@ -1006,7 +1062,12 @@ impl HarnessControl for RunControl {
                 .runs
                 .ended(&lease.opened.side, &lease.run, Some(lease.stop_within(ask)))
                 .await;
-            let outcome = close_outcome(ended.as_ref());
+            let outcome =
+                close_outcome(ended.as_ref()).or_else(|uncertain| match lease.accounted() {
+                    Some(LeaseCleanup::Confirmed { forced }) => Ok(CloseOutcome { forced }),
+                    Some(LeaseCleanup::NotHeld) => Ok(CloseOutcome { forced: false }),
+                    None => Err(uncertain),
+                });
             self.settled = outcome.is_ok();
             outcome
         })
@@ -1067,34 +1128,7 @@ impl OrgSandboxes for OrgSandboxService {
         conversation: &'a str,
         lease: &'a LeaseId,
     ) -> SandboxFuture<'a, Option<LeaseCleanup>> {
-        Box::pin(async move {
-            let sandbox = SandboxId::for_conversation(conversation).ok()?;
-            {
-                let side = self.side(&sandbox);
-                let state = side.state();
-                if let Some(entry) = state.table.entry(lease.as_str()) {
-                    return match release(entry.ended()) {
-                        LeaseRelease::Released(cleanup) => Some(cleanup),
-                        _ => None,
-                    };
-                }
-            }
-            let record = self.controller.record(conversation).ok()?;
-            let Some(record) = record else {
-                return Some(LeaseCleanup::NotHeld);
-            };
-            match record.state {
-                SandboxState::Awake { .. } => {}
-                SandboxState::Asleep => return Some(LeaseCleanup::NotHeld),
-                _ => return None,
-            }
-            let side = self.side(&record.sandbox);
-            let state = side.state();
-            match state.table.holds(&record.instance_key(), lease.as_str()) {
-                Some(false) => Some(LeaseCleanup::NotHeld),
-                Some(true) | None => None,
-            }
-        })
+        Box::pin(async move { self.0.accounted(conversation, lease.as_str()) })
     }
 
     fn view(&self, conversation: &str) -> Option<SandboxView> {
