@@ -47,6 +47,7 @@ fn settings() -> WorkosSettings {
         audience: "acme".into(),
         organization: "org_acme".into(),
         admin_role: "admin".into(),
+        scopes: vec!["profile".into(), "email".into(), "offline_access".into()],
     }
 }
 
@@ -111,6 +112,12 @@ async fn no_cursor_or_a_refused_one_asks_for_a_resync() {
     let api = Api::new(vec![("/events?", 400, json!({"code": "invalid"}))]);
     let feed = WorkosDirectory::new(settings(), api);
     assert_eq!(feed.read(None).await.unwrap(), DirectoryRead::CursorExpired);
+    let listing = FeedCursor::listing("0123").unwrap();
+    assert_eq!(
+        feed.read(Some(&listing)).await.unwrap(),
+        DirectoryRead::CursorExpired,
+        "another source's cursor counts as expired"
+    );
     let old = FeedCursor::new("evt_old").unwrap();
     assert_eq!(
         feed.read(Some(&old)).await.unwrap(),
@@ -139,12 +146,17 @@ async fn a_snapshot_pages_through_active_members_and_resumes_from_its_time() {
     let feed = WorkosDirectory::new(settings(), api.clone());
     let snapshot = feed.snapshot("org_acme", 1_764_806_400).await.unwrap();
     assert_eq!(
-        snapshot.members,
+        snapshot
+            .members
+            .iter()
+            .map(|member| (member.subject.as_str(), member.role))
+            .collect::<Vec<_>>(),
         vec![
-            ("user_1".to_owned(), ExternalRole::Admin),
-            ("user_2".to_owned(), ExternalRole::Member)
+            ("user_1", ExternalRole::Admin),
+            ("user_2", ExternalRole::Member)
         ]
     );
+    assert_eq!(snapshot.kind, SnapshotKind::Resync);
     assert_eq!(snapshot.taken_at, 1_764_806_400);
     let cursor = snapshot.cursor.unwrap();
     assert_eq!(cursor.as_str(), "since:2025-12-04T00:00:00Z");
@@ -162,7 +174,14 @@ async fn a_snapshot_pages_through_active_members_and_resumes_from_its_time() {
 #[test]
 fn authkit_settings_name_the_organization_claim_and_ask_for_the_organization() {
     let oidc = settings().oidc();
-    assert_eq!(oidc.organization_claim, "org_id");
+    assert_eq!(
+        oidc.tenancy,
+        Tenancy::Claim {
+            name: "org_id".into(),
+            value: "org_acme".into()
+        }
+    );
+    assert_eq!(oidc.email_trust, EmailTrust::Claim);
     assert_eq!(oidc.role_claim.as_deref(), Some("role"));
     assert_eq!(
         oidc.authorize_parameters,

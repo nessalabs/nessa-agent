@@ -22,6 +22,7 @@ type Tree = BTreeMap<String, Vec<u8>>;
 
 pub struct MemoryProvider {
     max_snapshot_bytes: u64,
+    runner_uploads: bool,
     secrets: Arc<dyn SandboxSecrets>,
     state: Mutex<State>,
 }
@@ -57,8 +58,16 @@ impl MemoryProvider {
     pub fn with_secrets(max_snapshot_bytes: u64, secrets: Arc<dyn SandboxSecrets>) -> Self {
         Self {
             max_snapshot_bytes,
+            runner_uploads: false,
             secrets,
             state: Mutex::new(State::default()),
+        }
+    }
+
+    pub fn snapshotting_only_through_its_runner(self) -> Self {
+        Self {
+            runner_uploads: true,
+            ..self
         }
     }
 
@@ -207,8 +216,14 @@ impl SandboxProvider for MemoryProvider {
     fn capabilities(&self) -> ProviderCapabilities {
         ProviderCapabilities {
             kind: ProviderKind::Memory,
-            snapshots: SnapshotMode::Native {
-                max_bytes: self.max_snapshot_bytes,
+            snapshots: if self.runner_uploads {
+                SnapshotMode::RunnerUpload {
+                    max_bytes: self.max_snapshot_bytes,
+                }
+            } else {
+                SnapshotMode::Native {
+                    max_bytes: self.max_snapshot_bytes,
+                }
             },
             egress: EgressEnforcement::None,
             idempotency: Idempotency::Native,

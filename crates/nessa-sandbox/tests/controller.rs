@@ -820,6 +820,146 @@ async fn a_runner_lost_on_a_running_instance_sleeps_with_its_disk() {
     assert_eq!(world.provider.workspace_digest(&second).unwrap(), digest);
 }
 
+fn only_the_runner_snapshots() -> World {
+    let world = World::new();
+    World {
+        provider: Arc::new(
+            MemoryProvider::with_secrets(1 << 20, world.secrets.clone())
+                .snapshotting_only_through_its_runner(),
+        ),
+        ..world
+    }
+}
+
+#[tokio::test]
+async fn a_lost_runner_only_it_could_snapshot_is_given_up_with_the_last_snapshot() {
+    let world = only_the_runner_snapshots();
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let link = Link::default();
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.boot(&first).await;
+    admission.admit(&world.hello(&first, 1)).await.unwrap();
+    world
+        .provider
+        .write_workspace(&first, "src/lib.rs", b"kept by the sleep")
+        .unwrap();
+    let kept = world.provider.workspace_digest(&first).unwrap();
+    link.connect(&first);
+    controller.sleep(CHAT, person(), &link).await.unwrap();
+    for _ in 0..4 {
+        controller.sweep(&link).await.unwrap();
+    }
+    let snapshot = world.record().snapshot.unwrap();
+
+    let second = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.boot(&second).await;
+    admission.admit(&world.hello(&second, 1)).await.unwrap();
+    world
+        .provider
+        .write_workspace(&second, "src/lib.rs", b"lost with the runner")
+        .unwrap();
+
+    *link.absent.lock().unwrap() = Duration::from_secs(120);
+    world.advance(Duration::from_secs(120));
+    let swept = controller.sweep(&link).await.unwrap();
+    assert!(
+        swept.abandoned.is_empty(),
+        "the give-up waits its own, longer budget"
+    );
+    assert!(matches!(world.record().state, SandboxState::Awake { .. }));
+
+    *link.absent.lock().unwrap() = Duration::from_secs(400);
+    world.advance(Duration::from_secs(280));
+    let swept = controller.sweep(&link).await.unwrap();
+    assert_eq!(swept.abandoned, vec![second.sandbox.clone()]);
+    let record = world.record();
+    assert!(matches!(record.state, SandboxState::Stopping { .. }));
+    assert_eq!(record.snapshot, Some(snapshot.clone()));
+    assert!(
+        actions(&world).contains(&(SandboxAction::RunnerGivenUp, Initiator::Leader)),
+        "the give-up is audited as the leader's"
+    );
+    assert!(
+        effects(&world)
+            .iter()
+            .all(|(action, _, _)| *action != SandboxAction::RunnerGivenUp),
+        "the kept snapshot is not deleted"
+    );
+    for _ in 0..4 {
+        controller.sweep(&link).await.unwrap();
+    }
+    assert_eq!(world.record().state, SandboxState::Asleep);
+    assert_eq!(world.record().snapshot, Some(snapshot));
+    let third = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.boot(&third).await;
+    assert_eq!(world.provider.workspace_digest(&third).unwrap(), kept);
+}
+
+#[tokio::test]
+async fn a_failing_audit_fails_the_give_up_but_the_instance_is_still_stopped() {
+    let world = only_the_runner_snapshots();
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let link = Link::default();
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.boot(&first).await;
+    admission.admit(&world.hello(&first, 1)).await.unwrap();
+    link.connect(&first);
+    controller.sleep(CHAT, person(), &link).await.unwrap();
+    for _ in 0..4 {
+        controller.sweep(&link).await.unwrap();
+    }
+    let snapshot = world.record().snapshot.unwrap();
+    let second = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.boot(&second).await;
+    admission.admit(&world.hello(&second, 1)).await.unwrap();
+
+    *link.absent.lock().unwrap() = Duration::from_secs(400);
+    world.advance(Duration::from_secs(400));
+    world.audit.fail(true);
+    assert!(matches!(
+        controller.sweep(&link).await,
+        Err(ControllerError::Audit { also: None, .. })
+    ));
+    let record = world.record();
+    assert!(matches!(record.state, SandboxState::Stopping { .. }));
+    assert_eq!(record.snapshot, Some(snapshot));
+    assert_eq!(
+        link.closed.lock().unwrap().last().cloned(),
+        Some((second.name(), Closing::Sleeping)),
+        "the lost runner's connection is closed although its audit failed"
+    );
+    assert_ne!(
+        world.provider.state(&second).await.unwrap(),
+        InstanceState::Running,
+        "the given-up instance is stopped although its audit failed"
+    );
+}
+
+#[tokio::test]
+async fn a_runner_that_dials_again_is_not_given_up() {
+    let world = only_the_runner_snapshots();
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let link = Link::default();
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.boot(&first).await;
+    let mut session = world.hello(&first, 1);
+    session.credential = admission
+        .admit(&world.hello(&first, 1))
+        .await
+        .unwrap()
+        .adopt
+        .session;
+    world.advance(Duration::from_secs(400));
+    *link.absent.lock().unwrap() = Duration::from_secs(400);
+    admission.admit(&session).await.unwrap();
+    let swept = controller.sweep(&link).await.unwrap();
+    assert!(swept.abandoned.is_empty());
+    assert!(matches!(world.record().state, SandboxState::Awake { .. }));
+}
+
 #[tokio::test]
 async fn a_runner_that_dials_again_keeps_its_sandbox_awake() {
     let world = World::new();

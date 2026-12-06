@@ -14,6 +14,7 @@ sources:
   - crates/nessa-auth/src/domain/person_name.rs
   - crates/nessa-auth/src/application/people_admin.rs
   - crates/nessa-auth/src/adapters/local/registry/people.rs
+  - crates/nessa-auth/src/adapters/local/registry/external.rs
   - crates/nessa-auth/src/adapters/cedar/policies.cedar
   - crates/nessa-gateway/src/product/people.rs
   - crates/nessa-server/src/composition/account_name.rs
@@ -71,6 +72,7 @@ stateDiagram-v2
 | --- | --- |
 | Bootstrap | The owner's principal gets the computer account's full name (its login name when that is empty). |
 | `credential.issue` | A human principal registered for the first time must carry `displayName`. Issuing again for a principal the registry holds keeps its name; a different name is a conflict, not a rename. |
+| Hosted sign-in | A person an identity provider signs in ([membership sources](auth-membership-sources.md)) is not registered by `credential.issue`. Their first name is the invite's, else the provider profile's, else the name the provider's member list gave them, and it is written only while they have none: at the sign-in that creates the principal, or at a later sign-in with its own record (before: none, initiator: the person). A name that is not valid is no name. After that only `principal.rename` changes it. |
 | `principal.rename` | Cedar `principal.rename` allows an org admin only. Saved when the revision is current, with its cause and initiator, as revision N + 1. |
 | Names | Trimmed, 1 to 64 characters, no control characters. |
 | Readers | Each people answer carries `displayName` for every person it lists. |
@@ -82,11 +84,14 @@ stateDiagram-v2
 - `NoLostEdit`: a rename never applies over a revision it did not read.
 - `NamedStayNamed`: a registered person always has a name.
 
+The model has only people an admin registers. A hosted person is outside it: their first name may come from the provider's profile and not from an admin, and they have no name until an invite or a profile gives one, so `OnlyAdminsName` and `NamedStayNamed` as worded hold for registered people only. Renames follow all three rules for everyone.
+
 ## Verification
 
 - The model: `PersonNames.tla`, 4 negative controls in `scripts/state-docs/probes/person-names.mjs` (a member renames, a rename from an older revision applies, a member registers, a rename clears a name).
 - The registry: `people_tests.rs` (a stale revision is refused, a rename survives reopening, an outsider is not found, a new human needs a name, a reissue keeps the name and refuses a different one).
 - The gateway: `tests/product/people.rs` (an admin renames anyone, themselves included, at the revision they read; a member is refused for everyone, themselves included; share candidates carry names and match a query by name).
+- A hosted person's first name: `external_tests.rs` (a profile name is written once and never overwritten; a listed name reaches the principal made later) and `roster_tests.rs` (the invite's name wins over the token's; an invalid name is no name).
 - The registry's `names` read: `people_tests.rs` (members are named; an outsider and another organization are not).
 - Comment authors: `note_names` in `product/conversation.rs` (a held name is set, an unheld one cleared, `you` only on the reader's own); `transcript-note.test.tsx` (a comment shows its name, and the fallback, never the id, without one).
 - The window: `personName` in `conversation/model/person-name.ts` is the one place a name or its fallback is chosen, for the desktop window and the transcript alike, held by `scripts/architecture/person-names.mjs`. The team page's `naming` state in `team-page.ts` sends one rename at the revision Settings read.

@@ -17,6 +17,7 @@ pub enum SandboxAction {
     WakeTimedOut,
     Settled,
     RunnerLost,
+    RunnerGivenUp,
     SweepOrphan,
 }
 

@@ -444,7 +444,7 @@ impl SandboxProvider for Ec2SandboxProvider {
     fn capabilities(&self) -> ProviderCapabilities {
         ProviderCapabilities {
             kind: ProviderKind::Ec2,
-            snapshots: SnapshotMode::RunnerArchive {
+            snapshots: SnapshotMode::RunnerUpload {
                 max_bytes: self.snapshot_max_bytes,
             },
             egress: self.egress,

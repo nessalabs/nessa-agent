@@ -165,6 +165,7 @@ impl LeaderSandboxes {
             budgets: Budgets {
                 wake: timing.wake.unwrap_or(defaults.wake),
                 lost_runner: timing.lost_runner.unwrap_or(defaults.lost_runner),
+                give_up: defaults.give_up,
             },
             clock: wall_clock(),
             audit: Arc::new(MeteredAudit::new(

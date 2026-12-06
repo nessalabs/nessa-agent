@@ -50,6 +50,7 @@ pub struct SpecTemplate {
 pub struct Budgets {
     pub wake: Duration,
     pub lost_runner: Duration,
+    pub give_up: Duration,
 }
 
 impl Default for Budgets {
@@ -57,6 +58,7 @@ impl Default for Budgets {
         Self {
             wake: Duration::from_secs(180),
             lost_runner: Duration::from_secs(90),
+            give_up: Duration::from_secs(300),
         }
     }
 }
@@ -775,6 +777,27 @@ impl SandboxController {
         Ok(snapshot)
     }
 
+    async fn give_up(
+        &self,
+        trail: &mut Trail,
+        lost: &Stored,
+        link: &dyn RunnerLink,
+    ) -> Result<(), ControllerError> {
+        let key = lost.record.instance_key();
+        let Some(stopping) = lifecycle::give_up(&lost.record, self.decide()) else {
+            return Err(ControllerError::Raced);
+        };
+        match self.write(trail, SandboxAction::RunnerGivenUp, Some(lost), &stopping)? {
+            Write::Committed(_) => {}
+            Write::Raced => return Err(ControllerError::Raced),
+        }
+        link.close(&key, Closing::Sleeping);
+        if let Err(error) = self.parts.provider.stop(&key).await {
+            tracing::info!(%error, sandbox = %key, "stop not asked; the sweep asks again");
+        }
+        Ok(())
+    }
+
     async fn drop_unreferenced(
         &self,
         trail: &mut Trail,
@@ -1044,12 +1067,18 @@ impl SandboxController {
                     Presence::Connected => Duration::ZERO,
                     Presence::AbsentFor(absent) => absent,
                 };
-                if !lifecycle::runner_lost(
-                    &stored.record,
-                    absent,
-                    self.parts.budgets.lost_runner,
-                    decide,
-                ) {
+                let forfeits = self
+                    .parts
+                    .provider
+                    .capabilities()
+                    .snapshots
+                    .needs_a_connected_runner();
+                let budget = if forfeits {
+                    self.parts.budgets.give_up
+                } else {
+                    self.parts.budgets.lost_runner
+                };
+                if !lifecycle::runner_lost(&stored.record, absent, budget, decide) {
                     return Ok(());
                 }
                 let state = self.parts.provider.state(&key).await?;
@@ -1066,14 +1095,18 @@ impl SandboxController {
                     key: &key,
                     hold,
                 };
-                let upload = self.parts.uploads.presign(&key).await?;
-                let snapshot = self.provider_snapshot(trail, &key, upload).await?;
-                let stopped = self
-                    .stop_with(trail, SandboxAction::RunnerLost, &stored, snapshot, link)
-                    .await;
+                let stopped = if forfeits {
+                    self.give_up(trail, &stored, link).await
+                } else {
+                    let upload = self.parts.uploads.presign(&key).await?;
+                    let snapshot = self.provider_snapshot(trail, &key, upload).await?;
+                    self.stop_with(trail, SandboxAction::RunnerLost, &stored, snapshot, link)
+                        .await
+                        .map(|_| ())
+                };
                 drop(held);
                 match stopped {
-                    Ok(_) => swept.abandoned.push(sandbox.clone()),
+                    Ok(()) => swept.abandoned.push(sandbox.clone()),
                     Err(ControllerError::Raced) => {}
                     Err(error) => return Err(error),
                 }
