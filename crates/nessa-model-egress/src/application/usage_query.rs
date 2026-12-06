@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 
-use crate::application::EgressStoreError;
+use crate::application::{EgressStoreError, PayerDays};
 use crate::domain::{CostMicros, UtcDay};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -8,6 +8,7 @@ pub struct UsageWindow {
     pub organization: String,
     pub from_ms: u64,
     pub to_ms: u64,
+    pub payers: Vec<PayerDays>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -24,7 +24,7 @@ feature adds reads only: no state, no writer, no cache. The contract is
 - **USAGE-004**: Every count in the three sources lands in the total once and on at most one row, and paging by subject returns every row once in order, whatever the page size.
   Required scenarios: every-count-lands-once-and-pages-split-the-rows
 
-- **USAGE-005**: The answer names the last UTC day every reconciled payer was checked through against its provider's cost report (`reconciledThrough`, null before any day was checked), and the provider cost of the window's days that no ledger row explains (`unattributedMicros`, organization level, absent under a team filter). Unattributed cost is not part of any row or of the total.
+- **USAGE-005**: The answer names the last UTC day every report account was checked through against its provider's cost report (`reconciledThrough`, null when there is no report account or one of them has no day yet), and the provider cost of the window's days that no ledger row explains (`unattributedMicros`, organization level, absent under a team filter). Unattributed cost is not part of any row or of the total.
   Required scenarios: unattributed-cost-and-the-day-reconciled-through
 
 ## Plan

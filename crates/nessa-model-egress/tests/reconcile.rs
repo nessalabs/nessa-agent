@@ -97,6 +97,7 @@ async fn spec_recon_003_the_anthropic_report_sums_one_workspace_over_every_page(
             r#"{"data":[{"starting_at":"2025-12-06T00:00:00Z","ending_at":"2025-12-07T00:00:00Z","results":[
                 {"amount":"123.45","currency":"USD","workspace_id":"wrkspc_nessa","description":null},
                 {"amount":"900","currency":"USD","workspace_id":"wrkspc_other"},
+                {"amount":"-3.45","currency":"USD","workspace_id":"wrkspc_nessa"},
                 {"amount":"7","currency":"USD","workspace_id":null}]}],
               "has_more":true,"next_page":"page_2"}"#,
         ),
@@ -119,7 +120,7 @@ async fn spec_recon_003_the_anthropic_report_sums_one_workspace_over_every_page(
     assert_eq!(
         found,
         Some(ProviderDay {
-            cost: cost(1_234_501)
+            cost: cost(1_200_001)
         })
     );
     let heard = heard.lock().unwrap();
@@ -202,7 +203,7 @@ async fn spec_recon_003_a_report_that_is_refused_down_or_malformed_is_an_error()
         ),
         (
             200,
-            r#"{"data":[{"starting_at":"2025-12-06T00:00:00Z","results":[{"amount":"-1","currency":"USD","workspace_id":null}]}],"has_more":false,"next_page":null}"#,
+            r#"{"data":[{"starting_at":"2025-12-06T00:00:00Z","results":[{"amount":"--1","currency":"USD","workspace_id":null}]}],"has_more":false,"next_page":null}"#,
             |error| matches!(error, ReportError::Malformed(_)),
         ),
         (
@@ -242,7 +243,7 @@ async fn spec_recon_003_the_openai_report_sums_a_project_in_dollars() {
     let body = format!(
         r#"{{"object":"page","data":[{{"object":"bucket","start_time":{start},"end_time":{},"results":[
             {{"object":"organization.costs.result","amount":{{"value":0.06,"currency":"usd"}},"project_id":"proj_nessa"}},
-            {{"amount":{{"value":2,"currency":"usd"}}}},
+            {{"amount":{{"value":2.0000000000000000001,"currency":"usd"}}}},
             {{"amount":{{"value":6e-8,"currency":"USD"}}}},
             {{"amount":{{"value":-0.5,"currency":"usd"}}}}]}}],"has_more":false,"next_page":null}}"#,
         start + 86_400
@@ -258,7 +259,7 @@ async fn spec_recon_003_the_openai_report_sums_a_project_in_dollars() {
     assert_eq!(
         report.day(&project, day("2025-12-06")).await.unwrap(),
         Some(ProviderDay {
-            cost: cost(2_060_001)
+            cost: cost(1_560_002)
         })
     );
     assert_eq!(report.day(&project, day("2025-12-06")).await.unwrap(), None);
@@ -320,11 +321,12 @@ fn spec_recon_002_the_days_due_follow_the_last_written_day_up_to_the_last_final_
     );
     assert_eq!(texts(days_due(Some(day("2025-12-09")), noon, 0)), [""; 0]);
     assert_eq!(texts(days_due(Some(day("2026-01-09")), noon, 0)), [""; 0]);
-    let first = days_due(None, noon, 0);
-    assert_eq!(first.len(), 31);
-    assert_eq!(first[0].to_string(), "2025-11-09");
-    assert_eq!(first[30].to_string(), "2025-12-09");
-    assert_eq!(days_due(Some(day("2025-01-01")), noon, 0), first);
+    assert_eq!(texts(days_due(None, noon, 0)), ["2025-12-09"]);
+    assert_eq!(texts(days_due(None, noon, 2 * DAY_MS)), ["2025-12-07"]);
+    let behind = days_due(Some(day("2025-01-01")), noon, 0);
+    assert_eq!(behind.len(), 31);
+    assert_eq!(behind[0].to_string(), "2025-01-02");
+    assert_eq!(behind[30].to_string(), "2025-02-01");
     for final_after in [0, 1, DAY_MS - 1, DAY_MS, 3 * DAY_MS] {
         for at in [today.start_ms(), noon, today.end_ms() - 1] {
             for due in days_due(None, at, final_after) {
@@ -518,6 +520,7 @@ async fn spec_recon_002_a_run_writes_each_final_day_in_order_and_stops_where_a_r
                 organization: ORG.into(),
                 from_ms: day("2025-12-01").start_ms(),
                 to_ms: today.end_ms(),
+                payers: vec![red(EgressProvider::Anthropic), red(EgressProvider::Openai)],
             },
             &UsageGrouping::Organization,
         )
@@ -576,6 +579,12 @@ async fn spec_recon_005_the_report_accounts_file_names_payers_and_the_schedule()
         r#"{"accounts":[{"payerKind":"person","payerGroup":"g","provider":"anthropic","adminKey":"k"}]}"#,
         r#"{"accounts":[],"extra":1}"#,
         r#"{"finalAfterMs":-1,"accounts":[]}"#,
+        r#"{"accounts":[
+            {"payerKind":"team","payerGroup":"g","provider":"anthropic","adminKey":"k","scope":"a"},
+            {"payerKind":"team","payerGroup":"g","provider":"anthropic","adminKey":"k","scope":"b"}]}"#,
+        r#"{"accounts":[
+            {"payerKind":"team","payerGroup":"g","provider":"openai","adminKey":"k"},
+            {"payerKind":"team","payerGroup":"h","provider":"openai","adminKey":"k"}]}"#,
     ] {
         std::fs::write(&path, bad).unwrap();
         assert!(

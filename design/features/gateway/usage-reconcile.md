@@ -18,20 +18,20 @@ negative controls). The contract is
 
 ## Requirements
 
-- **RECON-001**: A provider day (payer, provider, UTC day) is written once. One transaction refuses a day that still has an open permit, reads the ledger's cost for the day, inserts the row, and only when its own insert landed adds `max(0, provider - ledger)` to the organization account's settled cost for the day and month the store clock gives. A second writer changes nothing. A provider cost under the ledger's charges nothing.
-  Required scenarios: written-and-charged-once, waits-for-its-open-requests, under-the-ledger-charges-nothing
-- **RECON-002**: A run takes each report account's days in order, from the day after its last written day (at most 31 days back) up to the last day that has been over for the settle delay (48 hours unless the accounts file says otherwise). A day with no final report, an open permit or a failed report stops that account until the next run; other accounts go on.
+- **RECON-001**: A provider day (payer, provider, UTC day) is written once, and an account's days are written in order with no gap. One transaction refuses a day the store clock is still inside, a day that still has an open permit and a day that is not the one after the account's last row, reads the ledger's cost for the day, inserts the row, and only when its own insert landed adds the unattributed cost to the organization account's settled cost for the day and month the store clock gives. The unattributed cost is `max(0, provider - ledger - surplus)`, where the surplus is what the ledger held over the provider's cost on the day before: a request admitted before midnight and billed after it is not counted twice. A second writer changes nothing.
+  Required scenarios: written-and-charged-once, waits-for-its-open-requests, under-the-ledger-is-carried-to-the-next-day
+- **RECON-002**: A run takes each report account's days in order, from the day after its last written day, at most 31 days a run, up to the last day that has been over for the settle delay (48 hours unless the accounts file says otherwise). An account with no day yet starts at that last day, so cost from before it was added is never charged. A day with no final report, an open permit or a failed report stops that account until the next run; other accounts go on.
   Required scenarios: the-days-due-follow-the-last-written-day-up-to-the-last-final-day, a-run-writes-each-final-day-in-order-and-stops-where-a-report-is-missing
-- **RECON-003**: A provider's day is read from its documented cost report with the account's admin credential and scope: Anthropic's `GET /v1/organizations/cost_report` grouped by workspace (amounts in cents), OpenAI's `GET /v1/organization/costs` filtered by project (amounts in dollars). Amounts become micro-dollars rounded up. A day with no bucket is not final yet. A refused, unreachable or malformed report is an error and writes nothing.
+- **RECON-003**: A provider's day is read from its documented cost report with the account's admin credential and scope: Anthropic's `GET /v1/organizations/cost_report` grouped by workspace (amounts in cents), OpenAI's `GET /v1/organization/costs` filtered by project (amounts in dollars). Amounts become micro-dollars rounded up, a credit (a negative amount) is taken off the day's sum, and a day's cost is never under zero. A day with no bucket is not final yet. A refused, unreachable or malformed report is an error and writes nothing.
   Required scenarios: the-anthropic-report-sums-one-workspace-over-every-page, the-anthropic-report-reads-the-default-workspace-and-days-not-there-yet, a-report-that-is-refused-down-or-malformed-is-an-error, the-openai-report-sums-a-project-in-dollars
 - **RECON-004**: Each written day records its drift (provider minus ledger) as the metric `nessa.egress.reconcile_drift_micros`, and warns when the drift is over 1 % of the provider's cost or $1, whichever is more.
   Required scenarios: drift-alerts-over-one-percent-or-one-dollar-whichever-is-more
-- **RECON-005**: The report accounts are an operator file, `<namespace>/egress/report-accounts.json` (or `NESSA_EGRESS_REPORT_ACCOUNTS`): each account names a payer, a provider, an admin key and the provider scope only Nessa uses. A file that is missing means no reconciliation; a file that is not the documented shape is refused whole.
+- **RECON-005**: The report accounts are an operator file, `<namespace>/egress/report-accounts.json` (or `NESSA_EGRESS_REPORT_ACCOUNTS`): each account names a payer, a provider, an admin key and the provider scope only Nessa uses. A file that is missing means no reconciliation; a file that is not the documented shape, names one payer and provider twice, or names one admin key and scope for two payers is refused whole.
   Required scenarios: the-report-accounts-file-names-payers-and-the-schedule
 
 ## Plan
 
-- [x] `model` `UsageReconcile.tla` with four negative controls and three witnesses.
+- [x] `model` `UsageReconcile.tla` with five negative controls and four witnesses.
 - [x] `store` `provider_days` in the egress ledger and `ProviderDays` on `Ledger` (SQLite and Postgres).
 - [x] `reports` `ProviderUsageReport` with the Anthropic, OpenAI and fake adapters.
 - [x] `job` `Reconciler` run by the leader's scheduler, hourly.
@@ -43,17 +43,20 @@ negative controls). The contract is
 ## Design notes
 
 - A row is never rewritten. A provider that revises a day later is not followed, so the charge is made once and `CountersMatchLedger`'s unattributed term stays the sum of the rows written in a period.
-- The charge lands on the period of the write, not of the day: a limit acts on what is known now, and the row's `checked_at_ms` says which period holds it.
+- The charge lands on the period of the write, not of the day: a limit acts on what is known now, and the row's `checked_at_ms` says which period holds it. After the job was down for days, the days it catches up on are all charged on the day it catches up.
+- Only one day's surplus is carried. A ledger that holds more than the provider bills for weeks (forfeits are charged at the reservation) must not hide outside spend for as long.
+- A day that can never be written (a report that stays malformed, a permit left open under a live holder) holds its account there and `reconciledThrough` stops moving, which is what an admin sees. No day is skipped.
+- `reconciledThrough` is asked for the accounts the file names now: an account with no day yet makes it null, and an account taken out of the file no longer holds it back. Its written days still count in `unattributedMicros`.
 - Any open permit admitted in the day holds the day back, whoever pays, because a forward the provider already bills is not in the ledger until it settles. The 48 hour delay is far above the 15 minute stream timeout, so this is rare.
 - The provider's cost report is the authority for what was billed, the ledger for what Nessa can attribute. The reconciler keeps neither: it stores the two sums it compared and the difference.
 - Anthropic reports cost per workspace, not per key, so a payer needs a workspace only Nessa uses. OpenAI filters by project.
 - Anthropic documents `/v1/organizations/cost_report` as the legacy report and points new integrations to `/v1/organizations/analytics/cost`. The legacy report is the one with a stable public shape for Console organizations today; the adapter is one file to replace.
-- Money is parsed as decimal text, never through a float, and rounded up to the micro-dollar.
+- Money is parsed as decimal text, never through a float, and rounded up to the micro-dollar. OpenAI's amount is a JSON number and is read as its raw text.
 
 ## Verification
 
 - Model: `node scripts/state-docs/check.mjs --models --page=gateway-usage-reconcile`, probes in `scripts/state-docs/probes/usage-reconcile.mjs`.
-- RECON-001: ledger contract suite on SQLite and Postgres (`a_provider_day_is_written_and_charged_once` with eight concurrent writers, `a_provider_day_waits_for_its_open_requests`, `a_provider_day_under_the_ledger_charges_nothing`) in `crates/nessa-model-egress/src/application/contract_tests/ledger.rs`.
+- RECON-001: ledger contract suite on SQLite and Postgres (`a_provider_day_is_written_and_charged_once` with eight concurrent writers, `a_provider_day_waits_for_its_open_requests`, `a_provider_day_under_the_ledger_is_carried_to_the_next_day`) in `crates/nessa-model-egress/src/application/contract_tests/ledger.rs`.
 - RECON-002 to RECON-005: `spec_recon_*` in `crates/nessa-model-egress/tests/reconcile.rs`, the adapters against a local HTTP server.
 - `a_decimal_amount_becomes_micros_rounded_up`, `days_step_and_hold_instants` (domain).
 - `spec_usage_005_unattributed_cost_and_the_day_reconciled_through` (gateway).

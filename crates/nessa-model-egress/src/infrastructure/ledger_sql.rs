@@ -177,6 +177,26 @@ fn limit_id(scope: &BudgetScope) -> &str {
     }
 }
 
+fn last_day_in(
+    tx: &mut dyn nessa_sql::Tx,
+    days: &PayerDays,
+) -> Result<Option<UtcDay>, EgressStoreError> {
+    let last: Option<String> = tx
+        .query_one(
+            "SELECT MAX(day) FROM provider_days
+             WHERE organization_id = ?1 AND payer_kind = ?2 AND payer_id = ?3 AND provider = ?4",
+            params![
+                days.organization.clone(),
+                payer_kind_text(days.payer_kind),
+                days.payer_group.clone(),
+                provider_text(days.provider)
+            ],
+        )?
+        .get(0)?;
+    last.map(|day| UtcDay::parse(&day).ok_or_else(|| corrupt("a reconciled day")))
+        .transpose()
+}
+
 fn micros(value: i64) -> Result<CostMicros, EgressStoreError> {
     CostMicros::new(value).ok_or_else(|| corrupt("a negative cost"))
 }
@@ -798,16 +818,15 @@ impl SqlLedger {
                 )?
                 .get(0)?,
             )?;
-            let through: Option<String> = tx
-                .query_one(
-                    "SELECT MIN(last) FROM (SELECT MAX(day) AS last FROM provider_days
-                     WHERE organization_id = ?1 GROUP BY payer_kind, payer_id, provider) AS each",
-                    params![window.organization.clone()],
-                )?
-                .get(0)?;
-            let reconciled_through = through
-                .map(|day| UtcDay::parse(&day).ok_or_else(|| corrupt("a reconciled day")))
-                .transpose()?;
+            let mut reconciled_through = None;
+            for payer in &window.payers {
+                let Some(last) = last_day_in(tx, payer)? else {
+                    reconciled_through = None;
+                    break;
+                };
+                reconciled_through =
+                    Some(reconciled_through.map_or(last, |through: UtcDay| through.min(last)));
+            }
             Ok(UsageTotals {
                 rows,
                 total,
@@ -819,22 +838,7 @@ impl SqlLedger {
     }
 
     fn last_day_now(&self, days: &PayerDays) -> Result<Option<UtcDay>, EgressStoreError> {
-        self.store.read(|tx| {
-            let last: Option<String> = tx
-                .query_one(
-                    "SELECT MAX(day) FROM provider_days
-                     WHERE organization_id = ?1 AND payer_kind = ?2 AND payer_id = ?3 AND provider = ?4",
-                    params![
-                        days.organization.clone(),
-                        payer_kind_text(days.payer_kind),
-                        days.payer_group.clone(),
-                        provider_text(days.provider)
-                    ],
-                )?
-                .get(0)?;
-            last.map(|day| UtcDay::parse(&day).ok_or_else(|| corrupt("a reconciled day")))
-                .transpose()
-        })
+        self.store.read(|tx| last_day_in(tx, days))
     }
 
     fn record_day_now(
@@ -846,6 +850,28 @@ impl SqlLedger {
         self.store.write(|tx| {
             let now = self.now(tx)?;
             let (from, to) = (as_i64(day.start_ms())?, as_i64(day.end_ms())?);
+            if now < day.end_ms() {
+                return Ok(DayRecorded::Open);
+            }
+            let before = match last_day_in(tx, days)? {
+                Some(last) if day <= last => return Ok(DayRecorded::Already),
+                Some(last) if day != last.next() => return Ok(DayRecorded::Ahead),
+                Some(last) => {
+                    let found = tx.query_one(
+                        "SELECT provider_micros, ledger_micros FROM provider_days
+                         WHERE organization_id = ?1 AND payer_kind = ?2 AND payer_id = ?3 AND provider = ?4 AND day = ?5",
+                        params![
+                            days.organization.clone(),
+                            payer_kind_text(days.payer_kind),
+                            days.payer_group.clone(),
+                            provider_text(days.provider),
+                            last.to_string()
+                        ],
+                    )?;
+                    micros(found.get(1)?)?.over(micros(found.get(0)?)?)
+                }
+                None => CostMicros::ZERO,
+            };
             if tx
                 .query_opt(
                     "SELECT 1 FROM budget_permits WHERE admitted_at_ms >= ?1 AND admitted_at_ms < ?2 LIMIT 1",
@@ -865,7 +891,10 @@ impl SqlLedger {
                 )?
                 .get(0)?,
             )?;
-            let unattributed = provider.over(ledger);
+            let explained = ledger
+                .checked_add(before)
+                .ok_or_else(|| corrupt("a reconciled day"))?;
+            let unattributed = provider.over(explained);
             let landed = tx.execute(
                 "INSERT INTO provider_days(organization_id, payer_kind, payer_id, provider, day,
                    provider_micros, ledger_micros, unattributed_micros, checked_at_ms)

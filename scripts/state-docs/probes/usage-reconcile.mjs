@@ -34,6 +34,12 @@ export const probes = [
   },
   {
     document,
+    name: "Compare a day's cost with that day's ledger rows alone",
+    expectedRules: ["NoCostCountedTwice"],
+    mutate: off("CarryTheSurplus"),
+  },
+  {
+    document,
     name: "Witness: a second runner reaches a day that is already written",
     expectedRules: ["Witness"],
     mutate: witness("NoSecondRunnerOnAWrittenDay"),
@@ -49,5 +55,11 @@ export const probes = [
     name: "Witness: a day is written after the period rolled",
     expectedRules: ["Witness"],
     mutate: witness("NoWriteAfterRoll"),
+  },
+  {
+    document,
+    name: "Witness: a day takes the surplus of the day before",
+    expectedRules: ["Witness"],
+    mutate: witness("NoSurplusCarried"),
   },
 ]

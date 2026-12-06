@@ -9,7 +9,9 @@ summary: "Once a day the leader compares each payer's ledger cost for a UTC day
   provider_days row and adds the cost the ledger does not explain to the
   organization account of the current period. The row is written once, only when
   no request admitted in the day is still open, from a ledger sum read in that
-  same transaction."
+  same transaction. What the ledger held over the provider's cost on the day
+  before explains that much of the day's cost, so a request billed after
+  midnight is not counted twice."
 sources:
   - docs/state/tla/services/gateway/UsageReconcile.tla
   - docs/state/tla/services/gateway/CostLimits.tla
@@ -21,20 +23,22 @@ model:
   spec: tla/services/gateway/UsageReconcile.tla
   config: tla/services/gateway/UsageReconcile.cfg
   steps:
-    Read: "A runner reads, outside any transaction, whether the day has a row, the
-      period and the ledger's cost, and fetches the provider's report."
-    Write: "The write transaction skips a day with an open permit, inserts the row
-      unless one exists, and charges the organization account of the store
+    Read: "A runner takes the first day without a row and reads, outside any
+      transaction, whether it has a row, the period and the ledger's cost, and
+      fetches the provider's report."
+    Write: "The write transaction skips a day with an open permit, takes the day
+      before's surplus, inserts the row unless one exists, and charges the store
       clock's period only when its own insert landed."
+    BillNextDay: "The provider bills the request, admitted late on day 1, on day 2."
     Settle: "The usage of a request admitted in the day arrives and its ledger row
       is written."
     Tick: "The store's clock rolls the period."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-06T10:53:14.691Z
+  date: 2026-12-06T11:19:50.291Z
   config: tla/services/gateway/UsageReconcile.cfg
-  modelDigest: 961d9977616ccde740d60199f0d646e8d429dd6f438656d7f7056f2d1567488b
-  states: 128
+  modelDigest: 97cbae3d4d4f5f220e221295e5fde3501a32b9b0cdcc5bac561effc99496a954
+  states: 272
   held:
     - TypeOK
     - ChargedOncePerDay
@@ -57,13 +61,15 @@ and books it on the organization, so the organization's limit sees it.
 2. For each account it takes the next UTC day that has no row and has been
    over for the settle delay, and asks `ProviderUsageReport::day`. No answer
    yet means the day waits, and so do the days after it.
-3. One store transaction (`ProviderDays::record`): refuse if a permit admitted
-   in the day is still open; read the ledger's `SUM(cost_micros)` for the
-   payer, provider and day; insert the `provider_days` row with the provider's
-   cost, the ledger's cost and the unattributed cost `max(0, provider -
-   ledger)`; only if the insert landed, add the unattributed cost to the
-   organization account's `settled` for the day and month the store clock
-   gives.
+3. One store transaction (`ProviderDays::record`): refuse if the store clock
+   is still inside the day, if a permit admitted in the day is still open, or
+   if the day is not the one after the account's last row; read the ledger's
+   `SUM(cost_micros)` for the payer, provider and day; take the surplus of the
+   day before from its row, `max(0, ledger - provider)`; insert the
+   `provider_days` row with the provider's cost, the ledger's cost and the
+   unattributed cost `max(0, provider - ledger - surplus of the day before)`;
+   only if the insert landed, add the unattributed cost to the organization
+   account's `settled` for the day and month the store clock gives.
 4. The job records the drift as the metric
    `nessa.egress.reconcile_drift_micros` and warns when it is over
    max(1 %, $1).
@@ -93,11 +99,18 @@ the day's row keeps the first final answer.
 - **The ledger sum is read in the write transaction.** Read before, it can
   miss a row that settled in between (`NoCostCountedTwice`).
 
+- **The surplus of the day before is carried.** The ledger counts a request
+  on the day it was admitted and the provider may bill it on the next. Compared
+  day by day alone, the first day is under the ledger and charges nothing, and
+  the second is over it by the request's whole cost (`NoCostCountedTwice`).
+  Only one day's surplus is carried: a ledger that over-reserves for weeks
+  must not hide outside spend for as long.
+
 ## Bounded rule model
 
-One payer, one provider, one day with one request of cost 1 that the provider
-bills, extra provider cost 0 or 1, two runners that each run once, one period
-roll.
+One payer, one provider, two days, one request of cost 1 admitted on the first
+day that the provider bills on the first or the second, extra provider cost 0
+or 1 on the first day, two runners that each run once, one period roll.
 
 ## Adversary actions
 
@@ -113,6 +126,7 @@ defence is in the model and that the control removes the defence.
 | `Tick`: the period rolls between a runner's read and its write | `ChargeInWritePeriod` | Charge the period read before the write transaction | `ChargedOncePerDay` |
 | `Settle`: a request of the day settles after the day was written | `WaitForOpenPermits` | Write a day while a request admitted in it is still in flight | `NoCostCountedTwice` |
 | `Settle`: a request of the day settles between a runner's read and its write | `LedgerReadInWrite` | Read the ledger's cost for the day before the write transaction | `NoCostCountedTwice` |
+| `BillNextDay`: the provider bills a request on the day after it was admitted | `CarryTheSurplus` | Compare a day's cost with that day's ledger rows alone | `NoCostCountedTwice` |
 
 ## Negative controls and witnesses
 
@@ -122,6 +136,8 @@ defence is in the model and that the control removes the defence.
 | Charge the period read before the write transaction | `ChargedOncePerDay` |
 | Write a day while a request admitted in it is still in flight | `NoCostCountedTwice` |
 | Read the ledger's cost for the day before the write transaction | `NoCostCountedTwice` |
+| Compare a day's cost with that day's ledger rows alone | `NoCostCountedTwice` |
 | Witness: a second runner reaches a day that is already written | `Witness` |
 | Witness: a day is written with unattributed cost | `Witness` |
 | Witness: a day is written after the period rolled | `Witness` |
+| Witness: a day takes the surplus of the day before | `Witness` |

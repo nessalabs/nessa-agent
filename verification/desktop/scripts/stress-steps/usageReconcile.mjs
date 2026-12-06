@@ -63,7 +63,10 @@ export default async function usageReconcileStep(run, step, failures) {
       failures.push(
         `after the provider billed 123455000 micros no row explains, the day's unattributed cost went from ${before.unattributedMicros} to ${after.unattributedMicros}`,
       )
-    if (after.reconciledThrough !== yesterday && after.reconciledThrough !== today)
+    if (
+      after.reconciledThrough !== yesterday &&
+      after.reconciledThrough !== dayOf(Date.now() - DAY_MS)
+    )
       failures.push(
         `usage.summary names ${after.reconciledThrough} as reconciled through, not ${yesterday}`,
       )
@@ -78,6 +81,16 @@ export default async function usageReconcileStep(run, step, failures) {
     const within = await admin.usage.summary({ ...window, by: "team" })
     if (within.unattributedMicros !== settled.unattributedMicros)
       failures.push("the unattributed cost differs between groupings of one window")
+    write([])
+    const removed = await admin.usage.summary(window)
+    if (removed.reconciledThrough !== null)
+      failures.push(
+        `with no report account left, usage.summary still names ${removed.reconciledThrough} as reconciled through`,
+      )
+    if (removed.unattributedMicros !== settled.unattributedMicros)
+      failures.push(
+        "taking a report account out changed the unattributed cost of its written days",
+      )
   } finally {
     write([])
     await admin.close()

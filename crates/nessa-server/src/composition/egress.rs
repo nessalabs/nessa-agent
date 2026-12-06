@@ -495,7 +495,27 @@ impl UsageQuery for LedgerOnUse {
         window: &UsageWindow,
         by: &UsageGrouping,
     ) -> Result<UsageTotals, EgressStoreError> {
-        self.ledger().await?.summary(window, by).await
+        let reports = FileReportAccounts::new(self.place.report_accounts());
+        let payers = match reports.read().await {
+            Ok(file) => file.map_or_else(Vec::new, |file| file.accounts),
+            Err(error) => {
+                tracing::warn!(%error, "the report accounts file could not be read");
+                Vec::new()
+            }
+        };
+        let window = UsageWindow {
+            payers: payers
+                .into_iter()
+                .map(|account| PayerDays {
+                    organization: window.organization.clone(),
+                    payer_kind: account.payer_kind,
+                    payer_group: account.payer_group,
+                    provider: account.access.provider,
+                })
+                .collect(),
+            ..window.clone()
+        };
+        self.ledger().await?.summary(&window, by).await
     }
 }
 

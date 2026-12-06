@@ -70,10 +70,27 @@ impl FileReportAccounts {
             let written: Written = serde_json::from_slice(&text)
                 .map_err(|_| EgressStoreError::Corrupt("the report accounts file".into()))?;
             let mut accounts = Vec::new();
+            let mut payers = Vec::new();
+            let mut sources = Vec::new();
             for account in written.accounts {
                 if account.payer_group.is_empty() || account.admin_key.is_empty() {
                     return Err(EgressStoreError::Corrupt("the report accounts file".into()));
                 }
+                let payer = (
+                    account.payer_kind,
+                    account.payer_group.clone(),
+                    account.provider,
+                );
+                let source = (
+                    account.provider,
+                    account.admin_key.clone(),
+                    account.scope.clone(),
+                );
+                if payers.contains(&payer) || sources.contains(&source) {
+                    return Err(EgressStoreError::Corrupt("the report accounts file".into()));
+                }
+                payers.push(payer);
+                sources.push(source);
                 accounts.push(ReportAccount {
                     payer_kind: account.payer_kind,
                     payer_group: account.payer_group,

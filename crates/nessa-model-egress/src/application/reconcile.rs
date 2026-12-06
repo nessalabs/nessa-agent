@@ -8,7 +8,7 @@ use super::keys::ProviderKey;
 use super::store::EgressStoreError;
 use crate::domain::{CostMicros, UtcDay};
 
-pub const LOOK_BACK_DAYS: u64 = 31;
+pub const DAYS_A_RUN: usize = 31;
 pub const FINAL_AFTER_MS: u64 = 48 * 60 * 60 * 1000;
 pub const DRIFT_ALERT_FLOOR_MICROS: i64 = 1_000_000;
 
@@ -87,6 +87,7 @@ pub enum DayRecorded {
     Written(DayRecord),
     Already,
     Open,
+    Ahead,
 }
 
 #[async_trait]
@@ -115,10 +116,9 @@ pub fn drift_alerts(record: &DayRecord) -> bool {
 pub fn days_due(last: Option<UtcDay>, now_ms: u64, final_after_ms: u64) -> Vec<UtcDay> {
     let settled = now_ms.saturating_sub(final_after_ms);
     let first_open = UtcDay::containing(settled);
-    let floor = first_open.earlier(LOOK_BACK_DAYS);
-    let mut day = last.map_or(floor, |last| last.next().max(floor));
+    let mut day = last.map_or_else(|| first_open.earlier(1), UtcDay::next);
     let mut due = Vec::new();
-    while day < first_open {
+    while day < first_open && due.len() < DAYS_A_RUN {
         due.push(day);
         day = day.next();
     }
@@ -189,7 +189,7 @@ impl Reconciler {
                     }
                 }
                 Ok(DayRecorded::Already) => {}
-                Ok(DayRecorded::Open) => {
+                Ok(DayRecorded::Open | DayRecorded::Ahead) => {
                     done.waiting += 1;
                     return;
                 }

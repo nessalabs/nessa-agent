@@ -1,9 +1,9 @@
 use async_trait::async_trait;
 use serde::Deserialize;
 
-use super::{address, page, MAX_PAGES};
+use super::http::{address, page, Sum, MAX_PAGES};
 use crate::application::{ProviderDay, ProviderUsageReport, ReportAccess, ReportError};
-use crate::domain::{CostMicros, UtcDay};
+use crate::domain::UtcDay;
 
 const MICROS_PER_DOLLAR_POWER: u32 = 6;
 
@@ -41,7 +41,7 @@ struct Item {
 
 #[derive(Deserialize)]
 struct Amount {
-    value: serde_json::Number,
+    value: Box<serde_json::value::RawValue>,
     currency: String,
 }
 
@@ -54,7 +54,7 @@ impl ProviderUsageReport for OpenaiCostReport {
     ) -> Result<Option<ProviderDay>, ReportError> {
         let url = format!("{}/organization/costs", self.base.trim_end_matches('/'));
         let (from, to) = (day.start_ms() / 1000, day.end_ms() / 1000);
-        let mut cost = CostMicros::ZERO;
+        let mut cost = Sum::default();
         let mut found = false;
         let mut next: Option<String> = None;
         for _ in 0..MAX_PAGES {
@@ -85,19 +85,11 @@ impl ProviderUsageReport for OpenaiCostReport {
                     if !item.amount.currency.eq_ignore_ascii_case("usd") {
                         return Err(ReportError::Malformed("a currency other than USD".into()));
                     }
-                    let text = item.amount.value.to_string();
-                    if text.starts_with('-') {
-                        continue;
-                    }
-                    let amount = CostMicros::from_decimal(&text, MICROS_PER_DOLLAR_POWER)
-                        .ok_or_else(|| ReportError::Malformed("an amount".into()))?;
-                    cost = cost
-                        .checked_add(amount)
-                        .ok_or_else(|| ReportError::Malformed("an amount".into()))?;
+                    cost.add(item.amount.value.get(), MICROS_PER_DOLLAR_POWER)?;
                 }
             }
             match (answer.has_more, answer.next_page) {
-                (false, _) => return Ok(found.then_some(ProviderDay { cost })),
+                (false, _) => return found.then(|| cost.day()).transpose(),
                 (true, Some(page)) => next = Some(page),
                 (true, None) => {
                     return Err(ReportError::Malformed("more pages and no cursor".into()))

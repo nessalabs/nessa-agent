@@ -277,6 +277,7 @@ pub(super) async fn dispatch(
         organization: organization.as_str().to_owned(),
         from_ms,
         to_ms,
+        payers: Vec::new(),
     };
     let unavailable = |what: &str, error: &dyn std::fmt::Debug| {
         tracing::warn!(what, ?error, "a usage summary source could not be read");
