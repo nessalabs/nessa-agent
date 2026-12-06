@@ -284,3 +284,34 @@ async fn spec_conn_008_unknown_reach_refused() {
     assert_eq!(refusal(&answer), Some(Refusal::Unavailable));
     assert!(opened.opened().is_empty());
 }
+
+#[tokio::test]
+async fn spec_conn_008_person_built_in_rechecks_the_chat() {
+    let opened = opened(Some(TeamSession::Personal));
+    let (client, end) = tokio::io::duplex(1 << 16);
+    let relay = opened.relay.clone();
+    tokio::spawn(async move { relay.serve(end).await });
+    let (from, mut to) = tokio::io::split(client);
+    let mut from = tokio::io::BufReader::new(from);
+    let hello = Hello {
+        server: PERSON.into(),
+        configuration: built_in_digest(&key(), &tools(PERSON, true)),
+        session: opened.token.clone(),
+    };
+    write_line(&mut to, &hello).await.unwrap();
+    assert_eq!(
+        read_line::<Answer>(&mut from).await.unwrap(),
+        Answer::Accepted
+    );
+    *opened.team.as_ref().unwrap().session.lock().unwrap() = TeamSession::Team(vec![linear()]);
+    let call = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": "anything", "arguments": {}},
+    });
+    write_line(&mut to, &call).await.unwrap();
+    let answer = read_line::<Value>(&mut from).await.unwrap();
+    assert_eq!(answer["id"], 1);
+    assert_eq!(answer["result"]["isError"], true, "{answer}");
+}

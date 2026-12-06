@@ -1120,6 +1120,11 @@ struct Slot {
     /// Set once this slot's kept stop waits to be asked again
     /// ([`ConversationService::stop_again_when_accounted`]): one wait a slot.
     asking_again: AtomicBool,
+    /// What this slot's agent's latest provider open was offered, `Unknown`
+    /// included; `None` until an open asked. Kept with the agent it
+    /// describes, so it goes with that agent and no other agent's open
+    /// writes it.
+    offered: std::sync::Mutex<Option<crate::mcp_servers::application::TeamSession>>,
 }
 impl Slot {
     // Read the actual SDK/lease owner's resource receipt for this exact Slot,
@@ -1142,6 +1147,7 @@ impl Slot {
             closing: AtomicBool::new(false),
             closing_changes: tokio::sync::Mutex::new(()),
             asking_again: AtomicBool::new(false),
+            offered: std::sync::Mutex::new(None),
         }
     }
     /// The conversation is in use at `now_ms`.
@@ -1229,10 +1235,6 @@ struct Inner {
     /// Unbound, a person reaches only their own.
     group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
     team_profiles: OnceLock<crate::application::agent_profiles::TeamProfiles>,
-    /// What each chat's latest provider open was offered, so a message
-    /// can tell when the chat's reach has moved since.
-    opened_reach:
-        std::sync::Mutex<HashMap<ConversationId, crate::mcp_servers::application::TeamSession>>,
     resource_shares: OnceLock<Arc<dyn crate::application::ResourceShares>>,
     org_links: OnceLock<Arc<dyn crate::application::OrgLinkStore>>,
     issue_shares: OnceLock<Arc<dyn crate::application::IssueShareAdmission>>,
@@ -1909,7 +1911,6 @@ impl ConversationService {
                 credential_devices: OnceLock::new(),
                 group_closure: OnceLock::new(),
                 team_profiles: OnceLock::new(),
-                opened_reach: std::sync::Mutex::default(),
                 resource_shares: OnceLock::new(),
                 org_links: OnceLock::new(),
                 issue_shares: OnceLock::new(),
@@ -4741,7 +4742,7 @@ impl ConversationService {
                     || (resumption::stuck(&live).await && service.settles(&live).await)
                 {
                     Some(Reopen::Ended)
-                } else if service.reach_moved(&id, &live, &execution).await {
+                } else if service.reach_moved(&id, &owner, &live, &execution).await {
                     Some(Reopen::ReachMoved)
                 } else {
                     None
@@ -8492,11 +8493,6 @@ impl ConversationService {
             owned
         };
         if released {
-            self.inner
-                .opened_reach
-                .lock()
-                .expect("opened reach")
-                .remove(id);
             self.inner.live_changes.publish(id);
             // Ended, however it ended: its apps too. Every stop ends them
             // first, by whoever stopped it; this is for any other way out,

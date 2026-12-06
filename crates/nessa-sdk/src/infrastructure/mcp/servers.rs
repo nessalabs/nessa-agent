@@ -328,6 +328,10 @@ pub(super) struct Live {
 struct Session {
     id: u64,
     server: String,
+    /// Opened as the server configured here under `server`, not under an
+    /// authorization of its own ([`McpServers::open_remote_authorized`]):
+    /// the sessions [`McpServers::close_named`] closes.
+    configured: bool,
     /// The SDK session and grant it was opened for; `None` for a session
     /// opened once ([`McpServers::open_once`]), which belongs to none.
     owned_by: Option<McpOwner>,
@@ -852,6 +856,7 @@ impl McpServers {
             .expect("http exchange")
             .clone()
             .ok_or(McpError::Unreachable)?;
+        let configured = authorization.is_none();
         let authorization = authorization
             .unwrap_or_else(|| inner.authorization.lock().expect("authorization").clone());
         let (session, incoming) = HttpSession::open(
@@ -868,7 +873,7 @@ impl McpServers {
         ));
         let deadline = inner.clock.now() + INITIALIZE_TIMEOUT;
         let server = remote.name().to_owned();
-        self.finish_open(connection, None, server, owner, deadline)
+        self.finish_open(connection, None, server, owner, deadline, configured)
             .await
     }
 
@@ -913,8 +918,15 @@ impl McpServers {
             process,
         } = inner.launcher.launch(given.as_ref().unwrap_or(launch))?;
         let connection = Arc::new(Connection::open(output, input, inner.clock.clone()));
-        self.finish_open(connection, process, server.to_owned(), owner, deadline)
-            .await
+        self.finish_open(
+            connection,
+            process,
+            server.to_owned(),
+            owner,
+            deadline,
+            true,
+        )
+        .await
     }
 
     async fn finish_open(
@@ -924,6 +936,7 @@ impl McpServers {
         server: String,
         owner: Option<McpOwner>,
         deadline: crate::infrastructure::clock::ClockInstant,
+        configured: bool,
     ) -> Result<McpSession, McpError> {
         let inner = &self.inner;
         let handshake = async {
@@ -986,6 +999,7 @@ impl McpServers {
             let session = Arc::new(Session {
                 id: live.next,
                 server: server.to_owned(),
+                configured,
                 owned_by: owner,
                 connection,
                 initialized: Arc::new(initialized),
@@ -1180,12 +1194,14 @@ impl McpServers {
     /// Close every open session of the configured server `name`. Calls waiting
     /// end [`McpError::Closed`]. Other servers' sessions stay open. An
     /// authorization owner calls this when a grant is retired, so a token
-    /// that must not be used again is not left on an open session.
+    /// that must not be used again is not left on an open session. A session
+    /// opened under an authorization of its own is not the configured
+    /// server's, whatever its name, and stays open.
     pub fn close_named(&self, name: &str) {
         let sessions: Vec<Arc<Session>> = self
             .open_sessions()
             .into_iter()
-            .filter(|session| session.server == name)
+            .filter(|session| session.configured && session.server == name)
             .collect();
         for session in sessions {
             session.connection.close(McpError::Closed);

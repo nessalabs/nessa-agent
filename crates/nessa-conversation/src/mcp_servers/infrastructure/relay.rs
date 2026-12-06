@@ -403,11 +403,24 @@ impl Relay {
                 return;
             }
             let session = owner.session().clone();
+            let gate = self
+                .team
+                .as_ref()
+                .and_then(|slot| slot.get().cloned())
+                .filter(|_| server.person_credentials())
+                .map(|team| -> Arc<dyn CallGate> {
+                    Arc::new(ChatGate {
+                        team,
+                        session: session.clone(),
+                        connector: None,
+                    })
+                });
             super::built_in::serve(
                 server.clone(),
                 session,
                 hello.session,
                 self.grants.clone(),
+                gate,
                 input,
                 output,
             )

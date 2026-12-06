@@ -25,35 +25,29 @@ fn stand_in(organization: &OrganizationId, connector: &TeamConnector) -> Option<
 }
 
 impl ConversationService {
-    /// [`Self::team_session`] for a provider open, kept as what that open
-    /// was offered.
+    /// [`Self::team_session`] for a provider open, kept on the opening
+    /// agent's slot as what that open was offered. Every agent opens under the slot `resolve_opening` put in place
+    /// before starting it, so the slot found here is the opening agent's.
     pub async fn team_session_opened(&self, id: &ConversationId) -> TeamSession {
         let offered = self.team_session(id).await;
-        let mut opened = self.inner.opened_reach.lock().expect("opened reach");
-        match &offered {
-            TeamSession::Unknown => opened.remove(id),
-            known => opened.insert(id.clone(), known.clone()),
-        };
+        if let Some(slot) = self.inner.conversations.lock().await.get(id) {
+            *slot.offered.lock().expect("offered reach") = Some(offered.clone());
+        }
         offered
     }
 
-    /// Whether `live`, idle and not already holding `execution`, was opened offered other servers than `id`'s
-    /// chat may reach now: its owner, its profile or the profile's
+    /// Whether `live`, idle and not already holding `execution`, was opened
+    /// offered other servers than `id`'s chat may reach now: its owner, its profile or the profile's
     /// connectors moved since. Such an agent is opened again before a new
     /// message, so the turn is offered what the chat reaches now.
     pub(super) async fn reach_moved(
         &self,
         id: &ConversationId,
+        slot: &super::Slot,
         live: &super::LiveConversation,
         execution: &ExecutionId,
     ) -> bool {
-        let offered = self
-            .inner
-            .opened_reach
-            .lock()
-            .expect("opened reach")
-            .get(id)
-            .cloned();
+        let offered = slot.offered.lock().expect("offered reach").clone();
         let Some(offered) = offered else {
             return false;
         };
