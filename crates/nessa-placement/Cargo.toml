@@ -1,0 +1,27 @@
+[package]
+name = "nessa-placement"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Which cell serves an organization's deployment: placement epochs, the router's pure decision over a cache that may be stale, and the control plane's store and feed ports (ADR 1705, P3-2)."
+
+[features]
+contract-tests = ["tokio/time"]
+
+[dependencies]
+async-trait = "0.1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+nessa-deployment = { path = "../nessa-deployment" }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync"] }
+
+[dev-dependencies]
+nessa-placement = { path = ".", features = ["contract-tests"] }
+serde_json = { version = "1", features = ["raw_value"] }
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "time"] }
+
+[lints]
+workspace = true

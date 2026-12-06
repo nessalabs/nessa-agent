@@ -105,6 +105,7 @@ models link back to the source that owns those decisions.
 - [Refresh a team connector's token once, and bind consent to its attempt](connector-refresh.md) (proposed, ADR 1705)
 - [Edit a team's agent profile while its chats run](team-profile.md) (proposed, ADR 1705)
 - [Wake, sleep and adopt a team chat's sandbox](sandbox-lifecycle.md) (proposed, ADR 1705)
+- [A lease whose runner was lost is let go once the sandbox accounts for it](sandbox-lost-lease.md) (proposed, ADR 1705)
 - [A lost wake leaves at most an orphan the leader refuses, and a restore never asks for a destroyed key](sandbox-lost-wake.md) (proposed, ADR 1705)
 - [The runner in a team chat's sandbox adopts one term and runs only its runs](sandbox-runner.md) (proposed, ADR 1705)
 - [One instance key at EC2: the client token makes one instance](sandbox-ec2-key.md) (ADR 1705)

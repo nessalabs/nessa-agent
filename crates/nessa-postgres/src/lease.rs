@@ -10,7 +10,7 @@ use nessa_deployment::{
 };
 use std::time::Duration;
 
-const LEASE: SchemaComponent = SchemaComponent {
+pub(crate) const LEASE: SchemaComponent = SchemaComponent {
     name: "deployment_lease",
     version: 2,
     create: "CREATE TABLE {schema}.deployment_lease(
@@ -27,7 +27,7 @@ const LEASE: SchemaComponent = SchemaComponent {
                incarnation bigint NOT NULL CHECK (incarnation > 0));",
 };
 
-const ROUTE: SchemaComponent = SchemaComponent {
+pub(crate) const ROUTE: SchemaComponent = SchemaComponent {
     name: "leader_route",
     version: 1,
     create: "CREATE TABLE {schema}.leader_route(
@@ -36,6 +36,116 @@ const ROUTE: SchemaComponent = SchemaComponent {
                address text NOT NULL,
                epoch bigint NOT NULL CHECK (epoch > 0));",
 };
+
+pub(crate) const LEASE_TABLE: &str = "deployment_lease";
+const REPLICAS_TABLE: &str = "deployment_replicas";
+const ROUTE_TABLE: &str = "leader_route";
+pub(crate) const LIVENESS: [&str; 3] = [LEASE_TABLE, REPLICAS_TABLE, ROUTE_TABLE];
+
+type Transaction<'a> = tokio_postgres::Transaction<'a>;
+
+pub(crate) struct Standing {
+    pub(crate) held: bool,
+    pub(crate) epoch: i64,
+    pub(crate) store: String,
+}
+
+pub(crate) async fn standing(
+    transaction: &Transaction<'_>,
+    schema: &str,
+) -> Result<Option<Standing>, tokio_postgres::Error> {
+    let table = format!("\"{schema}\".{LEASE_TABLE}");
+    transaction
+        .batch_execute(&format!("LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE"))
+        .await?;
+    let row = transaction
+        .query_opt(
+            &format!(
+                "SELECT deadline >= clock_timestamp(), epoch, store_incarnation::text FROM {table}"
+            ),
+            &[],
+        )
+        .await?;
+    row.map(|row| {
+        Ok(Standing {
+            held: row.try_get(0)?,
+            epoch: row.try_get(1)?,
+            store: row.try_get(2)?,
+        })
+    })
+    .transpose()
+}
+
+pub(crate) async fn begin_at(
+    transaction: &Transaction<'_>,
+    schema: &str,
+    epoch: i64,
+) -> Result<String, tokio_postgres::Error> {
+    transaction
+        .query_one(
+            &format!(
+                "UPDATE \"{schema}\".{LEASE_TABLE} SET epoch = $1 RETURNING store_incarnation::text"
+            ),
+            &[&epoch],
+        )
+        .await?
+        .try_get(0)
+}
+
+pub(crate) async fn live_store(
+    transaction: &Transaction<'_>,
+    schema: &str,
+    grant: &LeaseGrant,
+) -> Result<Option<String>, tokio_postgres::Error> {
+    let row = transaction
+        .query_opt(
+            &format!(
+                "SELECT epoch, slot, incarnation, deadline >= clock_timestamp(),
+                        store_incarnation::text
+                   FROM \"{schema}\".{LEASE_TABLE} FOR UPDATE"
+            ),
+            &[],
+        )
+        .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let epoch: i64 = row.try_get(0)?;
+    let slot: Option<String> = row.try_get(1)?;
+    let incarnation: Option<i64> = row.try_get(2)?;
+    let alive: bool = row.try_get(3)?;
+    let live = alive
+        && u64::try_from(epoch).ok() == Some(grant.epoch.get())
+        && slot.as_deref() == Some(grant.replica.slot().as_str())
+        && incarnation.and_then(|value| u64::try_from(value).ok())
+            == Some(grant.replica.incarnation().get());
+    if !live {
+        return Ok(None);
+    }
+    row.try_get(4).map(Some)
+}
+
+pub(crate) async fn restore_term(
+    transaction: &Transaction<'_>,
+    schema: &str,
+    ttl: Duration,
+) -> Result<String, tokio_postgres::Error> {
+    transaction
+        .execute(&format!("DELETE FROM \"{schema}\".{ROUTE_TABLE}"), &[])
+        .await?;
+    let row = transaction
+        .query_one(
+            &format!(
+                "UPDATE \"{schema}\".{LEASE_TABLE}
+                    SET store_incarnation = gen_random_uuid(),
+                        deadline = clock_timestamp() + make_interval(secs => $1)
+                 RETURNING store_incarnation::text"
+            ),
+            &[&ttl.as_secs_f64()],
+        )
+        .await?;
+    row.try_get(0)
+}
 
 pub struct PostgresLease {
     pool: Pool,
@@ -68,9 +178,9 @@ impl PostgresLease {
         let pool = connections.into_pool();
         ensure_schema(&pool, schema, LEASE).await?;
         ensure_schema(&pool, schema, ROUTE).await?;
-        let table = format!("\"{schema}\".deployment_lease");
-        let route = format!("\"{schema}\".leader_route");
-        let replicas = format!("\"{schema}\".deployment_replicas");
+        let table = format!("\"{schema}\".{LEASE_TABLE}");
+        let route = format!("\"{schema}\".{ROUTE_TABLE}");
+        let replicas = format!("\"{schema}\".{REPLICAS_TABLE}");
         Ok(Self {
             pool,
             ttl,

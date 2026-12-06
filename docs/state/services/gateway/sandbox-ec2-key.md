@@ -14,8 +14,9 @@ sources:
   - docs/state/tla/services/gateway/SandboxEc2Key.tla
   - crates/nessa-sandbox/src/infrastructure/ec2.rs
   - crates/nessa-sandbox/src/infrastructure/ec2/query.rs
-  - crates/nessa-sandbox/src/infrastructure/ec2/sigv4.rs
-  - crates/nessa-sandbox/src/infrastructure/ec2/credentials.rs
+  - crates/nessa-aws/src/query.rs
+  - crates/nessa-aws/src/sigv4.rs
+  - crates/nessa-aws/src/credentials.rs
   - crates/nessa-sandbox/src/infrastructure/ec2/boot.rs
   - crates/nessa-sandbox/src/infrastructure/ec2/fake.rs
   - crates/nessa-sandbox/tests/ec2.rs
@@ -93,8 +94,8 @@ stateDiagram-v2
 
 `Ec2SandboxProvider` (`crates/nessa-sandbox/src/infrastructure/ec2.rs`) calls
 EC2 through `Ec2QueryApi` (`ec2/query.rs`), a small client of the EC2 Query
-API. Each request is signed with Signature Version 4 (`ec2/sigv4.rs`) from an
-`AwsCredentials` source (`ec2/credentials.rs`): the gateway's instance role
+API. Each request is signed with Signature Version 4 (`crates/nessa-aws/src/sigv4.rs`) from an
+`AwsCredentials` source (`crates/nessa-aws/src/credentials.rs`): the gateway's instance role
 through the instance metadata service, or fixed keys for a live test. There is
 no AWS SDK in the tree. `FakeEc2` (`ec2/fake.rs`) is an HTTP server that
 speaks the same API, checks every signature and keeps EC2's client token

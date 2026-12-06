@@ -198,28 +198,40 @@ async function readBackToStart(run, phrase, step, failures, conversationId) {
   const findStandIn = () =>
     scroller.evaluate(async (element, unread) => {
       const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
-      for (let top = 0; ; top += element.clientHeight / 2) {
-        element.scrollTop = top
-        await frame()
-        await frame()
+      const onScreen = () => {
         const box = element.getBoundingClientRect()
         const row = [...element.querySelectorAll(unread)].find((each) => {
           const at = each.getBoundingClientRect()
           return at.bottom > box.top && at.top < box.bottom
         })
-        if (row) {
-          const key = row.closest("[data-virtual-row]")?.getAttribute("data-key") ?? ""
-          const below = [...element.querySelectorAll(".workspace-message")].find(
-            (each) => {
-              const at = each.getBoundingClientRect()
-              return at.top >= row.getBoundingClientRect().bottom && at.top < box.bottom
-            },
-          )
-          below?.setAttribute("data-stress-anchor", "")
-          return { key, anchor: below ? below.getBoundingClientRect().top : null }
+        if (!row) return null
+        const key = row.closest("[data-virtual-row]")?.getAttribute("data-key") ?? ""
+        const below = [...element.querySelectorAll(".workspace-message")].find((each) => {
+          const at = each.getBoundingClientRect()
+          return at.top >= row.getBoundingClientRect().bottom && at.top < box.bottom
+        })
+        below?.setAttribute("data-stress-anchor", "")
+        return { key, anchor: below ? below.getBoundingClientRect().top : null }
+      }
+      let drawn = null
+      const drawing = new MutationObserver(() => {
+        drawn ??= onScreen()
+      })
+      drawing.observe(element, { childList: true, subtree: true })
+      try {
+        for (let top = 0; ; top += element.clientHeight / 2) {
+          element.scrollTop = top
+          drawn ??= onScreen()
+          for (let waited = 0; waited < 2 && !drawn; waited += 1) {
+            await frame()
+            drawn ??= onScreen()
+          }
+          if (drawn) return drawn
+          if (element.scrollTop + element.clientHeight >= element.scrollHeight - 1)
+            return null
         }
-        if (element.scrollTop + element.clientHeight >= element.scrollHeight - 1)
-          return null
+      } finally {
+        drawing.disconnect()
       }
     }, css.unreadTurn)
   const anchored = () =>
@@ -317,8 +329,12 @@ async function describeScroller(run, scroller, phrase, conversationId) {
     .locator(`${css.transcript}:visible`)
     .filter({ hasText: phrase })
     .count()
-  const seen = await scroller.evaluate((element) => {
+  const seen = await scroller.evaluate(async (element) => {
     element.scrollTop = 0
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    await frame()
+    await frame()
+    await frame()
     const messages = [...element.querySelectorAll(".workspace-message")]
     const roles = {}
     for (const message of messages) {
@@ -330,7 +346,7 @@ async function describeScroller(run, scroller, phrase, conversationId) {
       roles,
       rows: element.querySelectorAll("[data-virtual-row]").length,
       keys: [...element.querySelectorAll("[data-virtual-row]")]
-        .slice(0, 4)
+        .slice(0, 8)
         .map((row) => row.getAttribute("data-key")),
       user: (user?.textContent ?? "").slice(0, 80),
       height: [element.scrollHeight, element.clientHeight],

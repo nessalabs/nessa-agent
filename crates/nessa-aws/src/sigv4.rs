@@ -1,7 +1,7 @@
 use ring::hmac;
 use sha2::{Digest, Sha256};
 
-use crate::infrastructure::labels::hex;
+use crate::hex;
 
 pub const ALGORITHM: &str = "AWS4-HMAC-SHA256";
 

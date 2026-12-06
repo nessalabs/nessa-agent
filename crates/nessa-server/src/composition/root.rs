@@ -168,6 +168,7 @@ impl CompositionRoot {
                 Err(RunError::Agent("MCP stand-ins require Unix sockets".into()))
             }
             Command::EgressServe { help } => super::egress::execute(help).await,
+            Command::Deployment(command) => super::deployment_command::execute(command).await,
             Command::RelayServe { listen, org } => {
                 super::relay_command::execute(&listen, org).await
             }
@@ -307,6 +308,7 @@ impl CompositionRoot {
             #[cfg(unix)]
             restart,
             sandboxes,
+            deployment_secrets,
         } = composed;
         let conversations = product.conversation.service.clone();
         // Shared with the retirement below, which asks whether any of them may
@@ -369,7 +371,14 @@ impl CompositionRoot {
             );
             RunError::Serve(error)
         })?;
-        let product = super::team_connectors::compose(product, &leader, &config, bound_address)?;
+        let product = super::team_connectors::compose(
+            product,
+            &leader,
+            &config,
+            bound_address,
+            deployment_secrets.as_ref(),
+        )
+        .await?;
         #[cfg(unix)]
         let socket = match config.gateway_socket() {
             Some(path) => Some(GatewaySocket::bind(path).map_err(RunError::Serve)?),
