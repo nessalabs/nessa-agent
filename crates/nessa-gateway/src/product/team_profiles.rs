@@ -112,6 +112,10 @@ pub(super) async fn dispatch(
         method,
         ProductMethod::ProfileList | ProductMethod::ConnectorList | ProductMethod::GithubAppRead
     );
+    let verified = match method {
+        ProductMethod::ConnectorCreate => github_preflight(state, service, session, &frame).await,
+        _ => Ok(None),
+    };
     let held = if changes {
         match hold(state, session).await {
             Ok(held) => held,
@@ -143,7 +147,7 @@ pub(super) async fn dispatch(
         ProductMethod::ProfileList => list_profiles(service, who, frame.params).await,
         ProductMethod::ConnectorList => list_connectors(state, service, who, frame.params).await,
         ProductMethod::ConnectorCreate | ProductMethod::ConnectorRemove => {
-            change_connector(state, service, who, method, frame.params, held).await
+            change_connector(state, service, who, method, frame.params, held, verified).await
         }
         ProductMethod::ConnectorAuthorize | ProductMethod::ConnectorRevoke => {
             connector_credential(state, service, who, method, frame.params, held).await
@@ -502,6 +506,41 @@ fn wire_connector(listed: ListedConnector, credential: TeamConnectorStatus) -> W
     }
 }
 
+async fn github_preflight(
+    state: &ProductRouteState,
+    service: &Service,
+    session: &AuthenticatedSession,
+    frame: &RequestFrame,
+) -> Result<Option<ConnectorKind>, Refusal> {
+    let Ok(params) = serde_json::from_value::<ConnectorCreateParams>(frame.params.clone()) else {
+        return Ok(None);
+    };
+    let (WireKind::GithubApp, None, Some(installation)) =
+        (params.kind, params.url.as_deref(), params.installation_id)
+    else {
+        return Ok(None);
+    };
+    let snapshot = ReadCurrentSession {
+        access: state.access.as_ref(),
+        clock: state.clock.as_ref(),
+    }
+    .execute(session)
+    .await
+    .map_err(|_| Refusal::Registry(TeamRegistryError::Unavailable))?;
+    let caller = super::conversation::caller(session, frame.id.clone());
+    let who = RegistryCaller {
+        caller: &caller,
+        role: snapshot.membership.role(),
+    };
+    let id =
+        ConnectorId::from_entropy(request_entropy(who.caller, "connector", &params.request_id));
+    let owner = group(&params.owner_id)?;
+    service
+        .may_create_connector(who, &id, &owner, GITHUB_APP_KIND)
+        .await?;
+    github_installation(state, installation).await.map(Some)
+}
+
 async fn change_connector(
     state: &ProductRouteState,
     service: &Service,
@@ -509,6 +548,7 @@ async fn change_connector(
     method: ProductMethod,
     params: serde_json::Value,
     held: Option<AccessHold>,
+    verified: Result<Option<ConnectorKind>, Refusal>,
 ) -> Answered {
     let (request, revision, change) = match method {
         ProductMethod::ConnectorCreate => {
@@ -524,12 +564,15 @@ async fn change_connector(
                 (WireKind::RemoteMcp, Some(url), None) => {
                     ConnectorKind::remote_mcp(url).ok_or(Refusal::Code("connector_url_invalid"))?
                 }
-                (WireKind::GithubApp, None, Some(installation)) => {
-                    service
-                        .may_create_connector(who, &id, &owner, GITHUB_APP_KIND)
-                        .await?;
-                    github_installation(state, installation).await?
-                }
+                (WireKind::GithubApp, None, Some(installation)) => match verified? {
+                    Some(
+                        kind @ ConnectorKind::GithubApp {
+                            installation: checked,
+                            ..
+                        },
+                    ) if checked == installation => kind,
+                    _ => return Err(Refusal::Invalid),
+                },
                 _ => return Err(Refusal::Invalid),
             };
             let connector = TeamConnector {

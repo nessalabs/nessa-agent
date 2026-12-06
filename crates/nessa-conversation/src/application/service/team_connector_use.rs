@@ -15,6 +15,12 @@ use nessa_sdk::domain::agent_execution::executions::{ExecutionId, Initiator};
 use std::sync::Arc;
 
 pub const GIT_CREDENTIAL_METHOD: &str = "git/credential";
+
+#[derive(Clone, Copy)]
+enum Target<'a> {
+    Connector(&'a ConnectorId),
+    GitHost(&'a str),
+}
 const REMOTE_MCP: &str = "remote_mcp";
 
 fn stand_in(organization: &OrganizationId, connector: &TeamConnector) -> Option<TeamStandIn> {
@@ -166,7 +172,7 @@ impl ConversationService {
         method: &str,
     ) -> Result<TeamStandIn, ConversationError> {
         let found = self
-            .connector_used(id, connector, method, REMOTE_MCP)
+            .connector_used(id, Target::Connector(connector), method, REMOTE_MCP)
             .await?;
         let organization = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
@@ -181,17 +187,13 @@ impl ConversationService {
         id: &ConversationId,
         host: &str,
     ) -> Result<u64, ConversationError> {
-        let mut on_host = self
-            .github_connectors(id)
-            .await?
-            .into_iter()
-            .filter(|(_, found)| found == host)
-            .map(|(connector, _)| connector);
-        let (Some(connector), None) = (on_host.next(), on_host.next()) else {
-            return Err(ConversationError::ProfileNotUsable);
-        };
         let found = self
-            .connector_used(id, &connector, GIT_CREDENTIAL_METHOD, GITHUB_APP_KIND)
+            .connector_used(
+                id,
+                Target::GitHost(host),
+                GIT_CREDENTIAL_METHOD,
+                GITHUB_APP_KIND,
+            )
             .await?;
         match found.kind {
             ConnectorKind::GithubApp {
@@ -260,7 +262,7 @@ impl ConversationService {
     async fn connector_used(
         &self,
         id: &ConversationId,
-        connector: &ConnectorId,
+        target: Target<'_>,
         method: &str,
         kind: &'static str,
     ) -> Result<TeamConnector, ConversationError> {
@@ -273,7 +275,14 @@ impl ConversationService {
         let mut evidence = ConnectorUseAuditRecord {
             conversation: id.clone(),
             organization: String::new(),
-            connector: connector.as_str().to_owned(),
+            connector: match target {
+                Target::Connector(connector) => connector.as_str().to_owned(),
+                Target::GitHost(_) => String::new(),
+            },
+            host: match target {
+                Target::Connector(_) => None,
+                Target::GitHost(host) => Some(host.to_owned()),
+            },
             method: method.to_owned(),
             execution: None,
             principal: None,
@@ -283,7 +292,7 @@ impl ConversationService {
             reason: None,
         };
         let answer = self
-            .decide_connector_use(id, connector, kind, &mut evidence)
+            .decide_connector_use(id, target, kind, &mut evidence)
             .await;
         evidence.allowed = answer.is_ok();
         if let Err(error) = &answer {
@@ -296,7 +305,7 @@ impl ConversationService {
     async fn decide_connector_use(
         &self,
         id: &ConversationId,
-        connector: &ConnectorId,
+        target: Target<'_>,
         kind: &'static str,
         evidence: &mut ConnectorUseAuditRecord,
     ) -> Result<TeamConnector, ConversationError> {
@@ -305,26 +314,24 @@ impl ConversationService {
             .ok_or(ConversationError::NotFound)?;
         let organization = record.organization();
         evidence.organization = organization.as_str().to_owned();
-        let live = self.live(id).await.ok_or(ConversationError::Unavailable)?;
-        let snapshot = live
-            .agent
-            .session_manager()
-            .snapshot()
-            .await
-            .ok_or(ConversationError::Unavailable)?;
-        let running = running_invocation(&snapshot).ok_or(ConversationError::ProfileNotUsable)?;
-        let started_by = match running.initiation.initiator() {
-            Initiator::Shared(person) => person.person().to_owned(),
-            Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => {
-                running.actor.principal_id().to_owned()
-            }
+        let snapshot = match self.live(id).await {
+            Some(live) => live.agent.session_manager().snapshot().await,
+            None => None,
         };
-        let owner_initiated = matches!(running.initiation.initiator(), Initiator::Owner);
-        evidence.execution = Some(running.request.execution_id.as_str().to_owned());
-        evidence.principal = Some(started_by.clone());
-        evidence.owner_initiated = owner_initiated;
-        let principal =
-            PrincipalId::new(started_by).map_err(|_| ConversationError::InvalidInput)?;
+        let running = snapshot.as_ref().and_then(running_invocation);
+        let started = running.map(|running| {
+            let started_by = match running.initiation.initiator() {
+                Initiator::Shared(person) => person.person().to_owned(),
+                Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => {
+                    running.actor.principal_id().to_owned()
+                }
+            };
+            let owner_initiated = matches!(running.initiation.initiator(), Initiator::Owner);
+            evidence.execution = Some(running.request.execution_id.as_str().to_owned());
+            evidence.principal = Some(started_by.clone());
+            evidence.owner_initiated = owner_initiated;
+            (started_by, owner_initiated)
+        });
         let turn = self
             .turn_profile(&record)
             .await?
@@ -335,20 +342,59 @@ impl ConversationService {
             .read(organization)
             .await
             .map_err(|_| ConversationError::Unavailable)?;
-        let found = set
-            .connectors
-            .get(connector)
-            .ok_or(ConversationError::ProfileNotUsable)?;
-        if found.kind.name() != kind {
-            evidence.reason = Some("other_connector_kind".into());
-            return Err(ConversationError::ProfileNotUsable);
-        }
         let root = team
             .roots
             .groups(organization)
             .await
             .map_err(|_| ConversationError::Unavailable)?
             .root;
+        let found = match target {
+            Target::Connector(connector) => set
+                .connectors
+                .get(connector)
+                .ok_or(ConversationError::ProfileNotUsable)?,
+            Target::GitHost(host) => {
+                let OwnerRef::Group(chat_owner) = record.owner().subject() else {
+                    evidence.reason = Some("personal_chat".into());
+                    return Err(ConversationError::ProfileNotUsable);
+                };
+                let mut on_host = turn
+                    .profile
+                    .connectors
+                    .iter()
+                    .filter_map(|connector| set.connectors.get(connector))
+                    .filter(|connector| {
+                        &connector.owner == chat_owner || connector.owner == root
+                    })
+                    .filter(|connector| {
+                        matches!(&connector.kind, ConnectorKind::GithubApp { host: kept, .. } if kept == host)
+                    });
+                match (on_host.next(), on_host.next()) {
+                    (Some(found), None) => {
+                        evidence.connector = found.id.as_str().to_owned();
+                        found
+                    }
+                    (None, _) => {
+                        evidence.reason = Some("no_connector_for_host".into());
+                        return Err(ConversationError::ProfileNotUsable);
+                    }
+                    (Some(_), Some(_)) => {
+                        evidence.reason = Some("several_connectors_for_host".into());
+                        return Err(ConversationError::ProfileNotUsable);
+                    }
+                }
+            }
+        };
+        if found.kind.name() != kind {
+            evidence.reason = Some("other_connector_kind".into());
+            return Err(ConversationError::ProfileNotUsable);
+        }
+        if snapshot.is_none() {
+            return Err(ConversationError::Unavailable);
+        }
+        let (started_by, owner_initiated) = started.ok_or(ConversationError::ProfileNotUsable)?;
+        let principal =
+            PrincipalId::new(started_by).map_err(|_| ConversationError::InvalidInput)?;
         let conversation = id.to_string();
         let connector_owner = OwnerRef::Group(found.owner.clone());
         let profile_owner = OwnerRef::Group(turn.profile.owner.clone());

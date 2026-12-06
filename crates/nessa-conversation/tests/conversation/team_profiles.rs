@@ -813,9 +813,25 @@ async fn spec_conn_011_github_connectors_of_the_profile() {
         service.github_installation(&chat, "ghe.example").await,
         Err(ConversationError::ProfileNotUsable)
     ));
-    assert!(
-        audit.0.lock().unwrap().is_empty(),
-        "no connector, no decision"
+    let refused = audit
+        .0
+        .lock()
+        .unwrap()
+        .pop()
+        .expect("a refusal is recorded");
+    assert_eq!(
+        (
+            refused.connector.as_str(),
+            refused.host.as_deref(),
+            refused.reason.as_deref(),
+            refused.allowed
+        ),
+        (
+            "",
+            Some("ghe.example"),
+            Some("no_connector_for_host"),
+            false
+        )
     );
     assert!(
         service
@@ -832,6 +848,7 @@ async fn spec_conn_011_github_connectors_of_the_profile() {
     assert_eq!(recorded.len(), 2);
     assert_eq!(recorded[0].method, "git/credential");
     assert_eq!(recorded[0].connector, ours.id.as_str());
+    assert_eq!(recorded[0].host.as_deref(), Some("github.com"));
     assert!(!recorded[0].allowed);
     assert_eq!(recorded[1].method, "tools/call");
     service.shutdown().await.unwrap();
