@@ -20,14 +20,9 @@
   outline: none;
 }
 
-.aws-profiles,
-.aws-unread {
+.aws-profiles {
   display: grid;
   gap: 10px;
-}
-
-.aws-unread p {
-  margin: 0;
 }
 
 .aws-profile-words {
@@ -40,7 +35,7 @@
 
 .aws-profile-name {
   overflow: hidden;
-  font-size: var(--desktop-text-footnote);
+  font-size: var(--desktop-text-body);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -78,7 +73,12 @@
 }
 
 .aws-work-row[data-state="waiting"] {
-  opacity: 0.45;
+  opacity: 0.6;
+}
+
+.aws-done svg {
+  width: 14px;
+  height: 14px;
 }
 
 .aws-done {

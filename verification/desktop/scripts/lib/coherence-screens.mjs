@@ -363,7 +363,15 @@ export const screens = [
   },
   teams("access", ["project-access.tsx"]),
   teams("owner", ["owner-choices.tsx", "radio-list.tsx"]),
-  ...["cloud", "profiles", "create", "review-update", "working", "ready"].map(awsSetup),
+  ...[
+    "cloud",
+    "profiles",
+    "create",
+    "review-update",
+    "working",
+    "verifying",
+    "ready",
+  ].map(awsSetup),
   {
     name: "usage-and-limits",
     page: `/${costLimits.page}`,

@@ -1337,15 +1337,18 @@ async fn spec_awsdep_016_a_press_kept_from_before_a_restart_is_refused_by_the_ga
     assert_eq!(after.read().expect("open").view.step, now.view.step);
 }
 
-struct Unnamed(MemoryCloud, Option<Arc<tokio::sync::Notify>>);
+type Gate = (Arc<tokio::sync::Notify>, Arc<tokio::sync::Notify>);
 
-struct Slow(Option<Arc<tokio::sync::Notify>>);
+struct Unnamed(MemoryCloud, Option<Gate>);
+
+struct Slow(Option<Gate>);
 
 #[async_trait]
 impl GatewayOrigin for Slow {
     async fn origin(&self) -> Result<Option<String>, StackError> {
         match &self.0 {
-            Some(go) => {
+            Some((asked, go)) => {
+                asked.notify_one();
                 go.notified().await;
                 Ok(Some("https://team.example.com".to_owned()))
             }
@@ -1373,7 +1376,7 @@ impl Accounts for Unnamed {
     }
 }
 
-fn naming(go: Option<Arc<tokio::sync::Notify>>) -> Desk {
+fn naming(go: Option<Gate>) -> Desk {
     Desk::new(
         Arc::new(Unnamed(MemoryCloud::created("1.1.0", true), go)),
         Arc::new(Shipped),
@@ -1408,14 +1411,15 @@ async fn spec_awsdep_018_a_stack_that_names_no_address_is_answered_as_none() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn spec_awsdep_018_an_address_read_while_the_setup_is_left_is_not_answered() {
+    let reached = Arc::new(tokio::sync::Notify::new());
     let go = Arc::new(tokio::sync::Notify::new());
-    let desk = Arc::new(naming(Some(go.clone())));
+    let desk = Arc::new(naming(Some((reached.clone(), go.clone()))));
     let begun = desk.begin("team", None, "admin").await.expect("a setup");
     let asked = {
         let desk = desk.clone();
         tokio::spawn(async move { desk.origin(begun.setup).await })
     };
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    reached.notified().await;
     desk.close(begun.setup, "admin").expect("closed");
     go.notify_one();
     assert_eq!(asked.await.expect("asked"), Err(DeskError::NoSetup));

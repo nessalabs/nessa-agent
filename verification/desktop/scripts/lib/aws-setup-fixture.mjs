@@ -44,12 +44,12 @@ export async function openAwsSetup(page, name) {
     await page.locator("[data-aws-profile]").first().waitFor()
   for (const [field, value] of Object.entries(state.fill ?? {}))
     await page.locator(`[data-aws-field="${field}"]`).fill(value)
-  if (state.address)
-    await page.getByText("team.example.com", { exact: false }).first().waitFor()
-  await sheet.evaluate(async (node) => {
+  if (state.address) await sheet.getByText("team.example.com").first().waitFor()
+  await sheet.evaluate((node) => {
     document.activeElement?.blur()
     for (let each = node; each; each = each.parentElement) each.scrollTop = 0
-    const arriving = node.querySelector(".aws-page")?.getAnimations() ?? []
-    await Promise.all(arriving.map((each) => each.finished.catch(() => {})))
   })
+  await page.waitForFunction(
+    () => getComputedStyle(document.querySelector(".aws-page")).opacity === "1",
+  )
 }

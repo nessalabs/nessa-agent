@@ -380,3 +380,77 @@ it("names an address that is no origin as it was given", async () => {
   await press("connect")
   expect(onConnect).toHaveBeenCalledWith("not an origin")
 })
+
+it("does not let a read asked during a slow press outrank the press's answer", async () => {
+  const { gateway, state } = gatewayAt(undefined)
+  await show(gateway)
+  const begin = gateway.begin
+  gateway.begin = async () => refused
+  const read = gateway.read
+  gateway.read = async () => refused
+  await press("continue")
+  expect(has("[data-aws-lost]")).toBe(true)
+  gateway.read = read
+  let reads = 0
+  gateway.read = async () => {
+    reads += 1
+    return ok(state.open)
+  }
+  gateway.begin = async (profile, region) => {
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    return begin(profile, region)
+  }
+  const before = reads
+  const button = container.querySelector<HTMLButtonElement>(
+    '[data-aws-action="continue"]',
+  )
+  await act(async () => button?.click())
+  await settle(25)
+  expect(reads).toBe(before)
+  await settle(60)
+  expect(page()).toBe("looking")
+})
+
+it("moves focus to the new page when the one that held it is gone", async () => {
+  const { gateway } = gatewayAt(view("foreign"))
+  await show(gateway)
+  const button = container.querySelector<HTMLButtonElement>(
+    '[data-aws-action="another-profile"]',
+  )
+  button?.focus()
+  await press("another-profile")
+  expect(page()).toBe("profiles")
+  expect(document.activeElement?.classList.contains("aws-page")).toBe(true)
+})
+
+it("keeps one status region and fills it, instead of adding one already filled", async () => {
+  const { gateway } = gatewayAt(undefined)
+  gateway.begin = async () => ({ ok: false, refusal: AwsSetupErrorCode.AwsDenied })
+  await show(gateway)
+  const region = container.querySelector('[role="status"]')
+  expect(region?.textContent).toBe("")
+  await press("continue")
+  expect(container.querySelector('[role="status"]')).toBe(region)
+  expect(region?.textContent).toContain("AWS refused this profile")
+})
+
+it("says when the stack names no address", async () => {
+  const { gateway } = gatewayAt(view("ready"))
+  gateway.origin = async () => ok(undefined)
+  await show(gateway)
+  expect(container.querySelector("[data-aws-address]")?.textContent).toBe(
+    "The stack names no address yet.",
+  )
+  expect(disabled("connect")).toBe(true)
+})
+
+it("offers no retry on a gateway that does not set up AWS", async () => {
+  const { gateway } = gatewayAt(undefined)
+  gateway.read = async () => ({
+    ok: false,
+    refusal: AwsSetupErrorCode.AwsSetupUnavailable,
+  })
+  await show(gateway)
+  expect(page()).toBe("failed")
+  expect(has('[data-aws-action="read"]')).toBe(false)
+})

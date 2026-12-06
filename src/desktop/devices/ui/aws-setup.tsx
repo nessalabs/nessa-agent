@@ -122,6 +122,8 @@ export function AwsSetup({
         return
       }
       if (!overtaken.has(answer.refusal)) setMessage(refusalWords(answer.refusal))
+      if (answer.refusal === AwsSetupErrorCode.AwsProfileUnknown)
+        setTries((was) => ({ ...was, profiles: was.profiles + 1 }))
       await ask(() => gateway.read(), true)
     },
     [gateway],
@@ -134,7 +136,7 @@ export function AwsSetup({
   const known = setup.state === "known"
   const page: AwsPage = awsPage(view)
   const moving = awsMoving(view)
-  const reading = known && (moving || lost)
+  const reading = known && (moving || lost) && pressed === undefined
   useEffect(() => {
     if (!reading) return
     let wanted = true
@@ -247,6 +249,7 @@ export function AwsSetup({
   )
 
   let body: ReactNode
+  let after: ReactNode = null
   if (setup.state === "unread") {
     body = <LoadingText className="devices-loading">Reading the setup</LoadingText>
   } else if (setup.state === "failed") {
@@ -255,19 +258,21 @@ export function AwsSetup({
         <Heading title="Nessa could not read the setup">
           {refusalWords(setup.refusal as AwsSetupErrorCode | undefined)}
         </Heading>
-        <div className="devices-actions">
-          <Button
-            variant="inverse"
-            size="30"
-            onClick={() => {
-              setSetup(unread)
-              void ask(() => gateway.read(), true)
-            }}
-            data-aws-action="read"
-          >
-            Try again
-          </Button>
-        </div>
+        {setup.refusal !== AwsSetupErrorCode.AwsSetupUnavailable && (
+          <div className="devices-actions">
+            <Button
+              variant="inverse"
+              size="30"
+              onClick={() => {
+                setSetup(unread)
+                void ask(() => gateway.read(), true)
+              }}
+              data-aws-action="read"
+            >
+              Try again
+            </Button>
+          </div>
+        )}
       </>
     )
   } else if (page === "profiles" || page === "looking") {
@@ -281,24 +286,11 @@ export function AwsSetup({
         {profiles.state === "unread" ? (
           <LoadingText className="aws-loading">Reading your AWS profiles</LoadingText>
         ) : profiles.state === "failed" ? (
-          <div className="aws-unread" data-aws-profiles-unread>
-            <p role="alert">
-              Nessa could not read your AWS profiles.{" "}
-              {refusalWords(profiles.refusal as AwsSetupErrorCode | undefined)}
-            </p>
-            <div className="devices-actions">
-              <Button
-                variant="tinted"
-                size="30"
-                onClick={() =>
-                  setTries((was) => ({ ...was, profiles: was.profiles + 1 }))
-                }
-                data-aws-action="read-profiles"
-              >
-                Try again
-              </Button>
-            </div>
-          </div>
+          <p role="alert" data-aws-profiles-unread>
+            Nessa could not read your AWS profiles.
+            {profiles.refusal !== undefined &&
+              ` ${refusalWords(profiles.refusal as AwsSetupErrorCode)}`}
+          </p>
         ) : profiles.value.length === 0 ? (
           <p className="devices-muted" data-aws-empty>
             No AWS profiles are on this computer yet. Add one with the AWS command line
@@ -315,7 +307,7 @@ export function AwsSetup({
         {needsRegion && (
           <Field label="Region" note="This profile names none.">
             <Input
-              value={region}
+              value={page === "looking" && view ? view.region : region}
               placeholder="us-west-2"
               autoComplete="off"
               spellCheck={false}
@@ -326,8 +318,18 @@ export function AwsSetup({
           </Field>
         )}
         <div className="devices-actions">
+          {profiles.state === "failed" && (
+            <Button
+              variant="inverse"
+              size="30"
+              onClick={() => setTries((was) => ({ ...was, profiles: was.profiles + 1 }))}
+              data-aws-action="read-profiles"
+            >
+              Try again
+            </Button>
+          )}
           <Button
-            variant="inverse"
+            variant={profiles.state === "failed" ? "tinted" : "inverse"}
             size="30"
             disabled={looking || !chosenProfile || (needsRegion && region.trim() === "")}
             onClick={() => {
@@ -458,12 +460,14 @@ export function AwsSetup({
             {!planning && <AnotherProfile disabled={busy} onPress={() => leave(view)} />}
           </div>
         </form>
-        <SettingsGroup surface="flat" title="What Nessa creates" data-aws-parts>
-          {awsParts.map((part) => (
-            <SettingsRow key={part.id} label={part.name} detail={part.detail} />
-          ))}
-        </SettingsGroup>
       </>
+    )
+    after = (
+      <SettingsGroup surface="flat" title="What Nessa creates" data-aws-parts>
+        {awsParts.map((part) => (
+          <SettingsRow key={part.id} label={part.name} detail={part.detail} />
+        ))}
+      </SettingsGroup>
     )
   } else if (page === "update") {
     const planning = view.step === "planning" || pressed === "plan"
@@ -619,7 +623,7 @@ export function AwsSetup({
           <SettingsRow
             label="Address"
             detail={
-              <span className="devices-mono" data-aws-address>
+              <span className={address && "devices-mono"} data-aws-address>
                 {addressWords}
               </span>
             }
@@ -753,6 +757,7 @@ export function AwsSetup({
           </p>
         )}
       </div>
+      {after}
     </div>
   )
 }

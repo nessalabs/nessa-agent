@@ -248,11 +248,18 @@ async function inTheWindow(page, { say, cloud, account, ask }) {
     if (filled !== host)
       say(`Connect did not carry the address: ${JSON.stringify({ filled, host })}`)
   } finally {
-    await page
-      .locator(css.devicesBackAction)
-      .click({ timeout: 2_000 })
-      .catch(() => {})
-    const open = (await ask("read")).setup
-    if (open) await ask("close", { setup: open.setup })
+    for (let back = 0; back < 4; back += 1) {
+      if (await page.locator(css.devicesAddAction).isVisible()) break
+      await page
+        .locator(css.devicesBackAction)
+        .click({ timeout: 2_000 })
+        .catch(() => {})
+    }
+    try {
+      const open = (await ask("read")).setup
+      if (open) await ask("close", { setup: open.setup })
+    } catch (error) {
+      say(`the setup the window opened was not closed: ${error?.message ?? error}`)
+    }
   }
 }
