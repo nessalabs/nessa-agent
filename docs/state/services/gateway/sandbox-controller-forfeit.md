@@ -104,8 +104,11 @@ runner's disk never takes this path.
 - `crates/nessa-sandbox/tests/controller.rs`:
   `a_lost_runner_only_it_could_snapshot_is_given_up_with_the_last_snapshot`
   (not before the budget, one audited write, the kept snapshot is not
-  deleted, the next wake restores it) and
-  `a_runner_that_dials_again_is_not_given_up`.
+  deleted, the next wake restores it),
+  `a_runner_that_dials_again_is_not_given_up`, and
+  `a_failing_audit_fails_the_give_up_but_the_instance_is_still_stopped` (the
+  sweep answers the audit failure; the record, the close and the stop still
+  happen).
 - `crates/nessa-sandbox/tests/ec2.rs`:
   `spec_esbx_009_a_lost_runners_disk_cannot_be_snapshotted`.
 - Stress step `sandboxEc2` runs a `SandboxController` over the EC2 adapter and
