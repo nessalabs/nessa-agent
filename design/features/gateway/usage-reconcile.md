@@ -27,7 +27,7 @@ negative controls). The contract is
   Required scenarios: the-anthropic-report-sums-one-workspace-over-every-page, the-anthropic-report-reads-the-default-workspace-and-days-not-there-yet, a-report-that-is-refused-down-or-malformed-is-an-error, the-openai-report-sums-a-project-in-dollars
 - **RECON-004**: Each written day records its drift (provider minus ledger) as the metric `nessa.egress.reconcile_drift_micros`, and warns when the drift is over 1 % of the provider's cost or $1, whichever is more.
   Required scenarios: drift-alerts-over-one-percent-or-one-dollar-whichever-is-more
-- **RECON-005**: The report accounts are an operator file, `<namespace>/egress/report-accounts.json` (or `NESSA_EGRESS_REPORT_ACCOUNTS`): each account names a payer, a provider, an admin key and the provider scope only Nessa uses. A file that is missing means no reconciliation; a file that is not the documented shape, names one payer and provider twice, or names one admin key and scope for two payers (for OpenAI also the whole organization beside one of its projects) is refused whole.
+- **RECON-005**: The report accounts are an operator file, `<namespace>/egress/report-accounts.json` (or `NESSA_EGRESS_REPORT_ACCOUNTS`): each account names a payer, a provider, an admin key and the provider scope only Nessa uses. A file that is missing means no reconciliation; a file that is not the documented shape, names one payer and provider twice, names one workspace or project for two payers whatever their keys, or names one admin key's default scope for two payers (for OpenAI also the whole organization beside one of its projects) is refused whole.
   Required scenarios: the-report-accounts-file-names-payers-and-the-schedule
 
 ## Plan

@@ -80,9 +80,10 @@ impl FileReportAccounts {
                         && earlier.access.provider == account.provider;
                     let whole = account.provider == EgressProvider::Openai
                         && (earlier.access.scope.is_empty() || account.scope.is_empty());
+                    let scope = earlier.access.scope == account.scope;
+                    let key = earlier.access.key.expose() == account.admin_key;
                     let source = earlier.access.provider == account.provider
-                        && earlier.access.key.expose() == account.admin_key
-                        && (earlier.access.scope == account.scope || whole);
+                        && ((scope && !account.scope.is_empty()) || (key && (scope || whole)));
                     payer || source
                 });
                 if shared {
