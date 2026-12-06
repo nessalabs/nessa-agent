@@ -21,7 +21,7 @@ serves_release() {
 
 switch_front() {
   local asked=0
-  systemctl restart nessa-gateway.service
+  systemctl restart nessa-gateway.service || true
   until serves_release; do
     asked=$((asked + 1))
     [ "$asked" -lt 120 ] || return 1

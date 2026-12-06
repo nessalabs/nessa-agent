@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
+import { spawnSync } from "node:child_process"
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -225,7 +225,7 @@ test("[AWSDEP-006|test|boots-the-named-release] the gateway's boot script fits i
   assert.ok(literal.includes("sha256sum --check"))
 })
 
-function switched(gateway: string, health: string) {
+function switched(gateway: string, health: string, start = "starts") {
   const script = readFileSync(
     new URL("../lib/boot/gateway-boot.sh", import.meta.url),
     "utf8",
@@ -248,7 +248,9 @@ front() { if [ -s "$CADDYFILE" ]; then echo written; else echo unwritten; fi; }
 systemctl() {
   case "$1" in
     show) echo poll >> "$ROOM/polls"; echo 41 ;;
-    restart) echo "restart $2 front=$(front)" >> "$ROOM/log" ;;
+    restart)
+      echo "restart $2 front=$(front)" >> "$ROOM/log"
+      if [ "$2" = nessa-gateway.service ] && [ "$START" = fails ]; then return 1; fi ;;
   esac
 }
 readlink() {
@@ -261,18 +263,29 @@ readlink() {
 curl() { [ "$HEALTH" = up ]; }
 sleep() { :; }
 ${functions.join("\n")}
-if switch_front; then echo "switched polls=$(polled)" >> "$ROOM/log"; else echo "refused polls=$(polled)" >> "$ROOM/log"; fi
+trap 'echo "refused polls=$(polled)" >> "$ROOM/log"' ERR
+switch_front
+echo "switched polls=$(polled)" >> "$ROOM/log"
 `
-  execFileSync("bash", ["-c", harness], {
-    env: { PATH: process.env.PATH, ROOM: room, GATEWAY: gateway, HEALTH: health },
-  })
-  const front = join(room, "Caddyfile")
-  const result = {
-    log: readFileSync(join(room, "log"), "utf8").trim().split("\n"),
-    front: existsSync(front) ? readFileSync(front, "utf8") : undefined,
+  try {
+    const run = spawnSync("bash", ["-c", harness], {
+      env: {
+        PATH: process.env.PATH,
+        ROOM: room,
+        GATEWAY: gateway,
+        HEALTH: health,
+        START: start,
+      },
+    })
+    const front = join(room, "Caddyfile")
+    return {
+      left: run.status,
+      log: readFileSync(join(room, "log"), "utf8").trim().split("\n"),
+      front: existsSync(front) ? readFileSync(front, "utf8") : undefined,
+    }
+  } finally {
+    rmSync(room, { recursive: true })
   }
-  rmSync(room, { recursive: true })
-  return result
 }
 
 test("[AWSDEP-011|test|the-health-answer-names-the-installed-release] the front names a release only once the gateway of that release answers", () => {
@@ -282,6 +295,7 @@ test("[AWSDEP-011|test|the-health-answer-names-the-installed-release] the front 
     "refused polls=120",
   ])
   assert.equal(old.front, undefined)
+  assert.equal(old.left, 1)
 
   const silent = switched("new", "down")
   assert.deepEqual(silent.log, [
@@ -289,6 +303,14 @@ test("[AWSDEP-011|test|the-health-answer-names-the-installed-release] the front 
     "refused polls=120",
   ])
   assert.equal(silent.front, undefined)
+
+  const slow = switched("late", "up", "fails")
+  assert.deepEqual(slow.log, [
+    "restart nessa-gateway.service front=unwritten",
+    "restart caddy.service front=written",
+    "switched polls=3",
+  ])
+  assert.equal(slow.left, 0)
 
   const late = switched("late", "up")
   assert.deepEqual(late.log, [

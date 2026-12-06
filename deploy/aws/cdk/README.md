@@ -190,7 +190,7 @@ on the instance, and only then writes the header for that release into the
 front's configuration and restarts the front. A 200 with the right header
 therefore means the bundle is in place, the name resolves with a
 certificate, and a gateway of that release answers behind it. If the gateway
-does not come up within ten minutes the script stops and the front keeps
+does not come up within twenty minutes the script stops and the front keeps
 what it had.
 `/var/log/cloud-init-output.log` on the instance says why.
 
