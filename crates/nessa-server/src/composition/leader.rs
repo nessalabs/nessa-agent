@@ -66,7 +66,14 @@ fn opening_sql(dataset: crate::core::Dataset, path: &Path, error: nessa_sql::Sql
     }
 }
 
-const SQL_STORES: [SqlStoreSpec; 3] = [BROWSER_SESSIONS, SANDBOXES, TEAM_PROFILES];
+pub(crate) const SECRETS: SqlStoreSpec = SqlStoreSpec {
+    name: "secrets",
+    file: "secrets.sqlite3",
+    schema: nessa_secrets::infrastructure::SQL_SCHEMA,
+    opening: |path, error| opening_sql(crate::core::Dataset::Secrets, path, error),
+};
+
+const SQL_STORES: [SqlStoreSpec; 4] = [BROWSER_SESSIONS, SANDBOXES, TEAM_PROFILES, SECRETS];
 
 struct Relay {
     product: std::sync::Mutex<Option<tokio::net::TcpListener>>,
@@ -312,6 +319,12 @@ async fn lead_locally(namespace: Option<&Path>, auth: Option<&Path>) -> Result<L
 
 pub(crate) fn local_records(namespace: &Path) -> std::path::PathBuf {
     super::local_auth::conversation_root(namespace).join("sessions")
+}
+
+impl SqlStoreSpec {
+    pub(crate) fn file(&self) -> &'static str {
+        self.file
+    }
 }
 
 impl Leader {
