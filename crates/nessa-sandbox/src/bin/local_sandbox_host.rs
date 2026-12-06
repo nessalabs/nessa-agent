@@ -15,13 +15,18 @@ use nessa_sandbox::{
         },
         labels::{hex, unhex32},
         local_process::{ChildRunners, LocalProcessConfig, LocalProcessProvider},
-        secret_variable_name, FileSnapshotBlobs,
+        secret_variable_name, FileSnapshotBlobs, MemorySandboxSecrets, StoredSecrets,
     },
     EgressRule, EnvName, EnvValue, Generation, HostName, ImageRef, InstanceKey, SandboxId,
     SandboxLabels, SandboxSize, SandboxSpec, SecretRef, SnapshotRef,
 };
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+#[path = "local_sandbox_host/leader.rs"]
+mod leader;
+
+use leader::Leader;
 
 struct EnvironmentSecrets;
 
@@ -202,12 +207,12 @@ fn ec2_answer(ec2: &FakeEc2, request: &Value) -> Option<Result<Value, String>> {
     })
 }
 
-async fn ec2_provider(
+fn ec2_provider(
+    ec2: &FakeEc2,
+    secrets: Arc<dyn SecretSource>,
     snapshots: FileSnapshotBlobs,
     snapshot_max_bytes: u64,
-) -> Result<(Ec2SandboxProvider, FakeEc2), String> {
-    let ec2 = FakeEc2::serve().await.map_err(|error| error.to_string())?;
-    ec2.admit_image(&image_tag(&image()));
+) -> Result<Ec2SandboxProvider, String> {
     let mut config = Ec2Config::new(fake::REGION, fake::LAUNCH_TEMPLATE);
     config.endpoint = ec2.endpoint();
     config.sizes = vec![Ec2Size {
@@ -225,15 +230,76 @@ async fn ec2_provider(
         session_token: None,
         expires_at_ms: None,
     });
-    let provider = Ec2SandboxProvider::new(
+    Ec2SandboxProvider::new(
         config,
         Arc::new(keys),
-        Arc::new(EnvironmentSecrets),
+        secrets,
         Arc::new(snapshots),
         Arc::new(ec2.clone()),
     )
-    .map_err(|error| format!("{error:?}"))?;
-    Ok((provider, ec2))
+    .map_err(|error| format!("{error:?}"))
+}
+
+struct Ec2Side {
+    ec2: FakeEc2,
+    led: Arc<dyn SandboxProvider>,
+    secrets: Arc<MemorySandboxSecrets>,
+    leader: Option<Leader>,
+}
+
+impl Ec2Side {
+    async fn answer(&mut self, request: &Value) -> Option<Result<Value, String>> {
+        if let Some(answered) = ec2_answer(&self.ec2, request) {
+            return Some(answered);
+        }
+        if !request["op"].as_str()?.starts_with("leader") {
+            return None;
+        }
+        if self.leader.is_none() {
+            match Leader::over(
+                self.led.clone(),
+                self.secrets.clone(),
+                self.ec2.clone(),
+                request,
+            ) {
+                Ok(leader) => self.leader = Some(leader),
+                Err(error) => return Some(Err(error)),
+            }
+        }
+        self.leader.as_ref()?.answer(request).await
+    }
+}
+
+async fn ec2_side(
+    root: &std::path::Path,
+    blobs: FileSnapshotBlobs,
+    snapshot_max_bytes: u64,
+) -> Result<(Arc<dyn SandboxProvider>, Ec2Side), String> {
+    let ec2 = FakeEc2::serve().await.map_err(|error| error.to_string())?;
+    ec2.admit_image(&image_tag(&image()));
+    let provider = ec2_provider(
+        &ec2,
+        Arc::new(EnvironmentSecrets),
+        blobs,
+        snapshot_max_bytes,
+    )?;
+    let secrets = leader::secrets();
+    let led = ec2_provider(
+        &ec2,
+        Arc::new(StoredSecrets(secrets.clone())),
+        FileSnapshotBlobs::new(root.join("leader-snapshots"))
+            .map_err(|error| format!("{error:?}"))?,
+        snapshot_max_bytes,
+    )?;
+    Ok((
+        Arc::new(provider),
+        Ec2Side {
+            ec2,
+            led: Arc::new(led),
+            secrets,
+            leader: None,
+        },
+    ))
 }
 
 async fn answer(provider: &Arc<dyn SandboxProvider>, request: &Value) -> Result<Value, String> {
@@ -362,7 +428,7 @@ fn main() -> ExitCode {
                 return ExitCode::from(2);
             }
         };
-        let built: Result<(Arc<dyn SandboxProvider>, Option<FakeEc2>), String> = match runner {
+        let built: Result<(Arc<dyn SandboxProvider>, Option<Ec2Side>), String> = match runner {
             Some(runner) => LocalProcessProvider::new(
                 LocalProcessConfig {
                     root: root.join("sandboxes"),
@@ -374,11 +440,11 @@ fn main() -> ExitCode {
             )
             .map(|provider| (Arc::new(provider) as Arc<dyn SandboxProvider>, None))
             .map_err(|error| format!("{error:?}")),
-            None => ec2_provider(blobs, snapshot_max_bytes)
+            None => ec2_side(&root, blobs, snapshot_max_bytes)
                 .await
-                .map(|(provider, ec2)| (Arc::new(provider) as Arc<dyn SandboxProvider>, Some(ec2))),
+                .map(|(provider, side)| (provider, Some(side))),
         };
-        let (provider, ec2) = match built {
+        let (provider, mut ec2) = match built {
             Ok(built) => built,
             Err(error) => {
                 eprintln!("nessa-local-sandbox-host: {error}");
@@ -390,7 +456,11 @@ fn main() -> ExitCode {
         while let Ok(Some(line)) = lines.next_line().await {
             let reply = match serde_json::from_str::<Value>(&line) {
                 Ok(request) => {
-                    let answered = match ec2.as_ref().and_then(|ec2| ec2_answer(ec2, &request)) {
+                    let sided = match ec2.as_mut() {
+                        Some(side) => side.answer(&request).await,
+                        None => None,
+                    };
+                    let answered = match sided {
                         Some(answered) => answered,
                         None => answer(&provider, &request).await,
                     };

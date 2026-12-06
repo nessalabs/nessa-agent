@@ -43,13 +43,20 @@ pub struct ProviderCapabilities {
 pub enum SnapshotMode {
     Native { max_bytes: u64 },
     RunnerArchive { max_bytes: u64 },
+    RunnerUpload { max_bytes: u64 },
 }
 
 impl SnapshotMode {
     pub fn max_bytes(self) -> u64 {
         match self {
-            Self::Native { max_bytes } | Self::RunnerArchive { max_bytes } => max_bytes,
+            Self::Native { max_bytes }
+            | Self::RunnerArchive { max_bytes }
+            | Self::RunnerUpload { max_bytes } => max_bytes,
         }
+    }
+
+    pub fn needs_a_connected_runner(self) -> bool {
+        matches!(self, Self::RunnerUpload { .. })
     }
 }
 
