@@ -38,6 +38,8 @@ The app deploys its synthesized template as a change set.
 - **AWSDEP-011** [model]: The flow answers ready only after termination protection is on and the gateway itself says it serves the release. A stack found without protection is repaired first.
   Model rules: gateway-aws-team-gateway-setup#ReadyIsReal
   Required scenarios: ready-follows-protection-and-the-gateways-own-answer, a-stack-found-without-protection-is-repaired-first, a-first-setup-is-ready-once-protected-and-served, an-update-the-gateway-does-not-boot-is-not-ready, a-found-stack-gets-protection-before-it-is-ready
+- **AWSDEP-012**: The profiles the admin picks from are the ones in the AWS config and credentials files, each with its region and how it gets credentials. Listing them reads no secret.
+  Required scenarios: profiles-come-from-both-files-with-their-region-and-kind, no-secret-is-read-into-a-profile, missing-files-list-no-profiles
 
 ## Plan
 
