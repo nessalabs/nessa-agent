@@ -16,6 +16,13 @@ sources:
   - docs/state/services/auth/auth-directory-feed.md
   - crates/nessa-auth/src/application/identity_verifier.rs
   - crates/nessa-auth/src/application/directory_feed.rs
+  - crates/nessa-auth/src/application/hosted_people.rs
+  - crates/nessa-auth/src/application/contract_tests.rs
+  - crates/nessa-auth/src/domain/email.rs
+  - crates/nessa-auth/src/adapters/oidc/mod.rs
+  - crates/nessa-auth/src/adapters/listing/mod.rs
+  - crates/nessa-auth/src/adapters/local/registry/external.rs
+  - crates/nessa-auth/src/adapters/local/registry/roster.rs
 diagramLinks: {}
 model:
   spec: tla/services/auth/MembershipSources.tla
@@ -132,6 +139,17 @@ Two rules keep the loop the only writer of standing:
 When the adapter can manage people, an admin's invite or removal in Nessa is a call to the provider followed by a nudge to the loop. The action shows up in the next list.
 
 If the list cannot be read when a leader starts, no hosted person is admitted until it can.
+
+## In the code
+
+| Fact | Owner |
+|---|---|
+| Which source a deployment has | composition. It puts the one `MembershipSource` value in every sign-in's `Admission` and every admin action's `HostedAct`; the store keeps no copy and refuses a roster action whose `HostedAct` names another source (`HostedPeopleError::NotRoster`). |
+| "The list has not shown this person" | the store answers `Admitted::Unlisted` and writes nothing; `HostedCredentials` turns it into "try again" and calls the `ListingNudge` port composition gave it. A person the list removed is refused as inactive, like any removed person, and gets no nudge. |
+| The fence | `ExternalMembers::claim(epoch)` is one registry write that raises it; `FollowDirectory::claim` is what the follow loop calls before its first poll and before sign-ins are admitted. Claiming the epoch already held writes nothing. |
+| A waiting invite | `ExternalState.invites` in the registry, written only by `HostedPeople` (`invite`, `withdraw`, `seed_first_admin`) and used up by the sign-in that binds it. The binding's evidence names the invite's email as cause and whoever invited as initiator: the admin, or the deployment for the first admin. A lapsed first-admin invite is stored again at the next start, since an empty roster has no other way in but the operator credential. |
+| A member list's cursor | `ListingFeed`: `list:` and the SHA-256 of the members sorted by subject, each field length-prefixed. A list that names a subject twice is refused. A read costs one listing; a change costs two more that must agree, tried three times before the poll fails. The feed reads its own `Clock` because `DirectoryFeed::read` carries no time. |
+| A name a list or fact carries | the person's row (`ExternalPerson.display_name`). It becomes the principal's name only at a sign-in, and only while the principal has none. |
 
 ## Settings
 
