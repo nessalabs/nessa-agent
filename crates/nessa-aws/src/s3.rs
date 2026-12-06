@@ -3,7 +3,7 @@ use std::{sync::Arc, time::Duration};
 use sha2::{Digest, Sha256};
 
 use crate::{
-    credentials::wall_ms,
+    credentials::{expiration_ms, wall_ms},
     hex, install_tls_backend,
     sigv4::{self, Presign, Request, Signing},
     transport::{host_of, SendError},
@@ -236,18 +236,31 @@ impl S3Bucket {
         }
     }
 
-    pub async fn size(&self, key: &str) -> Result<Option<u64>, S3Error> {
-        let query = sigv4::form(&[
+    async fn page(
+        &self,
+        prefix: &str,
+        max_keys: Option<u32>,
+        after: Option<&str>,
+    ) -> Result<Page, S3Error> {
+        object_key(prefix.strip_suffix('/').unwrap_or(prefix))?;
+        let mut asked = vec![
             ("list-type".to_owned(), "2".to_owned()),
-            ("max-keys".to_owned(), "1".to_owned()),
-            ("prefix".to_owned(), object_key(key)?.to_owned()),
-        ]);
+            ("prefix".to_owned(), prefix.to_owned()),
+        ];
+        if let Some(max_keys) = max_keys {
+            asked.push(("max-keys".to_owned(), max_keys.to_string()));
+        }
+        if let Some(after) = after {
+            asked.push(("continuation-token".to_owned(), after.to_owned()));
+        }
         let path = if self.root.is_empty() {
             "/"
         } else {
             &self.root
         };
-        let answer = self.call(reqwest::Method::GET, path, &query).await?;
+        let answer = self
+            .call(reqwest::Method::GET, path, &sigv4::form(&asked))
+            .await?;
         let status = answer.status().as_u16();
         if !(200..=299).contains(&status) {
             return Err(S3Error::Refused { status });
@@ -256,7 +269,24 @@ impl S3Bucket {
             .text()
             .await
             .map_err(|error| S3Error::Send(SendError::Lost(error.without_url().to_string())))?;
-        listed_size(&listing, key).ok_or(S3Error::Refused { status })
+        listed(&listing).ok_or(S3Error::Refused { status })
+    }
+
+    pub async fn size(&self, key: &str) -> Result<Option<u64>, S3Error> {
+        Ok(self.page(key, Some(1), None).await?.size_of(key))
+    }
+
+    pub async fn list(&self, prefix: &str) -> Result<Vec<Object>, S3Error> {
+        let mut objects = Vec::new();
+        let mut after = None;
+        loop {
+            let page = self.page(prefix, None, after.as_deref()).await?;
+            objects.extend(page.objects);
+            match page.next {
+                Some(next) => after = Some(next),
+                None => return Ok(objects),
+            }
+        }
     }
 
     pub fn host(&self) -> &str {
@@ -264,19 +294,52 @@ impl S3Bucket {
     }
 }
 
-fn listed_size(listing: &str, key: &str) -> Option<Option<u64>> {
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Object {
+    pub key: String,
+    pub size: u64,
+    pub modified_ms: u64,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+struct Page {
+    objects: Vec<Object>,
+    next: Option<String>,
+}
+
+impl Page {
+    fn size_of(&self, key: &str) -> Option<u64> {
+        self.objects
+            .first()
+            .filter(|first| first.key == key)
+            .map(|first| first.size)
+    }
+}
+
+fn listed(listing: &str) -> Option<Page> {
     let listing = xml::parse(listing)?;
     if listing.name != "ListBucketResult" {
         return None;
     }
-    match listing
+    let objects = listing
         .children
         .iter()
-        .find(|child| child.name == "Contents")
-    {
-        Some(first) if first.text_of("Key") == key => first.text_of("Size").parse().ok().map(Some),
-        _ => Some(None),
-    }
+        .filter(|child| child.name == "Contents")
+        .map(|object| {
+            Some(Object {
+                key: object.text_of("Key").to_owned(),
+                size: object.text_of("Size").parse().ok()?,
+                modified_ms: expiration_ms(object.text_of("LastModified"))?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let next = match listing.text_of("IsTruncated") {
+        "true" => Some(listing.text_of("NextContinuationToken").to_owned())
+            .filter(|token| !token.is_empty())
+            .map(Some)?,
+        _ => None,
+    };
+    Some(Page { objects, next })
 }
 
 #[cfg(test)]
@@ -361,27 +424,62 @@ mod tests {
     }
 
     #[test]
-    fn spec_hcmp_002_an_object_is_there_only_when_the_listing_names_it() {
-        let listing = |contents: &str| {
+    fn spec_hcmp_004_a_listing_reads_as_objects_and_whether_more_follow() {
+        let listing = |more: &str, contents: &str| {
             format!(
-                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Name>blobs</Name><Prefix>d_acme/s1</Prefix><KeyCount>1</KeyCount>{contents}</ListBucketResult>"
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Name>blobs</Name><Prefix>d_acme/</Prefix>{more}{contents}</ListBucketResult>"
             )
         };
-        let named = |key: &str| format!("<Contents><Key>{key}</Key><Size>42</Size></Contents>");
+        let named = |key: &str, modified: &str| {
+            format!(
+                "<Contents><Key>{key}</Key><LastModified>{modified}</LastModified><Size>42</Size></Contents>"
+            )
+        };
+        let one = named("d_acme/s1", "2026-12-06T13:00:00.000Z");
         assert_eq!(
-            listed_size(&listing(&named("d_acme/s1")), "d_acme/s1"),
-            Some(Some(42))
+            listed(&listing("<IsTruncated>false</IsTruncated>", &one)),
+            Some(Page {
+                objects: vec![Object {
+                    key: "d_acme/s1".to_owned(),
+                    size: 42,
+                    modified_ms: expiration_ms("2026-12-06T13:00:00Z").unwrap(),
+                }],
+                next: None,
+            })
         );
+        let more =
+            "<IsTruncated>true</IsTruncated><NextContinuationToken>t1</NextContinuationToken>";
         assert_eq!(
-            listed_size(&listing(&named("d_acme/s10")), "d_acme/s1"),
-            Some(None)
+            listed(&listing(more, &one)).unwrap().next.as_deref(),
+            Some("t1")
         );
-        assert_eq!(listed_size(&listing(""), "d_acme/s1"), Some(None));
+        assert_eq!(listed(&listing("", "")).unwrap().objects, Vec::new());
         assert_eq!(
-            listed_size("<Error><Code>AccessDenied</Code></Error>", "d_acme/s1"),
+            listed(&listing("<IsTruncated>true</IsTruncated>", &one)),
             None
         );
-        assert_eq!(listed_size("not xml", "d_acme/s1"), None);
+        assert_eq!(listed(&listing("", &named("d_acme/s1", "yesterday"))), None);
+        assert_eq!(listed("<Error><Code>AccessDenied</Code></Error>"), None);
+        assert_eq!(listed("not xml"), None);
+    }
+
+    #[test]
+    fn spec_hcmp_002_an_object_is_there_only_when_the_listing_names_it() {
+        let page = |key: &str| Page {
+            objects: vec![Object {
+                key: key.to_owned(),
+                size: 42,
+                modified_ms: 0,
+            }],
+            next: None,
+        };
+        assert_eq!(page("d_acme/s1").size_of("d_acme/s1"), Some(42));
+        assert_eq!(page("d_acme/s10").size_of("d_acme/s1"), None);
+        let empty = Page {
+            objects: Vec::new(),
+            next: None,
+        };
+        assert_eq!(empty.size_of("d_acme/s1"), None);
     }
 
     #[test]

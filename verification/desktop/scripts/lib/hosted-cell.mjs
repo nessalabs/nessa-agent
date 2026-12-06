@@ -20,6 +20,7 @@ export const CELL = {
 
 const SYSTEM_ROOTS = "/etc/ssl/certs/ca-certificates.crt"
 const ALGORITHM = "AWS4-HMAC-SHA256"
+const PAGE = 1
 
 const sha256 = (text) => createHash("sha256").update(text).digest("hex")
 const hmac = (key, text) => createHmac("sha256", key).update(text).digest()
@@ -100,6 +101,8 @@ function authorized(request, path, query = "") {
 
 function startBucket(authority) {
   const objects = new Map()
+  const modified = new Map()
+  const listings = []
   const requests = []
   const server = createServer(
     { key: authority.key, cert: authority.cert },
@@ -131,17 +134,27 @@ function startBucket(authority) {
           if (refusal) return finish(403, refusal)
           if (!prefix.startsWith(CELL.prefix))
             return finish(403, "the role lists only the deployment's prefix")
-          const listed = [...objects.keys()]
-            .filter((each) => each.startsWith(prefix))
+          listings.push(prefix)
+          const after = asked.get("continuation-token")
+          const from = after ? Buffer.from(after, "base64").toString("utf8") : ""
+          const matching = [...objects.keys()]
+            .filter((each) => each.startsWith(prefix) && each > from)
             .sort()
-            .slice(0, Number(asked.get("max-keys") ?? 1000))
-            .map(
-              (each) =>
-                `<Contents><Key>${each}</Key><Size>${objects.get(each).length}</Size></Contents>`,
-            )
+          const page = matching.slice(
+            0,
+            Math.min(Number(asked.get("max-keys") ?? PAGE), PAGE),
+          )
+          const more =
+            page.length < matching.length
+              ? `<IsTruncated>true</IsTruncated><NextContinuationToken>${Buffer.from(page.at(-1)).toString("base64")}</NextContinuationToken>`
+              : "<IsTruncated>false</IsTruncated>"
+          const listed = page.map(
+            (each) =>
+              `<Contents><Key>${each}</Key><LastModified>${modified.get(each)}</LastModified><Size>${objects.get(each).length}</Size></Contents>`,
+          )
           return finish(
             200,
-            `<?xml version="1.0" encoding="UTF-8"?>\n<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>${CELL.bucket}</Name><Prefix>${prefix}</Prefix><KeyCount>${listed.length}</KeyCount>${listed.join("")}</ListBucketResult>`,
+            `<?xml version="1.0" encoding="UTF-8"?>\n<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>${CELL.bucket}</Name><Prefix>${prefix}</Prefix><KeyCount>${listed.length}</KeyCount>${more}${listed.join("")}</ListBucketResult>`,
             { "content-type": "application/xml" },
           )
         }
@@ -158,6 +171,7 @@ function startBucket(authority) {
         const held = objects.get(key)
         if (request.method === "PUT") {
           objects.set(key, Buffer.concat(chunks))
+          modified.set(key, new Date().toISOString())
           return finish(200)
         }
         if (request.method === "DELETE") {
@@ -179,6 +193,11 @@ function startBucket(authority) {
         endpoint: `https://127.0.0.1:${server.address().port}`,
         objects,
         requests,
+        listings,
+        seed(key, agoMs) {
+          objects.set(key, Buffer.from("left behind"))
+          modified.set(key, new Date(Date.now() - agoMs).toISOString())
+        },
         unsigned: (key) =>
           new Promise((settle, fail) => {
             const asked = request(

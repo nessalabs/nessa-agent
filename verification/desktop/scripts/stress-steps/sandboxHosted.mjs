@@ -10,7 +10,7 @@ import { explain } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "sandboxHosteds",
   default: 1,
-  what: "the hosted composition: a gateway on the EC2 provider against a fake EC2 that starts the real runner from the instance's boot settings and a fake bucket that checks every signed address; a team chat answers, sleeps into the bucket through the runner's own upload, and wakes the next generation from the bucket with the first turn's workspace file in it",
+  what: "the hosted composition: a gateway on the EC2 provider against a fake EC2 that starts the real runner from the instance's boot settings and a fake bucket that checks every signed address; a team chat answers, sleeps into the bucket through the runner's own upload, and wakes the next generation from the bucket with the first turn's workspace file in it; an hour-old object no sandbox names is deleted by the leader's sweep, read in pages, and one written a moment ago is kept",
   after: 356,
 }
 
@@ -18,6 +18,8 @@ const INSTANCE = "sandbox-hosted"
 const IDLE_MS = 2_000
 const MARKER = "kept-in-the-bucket.txt"
 const SNAPSHOTS = `${CELL.prefix}sandbox-snapshots/`
+const LEFT_LONG_AGO = `${SNAPSHOTS}an-upload-given-up-an-hour-ago`
+const LEFT_JUST_NOW = `${SNAPSHOTS}an-upload-still-arriving`
 
 export default async function sandboxHostedStep(run, step, failures) {
   const say = (message) => failures.push(`sandboxHosted: ${message}`)
@@ -29,6 +31,8 @@ export default async function sandboxHostedStep(run, step, failures) {
       instance: INSTANCE,
       environment: async ({ scratch, wrapper }) => {
         cell = await startHostedCell({ scratch, runner: wrapper })
+        cell.bucket.seed(LEFT_LONG_AGO, 60 * 60_000)
+        cell.bucket.seed(LEFT_JUST_NOW, 0)
         return {
           ...cell.environment,
           NESSA_SANDBOX_IDLE_SLEEP_MS: String(IDLE_MS),
@@ -81,7 +85,13 @@ export default async function sandboxHostedStep(run, step, failures) {
     const stopped = await waitFor(() => !running.some(alive), 30_000)
     if (!stopped || running.length === 0)
       say(`the sleep left runners: ${running.filter(alive).join(", ") || "none seen"}`)
-    const kept = [...cell.bucket.objects.keys()]
+    const swept = await waitFor(() => !cell.bucket.objects.has(LEFT_LONG_AGO), 30_000)
+    if (!swept) say("an hour-old object that no sandbox names stayed in the bucket")
+    if (!cell.bucket.objects.has(LEFT_JUST_NOW))
+      say(
+        "an object written a moment ago was deleted while its address could still be in use",
+      )
+    const kept = [...cell.bucket.objects.keys()].filter((each) => each !== LEFT_JUST_NOW)
     if (kept.length !== 1 || !kept[0].startsWith(SNAPSHOTS))
       say(`the sleep left ${JSON.stringify(kept)} in the bucket, not one snapshot`)
     const open = kept.length ? await cell.bucket.unsigned(kept[0]) : null

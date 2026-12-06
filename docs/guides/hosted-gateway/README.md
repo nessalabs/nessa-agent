@@ -145,7 +145,14 @@ into the gateway's environment file; nothing here is typed by hand.
 The gateway signs every AWS call with its instance role. A sandbox has no
 role: it uploads and downloads its workspace through an address the gateway
 signed for that one object. A snapshot counts only when the bucket holds an
-object of the size the runner reported.
+object of the size the runner reported. Every fifteen minutes the leader deletes
+snapshot objects that no sandbox names and that are at least thirty minutes
+old, so an upload that was given up does not stay in the bucket.
+
+After `adopt-restore`, snapshots written after the restore point are no
+longer named by any sandbox and are deleted by that sweep. If you may still
+want to restore to a later backup, do it before starting the gateway, or
+bring the objects back from the bucket's kept versions.
 
 A sandbox whose runner is lost cannot be snapshotted on EC2. Until the
 controller can give such a sandbox up, its instance keeps running: look for

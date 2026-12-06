@@ -31,7 +31,7 @@ use nessa_sandbox::{
         sandbox_root_ca, wall_clock, AdoptionConfig, Budgets, ControllerParts, ControllerTerm,
         EgressAllowSet, EgressError, MeteredAudit, MeteredProvider, NativeSnapshots,
         NoProfileConnectors, RunnerAdmission, RunnerTokens, SandboxController, SandboxMeter,
-        SandboxProvider, SandboxSecrets, SnapshotUploads, SpecTemplate,
+        SandboxProvider, SandboxSecrets, SandboxStore, SnapshotUploads, SpecTemplate,
     },
     infrastructure::{
         local_process::{ChildRunners, LocalProcessConfig, LocalProcessProvider},
@@ -57,6 +57,8 @@ pub(crate) struct LeaderSandboxes {
     runs: Arc<SandboxRuns>,
     conversations: Arc<LateConversations>,
     sweep_every: Duration,
+    records: Arc<dyn SandboxStore>,
+    hosted: Option<super::hosted::Hosted>,
 }
 
 #[derive(Default)]
@@ -132,6 +134,7 @@ impl LeaderSandboxes {
         let timing = placed.timing;
         let meter: Arc<dyn SandboxMeter> = Arc::new(SandboxTelemetry::new(telemetry));
         let provider = placed.provider.clone();
+        let records: Arc<dyn SandboxStore> = Arc::new(SqlSandboxStore::new(store.store));
         let audit = MemorySandboxAudit::new();
         let conversations = Arc::new(LateConversations::default());
         let policy = CedarConversationAccessPolicy::new().map_err(failed("egress policy"))?;
@@ -143,7 +146,7 @@ impl LeaderSandboxes {
                 deployment: deployment.clone(),
                 cell: cell.clone(),
             },
-            store: Arc::new(SqlSandboxStore::new(store.store)),
+            store: records.clone(),
             provider: Arc::new(MeteredProvider::new(
                 provider.clone(),
                 meter.clone(),
@@ -211,6 +214,8 @@ impl LeaderSandboxes {
             runs,
             conversations,
             sweep_every: timing.sweep.unwrap_or(SWEEP_EVERY),
+            records,
+            hosted: placed.hosted,
         })))
     }
 
@@ -262,6 +267,12 @@ impl LeaderSandboxes {
                 }
             }),
         );
+        if let Some(hosted) = &self.hosted {
+            scheduler.spawn(
+                "sandbox_snapshot_reclaim",
+                Box::pin(hosted.reclaiming(self.records.clone())),
+            );
+        }
         if let Some(service) = self.conversations.0.get().cloned() {
             scheduler.spawn(
                 "sandbox_changes",
