@@ -46,6 +46,21 @@ use nessa_sdk::{
 };
 use std::time::Duration;
 
+#[test]
+fn a_retained_transcript_advance_wakes_only_its_conversation() {
+    let (service, ..) = mode_fixture();
+    let retained = id();
+    let other = ConversationId::new("00000000-0000-4000-8000-000000000002").unwrap();
+    assert_ne!(retained, other);
+    let retained_changes = service.live_changes(&retained);
+    let other_changes = service.live_changes(&other);
+
+    service.retained_transcript_publisher()(&retained);
+
+    assert!(retained_changes.has_changed().unwrap());
+    assert!(!other_changes.has_changed().unwrap());
+}
+
 #[tokio::test]
 async fn an_idle_mode_change_commits_once_and_an_uncertain_change_recovers_prior_mode() {
     let (service, provider, records, audit, _) = mode_fixture();

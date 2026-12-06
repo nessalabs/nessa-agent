@@ -3,6 +3,7 @@ import { connectClient, scriptedLaunch, waitFor } from "../lib/gateway-stack.mjs
 import { freePort } from "../lib/server.mjs"
 import { openStressConversation } from "../lib/stress-conversation.mjs"
 import { randomUUID } from "node:crypto"
+import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { startLocalGateway } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 import { dock, sessionRow, setWindowLinking } from "../lib/stress-shared.mjs"
@@ -11,7 +12,7 @@ import { dock, sessionRow, setWindowLinking } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "sharedChats",
   default: 1,
-  what: "a granted chat opened from the follower's window: the transcript is read, a composed message is refused, and unshare takes the chat off the list",
+  what: "a granted chat opened from the follower's window: the open transcript receives a follow-up, a composed message is refused, and unshare takes the chat off the list",
   after: 230,
   make: (knobs) =>
     Array.from({ length: knobs.sharedChats }, (_, slot) => ({
@@ -81,6 +82,37 @@ export default async function sharedChatStep(run, step, failures) {
       failures.push(
         `the copied transcript ${JSON.stringify(followerSaid)} is not the grantor's ${JSON.stringify(grantorSaid)}`,
       )
+    const synced = await waitFor(async () => {
+      const peer = (await run.client.peer.list()).items.find((item) =>
+        samePeerKey(item.peerKey, enrolled.peerKey),
+      )
+      return peer?.sync?.state === "synced" && peer.sync.conversations === 1
+    }, 15_000)
+    if (!synced)
+      throw new Error("the follower did not finish the initial shared chat copy")
+    const marker = `Grantor follow-up ${randomUUID()}`
+    await grantor.client.conversation.submit(
+      grantor.client.conversation.prepare(opened.id, marker),
+    )
+    const saved = await waitFor(async () => {
+      const view = await run.client.conversation.read(opened.id)
+      return said(view).filter((text) => text === marker).length === 1
+    }, 15_000)
+    if (!saved)
+      throw new Error("the retained cache did not apply the grantor's follow-up")
+    const paneMarker = run.page
+      .locator(".workspace-transcript")
+      .getByText(marker, { exact: true })
+    const painted = await waitFor(
+      async () => (await paneMarker.count()) === 1 && (await paneMarker.isVisible()),
+      10_000,
+    )
+    if (!painted)
+      throw new Error("the saved follow-up never appeared once in the open pane")
+    if (run.evidence)
+      await run.page.screenshot({
+        path: join(run.evidence, `shared-chat-follow-up-${run.engine}-${step.index}.png`),
+      })
     const note = `a note composed on the follower ${step.index}`
     const box = dock(run.page).locator("textarea")
     await box.fill(note)
