@@ -158,7 +158,8 @@ mod root_import {
     use nessa_sandbox::{
         application::{sandbox_root_ca, SandboxSecrets},
         infrastructure::{
-            import_root, write_test_root, ImportError, MemorySandboxSecrets, SecretWorkloadIssuer,
+            import_recorded, import_root, stored_root, write_test_root, ImportError, ImportedBy,
+            MemorySandboxSecrets, SecretWorkloadIssuer, StoredRoot,
         },
     };
     use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair, KeyUsagePurpose};
@@ -185,11 +186,59 @@ mod root_import {
         (cert, key.serialize_pem())
     }
 
+    fn by() -> ImportedBy {
+        ImportedBy {
+            initiator: "operator:dana".to_owned(),
+            epoch: 7,
+        }
+    }
+
+    #[test]
+    fn spec_srca_006_a_stored_root_says_whether_its_import_is_recorded() {
+        let secrets = MemorySandboxSecrets::new();
+        assert_eq!(stored_root(&secrets).unwrap(), StoredRoot::Absent);
+        let (first, first_key) = root("first");
+        let (second, second_key) = root("second");
+        let one = import_root(&secrets, &first, &first_key, SystemTime::now(), &by()).unwrap();
+        assert_eq!(
+            stored_root(&secrets).unwrap(),
+            StoredRoot::Unrecorded(one.clone())
+        );
+        let owed = import_root(&secrets, &second, &second_key, SystemTime::now(), &by());
+        assert_eq!(owed, Err(ImportError::Unrecorded(one.fingerprint.clone())));
+        import_recorded(&secrets, &"0".repeat(64)).unwrap();
+        assert_eq!(
+            stored_root(&secrets).unwrap(),
+            StoredRoot::Unrecorded(one.clone()),
+            "a root is not replaced while its record is owed, and a record of another root does not answer for it"
+        );
+        import_recorded(&secrets, &one.fingerprint).unwrap();
+        assert_eq!(stored_root(&secrets).unwrap(), StoredRoot::Recorded);
+        let two = import_root(&secrets, &second, &second_key, SystemTime::now(), &by()).unwrap();
+        assert_eq!(two.replaced, Some(one.fingerprint));
+        import_recorded(&secrets, &two.fingerprint).unwrap();
+        assert_eq!(stored_root(&secrets).unwrap(), StoredRoot::Recorded);
+        let held = secrets.read(&sandbox_root_ca()).unwrap().unwrap();
+        assert!(String::from_utf8_lossy(&held).contains(second_key.lines().nth(1).unwrap()));
+        write_test_root(&secrets).unwrap();
+        assert_eq!(stored_root(&secrets).unwrap(), StoredRoot::Recorded);
+        secrets
+            .write(&sandbox_root_ca(), format!("{second_key:?}").as_bytes())
+            .unwrap();
+        let StoredRoot::Unreadable(why) = stored_root(&secrets).unwrap() else {
+            panic!("a row that is not a root is unreadable")
+        };
+        assert!(!why.contains("PRIVATE KEY"), "{why}");
+        import_root(&secrets, &second, &second_key, SystemTime::now(), &by())
+            .expect("a row that is not a root is replaced");
+    }
+
     #[tokio::test]
     async fn spec_srca_001_an_imported_root_signs_the_next_workload_certificate() {
         let secrets = Arc::new(MemorySandboxSecrets::new());
         let (cert, key) = root("cell root");
-        let imported = import_root(secrets.as_ref(), &cert, &key, SystemTime::now()).unwrap();
+        let imported =
+            import_root(secrets.as_ref(), &cert, &key, SystemTime::now(), &by()).unwrap();
         assert_eq!(imported.replaced, None);
         assert_eq!(imported.fingerprint.len(), 64);
         let issuer = SecretWorkloadIssuer::new(secrets);
@@ -201,8 +250,23 @@ mod root_import {
         let secrets = Arc::new(MemorySandboxSecrets::new());
         let (first, first_key) = root("first");
         let (second, second_key) = root("second");
-        let one = import_root(secrets.as_ref(), &first, &first_key, SystemTime::now()).unwrap();
-        let two = import_root(secrets.as_ref(), &second, &second_key, SystemTime::now()).unwrap();
+        let one = import_root(
+            secrets.as_ref(),
+            &first,
+            &first_key,
+            SystemTime::now(),
+            &by(),
+        )
+        .unwrap();
+        import_recorded(secrets.as_ref(), &one.fingerprint).unwrap();
+        let two = import_root(
+            secrets.as_ref(),
+            &second,
+            &second_key,
+            SystemTime::now(),
+            &by(),
+        )
+        .unwrap();
         assert_ne!(one.fingerprint, two.fingerprint);
         assert_eq!(two.replaced, Some(one.fingerprint));
         let issuer = SecretWorkloadIssuer::new(secrets);
@@ -295,7 +359,7 @@ mod root_import {
             }),
         ];
         for (name, cert, key, at, expected) in cases {
-            let refused = import_root(&secrets, &cert, &key, at).unwrap_err();
+            let refused = import_root(&secrets, &cert, &key, at, &by()).unwrap_err();
             assert!(expected(&refused), "{name}: {refused:?}");
         }
         let held = secrets.read(&sandbox_root_ca()).unwrap().unwrap();

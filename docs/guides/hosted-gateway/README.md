@@ -193,6 +193,12 @@ leads, when a file is not exactly one PEM certificate or one PKCS#8 PEM key
 certificate is not a self-signed certificate authority in force now, or when
 the key is not the certificate's.
 
-Running it again replaces the root. Sandboxes that are awake keep the
+With `--if-absent` at the end, the command stores the root only when the
+deployment has none: a root that is already stored is kept, neither file is
+read and nothing is recorded. The AWS stack's gateway runs it that way before
+every start, with a root it makes on the instance, so the first start brings
+one in and later starts change nothing.
+
+Running it again without `--if-absent` replaces the root. Sandboxes that are awake keep the
 certificate they have, for at most a day; the next certificate each one gets is
 signed by the new root.

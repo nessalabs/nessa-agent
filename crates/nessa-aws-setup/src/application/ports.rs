@@ -77,6 +77,11 @@ pub trait Releases: Send + Sync {
 }
 
 #[async_trait]
+pub trait GatewayOrigin: Send + Sync {
+    async fn origin(&self) -> Result<Option<String>, StackError>;
+}
+
+#[async_trait]
 pub trait HostImages: Send + Sync {
     async fn current(&self) -> Result<String, StackError>;
 }

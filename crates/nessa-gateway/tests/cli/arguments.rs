@@ -525,9 +525,39 @@ fn deployment_commands_parse_and_anything_else_prints_their_help() {
         .unwrap(),
         Command::Deployment(DeploymentCommand::ImportSandboxCa {
             cert: "/run/root.pem".into(),
-            key: "/run/root.key".into()
+            key: "/run/root.key".into(),
+            if_absent: false,
         })
     );
+    assert_eq!(
+        parse(&args(&[
+            "deployment",
+            "import-sandbox-ca",
+            "--cert",
+            "/run/root.pem",
+            "--key",
+            "/run/root.key",
+            "--if-absent"
+        ]))
+        .unwrap(),
+        Command::Deployment(DeploymentCommand::ImportSandboxCa {
+            cert: "/run/root.pem".into(),
+            key: "/run/root.key".into(),
+            if_absent: true,
+        })
+    );
+    for more in [vec!["--replace"], vec!["--if-absent", "--if-absent"]] {
+        let mut asked = vec![
+            "deployment",
+            "import-sandbox-ca",
+            "--cert",
+            "/run/root.pem",
+            "--key",
+            "/run/root.key",
+        ];
+        asked.extend(more);
+        assert!(parse(&args(&asked)).is_err(), "{asked:?}");
+    }
     for help in [vec!["deployment"], vec!["deployment", "--help"]] {
         assert_eq!(
             parse(&args(&help)).unwrap(),
