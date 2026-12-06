@@ -2123,6 +2123,8 @@ it("offers the way back to the latest only half a screen from the end, and retur
     scroller.scrollTop = 600
     await act(async () => scroller.dispatchEvent(new Event("scroll")))
     expect(scroller.scrollTop).toBe(600)
+    expect(wheel(1400, true).defaultPrevented).toBe(true)
+    expect(wheel(1650, true).defaultPrevented).toBe(false)
 
     // Reduced motion: straight there, no frames.
     scroller.style.setProperty("--desktop-slow", "0ms")
