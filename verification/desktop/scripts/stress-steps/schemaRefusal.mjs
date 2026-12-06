@@ -86,13 +86,14 @@ export default async function schemaRefusalStep(pair, step, failures) {
     const again = await cell.start()
     if (!(await until(leading(again), 60_000)))
       fail(`the recreated deployment did not start:\n${again.describe()}`)
-    else if (again.epoch() !== started)
+    else if (!(again.epoch() > started))
       fail(
-        `the recreated deployment leads at epoch ${again.epoch()}, a new one at ${started}`,
+        `the recreated deployment leads at epoch ${again.epoch()}, not above ${started}`,
       )
     step.evidence = {
       deployment: cell.deployment,
       refusedExit: refusedStart.child.exitCode,
+      epochs: [started, again.epoch()],
       check: check.text.trim().split("\n"),
     }
   } catch (error) {

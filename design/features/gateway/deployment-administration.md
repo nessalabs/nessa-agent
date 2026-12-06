@@ -18,17 +18,35 @@ The restore order is the HostedRestore model
 
 ## Requirements
 
-- **DADM-001** [model]: `adopt_restore` runs only for the grant that is the live lease, and refuses a scratch copy whose versions, tables or columns differ from the cell's. In one transaction it replaces the rows of every schema of the deployment with the scratch copy's, keeps the lease at the grant's epoch with a fresh store incarnation, raises every copied fence to that epoch and empties the leader route. A writer at any lower epoch is then refused by every store, the grant still holds until it is released, a second call with the same grant changes nothing and answers the same term, the next leader takes the next epoch on the new incarnation, and another deployment in the same database is untouched.
+- **DADM-001** [model]: `adopt_restore` runs only for the grant that is the live lease, and refuses a scratch copy whose versions, tables or columns differ from the cell's. In one transaction it replaces the rows of every schema of the deployment with the scratch copy's, keeps the lease at the grant's epoch with a fresh store incarnation, raises every copied fence to that epoch, moves the lease deadline one ttl ahead and empties the leader route. It refuses a source that is the cell itself or that holds a fence above the grant's epoch. A writer at any lower epoch is then refused by every store, the grant still holds until it is released, a second call with the same grant changes nothing and answers the same term, the next leader takes the next epoch on the new incarnation, and another deployment in the same database is untouched.
   Model rules: gateway-hosted-restore#NoZombieAfterCutover, gateway-hosted-restore#OneControllerPerEpoch
-  Required scenarios: memory-contract, postgres-contract
+  Required scenarios: memory-contract, postgres-contract, a-source-that-is-the-cell-or-another-line-is-refused, the-grant-outlives-a-copy-longer-than-its-ttl, a-real-sql-store-is-restored-and-refuses-the-older-epoch
 - **DADM-002**: `schema_report` names every registered part of the deployment's database with the version found and the version this build needs, and writes nothing, not even for a deployment that never started. A part from another version is reported as a conflict, fails `nessa deployment check`, and refuses a restore as `Mismatch`.
   Required scenarios: a-new-deployment-reports-nothing-and-creates-nothing, another-version-is-reported-and-refuses-a-restore, check-lists-every-part-and-writes-nothing
-- **DADM-003**: `recreate` is refused unless it is confirmed with this deployment's id and no replica holds the lease. It then drops every schema of the deployment and makes the registered parts again in one transaction, so the next leader starts at the first epoch on a new store incarnation.
+- **DADM-003**: `recreate` is refused unless it is confirmed with this deployment's id and no replica holds the lease. It then drops every schema of the deployment and makes the registered parts again in one transaction, on a new store incarnation. The epoch never goes back: the new lease starts above the old lease epoch and every fence, and the new fences start there too, so a process of the old deployment is refused by the new stores.
   Required scenarios: recreate-needs-this-deployments-id-and-a-free-lease
 
 A gateway that finds a part from another version does not start and does not
 change the database. The stress step `schemaRefusal` (in `two-replica.mjs`)
 holds that end to end with `check` and `recreate`.
+
+## Adversarial review
+
+Round 1 (authority review and an adversarial reviewer, before the first push)
+found that `recreate` started the new deployment at epoch 1. Every fence
+compares epochs only, so a process of the old deployment, at a higher epoch,
+would have passed the new fences. The structural cause was one rule held in
+two places: the lease chose the epoch and each store's fence trusted it, while
+`recreate` reset one without the other. The fix makes the epoch monotone over
+the deployment id's whole life (DADM-003) and the contract now runs a zombie of
+the old deployment against the recreated stores. The same round moved copies of
+owner facts (lock key, table names, fence cells) back to their owners, made the
+memory adapter's check and write one step under one lock, and added the source
+refusals and the deadline extension in DADM-001.
+
+Known limits, recorded in the tracking issue: `recreate` reads the old lease
+through this build's columns, so a lease table whose columns changed must be
+dropped by hand; `recreate` does not destroy sandbox machines.
 
 ## Plan
 

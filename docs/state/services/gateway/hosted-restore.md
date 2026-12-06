@@ -109,7 +109,7 @@ fresh store incarnation, which is the model's `lease' = [inc, epoch]` step.
 | Fact | Owner | Others |
 |---|---|---|
 | The term a leader holds: (store incarnation, epoch) | the lease row in `d_<D>` | runners, the egress proxy, every fence |
-| The store incarnation | the lease row (locally the file `deployment.incarnation`). Three writers: schema creation (the first incarnation; locally `LocalLease` when the file is absent), `nessa deployment recreate` with it, and a restore: `adopt_restore` for a hosted one, the accept step of a local `BackupRestore` | tokens, sandboxes and `u_<D>` keys carry it, never choose it |
+| The store incarnation | the lease row (locally the file `deployment.incarnation`). Three writers: schema creation (the first incarnation; locally `LocalLease` when the file is absent), `nessa deployment recreate` with it (at an epoch above the old lease epoch and every fence, so the epoch never goes back), and a restore: `adopt_restore` for a hosted one, the accept step of a local `BackupRestore` | tokens, sandboxes and `u_<D>` keys carry it, never choose it |
 | The restored epoch | `adopt_restore`: the epoch of the grant it took on the live lease row | every copied fence is raised to it in the copy transaction |
 | Which sandboxes exist | the `SandboxProvider`, listed by the deployment label | the leader's sandbox records |
 | Model usage, revocations, refusals | `u_<D>`, never copied by a restore; revocation and refusal keys carry the store incarnation | budgets, admin views, the leader's admission read |

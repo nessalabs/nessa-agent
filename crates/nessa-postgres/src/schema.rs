@@ -66,27 +66,52 @@ pub async fn ensure_schema(
     Ok(())
 }
 
-pub(crate) async fn ensure_in(
+pub(crate) const VERSIONS: &str = "nessa_schema_versions";
+
+pub(crate) async fn lock(
     transaction: &tokio_postgres::Transaction<'_>,
     schema: &str,
-    component: SchemaComponent,
-) -> Result<(), PostgresError> {
+) -> Result<(), tokio_postgres::Error> {
     transaction
         .execute(
             "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
             &[&format!("nessa-schema:{schema}")],
         )
-        .await?;
+        .await
+        .map(drop)
+}
+
+pub(crate) async fn versions_in(
+    client: &impl tokio_postgres::GenericClient,
+    schema: &str,
+) -> Result<Vec<(String, i32)>, tokio_postgres::Error> {
+    client
+        .query(
+            &format!("SELECT component, version FROM \"{schema}\".{VERSIONS} ORDER BY component"),
+            &[],
+        )
+        .await?
+        .iter()
+        .map(|row| Ok((row.try_get(0)?, row.try_get(1)?)))
+        .collect()
+}
+
+pub(crate) async fn ensure_in(
+    transaction: &tokio_postgres::Transaction<'_>,
+    schema: &str,
+    component: SchemaComponent,
+) -> Result<(), PostgresError> {
+    lock(transaction, schema).await?;
     transaction
         .batch_execute(&format!(
             "CREATE SCHEMA IF NOT EXISTS \"{schema}\";
-             CREATE TABLE IF NOT EXISTS \"{schema}\".nessa_schema_versions(
+             CREATE TABLE IF NOT EXISTS \"{schema}\".{VERSIONS}(
                component text PRIMARY KEY, version integer NOT NULL);"
         ))
         .await?;
     let found: Option<i32> = transaction
         .query_opt(
-            &format!("SELECT version FROM \"{schema}\".nessa_schema_versions WHERE component=$1"),
+            &format!("SELECT version FROM \"{schema}\".{VERSIONS} WHERE component=$1"),
             &[&component.name],
         )
         .await?
@@ -115,7 +140,7 @@ pub(crate) async fn ensure_in(
             transaction
                 .execute(
                     &format!(
-                        "INSERT INTO \"{schema}\".nessa_schema_versions(component,version) VALUES($1,$2)"
+                        "INSERT INTO \"{schema}\".{VERSIONS}(component,version) VALUES($1,$2)"
                     ),
                     &[&component.name, &component.version],
                 )

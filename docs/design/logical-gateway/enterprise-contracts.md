@@ -851,14 +851,15 @@ Guarantees, each a case in the contract suite (memory and Postgres):
 - **`recreate`**:
   - refuses `Held` while the lease row's store-side deadline is in the future;
   - refuses `NotThisDeployment` when `confirm` is not this deployment;
-  - drops every schema of the deployment and makes its registered components again in one transaction. The new lease row gets a fresh incarnation from the column default. `r_<D>` belongs to event-stream, which makes it again when the record store first opens.
+  - drops every schema of the deployment and makes its registered components again in one transaction. The new lease row gets a fresh incarnation from the column default. `r_<D>` belongs to event-stream, which makes it again when the record store first opens;
+  - never lets the epoch go back, because every fence assumes it only rises. The new lease row starts at the highest of the old lease epoch and every fence it could read, plus one, and each fence it makes again is seeded to that epoch. A process of the old deployment is therefore refused by the new stores, and its `keep_alive` is `Lost`;
   - is followed, in the command, by `deployment.recreated` in `AuditSink`.
 - **`adopt_restore`** (§13):
   - refuses `Deposed` unless `grant` is the live lease;
-  - refuses `Source` when the scratch copy's schema versions, tables or columns differ from the cell's, and `Mismatch` when the cell's own versions are not this build's;
-  - in one transaction, replaces the rows of every schema of the deployment with the scratch copy's (the liveness tables excepted), sets every sequence to the scratch copy's value, writes the lease row as `(fresh incarnation, grant.epoch)`, raises every fence in the copied schemas to `grant.epoch`, and clears `leader_route`;
+  - refuses `Source` when the scratch copy's schema versions, tables or columns differ from the cell's, when the scratch copy is the cell's own database, and when a fence in it is above `grant.epoch` (it is from another line, not from this deployment's past), and `Mismatch` when the cell's own versions are not this build's;
+  - in one transaction, replaces the rows of every schema of the deployment with the scratch copy's (the liveness tables excepted), sets every sequence to the scratch copy's value, writes the lease row as `(fresh incarnation, grant.epoch)` with its deadline moved one ttl ahead (a copy may take longer than one ttl), raises every fence in the copied schemas to `grant.epoch`, and clears `leader_route`;
   - returns the new `LeaseTerm`;
-  - is idempotent on `grant.epoch`: a second call with the same grant returns the term the first one wrote.
+  - is idempotent on `grant.epoch`: a second call with the same grant returns the term the first one wrote and copies nothing, whatever source it names. One grant restores once; another restore takes another grant.
 
 Further cases:
 - A replica that still holds epoch `grant.epoch - 1` is refused by every fence afterwards.

@@ -184,9 +184,20 @@ async fn rows(pool: &Pool, deployment: &DeploymentId, store: &str) -> Vec<String
         ),
     };
     let client = pool.get().await.unwrap();
-    let Ok(rows) = client.query(&query, &[]).await else {
-        return Vec::new();
+    let table = match store {
+        "registry" => format!("\"{}\".registry_documents", schemas.deployment),
+        "records" => format!("\"{}\".es_records", schemas.records),
+        _ => format!("\"{probe}\".probe_parents"),
     };
+    let made: bool = client
+        .query_one("SELECT to_regclass($1) IS NOT NULL", &[&table])
+        .await
+        .unwrap()
+        .get(0);
+    if !made {
+        return Vec::new();
+    }
+    let rows = client.query(&query, &[]).await.unwrap();
     rows.iter().map(|row| row.get(0)).collect()
 }
 
@@ -325,6 +336,19 @@ impl AdministrationHarness for Cell {
     async fn neighbour_rows(&self) -> Vec<String> {
         rows(&self.pool, &self.neighbour, "probe").await
     }
+    async fn open(&self, epoch: Epoch) {
+        let schemas = DeploymentSchemas::for_deployment(&self.deployment);
+        let root = tempfile::tempdir().unwrap();
+        RecordStorage::shared(
+            root.path().join("sessions"),
+            record_store(&self.pool, &schemas),
+        )
+        .unwrap()
+        .fenced(epoch.get())
+        .initialize()
+        .await
+        .unwrap();
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -416,5 +440,72 @@ async fn spec_dadm_002_another_version_is_reported_and_refuses_a_restore() {
         cell.admin.adopt_restore(&grant, &source).await,
         Err(AdminError::Mismatch(_))
     ));
+    cell.drop_scratch().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_dadm_001_a_source_that_is_the_cell_or_another_line_is_refused() {
+    use nessa_deployment::application::AdminError;
+    let Some(url) = url() else { return };
+    let cell = Cell::open(&url).await;
+    let replica = cell
+        .lease
+        .join(&nessa_deployment::SlotId::new("admin").unwrap())
+        .await
+        .unwrap();
+    let grant = cell.lease.acquire(&replica).await.unwrap().unwrap();
+    assert_eq!(
+        AdministrationHarness::write(&cell, "probe", grant.epoch, "kept").await,
+        Fenced::Holds
+    );
+
+    let itself = RestoreSource {
+        database_url: url.clone(),
+    };
+    assert!(matches!(
+        cell.admin.adopt_restore(&grant, &itself).await,
+        Err(AdminError::Source(_))
+    ));
+
+    let (other_line, scratch) = cell.scratch().await;
+    write(
+        &scratch,
+        &cell.deployment,
+        "probe",
+        50,
+        "from a longer line",
+    )
+    .await;
+    let refused = cell
+        .admin
+        .adopt_restore(
+            &grant,
+            &RestoreSource {
+                database_url: other_line,
+            },
+        )
+        .await;
+    assert!(matches!(refused, Err(AdminError::Source(_))), "{refused:?}");
+    assert_eq!(rows(&cell.pool, &cell.deployment, "probe").await, ["kept"]);
+    assert_eq!(cell.lease.read_term().await.unwrap(), Some(grant.term()));
+    cell.drop_scratch().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_dadm_001_the_grant_outlives_a_copy_longer_than_its_ttl() {
+    use nessa_deployment::application::Held;
+    let Some(url) = url() else { return };
+    let cell = Cell::open(&url).await;
+    let replica = cell
+        .lease
+        .join(&nessa_deployment::SlotId::new("admin").unwrap())
+        .await
+        .unwrap();
+    let source = cell.snapshot().await;
+    let grant = cell.lease.acquire(&replica).await.unwrap().unwrap();
+    tokio::time::sleep(TTL - Duration::from_millis(150)).await;
+    cell.admin.adopt_restore(&grant, &source).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(cell.lease.keep_alive(&grant).await.unwrap(), Held::Yours);
     cell.drop_scratch().await;
 }

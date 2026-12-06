@@ -13,6 +13,11 @@ use std::{
     time::Duration,
 };
 
+pub(crate) const FENCE: crate::FenceCell = crate::FenceCell {
+    table: "registry_fence",
+    column: "epoch",
+};
+
 pub(crate) const REGISTRY: SchemaComponent = SchemaComponent {
     name: "registry_documents",
     version: 1,

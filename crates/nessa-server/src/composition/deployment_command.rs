@@ -9,13 +9,16 @@ fn refused(error: &dyn std::fmt::Display) -> RunError {
 }
 
 fn line(version: &SchemaVersion) -> String {
-    let state = match version.found {
-        Some(found) if found == version.expected => format!("version {found}, ok"),
-        Some(found) => format!("version {found}, this build needs {}", version.expected),
-        None => format!(
+    let found = version.found.unwrap_or(version.expected);
+    let state = if version.matches() {
+        format!("version {found}, ok")
+    } else if version.conflicts() {
+        format!("version {found}, this build needs {}", version.expected)
+    } else {
+        format!(
             "not made yet, the first start makes version {}",
             version.expected
-        ),
+        )
     };
     format!("{}.{}: {state}\n", version.schema, version.component)
 }
@@ -57,7 +60,7 @@ pub(crate) async fn recreate(
         .map_err(|error| refused(&error))?;
     let _ = writeln!(
         out,
-        "deployment {} was recreated: its records are gone and its next start begins a new store",
+        "deployment {} was recreated: its records are gone and its next start begins a new store at a higher epoch",
         confirm.as_str()
     );
     Ok(())

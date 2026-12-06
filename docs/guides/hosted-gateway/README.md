@@ -56,5 +56,9 @@ It is refused in two cases:
   for the lease to run out (10 seconds by default), then run it again.
 - The id after `--confirm` is not this deployment's id.
 
-The recreated deployment is a new store: its first leader starts at epoch 1
-with a new store incarnation, so no token or sandbox of the old one is accepted.
+The recreated deployment is a new store. Its first leader starts at an epoch
+above every epoch the old one reached, with a new store incarnation, so no
+token, sandbox or leftover process of the old one is accepted.
+
+`recreate` does not destroy the deployment's sandbox machines. Destroy them at
+the provider before you run it.

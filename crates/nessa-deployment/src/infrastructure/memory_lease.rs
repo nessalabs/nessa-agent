@@ -52,42 +52,47 @@ impl MemoryLease {
         })
     }
 
-    pub(crate) fn held(&self) -> bool {
-        let now = clock::now();
-        self.state()
-            .holder
-            .as_ref()
-            .is_some_and(|(_, deadline)| *deadline > now)
-    }
-
-    pub(crate) fn live_store(&self, grant: &LeaseGrant) -> Option<StoreIncarnation> {
-        let state = self.state();
+    pub(crate) fn restore_if_live(
+        &self,
+        grant: &LeaseGrant,
+        ready: impl FnOnce() -> bool,
+    ) -> std::io::Result<Option<StoreIncarnation>> {
+        let mut state = self.state();
         let now = clock::now();
         let live = state.epoch == grant.epoch.get()
             && state
                 .holder
                 .as_ref()
                 .is_some_and(|(holder, deadline)| *holder == grant.replica && *deadline > now);
-        live.then_some(state.store)
-    }
-
-    pub(crate) fn restored(&self) -> std::io::Result<StoreIncarnation> {
+        if !live {
+            return Ok(None);
+        }
+        if state.store != grant.store || !ready() {
+            return Ok(Some(state.store));
+        }
         let store = super::fresh_incarnation()?;
-        let mut state = self.state();
         state.store = store;
         state.route = None;
-        Ok(store)
+        state.holder = Some((grant.replica.clone(), now + self.ttl));
+        Ok(Some(store))
     }
 
-    pub(crate) fn recreated(&self) -> std::io::Result<()> {
-        let store = super::fresh_incarnation()?;
+    pub(crate) fn recreate_if_free(&self, floor: u64) -> std::io::Result<Option<u64>> {
         let mut state = self.state();
-        state.epoch = 0;
+        let now = clock::now();
+        if state
+            .holder
+            .as_ref()
+            .is_some_and(|(_, deadline)| *deadline > now)
+        {
+            return Ok(None);
+        }
+        let store = super::fresh_incarnation()?;
+        state.epoch = state.epoch.max(floor) + 1;
         state.store = store;
         state.holder = None;
-        state.incarnations.clear();
         state.route = None;
-        Ok(())
+        Ok(Some(state.epoch))
     }
 
     pub fn set_unavailable(&self, unavailable: bool) {

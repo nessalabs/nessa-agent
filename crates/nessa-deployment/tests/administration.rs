@@ -51,6 +51,7 @@ impl AdministrationHarness for Memory {
     async fn neighbour_rows(&self) -> Vec<String> {
         self.neighbour.rows("records")
     }
+    async fn open(&self, _epoch: Epoch) {}
 }
 
 #[tokio::test(start_paused = true)]

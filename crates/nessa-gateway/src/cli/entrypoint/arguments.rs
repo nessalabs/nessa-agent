@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use nessa_agent_install::domain::AgentName;
 
-pub const DEPLOYMENT_HELP: &str = "nessa deployment check\nnessa deployment recreate --confirm DEPLOYMENT\n\nAdministers the shared deployment this machine's gateway settings name\n(NESSA_DEPLOYMENT_DATABASE_URL, NESSA_DEPLOYMENT_ID).\n\n  check      lists each part of the deployment's database with the version found and\n             the version this build needs. It writes nothing. It fails when a part is\n             from another version.\n  recreate   deletes every record of the deployment and makes its database parts again,\n             empty, for this build. It is refused while a gateway of the deployment is\n             running. DEPLOYMENT must be this deployment's id.\n";
+pub const DEPLOYMENT_HELP: &str = "nessa deployment check\nnessa deployment recreate --confirm DEPLOYMENT\n\nAdministers the shared deployment this machine's gateway settings name\n(NESSA_DEPLOYMENT_DATABASE_URL, NESSA_DEPLOYMENT_ID).\n\n  check      lists each part of the deployment's database with the version found and\n             the version this build needs. It writes nothing. It fails when a part is\n             from another version.\n  recreate   deletes every record of the deployment except the model usage ledger and\n             makes its database parts again, empty, for this build. It is refused while a gateway of the deployment is\n             running. DEPLOYMENT must be this deployment's id.\n";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DeploymentCommand {

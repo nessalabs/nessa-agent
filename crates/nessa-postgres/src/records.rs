@@ -10,3 +10,11 @@ pub fn record_store(
         schemas.records.clone(),
     )
 }
+
+pub(crate) const STORE_TABLE: &str = "es_store";
+pub(crate) const VERSION_COLUMN: &str = "format_version";
+pub(crate) const FENCE: crate::FenceCell = crate::FenceCell {
+    table: STORE_TABLE,
+    column: "fence",
+};
+pub(crate) const FORMAT: i32 = event_stream::infrastructure::POSTGRES_FORMAT_VERSION;

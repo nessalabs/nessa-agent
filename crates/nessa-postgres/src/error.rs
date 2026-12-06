@@ -32,8 +32,15 @@ impl fmt::Display for PostgresError {
 
 impl std::error::Error for PostgresError {}
 
+pub(crate) fn detail(error: &tokio_postgres::Error) -> String {
+    match error.as_db_error() {
+        Some(database) => format!("{}: {}", database.code().code(), database.message()),
+        None => error.to_string(),
+    }
+}
+
 impl From<tokio_postgres::Error> for PostgresError {
     fn from(error: tokio_postgres::Error) -> Self {
-        Self::Unavailable(error.to_string())
+        Self::Unavailable(detail(&error))
     }
 }

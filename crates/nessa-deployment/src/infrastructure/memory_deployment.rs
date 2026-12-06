@@ -21,7 +21,7 @@ struct Store {
 #[derive(Clone)]
 struct Snapshot {
     version: i32,
-    stores: BTreeMap<String, Vec<String>>,
+    stores: BTreeMap<String, Store>,
 }
 
 struct State {
@@ -92,7 +92,7 @@ impl MemoryDeployment {
         let stores = state
             .stores
             .iter()
-            .map(|(name, store)| (name.clone(), store.rows.clone()))
+            .map(|(name, store)| (name.clone(), store.clone()))
             .collect();
         let database_url = format!("memory:{}", state.sources.len());
         state
@@ -133,14 +133,21 @@ impl DeploymentAdministration for MemoryDeployment {
             return Err(AdminError::NotThisDeployment);
         }
         let mut state = self.state();
-        if self.lease.held() {
+        let floor = state.stores.values().map(|store| store.fence).max();
+        let Some(epoch) = self
+            .lease
+            .recreate_if_free(floor.unwrap_or(0))
+            .map_err(unavailable)?
+        else {
             return Err(AdminError::Held {
                 until_lease_expiry: true,
             });
-        }
-        self.lease.recreated().map_err(unavailable)?;
+        };
         for store in state.stores.values_mut() {
-            *store = Store::default();
+            *store = Store {
+                fence: epoch,
+                rows: Vec::new(),
+            };
         }
         Ok(())
     }
@@ -151,42 +158,66 @@ impl DeploymentAdministration for MemoryDeployment {
         source: &RestoreSource,
     ) -> Result<LeaseTerm, AdminError> {
         let mut state = self.state();
-        let Some(live) = self.lease.live_store(grant) else {
-            return Err(AdminError::Deposed);
+        let mut refusal = None;
+        let mut copy = None;
+        let ready = || {
+            let checked = usable(&state, source, grant.epoch);
+            match checked {
+                Ok(snapshot) => copy = Some(snapshot),
+                Err(error) => refusal = Some(error),
+            }
+            copy.is_some()
         };
-        if live != grant.store {
-            return Ok(LeaseTerm {
-                store: live,
-                epoch: grant.epoch,
-            });
+        let store = self
+            .lease
+            .restore_if_live(grant, ready)
+            .map_err(unavailable)?
+            .ok_or(AdminError::Deposed)?;
+        if let Some(refusal) = refusal {
+            return Err(refusal);
         }
-        let snapshot = state
-            .sources
-            .get(&source.database_url)
-            .cloned()
-            .ok_or_else(|| AdminError::Source(format!("no source {}", source.database_url)))?;
-        if snapshot.version != VERSION {
-            return Err(AdminError::Source(format!(
-                "{COMPONENT} is version {}, the cell holds {VERSION}",
-                snapshot.version
-            )));
-        }
-        if !snapshot.stores.keys().eq(state.stores.keys()) {
-            return Err(AdminError::Source("the source holds other stores".into()));
-        }
-        let store = self.lease.restored().map_err(unavailable)?;
-        for (name, rows) in snapshot.stores {
-            state.stores.insert(
-                name,
-                Store {
-                    fence: grant.epoch.get(),
-                    rows,
-                },
-            );
+        if let Some(snapshot) = copy {
+            for (name, restored) in snapshot.stores {
+                state.stores.insert(
+                    name,
+                    Store {
+                        fence: grant.epoch.get(),
+                        rows: restored.rows,
+                    },
+                );
+            }
         }
         Ok(LeaseTerm {
             store,
             epoch: grant.epoch,
         })
     }
+}
+
+fn usable(state: &State, source: &RestoreSource, epoch: Epoch) -> Result<Snapshot, AdminError> {
+    let snapshot = state
+        .sources
+        .get(&source.database_url)
+        .cloned()
+        .ok_or_else(|| AdminError::Source(format!("no source {}", source.database_url)))?;
+    if snapshot.version != VERSION {
+        return Err(AdminError::Source(format!(
+            "{COMPONENT} is version {}, the cell holds {VERSION}",
+            snapshot.version
+        )));
+    }
+    if !snapshot.stores.keys().eq(state.stores.keys()) {
+        return Err(AdminError::Source("the source holds other stores".into()));
+    }
+    if snapshot
+        .stores
+        .values()
+        .any(|store| epoch.against(store.fence) == Fenced::Deposed)
+    {
+        return Err(AdminError::Source(
+            "the source is fenced above the grant: it is from another line of this deployment"
+                .into(),
+        ));
+    }
+    Ok(snapshot)
 }

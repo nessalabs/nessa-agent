@@ -34,6 +34,17 @@ impl Fence {
         Ok(epoch.against(read(fence)?))
     }
 
+    pub(crate) async fn stored(
+        client: &(impl GenericClient + Sync),
+        table: &str,
+        column: &str,
+    ) -> Result<Option<i64>, tokio_postgres::Error> {
+        client
+            .query_one(&format!("SELECT max({column}) FROM {table}"), &[])
+            .await?
+            .try_get(0)
+    }
+
     pub async fn check(
         &self,
         transaction: &(impl GenericClient + Sync),

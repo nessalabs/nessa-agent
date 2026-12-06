@@ -1,7 +1,9 @@
 use crate::{
-    lease::{self, LEASE, ROUTE},
-    registry::REGISTRY,
-    schema::{ensure_in, valid_identifier},
+    error::detail,
+    lease::{self, LEASE, LIVENESS, ROUTE},
+    records,
+    registry::{self, REGISTRY},
+    schema::{self, ensure_in, valid_identifier, VERSIONS},
     DeploymentSchemas, Fence, Pool, PostgresError, SchemaComponent,
 };
 use async_trait::async_trait;
@@ -10,15 +12,12 @@ use futures_util::{pin_mut, SinkExt, StreamExt};
 use nessa_deployment::application::{
     AdminError, DeploymentAdministration, LeaseGrant, RestoreSource, SchemaVersion,
 };
-use nessa_deployment::{DeploymentId, LeaseTerm, StoreIncarnation};
+use nessa_deployment::{DeploymentId, Fenced, LeaseTerm, StoreIncarnation};
 use std::collections::{BTreeMap, BTreeSet};
 use tokio_postgres::{GenericClient, IsolationLevel, Transaction};
 
-const VERSIONS: &str = "nessa_schema_versions";
-const LEASE_TABLE: &str = "deployment_lease";
-const ROUTE_TABLE: &str = "leader_route";
-const LIVENESS: [&str; 3] = [LEASE_TABLE, "deployment_replicas", ROUTE_TABLE];
 const RECORDS: &str = "event_stream";
+const LOCK_WAIT: &str = "SET LOCAL lock_timeout = '30s'";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct FenceCell {
@@ -65,10 +64,7 @@ impl SchemaLayout {
         Self {
             schema: schemas.deployment.clone(),
             components: vec![LEASE, ROUTE, REGISTRY],
-            fences: vec![FenceCell {
-                table: "registry_fence",
-                column: "epoch",
-            }],
+            fences: vec![registry::FENCE],
             liveness: &LIVENESS,
             stamp: None,
         }
@@ -78,18 +74,19 @@ impl SchemaLayout {
         Self {
             schema: schemas.records.clone(),
             components: Vec::new(),
-            fences: vec![FenceCell {
-                table: "es_store",
-                column: "fence",
-            }],
+            fences: vec![records::FENCE],
             liveness: &[],
             stamp: Some(Stamp {
                 component: RECORDS,
-                table: "es_store",
-                column: "format_version",
-                expected: event_stream::infrastructure::POSTGRES_FORMAT_VERSION,
+                table: records::STORE_TABLE,
+                column: records::VERSION_COLUMN,
+                expected: records::FORMAT,
             }),
         }
+    }
+
+    fn fence(&self, cell: &FenceCell) -> (String, String) {
+        (quoted(&self.schema, cell.table), name(cell.column))
     }
 
     pub fn schema(&self) -> &str {
@@ -101,8 +98,7 @@ pub struct PostgresAdministration {
     pool: Pool,
     deployment: DeploymentId,
     layouts: Vec<SchemaLayout>,
-    lease: String,
-    route: String,
+    home: String,
 }
 
 type Shape = Vec<(String, String, String, bool)>;
@@ -136,18 +132,42 @@ impl From<Refusal> for AdminError {
     fn from(refusal: Refusal) -> Self {
         match refusal {
             Refusal::Admin(error) => error,
-            Refusal::Cell(error) => AdminError::Unavailable(error.to_string()),
-            Refusal::Scratch(error) => AdminError::Source(error.to_string()),
+            Refusal::Cell(error) => failed(&error),
+            Refusal::Scratch(error) => AdminError::Source(detail(&error)),
         }
     }
 }
 
-fn unavailable(error: impl std::fmt::Display) -> AdminError {
+fn failed(error: &tokio_postgres::Error) -> AdminError {
+    AdminError::Unavailable(detail(error))
+}
+
+fn unavailable(error: impl Into<PostgresError>) -> AdminError {
+    AdminError::Unavailable(match error.into() {
+        PostgresError::Unavailable(detail) => detail,
+        other => other.to_string(),
+    })
+}
+
+fn corrupt(error: impl std::fmt::Display) -> AdminError {
     AdminError::Unavailable(error.to_string())
 }
 
+impl FenceCell {
+    fn within(&self, found: &Found) -> bool {
+        found
+            .shape
+            .iter()
+            .any(|(table, column, _, _)| table == self.table && column == self.column)
+    }
+}
+
+fn name(identifier: &str) -> String {
+    format!("\"{}\"", identifier.replace('"', "\"\""))
+}
+
 fn quoted(schema: &str, table: &str) -> String {
-    format!("\"{schema}\".\"{table}\"")
+    format!("{}.{}", name(schema), name(table))
 }
 
 async fn has_schema(
@@ -184,18 +204,7 @@ async fn found(
         return Ok(None);
     }
     let versions = if has_table(client, schema, VERSIONS).await? {
-        client
-            .query(
-                &format!(
-                    "SELECT component, version FROM {} ORDER BY component",
-                    quoted(schema, VERSIONS)
-                ),
-                &[],
-            )
-            .await?
-            .iter()
-            .map(|row| (row.get(0), row.get(1)))
-            .collect()
+        schema::versions_in(client, schema).await?
     } else {
         Vec::new()
     };
@@ -203,14 +212,15 @@ async fn found(
         Some(stamp) if has_table(client, schema, stamp.table).await? => client
             .query_opt(
                 &format!(
-                    "SELECT \"{}\" FROM {}",
-                    stamp.column,
+                    "SELECT {} FROM {}",
+                    name(stamp.column),
                     quoted(schema, stamp.table)
                 ),
                 &[],
             )
             .await?
-            .map(|row| row.get(0)),
+            .map(|row| row.try_get(0))
+            .transpose()?,
         _ => None,
     };
     let shape = client
@@ -226,8 +236,15 @@ async fn found(
         )
         .await?
         .iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3)))
-        .collect();
+        .map(|row| {
+            Ok((
+                row.try_get(0)?,
+                row.try_get(1)?,
+                row.try_get(2)?,
+                row.try_get(3)?,
+            ))
+        })
+        .collect::<Result<_, tokio_postgres::Error>>()?;
     Ok(Some(Found {
         versions,
         stamp,
@@ -312,25 +329,17 @@ impl PostgresAdministration {
         }
         Ok(Self {
             pool,
-            lease: quoted(&schemas.deployment, LEASE_TABLE),
-            route: quoted(&schemas.deployment, ROUTE_TABLE),
+            home: schemas.deployment,
             deployment,
             layouts,
         })
     }
 
-    async fn lock_schemas(
-        &self,
-        transaction: &Transaction<'_>,
-    ) -> Result<(), tokio_postgres::Error> {
+    async fn begin(&self, transaction: &Transaction<'_>) -> Result<(), tokio_postgres::Error> {
+        transaction.batch_execute(LOCK_WAIT).await?;
         let names: BTreeSet<&str> = self.layouts.iter().map(SchemaLayout::schema).collect();
-        for schema in names {
-            transaction
-                .execute(
-                    "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-                    &[&format!("nessa-schema:{schema}")],
-                )
-                .await?;
+        for name in names {
+            schema::lock(transaction, name).await?;
         }
         Ok(())
     }
@@ -340,19 +349,35 @@ impl PostgresAdministration {
         cell: &Transaction<'_>,
         grant: &LeaseGrant,
     ) -> Result<Option<LeaseTerm>, Refusal> {
-        self.lock_schemas(cell).await?;
-        let schemas = DeploymentSchemas::for_deployment(&self.deployment);
-        if !has_table(cell, &schemas.deployment, LEASE_TABLE).await? {
+        self.begin(cell).await?;
+        if !has_table(cell, &self.home, lease::LEASE_TABLE).await? {
             return Err(AdminError::Deposed.into());
         }
-        let Some(store) = lease::live_store(cell, &self.lease, grant).await? else {
+        let Some(store) = lease::live_store(cell, &self.home, grant).await? else {
             return Err(AdminError::Deposed.into());
         };
-        let store = StoreIncarnation::parse(&store).map_err(unavailable)?;
+        let store = StoreIncarnation::parse(&store).map_err(corrupt)?;
         Ok((store != grant.store).then_some(LeaseTerm {
             store,
             epoch: grant.epoch,
         }))
+    }
+
+    async fn apart(cell: &Transaction<'_>, scratch: &Transaction<'_>) -> Result<(), Refusal> {
+        const IDENTITY: &str =
+            "SELECT (SELECT system_identifier::text FROM pg_control_system()), current_database()::text";
+        let here = cell.query_one(IDENTITY, &[]).await?;
+        let there = scratch
+            .query_one(IDENTITY, &[])
+            .await
+            .map_err(Refusal::Scratch)?;
+        let pair = |row: &tokio_postgres::Row| -> Result<(String, String), tokio_postgres::Error> {
+            Ok((row.try_get(0)?, row.try_get(1)?))
+        };
+        if pair(&here)? == pair(&there).map_err(Refusal::Scratch)? {
+            return Err(AdminError::Source("the source is the cell's own database".into()).into());
+        }
+        Ok(())
     }
 
     async fn copy(
@@ -361,6 +386,7 @@ impl PostgresAdministration {
         scratch: &Transaction<'_>,
         grant: &LeaseGrant,
     ) -> Result<LeaseTerm, Refusal> {
+        Self::apart(cell, scratch).await?;
         let mut copied = Vec::new();
         let mut conflicts = Vec::new();
         for layout in &self.layouts {
@@ -385,18 +411,25 @@ impl PostgresAdministration {
         for (layout, found) in &copied {
             self.replace(cell, scratch, layout, found).await?;
         }
-        for (layout, _) in &copied {
-            for fence in &layout.fences {
-                let column = format!("\"{}\"", fence.column);
-                Fence::at(&quoted(&layout.schema, fence.table), &column)
+        for (layout, found) in &copied {
+            for fence in layout.fences.iter().filter(|fence| fence.within(found)) {
+                let (table, column) = layout.fence(fence);
+                let raised = Fence::at(&table, &column)
                     .raise(cell, grant.epoch)
                     .await
-                    .map_err(unavailable)?;
+                    .map_err(|error| AdminError::Source(error.to_string()))?;
+                if raised == Fenced::Deposed {
+                    return Err(AdminError::Source(format!(
+                        "{table} in the source is fenced above epoch {}: it is from another line of this deployment",
+                        grant.epoch.get()
+                    ))
+                    .into());
+                }
             }
         }
-        let store = lease::restore_term(cell, &self.lease, &self.route).await?;
+        let store = lease::restore_term(cell, &self.home, grant.ttl).await?;
         Ok(LeaseTerm {
-            store: StoreIncarnation::parse(&store).map_err(unavailable)?,
+            store: StoreIncarnation::parse(&store).map_err(corrupt)?,
             epoch: grant.epoch,
         })
     }
@@ -416,7 +449,7 @@ impl PostgresAdministration {
             }
             let list = columns.entry(table.clone()).or_default();
             if !generated {
-                list.push(format!("\"{column}\""));
+                list.push(name(column));
             }
         }
         if columns.is_empty() {
@@ -441,11 +474,9 @@ impl PostgresAdministration {
                 (home == schema).then(|| (row.get(0), row.get(1)))
             })
             .collect::<Option<_>>()
-            .ok_or_else(|| {
-                unavailable(format!("{schema} has a foreign key into another schema"))
-            })?;
+            .ok_or_else(|| corrupt(format!("{schema} has a foreign key into another schema")))?;
         let order = load_order(&tables, &edges)
-            .ok_or_else(|| unavailable(format!("{schema} has foreign keys in a cycle")))?;
+            .ok_or_else(|| corrupt(format!("{schema} has foreign keys in a cycle")))?;
         let all: Vec<String> = order.iter().map(|table| quoted(schema, table)).collect();
         cell.batch_execute(&format!("TRUNCATE {} RESTART IDENTITY", all.join(", ")))
             .await?;
@@ -514,26 +545,46 @@ impl DeploymentAdministration for PostgresAdministration {
         }
         let mut client = self.pool.get().await.map_err(unavailable)?;
         let transaction = client.transaction().await.map_err(unavailable)?;
-        self.lock_schemas(&transaction).await.map_err(unavailable)?;
-        let schemas = DeploymentSchemas::for_deployment(&self.deployment);
-        if has_table(&transaction, &schemas.deployment, LEASE_TABLE)
+        self.begin(&transaction).await.map_err(unavailable)?;
+        let mut floor = 0;
+        if has_table(&transaction, &self.home, lease::LEASE_TABLE)
             .await
             .map_err(unavailable)?
         {
-            let held = lease::held(&transaction, &self.lease)
+            if let Some(standing) = lease::standing(&transaction, &self.home)
                 .await
-                .map_err(unavailable)?;
-            if held {
-                return Err(AdminError::Held {
-                    until_lease_expiry: true,
-                });
+                .map_err(unavailable)?
+            {
+                if standing.held {
+                    return Err(AdminError::Held {
+                        until_lease_expiry: true,
+                    });
+                }
+                floor = standing.epoch;
             }
         }
         for layout in &self.layouts {
+            let Some(found) = found(&transaction, layout).await.map_err(unavailable)? else {
+                continue;
+            };
+            for fence in layout.fences.iter().filter(|fence| fence.within(&found)) {
+                let (table, column) = layout.fence(fence);
+                let stored = Fence::stored(&transaction, &table, &column)
+                    .await
+                    .map_err(unavailable)?;
+                floor = floor.max(stored.unwrap_or(0));
+            }
+        }
+        let next = floor
+            .checked_add(1)
+            .and_then(|next| u64::try_from(next).ok())
+            .and_then(|next| nessa_deployment::Epoch::new(next).ok())
+            .ok_or_else(|| corrupt("the deployment's epoch cannot go further"))?;
+        for layout in &self.layouts {
             transaction
                 .batch_execute(&format!(
-                    "DROP SCHEMA IF EXISTS \"{}\" CASCADE",
-                    layout.schema
+                    "DROP SCHEMA IF EXISTS {} CASCADE",
+                    name(&layout.schema)
                 ))
                 .await
                 .map_err(unavailable)?;
@@ -544,7 +595,20 @@ impl DeploymentAdministration for PostgresAdministration {
                     .await
                     .map_err(unavailable)?;
             }
+            if layout.components.is_empty() {
+                continue;
+            }
+            for fence in &layout.fences {
+                let (table, column) = layout.fence(fence);
+                Fence::at(&table, &column)
+                    .raise(&transaction, next)
+                    .await
+                    .map_err(unavailable)?;
+            }
         }
+        lease::begin_at(&transaction, &self.home, floor + 1)
+            .await
+            .map_err(unavailable)?;
         transaction.commit().await.map_err(unavailable)
     }
 
