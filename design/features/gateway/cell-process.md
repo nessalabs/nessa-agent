@@ -1,0 +1,70 @@
+# Cell of gateway processes
+
+## User intent
+
+One cell serves several organizations. Each organization's gateway is the
+same program a single-organization hosted deployment runs, as a process of
+its own that the cell starts at the first request for the organization,
+routes to by host, and stops when the control plane suspends or retires the
+organization. One organization's crash, load or mistake stays in its own
+process. (Saurav chose a process per organization over one process for all
+on 2026-12-06: the gateway is built around one process, and the operating
+system then keeps organizations apart.)
+
+This feature is the runtime of the [cell host](cell-host.md): the child
+process and its lifecycle, the front that routes a connection to it, the
+per-deployment settings files, and the `nessa cell` commands. The admin API
+over mutual TLS (`protocol/cell/v1.json`), the wake on tenancy changes, drain
+of one replica and the router are later slices; until then an operator
+writes rows with `nessa cell tenancy put` and the cell polls. The contract is
+`docs/design/logical-gateway/enterprise-contracts.md` §1.7 and §2.9.
+
+## Requirements
+
+- **CELLCHILD-001**: A gateway process is started once, told to stop at most once and killed at most once; it is never signalled after it exited; it ends as failed (never healthy), lost (exited by itself while healthy) or stopped (asked to stop), and as exactly one of them.
+  Required scenarios: every-order-of-signals-keeps-the-process-rules
+- **CELLCHILD-002**: A deployment's gateway is handed to requests only after its `/health` answered 200. One that exits first, or is not healthy within the start time, is killed and its requests are refused `Unavailable`.
+  Required scenarios: a-gateway-is-handed-out-once-it-is-healthy, a-gateway-that-never-gets-healthy-is-killed-and-refused, a-gateway-that-exits-before-it-is-healthy-is-refused, a-program-that-cannot-be-started-is-refused
+- **CELLCHILD-003**: When the row leaves Serving the gateway is asked to stop (SIGTERM) and killed after the grace time; the slot is free only when the process has exited.
+  Required scenarios: a-suspended-gateway-is-asked-to-stop-and-the-slot-waits-for-exit
+- **CELLCHILD-004**: A gateway that exits by itself is reported lost; the next request on a Serving row starts another.
+  Required scenarios: a-gateway-that-exits-by-itself-is-replaced-on-the-next-request
+- **CELLCHILD-005**: Healthy means an HTTP 200 on `/health` within two seconds, and nothing else.
+  Required scenarios: only-a-200-on-health-is-healthy
+- **CELLFRONT-001**: The front reads one HTTP/1 request head of at most 32 KiB and takes the one Host it names; a head with no Host, two Hosts, an absolute target or another protocol is answered 400.
+  Required scenarios: a-head-names-its-host-and-path, a-head-that-cannot-name-one-host-is-refused
+- **CELLFRONT-002**: A host the cell does not serve is answered 421 with `Nessa-Placement-Epoch`; a deployment that cannot be reached now is answered 503 with `Retry-After`.
+  Required scenarios: a-refusal-says-what-the-router-needs
+- **CELLFRONT-003**: A request for a served host reaches that deployment's gateway byte for byte, and the bytes of the answer come back; `/health` on a host no deployment claims is the cell's own.
+  Required scenarios: a-request-reaches-the-gateway-of-its-host-unchanged, a-host-the-cell-does-not-serve-is-misdirected-with-the-row-epoch
+- **CELLLAUNCH-001**: A deployment's settings file is `NAME=value` lines. It may not name another deployment, the listen host or port, or any `NESSA_CELL_` setting.
+  Required scenarios: a-settings-file-is-names-and-values, a-file-may-not-name-another-deployment-or-the-cells-settings
+- **CELLLAUNCH-002**: A gateway is launched with the cell's environment that is not Nessa's, then its file, then a loopback address the cell chose.
+  Required scenarios: a-launch-is-the-cells-environment-then-the-file-then-the-address
+- **CELLLAUNCH-003**: A host is routed to the one deployment whose file names it as `NESSA_PUBLIC_ORIGIN`; a host two files claim is routed to neither.
+  Required scenarios: a-host-names-the-one-deployment-whose-file-claims-it
+- **CELLSETTINGS-001**: A cell starts only with its id, its listen address, its settings directory and exactly one tenancy store.
+  Required scenarios: a-cell-names-its-id-listener-files-and-one-tenancy-store, a-cell-with-a-setting-missing-or-wrong-does-not-start
+- **CELLSETTINGS-002**: A gateway inherits no `NESSA_` variable from the cell.
+  Required scenarios: a-gateway-inherits-nothing-of-nessas-from-the-cell
+- **CELLSETTINGS-003**: `nessa cell serve`, `tenancy list` and `tenancy put` parse; anything else prints the help.
+  Required scenarios: cell-commands-parse-and-anything-else-prints-their-help
+- **CELLSETTINGS-004**: `tenancy put` writes one row through `TenancyStore::put` and says why a row was not written.
+  Required scenarios: tenancy-put-writes-one-row-and-says-why-it-did-not
+
+## Plan
+
+- [x] `lost` The host is told when a running runtime ended by itself (model `DeploymentHost`, step Lost) and can drain.
+- [x] `child` The process lifecycle as a pure `step`, walked in every order of signals; `ChildFactory` and `ChildGateway` on the ports `Spawner`, `Probe` and `Launches`.
+- [x] `front` Head reader, refusals and the byte-for-byte forward.
+- [x] `launch` Settings files as `Launches` and `Hosts`; the process adapter and the health probe.
+- [x] `command` `nessa cell serve|tenancy` and its settings.
+- [x] `stress` Steps `twoOrgIsolation` and `orgRetire` on a real cell with two gateway processes.
+- [ ] `admin` The admin API server, the tenancy wake, per-replica drain, steps `twoOrgAgents` and `twoOrgTelemetry`.
+
+## Verification
+
+- `spec_cellchild_*` in `crates/nessa-gateway/src/cell/child.rs` (the walk of every order of signals, and the factory on a fake process with a paused clock) and `cell/infrastructure/probe.rs`.
+- `spec_cellfront_*` in `cell/front.rs`, over real sockets.
+- `spec_celllaunch_*` in `cell/launch.rs`; `spec_cellsettings_*` in `env/cell.rs`, `tests/cli/arguments.rs` and `nessa-server/src/composition/cell.rs`.
+- Stress, pair steps in `verification/desktop/scripts/stress-steps/`: `twoOrgIsolation` starts a cell with two organizations, checks that each gateway starts at its first request, that each owner credential signs in at its own host and is refused 401 at the other, that an unknown host is answered 421, that a killed gateway is replaced while the other keeps its process, and that stopping the cell leaves no gateway process. `orgRetire` suspends, resumes and retires one organization and checks the process, the 421 epoch and the other organization each time.

@@ -2,7 +2,7 @@
 
 ## User intent
 
-A hosted cell runs many organizations' deployments in one process. When the
+A hosted cell runs many organizations' deployments, each in a runtime the cell holds (since 2026-12-06 a gateway process per organization, see [cell of gateway processes](cell-process.md)). When the
 control plane suspends, retires or moves an organization, the cell must stop
 serving it, and when it resumes the organization, the cell must serve it
 again without two copies of its runtime writing to its stores. A request for
@@ -26,12 +26,17 @@ state page is `docs/state/services/cells/deployment-host.md`.
 - **CELLHOST-003**: A read older than the last one applied to a slot, and a read that failed, change nothing.
   Required scenarios: an-older-read-is-not-fresh, an-older-read-and-a-failed-read-change-nothing
 
+- **CELLHOST-004**: A running runtime that ended by itself is treated as told to stop: its slot waits until it has let go of its stores, and the next request on a Serving row starts another. A report about a runtime the slot no longer holds changes nothing.
+  Required scenarios: a-lost-runtime-is-waited-for-and-the-next-request-starts-another
+- **CELLHOST-005**: A draining host closes every runtime, refuses every request `Unavailable`, starts nothing, and is done when every slot is Idle.
+  Required scenarios: a-draining-host-closes-every-runtime-and-starts-no-other
+
 ## Plan
 
 - [x] `model` DeploymentHost model, page and negative controls.
 - [x] `slot` `step`, with a walk of every reachable slot against the model's rules.
 - [x] `host` `DeploymentHost` on `TenancyStore` and `RuntimeFactory`, with a fake factory.
-- [ ] `cell` `composition/cell.rs`: the factory over the hosted composition, the `observe` loop, the admin API server, stress steps `orgRetire` and `twoOrg*` (after the hosted gateway).
+- [x] `cell` The runtime is a gateway process per organization: [cell of gateway processes](cell-process.md).
 
 ## Adversarial review
 

@@ -395,7 +395,7 @@ pub enum Event { Serving { next: Generation }, NotServing, Started(Generation), 
 pub fn step(slot: Slot, event: Event) -> (Slot, Effect);    // the one rule for a slot (model DeploymentHost)
 #[async_trait]
 pub trait Runtime: Send + Sync + 'static {
-    fn close(&self);                                         // trips the runtime's closing flag; cheap, called under the host's lock
+    fn close(&self);                                         // tells the runtime to stop; cheap; called after the host released its lock
     async fn stopped(&self);                                 // resolves once the runtime has let go of every store of the deployment
 }
 #[async_trait]
@@ -407,8 +407,10 @@ pub struct DeploymentHost<R: Runtime> { /* tenancy: Arc<dyn TenancyStore>, facto
 impl<R: Runtime> DeploymentHost<R> {
     pub async fn admit(&self, deployment: &DeploymentId) -> Result<Arc<R>, Refusal>;  // reads the row; Serving -> the runtime (started if idle); else Misdirected with the row's placement epoch (1 for no row)
     pub async fn observe(&self) -> Result<(), TenancyError>;                          // lists the rows and closes the runtime of each deployment that left Serving
+    pub fn lost(&self, deployment: &DeploymentId, runtime: &Arc<R>);                  // the running runtime ended by itself: treated as told to stop
+    pub async fn drain(&self);                                                        // closes every runtime, refuses every request, resolves when every slot is Idle
 }
-// cell.rs (with the hosted composition): R = DeploymentRuntime { deployment: DeploymentId, route_state: ProductRouteState, /* leadership, stores */ }
+// R = ChildGateway (nessa-gateway::cell::child): one gateway process per deployment, on the ports Spawner, Probe and Launches
 ```
 
 ### 1.8 Placement (P3-2; new crate `nessa-placement`)
@@ -941,9 +943,15 @@ Guarantees:
 - Adapters: Postgres `c_<cell>.org_tenancy` (`nessa-postgres/src/tenancy.rs`); a SQLite adapter for the local cell of one (`nessa-sql/src/tenancy.rs`); memory. Stored rows are read through `OrgTenancy::from_columns`, which answers `Corrupt` for a row outside these bounds.
 - The table is the cell's, not a deployment's: it has no deployment fence, and no deployment role can read it.
 
-Runtime rules:
-- The runtime is the only holder of its deployment's stores. Nothing in a runtime holds another deployment's handle.
-- Every request re-checks `tenancy == Serving` through the runtime's `closing` watch. `DeploymentHost` trips that watch when the tenancy row leaves Serving (`ChangeNotify` on scope `tenancy`: wake, then read; plus a poll).
+Runtime rules (recorded decision 26: one gateway process per organization; feature `design/features/gateway/cell-process.md`):
+- A deployment's runtime is a process: the same `nessa server` a single-organization hosted deployment runs, started by the cell with that deployment's settings. It is the only holder of its deployment's stores, and no process holds another deployment's handle, because each process is given one deployment's settings only.
+- The cell starts a deployment's gateway at the first request for it on a Serving row, on a loopback address the cell chose, and hands it to requests once `GET /health` answered 200. A gateway that exits first, or is not healthy within the start time (120 s), is killed and its requests are refused `Unavailable`.
+- When the row leaves Serving the cell sends the gateway SIGTERM, and SIGKILL after the grace time (30 s). The slot is free only when the process has exited, so a resumed deployment never has two gateways. The process lifecycle is one pure function (`cell::child::step`), walked in every order of its signals: one start report, one stop signal and one kill at most, none after exit.
+- A gateway that exits by itself is reported to the host (`lost`), which treats it as told to stop; the next request on a Serving row starts another. The cell does not restart a gateway that nobody asks for.
+- A deployment's settings are the file `<NESSA_CELL_DEPLOYMENTS>/<deployment>.env`, `NAME=value` lines of the gateway's own settings (§12.2). The gateway's environment is the cell's own environment without every `NESSA_` variable, then the file, then `NESSA_HOST` and `NESSA_PORT` set by the cell. A file that names another `NESSA_DEPLOYMENT_ID`, `NESSA_HOST`, `NESSA_PORT` or any `NESSA_CELL_` setting is refused, and so is a deployment without a file.
+- The front (`cell::front`) listens on `NESSA_CELL_LISTEN` behind the TLS front. It reads one HTTP/1 request head (32 KiB and 10 s at most), takes its one Host, and maps it to the deployment whose settings file names that host as `NESSA_PUBLIC_ORIGIN` (a host two files name maps to neither; the files are read again every 2 s). It then asks the host to admit, and forwards the connection to that gateway byte for byte, the head included, so the gateway's own Host and Origin rules (§12.1) still decide. A head with no Host, two Hosts, an absolute target or another protocol is answered 400; a host no file names, or a row that is not Serving, 421 with `Nessa-Placement-Epoch` (1 for no row); a deployment that cannot be reached now, 503 with `Retry-After`. `GET /health` on a host no file names is the cell's own health.
+- The cell calls `observe` every 2 s. When it is told to stop it drains: every gateway is asked to stop and waited for.
+- Until the admin API server is built, an operator writes rows with `nessa cell tenancy put` and reads them with `nessa cell tenancy list`, on the same store the cell reads.
 
 Cell host rules (model `DeploymentHost`, page `docs/state/services/cells/deployment-host.md`; feature `design/features/gateway/cell-host.md`):
 - The host keeps one slot per deployment, changed only by `step`. A deployment has at most one factory start in flight or one runtime holding its stores in a process.
@@ -965,7 +973,7 @@ Postgres isolation, in the adapter only (`nessa-postgres/src/roles.rs`):
 - A deployment's stores take connections from `DeploymentRole::pool`, a view of the shared cell pool. The pool sets the role on the connection at checkout (`SET ROLE nd_<id>`; `RESET ROLE` for the cell's own handle), before the caller sees it. This replaces `SET LOCAL ROLE` per transaction (P3-1a): a statement outside a transaction and a transaction a library opens itself (the record store) run under the role too, and no adapter can forget it. A connection whose role cannot be set is closed, never handed out. An idle connection already under a role is reused without setting it again. A dropped role's connections fail closed, and its name is never made again: a deployment that comes back is a new `DeploymentId`. A connection goes back to the pool outside a transaction; `tokio_postgres::Transaction` does that on drop.
 - The deployment's lease keeps its own two connections (`LeaseConnections::open_as`), under the role and outside the quota, so a keep-alive never waits behind the deployment's own work.
 - The login role is a member of each `nd_<id>` with `SET` and without `INHERIT`, so it has no table privileges of its own. It needs `CREATEROLE` and owns the database (or holds `CREATE` on it), and must not be a superuser: `ensure` refuses a login that has the role's rights without `SET ROLE`. Postgres 16 or later (`GRANT ... WITH INHERIT FALSE, SET TRUE`). Roles are cluster-wide: one cluster's `nd_` roles belong to one cell's login role.
-- Each deployment has a checkout semaphore (a quota) on the shared pool, at least 1 and below the pool's size. It is taken before the pool's own permit, so a deployment at its quota waits without holding a connection. One deployment has one quota on a pool while any handle or checked-out connection of it lives; a different size is refused until they are gone. The cell host slice must give the cell's own stores (tenancy) a pool of their own, so a suspend never queues behind tenants.
+- Each deployment has a checkout semaphore (a quota) on the shared pool, at least 1 and below the pool's size. It is taken before the pool's own permit, so a deployment at its quota waits without holding a connection. One deployment has one quota on a pool while any handle or checked-out connection of it lives; a different size is refused until they are gone. The cell's own store (tenancy) has a pool of its own (4 connections), so a suspend never queues behind tenants. With a gateway process per organization (decision 26) each process opens its own connections with its deployment's role; `DeploymentRole::pool` and its quota serve a process that holds several deployments, which no composition does today.
 - A refused privilege is `PostgresError::Denied` (SQLSTATE 42501).
 - The roles guard against our own mistakes (a wrong schema name, a handle passed to the wrong runtime). They are not a sandbox for SQL an organization controls; no such SQL exists.
 
@@ -980,7 +988,7 @@ Shared cell components and their deployment key:
 | `ChangeNotify` (Postgres) | one channel per schema (`n_<deployment>`), empty payload |
 | Telemetry | every span and log has `nessa.deployment`; prompt and tool text are never logged (a canary test) |
 | Web cookies | `__Host-` cookies per deployment host; org-controlled HTML (MCP app UIs, previews) only from `<deployment>.usercontent.<domain>`, a separate registrable domain |
-| Process-global statics | `scripts/architecture/tenant-globals.mjs` (in `pnpm architecture`): every `static` in the product code of `nessa-server` and of each workspace crate it links, of any type (`LazyLock`, `OnceLock`, `Mutex`, atomics, semaphores, `thread_local!`), must be in the allowlist there, by file, name and declared type, with what deployments share through it (`nothing`, `numbers`, `capacity` or `cache`) and why that is safe. A new one fails CI, and so do a listed one whose type changed, a second static of the same name in one file, and an entry whose static is gone. Crates from other repositories (`event-stream`, `pty-runtime`, `shepherd`) are not read. The `capacity` entries are the process-wide caps and gates one deployment can hold against another; the cell host slice decides which of them move into `DeploymentRuntime` |
+| Process-global statics | `scripts/architecture/tenant-globals.mjs` (in `pnpm architecture`): every `static` in the product code of `nessa-server` and of each workspace crate it links, of any type (`LazyLock`, `OnceLock`, `Mutex`, atomics, semaphores, `thread_local!`), must be in the allowlist there, by file, name and declared type, with what deployments share through it (`nothing`, `numbers`, `capacity` or `cache`) and why that is safe. A new one fails CI, and so do a listed one whose type changed, a second static of the same name in one file, and an entry whose static is gone. Crates from other repositories (`event-stream`, `pty-runtime`, `shepherd`) are not read. The `capacity` entries are the process-wide caps and gates one deployment could hold against another in a shared process. With a gateway process per organization (decision 26) no two deployments share a process, so none of them moves; the check stays, so a later shared process starts from a known list |
 
 ### 2.10 Placement (P3-2)
 
@@ -1336,6 +1344,10 @@ R = required in a hosted cell, O = optional, — = must be unset in hosted. Owne
 | `NESSA_FLY_APP`, `NESSA_FLY_API_TOKEN` | P2-6 Fly adapter | R (token secret) | |
 | `NESSA_TELEMETRY` | `composition::telemetry` (P2-H edit) | O `otel` | `config.json` telemetry is ignored in hosted |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `_HEADERS` | `nessa-telemetry` OtelSink | O (secret headers) | standard names |
+| `NESSA_CELL_ID` (cell process) | `env::cell` (P3-1) | R for `nessa cell` | the cell's id; names the tenancy schema `c_<cell>` |
+| `NESSA_CELL_DATABASE_URL` or `NESSA_CELL_TENANCY_FILE` | `env::cell` (P3-1) | R, exactly one | the cell's Postgres database (secret), or a SQLite file for a cell of one machine |
+| `NESSA_CELL_LISTEN`, `NESSA_CELL_DEPLOYMENTS` | `env::cell` (P3-1) | R for `nessa cell serve` | the front's address behind the TLS front; the directory of `<deployment>.env` settings files |
+| `NESSA_CELL_GATEWAY`, `NESSA_CELL_GATEWAY_ARGUMENTS` | `env::cell` (P3-1) | O | the gateway program (default: the cell's own) and its arguments (default `server`) |
 | `NESSA_SERVICE_GENERATION`, `NESSA_SOCKET_DIR`, `NESSA_INSTANCE` | desktop host | — | refused in hosted composition |
 
 The cell manifest `deploy/hosted/cells/<cell>.toml` is non-secret. `render.mjs` is its only reader. It writes the platform env and refuses a manifest whose secret names are not all present on the platform. Its `[kms]` table holds `key_id`, `cell_key_id` and `region`. Its `[endpoints]` table holds only `egress`. It has no runner endpoint.
@@ -1621,6 +1633,7 @@ The lead adopted round1, round2 and round3 as written, plus the round-2 calls in
 23. Each `phases.json` row says whether the phase is done; a done phase names no placeholder step (R3-M5).
 24. Every contract model page lists its adversary actions, each a TLA action, with the defence that stops it and a control that removes that defence and breaks a named rule (`scripts/state-docs/adversary-actions.test.mjs`).
 25. Asks of phases already in flight are written in §18 and sent to that phase's thread before PR B merges.
+26. A cell serves several organizations with one gateway process per organization, not one process for all (Saurav, 2026-12-06). The gateway is built around one process (its environment, signals, listener and files), so a process each reuses it unchanged, and the operating system keeps organizations apart: a crash, a leak or a held gate stays in one organization's process. The cost is memory per organization. `DeploymentHost` (§1.7) holds one process per deployment; §2.9 has the rules.
 
 ## 18. Asks of in-flight phases
 
