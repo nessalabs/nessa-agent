@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use crate::{
     sigv4,
-    transport::{SendError, SignedPost},
+    transport::{SendError, SignedCalls},
     xml::{self, Element},
     AwsCredentials,
 };
@@ -42,7 +42,7 @@ pub fn plain(text: &str, what: &str) -> Result<(), CallError> {
     }
 }
 
-fn api_error(status: u16, body: &str) -> CallError {
+pub(crate) fn api_error(status: u16, body: &str) -> CallError {
     let error = xml::parse(body).and_then(|root| {
         let error = match root.child("Errors") {
             Some(errors) => errors.child("Error")?,
@@ -78,7 +78,7 @@ impl From<SendError> for CallError {
 }
 
 pub struct QueryApi {
-    post: SignedPost,
+    post: SignedCalls,
     version: String,
 }
 
@@ -92,7 +92,7 @@ impl QueryApi {
         call_timeout: Duration,
     ) -> Result<Self, CallError> {
         plain(region, "an AWS region")?;
-        let post = SignedPost::new(
+        let post = SignedCalls::new(
             service,
             endpoint,
             region,

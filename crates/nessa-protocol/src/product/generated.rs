@@ -5914,8 +5914,6 @@ pub struct AwsSetupBeginParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AwsSetupForm {
     pub gateway_address: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hosted_zone_id: Option<String>,
     pub admin_email: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -5947,6 +5945,9 @@ pub struct AwsSetupGatewayParams {
 pub struct AwsSetupGatewayResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub point_at: Option<String>,
+    pub recorded: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum CloudBoxState {

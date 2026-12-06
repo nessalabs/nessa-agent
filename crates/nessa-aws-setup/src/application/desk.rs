@@ -1,5 +1,7 @@
 use super::ledger::Audited;
-use super::ports::{GatewayOrigin, Release, Releases, SetupAudit, StackError, Stacks, Subject};
+use super::ports::{
+    GatewayOrigin, Release, Releases, Served, SetupAudit, StackError, Stacks, Subject,
+};
 use super::session::{Press, SetupSession, View};
 use crate::domain::{is_region, Admission, Lifetime, OpenSetup, Profile};
 use async_trait::async_trait;
@@ -187,9 +189,9 @@ impl Desk {
         Ok(view)
     }
 
-    pub async fn origin(&self, setup: u64) -> Result<Option<String>, DeskError> {
+    pub async fn served(&self, setup: u64) -> Result<Option<Served>, DeskError> {
         let origin = self.named(setup)?;
-        let answer = origin.origin().await;
+        let answer = origin.served().await;
         self.named(setup)?;
         answer.map_err(DeskError::Trouble)
     }

@@ -7,6 +7,8 @@ import { repoRoot } from "../lib/server.mjs"
 
 export const AWS_PROFILE = "stress-team"
 export const AWS_RELEASE = "9.9.9"
+export const AWS_ZONE = { id: "ZSTRESS0001", name: "stress.example.com" }
+export const AWS_PUBLIC_ADDRESS = "203.0.113.10"
 
 export default {
   name: "awsAccount",
@@ -17,9 +19,16 @@ export default {
       throw new CannotRun(
         "awsAccount: nessa-fake-cloudformation is not built: cargo build -p nessa-aws-setup --features fake --bins",
       )
-    const child = spawn(binary, ["--host-image", "ami-0123456789abcdef0"], {
-      stdio: ["pipe", "pipe", "inherit"],
-    })
+    const child = spawn(
+      binary,
+      [
+        "--host-image",
+        "ami-0123456789abcdef0",
+        "--zone",
+        `${AWS_ZONE.id}=${AWS_ZONE.name}`,
+      ],
+      { stdio: ["pipe", "pipe", "inherit"] },
+    )
     context.defer(() => child.kill())
     const started = await new Promise((resolve, reject) => {
       createInterface({ input: child.stdout }).once("line", (line) =>
@@ -71,6 +80,7 @@ export default {
       settle: async (outcome) => (await control("settle", outcome)) === "true",
       state: async () => JSON.parse(await control("state")),
       reset: () => control("reset", ""),
+      point: (name) => control("point", name),
       environment: {
         NESSA_AWS_STAND_IN: standIn,
         AWS_CONFIG_FILE: config,

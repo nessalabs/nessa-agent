@@ -5255,8 +5255,6 @@ export interface AwsSetupBeginParams {
 export interface AwsSetupForm {
   /** The name the gateway will answer at. */
   gatewayAddress: string
-  /** The Route 53 zone that holds the name, when AWS should make the record. */
-  hostedZoneId?: string
   /** The first admin's email address. */
   adminEmail: string
 }
@@ -5290,6 +5288,10 @@ export interface AwsSetupGatewayParams {
 export interface AwsSetupGatewayResult {
   /** The https origin the gateway answers at, absent while the stack names none. */
   origin?: string
+  /** The gateway's public address, absent while the stack names none. */
+  pointAt?: string
+  /** Whether the stack made the name's DNS record. When false, the name must be pointed at pointAt by hand. */
+  recorded: boolean
 }
 /** Lifecycle state of a persistent cloud gateway VM. */
 export const CloudBoxState = {

@@ -3,6 +3,7 @@
 pub mod credentials;
 pub mod json;
 pub mod query;
+pub mod rest;
 pub mod s3;
 pub mod sigv4;
 pub mod transport;

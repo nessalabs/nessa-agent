@@ -13242,12 +13242,6 @@
           "minLength": 1,
           "maxLength": 253
         },
-        "hostedZoneId": {
-          "type": "string",
-          "description": "The Route 53 zone that holds the name, when AWS should make the record.",
-          "minLength": 1,
-          "maxLength": 64
-        },
         "adminEmail": {
           "type": "string",
           "description": "The first admin's email address.",
@@ -13325,9 +13319,19 @@
           "description": "The https origin the gateway answers at, absent while the stack names none.",
           "minLength": 1,
           "maxLength": 512
+        },
+        "pointAt": {
+          "type": "string",
+          "description": "The gateway's public address, absent while the stack names none.",
+          "minLength": 7,
+          "maxLength": 15
+        },
+        "recorded": {
+          "type": "boolean",
+          "description": "Whether the stack made the name's DNS record. When false, the name must be pointed at pointAt by hand."
         }
       },
-      "required": [],
+      "required": ["recorded"],
       "description": "Where the team gateway answers."
     },
     "CloudBoxState": {
