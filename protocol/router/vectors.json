@@ -2441,6 +2441,62 @@
       },
       "schema": false,
       "decoder": false
+    },
+    {
+      "name": "a host of 253 characters",
+      "def": "RouteKey",
+      "value": {
+        "kind": "host",
+        "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "a host of 254 characters",
+      "def": "RouteKey",
+      "value": {
+        "kind": "host",
+        "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "an address of 255 characters",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "cell",
+        "cell": "eu1",
+        "epoch": "1",
+        "replicas": [
+          {
+            "replica": "a",
+            "address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:7443",
+            "weight": 1
+          }
+        ]
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "an address of 256 characters",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "cell",
+        "cell": "eu1",
+        "epoch": "1",
+        "replicas": [
+          {
+            "replica": "a",
+            "address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:7443",
+            "weight": 1
+          }
+        ]
+      },
+      "schema": false,
+      "decoder": false
     }
   ]
 }

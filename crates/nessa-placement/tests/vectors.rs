@@ -149,6 +149,8 @@ fn a_cell_of_more_than_1024_replicas_is_refused() {
     };
     assert!(decodes("PlacementUpdate", &cell(1024)).is_ok());
     assert!(decodes("PlacementUpdate", &cell(1025)).is_err());
+    assert!(in_schema("PlacementUpdate", &cell(1024)));
+    assert!(!in_schema("PlacementUpdate", &cell(1025)));
 }
 
 fn mutations(value: &Value, out: &mut Vec<Value>, rebuild: &dyn Fn(Value) -> Value) {
@@ -225,18 +227,97 @@ fn a_changed_value_is_decoded_only_if_the_schema_takes_it() {
     assert!(refused * 2 > tried, "{refused} of {tried}");
 }
 
-#[test]
-fn a_value_the_parser_would_unwrap_is_refused() {
-    for case in vectors().wire.iter().filter(|case| case.decoder) {
-        let text = format!("{{\"{WRAPPER}\":{}}}", Value::from(case.value.to_string()));
-        let read = match case.def.as_str() {
-            "RouteKey" => wire::decode_key(&text).map(drop),
-            "PlacementUpdate" => wire::decode_update(&text).map(drop),
-            "PlacementSnapshot" => wire::decode_snapshot(&text).map(drop),
-            "RouteDecision" => wire::decode_decision(&text).map(drop),
-            "ResolveRequest" => wire::decode_resolve_request(&text).map(drop),
-            _ => wire::decode_resolve_response(&text).map(drop),
-        };
-        assert!(read.is_err(), "{}", case.name);
+fn decodes_text(def: &str, text: &str) -> bool {
+    match def {
+        "RouteKey" => wire::decode_key(text).is_ok(),
+        "PlacementUpdate" => wire::decode_update(text).is_ok(),
+        "PlacementSnapshot" => wire::decode_snapshot(text).is_ok(),
+        "RouteDecision" => wire::decode_decision(text).is_ok(),
+        "ResolveRequest" => wire::decode_resolve_request(text).is_ok(),
+        "ResolveResponse" => wire::decode_resolve_response(text).is_ok(),
+        other => panic!("no decoder for {other}"),
     }
+}
+
+#[test]
+fn a_value_inside_the_parser_wrapper_is_refused_however_the_key_is_spelled() {
+    let spellings = [
+        WRAPPER.to_owned(),
+        WRAPPER.replace('$', "\\u0024"),
+        WRAPPER.replace('R', "\\u0052"),
+        "$serde_json::private::Number".to_owned(),
+    ];
+    for case in vectors().wire.iter().filter(|case| case.decoder) {
+        assert!(decodes_text(&case.def, &case.value.to_string()));
+        for key in &spellings {
+            let inner = Value::from(case.value.to_string());
+            let text = format!("{{\"{key}\":{inner}}}");
+            assert!(!decodes_text(&case.def, &text), "{}: {text}", case.name);
+        }
+    }
+    for key in &spellings {
+        for text in [
+            format!(r##"{{"kind":"deployment","deployment":{{"{key}":"\"acme\""}}}}"##),
+            format!(r##"{{"kind":"deployment","deployment":{{"{key}":"acme"}}}}"##),
+        ] {
+            assert!(!decodes_text("RouteKey", &text), "{text}");
+        }
+        for text in [
+            format!(r##"{{"placement":{{"{key}":"null"}}}}"##),
+            format!(r##"{{"{key}":"{{\"placement\":null}}"}}"##),
+        ] {
+            assert!(!decodes_text("ResolveResponse", &text), "{text}");
+        }
+    }
+    assert!(decodes_text("ResolveResponse", r##"{"placement":null}"##));
+}
+
+#[test]
+fn a_schema_the_reader_cannot_follow_is_refused_when_it_is_read() {
+    let read = |defs: &str| schema::Schema::read(&format!(r##"{{"$defs":{defs}}}"##)).map(drop);
+    assert!(read(r##"{"X":{"type":"string","minLength":1}}"##).is_ok());
+    for defs in [
+        r##"{"X":{"oneOf":[{"type":"string"},{"type":"string","format":"date"}]}}"##,
+        r##"{"X":{"oneOf":[{"type":"string"},{"type":["string","null"]}]}}"##,
+        r##"{"X":{"required":"a"}}"##,
+        r##"{"X":{"pattern":7}}"##,
+        r##"{"X":{"pattern":"("}}"##,
+        r##"{"X":{"properties":{"a":{"frobnicate":1}}}}"##,
+        r##"{"X":{"items":{"anyOf":[]}}}"##,
+        r##"{"X":{"additionalProperties":true}}"##,
+        r##"{"X":{"type":"number"}}"##,
+        r##"{"X":{"minLength":-1}}"##,
+        r##"{"X":{"$ref":"#/$defs/Y"}}"##,
+        r##"{"X":{"$ref":"other.json"}}"##,
+        r##"{"X":[]}"##,
+    ] {
+        assert!(read(defs).is_err(), "{defs}");
+    }
+    assert!(schema::Schema::read(r##"{"$defs":{},"type":"object"}"##).is_err());
+    assert!(schema::Schema::read(r##"{"title":"x"}"##).is_err());
+}
+
+#[test]
+fn the_reader_measures_as_the_schema_language_does() {
+    let reader = schema::Schema::read(
+        r##"{"$defs":{
+            "Two":{"type":"string","minLength":2,"maxLength":2},
+            "Pair":{"type":"array","minItems":1,"maxItems":2,"items":{"$ref":"#/$defs/Two"}},
+            "Either":{"oneOf":[{"type":"string"},{"maxLength":1}]}
+        }}"##,
+    )
+    .unwrap();
+    let takes = |def: &str, value: Value| reader.accepts(def, &value).is_ok();
+    assert!(takes("Two", "ab".into()));
+    assert!(takes("Two", "éé".into()));
+    assert!(!takes("Two", "é".into()));
+    assert!(!takes("Two", "😀".into()));
+    assert!(!takes("Two", "abc".into()));
+    assert!(takes("Pair", serde_json::json!(["ab", "cd"])));
+    assert!(!takes("Pair", serde_json::json!([])));
+    assert!(!takes("Pair", serde_json::json!(["ab", "cd", "ef"])));
+    assert!(!takes("Pair", serde_json::json!(["a"])));
+    assert!(takes("Either", "ab".into()));
+    assert!(!takes("Either", "a".into()));
+    assert!(takes("Either", 7.into()));
 }

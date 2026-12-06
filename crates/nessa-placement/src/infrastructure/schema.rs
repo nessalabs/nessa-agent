@@ -1,11 +1,45 @@
 use regex::Regex;
-use serde_json::{Map, Value};
+use serde::de::{Deserialize, Deserializer, Error, MapAccess, SeqAccess, Visitor};
+use serde_json::{Map, Number, Value};
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 const ROUTER: &str = include_str!("../../../../protocol/router/v1.json");
+const DEFINITIONS: &str = "#/$defs/";
+const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
 
 pub struct Schema {
-    definitions: Map<String, Value>,
+    definitions: BTreeMap<String, Node>,
+}
+
+struct Node(Vec<Rule>);
+
+enum Kind {
+    Object,
+    Array,
+    String,
+    Boolean,
+    Null,
+    Integer,
+}
+
+enum Rule {
+    Definition(String),
+    OneOf(Vec<Node>),
+    Type(Kind),
+    Const(Value),
+    Enum(Vec<Value>),
+    Pattern(Regex),
+    MinLength(u64),
+    MaxLength(u64),
+    Minimum(f64),
+    Maximum(f64),
+    MinItems(u64),
+    MaxItems(u64),
+    Items(Node),
+    Required(Vec<String>),
+    Properties(BTreeMap<String, Node>),
+    Closed(Vec<String>),
 }
 
 pub fn router() -> &'static Schema {
@@ -13,152 +47,278 @@ pub fn router() -> &'static Schema {
     SCHEMA.get_or_init(|| Schema::read(ROUTER).expect("protocol/router/v1.json is a schema"))
 }
 
+pub fn parse(text: &str) -> Result<Value, String> {
+    serde_json::from_str::<Plain>(text)
+        .map(|plain| plain.0)
+        .map_err(|error| error.to_string())
+}
+
+struct Plain(Value);
+
+impl<'de> Deserialize<'de> for Plain {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(PlainVisitor)
+    }
+}
+
+struct PlainVisitor;
+
+impl<'de> Visitor<'de> for PlainVisitor {
+    type Value = Plain;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("a JSON value")
+    }
+
+    fn visit_bool<E: Error>(self, value: bool) -> Result<Plain, E> {
+        Ok(Plain(Value::Bool(value)))
+    }
+
+    fn visit_i64<E: Error>(self, value: i64) -> Result<Plain, E> {
+        Ok(Plain(Value::from(value)))
+    }
+
+    fn visit_u64<E: Error>(self, value: u64) -> Result<Plain, E> {
+        Ok(Plain(Value::from(value)))
+    }
+
+    fn visit_f64<E: Error>(self, value: f64) -> Result<Plain, E> {
+        Number::from_f64(value)
+            .map(|number| Plain(Value::Number(number)))
+            .ok_or_else(|| E::custom("a number is finite"))
+    }
+
+    fn visit_str<E: Error>(self, value: &str) -> Result<Plain, E> {
+        Ok(Plain(Value::from(value)))
+    }
+
+    fn visit_unit<E: Error>(self) -> Result<Plain, E> {
+        Ok(Plain(Value::Null))
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<Plain, A::Error> {
+        let mut read = Vec::new();
+        while let Some(Plain(item)) = items.next_element()? {
+            read.push(item);
+        }
+        Ok(Plain(Value::Array(read)))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<Plain, A::Error> {
+        let mut read = Map::new();
+        while let Some((name, Plain(field))) = fields.next_entry::<String, Plain>()? {
+            read.insert(name, field);
+        }
+        Ok(Plain(Value::Object(read)))
+    }
+}
+
+fn count(rule: &str, argument: &Value) -> Result<u64, String> {
+    argument
+        .as_u64()
+        .ok_or_else(|| format!("{rule} takes a count"))
+}
+
+fn number(rule: &str, argument: &Value) -> Result<f64, String> {
+    argument
+        .as_f64()
+        .ok_or_else(|| format!("{rule} takes a number"))
+}
+
+fn names(rule: &str, argument: &Value) -> Result<Vec<String>, String> {
+    let Value::Array(names) = argument else {
+        return Err(format!("{rule} takes a list of names"));
+    };
+    names
+        .iter()
+        .map(|name| name.as_str().map(str::to_owned))
+        .collect::<Option<_>>()
+        .ok_or_else(|| format!("{rule} takes a list of names"))
+}
+
+fn nodes(rule: &str, argument: &Value) -> Result<BTreeMap<String, Node>, String> {
+    let Value::Object(nodes) = argument else {
+        return Err(format!("{rule} takes named schemas"));
+    };
+    nodes
+        .iter()
+        .map(|(name, node)| Ok((name.clone(), Node::read(node)?)))
+        .collect()
+}
+
+impl Node {
+    fn read(node: &Value) -> Result<Self, String> {
+        let Value::Object(rules) = node else {
+            return Err("a schema is an object".into());
+        };
+        let mut read = Vec::new();
+        for (rule, argument) in rules {
+            read.extend(Self::rule(rule, argument, rules)?);
+        }
+        Ok(Self(read))
+    }
+
+    fn rule(
+        rule: &str,
+        argument: &Value,
+        rules: &Map<String, Value>,
+    ) -> Result<Option<Rule>, String> {
+        Ok(Some(match (rule, argument) {
+            ("description", Value::String(_)) => return Ok(None),
+            ("$ref", Value::String(path)) => match path.strip_prefix(DEFINITIONS) {
+                Some(name) => Rule::Definition(name.to_owned()),
+                None => return Err(format!("$ref names a definition: {path}")),
+            },
+            ("oneOf", Value::Array(options)) => {
+                Rule::OneOf(options.iter().map(Node::read).collect::<Result<_, _>>()?)
+            }
+            ("type", Value::String(name)) => Rule::Type(match name.as_str() {
+                "object" => Kind::Object,
+                "array" => Kind::Array,
+                "string" => Kind::String,
+                "boolean" => Kind::Boolean,
+                "null" => Kind::Null,
+                "integer" => Kind::Integer,
+                other => return Err(format!("no type {other}")),
+            }),
+            ("const", constant) => Rule::Const(constant.clone()),
+            ("enum", Value::Array(allowed)) => Rule::Enum(allowed.clone()),
+            ("pattern", Value::String(pattern)) => {
+                Rule::Pattern(Regex::new(pattern).map_err(|error| error.to_string())?)
+            }
+            ("minLength", limit) => Rule::MinLength(count(rule, limit)?),
+            ("maxLength", limit) => Rule::MaxLength(count(rule, limit)?),
+            ("minimum", limit) => Rule::Minimum(number(rule, limit)?),
+            ("maximum", limit) => Rule::Maximum(number(rule, limit)?),
+            ("minItems", limit) => Rule::MinItems(count(rule, limit)?),
+            ("maxItems", limit) => Rule::MaxItems(count(rule, limit)?),
+            ("items", each) => Rule::Items(Node::read(each)?),
+            ("required", required) => Rule::Required(names(rule, required)?),
+            ("properties", properties) => Rule::Properties(nodes(rule, properties)?),
+            ("additionalProperties", Value::Bool(false)) => {
+                Rule::Closed(match rules.get("properties") {
+                    Some(Value::Object(properties)) => properties.keys().cloned().collect(),
+                    Some(_) => return Err("properties takes named schemas".into()),
+                    None => Vec::new(),
+                })
+            }
+            _ => return Err(format!("this reader does not know {rule}: {argument}")),
+        }))
+    }
+
+    fn definitions<'a>(&'a self, out: &mut Vec<&'a str>) {
+        for rule in &self.0 {
+            match rule {
+                Rule::Definition(name) => out.push(name),
+                Rule::OneOf(options) => options.iter().for_each(|node| node.definitions(out)),
+                Rule::Items(each) => each.definitions(out),
+                Rule::Properties(properties) => {
+                    properties.values().for_each(|node| node.definitions(out))
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
 impl Schema {
     pub fn read(text: &str) -> Result<Self, String> {
-        let root: Value = serde_json::from_str(text).map_err(|error| error.to_string())?;
-        match root.get("$defs") {
-            Some(Value::Object(definitions)) => Ok(Self {
-                definitions: definitions.clone(),
-            }),
-            _ => Err("a schema has $defs".into()),
+        let Value::Object(root) = parse(text)? else {
+            return Err("a schema is an object".into());
+        };
+        let mut definitions = None;
+        for (name, argument) in &root {
+            match (name.as_str(), argument) {
+                ("$schema", Value::String(dialect)) if dialect == DIALECT => {}
+                ("$id" | "title" | "$comment", Value::String(_)) => {}
+                ("$defs", defined) => definitions = Some(nodes(name, defined)?),
+                _ => return Err(format!("this reader does not know {name}: {argument}")),
+            }
+        }
+        let definitions = definitions.ok_or("a schema has $defs")?;
+        let mut named = Vec::new();
+        definitions
+            .values()
+            .for_each(|node| node.definitions(&mut named));
+        match named.iter().find(|name| !definitions.contains_key(**name)) {
+            Some(missing) => Err(format!("no definition {missing}")),
+            None => Ok(Self { definitions }),
         }
     }
 
     pub fn accepts(&self, definition: &str, value: &Value) -> Result<(), String> {
-        let node = self
-            .definitions
-            .get(definition)
-            .ok_or_else(|| format!("no definition {definition}"))?;
-        self.check(node, value)
-    }
-
-    fn check(&self, node: &Value, value: &Value) -> Result<(), String> {
-        let Value::Object(rules) = node else {
-            return Err("a schema node is an object".into());
-        };
-        for (rule, argument) in rules {
-            self.rule(rule, argument, rules, value)?;
+        match self.definitions.get(definition) {
+            Some(node) if self.fits(node, value) => Ok(()),
+            Some(_) => Err(format!("not a {definition}")),
+            None => Err(format!("no definition {definition}")),
         }
-        Ok(())
     }
 
-    fn rule(
-        &self,
-        rule: &str,
-        argument: &Value,
-        rules: &Map<String, Value>,
-        value: &Value,
-    ) -> Result<(), String> {
-        let refuse = |what: &str| Err(format!("{what}: {rule}"));
-        match (rule, argument, value) {
-            ("description" | "title" | "$comment", _, _) => Ok(()),
-            ("$ref", Value::String(path), _) => match path.strip_prefix("#/$defs/") {
-                Some(name) => self.accepts(name, value),
-                None => refuse("unsupported"),
+    fn fits(&self, node: &Node, value: &Value) -> bool {
+        node.0.iter().all(|rule| self.holds(rule, value))
+    }
+
+    fn holds(&self, rule: &Rule, value: &Value) -> bool {
+        match (rule, value) {
+            (Rule::Definition(name), _) => self
+                .definitions
+                .get(name)
+                .is_some_and(|node| self.fits(node, value)),
+            (Rule::OneOf(options), _) => {
+                options
+                    .iter()
+                    .filter(|option| self.fits(option, value))
+                    .count()
+                    == 1
+            }
+            (Rule::Type(kind), _) => match kind {
+                Kind::Object => value.is_object(),
+                Kind::Array => value.is_array(),
+                Kind::String => value.is_string(),
+                Kind::Boolean => value.is_boolean(),
+                Kind::Null => value.is_null(),
+                Kind::Integer => value.as_f64().is_some_and(|number| number.fract() == 0.0),
             },
-            ("oneOf", Value::Array(options), _) => {
-                let matching = options
-                    .iter()
-                    .filter(|option| self.check(option, value).is_ok())
-                    .count();
-                if matching == 1 {
-                    Ok(())
-                } else {
-                    refuse("refused")
-                }
+            (Rule::Const(constant), _) => constant == value,
+            (Rule::Enum(allowed), _) => allowed.contains(value),
+            (Rule::Pattern(pattern), Value::String(text)) => pattern.is_match(text),
+            (Rule::MinLength(limit), Value::String(text)) => text.chars().count() as u64 >= *limit,
+            (Rule::MaxLength(limit), Value::String(text)) => text.chars().count() as u64 <= *limit,
+            (Rule::Minimum(limit), Value::Number(number)) => {
+                number.as_f64().is_some_and(|number| number >= *limit)
             }
-            ("type", Value::String(name), _) => {
-                let fits = match name.as_str() {
-                    "object" => value.is_object(),
-                    "array" => value.is_array(),
-                    "string" => value.is_string(),
-                    "boolean" => value.is_boolean(),
-                    "null" => value.is_null(),
-                    "integer" => value.as_f64().is_some_and(|number| number.fract() == 0.0),
-                    _ => return refuse("unsupported"),
-                };
-                if fits {
-                    Ok(())
-                } else {
-                    refuse("refused")
-                }
+            (Rule::Maximum(limit), Value::Number(number)) => {
+                number.as_f64().is_some_and(|number| number <= *limit)
             }
-            ("const", constant, _) if constant == value => Ok(()),
-            ("const", _, _) => refuse("refused"),
-            ("enum", Value::Array(allowed), _) if allowed.contains(value) => Ok(()),
-            ("enum", Value::Array(_), _) => refuse("refused"),
-            ("pattern", Value::String(pattern), Value::String(text)) => {
-                let pattern = Regex::new(pattern).map_err(|error| error.to_string())?;
-                if pattern.is_match(text) {
-                    Ok(())
-                } else {
-                    refuse("refused")
-                }
+            (Rule::MinItems(limit), Value::Array(items)) => items.len() as u64 >= *limit,
+            (Rule::MaxItems(limit), Value::Array(items)) => items.len() as u64 <= *limit,
+            (Rule::Items(each), Value::Array(items)) => {
+                items.iter().all(|item| self.fits(each, item))
             }
-            ("minLength" | "maxLength", limit, Value::String(text)) => {
-                let length = text.encode_utf16().count() as u64;
-                self.bounded(rule, limit, length as f64)
+            (Rule::Required(names), Value::Object(fields)) => {
+                names.iter().all(|name| fields.contains_key(name))
             }
-            ("minimum" | "maximum", limit, Value::Number(number)) => {
-                self.bounded(rule, limit, number.as_f64().unwrap_or(f64::NAN))
-            }
-            ("minItems" | "maxItems", limit, Value::Array(items)) => {
-                self.bounded(rule, limit, items.len() as f64)
-            }
-            ("items", each, Value::Array(items)) => {
-                items.iter().try_for_each(|item| self.check(each, item))
-            }
-            ("required", Value::Array(names), Value::Object(fields)) => {
-                let present = names
-                    .iter()
-                    .all(|name| name.as_str().is_some_and(|name| fields.contains_key(name)));
-                if present {
-                    Ok(())
-                } else {
-                    refuse("refused")
-                }
-            }
-            ("properties", Value::Object(properties), Value::Object(fields)) => fields
+            (Rule::Properties(properties), Value::Object(fields)) => fields
                 .iter()
                 .filter_map(|(name, field)| Some((properties.get(name)?, field)))
-                .try_for_each(|(property, field)| self.check(property, field)),
-            ("additionalProperties", Value::Bool(false), Value::Object(fields)) => {
-                let known = match rules.get("properties") {
-                    Some(Value::Object(properties)) => {
-                        fields.keys().all(|name| properties.contains_key(name))
-                    }
-                    _ => fields.is_empty(),
-                };
-                if known {
-                    Ok(())
-                } else {
-                    refuse("refused")
-                }
+                .all(|(property, field)| self.fits(property, field)),
+            (Rule::Closed(known), Value::Object(fields)) => {
+                fields.keys().all(|name| known.contains(name))
             }
             (
-                "pattern" | "minLength" | "maxLength" | "minimum" | "maximum" | "minItems"
-                | "maxItems" | "items" | "required" | "properties",
+                Rule::Pattern(_)
+                | Rule::MinLength(_)
+                | Rule::MaxLength(_)
+                | Rule::Minimum(_)
+                | Rule::Maximum(_)
+                | Rule::MinItems(_)
+                | Rule::MaxItems(_)
+                | Rule::Items(_)
+                | Rule::Required(_)
+                | Rule::Properties(_)
+                | Rule::Closed(_),
                 _,
-                _,
-            )
-            | ("additionalProperties", Value::Bool(false), _) => Ok(()),
-            _ => refuse("unsupported"),
-        }
-    }
-
-    fn bounded(&self, rule: &str, limit: &Value, measured: f64) -> Result<(), String> {
-        let limit = limit
-            .as_f64()
-            .ok_or_else(|| format!("unsupported: {rule}"))?;
-        let within = if rule.starts_with("min") {
-            measured >= limit
-        } else {
-            measured <= limit
-        };
-        if within {
-            Ok(())
-        } else {
-            Err(format!("refused: {rule}"))
+            ) => true,
         }
     }
 }

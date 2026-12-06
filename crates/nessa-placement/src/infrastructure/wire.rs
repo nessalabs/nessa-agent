@@ -4,7 +4,6 @@ use crate::{
 };
 use nessa_deployment::{CellId, DeploymentId, SlotId};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use serde_json::Value;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WireError(pub String);
@@ -420,13 +419,8 @@ impl TryFrom<&WireDecision> for RouteDecision {
     }
 }
 
-const REWRITTEN_BY_THE_PARSER: &str = "$serde_json::private::RawValue";
-
 fn shaped<T: DeserializeOwned>(def: &str, text: &str) -> Result<T, WireError> {
-    if text.contains(REWRITTEN_BY_THE_PARSER) {
-        return Err(WireError("a reserved name".into()));
-    }
-    let value: Value = serde_json::from_str(text).map_err(bad)?;
+    let value = super::schema::parse(text).map_err(bad)?;
     super::schema::router().accepts(def, &value).map_err(bad)?;
     serde_json::from_value(value).map_err(bad)
 }
