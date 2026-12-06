@@ -359,38 +359,66 @@ impl AppRegistrations {
         let Step::Pending(app) = attempt.step else {
             return Err(RegistrationRefusal::NoSuchAttempt);
         };
-        let record = |intent: bool, outcome: &'static str| TeamAuditRecord {
-            organization: attempt.organization_id.clone(),
+        let settling = Settling {
+            registry: self.registry.clone(),
+            audit: self.audit.clone(),
+            install_url: self.site.install_url(&app.slug),
+            organization_id: attempt.organization_id,
+            initiator: attempt.initiator,
+            app,
+        };
+        tokio::spawn(settling.run(accept))
+            .await
+            .unwrap_or(Err(RegistrationRefusal::Unavailable))
+    }
+}
+
+struct Settling {
+    registry: Arc<dyn GithubAppRegistry>,
+    audit: Arc<dyn TeamCredentialAudit>,
+    install_url: String,
+    organization_id: String,
+    initiator: String,
+    app: ConvertedApp,
+}
+
+impl Settling {
+    fn record(&self, intent: bool, outcome: &'static str) -> TeamAuditRecord {
+        TeamAuditRecord {
+            organization: self.organization_id.clone(),
             connector: AUDIT_SUBJECT.to_owned(),
-            initiator: attempt.initiator.clone(),
+            initiator: self.initiator.clone(),
             action: AUDIT_ACTION,
             intent,
-            generation: app.app_id,
+            generation: self.app.app_id,
             outcome,
-        };
+        }
+    }
+
+    async fn run(self, accept: bool) -> Result<Settled, RegistrationRefusal> {
         if !accept {
             self.audit
-                .record_team(&record(false, "cancelled"))
+                .record_team(&self.record(false, "cancelled"))
                 .await
                 .map_err(|_| RegistrationRefusal::Unavailable)?;
             return Ok(Settled::Cancelled);
         }
         self.audit
-            .record_team(&record(true, "register"))
+            .record_team(&self.record(true, "register"))
             .await
             .map_err(|_| RegistrationRefusal::Unavailable)?;
         let registration = GithubAppRegistration {
-            app_id: app.app_id,
-            slug: app.slug.clone(),
-            owner: app.owner.clone(),
-            key: app.key.clone(),
+            app_id: self.app.app_id,
+            slug: self.app.slug.clone(),
+            owner: self.app.owner.clone(),
+            key: self.app.key.clone(),
         };
         let (outcome, settled) = match self.registry.create(&registration).await {
             Ok(Registered::Created) => (
                 "registered",
                 Ok(Settled::Registered {
-                    install_url: self.site.install_url(&app.slug),
-                    slug: app.slug.clone(),
+                    install_url: self.install_url.clone(),
+                    slug: self.app.slug.clone(),
                 }),
             ),
             Ok(Registered::AlreadyRegistered) => {
@@ -399,7 +427,7 @@ impl AppRegistrations {
             Err(_) => ("unavailable", Err(RegistrationRefusal::Unavailable)),
         };
         self.audit
-            .record_team(&record(false, outcome))
+            .record_team(&self.record(false, outcome))
             .await
             .map_err(|_| RegistrationRefusal::Unavailable)?;
         settled

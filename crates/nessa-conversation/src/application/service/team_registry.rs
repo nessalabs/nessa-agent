@@ -180,6 +180,20 @@ impl ConversationService {
         )
     }
 
+    pub async fn connector_made(
+        &self,
+        who: RegistryCaller<'_>,
+        id: &ConnectorId,
+    ) -> Result<Option<TeamConnector>, TeamRegistryError> {
+        let set = self
+            .team()?
+            .connectors
+            .read(&who.caller.organization_id)
+            .await
+            .map_err(store)?;
+        Ok(set.connectors.get(id).cloned())
+    }
+
     pub async fn may_create_connector(
         &self,
         who: RegistryCaller<'_>,

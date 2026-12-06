@@ -13,7 +13,7 @@ export const plan = {
       kind: "teamGithubApp",
       slot,
     })),
-  what: "the organization's GitHub App is registered through GitHub's manifest flow only by the admin who opened the one-time link and confirmed the App's owner in that browser: a member may not start it, a link preview and a Continue posted from another site bind nothing, a callback from another browser ends the attempt before its code is converted, a cancelled confirm stores nothing, the confirm page asked for from another browser ends the attempt, the good path runs in a real browser and stores the App once (a second register answers registered); a github_app connector is made only for an installation of that App, read with a JWT GitHub verifies against the App's key, and only after the caller may make it (a member is refused before GitHub is asked; an unknown installation and a GitHub outage are refused and make nothing), and the connector attaches to a team profile",
+  what: "the organization's GitHub App is registered through GitHub's manifest flow only by the admin who opened the one-time link and confirmed the App's owner in that browser: a member may not start it, a link preview and a Continue posted from another site bind nothing, a callback from another browser ends the attempt before its code is converted, a cancelled confirm stores nothing, the confirm page asked for from another browser ends the attempt, the good path runs in a real browser and stores the App once (a second register answers registered); a github_app connector is made only for an installation of that App, read with a JWT GitHub verifies against the App's key, and only after the caller may make it (a member is refused before GitHub is asked; an unknown installation and a GitHub outage are refused and make nothing, and a retried create is answered from what was made even while GitHub is down), and the connector attaches to a team profile",
   after: 314,
 }
 
@@ -294,9 +294,33 @@ export default async function teamGithubAppStep(run, step, failures) {
       github.appOutage(false)
     }
     const refusedJwts = github.appCalls.refused
-    const connector = await create("repos", installation)
+    const once = {
+      requestId: `stress-gh${step.index}-s${run.knobs.seed}-repos`,
+      revision: await revision(),
+      ownerId: group.groupId,
+      kind: "github_app",
+      name: `stress-gh${step.index}-s${run.knobs.seed}-repos`,
+      installationId: installation,
+    }
+    const connector = await admin.wire.request("connector.create", once)
     made.push(connector.connectorId)
     expect(failures, github.appCalls.refused, refusedJwts, "JWTs GitHub refused")
+    github.appOutage(true)
+    try {
+      const retried = await admin.wire
+        .request("connector.create", once)
+        .catch((error) => ({
+          error: error.code ?? error.message,
+        }))
+      expect(
+        failures,
+        `${retried.connectorId}:${retried.applied}`,
+        `${connector.connectorId}:false`,
+        "a retried create while GitHub is down",
+      )
+    } finally {
+      github.appOutage(false)
+    }
     const { connectors } = await admin.team.connectors(group.groupId)
     const listed = connectors.filter((each) => each.kind === "github_app")
     expect(failures, listed.length, 1, "github_app connectors of the team")

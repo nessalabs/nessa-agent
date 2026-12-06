@@ -534,6 +534,9 @@ async fn github_preflight(
     };
     let id =
         ConnectorId::from_entropy(request_entropy(who.caller, "connector", &params.request_id));
+    if let Some(made) = service.connector_made(who, &id).await? {
+        return Ok(Some(made.kind));
+    }
     let owner = group(&params.owner_id)?;
     service
         .may_create_connector(who, &id, &owner, GITHUB_APP_KIND)
