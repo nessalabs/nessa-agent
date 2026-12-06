@@ -99,11 +99,15 @@ impl Accounts for ProfileAccounts {
             Reach::StandIn(endpoint) => Arc::new(FixedOrigin(endpoint.clone())),
         };
         let releases = Arc::new(GatewayRelease::new(
-            origin,
+            Arc::clone(&origin),
             self.timing.call,
             self.timing.release_poll,
             self.timing.release_asks,
         )?);
-        Ok(Opened { stacks, releases })
+        Ok(Opened {
+            stacks,
+            releases,
+            origin,
+        })
     }
 }

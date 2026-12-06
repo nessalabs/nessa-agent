@@ -39,6 +39,13 @@ describe("AWS setup", () => {
     ])
   })
 
+  it("asks where the gateway of the open setup answers", async () => {
+    const { api, asked } = recording({ origin: "https://team.example.com" })
+    expect(await api.gateway(view)).toBe("https://team.example.com")
+    expect(asked).toEqual([["cloud.aws.gateway", { setup: 4 }]])
+    expect(await recording({}).api.gateway(view)).toBeUndefined()
+  })
+
   it("reads no setup when none is open", async () => {
     const { api } = recording({})
     expect(await api.read()).toBeUndefined()

@@ -1,5 +1,5 @@
 use super::ledger::Audited;
-use super::ports::{Release, Releases, SetupAudit, StackError, Stacks, Subject};
+use super::ports::{GatewayOrigin, Release, Releases, SetupAudit, StackError, Stacks, Subject};
 use super::session::{Press, SetupSession, View};
 use crate::domain::{is_region, Admission, Lifetime, OpenSetup, Profile};
 use async_trait::async_trait;
@@ -9,6 +9,7 @@ use std::time::Duration;
 pub struct Opened {
     pub stacks: Arc<dyn Stacks>,
     pub releases: Arc<dyn Releases>,
+    pub origin: Arc<dyn GatewayOrigin>,
 }
 
 #[async_trait]
@@ -62,6 +63,7 @@ struct Open {
     region: String,
     release: String,
     session: Arc<Session>,
+    origin: Arc<dyn GatewayOrigin>,
 }
 
 impl Open {
@@ -174,6 +176,7 @@ impl Desk {
                 region,
                 release: version,
                 session: Arc::clone(&session),
+                origin: opened.origin,
             };
             let work = session.look();
             let view = open.view();
@@ -182,6 +185,20 @@ impl Desk {
         };
         tokio::spawn(async move { session.finish(work).await });
         Ok(view)
+    }
+
+    pub async fn origin(&self, setup: u64) -> Result<Option<String>, DeskError> {
+        let origin = {
+            let held = self.held();
+            match (held.desk.admits(setup), &held.open) {
+                (Admission::Taken, Some(open)) => Arc::clone(&open.origin),
+                (Admission::MovedOn, _) => return Err(DeskError::Stale),
+                (Admission::NotOpen, _) | (Admission::Taken, None) => {
+                    return Err(DeskError::NoSetup)
+                }
+            }
+        };
+        origin.origin().await.map_err(DeskError::Trouble)
     }
 
     pub fn read(&self) -> Option<DeskView> {

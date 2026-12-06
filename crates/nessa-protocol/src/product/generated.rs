@@ -5937,6 +5937,17 @@ pub struct AwsSetupPressParams {
 pub struct AwsSetupCloseParams {
     pub setup: u64,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSetupGatewayParams {
+    pub setup: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSetupGatewayResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum CloudBoxState {
     #[serde(rename = "provisioning")]
@@ -8626,6 +8637,7 @@ pub mod product_method {
     pub const CLOUD_AWS_REMOVE: &str = "cloud.aws.remove";
     pub const CLOUD_AWS_AGAIN: &str = "cloud.aws.again";
     pub const CLOUD_AWS_CLOSE: &str = "cloud.aws.close";
+    pub const CLOUD_AWS_GATEWAY: &str = "cloud.aws.gateway";
     pub const CLOUD_BOXES_LIST: &str = "cloud.boxes.list";
     pub const CLOUD_BOXES_CREATE: &str = "cloud.boxes.create";
     pub const CLOUD_BOXES_ENSURE: &str = "cloud.boxes.ensure";
@@ -8918,7 +8930,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 271
+                items.len() <= 272
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -9128,6 +9140,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "cloud.aws.remove",
     "cloud.aws.again",
     "cloud.aws.close",
+    "cloud.aws.gateway",
     "cloud.boxes.list",
     "cloud.boxes.create",
     "cloud.boxes.ensure",
@@ -9652,6 +9665,8 @@ pub enum ProductMethod {
     CloudAwsAgain,
     /// `cloud.aws.close`
     CloudAwsClose,
+    /// `cloud.aws.gateway`
+    CloudAwsGateway,
     /// `cloud.boxes.list`
     CloudBoxesList,
     /// `cloud.boxes.create`
@@ -10016,6 +10031,7 @@ impl ProductMethod {
         ProductMethod::CloudAwsRemove,
         ProductMethod::CloudAwsAgain,
         ProductMethod::CloudAwsClose,
+        ProductMethod::CloudAwsGateway,
         ProductMethod::CloudBoxesList,
         ProductMethod::CloudBoxesCreate,
         ProductMethod::CloudBoxesEnsure,
@@ -10300,6 +10316,7 @@ impl ProductMethod {
             "cloud.aws.remove" => Some(ProductMethod::CloudAwsRemove),
             "cloud.aws.again" => Some(ProductMethod::CloudAwsAgain),
             "cloud.aws.close" => Some(ProductMethod::CloudAwsClose),
+            "cloud.aws.gateway" => Some(ProductMethod::CloudAwsGateway),
             "cloud.boxes.list" => Some(ProductMethod::CloudBoxesList),
             "cloud.boxes.create" => Some(ProductMethod::CloudBoxesCreate),
             "cloud.boxes.ensure" => Some(ProductMethod::CloudBoxesEnsure),
@@ -10581,6 +10598,7 @@ impl ProductMethod {
             ProductMethod::CloudAwsRemove => "cloud.aws.remove",
             ProductMethod::CloudAwsAgain => "cloud.aws.again",
             ProductMethod::CloudAwsClose => "cloud.aws.close",
+            ProductMethod::CloudAwsGateway => "cloud.aws.gateway",
             ProductMethod::CloudBoxesList => "cloud.boxes.list",
             ProductMethod::CloudBoxesCreate => "cloud.boxes.create",
             ProductMethod::CloudBoxesEnsure => "cloud.boxes.ensure",
@@ -10860,6 +10878,7 @@ impl ProductMethod {
             ProductMethod::CloudAwsRemove => Some("credential.manage"),
             ProductMethod::CloudAwsAgain => Some("credential.manage"),
             ProductMethod::CloudAwsClose => Some("credential.manage"),
+            ProductMethod::CloudAwsGateway => Some("credential.manage"),
             ProductMethod::CloudBoxesList => Some("credential.manage"),
             ProductMethod::CloudBoxesCreate => Some("credential.manage"),
             ProductMethod::CloudBoxesEnsure => Some("credential.manage"),
@@ -11140,6 +11159,7 @@ impl ProductMethod {
             ProductMethod::CloudAwsRemove => false,
             ProductMethod::CloudAwsAgain => false,
             ProductMethod::CloudAwsClose => false,
+            ProductMethod::CloudAwsGateway => false,
             ProductMethod::CloudBoxesList => false,
             ProductMethod::CloudBoxesCreate => false,
             ProductMethod::CloudBoxesEnsure => false,
@@ -11418,6 +11438,7 @@ impl ProductMethod {
             ProductMethod::CloudAwsRemove => ProductLane::Requests,
             ProductMethod::CloudAwsAgain => ProductLane::Requests,
             ProductMethod::CloudAwsClose => ProductLane::Requests,
+            ProductMethod::CloudAwsGateway => ProductLane::Requests,
             ProductMethod::CloudBoxesList => ProductLane::Requests,
             ProductMethod::CloudBoxesCreate => ProductLane::Requests,
             ProductMethod::CloudBoxesEnsure => ProductLane::Requests,
@@ -11715,6 +11736,7 @@ impl ProductMethod {
             ProductMethod::CloudAwsRemove => Some(&["AwsSetupResult"]),
             ProductMethod::CloudAwsAgain => Some(&["AwsSetupResult"]),
             ProductMethod::CloudAwsClose => None,
+            ProductMethod::CloudAwsGateway => Some(&["AwsSetupGatewayResult"]),
             ProductMethod::CloudBoxesList => Some(&["CloudBoxesListResult"]),
             ProductMethod::CloudBoxesCreate => Some(&["CloudBoxCreateResult"]),
             ProductMethod::CloudBoxesEnsure => Some(&["CloudBoxCreateResult"]),
@@ -12423,6 +12445,9 @@ impl ProductMethod {
             ProductMethod::CloudAwsClose => ProductParams::CloudAwsClose(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::CloudAwsGateway => ProductParams::CloudAwsGateway(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::CloudBoxesList => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::CloudBoxesList,
                 _ => return Err(ParamsRefused),
@@ -12889,6 +12914,7 @@ pub enum ProductParams {
     CloudAwsRemove(AwsSetupPressParams),
     CloudAwsAgain(AwsSetupPressParams),
     CloudAwsClose(AwsSetupCloseParams),
+    CloudAwsGateway(AwsSetupGatewayParams),
     CloudBoxesList,
     CloudBoxesCreate(CloudBoxCreateParams),
     CloudBoxesEnsure(CloudBoxEnsureParams),
@@ -13191,6 +13217,7 @@ impl ProductParams {
             ProductParams::CloudAwsRemove(_) => ProductMethod::CloudAwsRemove,
             ProductParams::CloudAwsAgain(_) => ProductMethod::CloudAwsAgain,
             ProductParams::CloudAwsClose(_) => ProductMethod::CloudAwsClose,
+            ProductParams::CloudAwsGateway(_) => ProductMethod::CloudAwsGateway,
             ProductParams::CloudBoxesList => ProductMethod::CloudBoxesList,
             ProductParams::CloudBoxesCreate(_) => ProductMethod::CloudBoxesCreate,
             ProductParams::CloudBoxesEnsure(_) => ProductMethod::CloudBoxesEnsure,

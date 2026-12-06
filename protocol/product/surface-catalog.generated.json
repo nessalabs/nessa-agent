@@ -1296,6 +1296,13 @@
       "destructive": false
     },
     {
+      "name": "cloud.aws.gateway",
+      "params": "AwsSetupGatewayParams",
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "cloud.boxes.list",
       "params": null,
       "grant": "credential.manage",

@@ -681,6 +681,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "cloud.aws.gateway": {
+    "readOnly": true,
+    "destructive": false
+  },
   "cloud.boxes.list": {
     "readOnly": true,
     "destructive": false

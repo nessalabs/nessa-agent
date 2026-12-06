@@ -607,7 +607,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 271,
+          "maxItems": 272,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -13306,6 +13306,29 @@
       },
       "required": ["setup"],
       "description": "Close a setup; AWS keeps whatever it was doing."
+    },
+    "AwsSetupGatewayParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": { "type": "integer", "minimum": 0, "description": "The open setup." }
+      },
+      "required": ["setup"],
+      "description": "Ask where the gateway of the open setup answers."
+    },
+    "AwsSetupGatewayResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "origin": {
+          "type": "string",
+          "description": "The https origin the gateway answers at, absent while the stack names none.",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [],
+      "description": "Where the team gateway answers."
     },
     "CloudBoxState": {
       "type": "string",

@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use nessa_aws_setup::application::{
-    Accounts, Answer, Change, Desk, DeskError, DeskView, Evidence, Form, Opened, Press, Release,
-    ReleaseSource, Releases, StackError, Stacks, Stage, Write,
+    Accounts, Answer, Change, Desk, DeskError, DeskView, Evidence, Form, GatewayOrigin, Opened,
+    Press, Release, ReleaseSource, Releases, StackError, Stacks, Stage, Write,
 };
 use nessa_aws_setup::domain::{
     ChangeSetId, ExecuteAnswer, Lifetime, Offer, Profile, ProfileKind, Run, Seen, Settled, Step,
@@ -31,6 +31,7 @@ impl Accounts for Clouds {
         Ok(Opened {
             stacks: Arc::new(cloud.clone()),
             releases: Arc::new(cloud.clone()),
+            origin: Arc::new(Named),
         })
     }
 }
@@ -54,6 +55,7 @@ impl Accounts for Asked {
         Ok(Opened {
             stacks: Arc::new(self.cloud.clone()),
             releases: Arc::new(NeverServing(self.asks.clone())),
+            origin: Arc::new(Named),
         })
     }
 }
@@ -67,6 +69,15 @@ impl Releases for NeverServing {
             self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             tokio::time::sleep(Duration::from_millis(2)).await;
         }
+    }
+}
+
+struct Named;
+
+#[async_trait]
+impl GatewayOrigin for Named {
+    async fn origin(&self) -> Result<Option<String>, StackError> {
+        Ok(Some("https://team.example.com".to_owned()))
     }
 }
 
@@ -780,6 +791,7 @@ impl Accounts for TroubledAccount {
         Ok(Opened {
             stacks: Arc::new(Troubled(self.0.clone(), self.1)),
             releases: Arc::new(self.0.clone()),
+            origin: Arc::new(Named),
         })
     }
 }

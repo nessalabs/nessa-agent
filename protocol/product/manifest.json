@@ -1131,6 +1131,12 @@
       "lane": "requests",
       "result": null
     },
+    "cloud.aws.gateway": {
+      "params": "AwsSetupGatewayParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AwsSetupGatewayResult"
+    },
     "cloud.boxes.list": {
       "params": null,
       "grant": "credential.manage",

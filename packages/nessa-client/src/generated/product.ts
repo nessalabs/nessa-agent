@@ -5281,6 +5281,16 @@ export interface AwsSetupCloseParams {
   /** The setup to close. */
   setup: number
 }
+/** Ask where the gateway of the open setup answers. */
+export interface AwsSetupGatewayParams {
+  /** The open setup. */
+  setup: number
+}
+/** Where the team gateway answers. */
+export interface AwsSetupGatewayResult {
+  /** The https origin the gateway answers at, absent while the stack names none. */
+  origin?: string
+}
 /** Lifecycle state of a persistent cloud gateway VM. */
 export const CloudBoxState = {
   Provisioning: "provisioning",
@@ -7499,7 +7509,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 271,
+  maxReadyMethods: 272,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -7909,6 +7919,7 @@ export const ProductMethod = {
   CloudAwsRemove: "cloud.aws.remove",
   CloudAwsAgain: "cloud.aws.again",
   CloudAwsClose: "cloud.aws.close",
+  CloudAwsGateway: "cloud.aws.gateway",
   CloudBoxesList: "cloud.boxes.list",
   CloudBoxesCreate: "cloud.boxes.create",
   CloudBoxesEnsure: "cloud.boxes.ensure",
@@ -8203,6 +8214,7 @@ export const productReadyMethods = [
   "cloud.aws.remove",
   "cloud.aws.again",
   "cloud.aws.close",
+  "cloud.aws.gateway",
   "cloud.boxes.list",
   "cloud.boxes.create",
   "cloud.boxes.ensure",
@@ -8478,6 +8490,7 @@ export const productMethodGrants = {
   "cloud.aws.remove": "credential.manage",
   "cloud.aws.again": "credential.manage",
   "cloud.aws.close": "credential.manage",
+  "cloud.aws.gateway": "credential.manage",
   "cloud.boxes.list": "credential.manage",
   "cloud.boxes.create": "credential.manage",
   "cloud.boxes.ensure": "credential.manage",
