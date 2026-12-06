@@ -10,6 +10,7 @@ summary: A turn that failed for a passing reason is sent again by the gateway,
 sources:
   - docs/state/tla/services/sdk/RetryRow.tla
   - crates/nessa-sdk/src/application/agent_execution/agents/resumption.rs
+  - crates/nessa-sdk/src/application/agent_execution/sessions/storage.rs
   - crates/nessa-sdk/src/domain/agent_execution/executions/value_objects/resumption.rs
   - crates/nessa-conversation/src/application/service/resumption.rs
   - crates/nessa-projection/src/projection.rs
@@ -23,12 +24,14 @@ model:
   config: tla/services/sdk/RetryRow.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-02T07:13:53.901Z
+  date: 2026-12-06T10:26:42.976Z
   config: tla/services/sdk/RetryRow.cfg
-  modelDigest: 503d7cb34d0de3d232e0b8fec6d5d4c56615ed6052fd5ee2ff86c086911e89fb
-  states: 48
+  modelDigest: a643daf1bfbbc8b27653af44b843c32f44e295a4101d1e64a9e3945d849350dc
+  states: 50
   held:
     - TypeOK
+    - EndKept
+    - DeclinedIsEnded
     - TriesBounded
     - OneRow
     - WaitingIsOwed
@@ -57,6 +60,7 @@ four Failed lines. The chat now folds the chain into one message.
 | --- | --- | --- |
 | Which turn carries on which | the SDK's resume (`InvocationRecord::resumed_from`) | published as `resumedFrom` on the successor |
 | Which try a turn is | the successor's own identity (`Resumption::attempt`) | published as `resumeAttempt`, so a view listing only part of a chain still counts its tries |
+| How a try ended | its ending edge, the first scheduling edge that left Queued or Running (`InvocationRecord::ending`), with its result | the projection reads the status here; a `NotResumed` edge the host appends later says only that no try follows, and never changes it |
 | Which ended turn is owed | the history's owed rule (`owed_turn_ids`), with a successor left in the chain | marked by the projection; a usage limit or a sign-in refusal is never marked |
 | Whether a try will follow, and when | the gateway's retry loop (`failure_retry`: its unfinished mark, not left to the next opening, which the loop records when it gives up) | the gateway keeps `retryOwed` only while this holds, adds `retryAtMs`, and publishes a live change whenever it schedules or gives up |
 | What the row says | the window (`model/retry.ts`) | read from the chain's newest try alone; never kept |
@@ -76,6 +80,7 @@ stateDiagram-v2
     Waiting --> Running: the gateway sends the next try
     Waiting --> Failed: the person sends a new message, the host declines, or the loop gives up
     Failed --> Waiting: the next opening takes the owed work up again
+    Failed --> Failed: the loop finds the chain spent, or the host declines, and records NotResumed
 ```
 
 | State | Caption above the message | Under the message |
@@ -108,21 +113,41 @@ failure that will be retried (`NoFailureWhileOwed`), says a failure once no
 retry follows (`FinalFailureShown`), and leaves a first try that will not be
 retried as it always read (`FirstTryQuiet`, `RecoveredMeansRetried`).
 
+It also keeps each try's two scheduling facts
+apart: once the chain is spent the retry loop takes the last failure up one
+more time, and the SDK records `NotResumed` on it. That edge's stage is
+Cancelled, and a status read from the last edge turned the failure into
+"Cancelled" about a minute after it was shown. The model carries the newest
+try's edges as state: `EndKept` holds the published status to what the try's
+result gave whatever edges follow, and `DeclinedIsEnded` holds `NotResumed`
+to tries that ended owing work. The SDK's transition table also admits
+`NotResumed` on a turn still queued or running that a restart cut off; the
+SDK records the cut-off edge first, and the projection's own test covers that
+turn staying cancelled, so the model leaves it out.
+
 Negative controls in `scripts/state-docs/probes/retry-row.mjs` show the
 failure while a retry waits, forget the chain's bound, wait on a failure a
-newer message moved past, and publish the history's mark after the loop gave
-up. Each breaks its rule.
+newer message moved past, publish the history's mark after the loop gave
+up, read a try's status from its last edge, and record `NotResumed` on a try
+that did not end owing work. Each breaks its rule.
 
 ## Where it is tested
 
 - `crates/nessa-projection/tests/projection.rs`: a passing failure is marked
   owed; a sign-in refusal, a spent chain and a failure a newer message moved
   past are not.
+- `crates/nessa-projection/tests/projection.rs`: a failed turn the host
+  stops resuming stays failed, with or without a saved result, and a cut-off
+  turn stays cancelled.
 - `crates/nessa-conversation/tests/conversation/resumption.rs`: a failure
-  waits only while the loop will send a try, with its due time.
+  waits only while the loop will send a try, with its due time; a failure
+  that outlasts its retries stays failed once the loop records `NotResumed`.
 - `src/desktop/workspace/model/retry.test.ts`: every chain of up to four tries,
   every ending, owed or not.
 - `src/desktop/workspace/adapters/gateway/gateway-views.test.ts`: the fold
   into one message, the hidden failure while owed, and Try again once spent.
 - The conversation stress `retryRow` step: a scripted overload that recovers
   on its second try, checked in the window.
+- The conversation stress `retrySpent` step: a scripted overload on every
+  try, still "Failed after 4 tries" in the gateway's view and in the window
+  after the loop has taken the spent chain up.
