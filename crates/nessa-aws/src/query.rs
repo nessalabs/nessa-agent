@@ -1,9 +1,8 @@
 use std::{sync::Arc, time::Duration};
 
 use crate::{
-    credentials::wall_ms,
-    install_tls_backend,
-    sigv4::{self, Request, Signing},
+    sigv4,
+    transport::{SendError, SignedPost},
     xml::{self, Element},
     AwsCredentials,
 };
@@ -43,28 +42,6 @@ pub fn plain(text: &str, what: &str) -> Result<(), CallError> {
     }
 }
 
-pub(crate) fn host_of(endpoint: &str) -> Option<&str> {
-    let rest = endpoint
-        .strip_prefix("https://")
-        .or_else(|| endpoint.strip_prefix("http://"))?;
-    (!rest.is_empty() && !rest.contains(['/', '@', '?', '#'])).then_some(rest)
-}
-
-pub(crate) fn error_kind(error: &reqwest::Error) -> String {
-    let kind = if error.is_timeout() {
-        "timed out"
-    } else if error.is_connect() {
-        "could not connect"
-    } else if error.is_body() || error.is_decode() {
-        "the answer was cut"
-    } else if error.is_request() {
-        "the request failed"
-    } else {
-        "the call failed"
-    };
-    kind.to_owned()
-}
-
 fn api_error(status: u16, body: &str) -> CallError {
     let error = xml::parse(body).and_then(|root| {
         let error = match root.child("Errors") {
@@ -88,14 +65,21 @@ pub fn unreadable(action: &str) -> CallError {
     CallError::Lost(format!("the {action} answer is unreadable"))
 }
 
+impl From<SendError> for CallError {
+    fn from(error: SendError) -> Self {
+        match error {
+            SendError::Credentials(reason) | SendError::NotConnected(reason) => {
+                Self::NotSent(reason)
+            }
+            SendError::Clock => Self::NotSent("the clock reads no date".to_owned()),
+            SendError::Lost(reason) => Self::Lost(reason),
+        }
+    }
+}
+
 pub struct QueryApi {
-    client: reqwest::Client,
-    service: String,
+    post: SignedPost,
     version: String,
-    endpoint: String,
-    host: String,
-    region: String,
-    credentials: Arc<dyn AwsCredentials>,
 }
 
 impl QueryApi {
@@ -107,26 +91,19 @@ impl QueryApi {
         credentials: Arc<dyn AwsCredentials>,
         call_timeout: Duration,
     ) -> Result<Self, CallError> {
-        install_tls_backend();
         plain(region, "an AWS region")?;
-        let endpoint = endpoint.trim_end_matches('/').to_owned();
-        let host = host_of(&endpoint)
-            .ok_or_else(|| CallError::NotSent(format!("{endpoint:?} is not an AWS endpoint")))?
-            .to_owned();
-        let client = reqwest::Client::builder()
-            .connect_timeout(call_timeout.min(Duration::from_secs(10)))
-            .timeout(call_timeout)
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|error| CallError::NotSent(format!("http client: {error}")))?;
-        Ok(Self {
-            client,
-            service: service.to_owned(),
-            version: version.to_owned(),
+        let post = SignedPost::new(
+            service,
             endpoint,
-            host,
-            region: region.to_owned(),
+            region,
             credentials,
+            Duration::from_secs(10),
+            call_timeout,
+        )
+        .map_err(CallError::NotSent)?;
+        Ok(Self {
+            post,
+            version: version.to_owned(),
         })
     }
 
@@ -138,82 +115,14 @@ impl QueryApi {
         pairs.push(("Action".to_owned(), action.to_owned()));
         pairs.push(("Version".to_owned(), self.version.clone()));
         let body = sigv4::form(&pairs);
-        let keys = self
-            .credentials
-            .keys()
-            .await
-            .map_err(|error| CallError::NotSent(error.0))?;
-        let amz_date = sigv4::amz_date(i64::try_from(wall_ms() / 1000).unwrap_or(i64::MAX))
-            .ok_or_else(|| CallError::NotSent("the clock reads no date".to_owned()))?;
-        let mut headers = vec![
-            ("content-type", CONTENT_TYPE),
-            ("host", self.host.as_str()),
-            ("x-amz-date", amz_date.as_str()),
-        ];
-        if let Some(token) = &keys.session_token {
-            headers.push(("x-amz-security-token", token.expose()));
+        let answer = self
+            .post
+            .post(action, CONTENT_TYPE, None, body.as_bytes())
+            .await?;
+        let text = String::from_utf8_lossy(&answer.body);
+        if !answer.is_success() {
+            return Err(api_error(answer.status, &text));
         }
-        let authorization = sigv4::authorization(
-            &Signing {
-                access_key: &keys.access_key,
-                secret_key: keys.secret_key.expose(),
-                region: &self.region,
-                service: &self.service,
-                amz_date: &amz_date,
-            },
-            &Request {
-                method: "POST",
-                path: "/",
-                query: "",
-                headers: &headers,
-                payload: body.as_bytes(),
-            },
-        );
-        let mut request = self
-            .client
-            .post(format!("{}/", self.endpoint))
-            .header("authorization", authorization)
-            .body(body);
-        for (name, value) in headers {
-            if name != "host" {
-                request = request.header(name, value);
-            }
-        }
-        let answer = request.send().await.map_err(|error| {
-            tracing::debug!(
-                service = self.service,
-                call = action,
-                "aws call failed: {}",
-                error_kind(&error)
-            );
-            if error.is_connect() || error.is_builder() {
-                CallError::NotSent(error_kind(&error))
-            } else {
-                CallError::Lost(error_kind(&error))
-            }
-        })?;
-        let status = answer.status();
-        let text = answer
-            .text()
-            .await
-            .map_err(|error| CallError::Lost(error_kind(&error)))?;
-        if !status.is_success() {
-            let error = api_error(status.as_u16(), &text);
-            tracing::debug!(
-                service = self.service,
-                call = action,
-                status = status.as_u16(),
-                code = error.code(),
-                "aws call"
-            );
-            return Err(error);
-        }
-        tracing::debug!(
-            service = self.service,
-            call = action,
-            status = status.as_u16(),
-            "aws call"
-        );
         xml::parse(&text).ok_or_else(|| unreadable(action))
     }
 }
@@ -236,17 +145,6 @@ mod tests {
             }
         );
         assert_eq!(api_error(502, "<html>bad gateway</html>").code(), "");
-    }
-
-    #[test]
-    fn an_endpoint_names_its_host() {
-        assert_eq!(
-            host_of("https://ec2.us-east-1.amazonaws.com"),
-            Some("ec2.us-east-1.amazonaws.com")
-        );
-        assert_eq!(host_of("http://127.0.0.1:4010"), Some("127.0.0.1:4010"));
-        assert_eq!(host_of("ec2.amazonaws.com"), None);
-        assert_eq!(host_of("https://user@evil"), None);
     }
 
     #[test]

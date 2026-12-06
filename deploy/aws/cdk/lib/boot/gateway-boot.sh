@@ -5,9 +5,39 @@ set -euo pipefail
 CADDY_VERSION=2.10.2
 CADDY_SHA512=747df7ee74de188485157a383633a1a963fd9233b71fbb4a69ddcbcc589ce4e2cc82dacf5dbbe136cb51d17e14c59daeb5d9bc92487610b0f3b93680b2646546
 GATEWAY_PORT=7420
+CADDYFILE=/etc/caddy/Caddyfile
 
 fetch() {
   curl --fail --location --silent --show-error --retry 8 --retry-all-errors --output "$2" "$1"
+}
+
+serves_release() {
+  local pid
+  pid=$(systemctl show --property MainPID --value nessa-gateway.service)
+  [ "${pid:-0}" != 0 ] || return 1
+  [ "$(readlink -f "/proc/$pid/exe")" = "/opt/nessa/$NESSA_VERSION/nessa" ] || return 1
+  curl --fail --silent --output /dev/null --max-time 5 "http://127.0.0.1:$GATEWAY_PORT/health"
+}
+
+switch_front() {
+  local asked=0
+  systemctl restart nessa-gateway.service
+  until serves_release; do
+    asked=$((asked + 1))
+    [ "$asked" -lt 120 ] || return 1
+    sleep 5
+  done
+  cat > "$CADDYFILE" <<CADDY
+{
+  email $NESSA_ADMIN_EMAIL
+}
+$NESSA_GATEWAY_ADDRESS {
+  @health path /health
+  header @health X-Nessa-Release "$NESSA_VERSION"
+  reverse_proxy 127.0.0.1:$GATEWAY_PORT
+}
+CADDY
+  systemctl restart caddy.service
 }
 
 id -u nessa >/dev/null 2>&1 || useradd --system --home-dir /var/lib/nessa --create-home --shell /sbin/nologin nessa
@@ -37,17 +67,6 @@ if [ "$(/usr/local/bin/caddy version 2>/dev/null | cut -d' ' -f1)" != "v$CADDY_V
   setcap cap_net_bind_service=+ep /usr/local/bin/caddy
   rm -rf "$work"
 fi
-
-cat > /etc/caddy/Caddyfile <<CADDY
-{
-  email $NESSA_ADMIN_EMAIL
-}
-$NESSA_GATEWAY_ADDRESS {
-  @health path /health
-  header @health X-Nessa-Release "$NESSA_VERSION"
-  reverse_proxy 127.0.0.1:$GATEWAY_PORT
-}
-CADDY
 
 if [ ! -s /var/lib/nessa/workload/cert.pem ]; then
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
@@ -163,4 +182,4 @@ UNIT
 
 systemctl daemon-reload
 systemctl enable caddy.service nessa-gateway.service
-systemctl restart caddy.service nessa-gateway.service
+switch_front
