@@ -357,7 +357,7 @@ impl AgentProvider for CodexAcpProvider {
         &self.capabilities
     }
     fn on_host(&self, host: Arc<dyn HarnessHost>) -> Result<Arc<dyn AgentProvider>, AgentError> {
-        let config = self.config.for_host(host.as_ref());
+        let config = self.config.for_host(&host);
         config.validate()?;
         Ok(Arc::new(Self {
             config,
@@ -440,7 +440,7 @@ impl CodexAcpProvider {
                 Arc::new(move || {
                     let launch = factory
                         .config
-                        .host_launch(host.as_ref(), factory.launch_environment(allowed));
+                        .host_launch(&host, factory.launch_environment(allowed));
                     Ok(ProcessScope::remote(host.start(launch)?))
                 })
             }
@@ -461,7 +461,7 @@ impl CodexAcpProvider {
                 let host = host.clone();
                 Arc::new(move || {
                     let launch = factory.config.host_launch(
-                        host.as_ref(),
+                        &host,
                         factory.launch_environment(launch.load(Ordering::Relaxed)),
                     );
                     Ok(ProcessScope::remote(host.start(launch)?))

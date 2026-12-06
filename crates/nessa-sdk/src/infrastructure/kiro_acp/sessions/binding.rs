@@ -297,7 +297,7 @@ impl AgentProvider for KiroAcpProvider {
         &self,
         host: Arc<dyn crate::application::agent_execution::providers::HarnessHost>,
     ) -> Result<Arc<dyn AgentProvider>, AgentError> {
-        let config = self.config.for_host(host.as_ref());
+        let config = self.config.for_host(&host);
         config.validate()?;
         Ok(Arc::new(Self {
             config,

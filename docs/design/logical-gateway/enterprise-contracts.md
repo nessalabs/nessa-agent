@@ -37,9 +37,9 @@ Each fact has one writer. Everything else reads it and keeps no copy of its own.
 | Whether an instance really runs | the provider (`SandboxProvider::state`) | provider | controller only |
 | Runner's adopted term; its live runs | runner | runner memory | leader, via `adopted`/`started`/`exited` |
 | Sandbox egress allow set | leader, derived per conversation: `nessa_sandbox::egress::DEFAULT_HOSTS` plus the host of each GitHub App connector attached to the bound profile, each candidate passing Cedar `sandbox.egress` (§14). No one edits it (recorded decision 15) | derived, not stored | runner CONNECT proxy (receives `egressPolicy`) |
-| Sandbox root CA key | `nessa deployment import-sandbox-ca` (P2-H thread H-B) is the only writer | `SecretStore` cell scope, subject `sandbox-root-ca`, sealed with the cell KMS key that the cell manifest names (`[kms] cell_key_id`), through the cell-scope `KeyWrap` that P2-3 is asked for (§18) | `WorkloadIssuer` (signs); egress trust store (public certificate only) |
+| Sandbox root CA key | `nessa deployment import-sandbox-ca` (P2-H thread H-B) is the only writer | `SecretStore` cell scope, subject `sandbox-root-ca`, sealed with the cell KMS key that `NESSA_CELL_KMS_KEY_ID` names, through the cell-scope `KeyWrap` that P2-3 is asked for (§18) | `WorkloadIssuer` (signs); egress trust store (public certificate only) |
 | Sandbox workload certificate | `WorkloadIssuer` (P2-6) | issued per `InstanceKey`, delivered only in `adopt` | egress mTLS check |
-| The origin this deployment answers to | `ServedOrigin`, from `NESSA_PUBLIC_ORIGIN` | env, rendered from the cell manifest | every route, CSP, cookies, bearer rule, `deployment check` |
+| The origin this deployment answers to | `ServedOrigin`, from `NESSA_PUBLIC_ORIGIN` | env, written by the AWS stack's boot script (§12) | every route, CSP, cookies, bearer rule, `deployment check` |
 | Which deployments a cell serves | `TenancyStore::put` (P3-1) | `c_<cell>.org_tenancy` | `DeploymentHost` |
 | Which cell serves a deployment | `PlacementStore` (P3-2) | control plane `cp.*` | router (cache through `PlacementFeed`), cell (421) |
 | Phase -> files | `phases.json` (P2-0) | `docs/design/logical-gateway/phases.json` | `phase-table.mjs` |
@@ -1273,8 +1273,8 @@ Deleted: `NESSA_RUNNER_ENDPOINT`, `runner.<A>`, the "egress + leader only" allow
 The sandbox CA is a **separate self-signed root**. It is not an intermediate of the replica CA.
 - The egress trust store holds only this root.
 - The leader relay's roots never include it.
-- `deploy/hosted/workload/issue.sh` (offline) creates it next to the replica CA and leaf.
-- `nessa deployment import-sandbox-ca --cert <pem> --key <pem>` (P2-H thread H-B, in `composition/deployment_command.rs`) is the only writer of its key. It writes `SecretStore` cell scope subject `sandbox-root-ca`, sealed with the cell KMS key named by the cell manifest's `[kms] cell_key_id`. This is a `KeyWrap` adapter instance bound to that key and used only for cell scope. The per-org keys never seal cell-scope secrets.
+- The operator makes it with `openssl` (`docs/guides/hosted-gateway/`). The AWS stack's gateway unit makes one on the instance when the store holds none (`deploy/aws/cdk/lib/boot/gateway-boot.sh`).
+- `nessa deployment import-sandbox-ca --cert <pem> --key <pem>` (P2-H thread H-B, in `composition/deployment_command.rs`) is the only writer of its key. It writes `SecretStore` cell scope subject `sandbox-root-ca`, sealed with the cell KMS key named by `NESSA_CELL_KMS_KEY_ID`. This is a `KeyWrap` adapter instance bound to that key and used only for cell scope. The per-org keys never seal cell-scope secrets.
 - P2-3 builds `SecretStore` and `KeyWrap` now, with one KMS key per org. The cell scope and the `KeyWrap` bound to the cell key are asks of P2-3 (§18); H-B builds this command on them.
 - Running the command again replaces the key. Certificates already issued stay valid until they expire (at most 24 h), and the egress trusts both roots for that long.
 
@@ -1284,7 +1284,7 @@ For each conversation, the leader derives:
 - `nessa_sandbox::egress::DEFAULT_HOSTS`, a fixed list in code of public package registries on 443: the npm registry, PyPI and its file host, crates.io with its sparse index (`index.crates.io`, which cargo reads by default) and its static host, and the Go module proxy and checksum database;
 - plus the `host` of each `ConnectorKind::GithubApp` connector attached to the conversation's bound profile.
 
-Each candidate passes Cedar `sandbox.egress` (§14) before it goes into `egressPolicy`. `EgressHostPolicy::decide` answers an `EgressVerdict` (`Allowed{policies}`, `Forbidden{policies}`, `NotPermitted`, `NoConversation` or `Unavailable`), and `EgressAllowSet::derive` records each one through `SandboxAudit::egress` as an `EgressDecisionEvent {conversation, candidate, verdict}` before acting on it. An `Unavailable` verdict, or a decision the audit did not record, fails the whole set (`EgressError`), so no host is let in without its evidence. The leader sends a new `egressPolicy` when the binding or the profile's connectors change. No method edits the set. Admin-managed hosts get rows only when triggered (recorded decision 15).
+Each candidate passes Cedar `sandbox.egress` (§14) before it goes into `egressPolicy`. `EgressHostPolicy::decide` answers an `EgressVerdict` (`Allowed{policies}`, `Forbidden{policies}`, `NotPermitted`, `NoConversation` or `Unavailable`), and `EgressAllowSet::derive` records each one through `SandboxAudit::egress` as an `EgressDecisionEvent {conversation, candidate, verdict}` before acting on it. An `Unavailable` verdict, or a decision the audit did not record, fails the whole set (`EgressError`), so no host is let in without its evidence. The leader sends a new `egressPolicy` before a bound turn's input when the chat's candidate hosts differ from the ones the last policy on that connection was derived from, which is how a changed binding or a changed connector reaches the runner; a policy that cannot be derived is sent empty (state page [gateway-sandbox-egress-refresh](../../state/services/gateway/sandbox-egress-refresh.md)). No method edits the set. Admin-managed hosts get rows only when triggered (recorded decision 15).
 
 ### 11.3 Hosted person-owned chats
 
@@ -1327,7 +1327,7 @@ R = required in a hosted cell, O = optional, — = must be unset in hosted. Owne
 | `NESSA_CELL_KMS_KEY_ID` | `nessa-kms-aws` (P2-H) | R | the cell key; seals cell-scope secrets only (§11.1) |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | `nessa-kms-aws` | O secret | set together, or left out to sign with the instance role; IAM: `kms:Encrypt` and `kms:Decrypt` on those two keys only (a verify-only process is denied Decrypt when the encryption context has `subject = deployment-signer`) |
 | `NESSA_KMS_ENDPOINT` | `nessa-kms-aws` | O | another KMS endpoint (the stress fake); default `https://kms.<region>.amazonaws.com` |
-| `NESSA_RESTORE_WINDOW_HOURS` | `composition::hosted` (P2-H); read by P2-3's collector | R | from the manifest |
+| `NESSA_RESTORE_WINDOW_HOURS` | `composition::hosted` (P2-H); read by P2-3's collector | R once the collector exists | nothing reads or writes it yet (§18 ask 5); the stack's boot script will write it from the database's backup retention |
 | `NESSA_LEDGER_DATABASE_URL` | P2-5 `nessa-model-egress` | R secret | `u_<D>`; never copied by a restore |
 | `NESSA_MODEL_EGRESS_URL` | P2-5 | R | `https://egress.A`, one per deployment origin; in P3 every deployment's `egress.A` reaches the cell's one egress process (§11) |
 | `NESSA_EGRESS_LISTEN` | P2-5 `nessa egress serve` | R | the egress listen address; the stress `egressProxy` fixture passes `127.0.0.1:<port>` |
@@ -1339,7 +1339,7 @@ R = required in a hosted cell, O = optional, — = must be unset in hosted. Owne
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `_HEADERS` | `nessa-telemetry` OtelSink | O (secret headers) | standard names |
 | `NESSA_SERVICE_GENERATION`, `NESSA_SOCKET_DIR`, `NESSA_INSTANCE` | desktop host | — | refused in hosted composition |
 
-The cell manifest `deploy/hosted/cells/<cell>.toml` is non-secret. `render.mjs` is its only reader. It writes the platform env and refuses a manifest whose secret names are not all present on the platform. Its `[kms]` table holds `key_id`, `cell_key_id` and `region`. Its `[endpoints]` table holds only `egress`. It has no runner endpoint.
+A hosted cell is the AWS stack `Nessa` (`deploy/aws/cdk`). There is no container image and no cell manifest: the stack's boot script `deploy/aws/cdk/lib/boot/gateway-boot.sh` installs the gateway from its release and is the only writer of the env file `/etc/nessa/gateway.env`, from the stack's own outputs. The KMS names it writes are `NESSA_KMS_KEY_ID`, `NESSA_CELL_KMS_KEY_ID` and `NESSA_KMS_REGION`. The sandbox rows above name the Fly provider; a cell on AWS uses the EC2 provider and the names in `docs/guides/hosted-gateway/`.
 
 ## 13. Restore semantics for each deployment
 
@@ -1555,26 +1555,26 @@ The phase plan owns its step names and assertions. The harness (fixture registry
 |---|---|
 | `verification/desktop/scripts/lib/stress-fixtures.mjs`, `stress-fixtures/{oidc,modelProvider,egressProxy,enterpriseOrg,connectorHost}.mjs`, `lib/enterprise-org.mjs`, `lib/fake-model-provider.mjs`, `lib/fake-oauth-rotating.mjs`, `lib/fake-slack.mjs`, `lib/enterprise-chaos-plan.mjs`, `chaos-actions/`, `scripts/mcp-test-server/{scripted-agent,scripted-model,scripted-scenario}.mjs`, `scenarios/{stress,enterprise}.mjs`, `scenarios/enterprise/P2-5.mjs` | P2-5 |
 | `lib/local-sandbox-host.mjs`, `stress-fixtures/sandboxHost.mjs`, `scenarios/enterprise/P2-6.mjs`, `chaos-actions/{sandboxCrash,runnerZombie,lostStart}.mjs` (inside P2-5's directory, added under consumes) | P2-6 |
-| `stress-fixtures/publicOrigin.mjs` (the TLS front), `lib/oci-launcher.mjs` (the `hosted-image` launcher) | P2-H |
+| `stress-fixtures/publicOrigin.mjs` (the TLS front), `lib/hosted-cell.mjs` (the fake bucket of `sandboxHosted`), `lib/run-authority.mjs` (the run CA) | P2-H |
 | `lib/hosted-gateway.mjs` | P2-4 |
 | `stress-fixtures/secondOrg.mjs`, `two-tenant-cell.mjs`, `lib/tenant-cell.mjs`, `scenarios/enterprise/P3-1.mjs` | P3-1 |
 | `stress-fixtures/router.mjs` | P3-2 |
 
 Special steps (`phase-table.mjs`):
 - `SPECIAL_STEPS` keeps the steps that have no file (`models`, `es-contract-suite`).
-- `SPECIAL_STEP_PATHS` maps `two-replica`, `enterprise-chaos` (`verification/desktop/scripts/enterprise-chaos.mjs`) and `hosted-image` (`.github/workflows/hosted-gateway.yml`) to their files.
+- `SPECIAL_STEP_PATHS` maps `two-replica` and `enterprise-chaos` (`verification/desktop/scripts/enterprise-chaos.mjs`) to their files.
 - `stepExists` uses `stepPath`.
 
 **Step-existence rule (R2-M6).** `phaseChecks` requires every step in a row to exist on every PR of that phase.
-- PR B creates every new step file of every new row as a not-built stub: 32 step files, plus `enterprise-chaos.mjs` and `hosted-gateway.yml`. All of them are in P2-0's `stubs` and in the owning phase's `creates`, and on the `source-comments.mjs` allowlist.
+- PR B creates every new step file of every new row as a not-built stub: 32 step files, plus `enterprise-chaos.mjs`. All of them are in P2-0's `stubs` and in the owning phase's `creates`, and on the `source-comments.mjs` allowlist.
 - A step stub pushes `"<step>: not built (thread <t>)"`. It never passes vacuously.
-- The chaos driver stub exits 1. The workflow stub has only `on: workflow_dispatch` and exits 1.
+- The chaos driver stub exits 1.
 - A thread replaces the stubs of its own steps.
 - A row may name only steps that exist after PR B, or that its own first PR creates in that same PR.
 - A stub has no `plan` export, so it is not in the default plan: a step joins the plan only through its file's `plan` export (`verification/desktop/scripts/lib/stress-steps.mjs:26-28`). The thread that builds a step adds its `plan` export in the same PR.
 
 **A done phase has no placeholder step (R3-M5).**
-- Every stub carries the placeholder marker of its phase: `export const placeholder = "<phase>"` in a step or the chaos driver, and the env entry `NESSA_PLACEHOLDER: "<phase>"` in `hosted-gateway.yml`. Building a step deletes the marker.
+- Every stub carries the placeholder marker of its phase: `export const placeholder = "<phase>"` in a step or the chaos driver. Building a step deletes the marker.
 - Every `phases.json` row has `done`, `true` or `false`. After PR B only P2-0 is `true`.
 - `phase-table.mjs` (`doneViolations`, run by `treeChecks`, so by `pnpm architecture` on every PR) fails when a row is missing `done`, and when a row with `done: true` names a step whose file does not exist or still carries the marker (`PLACEHOLDER`). The fixture test is in `phase-table.test.mjs`.
 - The PR that finishes a phase sets its row's `done: true`. The check then holds it to having replaced every stub of the phase. Each brief's "Done when" says so.

@@ -13,6 +13,28 @@ pub const MAX_KEPT_REPORTS: usize = 256;
 pub const MAX_ABANDONED: usize = 64;
 pub const MAX_MCP_CHANNELS: usize = 16;
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Refreshing {
+    execution: String,
+    asked_on: Option<u64>,
+}
+
+fn ask_refresh(run: &str, entry: &mut Entry, adopted: Option<u64>, effects: &mut Vec<Effect>) {
+    let (Some(owed), Some(connection)) = (entry.refreshing.as_mut(), adopted) else {
+        return;
+    };
+    if owed.asked_on == Some(connection) {
+        return;
+    }
+    owed.asked_on = Some(connection);
+    effects.push(Effect::Refresh {
+        run: run.to_owned(),
+        execution: owed.execution.clone(),
+        key: entry.key.clone(),
+        connection,
+    });
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EntryKind {
     Turn,
@@ -92,6 +114,7 @@ pub struct Entry {
     execution: Option<String>,
     bind_owed: bool,
     revoking: BTreeMap<String, bool>,
+    refreshing: Option<Refreshing>,
     queued_since_ms: Option<u64>,
     let_go: bool,
     output: Outputs,
@@ -177,7 +200,7 @@ impl Entry {
     }
 
     fn takes_input(&self) -> bool {
-        self.serves_channels() && self.revoking.is_empty()
+        self.serves_channels() && self.revoking.is_empty() && self.refreshing.is_none()
     }
 
     fn sends(&self, channel: &str) -> bool {
@@ -245,6 +268,12 @@ pub enum Effect {
         run: String,
         execution: String,
         cmd_epoch: u64,
+    },
+    Refresh {
+        run: String,
+        execution: String,
+        key: InstanceKey,
+        connection: u64,
     },
     Dropped(Dropped),
 }
@@ -400,6 +429,7 @@ impl RunTable {
                 execution: None,
                 bind_owed: false,
                 revoking: BTreeMap::new(),
+                refreshing: None,
                 queued_since_ms: None,
                 let_go: false,
                 output: Outputs::default(),
@@ -438,6 +468,13 @@ impl RunTable {
 
     fn connection(&self) -> u64 {
         self.link.as_ref().map_or(0, |link| link.connection)
+    }
+
+    fn adopted_on(&self, key: &InstanceKey) -> Option<u64> {
+        self.link
+            .as_ref()
+            .filter(|link| link.adopted && link.key == *key)
+            .map(|link| link.connection)
     }
 
     fn sendable(&self, entry: &Entry) -> bool {
@@ -499,6 +536,7 @@ impl RunTable {
             return Ok(());
         }
         let sendable = self.sendable(entry) && entry.launched();
+        let adopted = self.adopted_on(&entry.key);
         let entry = self.entries.get_mut(run).ok_or(Refused::Unknown)?;
         if let Some(before) = entry.execution.replace(execution.to_owned()) {
             entry.revoking.remove(execution);
@@ -509,11 +547,53 @@ impl RunTable {
                 cmd_epoch: entry.cmd_epoch,
             });
         }
+        entry.refreshing = Some(Refreshing {
+            execution: execution.to_owned(),
+            asked_on: None,
+        });
+        ask_refresh(run, entry, adopted, effects);
         entry.bind_owed = false;
         if let Some(frame) = bound_frame(run, entry).filter(|_| sendable) {
             effects.push(Effect::Send(to, frame));
         }
         Ok(())
+    }
+
+    pub fn refreshed(
+        &mut self,
+        run: &str,
+        execution: &str,
+        connection: u64,
+        effects: &mut Vec<Effect>,
+    ) {
+        let Some(entry) = self.entries.get(run) else {
+            return;
+        };
+        let owed = Refreshing {
+            execution: execution.to_owned(),
+            asked_on: Some(connection),
+        };
+        if entry.refreshing.as_ref() != Some(&owed)
+            || self.adopted_on(&entry.key) != Some(connection)
+        {
+            return;
+        }
+        if let Some(entry) = self.entries.get_mut(run) {
+            entry.refreshing = None;
+        }
+        self.flush_input(run, effects);
+    }
+
+    pub fn refresh_failed(&mut self, run: &str, execution: &str, connection: u64) {
+        if let Some(owed) = self
+            .entries
+            .get_mut(run)
+            .and_then(|entry| entry.refreshing.as_mut())
+        {
+            if owed.execution == execution && owed.asked_on == Some(connection) {
+                owed.asked_on = None;
+            }
+        }
     }
 
     pub fn revoked(&mut self, run: &str, execution: &str, effects: &mut Vec<Effect>) {
@@ -839,6 +919,13 @@ impl RunTable {
             }
             if let Some(entry) = self.entries.get_mut(&run) {
                 entry.bind_owed = false;
+                if let Some(execution) = entry.execution.clone() {
+                    entry.refreshing = Some(Refreshing {
+                        execution,
+                        asked_on: None,
+                    });
+                    ask_refresh(&run, entry, Some(connection), effects);
+                }
             }
             self.resend(&run, effects);
         }
@@ -951,6 +1038,11 @@ impl RunTable {
                     });
                 }
             }
+            let on = adopted
+                .as_ref()
+                .filter(|key| **key == entry.key)
+                .map(|_| to);
+            ask_refresh(run, entry, on, effects);
             if entry.bind_owed && entry.launched() && adopted.as_ref() == Some(&entry.key) {
                 entry.bind_owed = false;
                 if let Some(frame) = bound_frame(run, entry) {

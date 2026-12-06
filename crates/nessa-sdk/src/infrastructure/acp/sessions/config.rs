@@ -312,6 +312,43 @@ impl McpServerList {
         }
     }
 }
+struct Relayed {
+    servers: McpServerList,
+    relay: Arc<dyn HarnessMcpRelay>,
+}
+
+impl Relayed {
+    fn mapped(&self, servers: &[StdioMcpServer]) -> Vec<StdioMcpServer> {
+        servers
+            .iter()
+            .filter_map(|server| {
+                let (command, args) = self.relay.command(&server.command, &server.args)?;
+                Some(StdioMcpServer {
+                    name: server.name.clone(),
+                    command,
+                    args,
+                })
+            })
+            .collect()
+    }
+}
+
+impl McpServerSource for Relayed {
+    fn servers(&self) -> Vec<StdioMcpServer> {
+        self.mapped(&self.servers.current())
+    }
+
+    fn servers_for<'a>(
+        &'a self,
+        session: &'a SessionId,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Vec<StdioMcpServer>> + Send + 'a>> {
+        Box::pin(async move {
+            let opened = self.servers.opened_for(Some(session)).await;
+            self.mapped(&opened.current())
+        })
+    }
+}
+
 impl fmt::Debug for McpServerList {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.source {
@@ -615,9 +652,12 @@ impl AcpConfig {
     /// its MCP servers read per session as for any open here, and adds its
     /// [`HarnessHost::context_environment`] to the identity environment; any
     /// other host gets [`Self::on_host`].
-    pub(crate) fn for_host(&self, host: &dyn HarnessHost) -> Self {
+    pub(crate) fn for_host(&self, host: &Arc<dyn HarnessHost>) -> Self {
         if !host.paths_here() {
-            return self.on_host(host.workspace().to_path_buf(), host.mcp_relay());
+            return self.on_host(
+                host.workspace().to_path_buf(),
+                crate::application::agent_execution::providers::relay_of(host),
+            );
         }
         let mut environment = self.environment.clone();
         environment.extend(host.context_environment());
@@ -635,7 +675,7 @@ impl AcpConfig {
     /// credentials, when the host runs its harness here.
     pub(crate) fn host_launch(
         &self,
-        host: &dyn HarnessHost,
+        host: &Arc<dyn HarnessHost>,
         launch: BTreeMap<OsString, OsString>,
     ) -> crate::application::agent_execution::providers::HarnessLaunch {
         let here = host.paths_here().then(|| {
@@ -664,22 +704,17 @@ impl AcpConfig {
     /// `arguments` are never launched from here. This machine's filesystem
     /// says nothing about the host's paths, so none resolves and every read
     /// review there is the deny class.
-    pub(crate) fn on_host(&self, workspace: PathBuf, relay: Option<&dyn HarnessMcpRelay>) -> Self {
+    pub(crate) fn on_host(
+        &self,
+        workspace: PathBuf,
+        relay: Option<Arc<dyn HarnessMcpRelay>>,
+    ) -> Self {
+        let relayed = relay.is_some();
         let mcp_servers = relay.map(|relay| {
-            McpServerList::fixed(
-                self.mcp_servers
-                    .current()
-                    .iter()
-                    .filter_map(|server| {
-                        let (command, args) = relay.command(&server.command, &server.args)?;
-                        Some(StdioMcpServer {
-                            name: server.name.clone(),
-                            command,
-                            args,
-                        })
-                    })
-                    .collect(),
-            )
+            McpServerList::read_from(Arc::new(Relayed {
+                servers: self.mcp_servers.clone(),
+                relay,
+            }))
         });
         Self {
             environment: BTreeMap::new(),
@@ -689,7 +724,7 @@ impl AcpConfig {
             workspace,
             workspace_paths: Arc::new(crate::infrastructure::workspace_paths::UnresolvedPaths),
             mcp_servers: mcp_servers.unwrap_or_else(McpServerList::none),
-            stand_ins: if relay.is_some() {
+            stand_ins: if relayed {
                 self.stand_ins.clone()
             } else {
                 StandInSessions::none()

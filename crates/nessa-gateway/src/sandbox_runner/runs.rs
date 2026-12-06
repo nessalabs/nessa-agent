@@ -291,6 +291,12 @@ impl SandboxRuns {
                     execution,
                     cmd_epoch,
                 } => self.revoke(side, run, execution, cmd_epoch),
+                Effect::Refresh {
+                    run,
+                    execution,
+                    key,
+                    connection,
+                } => self.refresh(side, run, execution, key, connection),
                 Effect::Dropped(why) => {
                     tracing::debug!(conversation = %side.conversation, ?why, "a runner frame was dropped");
                 }
@@ -382,6 +388,41 @@ impl SandboxRuns {
                 Err(error) => {
                     tracing::warn!(%error, conversation = %side.conversation, %run, "a finished turn was not revoked at the egress; the next tick asks again");
                     state.table.revoke_failed(&run, &execution);
+                }
+            });
+        });
+    }
+
+    fn refresh(
+        &self,
+        side: &Side,
+        run: String,
+        execution: String,
+        key: InstanceKey,
+        connection: u64,
+    ) {
+        let Some(runs) = self.me.upgrade() else {
+            return;
+        };
+        let Some(side) = runs
+            .all_sides()
+            .into_iter()
+            .find(|each| std::ptr::eq(Arc::as_ptr(each), side))
+        else {
+            return;
+        };
+        tokio::spawn(async move {
+            let sent = match runs.hub() {
+                None => Ok(()),
+                Some(hub) => hub.refresh_moved(&key, connection).await,
+            };
+            runs.with_side(&side, |state, effects| match sent {
+                Ok(()) | Err(super::NotSent::PolicyUnavailable) => {
+                    state.table.refreshed(&run, &execution, connection, effects)
+                }
+                Err(why) => {
+                    tracing::debug!(?why, conversation = %side.conversation, %run, "a turn's allow set was not sent; the next tick asks again");
+                    state.table.refresh_failed(&run, &execution, connection);
                 }
             });
         });

@@ -317,7 +317,7 @@ impl AgentProvider for ClaudeAcpProvider {
         &self.capabilities
     }
     fn on_host(&self, host: Arc<dyn HarnessHost>) -> Result<Arc<dyn AgentProvider>, AgentError> {
-        let config = self.config.for_host(host.as_ref());
+        let config = self.config.for_host(&host);
         config.validate()?;
         Ok(Arc::new(Self {
             config,
@@ -373,7 +373,7 @@ impl ClaudeAcpProvider {
                 Arc::new(move || {
                     let launch = factory
                         .config
-                        .host_launch(host.as_ref(), factory.launch_environment());
+                        .host_launch(&host, factory.launch_environment());
                     Ok(ProcessScope::remote(host.start(launch)?))
                 })
             }

@@ -188,3 +188,16 @@ impl PartialEq for HarnessHostIdentity<'_> {
     }
 }
 impl Eq for HarnessHostIdentity<'_> {}
+
+struct HostRelay(Arc<dyn HarnessHost>);
+
+impl HarnessMcpRelay for HostRelay {
+    fn command(&self, program: &Path, arguments: &[String]) -> Option<(PathBuf, Vec<String>)> {
+        self.0.mcp_relay()?.command(program, arguments)
+    }
+}
+
+pub(crate) fn relay_of(host: &Arc<dyn HarnessHost>) -> Option<Arc<dyn HarnessMcpRelay>> {
+    host.mcp_relay()?;
+    Some(Arc::new(HostRelay(host.clone())))
+}
