@@ -1,15 +1,25 @@
 import {
   PHRASES,
   SAID,
+  LATE_PAUSE_MS,
   TEAM_CONNECTOR_NAME,
 } from "../../../../scripts/mcp-test-server/scenarios/enterprise/P2-5b.mjs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import { CannotRun } from "../lib/cli.mjs"
 import { groupWithPeople } from "../lib/stress-groups.mjs"
 import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.mjs"
 import { waitFor } from "../lib/gateway-stack.mjs"
 import { composerControls, css, keys } from "../lib/selectors.mjs"
 import { selectedStressConversation } from "../lib/stress-conversation.mjs"
-import { backToMain, makeChannel, prompt, send, settled } from "../lib/stress-shared.mjs"
+import {
+  backToMain,
+  INSTANCE,
+  makeChannel,
+  prompt,
+  send,
+  settled,
+} from "../lib/stress-shared.mjs"
 import { consentInBrowser } from "../lib/team-consent.mjs"
 
 export const plan = {
@@ -22,6 +32,22 @@ export const plan = {
 
 const TEAM_ACCOUNT = "team-admin@team.test"
 
+/** The `connector.use` decisions the gateway recorded for `conversationId`. */
+const decided = (run) => (conversationId) => {
+  const dir = join(
+    run.stack.gateway.directory,
+    "ci",
+    "instances",
+    INSTANCE,
+    "conversations",
+    "audit",
+    "connector-use",
+  )
+  return (existsSync(dir) ? readdirSync(dir) : [])
+    .map((name) => JSON.parse(readFileSync(join(dir, name), "utf8")))
+    .filter((each) => each.conversationId === conversationId)
+}
+
 const said = (turn) => (turn?.parts ?? []).map((part) => part.text ?? "").join("")
 
 export default async function teamConnectorsOnlyStep(run, step, failures) {
@@ -29,6 +55,7 @@ export default async function teamConnectorsOnlyStep(run, step, failures) {
     throw new CannotRun("OpenCode refuses MCP tools and team profiles")
   const { page } = run
   const provider = run.stack.fixtures.teamOAuth
+  const decisions = decided(run)
   const group = await groupWithPeople(run, step, "tc")
   const admin = group.admin
   let connectorId
@@ -36,7 +63,7 @@ export default async function teamConnectorsOnlyStep(run, step, failures) {
   let channelId
   const profileRevision = async () => (await admin.team.profiles()).revision
   try {
-    const { membershipId } = await run.client.auth.session()
+    const { membershipId, principalId } = await run.client.auth.session()
     await admin.groups.addMember(
       (await admin.groups.list()).revision,
       group.groupId,
@@ -113,8 +140,23 @@ export default async function teamConnectorsOnlyStep(run, step, failures) {
     if (said(personal).includes(SAID.teamPersonal))
       failures.push("a team chat reached the stack's own MCP server")
 
+    const decided = decisions(conversationId)
+    const allowed = decided.find((each) => each.decision?.allowed)
+    if (
+      !allowed ||
+      allowed.connectorId !== connectorId ||
+      allowed.method !== "tools/call" ||
+      !allowed.executionId ||
+      allowed.initiator?.principalId !== principalId ||
+      !allowed.decision.policies.includes("connector.use")
+    )
+      failures.push(
+        `the allowed connector call was not recorded for its turn and policy: ${JSON.stringify(decided).slice(0, 300)}`,
+      )
+
     const late = prompt(run, PHRASES.teamConnectorLate, step, " running")
     const lateKnown = await send(run, conversationId, late, failures)
+    const sentAt = Date.now()
     const running = await waitFor(async () => {
       const view = await readWithReviews(run.client, conversationId)
       return view.messages.some(
@@ -124,6 +166,10 @@ export default async function teamConnectorsOnlyStep(run, step, failures) {
     if (!running) failures.push("the late connector turn was never seen running")
     await admin.team.detachConnector(await profileRevision(), profileId, connectorId)
     attached = false
+    if (Date.now() - sentAt >= LATE_PAUSE_MS)
+      failures.push(
+        `the detach took ${Date.now() - sentAt} ms, past the late turn's ${LATE_PAUSE_MS} ms pause: the run was too slow to test a call after it`,
+      )
     const detachedFrom = provider.calls().length
     const refused = (
       await settled(run, conversationId, lateKnown, late, "failed", failures)
@@ -136,24 +182,36 @@ export default async function teamConnectorsOnlyStep(run, step, failures) {
       )
     if (provider.calls().length !== detachedFrom)
       failures.push("a call on a detached connector reached the provider")
+    const refusedRecord = decisions(conversationId).find(
+      (each) => each.decision?.allowed === false && each.executionId,
+    )
+    if (!refusedRecord || refusedRecord.initiator?.principalId !== principalId)
+      failures.push(
+        `the refused connector call was not recorded for its turn: ${JSON.stringify(decisions(conversationId)).slice(0, 300)}`,
+      )
 
     const next = await ask(PHRASES.teamConnector, " detached", "failed")
-    if (said(next).includes(SAID.teamConnector))
+    if (
+      said(next).includes(SAID.teamConnector) ||
+      JSON.stringify(next ?? {}).includes("connector_use_denied")
+    )
       failures.push(
-        "a team chat's next turn was offered a connector its profile no longer has",
+        `a team chat's next turn was offered a connector its profile no longer has: ${JSON.stringify(next?.error ?? said(next)).slice(0, 200)}`,
       )
   } finally {
+    const cleanup = (what) => (error) =>
+      failures.push(`${what}: ${error?.code ?? error?.message ?? error}`)
     if (connectorId) {
       if (attached)
-        await admin.team
-          .detachConnector(await profileRevision(), await group.profile(), connectorId)
-          .catch(() => {})
-      const { revision } = await admin.team.connectors()
+        await profileRevision()
+          .then(async (revision) =>
+            admin.team.detachConnector(revision, await group.profile(), connectorId),
+          )
+          .catch(cleanup("detaching the connector"))
       await admin.team
-        .removeConnector(revision, connectorId)
-        .catch((error) =>
-          failures.push(`removing the connector: ${error?.message ?? error}`),
-        )
+        .connectors()
+        .then(({ revision }) => admin.team.removeConnector(revision, connectorId))
+        .catch(cleanup("removing the connector"))
     }
     await page.keyboard.press(keys.escape).catch(() => {})
     if (channelId) {
@@ -168,7 +226,7 @@ export default async function teamConnectorsOnlyStep(run, step, failures) {
             channelId,
             to: person.owner,
           })
-          .catch(() => {})
+          .catch(cleanup("moving the project back"))
     }
     await backToMain(run).catch(() => {})
     await group.close()

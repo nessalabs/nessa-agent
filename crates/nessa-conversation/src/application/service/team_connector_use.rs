@@ -181,26 +181,6 @@ impl ConversationService {
             .ok_or(ConversationError::NotFound)?;
         let organization = record.organization();
         evidence.organization = organization.as_str().to_owned();
-        let turn = self
-            .turn_profile(&record)
-            .await?
-            .ok_or(ConversationError::ProfileNotUsable)?;
-        let team = self.team_profiles().ok_or(ConversationError::Unavailable)?;
-        let set = team
-            .connectors
-            .read(organization)
-            .await
-            .map_err(|_| ConversationError::Unavailable)?;
-        let found = set
-            .connectors
-            .get(connector)
-            .ok_or(ConversationError::ProfileNotUsable)?;
-        let root = team
-            .roots
-            .groups(organization)
-            .await
-            .map_err(|_| ConversationError::Unavailable)?
-            .root;
         let live = self.live(id).await.ok_or(ConversationError::Unavailable)?;
         let snapshot = live
             .agent
@@ -221,6 +201,26 @@ impl ConversationService {
         evidence.owner_initiated = owner_initiated;
         let principal =
             PrincipalId::new(started_by).map_err(|_| ConversationError::InvalidInput)?;
+        let turn = self
+            .turn_profile(&record)
+            .await?
+            .ok_or(ConversationError::ProfileNotUsable)?;
+        let team = self.team_profiles().ok_or(ConversationError::Unavailable)?;
+        let set = team
+            .connectors
+            .read(organization)
+            .await
+            .map_err(|_| ConversationError::Unavailable)?;
+        let found = set
+            .connectors
+            .get(connector)
+            .ok_or(ConversationError::ProfileNotUsable)?;
+        let root = team
+            .roots
+            .groups(organization)
+            .await
+            .map_err(|_| ConversationError::Unavailable)?
+            .root;
         let conversation = id.to_string();
         let connector_owner = OwnerRef::Group(found.owner.clone());
         let profile_owner = OwnerRef::Group(turn.profile.owner.clone());
@@ -260,7 +260,10 @@ impl ConversationService {
         match decision {
             AccessDecision::Allow { policies } => {
                 evidence.policies = policies;
-                stand_in(organization, found).ok_or(ConversationError::ProfileNotUsable)
+                stand_in(organization, found).ok_or_else(|| {
+                    evidence.reason = Some("not_a_remote_connector".into());
+                    ConversationError::ProfileNotUsable
+                })
             }
             AccessDecision::Deny(AccessDenial::Forbidden { policies }) => {
                 evidence.policies = policies;

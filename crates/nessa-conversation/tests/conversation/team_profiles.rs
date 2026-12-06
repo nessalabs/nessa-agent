@@ -681,6 +681,15 @@ async fn spec_conn_008_profile_stand_ins() {
     );
     let audit = Arc::new(UseAudit::default());
     service.bind_connector_use_audit(audit.clone());
+    audit.1.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(
+        matches!(
+            service.connector_use(&chat, &linear.id, "tools/call").await,
+            Err(ConversationError::Audit)
+        ),
+        "a decision its sink fails to record is refused"
+    );
+    audit.1.store(false, std::sync::atomic::Ordering::SeqCst);
     assert!(service
         .connector_use(&chat, &foreign.id, "tools/call")
         .await
@@ -711,13 +720,19 @@ async fn spec_conn_008_profile_stand_ins() {
 }
 
 #[derive(Default)]
-struct UseAudit(std::sync::Mutex<Vec<crate::application::ConnectorUseAuditRecord>>);
+struct UseAudit(
+    std::sync::Mutex<Vec<crate::application::ConnectorUseAuditRecord>>,
+    std::sync::atomic::AtomicBool,
+);
 
 impl crate::application::ConnectorUseAudit for UseAudit {
     fn record(
         &self,
         record: crate::application::ConnectorUseAuditRecord,
     ) -> crate::application::ConversationFuture<'_, ()> {
+        if self.1.load(std::sync::atomic::Ordering::SeqCst) {
+            return Box::pin(async { Err(ConversationError::Audit) });
+        }
         self.0.lock().unwrap().push(record);
         Box::pin(async { Ok(()) })
     }

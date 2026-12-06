@@ -4,7 +4,7 @@ export const PHRASES = {
   teamConnectorLate: "Team connector late check: whoami after a pause",
 }
 
-export const LATE_PAUSE_MS = 4_000
+export const LATE_PAUSE_MS = 12_000
 
 export const SAID = {
   teamConnector: "Team connector answered for: ",
