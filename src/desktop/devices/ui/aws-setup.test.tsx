@@ -454,3 +454,38 @@ it("offers no retry on a gateway that does not set up AWS", async () => {
   expect(page()).toBe("failed")
   expect(has('[data-aws-action="read"]')).toBe(false)
 })
+
+const stuck = { code: "aws_unavailable", message: "AWS did not answer in time." }
+
+it.each([
+  ["looking", undefined, "looking"],
+  ["planning", "create", "create"],
+  ["planning", "update", "update"],
+  ["following", undefined, "working"],
+  ["removing", undefined, "removing"],
+] as const)(
+  "offers another look when the gateway stopped while %s (%s)",
+  async (step, offer, shown) => {
+    const { gateway, asked } = gatewayAt(
+      view(step, { ...(offer ? { offer } : {}), trouble: stuck }),
+    )
+    let reads = 0
+    const read = gateway.read
+    gateway.read = async () => {
+      reads += 1
+      return read()
+    }
+    await show(gateway)
+    expect(page()).toBe(shown)
+    expect(container.querySelector("[data-aws-trouble]")?.textContent).toBe(
+      "AWS did not answer in time.",
+    )
+    expect(has('[data-aws-action="plan"]')).toBe(false)
+    expect(has('[data-aws-action="continue"]')).toBe(false)
+    const before = reads
+    await settle(40)
+    expect(reads).toBe(before)
+    await press("again")
+    expect(asked).toEqual(["again"])
+  },
+)

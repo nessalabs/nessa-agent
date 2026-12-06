@@ -41,6 +41,7 @@ export interface AwsSetupView {
   readonly step: AwsStep
   readonly offer?: "create" | "update"
   readonly release: string
+  readonly trouble?: object
 }
 
 /** What the stack is made of, as the admin is told before creating it. */
@@ -208,9 +209,21 @@ export function awsPage(view: AwsSetupView | undefined): AwsPage {
   }
 }
 
+/**
+ * Whether the gateway stopped in the middle of a step: the step is one it
+ * works on, and it says what went wrong. Nothing more happens until the
+ * admin looks again or leaves.
+ */
+export function awsStopped(view: AwsSetupView | undefined): boolean {
+  return view?.trouble !== undefined && working(view)
+}
+
 /** Whether the gateway is still working on the step, so the page reads it again. */
 export function awsMoving(view: AwsSetupView | undefined): boolean {
-  if (!view) return false
+  return view !== undefined && view.trouble === undefined && working(view)
+}
+
+function working(view: AwsSetupView): boolean {
   switch (view.step) {
     case "looking":
     case "planning":
@@ -243,9 +256,11 @@ export function workRows(view: AwsSetupView): readonly WorkRow[] {
     apply: {
       name: "Stack",
       detail:
-        view.step === "executing"
-          ? "Asking AWS to apply the changes."
-          : "AWS is applying the changes. A first setup takes about fifteen minutes.",
+        at > 0
+          ? "AWS applied the changes."
+          : view.step === "executing"
+            ? "Asking AWS to apply the changes."
+            : "AWS is applying the changes. A first setup takes about fifteen minutes.",
     },
     protect: {
       name: "Protection",

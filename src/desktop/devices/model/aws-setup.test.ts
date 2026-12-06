@@ -1,5 +1,6 @@
 import { expect, it } from "vitest"
 import {
+  awsStopped,
   type AwsChange,
   type AwsSetupView,
   awsMoving,
@@ -172,4 +173,13 @@ it("sends a form only once its needed fields are filled, trimmed", () => {
     hostedZoneId: "Z123",
     adminEmail: "a@b.co",
   })
+})
+
+it("reads a working step that says what went wrong as stopped, not moving", () => {
+  for (const step of steps) {
+    const troubled = { ...view(step), trouble: { message: "AWS said no." } }
+    expect(awsMoving(troubled)).toBe(false)
+    expect(awsStopped(troubled)).toBe(awsMoving(view(step)))
+    expect(awsStopped(view(step))).toBe(false)
+  }
 })

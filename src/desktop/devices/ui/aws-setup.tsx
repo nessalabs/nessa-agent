@@ -20,6 +20,7 @@ import {
   awsMoving,
   awsPage,
   awsParts,
+  awsStopped,
   changesByPart,
   formToSend,
   hostOf,
@@ -136,6 +137,7 @@ export function AwsSetup({
   const known = setup.state === "known"
   const page: AwsPage = awsPage(view)
   const moving = awsMoving(view)
+  const stopped = awsStopped(view)
   const reading = known && (moving || lost) && pressed === undefined
   useEffect(() => {
     if (!reading) return
@@ -248,6 +250,18 @@ export function AwsSetup({
     </Button>
   )
 
+  const lookAgain = view && (
+    <Button
+      variant="inverse"
+      size="30"
+      disabled={busy}
+      onClick={() => void press("again", () => gateway.again(view))}
+      data-aws-action="again"
+    >
+      Look again
+    </Button>
+  )
+
   let body: ReactNode
   let after: ReactNode = null
   if (setup.state === "unread") {
@@ -276,7 +290,8 @@ export function AwsSetup({
       </>
     )
   } else if (page === "profiles" || page === "looking") {
-    const looking = page === "looking" || pressed === "begin"
+    const looking = (page === "looking" && !stopped) || pressed === "begin"
+    const held = looking || stopped
     body = (
       <>
         <Heading title="Set up Nessa on AWS">
@@ -300,7 +315,7 @@ export function AwsSetup({
           <ProfileList
             profiles={profiles.value}
             chosen={picked}
-            disabled={looking}
+            disabled={held}
             onChoose={setChosen}
           />
         )}
@@ -311,7 +326,7 @@ export function AwsSetup({
               placeholder="us-west-2"
               autoComplete="off"
               spellCheck={false}
-              disabled={looking}
+              disabled={held}
               onChange={(event) => setRegion(event.target.value)}
               data-aws-field="region"
             />
@@ -328,19 +343,24 @@ export function AwsSetup({
               Try again
             </Button>
           )}
-          <Button
-            variant={profiles.state === "failed" ? "tinted" : "inverse"}
-            size="30"
-            disabled={looking || !chosenProfile || (needsRegion && region.trim() === "")}
-            onClick={() => {
-              if (!chosenProfile) return
-              const where = needsRegion ? region.trim() : undefined
-              void press("begin", () => gateway.begin(chosenProfile.name, where))
-            }}
-            data-aws-action="continue"
-          >
-            {looking ? "Checking…" : "Continue"}
-          </Button>
+          {stopped && lookAgain}
+          {!stopped && (
+            <Button
+              variant={profiles.state === "failed" ? "tinted" : "inverse"}
+              size="30"
+              disabled={
+                looking || !chosenProfile || (needsRegion && region.trim() === "")
+              }
+              onClick={() => {
+                if (!chosenProfile) return
+                const where = needsRegion ? region.trim() : undefined
+                void press("begin", () => gateway.begin(chosenProfile.name, where))
+              }}
+              data-aws-action="continue"
+            >
+              {looking ? "Checking…" : "Continue"}
+            </Button>
+          )}
           {looking && (
             <LoadingText className="aws-loading">
               Looking for Nessa in this account
@@ -375,7 +395,8 @@ export function AwsSetup({
       </>
     )
   } else if (page === "create") {
-    const planning = view.step === "planning" || pressed === "plan"
+    const planning = (view.step === "planning" && !stopped) || pressed === "plan"
+    const held = planning || stopped
     body = (
       <>
         <Heading title="Nessa isn’t in this account yet">
@@ -386,7 +407,7 @@ export function AwsSetup({
           className="aws-form"
           onSubmit={(event) => {
             event.preventDefault()
-            if (form) void press("plan", () => gateway.plan(view, form))
+            if (form && !stopped) void press("plan", () => gateway.plan(view, form))
           }}
         >
           <Field
@@ -398,7 +419,7 @@ export function AwsSetup({
               placeholder="team.example.com"
               autoComplete="off"
               spellCheck={false}
-              disabled={planning}
+              disabled={held}
               onChange={(event) =>
                 setFields({ ...fields, gatewayAddress: event.target.value })
               }
@@ -414,7 +435,7 @@ export function AwsSetup({
               value={fields.adminEmail}
               placeholder="you@example.com"
               autoComplete="email"
-              disabled={planning}
+              disabled={held}
               onChange={(event) =>
                 setFields({ ...fields, adminEmail: event.target.value })
               }
@@ -431,7 +452,7 @@ export function AwsSetup({
               placeholder="Z0123456789ABC"
               autoComplete="off"
               spellCheck={false}
-              disabled={planning}
+              disabled={held}
               onChange={(event) =>
                 setFields({ ...fields, hostedZoneId: event.target.value })
               }
@@ -443,15 +464,19 @@ export function AwsSetup({
             stack is ever deleted.
           </p>
           <div className="devices-actions">
-            <Button
-              type="submit"
-              variant="inverse"
-              size="30"
-              disabled={planning || busy || !form}
-              data-aws-action="plan"
-            >
-              {planning ? "Asking AWS…" : "Review what is created"}
-            </Button>
+            {stopped ? (
+              lookAgain
+            ) : (
+              <Button
+                type="submit"
+                variant="inverse"
+                size="30"
+                disabled={planning || busy || !form}
+                data-aws-action="plan"
+              >
+                {planning ? "Asking AWS…" : "Review what is created"}
+              </Button>
+            )}
             {planning && (
               <LoadingText className="aws-loading">
                 Asking AWS what this would create
@@ -470,7 +495,7 @@ export function AwsSetup({
       </SettingsGroup>
     )
   } else if (page === "update") {
-    const planning = view.step === "planning" || pressed === "plan"
+    const planning = (view.step === "planning" && !stopped) || pressed === "plan"
     body = (
       <>
         <Heading title="Nessa is already in this account">
@@ -497,15 +522,27 @@ export function AwsSetup({
           >
             Connect
           </Button>
-          <Button
-            variant="tinted"
-            size="30"
-            disabled={planning || busy}
-            onClick={() => void press("plan", () => gateway.plan(view))}
-            data-aws-action="plan"
-          >
-            {planning ? "Asking AWS…" : `Update to ${view.release}…`}
-          </Button>
+          {stopped ? (
+            <Button
+              variant="tinted"
+              size="30"
+              disabled={busy}
+              onClick={() => void press("again", () => gateway.again(view))}
+              data-aws-action="again"
+            >
+              Look again
+            </Button>
+          ) : (
+            <Button
+              variant="tinted"
+              size="30"
+              disabled={planning || busy}
+              onClick={() => void press("plan", () => gateway.plan(view))}
+              data-aws-action="plan"
+            >
+              {planning ? "Asking AWS…" : `Update to ${view.release}…`}
+            </Button>
+          )}
           {readAddress}
           {planning && (
             <LoadingText className="aws-loading">
@@ -588,8 +625,10 @@ export function AwsSetup({
   } else if (page === "working") {
     body = (
       <>
-        <Heading title="Setting up Nessa on AWS">
-          You can close this page. It keeps going, and it is here when you come back.
+        <Heading title={stopped ? "The setup stopped" : "Setting up Nessa on AWS"}>
+          {stopped
+            ? "Nessa stopped where it was. AWS keeps whatever it had started. Look again to see where the account stands."
+            : "You can close this page. It keeps going, and it is here when you come back."}
         </Heading>
         <SettingsGroup surface="flat" data-aws-work>
           {workRows(view).map((row) => (
@@ -598,7 +637,7 @@ export function AwsSetup({
               className="aws-work-row"
               label={row.name}
               detail={row.detail}
-              pending={row.state === "working"}
+              pending={row.state === "working" && !stopped}
               data-aws-work-row={row.id}
               data-state={row.state}
               control={
@@ -611,6 +650,12 @@ export function AwsSetup({
             />
           ))}
         </SettingsGroup>
+        {stopped && (
+          <div className="devices-actions">
+            {lookAgain}
+            <AnotherProfile disabled={busy} onPress={() => leave(view)} />
+          </div>
+        )}
       </>
     )
   } else if (page === "ready") {
@@ -673,7 +718,7 @@ export function AwsSetup({
       </>
     )
   } else if (page === "removable" || page === "removing") {
-    const removing = page === "removing" || pressed === "remove"
+    const removing = (page === "removing" && !stopped) || pressed === "remove"
     body = (
       <>
         <Heading title="The first setup did not finish">
@@ -681,15 +726,19 @@ export function AwsSetup({
           files and keys AWS keeps on purpose stay in the account.
         </Heading>
         <div className="devices-actions">
-          <Button
-            variant="inverse"
-            size="30"
-            disabled={removing || busy}
-            onClick={() => void press("remove", () => gateway.remove(view))}
-            data-aws-action="remove"
-          >
-            {removing ? "Removing…" : "Remove it"}
-          </Button>
+          {stopped ? (
+            lookAgain
+          ) : (
+            <Button
+              variant="inverse"
+              size="30"
+              disabled={removing || busy}
+              onClick={() => void press("remove", () => gateway.remove(view))}
+              data-aws-action="remove"
+            >
+              {removing ? "Removing…" : "Remove it"}
+            </Button>
+          )}
           {removing && (
             <LoadingText className="aws-loading">Removing the stack</LoadingText>
           )}
