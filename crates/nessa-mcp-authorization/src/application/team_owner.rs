@@ -879,7 +879,12 @@ impl OwnerCore {
                 })
                 .and_then(ConnectorRow::generation)
             {
-                return Ok(Some(generation));
+                return self
+                    .wire
+                    .audit_outcome(&key, initiator, "authorize", generation, "already_ready")
+                    .await
+                    .map(|()| Some(generation))
+                    .map_err(|_| TeamAuthorizeRefusal::StoreUnavailable);
             }
             let row = ConnectorRow::not_required(previous.as_ref());
             let outbox = Outbox {
@@ -1284,17 +1289,13 @@ impl Wire {
                 let Some(request) = &request else {
                     return Ok(TeamRevoke::Absent);
                 };
-                let outbox = Outbox {
-                    now_ms: self.clock.now_ms(),
-                    request: Some(RequestMemo {
-                        key: request.clone(),
-                        applied: false,
-                    }),
-                    ..Outbox::default()
+                let memo = RequestMemo {
+                    key: request.clone(),
+                    applied: false,
                 };
                 match self
                     .credentials
-                    .apply_with(organization, connector, revision, found, outbox)
+                    .remember(organization, connector, revision, memo, self.clock.now_ms())
                     .await?
                 {
                     SecretApplied::Applied(_) => return Ok(TeamRevoke::Absent),

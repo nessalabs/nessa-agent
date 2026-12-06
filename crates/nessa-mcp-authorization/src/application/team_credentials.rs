@@ -143,6 +143,15 @@ pub trait ConnectorCredentials: Send + Sync {
 
     async fn rows(&self) -> Result<Vec<(OrganizationId, ConnectorId)>, RecordFailure>;
 
+    async fn remember(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        expected: SecretRevision,
+        request: RequestMemo,
+        now_ms: u64,
+    ) -> Result<SecretApplied, RecordFailure>;
+
     async fn requested(&self, request: &str) -> Result<Option<bool>, RecordFailure>;
 }
 

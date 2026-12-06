@@ -211,6 +211,15 @@ usable; success outcomes are audited before the answer and fail it when the
 record fails, while the change itself stays, and the sweep keeps an entry
 whose outcome it could not record. Background outcomes that end in a
 refusal anyway (takeover, unrefreshable, a dropped consent) stay logged.
+The memo of a revoke that found nothing is its own fenced write and never
+rewrites the row, so an unreadable sealed row keeps its ciphertext. An
+authorize answered "already ready" records that outcome too. Accepted, with
+reason: when a consent or refresh commits and only its outcome record fails,
+the caller gets a failure but the stored sign-in stays, and nothing writes
+the missing outcome later; the intent record, the visible failure and the
+next step's records carry the generation. A sweep entry kept for a failed
+outcome record counts that pass as a try, so a long audit outage can end in
+"abandoned" for a token the provider already revoked.
 
 Accepted, with reason: whoever can manage a connector can hand its start link
 to someone else, who then consents with their own account. The start and

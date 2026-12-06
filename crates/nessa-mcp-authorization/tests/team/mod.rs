@@ -1767,6 +1767,73 @@ async fn spec_conn_007_unreadable_row_needs_consent() {
     ready_row_at(&owner, &memory, 2).await;
 }
 
+#[tokio::test]
+async fn spec_conn_007_empty_revoke_keeps_an_unreadable_row() {
+    use crate::application::team_credentials::RequestMemo;
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("connector-credentials.sqlite3");
+    let first = sqlite_store(&path, 1, &private.join("key-a"));
+    first
+        .apply(
+            &organization(),
+            &connector().id,
+            SecretRevision::ABSENT,
+            Some(seeded(3, 500)),
+        )
+        .await
+        .unwrap();
+    drop(first);
+    let second = Arc::new(sqlite_store(&path, 1, &private.join("key-b")));
+    let memory = Arc::new(MemoryAuthorization::new());
+    let owner = owner_on(second.clone(), memory.clone(), memory.clone(), "dep-a", 1);
+    assert_eq!(
+        owner
+            .revoke_once(&organization(), &connector().id, "principal:admin", "r1")
+            .await,
+        Ok(TeamRevoke::Absent)
+    );
+    assert_eq!(
+        second
+            .remember(
+                &organization(),
+                &connector().id,
+                SecretRevision::new(1),
+                RequestMemo {
+                    key: "other".into(),
+                    applied: false
+                },
+                1_000
+            )
+            .await
+            .unwrap(),
+        SecretApplied::Applied(SecretRevision::new(1)),
+        "a memo leaves the row's revision alone"
+    );
+    assert_eq!(second.requested("other").await.unwrap(), Some(false));
+    assert_eq!(
+        owner
+            .revoke_once(&organization(), &connector().id, "principal:admin", "r1")
+            .await,
+        Ok(TeamRevoke::Absent),
+        "the repeat gets the first answer from the SQL store"
+    );
+    drop(owner);
+    drop(second);
+    let reopened = sqlite_store(&path, 1, &private.join("key-a"));
+    assert_eq!(
+        reopened
+            .load(&organization(), &connector().id)
+            .await
+            .unwrap()
+            .1
+            .and_then(|row| row.generation()),
+        Some(3),
+        "the sealed sign-in is still there under its own key"
+    );
+}
+
 struct Presence(bool);
 
 #[async_trait]

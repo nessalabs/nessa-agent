@@ -11,8 +11,8 @@ use tokio::sync::{Mutex, Semaphore};
 use super::records::{load_or_create_key, seal, unseal};
 use crate::application::team_connectors::ConnectorId;
 use crate::application::team_credentials::{
-    ConnectorCredentials, Outbox, QueuedRevocation, Revocation, SecretApplied, SecretRevision,
-    TeamAuditRecord, TeamCredentialAudit, TokenHint,
+    ConnectorCredentials, Outbox, QueuedRevocation, RequestMemo, Revocation, SecretApplied,
+    SecretRevision, TeamAuditRecord, TeamCredentialAudit, TokenHint,
 };
 use crate::application::{AuditFailure, RecordFailure, TokenMaterial};
 use crate::domain::{ConnectorGrant, ConnectorRow, CredentialState, RefreshClaim};
@@ -224,22 +224,7 @@ impl ConnectorCredentials for SqlConnectorCredentials {
                         return Ok(SecretApplied::Stale(SecretRevision::new(current)));
                     }
                     if let Some(request) = &request {
-                        tx.execute(
-                            "DELETE FROM requests WHERE at_ms < ?",
-                            params![now_ms.saturating_sub(REQUEST_KEPT_MS)],
-                        )?;
-                        let fresh = tx.execute(
-                            "INSERT INTO requests(key, applied, at_ms) VALUES (?, ?, ?) ON CONFLICT(key) DO NOTHING",
-                            params![request.key, u64::from(request.applied), now_ms],
-                        )?;
-                        if fresh != 1 {
-                            let applied = tx
-                                .query_opt("SELECT applied FROM requests WHERE key = ?", params![request.key])?
-                                .map(|row| row.get::<u64>(0))
-                                .transpose()?
-                                .unwrap_or(1);
-                            return Err(Written::Repeated(applied != 0));
-                        }
+                        memo(tx, request, now_ms)?;
                     }
                     let next = current + 1;
                     let sealed = sealed.unwrap_or_default();
@@ -426,6 +411,50 @@ impl ConnectorCredentials for SqlConnectorCredentials {
             .collect())
     }
 
+    async fn remember(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        expected: SecretRevision,
+        request: RequestMemo,
+        now_ms: u64,
+    ) -> Result<SecretApplied, RecordFailure> {
+        let (organization, connector) = (
+            organization.as_str().to_owned(),
+            connector.as_str().to_owned(),
+        );
+        let answer = self
+            .run(move |store| {
+                let written = store.write(|tx| -> Result<SecretApplied, Written> {
+                    let current = tx
+                        .query_opt(
+                            "SELECT revision FROM credentials WHERE organization = ? AND connector = ?",
+                            params![organization, connector],
+                        )?
+                        .map(|row| row.get::<u64>(0))
+                        .transpose()?
+                        .unwrap_or(0);
+                    if current != expected.get() {
+                        return Ok(SecretApplied::Stale(SecretRevision::new(current)));
+                    }
+                    memo(tx, &request, now_ms)?;
+                    Ok(SecretApplied::Applied(expected))
+                });
+                match written {
+                    Ok(applied) => Ok(applied),
+                    Err(Written::Repeated(applied)) => Ok(SecretApplied::Repeated { applied }),
+                    Err(Written::Released) => Ok(SecretApplied::Released),
+                    Err(Written::Sql(error)) => Err(error),
+                }
+            })
+            .await;
+        match answer {
+            Ok(applied) => Ok(applied),
+            Err(SqlError::Deposed) => Ok(SecretApplied::Deposed),
+            Err(_) => Err(RecordFailure::Unavailable),
+        }
+    }
+
     async fn requested(&self, request: &str) -> Result<Option<bool>, RecordFailure> {
         let request = request.to_owned();
         self.run(move |store| {
@@ -458,6 +487,29 @@ impl SqlConnectorCredentials {
             })
             .collect()
     }
+}
+
+fn memo(tx: &mut dyn nessa_sql::Tx, request: &RequestMemo, now_ms: u64) -> Result<(), Written> {
+    tx.execute(
+        "DELETE FROM requests WHERE at_ms < ?",
+        params![now_ms.saturating_sub(REQUEST_KEPT_MS)],
+    )?;
+    let fresh = tx.execute(
+        "INSERT INTO requests(key, applied, at_ms) VALUES (?, ?, ?) ON CONFLICT(key) DO NOTHING",
+        params![request.key, u64::from(request.applied), now_ms],
+    )?;
+    if fresh == 1 {
+        return Ok(());
+    }
+    let applied = tx
+        .query_opt(
+            "SELECT applied FROM requests WHERE key = ?",
+            params![request.key],
+        )?
+        .map(|row| row.get::<u64>(0))
+        .transpose()?
+        .unwrap_or(1);
+    Err(Written::Repeated(applied != 0))
 }
 
 fn insert_revocation(
@@ -715,6 +767,39 @@ impl ConnectorCredentials for MemoryConnectorCredentials {
                 ))
             })
             .collect())
+    }
+
+    async fn remember(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        expected: SecretRevision,
+        request: RequestMemo,
+        now_ms: u64,
+    ) -> Result<SecretApplied, RecordFailure> {
+        let mut shared = self.shared.lock().await;
+        if shared.failing {
+            return Err(RecordFailure::Unavailable);
+        }
+        if shared.fence > self.epoch {
+            return Ok(SecretApplied::Deposed);
+        }
+        let current = shared
+            .rows
+            .get(&memory_key(organization, connector))
+            .map_or(0, |(revision, _)| *revision);
+        if current != expected.get() {
+            return Ok(SecretApplied::Stale(SecretRevision::new(current)));
+        }
+        let floor = now_ms.saturating_sub(REQUEST_KEPT_MS);
+        shared.requests.retain(|_, (_, at)| *at >= floor);
+        if let Some((applied, _)) = shared.requests.get(&request.key) {
+            return Ok(SecretApplied::Repeated { applied: *applied });
+        }
+        shared
+            .requests
+            .insert(request.key, (request.applied, now_ms));
+        Ok(SecretApplied::Applied(expected))
     }
 
     async fn requested(&self, request: &str) -> Result<Option<bool>, RecordFailure> {
