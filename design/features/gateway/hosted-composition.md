@@ -46,7 +46,7 @@ one object a page, and an object written a moment ago is kept.
 - [ ] `sink` The sandbox audit port is still filled by the in-memory sink in every composition, so `upload_ended` records, like every other sandbox audit record, last only as long as the process. The durable sink belongs to the audit stage of the stores work (P2-3).
 - [x] `reclaim` The controller's sweep ends the uploads no record names (HCMP-004).
 - [ ] `late` A runner that writes again after the size check, inside its address's fifteen minutes, changes a snapshot a record names; the restore then fails its digest check instead of restoring other bytes. The instance is stopped right after the snapshot, which ends the runner.
-- [ ] `image` A cell whose stack has no sandbox image yet writes an empty `NESSA_SANDBOX_IMAGE`, and the gateway refuses to start. The stack should leave the provider unset until an image is built.
+- [x] `image` A cell whose stack has no sandbox image yet starts with no sandbox provider: the stack's boot script writes the provider and its EC2 settings only once an image is set.
 - [ ] `cell` The instance tags carry the gateway's deployment and the cell `local`; `NESSA_CELL_ID` is not read yet.
 - [ ] `live` A run in a real account (H-C). The production runner address (`wss://` on the public origin) and instance-role keys are run only there; the stress gateway has no public origin and uses static keys.
 
