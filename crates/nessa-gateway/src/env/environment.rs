@@ -35,10 +35,35 @@ pub struct Environment {
     sandbox_provider: Option<SandboxProviderConfig>,
 }
 
+/// Where a `local-process` runner dials the leader, read once from
+/// `NESSA_SANDBOX_RUNNER_URL`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SandboxRunnerAddress {
+    pub url: String,
+    pub host: String,
+    pub port: u16,
+}
+
+impl SandboxRunnerAddress {
+    fn parse(url: String) -> Option<Self> {
+        let authority = url.strip_prefix("ws://")?.split('/').next()?;
+        let (host, port) = authority.rsplit_once(':')?;
+        if host.is_empty() {
+            return None;
+        }
+        Some(Self {
+            host: host.to_owned(),
+            port: port.parse().ok()?,
+            url,
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SandboxProviderConfig {
     LocalProcess {
         runner: PathBuf,
+        runner_address: Option<SandboxRunnerAddress>,
         timing: SandboxTimingConfig,
     },
 }
@@ -363,6 +388,13 @@ fn load_sandbox_provider(
             Some(runner) if std::path::Path::new(&runner).is_absolute() => {
                 Ok(Some(SandboxProviderConfig::LocalProcess {
                     runner: PathBuf::from(runner),
+                    runner_address: read_optional(source, key::SANDBOX_RUNNER_URL)?
+                        .map(|url| {
+                            SandboxRunnerAddress::parse(url).ok_or(EnvironmentError::Backend(
+                                "NESSA_SANDBOX_RUNNER_URL must be ws://host:port/path",
+                            ))
+                        })
+                        .transpose()?,
                     timing: SandboxTimingConfig {
                         idle_sleep: read_millis(source, key::SANDBOX_IDLE_SLEEP_MS)?,
                         wake: read_millis(source, key::SANDBOX_WAKE_MS)?,
@@ -638,6 +670,24 @@ mod tests {
             Environment::load(&local).unwrap().sandbox_provider(),
             Some(&SandboxProviderConfig::LocalProcess {
                 runner: runner.clone(),
+                runner_address: None,
+                timing: SandboxTimingConfig::default(),
+            })
+        );
+        assert_eq!(
+            Environment::load(&local.clone().set(
+                key::SANDBOX_RUNNER_URL,
+                "ws://127.0.0.1:9/v1/sandbox-runner"
+            ))
+            .unwrap()
+            .sandbox_provider(),
+            Some(&SandboxProviderConfig::LocalProcess {
+                runner: runner.clone(),
+                runner_address: Some(SandboxRunnerAddress {
+                    url: "ws://127.0.0.1:9/v1/sandbox-runner".to_owned(),
+                    host: "127.0.0.1".to_owned(),
+                    port: 9,
+                }),
                 timing: SandboxTimingConfig::default(),
             })
         );
@@ -651,6 +701,7 @@ mod tests {
             Environment::load(&timed).unwrap().sandbox_provider(),
             Some(&SandboxProviderConfig::LocalProcess {
                 runner: runner.clone(),
+                runner_address: None,
                 timing: SandboxTimingConfig {
                     idle_sleep: Some(Duration::from_millis(2000)),
                     wake: Some(Duration::from_millis(3000)),
@@ -662,6 +713,13 @@ mod tests {
         for refused in [
             local.clone().set(key::SANDBOX_IDLE_SLEEP_MS, "0"),
             local.clone().set(key::SANDBOX_WAKE_MS, "soon"),
+            local
+                .clone()
+                .set(key::SANDBOX_RUNNER_URL, "https://team.test/runner"),
+            local
+                .clone()
+                .set(key::SANDBOX_RUNNER_URL, "ws://team.test/runner"),
+            local.clone().set(key::SANDBOX_RUNNER_URL, "ws://:9/runner"),
             MockEnv::new()
                 .set(STAGE, "alpha")
                 .set(SANDBOX_PROVIDER, "local-process")
