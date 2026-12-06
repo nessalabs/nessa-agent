@@ -747,14 +747,14 @@ pub enum SandboxError {
 pub enum SandboxRefusal { Quota, ImageNotAdmitted, SizeNotOffered, KeyRetired, EgressUnenforceable }
 ```
 
-The contract suite is `pub async fn provider_contract(p: &dyn SandboxProvider, image: &ImageRef, harness: &dyn ProviderHarness)`, behind the `nessa-sandbox` feature `contract-tests`. It runs on local-process and the memory fake in CI, and on Fly live (`NESSA_SANDBOX_LIVE=fly`) in a nightly job. `ProviderHarness` is what the suite needs from inside an instance and cannot ask the port: the secret the spec names and its value, the snapshot limit, writing a workspace file, the workspace digest (case 6), the runner's pid-1 environment (case 9), the adapter's log (case 9), a fault hook that loses the next answer (case 12), the egress probes as an `EgressReport` (case 8; required when `capabilities().egress` is not `None`) and the runner's `hello` within the wake budget (case 13; `None` from a harness with no runner, as the memory fake has).
+The contract suite is `pub async fn provider_contract(p: &dyn SandboxProvider, image: &ImageRef, harness: &dyn ProviderHarness)`, behind the `nessa-sandbox` feature `contract-tests`. It runs on local-process and the memory fake in CI, on local-process with the real runner in the `Sandbox runner` workflow (`NESSA_SANDBOX_RUNNER` names the runner; the test leader there is a socket that records each runner's `hello`; it does not run as root, because a runner started as root puts its firewall on the machine it runs on), and on Fly live (`NESSA_SANDBOX_LIVE=fly`) in a nightly job. `ProviderHarness` is what the suite needs from inside an instance and cannot ask the port: the secret the spec names and its value, the snapshot limit, writing a workspace file, the workspace digest (case 6), the runner's pid-1 environment (case 9), the adapter's log (case 9), a fault hook that loses the next answer (case 12), the egress probes as an `EgressReport` (case 8; required when `capabilities().egress` is not `None`) and the runner's `hello` within the wake budget (case 13; `None` from a harness with no runner, as the memory fake has).
 1. `create` twice with one key gives the same `ProviderInstanceId`, and `list` shows one.
 2. `create` with a destroyed key, including any key of an older store incarnation that was destroyed, gives `Refused(KeyRetired)`.
 3. `stop` answers `Asked` before it takes effect. `state` reaches Stopped or Gone within 180 s. `stop` of Absent is `Asked`, and stopping twice is `Asked`.
 4. `stop(g)` never changes the state of `g+1` of the same sandbox.
 5. A `start` after a `stop` of the same key may bring it up (late asks do). `list` shows it, so the controller can sweep it.
 6. `restore(g+1, snapshot of g)` gives a workspace tree digest and a runner native store equal to the snapshotted ones. The digest covers paths, modes, contents, and untracked and dirty git state.
-7. `snapshot` above `max_bytes` gives `SnapshotTooLarge`, and nothing is returned.
+7. `snapshot` above `max_bytes` gives `SnapshotTooLarge`, and nothing is returned. The limit counts archive bytes, so the suite fills the workspace with bytes that do not compress.
 8. Egress, for `Outside` and `InsideOnly`:
    - Turn and task uids connect only to `127.0.0.1:7480` and `127.0.0.1:7481`.
    - The CONNECT proxy refuses a host outside the last `egressPolicy` with 403 and reports it.
