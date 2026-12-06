@@ -1,16 +1,3 @@
-/**
- * Indexing a `&str` into `from_str_radix` panics on a character boundary.
- *
- * `text.len()` counts bytes. `&text[index * 2..index * 2 + 2]` then splits a
- * multibyte character and unwinds, which is how a stored sha256 of 64 bytes
- * that was not ASCII panicked in `unhex32` (`7f8b41e1`,
- * nessa-sandbox `sql_store.rs`, pull request 1771) instead of returning the
- * corruption error around it. `str::get` returns `None` for a range that is
- * not on a boundary. So does proving the text is ASCII first: `is_ascii`,
- * `bytes` (every ASCII byte is its own boundary), or `is_char_boundary`.
- * The proof has to appear before the index, in the same function. A comment
- * does not count; comments are blanked before the scan.
- */
 import { maskRustNonCode } from "./rust-boundaries.mjs"
 
 const SLICE =
@@ -24,16 +11,14 @@ export function radixIndexViolations(source) {
     if (!match[2].includes("..")) continue
     const name = match[1]
     const fn = tightest(fns, match.index)
-    const before = fn
-      ? masked.slice(fn.bodyStart, match.index)
-      : masked.slice(0, match.index)
+    const before = fn ? masked.slice(fn.bodyStart, match.index) : ""
     if (proved(before, name)) continue
     const line = masked.slice(0, match.index).split("\n").length
     const range = match[2].replace(/\s+/g, " ").trim()
     failures.push(
       `${line}: \`from_str_radix(&${name}[${range}])\` indexes a \`&str\`. ` +
         `A character that spans that range panics — a 64-byte sha256 that was not ASCII did. ` +
-        `Prove \`${name}\` is ASCII before the index (\`${name}.is_ascii()\`, \`${name}.bytes()\`, or \`${name}.is_char_boundary\`), ` +
+        `Reject non-ASCII text before the index (\`if !${name}.is_ascii() { return … }\` or \`${name}.bytes().all(|byte| byte.is_ascii_hexdigit())\`), ` +
         `or take the range with \`${name}.get\`, which returns \`None\``,
     )
   }
@@ -41,8 +26,27 @@ export function radixIndexViolations(source) {
 }
 
 function proved(before, name) {
-  return new RegExp(`\\b${name}\\s*\\.\\s*(?:is_ascii|bytes|is_char_boundary)\\b`).test(
-    before,
+  const text = `\\b${name}\\s*\\.\\s*`
+  const guards = [
+    new RegExp(`!\\s*${text}is_ascii\\s*\\(\\s*\\)`, "g"),
+    new RegExp(
+      `\\b(?:if|assert!|debug_assert!)\\s*\\(?\\s*${text}is_ascii\\s*\\(\\s*\\)`,
+      "g",
+    ),
+    new RegExp(
+      `${text}bytes\\s*\\(\\s*\\)\\s*\\.\\s*all\\s*\\([^)]*\\b(?:is_ascii|matches!)`,
+      "g",
+    ),
+    new RegExp(
+      `${text}chars\\s*\\(\\s*\\)\\s*\\.\\s*all\\s*\\([^)]*\\b(?:is_ascii|matches!)`,
+      "g",
+    ),
+  ]
+  const rebound = new RegExp(`\\blet\\s+(?:mut\\s+)?${name}\\b|\\b${name}\\s*=[^=]`)
+  return guards.some((guard) =>
+    [...before.matchAll(guard)].some(
+      (found) => !rebound.test(before.slice(found.index + found[0].length)),
+    ),
   )
 }
 
@@ -64,7 +68,12 @@ function functions(masked) {
       else if (character === "{" && paren === 0 && angle === 0 && sawParen) {
         bodyStart = i
         break
-      } else if ((character === ";" || character === ",") && paren === 0 && angle === 0)
+      } else if (
+        (character === ";" ||
+          (character === "," && !whereSeen(masked, match.index, i))) &&
+        paren === 0 &&
+        angle === 0
+      )
         break
     }
     if (bodyStart < 0) continue
@@ -83,6 +92,10 @@ function functions(masked) {
     found.push({ bodyStart, bodyEnd })
   }
   return found
+}
+
+function whereSeen(masked, start, end) {
+  return /\bwhere\b/.test(masked.slice(start, end))
 }
 
 function tightest(fns, index) {

@@ -62,6 +62,80 @@ test("a proof in a comment, or in another function, is not a proof", () => {
   )
 })
 
+test("a method that is named but does not reject non-ASCII text is not a proof", () => {
+  for (const guard of [
+    "if text.bytes().len() != 64 { return None; }",
+    "let _ = text.is_ascii();",
+    "let _ = text.bytes().count();",
+    "if !text.is_char_boundary(0) { return None; }",
+  ])
+    assert.equal(
+      radixIndexViolations(`
+        fn named(text: &str) -> Option<u8> {
+            ${guard}
+            u8::from_str_radix(&text[0..2], 16).ok()
+        }
+      `).length,
+      1,
+      guard,
+    )
+})
+
+test("a guard on a binding that is later replaced is not a proof", () => {
+  assert.equal(
+    radixIndexViolations(`
+      fn replaced(text: &str, other: &str) -> Option<u8> {
+          if !text.is_ascii() {
+              return None;
+          }
+          let text = other;
+          u8::from_str_radix(&text[0..2], 16).ok()
+      }
+    `).length,
+    1,
+  )
+})
+
+test("a where clause does not end the function, so a neighbor's guard is not borrowed", () => {
+  assert.equal(
+    radixIndexViolations(`
+      fn guarded(text: &str) -> bool { if !text.is_ascii() { return false; } true }
+      fn parse<T>(text: &str, _: T) -> Option<u8>
+      where
+          T: Copy,
+      {
+          u8::from_str_radix(&text[0..2], 16).ok()
+      }
+    `).length,
+    1,
+  )
+})
+
+test("a slice outside any function has no proof", () => {
+  assert.equal(
+    radixIndexViolations(`const FIRST: u8 = u8::from_str_radix(&TEXT[0..2], 16);`).length,
+    1,
+  )
+})
+
+test("an ASCII guard in a condition, or an assert, is a proof", () => {
+  assert.deepEqual(
+    radixIndexViolations(`
+      fn by_if(text: &str) -> Option<u8> {
+          if text.is_ascii() {
+              return u8::from_str_radix(&text[0..2], 16).ok();
+          }
+          None
+      }
+      fn by_assert(text: &str) -> u8 {
+          assert!(text.is_ascii());
+          u8::from_str_radix(&text[0..2], 16).unwrap()
+      }
+    `),
+    [],
+  )
+})
+
 test("taking the range with get, or decoding the whole word, is not an index", () => {
   assert.deepEqual(
     radixIndexViolations(`
