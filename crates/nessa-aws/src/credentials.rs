@@ -4,8 +4,7 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use tokio::sync::Mutex;
 
-use super::query::CallError;
-use crate::application::SecretValue;
+use crate::{CredentialsError, SecretValue};
 
 pub const METADATA_SERVICE: &str = "http://169.254.169.254";
 const TOKEN_TTL_SECONDS: &str = "21600";
@@ -31,14 +30,14 @@ impl fmt::Debug for AwsKeys {
 
 #[async_trait]
 pub trait AwsCredentials: Send + Sync + 'static {
-    async fn keys(&self) -> Result<AwsKeys, CallError>;
+    async fn keys(&self) -> Result<AwsKeys, CredentialsError>;
 }
 
 pub struct StaticKeys(pub AwsKeys);
 
 #[async_trait]
 impl AwsCredentials for StaticKeys {
-    async fn keys(&self) -> Result<AwsKeys, CallError> {
+    async fn keys(&self) -> Result<AwsKeys, CredentialsError> {
         Ok(self.0.clone())
     }
 }
@@ -104,14 +103,15 @@ fn role_name(text: &str) -> Option<&str> {
 }
 
 impl InstanceRoleKeys {
-    pub fn new(base: &str, call_timeout: Duration) -> Result<Self, CallError> {
+    pub fn new(base: &str, call_timeout: Duration) -> Result<Self, CredentialsError> {
+        crate::install_tls_backend();
         let client = reqwest::Client::builder()
             .connect_timeout(call_timeout.min(Duration::from_secs(2)))
             .timeout(call_timeout)
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             .build()
-            .map_err(|error| CallError::NotSent(format!("http client: {error}")))?;
+            .map_err(|error| CredentialsError(format!("http client: {error}")))?;
         Ok(Self {
             client,
             base: base.trim_end_matches('/').to_owned(),
@@ -119,23 +119,23 @@ impl InstanceRoleKeys {
         })
     }
 
-    async fn text(&self, request: reqwest::RequestBuilder) -> Result<String, CallError> {
+    async fn text(&self, request: reqwest::RequestBuilder) -> Result<String, CredentialsError> {
         let unreachable =
-            |_| CallError::NotSent("the instance metadata service did not answer".to_owned());
+            |_| CredentialsError("the instance metadata service did not answer".to_owned());
         let answer = request.send().await.map_err(unreachable)?;
         let status = answer.status();
         let text = answer.text().await.map_err(unreachable)?;
         if status.is_success() {
             Ok(text)
         } else {
-            Err(CallError::NotSent(format!(
+            Err(CredentialsError(format!(
                 "the instance metadata service answered {}",
                 status.as_u16()
             )))
         }
     }
 
-    async fn fetch(&self) -> Result<AwsKeys, CallError> {
+    async fn fetch(&self) -> Result<AwsKeys, CredentialsError> {
         let session = self
             .text(
                 self.client
@@ -152,7 +152,7 @@ impl InstanceRoleKeys {
             )
             .await?;
         let role = role_name(&listed).ok_or_else(|| {
-            CallError::NotSent("this instance has no instance role to sign with".to_owned())
+            CredentialsError("this instance has no instance role to sign with".to_owned())
         })?;
         let answer = self
             .text(
@@ -162,7 +162,7 @@ impl InstanceRoleKeys {
             )
             .await?;
         let unreadable =
-            || CallError::NotSent("the instance role's credentials are unreadable".to_owned());
+            || CredentialsError("the instance role's credentials are unreadable".to_owned());
         let answer: RoleAnswer = serde_json::from_str(&answer).map_err(|_| unreadable())?;
         Ok(AwsKeys {
             access_key: answer.access_key_id,
@@ -175,7 +175,7 @@ impl InstanceRoleKeys {
 
 #[async_trait]
 impl AwsCredentials for InstanceRoleKeys {
-    async fn keys(&self) -> Result<AwsKeys, CallError> {
+    async fn keys(&self) -> Result<AwsKeys, CredentialsError> {
         let mut held = self.held.lock().await;
         let fresh = |keys: &AwsKeys| {
             keys.expires_at_ms
@@ -220,6 +220,11 @@ mod tests {
         ] {
             assert_eq!(expiration_ms(text), None, "{text}");
         }
+    }
+
+    #[test]
+    fn the_instance_role_source_needs_no_setup_before_it() {
+        assert!(InstanceRoleKeys::new(METADATA_SERVICE, Duration::from_secs(1)).is_ok());
     }
 
     #[test]

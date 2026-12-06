@@ -192,6 +192,7 @@ pub struct RunTable {
     unlinked_since_ms: Option<u64>,
     entries: BTreeMap<String, Entry>,
     abandoned: Vec<(InstanceKey, String, u64)>,
+    unconfirmed: Vec<(InstanceKey, String)>,
     closing: bool,
     closings: u64,
 }
@@ -204,6 +205,7 @@ impl RunTable {
             unlinked_since_ms: None,
             entries: BTreeMap::new(),
             abandoned: Vec::new(),
+            unconfirmed: Vec::new(),
             closing: false,
             closings: 0,
         }
@@ -246,6 +248,7 @@ impl RunTable {
 
     pub fn needs_record(&self) -> bool {
         !self.abandoned.is_empty()
+            || !self.unconfirmed.is_empty()
             || self
                 .entries
                 .values()
@@ -260,10 +263,15 @@ impl RunTable {
 
     pub fn owed_only_to(&mut self, live: Option<&InstanceKey>) {
         self.abandoned.retain(|(owner, _, _)| Some(owner) == live);
+        self.unconfirmed.retain(|(owner, _)| Some(owner) == live);
     }
 
     pub fn unused(&self) -> bool {
-        self.entries.is_empty() && self.link.is_none() && self.abandoned.is_empty() && !self.closing
+        self.entries.is_empty()
+            && self.link.is_none()
+            && self.abandoned.is_empty()
+            && self.unconfirmed.is_empty()
+            && !self.closing
     }
 
     pub fn entry(&self, run: &str) -> Option<&Entry> {
@@ -608,6 +616,9 @@ impl RunTable {
             }
             self.resend(&run, effects);
         }
+        for gone in killed {
+            self.settle_abandoned(&key, &gone.run, gone.cmd_epoch, gone.cleanup);
+        }
         self.abandoned
             .retain(|(owner, run, epoch)| *owner != key || listed.contains(&(run.clone(), *epoch)));
         for (owner, run, epoch) in &self.abandoned {
@@ -624,6 +635,22 @@ impl RunTable {
                     ),
                 ));
             }
+        }
+    }
+
+    fn settle_abandoned(&mut self, key: &InstanceKey, run: &str, epoch: u64, cleanup: Cleanup) {
+        let owed = self.abandoned.len();
+        self.abandoned
+            .retain(|(owner, owed, at)| !(owner == key && owed == run && *at == epoch));
+        if self.abandoned.len() == owed {
+            return;
+        }
+        if cleanup.confirmed {
+            if let Some(link) = self.link.as_mut().filter(|link| link.key == *key) {
+                link.listed.remove(&(run.to_owned(), epoch));
+            }
+        } else {
+            self.unconfirmed.push((key.clone(), run.to_owned()));
         }
     }
 
@@ -720,6 +747,10 @@ impl RunTable {
                 .abandoned
                 .iter()
                 .any(|(owner, owed, _)| owner == key && owed == run)
+            || self
+                .unconfirmed
+                .iter()
+                .any(|(owner, unsure)| owner == key && unsure == run)
         {
             return None;
         }
@@ -751,6 +782,20 @@ impl RunTable {
         let Some((run, cmd_epoch)) = run_of(frame) else {
             return;
         };
+        let word = match frame {
+            RunnerFrame::Exited(exited) => Some(exited.cleanup),
+            RunnerFrame::TaskEnded(ended) => Some(ended.cleanup),
+            _ => None,
+        };
+        if let Some(cleanup) = word {
+            if self
+                .entries
+                .get(run)
+                .is_none_or(|entry| entry.ended().is_some())
+            {
+                self.settle_abandoned(key, run, cmd_epoch, cleanup);
+            }
+        }
         let Some(entry) = self.entries.get(run) else {
             effects.push(Effect::Dropped(Dropped::UnknownRun));
             return;
@@ -955,6 +1000,16 @@ impl RunTable {
             }
             self.abandoned
                 .push((entry.key.clone(), run.to_owned(), entry.cmd_epoch));
+        }
+        let unconfirmed = match &ended {
+            Ended::Exited { cleanup, .. } | Ended::Lost(Lost::Killed(cleanup)) => {
+                !cleanup.confirmed
+            }
+            Ended::Task(task) => !task.cleanup.confirmed,
+            _ => false,
+        };
+        if unconfirmed {
+            self.unconfirmed.push((entry.key.clone(), run.to_owned()));
         }
         entry.phase = Phase::Ended(ended.clone());
         entry.input.unacked.clear();

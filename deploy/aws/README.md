@@ -39,6 +39,15 @@ are what `Ec2Config`, the blob store and the store read.
 A sandbox is told apart from the rest by the tag key `nessa_key`, which only
 the provider writes. The stack never writes it.
 
+The gateway seals its secrets with two KMS keys that must differ
+(`design/features/gateway/deployment-secrets.md`, DSEC-007). The cell key
+(`NESSA_CELL_KMS_KEY_ID`) seals the cell's own secrets, such as the sandbox
+root CA. The organization key (`NESSA_KMS_KEY_ID`) seals connector tokens,
+model keys, sandbox bootstrap tokens and the deployment's signing key. The
+region goes in `NESSA_KMS_REGION`, and the gateway role needs `kms:Encrypt`
+and `kms:Decrypt` on both. A replica that cannot wrap and open with both
+refuses to start.
+
 ## The sandbox image
 
 A sandbox instance boots an AMI that holds the same files as the container

@@ -12,6 +12,7 @@ import { probes as deploymentSecrets } from "./probes/deployment-secrets.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
 import { probes as sandboxController } from "./probes/sandbox-controller.mjs"
 import { probes as sandboxLifecycle } from "./probes/sandbox-lifecycle.mjs"
+import { probes as sandboxLostLease } from "./probes/sandbox-lost-lease.mjs"
 import { probes as sandboxEc2Key } from "./probes/sandbox-ec2-key.mjs"
 import { probes as sandboxProviderKey } from "./probes/sandbox-provider-key.mjs"
 import { probes as sandboxRunner } from "./probes/sandbox-runner.mjs"
@@ -30,6 +31,7 @@ const probes = [
   ...modelEgress,
   ...sandboxController,
   ...sandboxLifecycle,
+  ...sandboxLostLease,
   ...sandboxEc2Key,
   ...sandboxProviderKey,
   ...sandboxRunner,
@@ -53,6 +55,7 @@ const pages = [
   "services/gateway/sandbox-controller-lost.md",
   "services/gateway/sandbox-ec2-key.md",
   "services/gateway/sandbox-lifecycle.md",
+  "services/gateway/sandbox-lost-lease.md",
   "services/gateway/sandbox-lost-wake.md",
   "services/gateway/sandbox-provider-key.md",
   "services/gateway/sandbox-runner.md",

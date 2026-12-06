@@ -60,6 +60,7 @@ import {
 } from "node:fs"
 import {
   connectClient,
+  panelCredential,
   panelTarget,
   startGatewayStack,
   waitFor,
@@ -718,6 +719,28 @@ await main(
               {
                 endpoint: stack.endpoint,
                 credential,
+                notices: true,
+                starting: STARTING,
+                zoomSteps: windowZoom.steps,
+              },
+            ],
+          ],
+        })
+      }
+      run.windowOn = async (other) => {
+        const at = new URL(other.url)
+        return openPage(browser, {
+          contentPolicy: appConnectPolicy([at.origin, `ws://${at.host}`]),
+          preparePage: (page) => stack.vault.install(page),
+          url: `${origin}/desktop.html`,
+          layout,
+          lines: { engine, layout, person: "other" },
+          initScripts: [
+            [
+              gatewayHost,
+              {
+                endpoint: other.url.replace(/^http/, "ws"),
+                credential: panelCredential(other),
                 notices: true,
                 starting: STARTING,
                 zoomSteps: windowZoom.steps,
