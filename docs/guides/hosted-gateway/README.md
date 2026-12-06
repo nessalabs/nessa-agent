@@ -124,3 +124,28 @@ The list of chats is still kept in each replica's data folder. A replica that
 starts on its old data folder after a restore still lists chats made after the
 restore point, with their records gone, which is why step 4 asks for an empty
 one.
+
+## Run team sandboxes on the cell's EC2
+
+A gateway whose environment sets `NESSA_SANDBOX_PROVIDER=ec2` runs each team
+chat's sandbox on an EC2 instance of its cell and keeps sleeping workspaces in
+the cell's bucket. The cell stack (`deploy/aws/cdk`) writes every name below
+into the gateway's environment file; nothing here is typed by hand.
+
+| Name | What it is |
+| --- | --- |
+| `NESSA_EC2_REGION` | The cell's region. |
+| `NESSA_EC2_LAUNCH_TEMPLATE`, `NESSA_EC2_LAUNCH_TEMPLATE_VERSION` | The sandbox launch template. |
+| `NESSA_EC2_SUBNETS` | The private subnets sandboxes start in, comma separated. |
+| `NESSA_EC2_INSTANCE_TYPES` | The instance types the cell allows. Empty offers every type the provider knows. |
+| `NESSA_SANDBOX_IMAGE` | `repository@sha256:<digest>` of the sandbox image; the AMI is the one tagged with it. |
+| `NESSA_BLOB_BUCKET`, `NESSA_BLOB_PREFIX` | The cell's bucket and this deployment's prefix in it, ending in `/`. |
+| `NESSA_PUBLIC_ORIGIN` | The gateway's address; a sandbox's runner dials it. |
+
+The gateway signs every AWS call with its instance role. A sandbox has no
+role: it uploads and downloads its workspace through an address the gateway
+signed for that one object. A snapshot counts only when the bucket holds an
+object of the size the runner reported.
+
+A sandbox whose runner is lost cannot be snapshotted on EC2, so its unsaved
+workspace is not kept.

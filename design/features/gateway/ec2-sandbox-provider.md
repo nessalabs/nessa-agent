@@ -43,7 +43,7 @@ provides a cell in AWS, and the gateway role's permissions, are in
 - [x] `boot` `ec2/boot.rs` owns the user data; `deploy/aws/ami` builds the arm64 AMI and its boot unit.
 - [x] `stress` step `sandboxEc2` on `local_sandbox_host --ec2-fake`.
 - [ ] `stack` The cell's AWS resources as a CDK app (its own change).
-- [ ] `archives` The hosted composition implements `RunnerArchives` with the runner hub's snapshot call.
+- [x] `archives` The hosted composition implements `RunnerArchives` from what the runner hub recorded for the upload (`hosted-composition.md`, HCMP-003).
 - [ ] `live` A run against a real account: a dry-run launch under the gateway role, and a repeated client token after its instance is terminated.
 
 ## Adversarial review
