@@ -760,12 +760,12 @@ impl SqlLedger {
             })
         };
         self.store.read(|tx| {
+            let as_of_ms = self.now(tx)?;
             let found = tx.query(
                 &format!(
-                    "SELECT 0, {key}, {SUMS}, CAST(0 AS BIGINT) FROM model_usage WHERE {sent} GROUP BY {key}
+                    "SELECT 0, {key}, {SUMS} FROM model_usage WHERE {sent} GROUP BY {key}
                      UNION ALL
-                     SELECT 1, '', {SUMS}, CAST(COALESCE(MAX(settled_at_ms), 0) AS BIGINT)
-                     FROM model_usage WHERE {sent}"
+                     SELECT 1, '', {SUMS} FROM model_usage WHERE {sent}"
                 ),
                 params![
                     window.organization.clone(),
@@ -780,13 +780,11 @@ impl SqlLedger {
                 if each.get::<i64>(0)? == 0 {
                     rows.push(total(each, each.get(1)?)?);
                 } else {
-                    let as_of = u64::try_from(each.get::<i64>(6)?)
-                        .map_err(|_| corrupt("a settle time"))?;
-                    whole = Some((total(each, String::new())?, as_of));
+                    whole = Some(total(each, String::new())?);
                 }
             }
             rows.sort_by(|left, right| left.key.cmp(&right.key));
-            let (total, as_of_ms) = whole.ok_or_else(|| corrupt("a usage total"))?;
+            let total = whole.ok_or_else(|| corrupt("a usage total"))?;
             Ok(UsageTotals {
                 rows,
                 total,

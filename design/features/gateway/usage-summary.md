@@ -17,7 +17,7 @@ feature adds reads only: no state, no writer, no cache. The contract is
 
 - **USAGE-001**: A row is one subject's spend and work in the window. Spend is the ledger's rows admitted in the window that reached a provider: a team's is what chats it owned cost, a person's is what turns they started cost, and a person's cost within a team adds up to that team's. Work is chats created (under the owner they were made for, by their creator), issues opened and issues moved from an open status to done or canceled (under the issue's owner; under a person only when a person did it). What an outside tracker did to a mirrored issue is not work done here and is not counted. A subject with work and no spend still has a row. The total is the whole organization, or the one team asked for.
   Required scenarios: rows-join-spend-and-work-by-subject, a-persons-cost-within-a-team-adds-up-to-the-teams
-- **USAGE-002**: A window is `from` to `to` (exclusive), both real UTC dates, at least one day and at most 366. A team filter goes only with `by=person` and names an active group of the organization. Anything else is refused and nothing is read.
+- **USAGE-002**: A window is `from` to `to` (exclusive), both real UTC dates, at least one day and at most 366. A team filter goes only with `by=person` and names a live team of the organization (not the root group, which is the organization). Anything else is refused and nothing is read.
   Required scenarios: a-window-is-whole-utc-days-at-most-366
 - **USAGE-003**: Only an active admin who manages the gateway's credentials reads the summary (Cedar `usage.read`).
   Required scenarios: member-refused
@@ -38,10 +38,12 @@ feature adds reads only: no state, no writer, no cache. The contract is
 
 - The three sources are three stores, so the answer is three snapshots, one per source. Each count is a fact with one owner (the ledger row, the issue entry, the conversation row), and the summary keeps no copy.
 - The ledger returns every group of the window and the handler pages the joined rows itself. A subject can have work and no spend, so the ledger cannot decide the page; ordering in one place also keeps SQLite and Postgres text order out of the cursor.
-- `asOfMs` is the newest settle time among the rows counted, and 0 when there are none.
+- `asOfMs` is the ledger's clock at the read.
+- Each page is its own read of the three sources. One page's rows and total agree with each other; on a ledger that is changing, pages need not agree.
+- A chat counts for the principal recorded as its creator, including chats that person's agents or events opened for them.
 - Spend follows the team that owned the chat when the turn started, and a chat counts for the owner it was made for. Issues follow the issue's owner now, so moving a project moves its past issue counts with it.
 - The rows counted are named from the domain (`LedgerOutcome::reached_provider`, `Status::is_closed`), not restated in SQL.
-- Chats the root group owns directly are a team row carrying the root group's id. Person-owned chats and issues count in the organization and person rows only.
+- The root group is the organization, as it is for `budget.set`: what it owns directly is in the total and on person rows, has no team row, and it cannot be the team filter. Person-owned chats and issues likewise count in the organization and person rows only.
 
 ## Verification
 

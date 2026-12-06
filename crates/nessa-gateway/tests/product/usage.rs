@@ -3,17 +3,25 @@ use std::sync::Arc;
 
 use super::super::budgets::tests::{call, holding, ledger, spend, NOW};
 use super::super::groups::tests::{code, registry, session};
+use super::super::state::ProductRouteState;
 use super::{page, summarize, Counts, Sources, UsageRoutes};
+use async_trait::async_trait;
+use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId};
-use nessa_conversation::application::{ConversationCreations, ConversationFuture, CreationCount};
+use nessa_conversation::application::{
+    ConversationCreations, ConversationError, ConversationFuture, CreationCount,
+};
 use nessa_issues::application::{IssueActivity, IssueStore, NewIssue, Opening};
 use nessa_issues::domain::{
     Actor, Description, Entry, EntryId, EntryKind, Issue, IssueEvent, IssueId, IssueNumber, Labels,
     PersonMove, Priority, ProjectId, Status, Tally, ThreadId, Title,
 };
 use nessa_issues::infrastructure::LocalIssueStore;
-use nessa_model_egress::application::{UsageGrouping, UsageTotal};
+use nessa_model_egress::application::{
+    EgressStoreError, UsageGrouping, UsageQuery, UsageTotal, UsageTotals, UsageWindow,
+};
 use nessa_model_egress::domain::CostMicros;
+use nessa_model_egress::infrastructure::Ledger;
 use serde_json::{json, Value};
 
 const ORGANIZATION: &str = "organization";
@@ -32,6 +40,32 @@ impl ConversationCreations for Creations {
         let inside = (from_ms..to_ms).contains(&NOW);
         let found = if inside { self.0.clone() } else { Vec::new() };
         Box::pin(async move { Ok(found) })
+    }
+}
+
+struct NoCreations;
+
+impl ConversationCreations for NoCreations {
+    fn creations(
+        &self,
+        _: &OrganizationId,
+        _: u64,
+        _: u64,
+    ) -> ConversationFuture<'_, Vec<CreationCount>> {
+        Box::pin(async { Err(ConversationError::InvalidInput) })
+    }
+}
+
+struct NoLedger;
+
+#[async_trait]
+impl UsageQuery for NoLedger {
+    async fn summary(
+        &self,
+        _: &UsageWindow,
+        _: &UsageGrouping,
+    ) -> Result<UsageTotals, EgressStoreError> {
+        Err(EgressStoreError::Unavailable("down".into()))
     }
 }
 
@@ -134,9 +168,9 @@ async fn closed(store: &LocalIssueStore, owner: &Owner, id: &IssueId, by: Actor)
 }
 
 struct Fixture {
-    state: super::super::state::ProductRouteState,
-    session: nessa_auth::application::session::AuthenticatedSession,
-    ledger: nessa_model_egress::infrastructure::Ledger,
+    state: ProductRouteState,
+    session: AuthenticatedSession,
+    ledger: Ledger,
     issues: Arc<LocalIssueStore>,
     _directory: tempfile::TempDir,
 }
@@ -260,13 +294,8 @@ async fn spec_usage_001_rows_join_spend_and_work_by_subject() {
         &fixture,
         json!({"from": DAY, "to": NEXT_DAY, "by": "person", "teamId": root}),
     )
-    .await
-    .unwrap();
-    assert_eq!(within["rows"], json!([]));
-    assert_eq!(
-        within["total"],
-        row(json!({"kind": "team", "id": root}), [0; 7])
-    );
+    .await;
+    assert_eq!(code(within), "budget_subject_not_found");
 
     let later = summary(
         &fixture,
@@ -276,7 +305,7 @@ async fn spec_usage_001_rows_join_spend_and_work_by_subject() {
     .unwrap();
     assert_eq!(later["rows"], json!([]));
     assert_eq!(later["total"], row(json!({"kind": "organization"}), [0; 7]));
-    assert_eq!(later["asOfMs"], 0);
+    assert_eq!(later["asOfMs"], NOW);
 
     let paged = summary(
         &fixture,
@@ -336,6 +365,7 @@ async fn spec_usage_001_a_persons_cost_within_a_team_adds_up_to_the_teams() {
         .find(|row| row["subject"]["id"] == design.as_str())
         .unwrap();
     assert_eq!(design_row["costMicros"], 12);
+    assert_eq!(teams["rows"], json!([design_row]));
     assert_eq!(teams["total"]["costMicros"], 112);
 }
 
@@ -435,6 +465,30 @@ async fn without_its_stores_the_summary_answers_unavailable() {
     );
 }
 
+#[tokio::test]
+async fn a_source_that_cannot_be_read_answers_unavailable() {
+    let window = json!({"from": DAY, "to": NEXT_DAY, "by": "person"});
+    let fixture = fixture(MembershipRole::Admin, Vec::new()).await;
+    for routes in [
+        UsageRoutes {
+            usage: Arc::new(NoLedger),
+            issues: fixture.issues.clone(),
+            conversations: Arc::new(Creations(Vec::new())),
+        },
+        UsageRoutes {
+            usage: Arc::new(fixture.ledger.clone()),
+            issues: fixture.issues.clone(),
+            conversations: Arc::new(NoCreations),
+        },
+    ] {
+        let state = fixture.state.clone().with_usage(Arc::new(routes));
+        assert_eq!(
+            code(call(&state, &fixture.session, "usage.summary", window.clone()).await),
+            "budget_store_unavailable"
+        );
+    }
+}
+
 fn spent(key: &str, cost: i64) -> UsageTotal {
     UsageTotal {
         key: key.into(),
@@ -507,7 +561,14 @@ fn spec_usage_004_every_count_lands_once_and_pages_split_the_rows() {
                 activity: chosen_activity.clone(),
                 creations: chosen_creations.clone(),
             };
-            let summary = summarize(ORGANIZATION, by, &sources);
+            let summary = summarize(ORGANIZATION, None, by, &sources);
+            let rooted = summarize(ORGANIZATION, Some("grp_red"), by, &sources);
+            assert_eq!(rooted.total, summary.total);
+            let mut kept = summary.rows.clone();
+            if *by == UsageGrouping::Team {
+                kept.remove("grp_red");
+            }
+            assert_eq!(rooted.rows, kept, "{by:?} {mask}");
             let chats: u64 = chosen_creations
                 .iter()
                 .filter(|each| in_scope(&each.owner))

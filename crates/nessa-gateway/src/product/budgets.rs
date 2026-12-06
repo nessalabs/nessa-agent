@@ -24,9 +24,9 @@ use serde_json::json;
 
 const DEFAULT_ROWS: u16 = 100;
 const MAX_ROWS: u64 = 500;
-const MAX_CURSOR_BYTES: usize = 512;
+pub(super) const MAX_CURSOR_BYTES: usize = 512;
 const MAX_REQUEST_ID_BYTES: usize = 256;
-const MAX_WIRE_INTEGER: u64 = 9_007_199_254_740_991;
+pub(super) const MAX_WIRE_INTEGER: u64 = 9_007_199_254_740_991;
 
 pub struct BudgetRoutes {
     pub limits: Arc<dyn CostLimitStore>,
@@ -242,7 +242,7 @@ async fn subject_exists(
     }
 }
 
-fn live_team(view: &GroupsView, team: &str) -> bool {
+pub(super) fn live_team(view: &GroupsView, team: &str) -> bool {
     view.groups.iter().any(|group| {
         group.id.as_str() == team && group.parent.is_some() && group.status == GroupStatus::Active
     })

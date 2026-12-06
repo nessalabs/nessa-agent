@@ -1,10 +1,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use super::budgets::{live_team, MAX_CURSOR_BYTES, MAX_WIRE_INTEGER};
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
+use nessa_auth::application::group_admin::GroupsView;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{GroupId, GroupStatus, OrganizationId, OwnerRef};
+use nessa_auth::domain::{GroupId, OrganizationId, OwnerRef};
 use nessa_conversation::application::{ConversationCreations, CreationCount};
 use nessa_issues::application::{IssueActivity, IssueStore};
 use nessa_issues::domain::Actor;
@@ -17,8 +19,6 @@ use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 pub const MAX_WINDOW_DAYS: u64 = 366;
 pub const MAX_ROWS: usize = 1000;
-const MAX_CURSOR_BYTES: usize = 512;
-const MAX_WIRE_INTEGER: u64 = 9_007_199_254_740_991;
 
 pub struct UsageRoutes {
     pub usage: Arc<dyn UsageQuery>,
@@ -81,7 +81,12 @@ fn group_of(owner: &OwnerRef) -> Option<&str> {
     }
 }
 
-pub(super) fn summarize(organization: &str, by: &UsageGrouping, sources: &Sources) -> Summary {
+pub(super) fn summarize(
+    organization: &str,
+    root: Option<&str>,
+    by: &UsageGrouping,
+    sources: &Sources,
+) -> Summary {
     let mut rows: BTreeMap<String, Counts> = sources
         .rows
         .iter()
@@ -123,8 +128,16 @@ pub(super) fn summarize(organization: &str, by: &UsageGrouping, sources: &Source
             rows.entry(key.to_owned()).or_default().worked(activity);
         }
     }
-    if *by == UsageGrouping::Organization {
-        rows = BTreeMap::from([(organization.to_owned(), total.clone())]);
+    match by {
+        UsageGrouping::Organization => {
+            rows = BTreeMap::from([(organization.to_owned(), total.clone())]);
+        }
+        UsageGrouping::Team => {
+            if let Some(root) = root {
+                rows.remove(root);
+            }
+        }
+        UsageGrouping::Person { .. } => {}
     }
     Summary { rows, total }
 }
@@ -200,28 +213,26 @@ fn asked(params: UsageSummaryParams) -> Result<Asked, &'static str> {
     }
 }
 
-async fn live_team(
+async fn groups(
     state: &ProductRouteState,
     organization: &OrganizationId,
-    team: &str,
-) -> Result<(), &'static str> {
-    if GroupId::new(team.to_owned()).is_err() {
-        return Err("invalid_request");
-    }
+) -> Result<GroupsView, &'static str> {
     let groups = state
         .accounts
         .groups
         .as_ref()
         .ok_or("budget_store_unavailable")?;
-    let view = groups
-        .groups(organization)
-        .await
-        .map_err(|_| "budget_store_unavailable")?;
+    groups.groups(organization).await.map_err(|error| {
+        tracing::warn!(?error, "the groups of a usage summary could not be read");
+        "budget_store_unavailable"
+    })
+}
+
+fn root_of(view: &GroupsView) -> Option<&str> {
     view.groups
         .iter()
-        .any(|each| each.id.as_str() == team && each.status == GroupStatus::Active)
-        .then_some(())
-        .ok_or("budget_subject_not_found")
+        .find(|group| group.parent.is_none())
+        .map(|group| group.id.as_str())
 }
 
 pub(super) async fn dispatch(
@@ -241,9 +252,21 @@ pub(super) async fn dispatch(
         Err(code) => return failure(id, code),
     };
     let organization = session.context().organization_id();
-    if let UsageGrouping::Person { team: Some(team) } = &asked.by {
-        if let Err(code) = live_team(state, organization, team).await {
-            return failure(id, code);
+    let view = match &asked.by {
+        UsageGrouping::Organization | UsageGrouping::Person { team: None } => None,
+        UsageGrouping::Team | UsageGrouping::Person { team: Some(_) } => {
+            match groups(state, organization).await {
+                Ok(view) => Some(view),
+                Err(code) => return failure(id, code),
+            }
+        }
+    };
+    if let (UsageGrouping::Person { team: Some(team) }, Some(view)) = (&asked.by, &view) {
+        if GroupId::new(team.clone()).is_err() {
+            return failure(id, "invalid_request");
+        }
+        if !live_team(view, team) {
+            return failure(id, "budget_subject_not_found");
         }
     }
     let (from_ms, to_ms) = (asked.from.start_ms(), asked.to.start_ms());
@@ -255,13 +278,13 @@ pub(super) async fn dispatch(
         from_ms,
         to_ms,
     };
-    let unavailable = |what: &str| {
-        tracing::warn!(what, "a usage summary source could not be read");
+    let unavailable = |what: &str, error: &dyn std::fmt::Debug| {
+        tracing::warn!(what, ?error, "a usage summary source could not be read");
         failure(id, "budget_store_unavailable")
     };
     let totals = match routes.usage.summary(&window, &asked.by).await {
         Ok(totals) => totals,
-        Err(_) => return unavailable("ledger"),
+        Err(error) => return unavailable("ledger", &error),
     };
     let activity = match routes
         .issues
@@ -269,7 +292,7 @@ pub(super) async fn dispatch(
         .await
     {
         Ok(activity) => activity,
-        Err(_) => return unavailable("issues"),
+        Err(error) => return unavailable("issues", &error),
     };
     let creations = match routes
         .conversations
@@ -277,11 +300,13 @@ pub(super) async fn dispatch(
         .await
     {
         Ok(creations) => creations,
-        Err(_) => return unavailable("conversations"),
+        Err(error) => return unavailable("conversations", &error),
     };
     let as_of_ms = totals.as_of_ms;
+    let root = view.as_ref().and_then(root_of);
     let summary = summarize(
         organization.as_str(),
+        root,
         &asked.by,
         &Sources {
             rows: totals.rows,
@@ -321,7 +346,7 @@ pub(super) async fn dispatch(
                 next,
             },
         ),
-        _ => unavailable("counts"),
+        _ => unavailable("counts", &"a count over the wire's integers"),
     }
 }
 

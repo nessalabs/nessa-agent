@@ -160,6 +160,15 @@ export default async function usageSummaryStep(run, step, failures) {
     )
     if (unknown !== "budget_subject_not_found")
       failures.push(`a summary within an unknown team answered ${unknown}`)
+    const { groups } = await admin.groups.list()
+    const root = groups.find((each) => !each.parentId)
+    const rooted = root
+      ? await refusal(admin.usage.summary({ ...window, by: "person", teamId: root.id }))
+      : "no root group"
+    if (rooted !== "budget_subject_not_found")
+      failures.push(`a summary within the root group answered ${rooted}`)
+    if (root && teams.rows.some((row) => row.subject.id === root.id))
+      failures.push("the root group has a team row")
   } finally {
     await group.close()
   }

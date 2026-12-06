@@ -1094,7 +1094,7 @@ async fn usage_sums_by_organization_team_and_person(ledger: LedgerUnderTest) {
         .unwrap();
     assert!(empty.rows.is_empty());
     assert_eq!(empty.total, total("", 0, 0, 0, 0));
-    assert_eq!(empty.as_of_ms, 0);
+    assert_eq!(empty.as_of_ms, NOW);
     for each in [
         Spend {
             n: 1,
@@ -1285,7 +1285,7 @@ async fn usage_leaves_out_refusals_other_windows_and_other_organizations(ledger:
         .unwrap();
     assert_eq!(first.rows, vec![total("user_alice", 5, 1, 1, 1)]);
     assert_eq!(first.total, total("", 5, 1, 1, 1));
-    assert_eq!(first.as_of_ms, NOW);
+    assert_eq!(first.as_of_ms, NOW + DAY);
     let edge = ledger
         .usage
         .summary(&window(NOW + 1, NOW + DAY), &UsageGrouping::Organization)
