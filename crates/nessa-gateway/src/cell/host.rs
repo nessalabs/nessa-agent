@@ -254,6 +254,38 @@ impl<R: Runtime> Inner<R> {
         }
     }
 
+    fn lost(self: &Arc<Self>, deployment: &DeploymentId, runtime: &Arc<R>) {
+        let mut table = self.table();
+        let Some(entry) = table.entries.get_mut(deployment) else {
+            return;
+        };
+        let held = entry
+            .runtime
+            .as_ref()
+            .is_some_and(|held| Arc::ptr_eq(held, runtime));
+        let Slot::Running(generation) = entry.slot else {
+            return;
+        };
+        if !held {
+            return;
+        }
+        let (slot, effect) = step(entry.slot, Event::Lost(generation));
+        entry.slot = slot;
+        entry.turn.send_modify(|turn| *turn += 1);
+        let leaving = match (effect, entry.runtime.take()) {
+            (Effect::Close(generation), Some(runtime)) => Some(Leaving {
+                deployment: deployment.clone(),
+                generation,
+                runtime,
+            }),
+            _ => None,
+        };
+        drop(table);
+        if let Some(leaving) = leaving {
+            self.close(leaving);
+        }
+    }
+
     fn settle(
         self: &Arc<Self>,
         deployment: &DeploymentId,
@@ -376,6 +408,10 @@ impl<R: Runtime> DeploymentHost<R> {
             .collect();
         self.inner.observed(&rows);
         Ok(())
+    }
+
+    pub fn lost(&self, deployment: &DeploymentId, runtime: &Arc<R>) {
+        self.inner.lost(deployment, runtime);
     }
 
     pub fn slot(&self, deployment: &DeploymentId) -> Option<Slot> {
@@ -881,6 +917,39 @@ mod tests {
         }
         assert!(walked > 10_000, "{walked}");
         assert!(failed > 1_000, "{failed}");
+    }
+
+    #[tokio::test]
+    async fn spec_cellhost_004_a_lost_runtime_is_waited_for_and_the_next_request_starts_another() {
+        let store = MemoryTenancy::new();
+        let factory = Arc::new(Factory::default());
+        put(&store, TenancyState::Serving, 1).await;
+        let host = host(&store, &factory);
+        let first = host.admit(&acme()).await.unwrap();
+        host.lost(&acme(), &first);
+        assert!(first.closed.load(Ordering::SeqCst));
+        assert!(matches!(
+            host.slot(&acme()),
+            Some(Slot::Closing {
+                flight: false,
+                runtime: true,
+                ..
+            })
+        ));
+        host.lost(&acme(), &first);
+        let again = {
+            let host = host.clone();
+            tokio::spawn(async move { host.admit(&acme()).await })
+        };
+        settled().await;
+        assert_eq!(factory.starts.load(Ordering::SeqCst), 1);
+        first.release.notify_one();
+        let second = again.await.unwrap().unwrap();
+        assert_eq!(second.number, 2);
+        assert_eq!(factory.most.load(Ordering::SeqCst), 1);
+        host.lost(&acme(), &first);
+        assert!(!second.closed.load(Ordering::SeqCst));
+        assert!(matches!(host.slot(&acme()), Some(Slot::Running(_))));
     }
 
     #[tokio::test]
