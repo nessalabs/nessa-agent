@@ -279,15 +279,24 @@ function declaredType(code, from) {
   return code.slice(from, at).replace(/\s+/g, " ").trim()
 }
 
+const KEYWORD = /(?<!['#\p{L}\p{N}_])static(?![\p{L}\p{N}_])/gu
+const DECLARED = /\s+(?:(?:mut|ref)\s+)?(?:r#)?([\p{L}_][\p{L}\p{N}_]*)\s*:/uy
+
 export function processStatics(source) {
   const code = withoutTestItems(maskRustNonCode(source))
   const found = []
-  for (const match of code.matchAll(/(?<!['\w])static\s+(?:mut\s+)?([A-Za-z_]\w*)\s*:/g))
-    found.push({
-      name: match[1],
-      type: declaredType(code, match.index + match[0].length),
-      line: code.slice(0, match.index).split("\n").length,
-    })
+  for (const keyword of code.matchAll(KEYWORD)) {
+    const line = code.slice(0, keyword.index).split("\n").length
+    DECLARED.lastIndex = keyword.index + keyword[0].length
+    const declared = DECLARED.exec(code)
+    if (declared)
+      found.push({
+        name: declared[1],
+        type: declaredType(code, DECLARED.lastIndex),
+        line,
+      })
+    else found.push({ unread: true, line })
+  }
   return found
 }
 
@@ -306,7 +315,13 @@ export function tenantGlobalFailures(
     const listed = allowed[path] ?? {}
     const here = new Set()
     seen.set(path, here)
-    for (const { name, type, line } of processStatics(source)) {
+    for (const { name, type, line, unread } of processStatics(source)) {
+      if (unread) {
+        failures.push(
+          `${path}:${line}: the keyword static here is not a declaration this check can read: write it as static NAME: Type, so it can be listed`,
+        )
+        continue
+      }
       const entry = Object.hasOwn(listed, name) ? listed[name] : undefined
       if (here.has(name))
         failures.push(

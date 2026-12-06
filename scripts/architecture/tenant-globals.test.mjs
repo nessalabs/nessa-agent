@@ -30,11 +30,44 @@ test("every kind of static is found, wherever it is declared", () => {
   )
 })
 
+test("a static under any spelling of its name is found by that name", () => {
+  assert.deepEqual(
+    names(`
+      static r#CACHE: Mutex<Option<String>> = Mutex::new(None);
+      static mut r#type: u8 = 0;
+      static Größe: AtomicU64 = AtomicU64::new(0);
+      lazy_static! { static ref TABLE: Mutex<Vec<u8>> = Mutex::new(Vec::new()); }
+      static	TABBED
+        : u8 = 0;
+    `),
+    ["CACHE", "type", "Größe", "TABLE", "TABBED"],
+  )
+})
+
+test("a static the check cannot read fails instead of passing", () => {
+  const source =
+    "fn f() { let make = static move || 1; }\nmacro_rules! m { () => { static $name: u8 = 0; } }"
+  assert.deepEqual(processStatics(source), [
+    { unread: true, line: 1 },
+    { unread: true, line: 2 },
+  ])
+  const failures = tenantGlobalFailures(new Map([["crates/cell/src/lib.rs", source]]), {
+    roots: ["crates/cell/src"],
+    allowed: {},
+  })
+  assert.equal(failures.length, 2)
+  assert.match(
+    failures[0],
+    /^crates\/cell\/src\/lib\.rs:1: the keyword static here is not a declaration/,
+  )
+})
+
 test("lifetimes, text and test items are not statics", () => {
   assert.deepEqual(
     names(`
       fn name(of: &'static str) -> &'static str { of }
       struct Held<T: 'static> { value: T, other: &'static T }
+      fn r#static(statics: u8, static_value: u8, is_static: bool) {}
       // static COMMENTED: Mutex<()> = Mutex::new(());
       const TEXT: &str = "static QUOTED: Mutex<()> = Mutex::new(());";
       const RAW: &str = r#"static RAW: u8 = 0;"#;
