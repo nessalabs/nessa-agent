@@ -40,8 +40,9 @@ model:
   steps:
     AdminInvite: "Roster: an admin invites an email. Each invite is a new one."
     AdminWithdraw: "Roster: an admin withdraws the waiting invite."
-    AdminRemove: "Roster: an admin removes a member."
-    AdminSetRole: "Roster: an admin changes a member's role."
+    AdminRemove: "Roster: an admin removes a member, unless they are the only admin."
+    AdminSetRole: "Roster: an admin changes a member's role, unless that makes the
+      only admin a member."
     AdminRestore: "Roster: an admin restores a removed person by their Nessa id."
     BindRead: "Roster: a subject with no active standing signs in; the leader reads
       the invite their verified email matches."
@@ -63,10 +64,10 @@ model:
       to its epoch, and only then reads and serves."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-06T12:16:31.979Z
+  date: 2026-12-06T14:15:23.402Z
   config: tla/services/auth/MembershipSources.cfg
-  modelDigest: f6cb754af35117d8c92a6941d813dc514b0aa1b5e1b8b325328f3058ff0b6170
-  states: 878
+  modelDigest: f664845e91c33cb9bf453207995826373a8df58074313488e3c95680a39874d4
+  states: 866
   held:
     - TypeOK
     - RosterFollowsAdmin
@@ -75,6 +76,7 @@ modelCheck:
     - ListingNeverRegresses
     - NoDeposedWrite
     - Witness
+    - RosterKeepsAnAdmin
   broke: []
   unchecked: []
 ---
@@ -129,7 +131,9 @@ Removing a member is one registry write, and their open sockets close at the nex
 
 A different subject that signs in with an invited email is a new person with a new principal, even when an earlier person held that address. An invite never hands one person's work to another.
 
-The first admin of a roster deployment is an invite the deployment's settings name (`NESSA_IDENTITY_FIRST_ADMIN`), stored at start only while the registry holds no hosted person of any standing and no invite, so removing the last admin and restarting does not invite that address again. The operator credential can always invite again if every admin is removed.
+**The only admin stays.** A removal, or a role change to member, of the one person whose standing is admin is refused (`HostedPeopleError::LastAdmin`, `person_last_admin`), whoever asks, the admin themselves included. The check and the write are one registry write (`change_standing`), so two admins removing each other at once leave one. A removed person and a waiting invite do not count as an admin: only someone who can sign in today does. The rule holds for what Nessa is asked to do. It does not make a deployment that has never had an admin sign in have one.
+
+The first admin of a roster deployment is an invite the deployment's settings name (`NESSA_IDENTITY_FIRST_ADMIN`), stored at start only while the registry holds no hosted person of any standing and no invite, so a restart never invites that address a second time. The operator credential can always invite another admin.
 
 ```mermaid
 stateDiagram-v2
@@ -180,12 +184,14 @@ A managed action can stop halfway, because most are two provider calls. Each one
 | restore | find by subject; set the group for the role; enable | the group is set and the user is still disabled, so nobody is let in with the wrong role | sets the group (no change) and enables |
 | set role | find by subject; read the admin group; add or remove only when it differs | nothing is half done: it is one write | reads the group first, so it never removes someone who is not in it |
 
+**The only admin stays, as far as Nessa's own requests go.** Before a removal, or a role change to member, the adapter reads the provider's admins (for Cognito the enabled, confirmed users of the admin group) and answers `LastAdmin` when the person is one and no other is. The read and the change are separate provider calls, so the adapter makes them one at a time (`CognitoUsers::taking_admin`): two removals through this gateway cannot both pass the read. Only the leader calls the provider, so one gateway's lock is the deployment's. This is weaker than the roster's rule in two ways, both because the provider owns the list: someone working in the provider's own console can still remove every admin, and a leader that lost its lease between the read and the change is not stopped by a fence the provider does not know. An admin group that cannot be read refuses the change as unavailable.
+
 An invite for an email that an existing member already holds, or that two users hold, is a `Conflict`. A person invited at the provider but not yet signed in is not a member: they are in no list until they set a password.
 
 Known gaps:
 
 - Withdrawing an invite never deletes an account. Cognito refuses a disabled user's sign-in, so the invite is disabled first and read again: a person who completed their first sign-in before the disable is found confirmed, is enabled again and the withdrawal answers a conflict; after the disable nobody can accept, so the delete removes only an invite.
-- An admin who removes the last enabled user leaves an empty list, which is unreadable, so everyone keeps the standing they had until someone is enabled at the provider. Nessa does not refuse the removal: who may remove whom is policy, and the policy says an admin may.
+- Removing every enabled user at the provider's console leaves an empty list, which is unreadable, so everyone keeps the standing they had until someone is enabled at the provider. Nessa's own removals cannot get there: the admin who asks is enabled, and the only admin is not removed.
 
 ## In the code
 
@@ -202,6 +208,7 @@ Known gaps:
 | Who may manage hosted people | Cedar, through the `person.manage` action every `person.*` method names in the product manifest: an active organization admin. The gateway handler (`product/people.rs`) checks nothing itself; it parses the request with nessa-auth's own types (`NormalizedEmail`, `InviteId`, `PersonName`, `PrincipalId`), builds the `HostedAct` from the session and the source and epoch composition gave it, and calls `HostedPeople`. |
 | Ending a removed person's sessions | the socket's own re-check (`current_identity`, once a second): `person.remove` is one registry write, the next re-check reads the membership as inactive, and the socket closes with 4004 `authorization_lost`, exactly as after a feed removal. The handler closes nothing. |
 | A name a list or fact carries | the person's row (`ExternalPerson.display_name`). It becomes the principal's name only at a sign-in, and only while the principal has none. |
+| A WorkOS person's name | the WorkOS adapter, from the user record. AuthKit's access token carries no name and a membership carries none, so a resync lists the organization's users (`GET /user_management/users?organization_id=`) beside its memberships, and an event that makes someone active reads that one user (`GET /user_management/users/{id}`), once per user per read. The name is the first and last name joined; the email is kept only when WorkOS says it is verified. A user WorkOS no longer has (404) is a member without a name. Any other failed user read fails the whole read, which is tried again from the same cursor, so a fact is never handed on without the name it could have had; a removal in the same page waits for that retry. |
 
 ## Settings
 
@@ -312,6 +319,7 @@ Under a managed listing the same methods mean the provider's own actions: `perso
 | `Invalid` (the provider refused a value) | `invalid_request` |
 | `NotFound` | `person_not_found` for a person, `invite_not_found` for an invite |
 | `Conflict` | `person_standing_conflict` (restore of someone not removed, a role for someone removed) |
+| `LastAdmin` | `person_last_admin` (removing the only admin, or making them a member) |
 | `Capacity` | `person_capacity` |
 | `Deposed`, `Unavailable` | `person_store_unavailable`; asking again may succeed |
 | a request nessa-auth's types refuse (email, invite id, name, principal id) | `invalid_request` |
@@ -331,13 +339,14 @@ The TypeScript client offers the same methods as `client.people` (`membership`, 
 | `RegistryIsTheList` | with a listing, the registry's standing is exactly the list it last wrote |
 | `ListingNeverRegresses` | the registry never goes back to a member list older than one it was already known to agree with |
 | `NoDeposedWrite` | no write from a process that no longer leads lands once the leader serves |
+| `RosterKeepsAnAdmin` | no admin's removal or role change ever takes the standing of the only admin |
 
-Negative controls (`scripts/state-docs/probes/membership-sources.mjs`): a token alone making a member lets the uninvited subject in; a binding that lands although the invite was withdrawn since it was read lets a subject in against the admin's word; an invite that is not used up lets a second subject in on the same invite; a new leader that serves before it claims lets a paused leader's write land, and lets its stale list overwrite a newer one; a sign-in that creates a person under a listing leaves a member the list does not show.
+Negative controls (`scripts/state-docs/probes/membership-sources.mjs`): a token alone making a member lets the uninvited subject in; a binding that lands although the invite was withdrawn since it was read lets a subject in against the admin's word; an invite that is not used up lets a second subject in on the same invite; a new leader that serves before it claims lets a paused leader's write land, and lets its stale list overwrite a newer one; a sign-in that creates a person under a listing leaves a member the list does not show; an admin action that does not look for another admin removes or demotes the only one.
 
-A managed action adds no step to the model. To the registry, an admin's change that went through the provider is the provider changing its membership: the model's `Change` step, followed by `Poll` and `WriteList`. The request record writes no standing, and it is fenced by the same store claim `NoDeposedWrite` already covers. So `RegistryIsTheList`, `ListingNeverRegresses` and `NoDeposedWrite` hold for a managed listing unchanged, and the model was not extended.
+A managed action adds no step to the model. To the registry, an admin's change that went through the provider is the provider changing its membership: the model's `Change` step, followed by `Poll` and `WriteList`. The request record writes no standing, and it is fenced by the same store claim `NoDeposedWrite` already covers. So `RegistryIsTheList`, `ListingNeverRegresses` and `NoDeposedWrite` hold for a managed listing unchanged, and the model was not extended. `RosterKeepsAnAdmin` is checked for the roster only: under a managed listing the provider can change its admins outside Nessa, so the model could not hold it there, and the adapter's guard is covered by its tests against the fake.
 
 The model leaves out token verification, the email comparison and invite expiry (unit tests), the event feed (its own model), the repeated list read, and the delay between a managed action at the provider and the next list. It checks a bounded abstraction, not the code.
 
 ## Provider conformance
 
-Every adapter runs one suite (`identity_provider_contract`, feature `contract-tests`) against a fake of its provider: a member signs in; an admin is an admin; an unknown role is a member; a token for another tenant is refused; a removed person's open session ends within the source's bound; a person added again gets the same principal; a name arrives; and, where the adapter manages people (`ProviderHarness::manages_people`), an invited person is not a member until they accept, then signs in with the invited role; a role change, a removal and a restore each land through the list; a withdrawn invite lets nobody in; and an adapter that does not manage people answers every method `ManagedByProvider`. Cognito runs the suite through its fake (`crates/nessa-cognito-aws/tests/cognito.rs`). A new provider is an adapter, its fake and this suite.
+Every adapter runs one suite (`identity_provider_contract`, feature `contract-tests`) against a fake of its provider: a member signs in; an admin is an admin; an unknown role is a member; a token for another tenant is refused; a removed person's open session ends within the source's bound; a person added again gets the same principal; a name arrives (the WorkOS fake mints tokens without a name, as AuthKit does, so its name can only come from the user record); under the roster the only admin is neither removed nor made a member; and, where the adapter manages people (`ProviderHarness::manages_people`), an invited person is not a member until they accept, then signs in with the invited role; a role change, a removal and a restore each land through the list; a withdrawn invite lets nobody in; and an adapter that does not manage people answers every method `ManagedByProvider`. Cognito runs the suite through its fake (`crates/nessa-cognito-aws/tests/cognito.rs`). A new provider is an adapter, its fake and this suite.

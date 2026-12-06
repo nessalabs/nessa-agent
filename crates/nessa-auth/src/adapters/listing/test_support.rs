@@ -29,6 +29,19 @@ pub(crate) fn listed(subject: &str, role: ExternalRole, name: Option<&str>) -> L
     }
 }
 
+fn only_admin(members: &[ListedMember], subject: &str) -> Result<(), HostedPeopleError> {
+    let admins = || {
+        members
+            .iter()
+            .filter(|each| each.role == ExternalRole::Admin)
+    };
+    if admins().any(|each| each.subject == subject) && admins().count() == 1 {
+        Err(HostedPeopleError::LastAdmin)
+    } else {
+        Ok(())
+    }
+}
+
 pub(crate) enum Scripted {
     Current,
     Torn(Vec<ListedMember>),
@@ -92,6 +105,7 @@ impl MemoryList {
     fn manage_remove(&self, subject: &str) -> Result<(), HostedPeopleError> {
         self.open()?;
         let mut members = self.members.lock().unwrap();
+        only_admin(&members, subject)?;
         let mut disabled = self.disabled.lock().unwrap();
         match members.iter().position(|each| each.subject == subject) {
             Some(at) => {
@@ -125,6 +139,9 @@ impl MemoryList {
         self.open()?;
         let mut members = self.members.lock().unwrap();
         let disabled = self.disabled.lock().unwrap();
+        if role == ExternalRole::Member {
+            only_admin(&members, subject)?;
+        }
         match members.iter_mut().find(|each| each.subject == subject) {
             Some(member) => {
                 member.role = role;

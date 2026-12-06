@@ -319,7 +319,7 @@
       ],
       "creates": [
         "crates/nessa-sql/",
-    "crates/nessa-secrets/",
+        "crates/nessa-secrets/",
         "crates/nessa-conversation/src/infrastructure/postgres/",
         "crates/nessa-conversation/src/application/ports/",
         "crates/nessa-issues/src/infrastructure/postgres/",
@@ -550,7 +550,7 @@
         "two-replica",
         "enterprise-chaos"
       ],
-      "done": false
+      "done": true
     },
     "P2-H": {
       "title": "First hosted team gateway",

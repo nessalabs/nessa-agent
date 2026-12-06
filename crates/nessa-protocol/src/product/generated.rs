@@ -543,6 +543,8 @@ pub enum PersonErrorCode {
     InviteNotFound,
     #[serde(rename = "person_standing_conflict")]
     PersonStandingConflict,
+    #[serde(rename = "person_last_admin")]
+    PersonLastAdmin,
 }
 impl PersonErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -555,6 +557,7 @@ impl PersonErrorCode {
             Self::MembershipManagedByProvider => "membership_managed_by_provider",
             Self::InviteNotFound => "invite_not_found",
             Self::PersonStandingConflict => "person_standing_conflict",
+            Self::PersonLastAdmin => "person_last_admin",
         }
     }
 }

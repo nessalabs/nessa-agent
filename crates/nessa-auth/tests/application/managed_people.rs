@@ -208,6 +208,7 @@ async fn spec_idp_007_what_an_admin_asked_is_kept_before_the_provider_is_called(
     );
 
     managed.list.refusing.store(false, Ordering::SeqCst);
+    managed.list.set(listed("sub-9", ExternalRole::Admin, None));
     managed
         .people
         .invite(asks("ned@example.com"), &listing)
@@ -259,6 +260,35 @@ async fn spec_idp_007_what_an_admin_asked_is_kept_before_the_provider_is_called(
         ]
     );
     assert_eq!(managed.nudged(), 6, "every provider call wakes the loop");
+}
+
+#[tokio::test]
+async fn spec_idp_010_the_provider_refuses_to_lose_its_only_admin() {
+    let managed = managed();
+    let person = managed.person("p-1", LIST_ISSUER, "sub-1");
+    let listing = act(MembershipSource::Listing);
+    managed
+        .people
+        .set_role(&person, ExternalRole::Admin, &listing)
+        .await
+        .unwrap();
+    assert_eq!(
+        managed.people.remove(&person, &listing).await,
+        Err(HostedPeopleError::LastAdmin)
+    );
+    assert_eq!(
+        managed
+            .people
+            .set_role(&person, ExternalRole::Member, &listing)
+            .await,
+        Err(HostedPeopleError::LastAdmin)
+    );
+    managed.list.set(listed("sub-9", ExternalRole::Admin, None));
+    managed
+        .people
+        .set_role(&person, ExternalRole::Member, &listing)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

@@ -87,6 +87,14 @@ fn change_standing(
 ) -> Result<(), HostedPeopleError> {
     let (issuer, subject, before) = hosted_person(&registry.external, person)?;
     decide(before)?;
+    if before == Standing::Admin && after != Standing::Admin {
+        let another = registry.external.people.iter().any(|each| {
+            each.standing == Standing::Admin && (each.issuer != issuer || each.subject != subject)
+        });
+        if !another {
+            return Err(HostedPeopleError::LastAdmin);
+        }
+    }
     let mut index = Index::of(registry);
     set_standing(
         registry,
