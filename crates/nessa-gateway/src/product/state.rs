@@ -234,6 +234,8 @@ pub struct McpRoutes {
     pub authorization: Option<Arc<nessa_mcp_authorization::application::AuthorizationOwner>>,
     pub team: Option<Arc<TeamConnectorOwner>>,
     pub consent_host: Option<Arc<dyn ConsentCallbackHost>>,
+    pub github_app: Option<Arc<crate::github::application::AppRegistrations>>,
+    pub github_tokens: Option<Arc<dyn crate::github::application::GithubInstallationTokens>>,
 }
 
 /// Pairing devices and peers, native linking, and the web tunnel.
@@ -735,6 +737,16 @@ impl ProductRouteState {
     ) -> Self {
         self.mcp.team = Some(team);
         self.mcp.consent_host = Some(consent_host);
+        self
+    }
+
+    pub fn with_github_app(
+        mut self,
+        registrations: Arc<crate::github::application::AppRegistrations>,
+        tokens: Arc<dyn crate::github::application::GithubInstallationTokens>,
+    ) -> Self {
+        self.mcp.github_app = Some(registrations);
+        self.mcp.github_tokens = Some(tokens);
         self
     }
 

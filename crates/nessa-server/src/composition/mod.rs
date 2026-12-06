@@ -51,6 +51,7 @@ mod credential_registry;
 mod current_agent;
 #[cfg(unix)]
 mod github;
+mod github_app;
 mod github_relay;
 #[cfg(unix)]
 mod github_tools;

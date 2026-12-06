@@ -14,6 +14,10 @@ use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::domain::agent_execution::executions::{ExecutionId, Initiator};
 use std::sync::Arc;
 
+pub const GIT_CREDENTIAL_METHOD: &str = "git/credential";
+const REMOTE_MCP: &str = "remote_mcp";
+const GITHUB_APP: &str = "github_app";
+
 fn stand_in(organization: &OrganizationId, connector: &TeamConnector) -> Option<TeamStandIn> {
     match &connector.kind {
         ConnectorKind::RemoteMcp { url } => Some(TeamStandIn {
@@ -162,6 +166,103 @@ impl ConversationService {
         connector: &ConnectorId,
         method: &str,
     ) -> Result<TeamStandIn, ConversationError> {
+        let found = self
+            .connector_used(id, connector, method, REMOTE_MCP)
+            .await?;
+        let organization = load_conversation(self.inner.metadata.as_ref(), id)
+            .await?
+            .ok_or(ConversationError::NotFound)?
+            .organization()
+            .clone();
+        stand_in(&organization, &found).ok_or(ConversationError::ProfileNotUsable)
+    }
+
+    pub async fn github_installation(
+        &self,
+        id: &ConversationId,
+        host: &str,
+    ) -> Result<u64, ConversationError> {
+        let connector = self
+            .github_connectors(id)
+            .await?
+            .into_iter()
+            .find(|(_, found)| found == host)
+            .map(|(connector, _)| connector)
+            .ok_or(ConversationError::ProfileNotUsable)?;
+        let found = self
+            .connector_used(id, &connector, GIT_CREDENTIAL_METHOD, GITHUB_APP)
+            .await?;
+        match found.kind {
+            ConnectorKind::GithubApp {
+                installation,
+                host: kept,
+                ..
+            } if kept == host => Ok(installation),
+            _ => Err(ConversationError::ProfileNotUsable),
+        }
+    }
+
+    pub async fn github_hosts(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Vec<String>, ConversationError> {
+        let mut hosts: Vec<String> = self
+            .github_connectors(id)
+            .await?
+            .into_iter()
+            .map(|(_, host)| host)
+            .collect();
+        hosts.sort();
+        hosts.dedup();
+        Ok(hosts)
+    }
+
+    async fn github_connectors(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Vec<(ConnectorId, String)>, ConversationError> {
+        let record = load_conversation(self.inner.metadata.as_ref(), id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        let OwnerRef::Group(chat_owner) = record.owner().subject() else {
+            return Ok(Vec::new());
+        };
+        let Some(turn) = self.turn_profile(&record).await? else {
+            return Ok(Vec::new());
+        };
+        let team = self.team_profiles().ok_or(ConversationError::Unavailable)?;
+        let organization = record.organization();
+        let set = team
+            .connectors
+            .read(organization)
+            .await
+            .map_err(|_| ConversationError::Unavailable)?;
+        let root = team
+            .roots
+            .groups(organization)
+            .await
+            .map_err(|_| ConversationError::Unavailable)?
+            .root;
+        Ok(turn
+            .profile
+            .connectors
+            .iter()
+            .filter_map(|connector| set.connectors.get(connector))
+            .filter(|connector| &connector.owner == chat_owner || connector.owner == root)
+            .filter_map(|connector| match &connector.kind {
+                ConnectorKind::GithubApp { host, .. } => Some((connector.id.clone(), host.clone())),
+                ConnectorKind::RemoteMcp { .. } => None,
+            })
+            .collect())
+    }
+
+    async fn connector_used(
+        &self,
+        id: &ConversationId,
+        connector: &ConnectorId,
+        method: &str,
+        kind: &'static str,
+    ) -> Result<TeamConnector, ConversationError> {
         let audit = self
             .inner
             .connector_use_audit
@@ -181,7 +282,7 @@ impl ConversationService {
             reason: None,
         };
         let answer = self
-            .decide_connector_use(id, connector, &mut evidence)
+            .decide_connector_use(id, connector, kind, &mut evidence)
             .await;
         evidence.allowed = answer.is_ok();
         if let Err(error) = &answer {
@@ -195,8 +296,9 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         connector: &ConnectorId,
+        kind: &'static str,
         evidence: &mut ConnectorUseAuditRecord,
-    ) -> Result<TeamStandIn, ConversationError> {
+    ) -> Result<TeamConnector, ConversationError> {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
@@ -236,6 +338,10 @@ impl ConversationService {
             .connectors
             .get(connector)
             .ok_or(ConversationError::ProfileNotUsable)?;
+        if found.kind.name() != kind {
+            evidence.reason = Some("other_connector_kind".into());
+            return Err(ConversationError::ProfileNotUsable);
+        }
         let root = team
             .roots
             .groups(organization)
@@ -281,10 +387,7 @@ impl ConversationService {
         match decision {
             AccessDecision::Allow { policies } => {
                 evidence.policies = policies;
-                stand_in(organization, found).ok_or_else(|| {
-                    evidence.reason = Some("not_a_remote_connector".into());
-                    ConversationError::ProfileNotUsable
-                })
+                Ok(found.clone())
             }
             AccessDecision::Deny(AccessDenial::Forbidden { policies }) => {
                 evidence.policies = policies;

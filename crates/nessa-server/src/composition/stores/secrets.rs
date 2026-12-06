@@ -713,3 +713,84 @@ mod tests {
         );
     }
 }
+
+const GITHUB_APP: &str = "github-app";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredGithubApp {
+    app_id: u64,
+    slug: String,
+    owner: String,
+    private_key: String,
+}
+
+#[async_trait]
+impl nessa_gateway::github::application::GithubAppRegistry for DeploymentSecrets {
+    async fn read(
+        &self,
+    ) -> Result<
+        Option<nessa_gateway::github::application::GithubAppRegistration>,
+        nessa_gateway::github::application::RegistryFailure,
+    > {
+        use nessa_gateway::github::application::{
+            AppPrivateKey, GithubAppRegistration, RegistryFailure,
+        };
+        let secrets = self.clone();
+        let found = tokio::task::spawn_blocking(move || {
+            let at = SecretRef::new(SecretScope::Org, GITHUB_APP).map_err(|_| ())?;
+            secrets.store.load(&at).map_err(|_| ())
+        })
+        .await
+        .map_err(|_| RegistryFailure::Unavailable)?
+        .map_err(|()| RegistryFailure::Unavailable)?;
+        let Some(stored) = found else {
+            return Ok(None);
+        };
+        let read: StoredGithubApp = serde_json::from_slice(stored.body.expose())
+            .map_err(|_| RegistryFailure::Unavailable)?;
+        let key = AppPrivateKey::new(read.private_key).ok_or(RegistryFailure::Unavailable)?;
+        Ok(Some(GithubAppRegistration {
+            app_id: read.app_id,
+            slug: read.slug,
+            owner: read.owner,
+            key,
+        }))
+    }
+
+    async fn create(
+        &self,
+        registration: &nessa_gateway::github::application::GithubAppRegistration,
+    ) -> Result<
+        nessa_gateway::github::application::Registered,
+        nessa_gateway::github::application::RegistryFailure,
+    > {
+        use nessa_gateway::github::application::{Registered, RegistryFailure};
+        let body = Zeroizing::new(
+            serde_json::to_vec(&StoredGithubApp {
+                app_id: registration.app_id,
+                slug: registration.slug.clone(),
+                owner: registration.owner.clone(),
+                private_key: registration.key.expose().to_owned(),
+            })
+            .map_err(|_| RegistryFailure::Unavailable)?,
+        );
+        let secrets = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let at = SecretRef::new(SecretScope::Org, GITHUB_APP).map_err(|_| ())?;
+            match secrets.store.apply(
+                secrets.epoch,
+                &at,
+                SecretRevision::ABSENT,
+                &SecretBody::new(&body),
+            ) {
+                Ok(SecretApplied::Applied(_)) => Ok(Registered::Created),
+                Ok(SecretApplied::Stale(_)) => Ok(Registered::AlreadyRegistered),
+                Ok(SecretApplied::Deposed) | Err(_) => Err(()),
+            }
+        })
+        .await
+        .map_err(|_| RegistryFailure::Unavailable)?
+        .map_err(|()| RegistryFailure::Unavailable)
+    }
+}

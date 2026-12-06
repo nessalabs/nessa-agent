@@ -2706,7 +2706,9 @@ async fn dispatch_authorized(
         | ProductMethod::ConnectorCreate
         | ProductMethod::ConnectorRemove
         | ProductMethod::ConnectorAuthorize
-        | ProductMethod::ConnectorRevoke => {
+        | ProductMethod::ConnectorRevoke
+        | ProductMethod::GithubAppRead
+        | ProductMethod::GithubAppRegister => {
             super::team_profiles::dispatch(state, session, method, frame).await
         }
         ProductMethod::GroupList

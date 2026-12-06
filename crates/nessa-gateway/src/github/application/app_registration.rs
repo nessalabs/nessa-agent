@@ -1,0 +1,319 @@
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use tokio::time::Instant;
+use url::Url;
+
+use super::team_app::{
+    ConvertedApp, GithubAppApi, GithubAppRegistration, GithubAppRegistry, Registered,
+};
+
+pub const REGISTRATION_TTL: Duration = Duration::from_secs(60 * 60);
+
+#[derive(Clone, Debug)]
+pub struct RegistrationSite {
+    pub origin: Url,
+    pub github: Url,
+}
+
+impl RegistrationSite {
+    fn at(&self, path: &str) -> Url {
+        let mut url = self.origin.clone();
+        url.set_query(None);
+        url.set_fragment(None);
+        url.set_path(&format!("/{path}"));
+        url
+    }
+
+    pub fn secure(&self) -> bool {
+        self.origin.scheme() == "https"
+    }
+
+    pub fn git_host(&self) -> Option<String> {
+        let host = self.github.host_str()?;
+        Some(match self.github.port() {
+            Some(port) => format!("{host}:{port}"),
+            None => host.to_owned(),
+        })
+    }
+
+    pub fn install_url(&self, slug: &str) -> String {
+        format!("{}apps/{slug}/installations/new", self.github.as_str())
+    }
+}
+
+enum Step {
+    Open,
+    Converting,
+    Pending(ConvertedApp),
+}
+
+struct Attempt {
+    nonce: String,
+    start: Option<String>,
+    binder: Option<String>,
+    confirm: String,
+    organization: Option<String>,
+    deadline: Instant,
+    step: Step,
+}
+
+pub struct Begun {
+    pub start_url: String,
+    pub deadline_ms: u64,
+}
+
+pub struct ManifestForm {
+    pub nonce: String,
+    pub binder: String,
+    pub action: String,
+    pub manifest: String,
+}
+
+pub struct PendingApp {
+    pub slug: String,
+    pub owner: String,
+    pub confirm: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RegistrationRefusal {
+    NoSuchAttempt,
+    OtherBrowser,
+    Expired,
+    ConversionFailed,
+    Unavailable,
+}
+
+pub enum Settled {
+    Registered { slug: String, install_url: String },
+    AlreadyRegistered,
+    Cancelled,
+}
+
+pub struct AppRegistrations {
+    site: RegistrationSite,
+    api: Arc<dyn GithubAppApi>,
+    registry: Arc<dyn GithubAppRegistry>,
+    attempt: Mutex<Option<Attempt>>,
+}
+
+fn secret() -> String {
+    format!(
+        "{}{}",
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    )
+}
+
+fn equal(left: &str, right: &str) -> bool {
+    left.len() == right.len()
+        && left
+            .bytes()
+            .zip(right.bytes())
+            .fold(0u8, |seen, (a, b)| seen | (a ^ b))
+            == 0
+}
+
+impl AppRegistrations {
+    pub fn new(
+        site: RegistrationSite,
+        api: Arc<dyn GithubAppApi>,
+        registry: Arc<dyn GithubAppRegistry>,
+    ) -> Self {
+        Self {
+            site,
+            api,
+            registry,
+            attempt: Mutex::new(None),
+        }
+    }
+
+    pub fn site(&self) -> &RegistrationSite {
+        &self.site
+    }
+
+    pub fn registry(&self) -> &Arc<dyn GithubAppRegistry> {
+        &self.registry
+    }
+
+    pub fn begin(&self, organization: Option<String>, wall_ms: u64) -> Begun {
+        let start = secret();
+        let start_url = self
+            .site
+            .at(&format!("github-app/start/{start}"))
+            .to_string();
+        *self.attempt.lock().expect("registration attempt") = Some(Attempt {
+            nonce: secret(),
+            start: Some(start),
+            binder: None,
+            confirm: secret(),
+            organization,
+            deadline: nessa_timer::clock::now() + REGISTRATION_TTL,
+            step: Step::Open,
+        });
+        Begun {
+            start_url,
+            deadline_ms: wall_ms
+                .saturating_add(u64::try_from(REGISTRATION_TTL.as_millis()).unwrap_or(u64::MAX)),
+        }
+    }
+
+    pub fn open_start(&self, start: &str) -> Option<ManifestForm> {
+        let mut held = self.attempt.lock().expect("registration attempt");
+        let attempt = held.as_mut()?;
+        let now = nessa_timer::clock::now();
+        if now > attempt.deadline {
+            *held = None;
+            return None;
+        }
+        if !attempt
+            .start
+            .as_deref()
+            .is_some_and(|kept| equal(kept, start))
+        {
+            return None;
+        }
+        attempt.start = None;
+        let binder = secret();
+        attempt.binder = Some(binder.clone());
+        let mut action = match &attempt.organization {
+            Some(organization) => Url::parse(&format!(
+                "{}organizations/{organization}/settings/apps/new",
+                self.site.github.as_str()
+            )),
+            None => Url::parse(&format!("{}settings/apps/new", self.site.github.as_str())),
+        }
+        .ok()?;
+        action
+            .query_pairs_mut()
+            .append_pair("state", &attempt.nonce);
+        let manifest = serde_json::json!({
+            "name": "Nessa team",
+            "url": self.site.at("").as_str(),
+            "redirect_url": self.site.at("github-app/callback").as_str(),
+            "public": false,
+            "default_permissions": {
+                "contents": "write",
+                "metadata": "read",
+                "pull_requests": "write",
+                "issues": "write",
+            },
+        });
+        Some(ManifestForm {
+            nonce: attempt.nonce.clone(),
+            binder,
+            action: action.to_string(),
+            manifest: manifest.to_string(),
+        })
+    }
+
+    fn take_open(&self, nonce: &str, binder: Option<&str>) -> Result<(), RegistrationRefusal> {
+        let mut held = self.attempt.lock().expect("registration attempt");
+        let Some(attempt) = held.as_mut().filter(|attempt| equal(&attempt.nonce, nonce)) else {
+            return Err(RegistrationRefusal::NoSuchAttempt);
+        };
+        if !matches!(attempt.step, Step::Open) {
+            return Err(RegistrationRefusal::NoSuchAttempt);
+        }
+        if nessa_timer::clock::now() > attempt.deadline {
+            *held = None;
+            return Err(RegistrationRefusal::Expired);
+        }
+        let bound = attempt.binder.as_deref();
+        if !matches!((bound, binder), (Some(kept), Some(sent)) if equal(kept, sent)) {
+            *held = None;
+            return Err(RegistrationRefusal::OtherBrowser);
+        }
+        attempt.step = Step::Converting;
+        Ok(())
+    }
+
+    pub async fn deliver(
+        &self,
+        nonce: &str,
+        binder: Option<&str>,
+        code: &str,
+    ) -> Result<String, RegistrationRefusal> {
+        self.take_open(nonce, binder)?;
+        let converted = self.api.convert_manifest(code).await;
+        let mut held = self.attempt.lock().expect("registration attempt");
+        let Some(attempt) = held.as_mut().filter(|attempt| equal(&attempt.nonce, nonce)) else {
+            return Err(RegistrationRefusal::NoSuchAttempt);
+        };
+        match converted {
+            Ok(app) => {
+                attempt.step = Step::Pending(app);
+                let mut confirm = self.site.at("github-app/confirm");
+                confirm.query_pairs_mut().append_pair("attempt", nonce);
+                Ok(confirm.to_string())
+            }
+            Err(_) => {
+                *held = None;
+                Err(RegistrationRefusal::ConversionFailed)
+            }
+        }
+    }
+
+    pub fn pending(&self, nonce: &str, binder: Option<&str>) -> Option<PendingApp> {
+        let held = self.attempt.lock().expect("registration attempt");
+        let attempt = held
+            .as_ref()
+            .filter(|attempt| equal(&attempt.nonce, nonce))?;
+        let bound = attempt.binder.as_deref()?;
+        if !binder.is_some_and(|sent| equal(bound, sent)) {
+            return None;
+        }
+        match &attempt.step {
+            Step::Pending(app) => Some(PendingApp {
+                slug: app.slug.clone(),
+                owner: app.owner.clone(),
+                confirm: attempt.confirm.clone(),
+            }),
+            _ => None,
+        }
+    }
+
+    pub async fn settle(
+        &self,
+        nonce: &str,
+        binder: Option<&str>,
+        confirm: &str,
+        accept: bool,
+    ) -> Result<Settled, RegistrationRefusal> {
+        let app = {
+            let mut held = self.attempt.lock().expect("registration attempt");
+            let Some(attempt) = held.as_ref().filter(|attempt| equal(&attempt.nonce, nonce)) else {
+                return Err(RegistrationRefusal::NoSuchAttempt);
+            };
+            let bound = attempt.binder.as_deref().unwrap_or_default();
+            if !binder.is_some_and(|sent| equal(bound, sent)) || !equal(&attempt.confirm, confirm) {
+                return Err(RegistrationRefusal::OtherBrowser);
+            }
+            if !matches!(attempt.step, Step::Pending(_)) {
+                return Err(RegistrationRefusal::NoSuchAttempt);
+            }
+            match held.take().map(|attempt| attempt.step) {
+                Some(Step::Pending(app)) => app,
+                _ => return Err(RegistrationRefusal::NoSuchAttempt),
+            }
+        };
+        if !accept {
+            return Ok(Settled::Cancelled);
+        }
+        let registration = GithubAppRegistration {
+            app_id: app.app_id,
+            slug: app.slug.clone(),
+            owner: app.owner,
+            key: app.key,
+        };
+        match self.registry.create(&registration).await {
+            Ok(Registered::Created) => Ok(Settled::Registered {
+                install_url: self.site.install_url(&app.slug),
+                slug: app.slug,
+            }),
+            Ok(Registered::AlreadyRegistered) => Ok(Settled::AlreadyRegistered),
+            Err(_) => Err(RegistrationRefusal::Unavailable),
+        }
+    }
+}

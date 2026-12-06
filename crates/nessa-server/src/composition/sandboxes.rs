@@ -21,16 +21,17 @@ use nessa_gateway::{
     core::served_origin::ServedOrigin,
     env::{Environment, SandboxProviderConfig},
     sandbox_runner::{
-        router, CedarEgressHosts, HubTiming, NoGithubInstallations, NoModelAccounts,
-        OrgSandboxService, RunTiming, RunnerHub, SandboxConversation, SandboxConversations,
-        SandboxRuns, SANDBOX_RUNNER_PATH,
+        router, CedarEgressHosts, GitConnectorRefusal, GitConnectors, GitCredentialSource,
+        HubTiming, NoGithubInstallations, NoModelAccounts, OrgSandboxService, RunTiming, RunnerHub,
+        SandboxConversation, SandboxConversations, SandboxRuns, TeamGitCredentials,
+        SANDBOX_RUNNER_PATH,
     },
 };
 use nessa_sandbox::{
     application::{
         sandbox_root_ca, wall_clock, AdoptionConfig, Budgets, ControllerParts, ControllerTerm,
         EgressAllowSet, EgressError, MeteredAudit, MeteredProvider, NativeSnapshots,
-        NoProfileConnectors, RunnerAdmission, RunnerTokens, SandboxController, SandboxMeter,
+        ProfileGitHosts, RunnerAdmission, RunnerTokens, SandboxController, SandboxMeter,
         SandboxProvider, SandboxSecrets, SpecTemplate,
     },
     infrastructure::{
@@ -84,6 +85,62 @@ impl SandboxConversations for LateConversations {
     }
 }
 
+impl LateConversations {
+    fn service(&self) -> Result<&ConversationService, EgressError> {
+        self.0
+            .get()
+            .ok_or_else(|| EgressError("conversations are not composed yet".to_owned()))
+    }
+}
+
+fn conversation_id(
+    conversation: &str,
+) -> Option<nessa_protocol::conversation::domain::ConversationId> {
+    nessa_protocol::conversation::domain::ConversationId::new(conversation).ok()
+}
+
+#[async_trait]
+impl ProfileGitHosts for LateConversations {
+    async fn github_hosts(&self, conversation: &str) -> Result<Vec<HostName>, EgressError> {
+        let service = self.service()?;
+        let Some(id) = conversation_id(conversation) else {
+            return Ok(Vec::new());
+        };
+        let hosts = service
+            .github_hosts(&id)
+            .await
+            .map_err(|error| EgressError(error.to_string()))?;
+        Ok(hosts
+            .iter()
+            .filter_map(|host| HostName::new(host).ok())
+            .collect())
+    }
+}
+
+#[async_trait]
+impl GitConnectors for LateConversations {
+    async fn installation(
+        &self,
+        conversation: &str,
+        host: &str,
+    ) -> Result<u64, GitConnectorRefusal> {
+        let service = self
+            .service()
+            .map_err(|_| GitConnectorRefusal::Unavailable)?;
+        let id = conversation_id(conversation).ok_or(GitConnectorRefusal::NoProfileConnector)?;
+        service
+            .github_installation(&id, host)
+            .await
+            .map_err(|error| match error {
+                nessa_conversation::application::ConversationError::Unavailable
+                | nessa_conversation::application::ConversationError::Audit => {
+                    GitConnectorRefusal::Unavailable
+                }
+                _ => GitConnectorRefusal::NoProfileConnector,
+            })
+    }
+}
+
 fn failed(what: &str) -> impl Fn(String) -> RunError + '_ {
     move |error| RunError::Agent(format!("org sandboxes: {what}: {error}"))
 }
@@ -104,6 +161,7 @@ impl LeaderSandboxes {
         leader: &Leader,
         organization: OrganizationId,
         deployment_secrets: Option<&DeploymentSecrets>,
+        github_app: Option<&super::github_app::TeamGithubApp>,
         telemetry: nessa_telemetry::Telemetry,
     ) -> Result<Option<Arc<Self>>, RunError> {
         let Some(SandboxProviderConfig::LocalProcess {
@@ -170,7 +228,7 @@ impl LeaderSandboxes {
             secrets: secrets.clone(),
             tokens: RunnerTokens::new(deployment_secrets.runner_tokens(), deployment, cell),
             egress: EgressAllowSet::new(
-                Arc::new(NoProfileConnectors),
+                conversations.clone(),
                 Arc::new(CedarEgressHosts::new(
                     organization,
                     conversations.clone(),
@@ -228,10 +286,17 @@ impl LeaderSandboxes {
                 ..run_defaults
             },
         );
+        let git: Arc<dyn GitCredentialSource> = match github_app {
+            Some(app) => Arc::new(TeamGitCredentials::new(
+                conversations.clone(),
+                app.tokens.clone(),
+            )),
+            None => Arc::new(NoGithubInstallations),
+        };
         let hub = Arc::new(RunnerHub::new(
             admission,
             Arc::new(NoModelAccounts),
-            Arc::new(NoGithubInstallations),
+            git,
             runs.clone(),
             HubTiming::default(),
         ));

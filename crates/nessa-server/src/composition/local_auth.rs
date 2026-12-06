@@ -178,6 +178,7 @@ pub(super) struct LocalProduct {
     pub(super) restart: Arc<crate::core::self_restart::SelfRestart>,
     pub(super) sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     pub(super) deployment_secrets: Option<super::stores::secrets::DeploymentSecrets>,
+    pub(super) github_app: Option<super::github_app::TeamGithubApp>,
 }
 
 #[cfg(unix)]
@@ -533,11 +534,13 @@ pub(super) async fn product_state(
     let share_rows = Arc::new(crate::conversation::infrastructure::LateShareRows::default());
     let deployment_secrets =
         super::stores::secrets::DeploymentSecrets::compose(config, leader).await?;
+    let github_app = super::github_app::TeamGithubApp::compose(deployment_secrets.as_ref());
     let sandboxes = super::sandboxes::LeaderSandboxes::compose(
         config,
         leader,
         organization.clone(),
         deployment_secrets.as_ref(),
+        github_app.as_ref(),
         telemetry.clone(),
     )?;
     let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
@@ -1104,6 +1107,7 @@ pub(super) async fn product_state(
         restart,
         sandboxes,
         deployment_secrets,
+        github_app,
     })
 }
 

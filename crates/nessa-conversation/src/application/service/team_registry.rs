@@ -73,6 +73,8 @@ fn store(error: TeamStoreError) -> TeamRegistryError {
     TeamRegistryError::Unavailable
 }
 
+const GITHUB_APP_RESOURCE: &str = "github-app";
+
 impl ConversationService {
     fn team(&self) -> Result<&TeamProfiles, TeamRegistryError> {
         self.team_profiles().ok_or(TeamRegistryError::Unavailable)
@@ -491,6 +493,31 @@ impl ConversationService {
             .await
             .map_err(store)?;
         Ok(set.connectors.contains_key(id))
+    }
+
+    pub async fn may_manage_github_app(
+        &self,
+        who: RegistryCaller<'_>,
+    ) -> Result<(), TeamRegistryError> {
+        let groups = self.organization_groups(who.caller).await?;
+        let root = OwnerRef::Group(groups.root.clone());
+        let allowed = self.registry_ask(
+            who,
+            AccessAction::ConnectorManage,
+            AccessResource::Connector {
+                organization: &who.caller.organization_id,
+                id: GITHUB_APP_RESOURCE,
+                owner: &root,
+                owner_is_root: true,
+                kind: "github_app",
+            },
+            None,
+        )?;
+        if allowed {
+            Ok(())
+        } else {
+            Err(TeamRegistryError::Forbidden)
+        }
     }
 
     pub async fn connector_to_manage(

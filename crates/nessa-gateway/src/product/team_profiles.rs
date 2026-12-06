@@ -25,9 +25,10 @@ use nessa_protocol::conversation::domain::{
 use nessa_protocol::product::generated::{
     AgentProfile as WireProfile, ApprovalMode, ConnectorAuthorizeResult, ConnectorChangeResult,
     ConnectorCreateParams, ConnectorKind as WireKind, ConnectorListParams, ConnectorListResult,
-    ConnectorRefParams, ConnectorStatus, ProductMethod, ProfileChangeResult,
-    ProfileConnectorParams, ProfileListParams, ProfileListResult, ProfileRemoveParams,
-    ProfileSaveParams, TeamConnector as WireConnector,
+    ConnectorRefParams, ConnectorStatus, GithubAppReadResult, GithubAppRegisterParams,
+    GithubAppRegisterResult, ProductMethod, ProfileChangeResult, ProfileConnectorParams,
+    ProfileListParams, ProfileListResult, ProfileRemoveParams, ProfileSaveParams,
+    TeamConnector as WireConnector,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::de::DeserializeOwned;
@@ -99,7 +100,9 @@ pub(super) async fn dispatch(
         | ProductMethod::ConnectorCreate
         | ProductMethod::ConnectorRemove
         | ProductMethod::ConnectorAuthorize
-        | ProductMethod::ConnectorRevoke => Registry::Connectors,
+        | ProductMethod::ConnectorRevoke
+        | ProductMethod::GithubAppRead
+        | ProductMethod::GithubAppRegister => Registry::Connectors,
         _ => Registry::Profiles,
     };
     let Some(service) = state.conversation.service.as_ref() else {
@@ -107,7 +110,7 @@ pub(super) async fn dispatch(
     };
     let changes = !matches!(
         method,
-        ProductMethod::ProfileList | ProductMethod::ConnectorList
+        ProductMethod::ProfileList | ProductMethod::ConnectorList | ProductMethod::GithubAppRead
     );
     let held = if changes {
         match hold(state, session).await {
@@ -145,6 +148,11 @@ pub(super) async fn dispatch(
         ProductMethod::ConnectorAuthorize | ProductMethod::ConnectorRevoke => {
             connector_credential(state, service, who, method, frame.params, held).await
         }
+        ProductMethod::GithubAppRead | ProductMethod::GithubAppRegister => {
+            let answer = github_app(state, service, who, method, frame.params).await;
+            drop(held);
+            answer
+        }
         _ => {
             let answer = change_profile(state, service, who, method, frame.params).await;
             drop(held);
@@ -174,6 +182,8 @@ enum Answer {
     Profile(ProfileChangeResult),
     Connector(ConnectorChangeResult),
     Authorized(ConnectorAuthorizeResult),
+    GithubApp(GithubAppReadResult),
+    GithubAppRegister(GithubAppRegisterResult),
 }
 
 impl Answer {
@@ -184,6 +194,8 @@ impl Answer {
             Self::Profile(result) => success(id, &result),
             Self::Connector(result) => success(id, &result),
             Self::Authorized(result) => success(id, &result),
+            Self::GithubApp(result) => success(id, &result),
+            Self::GithubAppRegister(result) => success(id, &result),
         }
     }
 }
@@ -505,8 +517,8 @@ async fn change_connector(
                 (WireKind::RemoteMcp, Some(url), None) => {
                     ConnectorKind::remote_mcp(url).ok_or(Refusal::Code("connector_url_invalid"))?
                 }
-                (WireKind::GithubApp, None, Some(_)) => {
-                    return Err(Refusal::Code("connector_registration_unsupported"))
+                (WireKind::GithubApp, None, Some(installation)) => {
+                    github_installation(state, installation).await?
                 }
                 _ => return Err(Refusal::Invalid),
             };
@@ -650,4 +662,94 @@ async fn connector_credential(
             generation: None,
         },
     }))
+}
+
+async fn github_app(
+    state: &ProductRouteState,
+    service: &Service,
+    who: RegistryCaller<'_>,
+    method: ProductMethod,
+    params: serde_json::Value,
+) -> Answered {
+    let registrations = state
+        .mcp
+        .github_app
+        .as_ref()
+        .ok_or(Refusal::Code("github_app_unavailable"))?;
+    let register = match method {
+        ProductMethod::GithubAppRegister => Some(read::<GithubAppRegisterParams>(params)?),
+        _ => {
+            read::<serde_json::Map<String, serde_json::Value>>(params)
+                .ok()
+                .filter(serde_json::Map::is_empty)
+                .ok_or(Refusal::Invalid)?;
+            None
+        }
+    };
+    service.may_manage_github_app(who).await?;
+    let registered = registrations
+        .registry()
+        .read()
+        .await
+        .map_err(|_| Refusal::Code("github_app_unavailable"))?;
+    let Some(params) = register else {
+        return Ok(Answer::GithubApp(match registered {
+            Some(app) => GithubAppReadResult {
+                registered: true,
+                install_url: Some(registrations.site().install_url(&app.slug)),
+                app_id: Some(app.app_id),
+                slug: Some(app.slug),
+                owner: Some(app.owner),
+            },
+            None => GithubAppReadResult {
+                registered: false,
+                app_id: None,
+                slug: None,
+                owner: None,
+                install_url: None,
+            },
+        }));
+    };
+    if registered.is_some() {
+        return Ok(Answer::GithubAppRegister(GithubAppRegisterResult {
+            status: "registered".to_owned(),
+            start_url: None,
+            deadline_ms: None,
+        }));
+    }
+    let begun = registrations.begin(params.github_organization, state.clock.unix_milliseconds());
+    Ok(Answer::GithubAppRegister(GithubAppRegisterResult {
+        status: "pending".to_owned(),
+        start_url: Some(begun.start_url),
+        deadline_ms: Some(begun.deadline_ms),
+    }))
+}
+
+async fn github_installation(
+    state: &ProductRouteState,
+    installation: u64,
+) -> Result<ConnectorKind, Refusal> {
+    use crate::github::application::InstallationFailure;
+    let (Some(registrations), Some(tokens)) = (
+        state.mcp.github_app.as_ref(),
+        state.mcp.github_tokens.as_ref(),
+    ) else {
+        return Err(Refusal::Code("github_app_unavailable"));
+    };
+    let facts = tokens.installation(installation).await.map_err(|failure| {
+        Refusal::Code(match failure {
+            InstallationFailure::NotRegistered => "github_app_not_registered",
+            InstallationFailure::UnknownInstallation => "github_installation_unknown",
+            InstallationFailure::Unavailable => "github_app_unavailable",
+        })
+    })?;
+    let host = registrations
+        .site()
+        .git_host()
+        .ok_or(Refusal::Code("github_app_unavailable"))?;
+    Ok(ConnectorKind::GithubApp {
+        app: facts.app_id,
+        installation,
+        host,
+    })
 }

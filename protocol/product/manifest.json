@@ -1566,6 +1566,18 @@
       "grant": "conversation.write",
       "lane": "requests",
       "result": "ConnectorChangeResult"
+    },
+    "githubApp.read": {
+      "params": "GithubAppReadParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "GithubAppReadResult"
+    },
+    "githubApp.register": {
+      "params": "GithubAppRegisterParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "GithubAppRegisterResult"
     }
   },
   "events": {
