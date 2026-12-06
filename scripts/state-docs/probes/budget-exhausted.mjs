@@ -9,7 +9,8 @@ export const probes = [
     document: "gateway-budget-exhausted",
     name: "Answer the agent before recording the refusal on the turn",
     expectedRules: ["BudgetRefusedEndsExhausted"],
-    mutate: (spec) => replaceOnce(spec, "\nRecordBeforeAnswer == TRUE", "\nRecordBeforeAnswer == FALSE"),
+    mutate: (spec) =>
+      replaceOnce(spec, "\nRecordBeforeAnswer == TRUE", "\nRecordBeforeAnswer == FALSE"),
   },
   {
     document: "gateway-budget-exhausted",
@@ -27,6 +28,7 @@ export const probes = [
     document: "gateway-budget-exhausted",
     name: "Witness: a refused turn completes after the limit is raised",
     expectedRules: ["Witness"],
-    mutate: (spec) => witness(spec, '~(\\E t \\in Turns : t \\in refused /\\ ended[t] = "ok")'),
+    mutate: (spec) =>
+      witness(spec, '~(\\E t \\in Turns : t \\in refused /\\ ended[t] = "ok")'),
   },
 ]
