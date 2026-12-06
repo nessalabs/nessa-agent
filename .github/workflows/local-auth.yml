@@ -468,6 +468,21 @@ jobs:
             pnpm test:e2e:stress -- --agent "$agent" --accessScenario ask-only --only providerConversation --channel bundled "${zero[@]}" --evidence "$evidence" --out "$evidence/result.json" 2>&1 | tee "$evidence.log"
           done
         timeout-minutes: 10
+      # A sandbox runner gives each turn its own user and puts up its firewall
+      # only as root, and it does that to the network namespace it runs in. So
+      # these steps run as root, and the stress helper starts each runner in a
+      # network namespace of its own (lib/sandbox-gateway.mjs, `isolated`).
+      - name: Run the sandbox isolation stress steps as root
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends nftables iproute2
+          mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (!['seed', 'sandboxEgresses', 'teammatePlants'].includes(k)) console.log('--' + k + '\n0')")
+          evidence="$STRESS_EVIDENCE/sandbox-root"
+          mkdir -p "$evidence"
+          sudo env "PATH=$PATH" "HOME=$HOME" node verification/desktop/scripts/conversation-stress.mjs --channel bundled "${zero[@]}" --sandboxEgresses 1 --teammatePlants 1 --evidence "$evidence" --out "$evidence/result.json" 2>&1 | tee "$evidence.log"
+          sudo chown -R "$(id -u):$(id -g)" "$STRESS_EVIDENCE" "$HOME"
+        timeout-minutes: 15
       - name: Keep the evidence of a failed run
         if: failure()
         uses: actions/upload-artifact@v4

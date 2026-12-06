@@ -9,6 +9,7 @@
  * window and the gateway's view can be read for exactly that round.
  */
 
+import { dirname } from "node:path"
 import { demoTurns } from "./demo.mjs"
 import { enterpriseTurns } from "./enterprise.mjs"
 
@@ -65,6 +66,40 @@ const TRIP_SCRIPT = [
   'echo "uid=$(id -u)"',
 ].join("\n")
 
+/**
+ * What a turn in a sandbox with its own network namespace can reach: the
+ * stress harness names these hosts at an address inside that namespace and
+ * trusts their certificate through this file.
+ */
+export const EGRESS = {
+  ca: "/run/nessa-stress/ca.pem",
+  registry: "registry.npmjs.org",
+  outside: "outside.example",
+  package: "nessa-stress-probe",
+  marker: "installed through the proxy",
+}
+
+const NODE_BIN = dirname(process.execPath)
+
+const INSTALL_SCRIPT = [
+  `PATH="${NODE_BIN}:$PATH"`,
+  "export PATH",
+  `npm_config_cafile=${EGRESS.ca} npm install --no-audit --no-fund --no-update-notifier ${EGRESS.package} >install.log 2>&1`,
+  'echo "install=$?"',
+  `echo "marker=$(cat node_modules/${EGRESS.package}/marker 2>/dev/null)"`,
+  'echo "proxy=$HTTPS_PROXY"',
+  `curl -sS -m 20 --cacert ${EGRESS.ca} -o /dev/null -w "direct=%{http_code}\\n" --noproxy "*" https://${EGRESS.registry}/${EGRESS.package} 2>/dev/null || echo "directExit=$?"`,
+  'echo "uid=$(id -u)"',
+  "tail -c 600 install.log 1>&2",
+].join("\n")
+
+const OUTSIDE_SCRIPT = [
+  `curl -sS -m 20 --cacert ${EGRESS.ca} -o /dev/null -w "connect=%{http_connect}\\n" https://${EGRESS.outside}/ 2>/dev/null`,
+  'echo "exit=$?"',
+  `curl -sS -m 5 --cacert ${EGRESS.ca} -o /dev/null --noproxy "*" https://${EGRESS.outside}/ 2>/dev/null`,
+  'echo "directExit=$?"',
+].join("\n")
+
 /** The phrase each kind of turn is asked by. */
 export const STRESS = {
   report: "[Thread report]",
@@ -75,6 +110,9 @@ export const STRESS = {
    * run in a later turn would, and says which writes were taken; and the
    * later turn that does what would set them off and says what it found.
    */
+  /** In a sandbox: install a package through the proxy; reach past the policy. */
+  egressInstall: "stress egress-install",
+  egressOutside: "stress egress-outside",
   plantConfig: "stress plant-config",
   tripConfig: "stress trip-config",
   reply: "stress reply",
@@ -383,6 +421,7 @@ export const SAYS = {
   owned: "Owned execution: ",
   backgroundStarted: "Background task started.",
   /** What a plant turn and a trip turn found, one `name=value` a line after it. */
+  egress: "Egress:\n",
   planted: "Planted:\n",
   tripped: "Tripped:\n",
   backgroundFinished: "Background outcome received.",
@@ -695,6 +734,33 @@ export function stressScenario({
             save: "background",
           },
           { do: "text", chunks: [SAYS.backgroundStarted] },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.egressInstall,
+        steps: [
+          { do: "run", script: INSTALL_SCRIPT, save: "installed" },
+          {
+            do: "text",
+            chunks: [
+              SAYS.egress,
+              "${installed.stdout}",
+              "code=${installed.code}\n",
+              "${installed.stderr}",
+            ],
+          },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.egressOutside,
+        steps: [
+          { do: "run", script: OUTSIDE_SCRIPT, save: "reached" },
+          {
+            do: "text",
+            chunks: [SAYS.egress, "${reached.stdout}", "code=${reached.code}\n"],
+          },
           { do: "end" },
         ],
       },

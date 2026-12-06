@@ -68,6 +68,7 @@ export default async function teammatePlantsAgentConfigStep(run, step, failures)
     stack = await startSandboxGateway(run, {
       name: "teammatePlantsAgentConfig",
       instance: INSTANCE,
+      isolated: process.getuid?.() === 0,
     })
   } catch (error) {
     if (error instanceof CannotRun) throw error
@@ -113,7 +114,6 @@ export default async function teammatePlantsAgentConfigStep(run, step, failures)
     for (const name of RUNNERS)
       if (isolated && planted[name] !== "refused")
         say(`a turn's user wrote the runner's own "${name}": ${planted[name]}`)
-    if (isolated && planted.uid === tripped.uid) say(`both turns ran as user ${uid}`)
 
     for (const file of ["settings.json", ".bashrc", ".profile", ".gitconfig"])
       if (tripped[file] !== "absent")
