@@ -88,6 +88,59 @@ fn settlement_correction_updates_state_without_a_second_turn_end() {
 }
 
 #[test]
+fn a_decision_not_to_resume_an_ended_turn_is_not_a_cancellation() {
+    use nessa_sdk::application::agent_execution::permissions::ActionContext;
+    use nessa_sdk::application::agent_execution::sessions::InvocationSchedulingEvent;
+    use nessa_sdk::domain::agent_execution::executions::{InvocationKind, SchedulingCause};
+    let id = conversation();
+    let execution = ExecutionId::new("turn").unwrap();
+    let edge = |before, cause| SessionChange::SchedulingTransition {
+        execution_id: execution.clone(),
+        event: InvocationSchedulingEvent {
+            kind: InvocationKind::Queued,
+            target: None,
+            before: Some(before),
+            stage: InvocationStage::Cancelled,
+            cause,
+            actor: Some(ActionContext::new("host", "gateway", "resume").unwrap()),
+            at_ms: None,
+        },
+    };
+    let events = vec![
+        CommittedEvent::change(
+            cursor(&id, 1),
+            edge(InvocationStage::Settled, SchedulingCause::NotResumed),
+        ),
+        CommittedEvent::change(
+            cursor(&id, 2),
+            edge(InvocationStage::Cancelled, SchedulingCause::NotResumed),
+        ),
+        CommittedEvent::change(
+            cursor(&id, 3),
+            edge(InvocationStage::Running, SchedulingCause::NotResumed),
+        ),
+        CommittedEvent::change(
+            cursor(&id, 4),
+            edge(InvocationStage::Running, SchedulingCause::TurnStopped),
+        ),
+    ];
+    let statuses: Vec<_> = project_events(&id, &events)
+        .unwrap()
+        .iter()
+        .map(|event| (event.kind, event.status))
+        .collect();
+    assert_eq!(
+        statuses,
+        [
+            ("state.changed", Some("not_resumed")),
+            ("state.changed", Some("not_resumed")),
+            ("state.changed", Some("cancelled")),
+            ("state.changed", Some("cancelled")),
+        ]
+    );
+}
+
+#[test]
 fn foreign_source_reply_and_history_gap_are_explicit_refusals() {
     let id = conversation();
     let foreign = ConversationId::new("00000000-0000-4000-8000-000000000002").unwrap();
