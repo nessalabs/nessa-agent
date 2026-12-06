@@ -26,8 +26,9 @@ export function limitDollars(micros: number): string {
 }
 
 export function draftOf(micros: number): string {
-  const whole = Math.floor(micros / microsPerDollar)
-  const rest = Math.round((micros % microsPerDollar) / microsPerCent)
+  const inCents = Math.round(micros / microsPerCent)
+  const whole = Math.floor(inCents / 100)
+  const rest = inCents % 100
   return rest === 0 ? String(whole) : `${whole}.${String(rest).padStart(2, "0")}`
 }
 

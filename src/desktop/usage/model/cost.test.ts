@@ -25,4 +25,20 @@ describe("money", () => {
     expect(draftOf(400_000_000)).toBe("400")
     expect(draftOf(12_500_000)).toBe("12.50")
   })
+
+  it("[USAGE-001|property|draft-parses] every limit the gateway can hold opens as an amount Save accepts", () => {
+    const near = [0, 1, 4_999, 5_000, 9_999, 10_000, 994_999, 995_000, 999_999, 1_000_000]
+    for (const whole of [0, 1, 19, 999, 123_456])
+      for (const rest of near) {
+        const micros = whole * 1_000_000 + rest
+        expect(microsOf(draftOf(micros)), String(micros)).toBe(
+          Math.round(micros / 10_000) * 10_000,
+        )
+      }
+    for (let micros = 0; micros < 3_000_000; micros += 37)
+      expect(microsOf(draftOf(micros)), String(micros)).toBe(
+        Math.round(micros / 10_000) * 10_000,
+      )
+    expect(draftOf(1_999_999)).toBe("2")
+  })
 })

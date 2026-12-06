@@ -20,7 +20,7 @@ window's own chart is
 
 ## Requirements
 
-- **USAGE-001** [property]: The limit editor sends one change at a time. An answer to an older change moves nothing, a refusal keeps the scope, the period and what was typed, a change is sent only for an amount that parses to cents, and nothing but its own answer moves a change in flight.
+- **USAGE-001** [property]: The limit editor sends one change at a time. An answer to an older change moves nothing, a refusal keeps the scope, the period and what was typed, a change is sent only for an amount that parses to cents, nothing but its own answer moves a change in flight, and every limit the gateway holds opens as an amount Save accepts.
 - **USAGE-002**: A change names the revision the window last read or learned and a request id minted once for that change; after a refusal or a settle the limits are read again, and `revision_conflict` shows as "changed just now".
   Required scenarios: names-revision-and-one-request-id, rereads-after-refusal
 - **USAGE-003**: A limit shows only its share as a percent; the amount, what was spent and the reset day show in the editor. A scope with a day and a month limit shows the fuller one.
