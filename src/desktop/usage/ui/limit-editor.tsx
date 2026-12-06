@@ -96,6 +96,15 @@ export function useLimitEditor({
   }, [shown, target, state.kind, place])
 
   useEffect(() => {
+    const from = anchor.current
+    if (!shown || !from) return
+    from.dataset.limitOpen = ""
+    return () => {
+      delete from.dataset.limitOpen
+    }
+  }, [shown, target])
+
+  useEffect(() => {
     if (!shown) return
     window.addEventListener("resize", place)
     document.addEventListener("scroll", place, true)
