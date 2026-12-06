@@ -54,6 +54,7 @@ pub(crate) struct LeaderSandboxes {
     hub: Arc<RunnerHub>,
     runs: Arc<SandboxRuns>,
     conversations: Arc<LateConversations>,
+    sweep_every: Duration,
 }
 
 #[derive(Default)]
@@ -102,7 +103,9 @@ impl LeaderSandboxes {
         organization: OrganizationId,
         deployment_secrets: Option<&DeploymentSecrets>,
     ) -> Result<Option<Arc<Self>>, RunError> {
-        let Some(SandboxProviderConfig::LocalProcess { runner }) = config.sandbox_provider() else {
+        let Some(SandboxProviderConfig::LocalProcess { runner, timing }) =
+            config.sandbox_provider()
+        else {
             return Ok(None);
         };
         if config.port == 0 {
@@ -131,6 +134,7 @@ impl LeaderSandboxes {
         let audit = MemorySandboxAudit::new();
         let conversations = Arc::new(LateConversations::default());
         let policy = CedarConversationAccessPolicy::new().map_err(failed("egress policy"))?;
+        let defaults = Budgets::default();
         let controller = Arc::new(SandboxController::new(ControllerParts {
             term: ControllerTerm {
                 epoch: leader.epoch(),
@@ -169,7 +173,10 @@ impl LeaderSandboxes {
                     port: config.port,
                 }],
             },
-            budgets: Budgets::default(),
+            budgets: Budgets {
+                wake: timing.wake.unwrap_or(defaults.wake),
+                lost_runner: timing.lost_runner.unwrap_or(defaults.lost_runner),
+            },
             clock: wall_clock(),
             audit: Arc::new(audit.clone()),
         }));
@@ -184,7 +191,15 @@ impl LeaderSandboxes {
                 idle_report_ms: 30_000,
             },
         ));
-        let runs = SandboxRuns::new(controller.clone(), Arc::new(audit), RunTiming::default());
+        let run_defaults = RunTiming::default();
+        let runs = SandboxRuns::new(
+            controller.clone(),
+            Arc::new(audit),
+            RunTiming {
+                idle_sleep: timing.idle_sleep.unwrap_or(run_defaults.idle_sleep),
+                ..run_defaults
+            },
+        );
         let hub = Arc::new(RunnerHub::new(
             admission,
             Arc::new(NoModelAccounts),
@@ -198,6 +213,7 @@ impl LeaderSandboxes {
             hub,
             runs,
             conversations,
+            sweep_every: timing.sweep.unwrap_or(SWEEP_EVERY),
         })))
     }
 
@@ -237,6 +253,7 @@ impl LeaderSandboxes {
         );
         let controller = self.controller.clone();
         let hub = self.hub.clone();
+        let sweep_every = self.sweep_every;
         scheduler.spawn(
             "sandbox_sweep",
             Box::pin(async move {
@@ -244,7 +261,7 @@ impl LeaderSandboxes {
                     if let Err(error) = controller.sweep(hub.as_ref()).await {
                         tracing::warn!(?error, "the sandbox sweep did not finish");
                     }
-                    nessa_timer::clock::sleep(SWEEP_EVERY).await;
+                    nessa_timer::clock::sleep(sweep_every).await;
                 }
             }),
         );
