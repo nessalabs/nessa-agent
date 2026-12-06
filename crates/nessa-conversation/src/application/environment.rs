@@ -869,9 +869,12 @@ impl LiveLease {
             }
         }
     }
-    /// The wait for this lease's hold to account for a lease whose stop did
-    /// not confirm, when the hold has one.
+    /// The wait for this lease's hold to account for an end it left
+    /// unanswered, when its release is unanswered and the hold has one.
     pub fn accounted(&self) -> Option<EnvironmentFuture<'static, ()>> {
+        if self.release_answered() {
+            return None;
+        }
         self.hold.as_ref().and_then(|hold| hold.accounted())
     }
 

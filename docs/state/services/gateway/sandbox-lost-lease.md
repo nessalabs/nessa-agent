@@ -27,7 +27,8 @@ model:
     Drop: "The runner's connection drops; the runner and the run stay alive."
     Redial: "The runner dials again and is adopted; its hello lists the run if it
       still holds it, and a stop owed to a run it no longer lists is settled."
-    OwedStop: "The leader's owed stop reaches the runner, which kills the run."
+    OwedStop: "The leader's owed stop reaches the runner, which kills the run and
+      says so: the debt is settled."
     Exit: "The run exits and the runner says so, with its cleanup confirmed."
     LostBudget: "No adopted connection for the lost budget: the table ends the run
       as lost and owes its runner a stop."
@@ -41,16 +42,18 @@ model:
     SweepSettle: "The provider stopped the instance; the record sleeps."
     IdleSleep: "An awake sandbox with no open run sleeps on its own."
     Open: "The conversation's next lease opens."
+    OwedStopUnsure: "The owed stop reaches the runner, which cannot confirm the
+      kill: the debt is settled and the run is held as an unconfirmed exit."
     UnsureExit: "The run exits and the runner cannot confirm its cleanup: what the
       run started may still be there."
     Reset: "A person resets the sandbox with no run open: the record sleeps at once
       on a new generation and the old instance is destroyed behind it."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-06T09:11:25.206Z
+  date: 2026-12-06T09:43:53.255Z
   config: tla/services/gateway/SandboxLostLease.cfg
-  modelDigest: 662bdf434c2f9b16045330d385355007f1d2d1be0ab5ae7fd47b3685ae00712a
-  states: 454
+  modelDigest: 20c07cf003bc3a253f80a9c7fe956701247155ed09219b6c9deac420f32ad21e
+  states: 483
   held:
     - TypeOK
     - NoOpeningBesideTheRun
@@ -114,9 +117,10 @@ cleanup again within the same budget, so the two cannot split.
 
 A kept slot waits on the hold's `accounted` future, which resolves when that
 answer exists, and then asks the stop again, as the gateway and not as the
-person whose stop was kept. Each slot has one such wait and one such ask,
-however many stops find it kept; a stop that still does not confirm is left
-to the person's close, as in every other environment. The wait ends with the
+person whose stop was kept. Each slot has one such wait, however many stops
+find it kept. An ask that still does not confirm while the hold's End is
+unanswered waits for the answer again, a few times at most; after that the
+stop is left to the person's close, as in every other environment. The wait ends with the
 gateway or once its slot is gone. Nothing polls the conversation: the sandbox
 publishes a change whenever its record or a link changes, and the wait reads
 the answer again on each change and on the run table's tick.
@@ -125,10 +129,11 @@ A lease that ends as lost is closed for good. The turn that was running ends
 once, interrupted, and is not run again; the next message opens a new lease
 on the next generation, restored from the snapshot the sweep took.
 
-Known bound: when the connection drops past the lost budget and the runner
-dials again still listing the run, the owed stop is sent, but the table has
-let the entry go, so the runner's exit does not clear the debt. The chat then
-opens again at the next hello or when the sandbox sleeps.
+The runner's word about a run is taken even after the table gave the run
+up. A confirmed exit of a run that is owed a stop settles the debt and takes
+the run off the adopted listing, so the chat opens again at once. An
+unconfirmed one moves the run to the remembered set above. Without this a
+later hello, which never lists a run that exited, would read as "gone".
 
 The model checks one safety rule, `NoOpeningBesideTheRun`, and one liveness
 rule, `SlotLetGo`: under fair steps every lease's slot is let go. The two
@@ -141,6 +146,7 @@ defences that liveness needs each also have a safety rule a control can break:
 | A kept stop is never asked again | `KeptStopIsAskedAgain` |
 | No sweep for a runner gone past its budget | `LostRunnerIsSwept` |
 | An exit the runner could not confirm counts as gone at once | `NoOpeningBesideTheRun` |
+| The exit word of a run already given up on is dropped | `NoOpeningBesideTheRun` |
 | Witness: a slot is kept with its End unanswered | `Witness` |
 | Witness: the next lease opens after a crash | `Witness` |
 
@@ -157,3 +163,4 @@ defence is in the model and that the control removes the defence.
 | `Crash`: the runner dies and the run's processes outlive it | `AnswerOnlyAccounted` | End answers released whatever the sandbox knows | `NoOpeningBesideTheRun` |
 | `LostBudget`: the run is given up on while the slot is kept | `RetryWhenAccounted` | A kept stop is never asked again | `KeptStopIsAskedAgain` |
 | `Drop`: the connection drops and the runner never dials again | `SweepLostRunner` | No sweep for a runner gone past its budget | `LostRunnerIsSwept` |
+| `OwedStopUnsure`: the runner cannot confirm the kill of a run already given up on | `WordSettlesGivenUp` | The exit word of a run already given up on is dropped | `NoOpeningBesideTheRun` |

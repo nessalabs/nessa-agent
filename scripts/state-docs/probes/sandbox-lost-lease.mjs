@@ -41,6 +41,12 @@ export const probes = [
   },
   {
     document: "gateway-sandbox-lost-lease",
+    name: "The exit word of a run already given up on is dropped",
+    expectedRules: ["NoOpeningBesideTheRun"],
+    mutate: off("WordSettlesGivenUp"),
+  },
+  {
+    document: "gateway-sandbox-lost-lease",
     name: "Witness: a slot is kept with its End unanswered",
     expectedRules: ["Witness"],
     mutate: witness('slot # "retained"'),

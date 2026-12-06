@@ -264,6 +264,8 @@ const RETIRING_AT_ONCE: usize = 64;
 const RETIRING_PLACE_HELD: Duration = Duration::from_secs(1);
 const DELETION_RETRY_DELAY: Duration = Duration::from_secs(1);
 const KEPT_SLOT_CHECK: Duration = Duration::from_secs(5);
+const KEPT_SLOT_ASKS: usize = 5;
+const KEPT_SLOT_ASK_AGAIN: Duration = Duration::from_secs(1);
 
 /// One creation's place among the live conversations, held from its capacity
 /// check until its slot is in the map (`Inner::creating`).
@@ -8360,7 +8362,7 @@ impl ConversationService {
         .unwrap_or(Err(AgentError::CleanupUncertain))
     }
 
-    /// Ask a kept stop again, once, when the environment can account for
+    /// Ask a kept stop again when the environment can account for
     /// its lease (`docs/state/services/gateway/sandbox-lost-lease.md`). The
     /// slot stays kept, and the conversation closed, until that stop
     /// confirms. Nothing is asked once the slot is gone or holds another
@@ -8374,43 +8376,59 @@ impl ConversationService {
     ) {
         let service = self.clone();
         tokio::spawn(async move {
-            tokio::pin!(accounted);
-            loop {
-                tokio::select! {
-                    () = &mut accounted => break,
-                    () = service.retired() => return,
-                    () = tokio::time::sleep(KEPT_SLOT_CHECK) => {
-                        if slot.strong_count() == 0 {
-                            return;
+            let mut accounted = accounted;
+            for _ in 0..KEPT_SLOT_ASKS {
+                loop {
+                    tokio::select! {
+                        () = &mut accounted => break,
+                        () = service.retired() => return,
+                        () = tokio::time::sleep(KEPT_SLOT_CHECK) => {
+                            if slot.strong_count() == 0 {
+                                return;
+                            }
                         }
                     }
                 }
-            }
-            let Some(slot) = slot.upgrade() else {
-                return;
-            };
-            let current = service.inner.conversations.lock().await.get(&id).cloned();
-            if !current.is_some_and(|current| Arc::ptr_eq(&current, &slot)) {
-                return;
-            }
-            let Ok(actor) = ActionContext::new(
-                "gateway",
-                "lease_accounted",
-                format!("accounted-{}", Uuid::new_v4()),
-            ) else {
-                return;
-            };
-            let (cause, end) = by;
-            match service
-                .stop_and_release(&id, slot, &actor, &McpAppInitiator::System, cause, end)
-                .await
-            {
-                Ok(()) => {
+                let Some(slot) = slot.upgrade() else {
+                    return;
+                };
+                let current = service.inner.conversations.lock().await.get(&id).cloned();
+                if !current.is_some_and(|current| Arc::ptr_eq(&current, &slot)) {
+                    return;
+                }
+                let Ok(actor) = ActionContext::new(
+                    "gateway",
+                    "lease_accounted",
+                    format!("accounted-{}", Uuid::new_v4()),
+                ) else {
+                    return;
+                };
+                let (cause, end) = by;
+                let stopped = service
+                    .stop_and_release(
+                        &id,
+                        slot.clone(),
+                        &actor,
+                        &McpAppInitiator::System,
+                        cause,
+                        end,
+                    )
+                    .await;
+                let Err(stop) = stopped else {
                     tracing::info!(conversation_id = %id, "a kept stop confirmed once its environment accounted for the lease");
-                }
-                Err(stop) => {
-                    tracing::warn!(conversation_id = %id, ?stop, "a stop asked again after its environment accounted for the lease did not confirm cleanup");
-                }
+                    return;
+                };
+                tracing::warn!(conversation_id = %id, ?stop, "a stop asked again after its environment accounted for the lease did not confirm cleanup");
+                let again = slot
+                    .value
+                    .get()
+                    .and_then(|live| live.as_ref().ok())
+                    .and_then(|live| live.lease.accounted());
+                let Some(again) = again else {
+                    return;
+                };
+                accounted = again;
+                tokio::time::sleep(KEPT_SLOT_ASK_AGAIN).await;
             }
         });
     }

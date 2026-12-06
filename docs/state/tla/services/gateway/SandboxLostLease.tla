@@ -10,6 +10,7 @@ EXTENDS Naturals
 AnswerOnlyAccounted == TRUE
 RetryWhenAccounted == TRUE
 SweepLostRunner == TRUE
+WordSettlesGivenUp == TRUE
 
 ControlScope == TRUE
 
@@ -95,13 +96,28 @@ Redial ==
   /\ owed' = (owed /\ proc)
   /\ UNCHANGED <<proc, inst, record, run, disowned, slot, next, drops>>
 
+\* The owed stop reaches the runner, which kills the run and says so. Its
+\* word settles the debt: confirmed, the run is gone; unconfirmed, the run
+\* is held like any exit the runner could not confirm.
 OwedStop ==
   /\ runner = "up"
   /\ owed
   /\ listed
   /\ proc
   /\ proc' = FALSE
-  /\ UNCHANGED <<runner, listed, inst, record, run, disowned, owed, slot, next, drops>>
+  /\ owed' = FALSE
+  /\ listed' = FALSE
+  /\ UNCHANGED <<runner, inst, record, run, disowned, slot, next, drops>>
+
+OwedStopUnsure ==
+  /\ runner = "up"
+  /\ owed
+  /\ listed
+  /\ proc
+  /\ owed' = FALSE
+  /\ listed' = FALSE
+  /\ run' = IF WordSettlesGivenUp THEN "unsure" ELSE run
+  /\ UNCHANGED <<runner, proc, inst, record, disowned, slot, next, drops>>
 
 Exit ==
   /\ runner = "up"
@@ -196,7 +212,7 @@ Open ==
 Next ==
   \/ Crash \/ Drop \/ Redial \/ OwedStop \/ Exit \/ LostBudget
   \/ Stop \/ End \/ Retry \/ SweepAsk \/ SweepSettle \/ IdleSleep \/ Open
-  \/ UnsureExit \/ Reset
+  \/ UnsureExit \/ Reset \/ OwedStopUnsure
 
 Spec ==
   /\ Init

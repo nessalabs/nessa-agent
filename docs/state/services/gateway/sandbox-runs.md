@@ -150,7 +150,10 @@ it, never "released".
 A run whose runner reported its end with cleanup it could not confirm is
 remembered the same way, with no stop owed: the table answers "unknown" for
 it until the record no longer names that instance live, whatever a later
-hello lists (see [sandbox-lost-lease.md](sandbox-lost-lease.md)).
+hello lists (see [sandbox-lost-lease.md](sandbox-lost-lease.md)). The
+runner's exit word for a run that is owed a stop is taken although the frame
+itself is dropped: confirmed, it ends the debt and takes the run off the
+adopted listing; unconfirmed, it moves the run to that remembered set.
 
 A second stop on a stopping run is taken only when it is stricter (less
 grace or a sooner kill): the table sends it, and the deadline moves to the

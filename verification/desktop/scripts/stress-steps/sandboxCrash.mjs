@@ -83,14 +83,15 @@ export default async function sandboxCrashStep(run, step, failures) {
         refusals += 1
         return false
       }
-      return view.messages.some(
-        (each) => each.userText === text && each.status !== "running",
+      return (
+        refusals > 0 &&
+        view.messages.some((each) => each.userText === text && each.status !== "running")
       )
     }, REOPENS_WITHIN_MS)
     const closedFor = Date.now() - killedAt
     if (!reopened) {
       say(
-        `${REOPENS_WITHIN_MS} ms after its runner died the chat still ${view ? `shows ${JSON.stringify(summary(view))}` : "refuses reads as closed"}`,
+        `${REOPENS_WITHIN_MS} ms after its runner died the chat still ${view ? `shows ${JSON.stringify(summary(view))}` : "refuses reads as closed"} (${refusals} reads refused)`,
       )
       return
     }
@@ -99,8 +100,6 @@ export default async function sandboxCrashStep(run, step, failures) {
       say(`the cut turn is ${JSON.stringify(summary(view))}, not one turn ended early`)
     const left = [...runners.filter(alive), ...processesUnder(folder)]
     const slept = view.sandbox
-    if (refusals === 0)
-      say("the chat was never closed while its lost run was unaccounted")
     if (slept?.state !== "asleep" || slept.generation !== first)
       say(`the chat opened again with its sandbox ${JSON.stringify(slept)}`)
     if (left.length)
