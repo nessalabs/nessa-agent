@@ -69,6 +69,7 @@ pub struct Environments {
     here: Arc<dyn Environment>,
     places: Arc<dyn ConversationPlaces>,
     sandboxes: Option<(Arc<dyn OrgSandboxes>, Arc<dyn SandboxEnvironments>)>,
+    team_here: Option<Arc<dyn SandboxEnvironments>>,
 }
 
 pub trait SandboxEnvironments: Send + Sync {
@@ -116,6 +117,7 @@ impl Environments {
             here,
             places,
             sandboxes: None,
+            team_here: None,
         }
     }
 
@@ -125,6 +127,11 @@ impl Environments {
         environments: Arc<dyn SandboxEnvironments>,
     ) -> Self {
         self.sandboxes = Some((sandboxes, environments));
+        self
+    }
+
+    pub fn with_team_here(mut self, environments: Arc<dyn SandboxEnvironments>) -> Self {
+        self.team_here = Some(environments);
         self
     }
 
@@ -144,9 +151,11 @@ impl Environments {
         initiator: Option<&str>,
     ) -> Result<Arc<dyn Environment>, ConversationError> {
         self.places.read(conversation).await?;
-        Ok(match &self.sandboxes {
-            Some((_, environments)) => environments.environment(conversation, initiator),
-            None => self.here.clone(),
+        Ok(match (&self.sandboxes, &self.team_here) {
+            (Some((_, environments)), _) | (None, Some(environments)) => {
+                environments.environment(conversation, initiator)
+            }
+            (None, None) => self.here.clone(),
         })
     }
 

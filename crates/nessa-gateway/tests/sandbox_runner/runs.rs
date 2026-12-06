@@ -93,6 +93,7 @@ async fn opened(world: &World) -> (Arc<dyn SandboxRun>, InstanceKey, Client) {
 
 fn launch() -> HarnessLaunch {
     HarnessLaunch {
+        here: None,
         environment: BTreeMap::from([(
             OsString::from("ANTHROPIC_MODEL"),
             OsString::from("claude-sonnet"),

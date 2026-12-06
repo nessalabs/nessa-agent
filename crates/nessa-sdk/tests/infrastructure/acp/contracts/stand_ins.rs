@@ -143,6 +143,83 @@ async fn a_hosted_open_is_offered_what_the_source_says_for_its_session() {
         .all(|server| server.command == std::path::Path::new("/remote/relay")));
 }
 
+struct HereHost(PathBuf, &'static str);
+impl crate::application::agent_execution::providers::HarnessHost for HereHost {
+    fn paths_here(&self) -> bool {
+        true
+    }
+    fn context_environment(&self) -> Vec<(OsString, OsString)> {
+        vec![("CLAUDE_CONFIG_DIR".into(), self.1.into())]
+    }
+    fn workspace(&self) -> &std::path::Path {
+        &self.0
+    }
+    fn start(
+        &self,
+        _: crate::application::agent_execution::providers::HarnessLaunch,
+    ) -> Result<crate::application::agent_execution::providers::HarnessProcess, AgentError> {
+        Err(AgentError::InvalidInput("not started in this test".into()))
+    }
+}
+
+fn here_host(
+    workspace: PathBuf,
+    home: &'static str,
+) -> Arc<dyn crate::application::agent_execution::providers::HarnessHost> {
+    Arc::new(HereHost(workspace, home))
+}
+
+struct NamedBySession;
+impl McpServerSource for NamedBySession {
+    fn servers(&self) -> Vec<StdioMcpServer> {
+        Vec::new()
+    }
+    fn servers_for<'a>(
+        &'a self,
+        session: &'a SessionId,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Vec<StdioMcpServer>> + Send + 'a>> {
+        Box::pin(async move {
+            vec![StdioMcpServer {
+                name: session.as_str().into(),
+                command: "/bin/stand-in".into(),
+                args: vec![],
+            }]
+        })
+    }
+}
+
+#[tokio::test]
+async fn spec_ttoken_010_a_host_here_keeps_each_sessions_own_servers_and_leaves_the_credentials_behind(
+) {
+    let (root, config, _) = test_acp_configuration("stand-ins", 16);
+    let mut config = with_stand_ins(config);
+    config.mcp_servers = McpServerList::read_from(Arc::new(NamedBySession));
+    config
+        .credential_environment
+        .insert("ANTHROPIC_API_KEY".into(), "the-key".into());
+    let workspace = root.path().join("team");
+    let here = config.for_host(&here_host(workspace.clone(), "/homes/team/claude"));
+    let session = SessionId::new("team-chat").unwrap();
+    let opened = here.mcp_servers.opened_for(Some(&session)).await.current();
+    assert_eq!(opened.len(), 1);
+    assert_eq!(opened[0].name, "team-chat");
+    assert_eq!(opened[0].command, std::path::Path::new("/bin/stand-in"));
+    let (_, held) = here.stand_ins.opened(Some(&session));
+    assert!(held.is_some());
+    assert!(here.credential_environment.is_empty());
+    assert_eq!(here.workspace, workspace);
+    assert_eq!(
+        here.environment.get(&OsString::from("CLAUDE_CONFIG_DIR")),
+        Some(&OsString::from("/homes/team/claude"))
+    );
+    let elsewhere = config.for_host(&here_host(workspace.clone(), "/homes/other/claude"));
+    assert_ne!(
+        crate::infrastructure::acp::sessions::identity::model_change_context(&here, None),
+        crate::infrastructure::acp::sessions::identity::model_change_context(&elsewhere, None),
+        "the native home a host here launches in is part of the restoration identity"
+    );
+}
+
 /// The entries the fixture recorded for `method` (`new` or `resume`).
 fn recorded(root: &tempfile::TempDir, method: &str) -> Value {
     let path = root.path().join(format!("mcp-servers-{method}"));
