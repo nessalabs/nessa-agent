@@ -1,7 +1,99 @@
 use nessa_sql::{
-    params, BlockingDatabase, Dialect, Epoch, PoolOptions, PostgresTarget, SqlError, SqlSchema,
-    SqlStore,
+    params, BlockingDatabase, Dialect, Epoch, PoolOptions, PostgresTarget, SqlError, SqlReader,
+    SqlSchema, SqlStore,
 };
+
+const NEWER: SqlSchema = SqlSchema {
+    name: "contract_items",
+    sqlite: "PRAGMA user_version = 2;
+CREATE TABLE items(id TEXT PRIMARY KEY);",
+    postgres: "CREATE TABLE items(id text PRIMARY KEY);",
+};
+
+fn reader_contract(early: SqlReader, newer: SqlReader, open: &Open<'_>) {
+    let count = |reader: &SqlReader| -> Result<i64, SqlError> {
+        reader.read(|tx| {
+            tx.query_one("SELECT count(*) FROM items", params![])?
+                .get(0)
+        })
+    };
+    assert!(matches!(count(&early), Err(SqlError::Unopened)));
+    assert!(matches!(count(&newer), Err(SqlError::Unopened)));
+    let store = open(epoch(1)).unwrap();
+    assert_eq!(count(&early).unwrap(), 0);
+    assert!(matches!(
+        count(&newer),
+        Err(SqlError::SchemaMismatch {
+            found: 1,
+            expected: 2
+        })
+    ));
+    let absent: Result<i64, SqlError> = early.read(|tx| {
+        tx.query_one("SELECT count(*) FROM no_such_table", params![])?
+            .get(0)
+    });
+    assert!(
+        matches!(absent, Err(SqlError::Unavailable(_))),
+        "a table an opened store lacks is a fault, not an unopened store: {absent:?}"
+    );
+    assert_eq!(count(&store.reader()).unwrap(), 0);
+    for reader in [&early, &store.reader()] {
+        let insert = "INSERT INTO items(id, n, f) VALUES('sneaked', 1, 0) RETURNING id";
+        for escape in [
+            "SET TRANSACTION READ WRITE",
+            "COMMIT",
+            "END",
+            "ROLLBACK",
+            "/* */ COMMIT",
+            "BEGIN",
+        ] {
+            let sneaked: Result<Vec<nessa_sql::Row>, SqlError> = reader.read(|tx| {
+                let left = tx.query(escape, params![]);
+                assert!(
+                    matches!(left, Err(SqlError::Invalid(_))),
+                    "{escape}: {left:?}"
+                );
+                tx.query(insert, params![])
+            });
+            assert!(matches!(sneaked, Err(SqlError::Invalid(_))), "{sneaked:?}");
+        }
+        for write in [
+            "WITH made AS (INSERT INTO items(id, n, f) VALUES('cte', 1, 0) RETURNING id) SELECT id FROM made",
+            "SELECTED",
+            "SELECT 1; COMMIT",
+            "SELECT",
+            "select id into copied from items",
+        ] {
+            let refused: Result<Vec<nessa_sql::Row>, SqlError> =
+                reader.read(|tx| tx.query(write, params![]));
+            assert!(refused.is_err(), "{write}");
+        }
+        let lower: Result<i64, SqlError> = reader.read(|tx| {
+            tx.query_one("  select count(*) FROM items", params![])?
+                .get(0)
+        });
+        assert_eq!(lower.unwrap(), 0, "nothing a reader ran is kept");
+    }
+    let moved = match store.dialect() {
+        Dialect::Sqlite => "PRAGMA user_version = 2",
+        Dialect::Postgres => {
+            "UPDATE nessa_schema_versions SET version = 2 WHERE component = 'contract_items'"
+        }
+    };
+    store
+        .write(|tx| -> Result<(), SqlError> { tx.execute_batch(moved) })
+        .unwrap();
+    assert!(
+        matches!(
+            count(&early),
+            Err(SqlError::SchemaMismatch {
+                found: 2,
+                expected: 1
+            })
+        ),
+        "a reader that has read before still checks the version it reads"
+    );
+}
 
 const SCHEMA: SqlSchema = SqlSchema {
     name: "contract_items",
@@ -131,6 +223,15 @@ fn postgres_store_keeps_the_contract() {
         database: BlockingDatabase::open(&url, PoolOptions::default()).unwrap(),
         schema,
     };
+    let unopened = PostgresTarget {
+        database: target.database.clone(),
+        schema: format!("contract_reader_{}", std::process::id()),
+    };
+    reader_contract(
+        SqlReader::postgres(&unopened, SCHEMA).unwrap(),
+        SqlReader::postgres(&unopened, NEWER).unwrap(),
+        &|epoch| SqlStore::postgres(&unopened, SCHEMA, epoch),
+    );
     suite(
         &|epoch| SqlStore::postgres(&target, SCHEMA, epoch),
         Dialect::Postgres,
@@ -145,4 +246,84 @@ fn postgres_store_keeps_the_contract() {
         swallowed.is_err(),
         "Postgres cannot go on after a failed statement"
     );
+}
+
+#[test]
+fn spec_dsec_004_a_reader_neither_writes_nor_opens_the_store() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("reader.sqlite3");
+    let fresh = private.join("fresh.sqlite3");
+    reader_contract(
+        SqlReader::sqlite(&fresh, SCHEMA).unwrap(),
+        SqlReader::sqlite(&fresh, NEWER).unwrap(),
+        &|epoch| SqlStore::sqlite(&fresh, SCHEMA, epoch),
+    );
+    let early = nessa_sql::SqlReader::sqlite(&path, SCHEMA).unwrap();
+    let unopened: Result<i64, SqlError> =
+        early.read(|tx| tx.query_one("SELECT n FROM items", params![])?.get(0));
+    assert!(matches!(unopened, Err(SqlError::Unopened)), "{unopened:?}");
+    let store = SqlStore::sqlite(&path, SCHEMA, epoch(4)).unwrap();
+    store
+        .write(|tx| -> Result<u64, SqlError> {
+            tx.execute("INSERT INTO items(id, n, f) VALUES('r', 7, 0)", params![])
+        })
+        .unwrap();
+    let reader = nessa_sql::SqlReader::sqlite(&path, SCHEMA).unwrap();
+    let read = |reader: &nessa_sql::SqlReader| -> i64 {
+        reader
+            .read(|tx| -> Result<i64, SqlError> {
+                tx.query_one("SELECT n FROM items WHERE id = ?1", params!["r"])?
+                    .get(0)
+            })
+            .unwrap()
+    };
+    assert_eq!(read(&reader), 7);
+    let refused: Result<u64, SqlError> =
+        reader.read(|tx| tx.execute("UPDATE items SET n = 8 WHERE id = 'r'", params![]));
+    assert!(matches!(refused, Err(SqlError::Invalid(_))), "{refused:?}");
+    let sneaked: Result<Vec<nessa_sql::Row>, SqlError> = reader.read(|tx| {
+        tx.query(
+            "UPDATE items SET n = 8 WHERE id = 'r' RETURNING n",
+            params![],
+        )
+    });
+    assert!(sneaked.is_err(), "a reader's connection cannot write");
+    assert_eq!(read(&early), 7);
+    let shared = store.reader();
+    assert_eq!(read(&shared), 7);
+    let through: Result<u64, SqlError> =
+        shared.read(|tx| tx.execute("DELETE FROM items", params![]));
+    assert!(matches!(through, Err(SqlError::Invalid(_))), "{through:?}");
+    let replaced = private.join("replaced.sqlite3");
+    let seen = SqlReader::sqlite(&replaced, SCHEMA).unwrap();
+    let rows = |reader: &SqlReader| -> Result<i64, SqlError> {
+        reader.read(|tx| {
+            tx.query_one("SELECT count(*) FROM items", params![])?
+                .get(0)
+        })
+    };
+    let before = SqlStore::sqlite(&replaced, SCHEMA, epoch(1)).unwrap();
+    before
+        .write(|tx| -> Result<u64, SqlError> {
+            tx.execute("INSERT INTO items(id, n, f) VALUES('old', 1, 0)", params![])
+        })
+        .unwrap();
+    assert_eq!(rows(&seen).unwrap(), 1);
+    drop(before);
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(private.join(format!("replaced.sqlite3{suffix}")));
+    }
+    assert!(matches!(rows(&seen), Err(SqlError::Unopened)));
+    let after = SqlStore::sqlite(&replaced, SCHEMA, epoch(1)).unwrap();
+    assert_eq!(
+        rows(&seen).unwrap(),
+        0,
+        "a reader reads the file that is there"
+    );
+    drop(after);
+    drop(SqlStore::sqlite(&path, SCHEMA, epoch(9)).unwrap());
+    assert_eq!(read(&reader), 7);
+    assert_eq!(SqlStore::sqlite_fence(&path).unwrap(), 9);
 }

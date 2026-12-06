@@ -1548,6 +1548,18 @@
       "grant": "conversation.write",
       "lane": "requests",
       "result": "ConversationMutationResult"
+    },
+    "connector.authorize": {
+      "params": "ConnectorRefParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ConnectorAuthorizeResult"
+    },
+    "connector.revoke": {
+      "params": "ConnectorRefParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ConnectorChangeResult"
     }
   },
   "events": {

@@ -226,6 +226,8 @@ jobs:
           packer fmt -check -diff sandbox.pkr.hcl
           packer init sandbox.pkr.hcl
           packer validate -syntax-only sandbox.pkr.hcl
+      - run: cargo test -p nessa-secrets
+      - run: cargo clippy -p nessa-secrets --all-targets -- -D warnings
       - run: node scripts/check-architecture.mjs
       # The official client and protocol checks do not require the desktop UI's
       # separate repository. Install only their tooling in an isolated harness.
