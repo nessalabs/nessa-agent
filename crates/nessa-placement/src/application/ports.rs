@@ -13,6 +13,7 @@ pub enum PlacementError {
     Stale { epoch: PlacementEpoch },
     NotFound,
     Taken,
+    Full,
 }
 
 impl std::fmt::Display for PlacementError {
@@ -27,6 +28,7 @@ impl std::fmt::Display for PlacementError {
             Self::Stale { epoch } => write!(formatter, "placement is at epoch {epoch}"),
             Self::NotFound => formatter.write_str("no such placement"),
             Self::Taken => formatter.write_str("the name or key belongs to another deployment"),
+            Self::Full => formatter.write_str("the cell holds as many replicas as a cell may"),
         }
     }
 }

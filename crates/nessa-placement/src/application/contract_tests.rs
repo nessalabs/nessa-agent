@@ -9,7 +9,10 @@ use std::time::Duration;
 
 pub const CONTRACT_DOMAIN: &str = "cells.example";
 
-pub async fn placement_contract(store: &dyn PlacementStore, feed: &dyn PlacementFeed) {
+pub async fn placement_contract(
+    store: &dyn PlacementStore,
+    feed: &dyn PlacementFeed,
+) -> PlacementSnapshot {
     let eu = CellId::new("eu1").unwrap();
     let us = CellId::new("us1").unwrap();
     let a = SlotId::new("a").unwrap();
@@ -31,6 +34,12 @@ pub async fn placement_contract(store: &dyn PlacementStore, feed: &dyn Placement
     };
 
     assert_eq!(feed.snapshot().await.unwrap(), PlacementSnapshot::default());
+    assert_eq!(
+        feed.resolve(&RouteKey::Deployment(acme.clone()), PlacementEpoch::FIRST)
+            .await,
+        Err(PlacementError::NotFound),
+        "an authority with no change yet has no epoch to answer with"
+    );
     assert_eq!(
         store.place(&acme, &eu, None).await,
         Err(PlacementError::NotFound),
@@ -216,6 +225,41 @@ pub async fn placement_contract(store: &dyn PlacementStore, feed: &dyn Placement
     let moved_beta = moved(store.place(&beta, &us, Some(beta_placed)).await.unwrap());
     assert!(third < back && back < moved_beta);
 
+    let wide = CellId::new("wide").unwrap();
+    let mut at = None;
+    for index in 0..crate::MAX_CELL_REPLICAS {
+        let slot = SlotId::new(format!("r{index}")).unwrap();
+        at = Some(moved(
+            store
+                .replica(&wide, &slot, &address("10.2.0.1:7443"), at)
+                .await
+                .unwrap(),
+        ));
+    }
+    assert_eq!(
+        store
+            .replica(
+                &wide,
+                &SlotId::new("one-more").unwrap(),
+                &address("10.2.0.2:7443"),
+                at
+            )
+            .await,
+        Err(PlacementError::Full),
+        "the authority never makes a cell that a reader would refuse"
+    );
+    moved(
+        store
+            .replica(
+                &wide,
+                &SlotId::new("r0").unwrap(),
+                &address("10.2.0.3:7443"),
+                at,
+            )
+            .await
+            .unwrap(),
+    );
+
     let last = feed.snapshot().await.unwrap();
     assert_eq!(last.deployments[&acme].cell, us);
     assert_eq!(last.deployments[&beta].epoch, moved_beta);
@@ -235,4 +279,5 @@ pub async fn placement_contract(store: &dyn PlacementStore, feed: &dyn Placement
         cache, last,
         "a subscriber from before the first change converges on the snapshot"
     );
+    last
 }

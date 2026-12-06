@@ -165,6 +165,30 @@
         "kind": "host",
         "host": "chat.acme.com"
       }
+    },
+    {
+      "name": "port 0 is not a port",
+      "raw": "acme.cells.example:0",
+      "domain": "cells.example",
+      "key": null
+    },
+    {
+      "name": "a port has no leading zero",
+      "raw": "acme.cells.example:0443",
+      "domain": "cells.example",
+      "key": null
+    },
+    {
+      "name": "a port has at most five digits",
+      "raw": "acme.cells.example:000000443",
+      "domain": "cells.example",
+      "key": null
+    },
+    {
+      "name": "a port has no sign",
+      "raw": "acme.cells.example:+443",
+      "domain": "cells.example",
+      "key": null
     }
   ],
   "apply": [
@@ -2238,6 +2262,161 @@
       "name": "a resolve response must say so",
       "def": "ResolveResponse",
       "value": {},
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "an address port with a leading zero",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "cell",
+        "cell": "eu1",
+        "epoch": "1",
+        "replicas": [
+          {
+            "replica": "a",
+            "address": "10.0.0.1:0443",
+            "weight": 1
+          }
+        ]
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "an address port with a sign",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "cell",
+        "cell": "eu1",
+        "epoch": "1",
+        "replicas": [
+          {
+            "replica": "a",
+            "address": "10.0.0.1:+443",
+            "weight": 1
+          }
+        ]
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "an address port of more than five digits",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "cell",
+        "cell": "eu1",
+        "epoch": "1",
+        "replicas": [
+          {
+            "replica": "a",
+            "address": "10.0.0.1:00000000443",
+            "weight": 1
+          }
+        ]
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a weight written with a fraction part of zero (an integral form the schema cannot say)",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "cell",
+        "cell": "eu1",
+        "epoch": "1",
+        "replicas": [
+          {
+            "replica": "a",
+            "address": "10.0.0.1:7443",
+            "weight": 1.0
+          }
+        ]
+      },
+      "schema": true,
+      "decoder": false
+    },
+    {
+      "name": "an update as a list of its values",
+      "def": "PlacementUpdate",
+      "value": ["removed", "acme", "8"],
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a replica as a list of its values",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "cell",
+        "cell": "eu1",
+        "epoch": "1",
+        "replicas": [["a", "10.0.0.1:7443", 1]]
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a bound key as a list of its values",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "key",
+        "key": ["host", "chat.acme.com"],
+        "deployment": "acme"
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a key as a list of its values",
+      "def": "RouteKey",
+      "value": ["deployment", "acme"],
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a snapshot as a list of its lists",
+      "def": "PlacementSnapshot",
+      "value": [[], [], [], []],
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a snapshot whose deployment is a list of its values",
+      "def": "PlacementSnapshot",
+      "value": {
+        "deployments": [["acme", "eu1", "3"]],
+        "removed": [],
+        "cells": [],
+        "keys": []
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a decision as a list",
+      "def": "RouteDecision",
+      "value": ["unknown_host"],
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a resolve request as a list of its values",
+      "def": "ResolveRequest",
+      "value": [
+        {
+          "kind": "host",
+          "host": "a.b"
+        },
+        "7"
+      ],
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a resolve response as a list",
+      "def": "ResolveResponse",
+      "value": [null],
       "schema": false,
       "decoder": false
     }

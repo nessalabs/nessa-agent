@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 pub type RouteAddress = RelayAddress;
 
+pub const MAX_CELL_REPLICAS: usize = 1024;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ReplicaWeight {
     pub replica: SlotId,

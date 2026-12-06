@@ -7,7 +7,7 @@ use nessa_placement::application::{
 };
 use nessa_placement::{
     alias_allowed, apply, CellPlacement, DeploymentPlacement, HostName, PlacementEpoch,
-    PlacementSnapshot, PlacementUpdate, ReplicaWeight, RouteAddress, RouteKey,
+    PlacementSnapshot, PlacementUpdate, ReplicaWeight, RouteAddress, RouteKey, MAX_CELL_REPLICAS,
 };
 use std::{collections::VecDeque, sync::Arc, time::Duration};
 use tokio_postgres::{IsolationLevel, Row, Transaction};
@@ -61,6 +61,7 @@ struct Statements {
     cell_epoch: String,
     put_cell: String,
     put_replica: String,
+    replica_room: String,
     weigh: String,
     deployment: String,
     put_deployment: String,
@@ -112,6 +113,9 @@ impl PostgresPlacement {
                     put_replica: format!(
                         "INSERT INTO {replicas}(cell,slot,address,weight) VALUES($1,$2,$3,0)
                          ON CONFLICT(cell,slot) DO UPDATE SET address=excluded.address"
+                    ),
+                    replica_room: format!(
+                        "SELECT count(*), count(*) FILTER (WHERE slot=$2) FROM {replicas} WHERE cell=$1"
                     ),
                     weigh: format!("UPDATE {replicas} SET weight=$3 WHERE cell=$1 AND slot=$2"),
                     deployment: format!(
@@ -181,31 +185,16 @@ fn stored_key(key: &RouteKey) -> Option<(&'static str, String)> {
     match key {
         RouteKey::Deployment(_) => None,
         RouteKey::Host(host) => Some(("host", host.as_str().to_owned())),
-        RouteKey::NativeKey(key) => Some((
-            "native",
-            key.iter().map(|byte| format!("{byte:02x}")).collect(),
-        )),
+        RouteKey::NativeKey(key) => Some(("native", RouteKey::native_text(key))),
     }
 }
 
 fn read_key(kind: &str, key: &str) -> Result<RouteKey, PlacementError> {
     match kind {
         "host" => HostName::new(key).map(RouteKey::Host).map_err(corrupt),
-        "native" => {
-            let bytes = key.as_bytes();
-            let digit = |byte: u8| (byte as char).to_digit(16).map(|value| value as u8);
-            let mut native = [0u8; 32];
-            if bytes.len() != 64 {
-                return Err(corrupt("native key length"));
-            }
-            for (index, pair) in bytes.chunks_exact(2).enumerate() {
-                native[index] = digit(pair[0])
-                    .zip(digit(pair[1]))
-                    .map(|(high, low)| high << 4 | low)
-                    .ok_or_else(|| corrupt("native key digit"))?;
-            }
-            Ok(RouteKey::NativeKey(native))
-        }
+        "native" => RouteKey::native_bytes(key)
+            .map(RouteKey::NativeKey)
+            .map_err(corrupt),
         other => Err(corrupt(format!("key kind {other:?}"))),
     }
 }
@@ -439,6 +428,18 @@ impl PlacementStore for PostgresPlacement {
             .change(move |change| {
                 Box::pin(async move {
                     change.cell_at(&cell, expected).await?;
+                    let room = change
+                        .transaction
+                        .query_one(
+                            &change.sql.replica_room,
+                            &[&cell.as_str(), &replica.as_str()],
+                        )
+                        .await
+                        .map_err(unavailable)?;
+                    let (held, known): (i64, i64) = (room.get(0), room.get(1));
+                    if known == 0 && held >= MAX_CELL_REPLICAS as i64 {
+                        return Err(PlacementError::Full);
+                    }
                     let next = stored(change.next)?;
                     change
                         .transaction
@@ -615,13 +616,9 @@ impl PlacementFeed for PostgresPlacement {
                     nessa_timer::clock::sleep(watch.shared.poll).await;
                 }
                 watch.polled = true;
-                match watch.shared.changes(watch.cursor).await {
-                    Ok((sequence, updates)) => {
-                        watch.cursor = sequence;
-                        watch.ready.extend(updates);
-                    }
-                    Err(PlacementError::Corrupt(_)) => return None,
-                    Err(_) => {}
+                if let Ok((sequence, updates)) = watch.shared.changes(watch.cursor).await {
+                    watch.cursor = sequence;
+                    watch.ready.extend(updates);
                 }
             }
         })

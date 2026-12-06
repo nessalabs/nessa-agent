@@ -1,7 +1,7 @@
 use crate::application::{PlacementError, PlacementFeed, PlacementStore, PlacementUpdates};
 use crate::{
     alias_allowed, apply, CellPlacement, DeploymentPlacement, HostName, PlacementEpoch,
-    PlacementSnapshot, PlacementUpdate, ReplicaWeight, RouteAddress, RouteKey,
+    PlacementSnapshot, PlacementUpdate, ReplicaWeight, RouteAddress, RouteKey, MAX_CELL_REPLICAS,
 };
 use async_trait::async_trait;
 use futures_util::{stream, StreamExt};
@@ -121,8 +121,10 @@ impl PlacementStore for MemoryPlacement {
     ) -> Result<PlacementEpoch, PlacementError> {
         let mut state = self.state();
         let mut replicas = cell_at(&state.snapshot, cell, expected)?;
+        let full = replicas.len() >= MAX_CELL_REPLICAS;
         match replicas.iter_mut().find(|one| &one.replica == replica) {
             Some(known) => known.address = address.clone(),
+            None if full => return Err(PlacementError::Full),
             None => replicas.push(ReplicaWeight {
                 replica: replica.clone(),
                 address: address.clone(),

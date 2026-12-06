@@ -6,7 +6,7 @@ pub use epoch::PlacementEpoch;
 pub use host::{alias_allowed, key_for_host, HostName, RouteKey, MAX_HOST_BYTES};
 pub use placement::{
     apply, route, CellPlacement, DeploymentPlacement, PlacementSnapshot, PlacementUpdate,
-    ReplicaWeight, RouteAddress, RouteDecision,
+    ReplicaWeight, RouteAddress, RouteDecision, MAX_CELL_REPLICAS,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

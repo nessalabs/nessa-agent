@@ -159,3 +159,64 @@ fn a_cell_of_more_than_1024_replicas_is_refused() {
     assert!(decodes("PlacementUpdate", &cell(1024)).is_ok());
     assert!(decodes("PlacementUpdate", &cell(1025)).is_err());
 }
+
+fn mutations(value: &Value, out: &mut Vec<Value>, rebuild: &dyn Fn(Value) -> Value) {
+    match value {
+        Value::Object(fields) => {
+            out.push(rebuild(Value::Array(fields.values().cloned().collect())));
+            let mut extra = fields.clone();
+            extra.insert("unknown".into(), Value::Bool(true));
+            out.push(rebuild(Value::Object(extra)));
+            for (name, field) in fields {
+                let mut without = fields.clone();
+                without.remove(name);
+                out.push(rebuild(Value::Object(without)));
+                let inner = |next: Value| {
+                    let mut with = fields.clone();
+                    with.insert(name.clone(), next);
+                    rebuild(Value::Object(with))
+                };
+                mutations(field, out, &inner);
+            }
+        }
+        Value::Array(items) => {
+            out.push(rebuild(Value::Object(Default::default())));
+            for (index, item) in items.iter().enumerate() {
+                let inner = |next: Value| {
+                    let mut with = items.clone();
+                    with[index] = next;
+                    rebuild(Value::Array(with))
+                };
+                mutations(item, out, &inner);
+            }
+        }
+        Value::String(text) => {
+            out.push(rebuild(Value::from(7)));
+            out.push(rebuild(Value::Array(vec![Value::from(text.as_str())])));
+        }
+        Value::Number(number) => {
+            out.push(rebuild(Value::from(number.to_string())));
+            out.push(rebuild(Value::Bool(true)));
+        }
+        Value::Null => out.push(rebuild(Value::from(0))),
+        Value::Bool(_) => {}
+    }
+}
+
+#[test]
+fn every_change_of_shape_to_an_accepted_value_is_refused() {
+    let mut tried = 0;
+    for case in vectors().wire.iter().filter(|case| case.decoder) {
+        let mut changed = Vec::new();
+        mutations(&case.value, &mut changed, &|next| next);
+        for value in changed {
+            tried += 1;
+            assert!(
+                decodes(&case.def, &value).is_err(),
+                "{}: accepted {value}",
+                case.name
+            );
+        }
+    }
+    assert!(tried > 100, "{tried}");
+}

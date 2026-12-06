@@ -3,7 +3,8 @@ use crate::{
     PlacementUpdate, ReplicaWeight, RouteAddress, RouteDecision, RouteKey,
 };
 use nessa_deployment::{CellId, DeploymentId, SlotId};
-use serde::{Deserialize, Serialize};
+use serde::{de::Error as _, Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::Value;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WireError(pub String);
@@ -21,7 +22,12 @@ fn bad(error: impl std::fmt::Display) -> WireError {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    remote = "Self",
+    tag = "kind",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
 pub enum WireKey {
     Deployment { deployment: String },
     Host { host: String },
@@ -29,7 +35,7 @@ pub enum WireKey {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct WireReplica {
     pub replica: String,
     pub address: String,
@@ -37,7 +43,7 @@ pub struct WireReplica {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct WireDeployment {
     pub deployment: String,
     pub cell: String,
@@ -45,14 +51,14 @@ pub struct WireDeployment {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct WireRemoved {
     pub deployment: String,
     pub epoch: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct WireCell {
     pub cell: String,
     pub epoch: String,
@@ -60,14 +66,19 @@ pub struct WireCell {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct WireBinding {
     pub key: WireKey,
     pub deployment: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    remote = "Self",
+    tag = "kind",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
 pub enum WireUpdate {
     Deployment {
         deployment: String,
@@ -90,7 +101,7 @@ pub enum WireUpdate {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct WireSnapshot {
     pub deployments: Vec<WireDeployment>,
     pub removed: Vec<WireRemoved>,
@@ -99,7 +110,12 @@ pub struct WireSnapshot {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    remote = "Self",
+    tag = "kind",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
 pub enum WireDecision {
     Forward { cell: String, replica: String },
     UnknownHost {},
@@ -107,14 +123,14 @@ pub enum WireDecision {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
 pub struct WireResolveRequest {
     pub key: WireKey,
     pub at_least: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct WireResolveResponse {
     #[serde(deserialize_with = "nullable")]
     pub placement: Option<WireDeployment>,
@@ -128,31 +144,39 @@ where
     Option::deserialize(deserializer)
 }
 
-pub const MAX_CELL_REPLICAS: usize = 1024;
+macro_rules! objects_only {
+    ($($name:ident),*) => {$(
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let value = Value::deserialize(deserializer)?;
+                if !value.is_object() {
+                    return Err(D::Error::custom(concat!(stringify!($name), " is an object")));
+                }
+                $name::deserialize(value).map_err(D::Error::custom)
+            }
+        }
 
-fn hex(bytes: &[u8; 32]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+        impl Serialize for $name {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                $name::serialize(self, serializer)
+            }
+        }
+    )*};
 }
 
-fn unhex(text: &str) -> Result<[u8; 32], WireError> {
-    let digit = |byte: u8| match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        _ => None,
-    };
-    let bytes = text.as_bytes();
-    if bytes.len() != 64 {
-        return Err(bad(crate::PlacementValueError::NotAKey));
-    }
-    let mut key = [0u8; 32];
-    for (index, pair) in bytes.chunks_exact(2).enumerate() {
-        key[index] = digit(pair[0])
-            .zip(digit(pair[1]))
-            .map(|(high, low)| high << 4 | low)
-            .ok_or_else(|| bad(crate::PlacementValueError::NotAKey))?;
-    }
-    Ok(key)
-}
+objects_only!(
+    WireKey,
+    WireReplica,
+    WireDeployment,
+    WireRemoved,
+    WireCell,
+    WireBinding,
+    WireUpdate,
+    WireSnapshot,
+    WireDecision,
+    WireResolveRequest,
+    WireResolveResponse
+);
 
 fn epoch(text: &str) -> Result<PlacementEpoch, WireError> {
     PlacementEpoch::parse(text).map_err(bad)
@@ -175,7 +199,9 @@ impl From<&RouteKey> for WireKey {
             RouteKey::Host(host) => Self::Host {
                 host: host.as_str().to_owned(),
             },
-            RouteKey::NativeKey(key) => Self::Native { key: hex(key) },
+            RouteKey::NativeKey(key) => Self::Native {
+                key: RouteKey::native_text(key),
+            },
         }
     }
 }
@@ -187,7 +213,7 @@ impl TryFrom<&WireKey> for RouteKey {
         Ok(match key {
             WireKey::Deployment { deployment: id } => Self::Deployment(deployment(id)?),
             WireKey::Host { host } => Self::Host(HostName::new(host.as_str()).map_err(bad)?),
-            WireKey::Native { key } => Self::NativeKey(unhex(key)?),
+            WireKey::Native { key } => Self::NativeKey(RouteKey::native_bytes(key).map_err(bad)?),
         })
     }
 }
@@ -236,7 +262,7 @@ impl TryFrom<&WireCell> for CellPlacement {
     type Error = WireError;
 
     fn try_from(cell: &WireCell) -> Result<Self, WireError> {
-        if cell.replicas.len() > MAX_CELL_REPLICAS {
+        if cell.replicas.len() > crate::MAX_CELL_REPLICAS {
             return Err(WireError("a cell has at most 1024 replicas".into()));
         }
         let mut replicas: Vec<ReplicaWeight> = Vec::with_capacity(cell.replicas.len());

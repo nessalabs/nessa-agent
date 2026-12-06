@@ -85,7 +85,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 65535,
-          "description": "0: the replica gets no new socket. Otherwise its share of new sockets is weight over the cell's total."
+          "description": "0: the replica gets no new socket. Otherwise its share of new sockets is weight over the cell's total. A whole number written without a fraction part."
         }
       }
     },
@@ -470,7 +470,7 @@
               },
               "decoder": {
                 "type": "boolean",
-                "description": "Whether a decoder accepts the value. Never true where schema is false; false where schema is true only for what a schema cannot say (a number's range, a repeat)."
+                "description": "Whether a decoder accepts the value. Never true where schema is false; false where schema is true only for what a schema cannot say (a number's range or integral form, a repeat, a name that is an address)."
               }
             }
           }

@@ -357,7 +357,14 @@ async fn the_postgres_placement_keeps_the_contract() {
     )
     .await
     .unwrap();
-    nessa_placement::application::contract_tests::placement_contract(&placement, &placement).await;
+    let last =
+        nessa_placement::application::contract_tests::placement_contract(&placement, &placement)
+            .await;
+    let wire = nessa_placement::infrastructure::wire::WireSnapshot::from(&last);
+    assert_eq!(
+        nessa_placement::PlacementSnapshot::try_from(&wire).unwrap(),
+        last
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

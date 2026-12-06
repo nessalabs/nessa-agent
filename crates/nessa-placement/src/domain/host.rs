@@ -41,15 +41,41 @@ pub enum RouteKey {
     NativeKey([u8; 32]),
 }
 
+impl RouteKey {
+    pub fn native_text(key: &[u8; 32]) -> String {
+        key.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    pub fn native_bytes(text: &str) -> Result<[u8; 32], PlacementValueError> {
+        let digit = |byte: u8| match byte {
+            b'0'..=b'9' => Some(byte - b'0'),
+            b'a'..=b'f' => Some(byte - b'a' + 10),
+            _ => None,
+        };
+        let bytes = text.as_bytes();
+        if bytes.len() != 64 {
+            return Err(PlacementValueError::NotAKey);
+        }
+        let mut key = [0u8; 32];
+        for (index, pair) in bytes.chunks_exact(2).enumerate() {
+            key[index] = digit(pair[0])
+                .zip(digit(pair[1]))
+                .map(|(high, low)| high << 4 | low)
+                .ok_or(PlacementValueError::NotAKey)?;
+        }
+        Ok(key)
+    }
+}
+
+fn is_port(text: &str) -> bool {
+    let digits = (1..=5).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_digit());
+    digits && !text.starts_with('0') && text.parse::<u16>().is_ok()
+}
+
 pub fn key_for_host(raw: &str, domain: &HostName) -> Option<RouteKey> {
     let host = match raw.rsplit_once(':') {
-        Some((host, port)) => {
-            let digits = !port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit());
-            if !digits || port.parse::<u16>().is_err() {
-                return None;
-            }
-            host
-        }
+        Some((host, port)) if is_port(port) => host,
+        Some(_) => return None,
         None => raw,
     };
     let host = host.strip_suffix('.').unwrap_or(host).to_ascii_lowercase();
@@ -130,6 +156,10 @@ mod tests {
             "acme.cells.example:",
             "\u{212a}.cells.example",
             "acme.cells.example:65536",
+            "acme.cells.example:0",
+            "acme.cells.example:0443",
+            "acme.cells.example:000000443",
+            "acme.cells.example:+443",
             "acme.cells.example:99999999",
             "acme.cells.example..",
             " acme.cells.example",
