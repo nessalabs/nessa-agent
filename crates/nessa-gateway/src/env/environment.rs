@@ -138,6 +138,51 @@ impl std::fmt::Debug for SharedDeployment {
     }
 }
 
+#[derive(Clone, PartialEq, Eq)]
+pub struct DeploymentDatabase {
+    pub database_url: String,
+    pub deployment: nessa_deployment::DeploymentId,
+}
+
+impl std::fmt::Debug for DeploymentDatabase {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("DeploymentDatabase")
+            .field("deployment", &self.deployment)
+            .finish_non_exhaustive()
+    }
+}
+
+impl DeploymentDatabase {
+    pub fn from_system() -> Result<Option<Self>, EnvironmentError> {
+        Self::load(&super::source::SystemEnv)
+    }
+
+    pub fn load(source: &impl EnvSource) -> Result<Option<Self>, EnvironmentError> {
+        deployment_database(
+            source,
+            "NESSA_DEPLOYMENT_DATABASE_URL needs NESSA_DEPLOYMENT_ID",
+        )
+    }
+}
+
+fn deployment_database(
+    source: &impl EnvSource,
+    incomplete: &'static str,
+) -> Result<Option<DeploymentDatabase>, EnvironmentError> {
+    let Some(database_url) = read_optional(source, key::DEPLOYMENT_DATABASE_URL)? else {
+        return Ok(None);
+    };
+    let deployment =
+        read_optional(source, key::DEPLOYMENT_ID)?.ok_or(EnvironmentError::Backend(incomplete))?;
+    let deployment = nessa_deployment::DeploymentId::new(deployment)
+        .map_err(|_| EnvironmentError::Backend("NESSA_DEPLOYMENT_ID is not a valid id"))?;
+    Ok(Some(DeploymentDatabase {
+        database_url,
+        deployment,
+    }))
+}
+
 impl Environment {
     /// Load from the real process environment. Production entry point only.
     pub fn from_system() -> Result<Self, EnvironmentError> {
@@ -434,7 +479,12 @@ fn read_millis(
 fn load_shared_deployment(
     source: &impl EnvSource,
 ) -> Result<Option<SharedDeployment>, EnvironmentError> {
-    let Some(database_url) = read_optional(source, key::DEPLOYMENT_DATABASE_URL)? else {
+    const INCOMPLETE: &str = "NESSA_DEPLOYMENT_DATABASE_URL needs NESSA_DEPLOYMENT_ID, NESSA_REPLICA_SLOT and NESSA_WORKLOAD_IDENTITY_DIR";
+    let Some(DeploymentDatabase {
+        database_url,
+        deployment,
+    }) = deployment_database(source, INCOMPLETE)?
+    else {
         for variable in [
             key::DEPLOYMENT_ID,
             key::REPLICA_SLOT,
@@ -452,12 +502,8 @@ fn load_shared_deployment(
         return Ok(None);
     };
     let required = |variable: &'static str| -> Result<String, EnvironmentError> {
-        read_optional(source, variable)?.ok_or(EnvironmentError::Backend(
-            "NESSA_DEPLOYMENT_DATABASE_URL needs NESSA_DEPLOYMENT_ID, NESSA_REPLICA_SLOT and NESSA_WORKLOAD_IDENTITY_DIR",
-        ))
+        read_optional(source, variable)?.ok_or(EnvironmentError::Backend(INCOMPLETE))
     };
-    let deployment = nessa_deployment::DeploymentId::new(required(key::DEPLOYMENT_ID)?)
-        .map_err(|_| EnvironmentError::Backend("NESSA_DEPLOYMENT_ID is not a valid id"))?;
     let slot = nessa_deployment::SlotId::new(required(key::REPLICA_SLOT)?)
         .map_err(|_| EnvironmentError::Backend("NESSA_REPLICA_SLOT is not a valid id"))?;
     let lease_ttl = match read_optional(source, key::LEASE_TTL_MS)? {
@@ -599,6 +645,41 @@ fn is_loopback(host: &str) -> bool {
 mod tests {
     use super::*;
     use crate::env::{MockEnv, HOST, PORT, STAGE, VERSION};
+
+    #[test]
+    fn spec_dadm_002_administration_needs_only_the_database_and_the_deployment_id() {
+        let source = MockEnv::new()
+            .set(key::DEPLOYMENT_DATABASE_URL, "postgres://cell/nessa")
+            .set(key::DEPLOYMENT_ID, "team-a");
+        let settings = DeploymentDatabase::load(&source)
+            .expect("the two settings are enough")
+            .expect("a deployment is named");
+        assert_eq!(settings.database_url, "postgres://cell/nessa");
+        assert_eq!(settings.deployment.as_str(), "team-a");
+        assert!(!format!("{settings:?}").contains("postgres://"));
+        assert_eq!(
+            Environment::load(&source).err(),
+            Some(EnvironmentError::Backend(
+                "NESSA_DEPLOYMENT_DATABASE_URL needs NESSA_DEPLOYMENT_ID, NESSA_REPLICA_SLOT and NESSA_WORKLOAD_IDENTITY_DIR"
+            ))
+        );
+        assert_eq!(DeploymentDatabase::load(&MockEnv::new()), Ok(None));
+        assert_eq!(
+            DeploymentDatabase::load(
+                &MockEnv::new().set(key::DEPLOYMENT_DATABASE_URL, "postgres://cell/nessa")
+            ),
+            Err(EnvironmentError::Backend(
+                "NESSA_DEPLOYMENT_DATABASE_URL needs NESSA_DEPLOYMENT_ID"
+            ))
+        );
+        let replica = source
+            .set(key::REPLICA_SLOT, "a")
+            .set(key::WORKLOAD_IDENTITY_DIR, "/run/nessa/workload");
+        let serving = Environment::load(&replica).expect("a replica's settings");
+        let shared = serving.shared_deployment().expect("shared");
+        assert_eq!(shared.database_url, settings.database_url);
+        assert_eq!(shared.deployment, settings.deployment);
+    }
 
     #[test]
     fn dev_stage_defaults_when_env_unset() {

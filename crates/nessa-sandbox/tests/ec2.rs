@@ -233,7 +233,7 @@ async fn spec_esbx_002_the_provider_contract() {
         assert_eq!(instance.tags.get(NAME_TAG), instance.tags.get("nessa_key"));
     }
     let log = String::from_utf8_lossy(&log().lock().unwrap()).into_owned();
-    assert!(log.contains("ec2 call"), "the adapter logs its calls");
+    assert!(log.contains("aws call"), "the adapter logs its calls");
     assert!(
         !log.contains(fake::SECRET_KEY),
         "the secret key reached the log"

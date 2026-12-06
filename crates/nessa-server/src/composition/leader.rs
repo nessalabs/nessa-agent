@@ -89,6 +89,37 @@ const SQL_STORES: [SqlStoreSpec; 5] = [
     SECRETS,
 ];
 
+pub(crate) fn administration(
+    shared: &nessa_gateway::env::DeploymentDatabase,
+) -> Result<nessa_postgres::PostgresAdministration, RunError> {
+    let refused = |error: &dyn std::fmt::Display| RunError::Runtime(error.to_string());
+    let pool =
+        nessa_postgres::Pool::new(&shared.database_url, nessa_postgres::PoolOptions::default())
+            .map_err(|error| refused(&error))?;
+    let stores = SQL_STORES
+        .iter()
+        .map(|spec| {
+            let schema = nessa_postgres::DeploymentSchemas::store(&shared.deployment, spec.name)
+                .map_err(|error| refused(&error))?;
+            nessa_sql::postgres_layout(schema, spec.schema).map_err(|error| refused(&error))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    nessa_postgres::PostgresAdministration::new(pool, shared.deployment.clone(), stores)
+        .map_err(|error| refused(&error))
+}
+
+pub(crate) async fn audit(
+    shared: &nessa_gateway::env::DeploymentDatabase,
+) -> Result<nessa_postgres::PostgresAudit, RunError> {
+    let refused = |error: &dyn std::fmt::Display| RunError::Runtime(error.to_string());
+    let pool =
+        nessa_postgres::Pool::new(&shared.database_url, nessa_postgres::PoolOptions::default())
+            .map_err(|error| refused(&error))?;
+    nessa_postgres::PostgresAudit::open(pool, &shared.deployment)
+        .await
+        .map_err(|error| refused(&error))
+}
+
 struct Relay {
     product: std::sync::Mutex<Option<tokio::net::TcpListener>>,
     serving: tokio::sync::watch::Sender<Serving>,

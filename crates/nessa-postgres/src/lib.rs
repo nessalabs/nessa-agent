@@ -1,9 +1,12 @@
 #![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 
+mod administration;
+mod audit;
 mod blocking;
 mod error;
 mod fence;
 mod lease;
+mod placement;
 mod pool;
 mod records;
 mod registry;
@@ -11,10 +14,13 @@ mod roles;
 mod schema;
 mod tenancy;
 
+pub use administration::{FenceCell, PostgresAdministration, SchemaLayout};
+pub use audit::{PostgresAudit, StoredEvent};
 pub use blocking::BlockingDatabase;
 pub use error::PostgresError;
 pub use fence::Fence;
 pub use lease::PostgresLease;
+pub use placement::PostgresPlacement;
 pub use pool::{LeaseConnections, Pool, PoolOptions, PooledClient};
 pub use records::record_store;
 pub use registry::PostgresRegistry;

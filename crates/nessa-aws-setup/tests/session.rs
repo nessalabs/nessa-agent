@@ -1,13 +1,50 @@
 use async_trait::async_trait;
-use nessa_aws_setup::application::{Form, Plan, Release, SetupSession, StackError, Stacks};
-use nessa_aws_setup::infrastructure::{MemoryCloud, Outcome};
+use nessa_aws::{AwsCredentials, AwsKeys, SecretValue, StaticKeys};
+use nessa_aws_setup::application::{
+    Form, HostImages, Plan, Release, Releases, SetupSession, StackError, Stacks,
+};
+use nessa_aws_setup::infrastructure::fake::{self, FakeCloudFormation};
+use nessa_aws_setup::infrastructure::{
+    CloudFormationStacks, GatewayOrigin, GatewayRelease, KeyExport, MemoryCloud, ProfileKeys,
+    SsmHostImages, Template, DEPLOYMENT_TAG, STACK_NAME,
+};
 use nessa_aws_setup::{ChangeSetId, ExecuteAnswer, Failure, Offer, Run, Seen, Settled, Step};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Notify;
 
-type Session = Arc<SetupSession<MemoryCloud, MemoryCloud>>;
+const TEMPLATE: &str = include_str!("../../../deploy/aws/cdk/template/nessa.template.json");
+const IMAGE: &str = "ami-0123456789abcdef0";
+
+type Session = Arc<SetupSession<Arc<dyn Stacks>, Arc<dyn Releases>>>;
+
+#[derive(Clone, Copy)]
+enum Outcome {
+    Done { boots: bool },
+    Undone,
+}
+
+struct FixedOrigin(String);
+
+#[async_trait]
+impl GatewayOrigin for FixedOrigin {
+    async fn origin(&self) -> Result<Option<String>, StackError> {
+        Ok(Some(self.0.clone()))
+    }
+}
+
+fn images(cloud: &FakeCloudFormation) -> Arc<dyn HostImages> {
+    Arc::new(
+        SsmHostImages::new(
+            &cloud.endpoint(),
+            fake::REGION,
+            keys(),
+            Duration::from_secs(10),
+        )
+        .expect("the image reader is built"),
+    )
+}
 
 fn release(version: &str) -> Release {
     Release {
@@ -25,23 +62,269 @@ fn form() -> Form {
     }
 }
 
-fn session(cloud: &MemoryCloud, version: &str) -> Session {
+#[async_trait]
+trait Stand: Clone + Send + Sync + 'static {
+    async fn empty() -> Self;
+    async fn created(version: &str, protected: bool) -> Self;
+    async fn foreign() -> Self;
+    fn stacks(&self) -> Arc<dyn Stacks>;
+    fn releases(&self) -> Arc<dyn Releases>;
+    fn settle(&self, outcome: Outcome) -> bool;
+    fn someone_else_updates(&self) -> bool;
+    fn is_changing(&self) -> bool;
+    fn is_missing(&self) -> bool;
+    fn is_protected(&self) -> bool;
+    fn change_sets(&self) -> usize;
+    fn executions(&self) -> Vec<ChangeSetId>;
+    fn plans(&self) -> u32;
+    fn execute_asks(&self) -> u32;
+    fn lose_execute_answers(&self, count: u32);
+    fn refuse_executes(&self, count: u32);
+}
+
+#[async_trait]
+impl Stand for MemoryCloud {
+    async fn empty() -> Self {
+        MemoryCloud::empty()
+    }
+
+    async fn created(version: &str, protected: bool) -> Self {
+        MemoryCloud::created(version, protected)
+    }
+
+    async fn foreign() -> Self {
+        MemoryCloud::foreign()
+    }
+
+    fn stacks(&self) -> Arc<dyn Stacks> {
+        Arc::new(self.clone())
+    }
+
+    fn releases(&self) -> Arc<dyn Releases> {
+        Arc::new(self.clone())
+    }
+
+    fn settle(&self, outcome: Outcome) -> bool {
+        MemoryCloud::settle(
+            self,
+            match outcome {
+                Outcome::Done { boots } => nessa_aws_setup::infrastructure::Outcome::Done { boots },
+                Outcome::Undone => nessa_aws_setup::infrastructure::Outcome::Undone,
+            },
+        )
+    }
+
+    fn someone_else_updates(&self) -> bool {
+        MemoryCloud::someone_else_updates(self)
+    }
+
+    fn is_changing(&self) -> bool {
+        MemoryCloud::is_changing(self)
+    }
+
+    fn is_missing(&self) -> bool {
+        MemoryCloud::is_missing(self)
+    }
+
+    fn is_protected(&self) -> bool {
+        MemoryCloud::is_protected(self)
+    }
+
+    fn change_sets(&self) -> usize {
+        MemoryCloud::change_sets(self)
+    }
+
+    fn executions(&self) -> Vec<ChangeSetId> {
+        MemoryCloud::executions(self)
+    }
+
+    fn plans(&self) -> u32 {
+        MemoryCloud::plans(self)
+    }
+
+    fn execute_asks(&self) -> u32 {
+        MemoryCloud::execute_asks(self)
+    }
+
+    fn lose_execute_answers(&self, count: u32) {
+        MemoryCloud::lose_execute_answers(self, count);
+    }
+
+    fn refuse_executes(&self, count: u32) {
+        MemoryCloud::refuse_executes(self, count);
+    }
+}
+
+#[derive(Clone)]
+struct Real(FakeCloudFormation);
+
+fn template() -> Template {
+    Template::read(TEMPLATE).expect("the committed template reads")
+}
+
+fn keys() -> Arc<dyn AwsCredentials> {
+    Arc::new(StaticKeys(AwsKeys {
+        access_key: fake::ACCESS_KEY.to_owned(),
+        secret_key: SecretValue::new(fake::SECRET_KEY),
+        session_token: None,
+        expires_at_ms: None,
+    }))
+}
+
+fn client(cloud: &FakeCloudFormation) -> CloudFormationStacks {
+    let api = CloudFormationStacks::api(
+        &cloud.endpoint(),
+        fake::REGION,
+        keys(),
+        Duration::from_secs(10),
+    )
+    .expect("the client is built");
+    CloudFormationStacks::new(api, template(), images(cloud), Duration::from_millis(2))
+}
+
+async fn serve() -> FakeCloudFormation {
+    let cloud = FakeCloudFormation::serve().await.expect("the fake serves");
+    cloud.lock().host_image = Some(IMAGE.to_owned());
+    cloud
+}
+
+fn put_created(cloud: &FakeCloudFormation, version: &str, protected: bool) {
+    cloud.put_stack(
+        STACK_NAME,
+        "CREATE_COMPLETE",
+        &[(DEPLOYMENT_TAG, "nessa"), ("nessa_cell", "main")],
+        Some((
+            TEMPLATE,
+            &[
+                ("GatewayAddress", "team.example.com"),
+                ("AdminEmail", "admin@example.com"),
+                ("NessaVersion", version),
+                ("BundleUrl", "https://example.invalid/earlier.tar.zst"),
+                ("BundleSha256", &"0".repeat(64)),
+                ("HostImageId", "ami-0aaaaaaaaaaaaaaaa"),
+                ("GatewayInstanceType", "t3.medium"),
+                ("MonthlyBudgetUsd", "400"),
+            ],
+        )),
+    );
+    cloud.protect(STACK_NAME, protected);
+}
+
+#[async_trait]
+impl Stand for Real {
+    async fn empty() -> Self {
+        Self(serve().await)
+    }
+
+    async fn created(version: &str, protected: bool) -> Self {
+        let cloud = serve().await;
+        put_created(&cloud, version, protected);
+        Self(cloud)
+    }
+
+    async fn foreign() -> Self {
+        let cloud = serve().await;
+        cloud.put_stack(STACK_NAME, "CREATE_COMPLETE", &[("team", "other")], None);
+        Self(cloud)
+    }
+
+    fn stacks(&self) -> Arc<dyn Stacks> {
+        Arc::new(client(&self.0))
+    }
+
+    fn releases(&self) -> Arc<dyn Releases> {
+        Arc::new(
+            GatewayRelease::new(
+                Arc::new(FixedOrigin(self.0.endpoint())),
+                Duration::from_secs(5),
+                Duration::from_millis(2),
+                3,
+            )
+            .expect("the release reader is built"),
+        )
+    }
+
+    fn settle(&self, outcome: Outcome) -> bool {
+        self.0.settle(match outcome {
+            Outcome::Done { boots } => fake::Outcome::Done { boots },
+            Outcome::Undone => fake::Outcome::Undone,
+        })
+    }
+
+    fn someone_else_updates(&self) -> bool {
+        self.0.someone_else_updates(STACK_NAME)
+    }
+
+    fn is_changing(&self) -> bool {
+        self.0.stack(STACK_NAME).is_some_and(|stack| {
+            matches!(
+                stack.status.as_str(),
+                "CREATE_IN_PROGRESS" | "UPDATE_IN_PROGRESS"
+            )
+        })
+    }
+
+    fn is_missing(&self) -> bool {
+        self.0.stack(STACK_NAME).is_none()
+    }
+
+    fn is_protected(&self) -> bool {
+        self.0
+            .stack(STACK_NAME)
+            .is_some_and(|stack| stack.protected)
+    }
+
+    fn change_sets(&self) -> usize {
+        self.0.lock().sets.len()
+    }
+
+    fn executions(&self) -> Vec<ChangeSetId> {
+        self.0
+            .lock()
+            .executions
+            .iter()
+            .map(|id| ChangeSetId::new(id.as_str()))
+            .collect()
+    }
+
+    fn plans(&self) -> u32 {
+        self.0.lock().plans
+    }
+
+    fn execute_asks(&self) -> u32 {
+        self.0.lock().execute_asks
+    }
+
+    fn lose_execute_answers(&self, count: u32) {
+        self.0.lock().lose_execute_answers = count;
+    }
+
+    fn refuse_executes(&self, count: u32) {
+        self.0.lock().refuse_executes = count;
+    }
+}
+
+fn session_with<C: Stand>(cloud: &C, stacks: Arc<dyn Stacks>, version: &str, poll: u64) -> Session {
     Arc::new(SetupSession::new(
-        cloud.clone(),
-        cloud.clone(),
+        stacks,
+        cloud.releases(),
         release(version),
-        Duration::from_millis(2),
+        Duration::from_millis(poll),
     ))
 }
 
-async fn settle_when_changing(cloud: &MemoryCloud, outcome: Outcome) {
+fn session<C: Stand>(cloud: &C, version: &str) -> Session {
+    session_with(cloud, cloud.stacks(), version, 2)
+}
+
+async fn settle_when_changing<C: Stand>(cloud: &C, outcome: Outcome) {
     while !cloud.is_changing() {
         tokio::time::sleep(Duration::from_millis(1)).await;
     }
     assert!(cloud.settle(outcome));
 }
 
-async fn approve_and_settle(session: &Session, cloud: &MemoryCloud, outcome: Outcome) {
+async fn approve_and_settle<C: Stand>(session: &Session, cloud: &C, outcome: Outcome) {
     let approving = tokio::spawn({
         let session = session.clone();
         async move { session.approve().await }
@@ -50,9 +333,8 @@ async fn approve_and_settle(session: &Session, cloud: &MemoryCloud, outcome: Out
     approving.await.expect("the approve finishes");
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn spec_awsdep_011_a_first_setup_is_ready_once_protected_and_served() {
-    let cloud = MemoryCloud::empty();
+async fn scenario_011_a_first_setup_is_ready_once_protected_and_served<C: Stand>() {
+    let cloud = C::empty().await;
     let session = session(&cloud, "1.0.0");
     session.begin().await;
     assert_eq!(session.view().step, Step::Offering(Offer::Create));
@@ -65,16 +347,15 @@ async fn spec_awsdep_011_a_first_setup_is_ready_once_protected_and_served() {
             ..
         }
     ));
-    assert_eq!(shown.changes.len(), 1);
+    assert!(!shown.changes.is_empty());
     approve_and_settle(&session, &cloud, Outcome::Done { boots: true }).await;
     assert_eq!(session.view().step, Step::Ready);
     assert!(cloud.is_protected());
     assert_eq!(cloud.executions().len(), 1);
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn spec_awsdep_009_a_lost_execute_answer_runs_the_change_set_once() {
-    let cloud = MemoryCloud::empty();
+async fn scenario_009_a_lost_execute_answer_runs_the_change_set_once<C: Stand>() {
+    let cloud = C::empty().await;
     let session = session(&cloud, "1.0.0");
     session.begin().await;
     session.plan(Some(form())).await;
@@ -84,9 +365,8 @@ async fn spec_awsdep_009_a_lost_execute_answer_runs_the_change_set_once() {
     assert_eq!(cloud.executions().len(), 1);
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn spec_awsdep_009_someone_elses_update_sends_the_admin_back_to_a_fresh_change_set() {
-    let cloud = MemoryCloud::created("1.0.0", true);
+async fn scenario_009_someone_elses_update_sends_the_admin_back_to_a_fresh_change_set<C: Stand>() {
+    let cloud = C::created("1.0.0", true).await;
     let session = session(&cloud, "1.1.0");
     session.begin().await;
     assert_eq!(session.view().step, Step::Offering(Offer::Update));
@@ -113,22 +393,24 @@ async fn spec_awsdep_009_someone_elses_update_sends_the_admin_back_to_a_fresh_ch
     assert_eq!(cloud.executions(), vec![second]);
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn spec_awsdep_009_going_back_leaves_no_change_set_and_no_empty_stack() {
-    let cloud = MemoryCloud::empty();
+async fn scenario_009_going_back_leaves_no_change_set<C: Stand>() {
+    let cloud = C::empty().await;
     let session = session(&cloud, "1.0.0");
     session.begin().await;
     session.plan(Some(form())).await;
-    assert!(!cloud.is_missing());
+    assert_eq!(cloud.change_sets(), 1);
     session.back().await;
-    assert!(cloud.is_missing());
+    assert_eq!(cloud.change_sets(), 0);
     assert_eq!(session.view().step, Step::Offering(Offer::Create));
     assert!(cloud.executions().is_empty());
+    session.plan(Some(form())).await;
+    approve_and_settle(&session, &cloud, Outcome::Done { boots: true }).await;
+    assert_eq!(session.view().step, Step::Ready);
+    assert_eq!(cloud.executions().len(), 1);
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn spec_awsdep_010_a_failed_first_creation_is_removed_and_tried_again() {
-    let cloud = MemoryCloud::empty();
+async fn scenario_010_a_failed_first_creation_is_removed_and_tried_again<C: Stand>() {
+    let cloud = C::empty().await;
     let session = session(&cloud, "1.0.0");
     session.begin().await;
     session.plan(Some(form())).await;
@@ -143,9 +425,8 @@ async fn spec_awsdep_010_a_failed_first_creation_is_removed_and_tried_again() {
     assert_eq!(session.view().step, Step::Offering(Offer::Create));
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn spec_awsdep_010_a_failed_update_offers_no_removal() {
-    let cloud = MemoryCloud::created("1.0.0", true);
+async fn scenario_010_a_failed_update_offers_no_removal<C: Stand>() {
+    let cloud = C::created("1.0.0", true).await;
     let session = session(&cloud, "1.1.0");
     session.begin().await;
     session.plan(None).await;
@@ -157,9 +438,8 @@ async fn spec_awsdep_010_a_failed_update_offers_no_removal() {
     assert_eq!(session.view().step, Step::Offering(Offer::Update));
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn spec_awsdep_010_a_foreign_stack_is_never_planned_against() {
-    let cloud = MemoryCloud::foreign();
+async fn scenario_010_a_foreign_stack_is_never_planned_against<C: Stand>() {
+    let cloud = C::foreign().await;
     let session = session(&cloud, "1.0.0");
     session.begin().await;
     assert_eq!(session.view().step, Step::Refused);
@@ -170,9 +450,8 @@ async fn spec_awsdep_010_a_foreign_stack_is_never_planned_against() {
     assert_eq!(cloud.plans(), 0);
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn spec_awsdep_011_an_update_the_gateway_does_not_boot_is_not_ready() {
-    let cloud = MemoryCloud::created("1.0.0", true);
+async fn scenario_011_an_update_the_gateway_does_not_boot_is_not_ready<C: Stand>() {
+    let cloud = C::created("1.0.0", true).await;
     let session = session(&cloud, "1.1.0");
     session.begin().await;
     session.plan(None).await;
@@ -180,9 +459,8 @@ async fn spec_awsdep_011_an_update_the_gateway_does_not_boot_is_not_ready() {
     assert_eq!(session.view().step, Step::Failed(Failure::NotServing));
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn spec_awsdep_011_a_found_stack_gets_protection_before_it_is_ready() {
-    let cloud = MemoryCloud::created("1.0.0", false);
+async fn scenario_011_a_found_stack_gets_protection_before_it_is_ready<C: Stand>() {
+    let cloud = C::created("1.0.0", false).await;
     let session = session(&cloud, "1.0.0");
     session.begin().await;
     assert_eq!(session.view().step, Step::Ready);
@@ -191,7 +469,7 @@ async fn spec_awsdep_011_a_found_stack_gets_protection_before_it_is_ready() {
 }
 
 struct SlowFirstPlan {
-    cloud: MemoryCloud,
+    cloud: Arc<dyn Stacks>,
     held_one: AtomicBool,
     waiting: Notify,
     release: Notify,
@@ -218,8 +496,8 @@ impl Stacks for SlowFirstPlan {
         plan
     }
 
-    async fn discard(&self, set: &ChangeSetId, offer: Offer) -> Result<(), StackError> {
-        self.cloud.discard(set, offer).await
+    async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError> {
+        self.cloud.discard(set).await
     }
 
     async fn execute(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError> {
@@ -239,21 +517,17 @@ impl Stacks for SlowFirstPlan {
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn spec_awsdep_009_a_late_plan_from_an_earlier_run_does_not_replace_the_shown_changes() {
-    let cloud = MemoryCloud::empty();
+async fn scenario_009_a_late_plan_from_an_earlier_run_does_not_replace_the_shown_changes<
+    C: Stand,
+>() {
+    let cloud = C::empty().await;
     let stacks = Arc::new(SlowFirstPlan {
-        cloud: cloud.clone(),
+        cloud: cloud.stacks(),
         held_one: AtomicBool::new(false),
         waiting: Notify::new(),
         release: Notify::new(),
     });
-    let session = Arc::new(SetupSession::new(
-        stacks.clone(),
-        cloud.clone(),
-        release("1.0.0"),
-        Duration::from_millis(2),
-    ));
+    let session = session_with(&cloud, stacks.clone(), "1.0.0", 2);
     session.begin().await;
     let first = tokio::spawn({
         let session = session.clone();
@@ -271,19 +545,13 @@ async fn spec_awsdep_009_a_late_plan_from_an_earlier_run_does_not_replace_the_sh
     let after = session.view();
     assert_eq!(after.step, shown.step);
     assert_eq!(after.changes, shown.changes);
-    assert_eq!(after.changes.len(), 1);
-    assert!(set.as_str().starts_with("nessa-2-"));
+    assert!(!after.changes.is_empty());
+    assert!(set.as_str().contains("nessa-2-"));
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn spec_awsdep_009_an_execute_is_not_asked_again_once_the_admin_has_started_over() {
-    let cloud = MemoryCloud::empty();
-    let session = Arc::new(SetupSession::new(
-        cloud.clone(),
-        cloud.clone(),
-        release("1.0.0"),
-        Duration::from_millis(200),
-    ));
+async fn scenario_009_an_execute_is_not_asked_again_once_the_admin_has_started_over<C: Stand>() {
+    let cloud = C::empty().await;
+    let session = session_with(&cloud, cloud.stacks(), "1.0.0", 200);
     session.begin().await;
     session.plan(Some(form())).await;
     cloud.refuse_executes(1);
@@ -300,4 +568,553 @@ async fn spec_awsdep_009_an_execute_is_not_asked_again_once_the_admin_has_starte
     assert_eq!(cloud.execute_asks(), 1);
     assert!(cloud.executions().is_empty());
     assert_eq!(session.view().step, Step::Offering(Offer::Create));
+}
+
+macro_rules! against {
+    ($name:ident, $stand:ty) => {
+        mod $name {
+        #[tokio::test(flavor = "multi_thread")]
+        async fn spec_awsdep_011_a_first_setup_is_ready_once_protected_and_served() {
+            super::scenario_011_a_first_setup_is_ready_once_protected_and_served::<$stand>().await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn spec_awsdep_009_a_lost_execute_answer_runs_the_change_set_once() {
+            super::scenario_009_a_lost_execute_answer_runs_the_change_set_once::<$stand>().await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn spec_awsdep_009_someone_elses_update_sends_the_admin_back_to_a_fresh_change_set() {
+            super::scenario_009_someone_elses_update_sends_the_admin_back_to_a_fresh_change_set::<$stand>().await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn spec_awsdep_009_going_back_leaves_no_change_set() {
+            super::scenario_009_going_back_leaves_no_change_set::<$stand>().await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn spec_awsdep_010_a_failed_first_creation_is_removed_and_tried_again() {
+            super::scenario_010_a_failed_first_creation_is_removed_and_tried_again::<$stand>().await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn spec_awsdep_010_a_failed_update_offers_no_removal() {
+            super::scenario_010_a_failed_update_offers_no_removal::<$stand>().await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn spec_awsdep_010_a_foreign_stack_is_never_planned_against() {
+            super::scenario_010_a_foreign_stack_is_never_planned_against::<$stand>().await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn spec_awsdep_011_an_update_the_gateway_does_not_boot_is_not_ready() {
+            super::scenario_011_an_update_the_gateway_does_not_boot_is_not_ready::<$stand>().await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn spec_awsdep_011_a_found_stack_gets_protection_before_it_is_ready() {
+            super::scenario_011_a_found_stack_gets_protection_before_it_is_ready::<$stand>().await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn spec_awsdep_009_a_late_plan_from_an_earlier_run_does_not_replace_the_shown_changes() {
+            super::scenario_009_a_late_plan_from_an_earlier_run_does_not_replace_the_shown_changes::<$stand>().await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn spec_awsdep_009_an_execute_is_not_asked_again_once_the_admin_has_started_over() {
+            super::scenario_009_an_execute_is_not_asked_again_once_the_admin_has_started_over::<$stand>().await;
+        }
+        }
+    };
+}
+
+against!(memory, super::MemoryCloud);
+against!(cloudformation, super::Real);
+
+fn mutations(cloud: &FakeCloudFormation) -> Vec<String> {
+    cloud
+        .lock()
+        .requests
+        .iter()
+        .filter(|action| !action.starts_with("Describe") && !action.starts_with("AmazonSSM.Get"))
+        .cloned()
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_013_a_first_plan_carries_the_form_the_release_and_the_deployment_tags() {
+    let cloud = serve().await;
+    let stacks = client(&cloud);
+    let plan = stacks
+        .plan(Run::FIRST, Offer::Create, Some(&form()), &release("1.0.0"))
+        .await
+        .expect("the plan is made")
+        .expect("the stack takes a plan");
+    assert_eq!(plan.changes.len(), template().resources().len());
+    assert!(plan.changes.len() > 50, "the changes span pages");
+    let stack = cloud.stack(STACK_NAME).expect("a stack in review");
+    assert_eq!(stack.status, "REVIEW_IN_PROGRESS");
+    let set = cloud.lock().sets[0].clone();
+    assert_eq!(set.id, plan.set.as_str());
+    assert_eq!(
+        set.tags,
+        [(DEPLOYMENT_TAG, "nessa"), ("nessa_cell", "main")]
+            .into_iter()
+            .map(|(key, value)| (key.to_owned(), value.to_owned()))
+            .collect()
+    );
+    let reads = |name: &str| set.parameters.get(name).cloned().unwrap_or_default();
+    assert_eq!(reads("GatewayAddress"), "team.example.com");
+    assert_eq!(reads("AdminEmail"), "admin@example.com");
+    assert_eq!(reads("HostedZoneId"), "");
+    assert_eq!(reads("NessaVersion"), "1.0.0");
+    assert_eq!(reads("BundleUrl"), "https://example.invalid/1.0.0.tar.zst");
+    assert_eq!(reads("BundleSha256"), "0".repeat(64));
+    assert_eq!(reads("HostImageId"), IMAGE);
+    assert_eq!(reads("DeploymentId"), "nessa");
+    assert_eq!(cloud.lock().refused_signatures, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_013_an_update_keeps_every_earlier_value_but_the_release() {
+    let cloud = serve().await;
+    put_created(&cloud, "1.0.0", true);
+    let stacks = client(&cloud);
+    let other = Form {
+        gateway_address: "elsewhere.example.com".to_owned(),
+        hosted_zone_id: None,
+        admin_email: "someone@example.com".to_owned(),
+    };
+    let plan = stacks
+        .plan(Run::FIRST, Offer::Update, Some(&other), &release("1.1.0"))
+        .await
+        .expect("the plan is made")
+        .expect("the stack takes a plan");
+    assert!(plan.changes.iter().all(|change| !change.replaces));
+    let set = cloud.lock().sets[0].clone();
+    let before = cloud.stack(STACK_NAME).expect("the stack").parameters;
+    for (name, value) in &set.parameters {
+        let expected = match name.as_str() {
+            "NessaVersion" => "1.1.0",
+            "BundleUrl" => "https://example.invalid/1.1.0.tar.zst",
+            _ => before.get(name).map(String::as_str).unwrap_or_default(),
+        };
+        assert_eq!(value, expected, "{name}");
+    }
+    assert_eq!(
+        set.parameters.get("HostImageId").map(String::as_str),
+        Some("ami-0aaaaaaaaaaaaaaaa")
+    );
+    assert_eq!(set.tags, cloud.stack(STACK_NAME).expect("the stack").tags);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_013_a_stack_without_the_tag_is_foreign_and_untouched() {
+    let cloud = serve().await;
+    cloud.put_stack(STACK_NAME, "ROLLBACK_COMPLETE", &[("team", "other")], None);
+    let stacks = client(&cloud);
+    assert_eq!(stacks.look(&release("1.0.0")).await, Ok(Seen::Foreign));
+    for offer in [Offer::Create, Offer::Update] {
+        let planned = stacks
+            .plan(Run::FIRST, offer, Some(&form()), &release("1.0.0"))
+            .await;
+        assert!(matches!(planned, Err(StackError::Denied(_))));
+    }
+    assert!(matches!(stacks.protect().await, Err(StackError::Denied(_))));
+    assert!(matches!(stacks.remove().await, Err(StackError::Denied(_))));
+    assert!(matches!(stacks.settled().await, Err(StackError::Denied(_))));
+    assert!(mutations(&cloud).is_empty());
+    assert!(cloud.stack(STACK_NAME).is_some());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_013_a_refused_profile_reads_as_denied() {
+    let cloud = serve().await;
+    cloud.lock().denied.push("DescribeStacks".to_owned());
+    assert!(matches!(
+        client(&cloud).look(&release("1.0.0")).await,
+        Err(StackError::Denied(_))
+    ));
+    let other = serve().await;
+    let api = CloudFormationStacks::api(
+        &other.endpoint(),
+        fake::REGION,
+        Arc::new(StaticKeys(AwsKeys {
+            access_key: fake::ACCESS_KEY.to_owned(),
+            secret_key: SecretValue::new("another secret"),
+            session_token: None,
+            expires_at_ms: None,
+        })),
+        Duration::from_secs(10),
+    )
+    .expect("the client is built");
+    let stacks =
+        CloudFormationStacks::new(api, template(), images(&other), Duration::from_millis(2));
+    assert!(matches!(
+        stacks.look(&release("1.0.0")).await,
+        Err(StackError::Denied(_))
+    ));
+    assert_eq!(other.lock().refused_signatures, 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_013_a_stack_that_needs_a_hand_is_named() {
+    for status in ["UPDATE_ROLLBACK_FAILED", "ROLLBACK_FAILED", "DELETE_FAILED"] {
+        let cloud = serve().await;
+        cloud.put_stack(STACK_NAME, status, &[(DEPLOYMENT_TAG, "nessa")], None);
+        let stacks = client(&cloud);
+        let seen = stacks.look(&release("1.0.0")).await;
+        assert!(
+            matches!(&seen, Err(StackError::Stuck(reason)) if reason.contains(status)),
+            "{seen:?}"
+        );
+        assert!(matches!(stacks.remove().await, Err(StackError::Denied(_))));
+        assert!(mutations(&cloud).is_empty());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_013_a_change_set_that_fails_leaves_nothing_behind() {
+    let cloud = serve().await;
+    put_created(&cloud, "1.0.0", true);
+    let same = Release {
+        version: "1.0.0".to_owned(),
+        bundle_url: "https://example.invalid/earlier.tar.zst".to_owned(),
+        bundle_sha256: "0".repeat(64),
+    };
+    let planned = client(&cloud)
+        .plan(Run::FIRST, Offer::Update, None, &same)
+        .await;
+    assert!(
+        matches!(&planned, Err(StackError::Unavailable(reason)) if reason.contains("didn't contain changes")),
+        "{planned:?}"
+    );
+    assert!(cloud.lock().sets.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_013_a_change_set_still_being_made_is_waited_for() {
+    let cloud = serve().await;
+    cloud.lock().slow_sets = 3;
+    let plan = client(&cloud)
+        .plan(Run::FIRST, Offer::Create, Some(&form()), &release("1.0.0"))
+        .await
+        .expect("the plan is made")
+        .expect("the stack takes a plan");
+    assert_eq!(plan.changes.len(), template().resources().len());
+    let asked = cloud
+        .lock()
+        .requests
+        .iter()
+        .filter(|action| *action == "DescribeChangeSet")
+        .count();
+    assert!(asked >= 4, "{asked}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_010_only_a_stack_whose_first_creation_failed_is_removed() {
+    let cloud = serve().await;
+    put_created(&cloud, "1.0.0", false);
+    let stacks = client(&cloud);
+    assert!(matches!(stacks.remove().await, Err(StackError::Denied(_))));
+    assert!(mutations(&cloud).is_empty());
+    let failed = serve().await;
+    failed.lock().slow_deletes = 2;
+    failed.put_stack(
+        STACK_NAME,
+        "ROLLBACK_COMPLETE",
+        &[(DEPLOYMENT_TAG, "nessa")],
+        None,
+    );
+    let stacks = client(&failed);
+    assert_eq!(
+        stacks.look(&release("1.0.0")).await,
+        Ok(Seen::FirstCreationFailed)
+    );
+    assert_eq!(stacks.remove().await, Ok(()));
+    assert!(failed.stack(STACK_NAME).is_none());
+    assert_eq!(stacks.look(&release("1.0.0")).await, Ok(Seen::Missing));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_009_an_execute_says_whether_the_change_set_ran() {
+    let cloud = serve().await;
+    put_created(&cloud, "1.0.0", true);
+    let stacks = client(&cloud);
+    let plan = |run| {
+        let stacks = &stacks;
+        async move {
+            stacks
+                .plan(run, Offer::Update, None, &release("1.1.0"))
+                .await
+                .expect("the plan is made")
+                .expect("the stack takes a plan")
+        }
+    };
+    let stale = plan(Run::FIRST).await;
+    assert!(cloud.someone_else_updates(STACK_NAME));
+    assert_eq!(
+        stacks.execute(&stale.set).await,
+        Ok(ExecuteAnswer::NoLongerFits)
+    );
+    assert!(cloud.settle(fake::Outcome::Done { boots: true }));
+    let fresh = plan(Run::FIRST).await;
+    assert_eq!(stacks.execute(&fresh.set).await, Ok(ExecuteAnswer::Started));
+    assert_eq!(
+        stacks.execute(&fresh.set).await,
+        Ok(ExecuteAnswer::AlreadyRan)
+    );
+    assert!(cloud.settle(fake::Outcome::Done { boots: true }));
+    assert_eq!(
+        stacks.execute(&fresh.set).await,
+        Ok(ExecuteAnswer::AlreadyRan)
+    );
+    assert_eq!(
+        stacks.settled().await,
+        Ok(Some(Settled::Applied(Some(fresh.set.clone()))))
+    );
+    assert_eq!(
+        stacks.execute(&ChangeSetId::new("nessa-9-unknown")).await,
+        Ok(ExecuteAnswer::NoLongerFits)
+    );
+    assert_eq!(cloud.lock().executions, vec![fresh.set.as_str().to_owned()]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_013_a_review_stack_without_the_tag_is_an_empty_stack_not_a_foreign_one() {
+    let cloud = serve().await;
+    cloud.put_stack(STACK_NAME, "REVIEW_IN_PROGRESS", &[], None);
+    let stacks = client(&cloud);
+    assert_eq!(stacks.look(&release("1.0.0")).await, Ok(Seen::InReview));
+    assert!(matches!(stacks.remove().await, Err(StackError::Denied(_))));
+    assert!(matches!(
+        stacks.protect().await,
+        Err(StackError::Unavailable(_))
+    ));
+    assert!(mutations(&cloud).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_010_going_back_never_deletes_a_stack() {
+    let cloud = serve().await;
+    let stacks = client(&cloud);
+    let plan = stacks
+        .plan(Run::FIRST, Offer::Create, Some(&form()), &release("1.0.0"))
+        .await
+        .expect("the plan is made")
+        .expect("the stack takes a plan");
+    stacks.discard(&plan.set).await.expect("it is discarded");
+    stacks.discard(&plan.set).await.expect("twice is fine");
+    assert_eq!(
+        mutations(&cloud),
+        ["CreateChangeSet", "DeleteChangeSet", "DeleteChangeSet"]
+    );
+    assert!(cloud.lock().sets.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_013_a_change_set_whose_answer_was_lost_is_found_by_its_name() {
+    for created in [false, true] {
+        let cloud = serve().await;
+        if created {
+            put_created(&cloud, "1.0.0", true);
+        }
+        cloud.lock().lose_plan_answers = 1;
+        let offer = if created {
+            Offer::Update
+        } else {
+            Offer::Create
+        };
+        let plan = client(&cloud)
+            .plan(Run::FIRST, offer, Some(&form()), &release("1.1.0"))
+            .await
+            .expect("the plan is made")
+            .expect("the stack takes a plan");
+        let sets = cloud.lock().sets.clone();
+        assert_eq!(sets.len(), 1, "no second change set was made");
+        assert_eq!(sets[0].id, plan.set.as_str());
+        assert!(!plan.changes.is_empty());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_015_a_first_setup_takes_the_regions_current_amazon_linux_image() {
+    let cloud = serve().await;
+    assert_eq!(images(&cloud).current().await, Ok(IMAGE.to_owned()));
+    cloud.lock().host_image = Some("not an image".to_owned());
+    assert!(matches!(
+        images(&cloud).current().await,
+        Err(StackError::Unavailable(_))
+    ));
+    cloud.lock().host_image = None;
+    let planned = client(&cloud)
+        .plan(Run::FIRST, Offer::Create, Some(&form()), &release("1.0.0"))
+        .await;
+    assert!(
+        matches!(planned, Err(StackError::Unavailable(_))),
+        "{planned:?}"
+    );
+    assert!(
+        mutations(&cloud).is_empty(),
+        "nothing is made without an image"
+    );
+    cloud
+        .lock()
+        .denied
+        .push("AmazonSSM.GetParameter".to_owned());
+    assert!(matches!(
+        images(&cloud).current().await,
+        Err(StackError::Denied(_))
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_011_the_gateway_is_asked_until_it_names_the_release() {
+    let cloud = serve().await;
+    let asks = |count| {
+        GatewayRelease::new(
+            Arc::new(FixedOrigin(cloud.endpoint())),
+            Duration::from_secs(5),
+            Duration::from_millis(20),
+            count,
+        )
+        .expect("the release reader is built")
+    };
+    assert_eq!(asks(2).serves(&release("1.1.0")).await, Ok(false));
+    cloud.lock().serving = Some("1.0.0".to_owned());
+    assert_eq!(asks(2).serves(&release("1.1.0")).await, Ok(false));
+    let later = tokio::spawn({
+        let cloud = cloud.clone();
+        async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            cloud.lock().serving = Some("1.1.0".to_owned());
+        }
+    });
+    assert_eq!(asks(200).serves(&release("1.1.0")).await, Ok(true));
+    later.await.expect("the gateway came up");
+}
+
+struct Exports {
+    answers: std::sync::Mutex<Vec<Result<Option<String>, String>>>,
+    asked: std::sync::Mutex<Vec<String>>,
+}
+
+#[async_trait]
+impl KeyExport for Exports {
+    async fn export(&self, profile: &str) -> Result<Option<String>, String> {
+        self.asked.lock().unwrap().push(profile.to_owned());
+        self.answers.lock().unwrap().remove(0)
+    }
+}
+
+fn exports(answers: Vec<Result<Option<String>, String>>) -> Arc<Exports> {
+    Arc::new(Exports {
+        answers: std::sync::Mutex::new(answers),
+        asked: std::sync::Mutex::new(Vec::new()),
+    })
+}
+
+fn exported(access: &str, expiration: Option<&str>) -> Result<Option<String>, String> {
+    let mut answer = serde_json::json!({
+        "Version": 1,
+        "AccessKeyId": access,
+        "SecretAccessKey": "exported secret",
+        "SessionToken": "exported token",
+    });
+    if let Some(expiration) = expiration {
+        answer["Expiration"] = expiration.into();
+    }
+    Ok(Some(answer.to_string()))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_014_a_profile_gives_the_keys_the_aws_cli_exports_and_asks_again_near_expiry() {
+    let export = exports(vec![
+        exported("AKIAFIRST", Some("2020-01-01T00:00:00+00:00")),
+        exported("AKIASECOND", Some("2999-01-01T00:00:00Z")),
+    ]);
+    let keys = ProfileKeys::new("team", export.clone(), "/nonexistent".into()).expect("a profile");
+    let first = keys.keys().await.expect("keys");
+    assert_eq!(first.access_key, "AKIAFIRST");
+    assert_eq!(
+        first.session_token.expect("a token").expose(),
+        "exported token"
+    );
+    assert_eq!(keys.keys().await.expect("keys").access_key, "AKIASECOND");
+    assert_eq!(keys.keys().await.expect("keys").access_key, "AKIASECOND");
+    assert_eq!(*export.asked.lock().unwrap(), ["team", "team"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_014_without_the_aws_cli_a_profile_with_keys_in_the_file_still_works() {
+    let folder = std::env::temp_dir().join(format!("nessa-aws-setup-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let file = folder.join("credentials");
+    std::fs::write(
+        &file,
+        "[default]\naws_access_key_id = AKIADEFAULT\naws_secret_access_key = one\n\n[team]\naws_access_key_id=AKIATEAM\naws_secret_access_key = two\n\n[sso]\nregion = us-east-1\n",
+    )
+    .expect("a file");
+    let keys = |profile: &str| {
+        ProfileKeys::new(profile, exports(vec![Ok(None)]), file.clone()).expect("a profile")
+    };
+    let team = keys("team").keys().await.expect("keys");
+    assert_eq!(team.access_key, "AKIATEAM");
+    assert_eq!(team.secret_key.expose(), "two");
+    assert!(team.session_token.is_none());
+    let refused = keys("sso").keys().await.expect_err("no keys in the file");
+    assert!(refused.0.contains("needs the AWS CLI"), "{}", refused.0);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_014_what_the_aws_cli_refuses_is_said_and_nothing_is_kept() {
+    let export = exports(vec![
+        Err("Error loading SSO Token: Token for team does not exist".to_owned()),
+        Ok(Some("{\"Version\":2}".to_owned())),
+        exported("AKIATHIRD", None),
+    ]);
+    let keys = ProfileKeys::new("team", export, "/nonexistent".into()).expect("a profile");
+    assert!(keys
+        .keys()
+        .await
+        .expect_err("refused")
+        .0
+        .contains("SSO Token"));
+    assert!(keys.keys().await.is_err());
+    assert_eq!(keys.keys().await.expect("keys").access_key, "AKIATHIRD");
+    assert!(ProfileKeys::new("--debug", exports(vec![]), "/nonexistent".into()).is_err());
+    assert!(ProfileKeys::new("a b", exports(vec![]), "/nonexistent".into()).is_err());
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_014_the_aws_cli_is_asked_for_the_profile_and_its_refusal_is_read() {
+    use nessa_aws_setup::infrastructure::AwsCli;
+    use std::os::unix::fs::PermissionsExt;
+    let folder = std::env::temp_dir().join(format!("nessa-aws-cli-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let program = folder.join("aws");
+    std::fs::write(
+        &program,
+        "#!/bin/sh\nif [ \"$3\" = \"--profile=team\" ]; then echo \"said $*\"; else echo >&2; echo 'no such profile' >&2; echo 'more' >&2; exit 3; fi\n",
+    )
+    .expect("a program");
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("a mode");
+    let cli = AwsCli::new(&program);
+    assert_eq!(
+        cli.export("team").await,
+        Ok(Some(
+            "said configure export-credentials --profile=team --format=process\n".to_owned()
+        ))
+    );
+    assert_eq!(cli.export("other").await, Err("no such profile".to_owned()));
+    assert_eq!(
+        AwsCli::new(folder.join("absent")).export("team").await,
+        Ok(None)
+    );
+    let _ = std::fs::remove_dir_all(&folder);
 }

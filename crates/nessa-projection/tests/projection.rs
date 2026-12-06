@@ -4374,3 +4374,50 @@ fn a_failure_no_retry_follows_is_not_marked_owed() {
     let view = projected(vec![failed_turn(&id, overloaded()), answered]);
     assert_eq!(view.messages[0].retry_owed, None);
 }
+
+fn not_resumed(record: &mut InvocationRecord) {
+    let last = record.scheduling.last().expect("ending edge").clone();
+    record.scheduling.push(InvocationSchedulingEvent {
+        before: Some(last.stage),
+        stage: InvocationStage::Cancelled,
+        cause: SchedulingCause::NotResumed,
+        actor: Some(ActionContext::new("host", "gateway", "resume").unwrap()),
+        ..last
+    });
+}
+
+#[test]
+fn a_failed_turn_the_host_stops_resuming_stays_failed() {
+    let id = ExecutionId::new("execution").unwrap();
+    let failed = failed_turn(&id, overloaded());
+    let before = projected(vec![failed.clone()]);
+    let mut declined = failed;
+    not_resumed(&mut declined);
+    let after = projected(vec![declined.clone()]);
+    assert_eq!(after.messages[0].status, ConversationMessageStatus::Failed);
+    assert_eq!(after.messages[0].error, before.messages[0].error);
+    assert_eq!(after.messages[0].retry_owed, None);
+
+    let mut unsaved = declined.clone();
+    unsaved.result = None;
+    unsaved.provider_report = None;
+    assert_eq!(
+        projected(vec![unsaved]).messages[0].status,
+        ConversationMessageStatus::Failed
+    );
+}
+
+#[test]
+fn a_cut_off_turn_the_host_stops_resuming_stays_cancelled() {
+    let id = ExecutionId::new("execution").unwrap();
+    let mut cut = failed_turn(&id, overloaded());
+    cut.result = None;
+    cut.provider_report = None;
+    cut.scheduling[2].stage = InvocationStage::Cancelled;
+    cut.scheduling[2].cause = SchedulingCause::Interrupted;
+    not_resumed(&mut cut);
+    assert_eq!(
+        projected(vec![cut]).messages[0].status,
+        ConversationMessageStatus::Cancelled
+    );
+}

@@ -18,6 +18,11 @@ import {
   type TeamsGateway,
 } from "./settings/adapters/teams-gateway"
 import {
+  usageGateway,
+  type UsageClient,
+  type UsageGateway,
+} from "./settings/adapters/usage-gateway"
+import {
   reachedGateways,
   reachedPorts,
   sharesGateway,
@@ -221,6 +226,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly installedApps: InstalledAppsGateway | undefined
   /** The organization's teams, for Settings › Teams (Advanced); absent without a gateway. */
   readonly teams: TeamsGateway | undefined
+  readonly usage: UsageGateway | undefined
   /** Sharing work with people and teams, and what others shared; absent without a gateway. */
   readonly shares: SharesGateway | undefined
   /** The Mac's link to an organization the window is signed in to, and its offers there; absent without a gateway. */
@@ -555,6 +561,9 @@ export function createDesktopDependencies(
         : undefined,
     installedApps: source ? installedAppsGateway(() => source.connected()) : undefined,
     teams: source ? teamsGateway({ connected: () => source.connected() }) : undefined,
+    usage: source
+      ? usageGateway({ connected: () => source.connected(), newId })
+      : undefined,
     shares: source
       ? sharesGateway({
           connected: () => source.connected(),
@@ -751,6 +760,7 @@ type WindowGatewayClient = {
   WindowCommandClient &
   TerminalClient &
   TeamsClient &
+  UsageClient &
   SharesClient & {
     readonly org: OrgApi
   } & {

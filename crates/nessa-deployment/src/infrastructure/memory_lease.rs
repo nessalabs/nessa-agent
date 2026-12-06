@@ -1,7 +1,7 @@
 use crate::application::{
     DeploymentLease, Held, LeaderRoute, LeaseError, LeaseGrant, Published, Route,
 };
-use crate::{Epoch, Incarnation, RelayAddress, ReplicaId, SlotId, StoreIncarnation};
+use crate::{Epoch, Incarnation, LeaseTerm, RelayAddress, ReplicaId, SlotId, StoreIncarnation};
 use async_trait::async_trait;
 use nessa_timer::clock;
 use std::{collections::HashMap, sync::Mutex, time::Duration};
@@ -42,6 +42,64 @@ impl MemoryLease {
         state.store = store;
         state.holder = None;
         state.route = None;
+    }
+
+    pub fn term(&self) -> Option<LeaseTerm> {
+        let state = self.state();
+        Some(LeaseTerm {
+            store: state.store,
+            epoch: Epoch::new(state.epoch).ok()?,
+        })
+    }
+
+    pub(crate) fn restore_if_live(
+        &self,
+        grant: &LeaseGrant,
+        ready: impl FnOnce() -> bool,
+    ) -> std::io::Result<Option<StoreIncarnation>> {
+        let mut state = self.state();
+        let now = clock::now();
+        let live = state.epoch == grant.epoch.get()
+            && state
+                .holder
+                .as_ref()
+                .is_some_and(|(holder, deadline)| *holder == grant.replica && *deadline > now);
+        if !live {
+            return Ok(None);
+        }
+        if state.store != grant.store || !ready() {
+            return Ok(Some(state.store));
+        }
+        let store = super::fresh_incarnation()?;
+        state.store = store;
+        state.route = None;
+        state.holder = Some((grant.replica.clone(), now + self.ttl));
+        Ok(Some(store))
+    }
+
+    pub(crate) fn recreate_if_free(
+        &self,
+        floor: u64,
+    ) -> std::io::Result<Option<(Option<LeaseTerm>, u64)>> {
+        let mut state = self.state();
+        let now = clock::now();
+        if state
+            .holder
+            .as_ref()
+            .is_some_and(|(_, deadline)| *deadline > now)
+        {
+            return Ok(None);
+        }
+        let before = Epoch::new(state.epoch).ok().map(|epoch| LeaseTerm {
+            store: state.store,
+            epoch,
+        });
+        let store = super::fresh_incarnation()?;
+        state.epoch = state.epoch.max(floor) + 1;
+        state.store = store;
+        state.holder = None;
+        state.route = None;
+        Ok(Some((before, state.epoch)))
     }
 
     pub fn set_unavailable(&self, unavailable: bool) {

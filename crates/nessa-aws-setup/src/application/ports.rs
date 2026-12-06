@@ -40,6 +40,7 @@ pub struct Plan {
 pub enum StackError {
     Denied(String),
     Unavailable(String),
+    Stuck(String),
 }
 
 impl StackError {
@@ -47,6 +48,7 @@ impl StackError {
         match self {
             Self::Denied(_) => "aws_denied",
             Self::Unavailable(_) => "aws_unavailable",
+            Self::Stuck(_) => "aws_stack_stuck",
         }
     }
 }
@@ -61,7 +63,7 @@ pub trait Stacks: Send + Sync {
         form: Option<&Form>,
         release: &Release,
     ) -> Result<Option<Plan>, StackError>;
-    async fn discard(&self, set: &ChangeSetId, offer: Offer) -> Result<(), StackError>;
+    async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError>;
     async fn execute(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError>;
     async fn settled(&self) -> Result<Option<Settled>, StackError>;
     async fn protect(&self) -> Result<(), StackError>;
@@ -71,6 +73,18 @@ pub trait Stacks: Send + Sync {
 #[async_trait]
 pub trait Releases: Send + Sync {
     async fn serves(&self, release: &Release) -> Result<bool, StackError>;
+}
+
+#[async_trait]
+pub trait HostImages: Send + Sync {
+    async fn current(&self) -> Result<String, StackError>;
+}
+
+#[async_trait]
+impl<T: Releases + ?Sized> Releases for std::sync::Arc<T> {
+    async fn serves(&self, release: &Release) -> Result<bool, StackError> {
+        (**self).serves(release).await
+    }
 }
 
 #[async_trait]
@@ -89,8 +103,8 @@ impl<T: Stacks + ?Sized> Stacks for std::sync::Arc<T> {
         (**self).plan(run, offer, form, release).await
     }
 
-    async fn discard(&self, set: &ChangeSetId, offer: Offer) -> Result<(), StackError> {
-        (**self).discard(set, offer).await
+    async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError> {
+        (**self).discard(set).await
     }
 
     async fn execute(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError> {

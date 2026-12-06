@@ -393,19 +393,33 @@ pub struct DeploymentRuntime { pub deployment: DeploymentId, pub route_state: Pr
 ### 1.8 Placement (P3-2; new crate `nessa-placement`)
 
 ```rust
-pub struct PlacementEpoch(u64);
+pub struct PlacementEpoch(u64);                                                        // at least 1; decimal text on the wire
+pub struct HostName(Box<str>);                                                         // lowercase DNS labels, no port, no trailing dot, last label not all digits, at most 253 bytes
+pub type RouteAddress = nessa_deployment::RelayAddress;                                // host:port
 pub struct ReplicaWeight { pub replica: SlotId, pub address: RouteAddress, pub weight: u16 }   // 0 = no new sockets
 pub struct CellPlacement { pub cell: CellId, pub epoch: PlacementEpoch, pub replicas: Vec<ReplicaWeight> }
 pub struct DeploymentPlacement { pub deployment: DeploymentId, pub cell: CellId, pub epoch: PlacementEpoch }
-pub enum RouteKey { Host(String), NativeKey([u8; 32]) }
-pub enum PlacementUpdate { Deployment(DeploymentPlacement), Removed { deployment: DeploymentId, epoch: PlacementEpoch }, Cell(CellPlacement) }
-pub struct PlacementSnapshot { pub deployments: BTreeMap<DeploymentId, DeploymentPlacement>, pub cells: BTreeMap<CellId, CellPlacement>,
-                               pub keys: BTreeMap<RouteKey, DeploymentId> }
+pub enum RouteKey { Deployment(DeploymentId), Host(HostName), NativeKey([u8; 32]) }
+pub enum PlacementUpdate { Deployment(DeploymentPlacement), Removed { deployment: DeploymentId, epoch: PlacementEpoch }, Cell(CellPlacement),
+                           Key { key: RouteKey, deployment: DeploymentId } }
+pub struct PlacementSnapshot { pub deployments: BTreeMap<DeploymentId, DeploymentPlacement>, pub removed: BTreeMap<DeploymentId, PlacementEpoch>,
+                               pub cells: BTreeMap<CellId, CellPlacement>, pub keys: BTreeMap<RouteKey, DeploymentId> }
 pub enum RouteDecision { Forward { cell: CellId, replica: SlotId }, UnknownHost, NoReplica }
+pub fn key_for_host(raw: &str, domain: &HostName) -> Option<RouteKey>;                 // pure; None = not a host name
+pub fn alias_allowed(alias: &HostName, domain: &HostName) -> bool;                     // pure; false at or under the routing domain
 pub fn route(cache: &PlacementSnapshot, key: &RouteKey, pick: u64) -> RouteDecision;   // pure
-pub fn apply(cache: &mut PlacementSnapshot, update: PlacementUpdate) -> bool;         // keeps the newer epoch only
-pub enum PlacementError { Unavailable(String), Stale { epoch: PlacementEpoch }, NotFound }
+pub fn apply(cache: &mut PlacementSnapshot, update: PlacementUpdate) -> bool;         // keeps the newer epoch only; says whether the cache moved
+pub const MAX_CELL_REPLICAS: usize = 1024;
+pub enum PlacementError { Unavailable(String), Corrupt(String), Stale { epoch: PlacementEpoch }, NotFound, Taken, Full }
 ```
+
+Rules of the pure functions:
+- **Host to key.** `key_for_host` drops one port (1 to 5 digits, no leading zero, 1 to 65535; `nessa_deployment::RelayAddress` spells a port the same way) and one trailing dot, and lowercases ASCII letters only: a letter outside ASCII is never folded into one inside it, and an address literal is not a host name (both `None`). A host that is exactly one label under the router's routing domain is `RouteKey::Deployment(<that label>)`: the deployment id is read from the name and no table is consulted. Every other host is `RouteKey::Host`, an alias to look up.
+- **Aliases.** The store that owns the bindings is built with the routing domain and refuses an alias at or under it (`alias_allowed`, answer `Taken`): names there are deployment ids. A router on that domain never looks such a host up, so an alias cannot shadow a deployment's own name.
+- **Bindings.** `keys` holds only `Host` and `NativeKey` bindings. A binding names one deployment, never changes and is never removed, so it outlives its deployment's removal and the name or key is never given to another deployment. `apply` ignores a `Key` update for a key that is already bound.
+- **Removal is remembered.** `removed` holds the epoch at which a deployment was last unplaced, so a late, older `Deployment` update of it is dropped. A deployment is in `deployments` or in `removed`, never both. A newer placement clears the removal.
+- **Any order.** For any set of updates the authority issued, `apply` leaves the same cache whatever the order and however often each is delivered (exhaustive test in `nessa-placement/src/domain/placement.rs`; CellRouting `RouterConverges`).
+- **Pick.** `route` walks the cell's replicas in order and returns the one at `pick mod (sum of weights)`. Weight 0 is never returned. `UnknownHost`: the key names no placed deployment. `NoReplica`: placed, but the cached cell has no replica above weight 0, or the cache has not heard of the cell.
 
 ## 2. Ports
 
@@ -675,7 +689,7 @@ Contract suites:
 - `ConsentCallbackHost`: an unknown or expired nonce is refused; a state for deployment B is never delivered to A; a delivered callback reaches only the leader; a confirm from another browser session is refused; nothing is stored before the confirm; a second callback with a delivered nonce finds `NoSuchAttempt`; **a callback refused for its session ends the attempt**, so the same nonce later presented from the starting session, with any code, finds `NoSuchAttempt`; every authorize URL of a provider that supports it carries `prompt=consent`.
 - `GithubInstallationTokens`: one mint for N concurrent callers; expiry is respected.
 
-**As built (5b, consent half).** `ConnectorCredentials::load` answers `(SecretRevision, Option<ConnectorRow>)`, so a deleted row keeps its revision, and `apply(org, id, expected, Option<row>)` takes its epoch from the store. Until P2-3's `SecretStore`, the row is in its own fenced SQL store, `connector_credentials`, sealed with a local key file; shared deployments do not compose it yet. `connector.authorize` answers, as `consentUrl`, a one-time start link on the gateway's own origin; the browser that opens it first is the attempt's session (the desktop app has no browser cookie to bind instead). `ConsentCallbackHost` is `RoutedCallbackHost` over `ConsentLeaders`; locally one deployment, `local`, served on the gateway's own origin (`/oauth/start/{token}`, `/oauth/callback`, `/oauth/confirm`). The account shown at the confirm page is the provider's `id_token` claim, or a warning that none was named. `CallbackQuery` is named `ConsentCallbackQuery`, beside the personal owner's `CallbackQuery`. Relay admission, `connector.use` and `GithubInstallationTokens` come with the relay PR.
+**As built (5b, consent half).** `ConnectorCredentials::load` answers `(SecretRevision, Option<ConnectorRow>)`, so a deleted row keeps its revision, and `apply(org, id, expected, Option<row>)` takes its epoch from the store. Until P2-3's `SecretStore`, the row is in its own fenced SQL store, `connector_credentials`, sealed with a key that is itself a row of the deployment secrets store (org scope `connector-credentials-key`, made once, `DeploymentSecrets::connector_row_key`), so every leader opens the same rows; shared deployments do not compose the consent site yet. `connector.authorize` answers, as `consentUrl`, a one-time start link on the gateway's own origin; the browser that opens it first is the attempt's session (the desktop app has no browser cookie to bind instead). `ConsentCallbackHost` is `RoutedCallbackHost` over `ConsentLeaders`; locally one deployment, `local`, served on the gateway's own origin (`/oauth/start/{token}`, `/oauth/callback`, `/oauth/confirm`). The account shown at the confirm page is the provider's `id_token` claim, or a warning that none was named. `CallbackQuery` is named `ConsentCallbackQuery`, beside the personal owner's `CallbackQuery`. Relay admission, `connector.use` and `GithubInstallationTokens` come with the relay PR.
 
 ### 2.5 `SandboxProvider` (P2-6; `nessa-sandbox::application::provider`)
 
@@ -839,30 +853,35 @@ pub struct SchemaVersion { pub schema: String, pub component: &'static str, pub 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RestoreSource { pub database_url: String }        // the scratch database the operator restored to point T
 #[derive(Debug)]
-pub enum AdminError { Held { until_lease_expiry: bool }, Deposed, Mismatch(Vec<SchemaVersion>), Source(String), Unavailable(String) }
+pub enum AdminError { Held { until_lease_expiry: bool }, Deposed, NotThisDeployment, Mismatch(Vec<SchemaVersion>), Source(String), Unavailable(String) }
 #[async_trait]
 pub trait DeploymentAdministration: Send + Sync + 'static {
     async fn schema_report(&self) -> Result<Vec<SchemaVersion>, AdminError>;
-    async fn recreate(&self, confirm: &DeploymentId) -> Result<(), AdminError>;
+    async fn recreate(&self, confirm: &DeploymentId) -> Result<Recreated, AdminError>; // Recreated { before: Option<LeaseTerm>, after: LeaseTerm }
     async fn adopt_restore(&self, grant: &LeaseGrant, source: &RestoreSource) -> Result<LeaseTerm, AdminError>;
 }
 ```
 
 It uses §1.1's `StoreIncarnation` and `LeaseTerm`, and declares no type of its own for them.
 
+As built (H-B), "the deployment's schemas" are `d_<D>`, `r_<D>` and one schema per fenced SQL store (`s<store>_<D>`, the leader's `SQL_STORES`). The Postgres adapter is given that list, as a `SchemaLayout` for each schema: its components, where its fence is, and its liveness tables. It never finds a deployment's schemas by a name pattern, because one deployment's name can end another's. `u_<D>` is in no layout.
+
+The liveness tables of `d_<D>` (`deployment_lease`, `deployment_replicas`, `leader_route`) hold no fact of the point T. A restore does not copy them: it keeps the live lease row at `grant.epoch`, gives it a fresh `store_incarnation`, and empties `leader_route`. The replica incarnations therefore never go back.
+
 Guarantees, each a case in the contract suite (memory and Postgres):
 - **`schema_report`** lists every registered `SchemaComponent` and writes nothing.
 - **`recreate`**:
   - refuses `Held` while the lease row's store-side deadline is in the future;
-  - refuses when `confirm` is not this deployment;
-  - drops and recreates both schemas in one transaction. The new lease row gets a fresh incarnation from the column default.
-  - is followed, in the command, by `deployment.recreated` in `AuditSink`.
+  - refuses `NotThisDeployment` when `confirm` is not this deployment;
+  - drops every schema of the deployment and makes its registered components again in one transaction. The new lease row gets a fresh incarnation from the column default. `r_<D>` belongs to event-stream: `recreate` calls its `PostgresStore::recreate_in` in the same transaction, which leaves an empty store whose fence is already at the new epoch, so the record store is never absent;
+  - never lets the epoch go back, because every fence assumes it only rises. The new lease row starts at the highest of the old lease epoch and every fence it could read, plus one, and each fence it makes again is seeded to that epoch. A process of the old deployment is therefore refused by the new stores, and its `keep_alive` is `Lost`;
+  - returns the term it ended and the new one (`Recreated`), which the command writes as `deployment.recreated` in `AuditSink`. As built (H-B), `AuditSink` is a port in `nessa-deployment` (`record(&AuditEvent { kind, initiator, fields })`, where an event cannot be built without its initiator; for an operator's command that is `operator:<login>` of the machine that ran it); its hosted adapter appends to `a_<D>.audit_events` (with the database user and client address the database saw), a schema no restore copies and no recreate drops. An audit write that fails, or does not answer within 30 seconds, fails the command, which says the recreate happened and reports no success.
 - **`adopt_restore`** (§13):
   - refuses `Deposed` unless `grant` is the live lease;
-  - refuses `Source` when the scratch copy's schema versions differ from the cell's;
-  - in one transaction, replaces `d_<D>` and `r_<D>` with the scratch copies, writes the lease row as `(fresh incarnation, grant.epoch)`, raises every fence in the copied schemas to `grant.epoch`, and clears `leader_route`;
+  - refuses `Source` when the scratch copy's schema versions, tables or columns differ from the cell's, when the scratch copy is the cell's own running database (it can see a lock the cell's transaction holds; a point-in-time copy of the same cluster cannot, and is accepted), and when a fence in it is above `grant.epoch` (it is from another line, not from this deployment's past), and `Mismatch` when the cell's own versions are not this build's;
+  - in one transaction, replaces the rows of every schema of the deployment with the scratch copy's (the liveness tables excepted), sets every sequence to the scratch copy's value, writes the lease row as `(fresh incarnation, grant.epoch)` with its deadline moved one ttl ahead (a copy may take longer than one ttl), raises every fence in the copied schemas to `grant.epoch`, and clears `leader_route`;
   - returns the new `LeaseTerm`;
-  - is idempotent on `grant.epoch`: a second call with the same grant returns the term the first one wrote.
+  - is idempotent on `grant.epoch`: a second call with the same grant returns the term the first one wrote and copies nothing, whatever source it names. One grant restores once; another restore takes another grant.
 
 Further cases:
 - A replica that still holds epoch `grant.epoch - 1` is refused by every fence afterwards.
@@ -923,7 +942,7 @@ Shared cell components and their deployment key:
 | `ChangeNotify` (Postgres) | one channel per schema (`n_<deployment>`), empty payload |
 | Telemetry | every span and log has `nessa.deployment`; prompt and tool text are never logged (a canary test) |
 | Web cookies | `__Host-` cookies per deployment host; org-controlled HTML (MCP app UIs, previews) only from `<deployment>.usercontent.<domain>`, a separate registrable domain |
-| Process-global statics | `scripts/architecture/tenant-globals.mjs`: every `static ... LazyLock\|OnceLock\|Mutex` in `nessa-gateway`, `nessa-conversation`, `nessa-server` and `nessa-sdk` must be in an allowlist with a reason; a new one fails CI |
+| Process-global statics | `scripts/architecture/tenant-globals.mjs` (in `pnpm architecture`): every `static` in the product code of `nessa-server` and of each workspace crate it links, of any type (`LazyLock`, `OnceLock`, `Mutex`, atomics, semaphores, `thread_local!`), must be in the allowlist there, by file, name and declared type, with what deployments share through it (`nothing`, `numbers`, `capacity` or `cache`) and why that is safe. A new one fails CI, and so do a listed one whose type changed, a second static of the same name in one file, and an entry whose static is gone. Crates from other repositories (`event-stream`, `pty-runtime`, `shepherd`) are not read. The `capacity` entries are the process-wide caps and gates one deployment can hold against another; the cell host slice decides which of them move into `DeploymentRuntime` |
 
 ### 2.10 Placement (P3-2)
 
@@ -936,25 +955,31 @@ pub trait PlacementFeed: Send + Sync + 'static {             // router side
 }
 #[async_trait]
 pub trait PlacementStore: Send + Sync + 'static {            // control plane; the authority
+    async fn replica(&self, cell: &CellId, replica: &SlotId, address: &RouteAddress, expected: Option<PlacementEpoch>) -> Result<PlacementEpoch, PlacementError>;
+    async fn set_weight(&self, cell: &CellId, replica: &SlotId, weight: u16, expected: PlacementEpoch) -> Result<PlacementEpoch, PlacementError>;
     async fn place(&self, deployment: &DeploymentId, cell: &CellId, expected: Option<PlacementEpoch>) -> Result<PlacementEpoch, PlacementError>;
     async fn remove(&self, deployment: &DeploymentId, expected: PlacementEpoch) -> Result<PlacementEpoch, PlacementError>;
-    async fn set_weight(&self, cell: &CellId, replica: &SlotId, weight: u16, expected: PlacementEpoch) -> Result<PlacementEpoch, PlacementError>;
     async fn register_key(&self, deployment: &DeploymentId, public_key: [u8; 32]) -> Result<(), PlacementError>;
-    async fn alias(&self, alias: &str, deployment: &DeploymentId) -> Result<(), PlacementError>;   // vanity names; tombstoned forever on removal
+    async fn alias(&self, alias: &HostName, deployment: &DeploymentId) -> Result<(), PlacementError>;   // vanity names
 }
 ```
 
 Guarantees:
-- Placement epochs are per deployment and per cell, and strictly increasing. `apply` keeps only the newer one. `resolve` reads the authority.
-- The contract suite covers: reorder and redelivery; the epoch is monotone; removal tombstones; an alias is never reused; weight 0 is never picked; `pick` is proportional to weight (a statistical test); K maps to exactly one deployment.
-- The shared vectors `protocol/router/vectors.json` (input cache + key + pick -> decision) are run by the Rust `route`/`apply` tests and by the Worker's tests.
+- **One sequence.** The authority draws every epoch from one sequence, so each change (a placement, a removal, a cell's replicas or weights, a new binding) takes an epoch above every earlier change of any kind. A cell's 421 epoch `n` is the epoch of the placement change the cell last committed, and `resolve(key, n)` means "the authority at or after that change": it answers also when that change is the newest one.
+- **Compare and set.** Every change names the epoch it expects: the cell's for `replica` and `set_weight`, the deployment's for `place` and `remove`. `None` means "never seen". A mismatch is `Stale { epoch }` with the current epoch; a thing that does not exist is `NotFound`.
+- **Cells.** `replica` registers a replica's address in a cell and creates the cell at its first replica. A new replica starts at weight 0; a known one keeps its weight when its address moves. A cell holds at most `MAX_CELL_REPLICAS`: the store answers `Full` for one more, so the authority never makes a cell a reader would refuse. `place` refuses a cell that has not registered (`NotFound`).
+- **Removal.** `remove` leaves a tombstone at its epoch. Placing the deployment again names that epoch.
+- **Names and keys.** `register_key` and `alias` bind to a placed deployment (`NotFound` otherwise), are idempotent for the same deployment, and answer `Taken` for any other, also after the first deployment was removed.
+- **Feed.** `watch` may lose, repeat and reorder; a subscriber that applies what it delivers converges on `snapshot`, also after it fell behind (the memory feed replays the current state to a subscriber that lagged; the Postgres feed reads current state above its cursor). `watch` never ends by itself: a read that fails is tried again at the next poll, and `snapshot` and `resolve` are where a caller sees the error. `resolve` reads the authority and answers `Stale { epoch }` with the authority's newest epoch when that is below `at_least`, and `NotFound` when the authority has had no change at all.
+- The contract suite (`nessa_placement::application::contract_tests::placement_contract`, on the memory and Postgres adapters) covers each line above, that weight 0 is never picked, and that K maps to exactly one deployment. Proportional picks, reorder and redelivery are exhaustive unit tests of the pure functions.
+- The shared vectors `protocol/router/vectors.json` (host to key; updates to cache; cache + key + pick to decision; wire values with the verdict of the schema and of a decoder) are run by the Rust tests and checked against `protocol/router/v1.json` by `scripts/router-vectors.test.mjs`; the Worker (P3-2b, not built yet) must run them too. The decoder accepts nothing the schema refuses, because the schema file is the one owner of the wire shape: every `decode_*` function in `nessa_placement::infrastructure::wire` parses the text with a plain reader in which no key has a special meaning (`infrastructure::schema::parse`), checks the value against its definition in `protocol/router/v1.json`, and only then reads it. `infrastructure::schema` compiles the whole schema file when it loads and refuses a keyword, an argument or a `$ref` it cannot follow, a definition that names itself, and a pattern that the two regular-expression dialects could read differently. The Worker must check values with a schema validator in the same way. The fixed wire cases pin the Rust schema reader to the reference validator, one or more per keyword the wire definitions use (the 1024-replica bound has its own test on both sides), and the reader's own tests cover the rest; a test also changes every accepted case (an object as a list, a field more, a field less, text for a number and the reverse, other text, the JSON library's wrapper keys) and requires that nothing wrapped decodes. A field given twice in one object is refused by the plain reader, in the schema file too, so no decoder picks between two values. The replica bound is written once in the schema (`$defs.Replicas.maxItems`); `MAX_CELL_REPLICAS` must equal it, and a test on each side fails when a second bound appears or the two numbers differ. Where the schema accepts what a decoder refuses (a number's range or integral form, a repeat, a name that is an address), the case says so.
 
 Adapters:
-- the Postgres control-plane store (`nessa-postgres/src/placement.rs`, schema `cp`);
-- a Postgres `PlacementFeed` for the Rust router;
+- memory (`nessa_placement::infrastructure::MemoryPlacement`);
+- the Postgres control-plane store and feed (`nessa-postgres/src/placement.rs`, schema `cp`): every change locks the one sequence row, so epochs commit in order and the feed's poll by "epoch above my cursor" misses nothing;
 - a Cloudflare Worker (`deploy/router-worker/`), whose KV is a cache only. A control-plane job fills it, and `resolve` is an authenticated `GET /v1/placement/resolve` on the control plane.
 
-A cell asked for a deployment it does not serve answers 421 before the upgrade, with `Nessa-Placement-Epoch: <n>`. The router then calls `resolve(key, n+1)` and retries once. Otherwise it answers 503 with `Retry-After`.
+A cell asked for a deployment it does not serve answers 421 before the upgrade, with `Nessa-Placement-Epoch: <n>`, the `placement_epoch` of its tenancy row (the placement change it last committed, or 1 when it never served the deployment). The router then calls `resolve(key, n)` and retries once. Otherwise it answers 503 with `Retry-After`.
 
 Drain (`drain(replica, window_ms)`, through the cell admin API):
 1. `set_weight(r, 0)`.
