@@ -66,6 +66,8 @@ Round 3 (Codex, head 87c3d2e). One finding: asking the team home and then the ag
 
 TTOKEN-012 round 1 (Codex, head 9e86c53). One finding: a retry of the same outcome after a failed save answered saved from memory without writing it. The cause: the idempotent answer looked at the retained record, not at what storage holds. Fixed in the manager: the same-outcome path flushes retained evidence before it answers (`spec_ttoken_012_a_retry_after_a_failed_save_saves_the_kept_outcome`).
 
+TTOKEN-012 round 2 (Codex, head 8f0fe40). One finding: a page of earlier turns (`conversation.readEarlier`) projected each turn without the saved outcomes, so a refused turn read back showed the agent's sign-in failure. The cause: the outcome is kept beside the turn's record, not on it, so every path that projects a turn on its own has to bring it; `earlier_turns` was the one other such path (the live view rebuilds from the snapshot). Fixed there, and the projection test reads the same refused turn through both paths.
+
 ## Verification
 
 - `spec_ttoken_001_a_running_team_turn_gets_a_token_naming_its_sandbox` in `crates/nessa-gateway/tests/sandbox_runner/hub.rs`.

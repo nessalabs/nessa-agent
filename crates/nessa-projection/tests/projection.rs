@@ -4539,6 +4539,34 @@ fn spec_ttoken_012_a_refused_team_turn_shows_budget_exhausted_in_place_of_its_ow
     assert_eq!(without.budget_exhausted, None);
     assert_eq!(without.authentication_required, Some(true));
 
+    let mut history = review_snapshot(Vec::new());
+    let later = ExecutionId::new("later").unwrap();
+    let mut next = failed_turn(&later, overloaded());
+    next.request.execution_id = later.clone();
+    history.invocations = vec![signed_out(), next];
+    history.turn_outcomes = vec![SavedOutcome {
+        turn: id.clone(),
+        outcome: HostTurnOutcome::new(outcome.encode().unwrap()).unwrap(),
+    }];
+    let earlier = crate::projection::earlier_turns(
+        "conversation",
+        &history,
+        std::sync::Arc::new(crate::tool_uis::NoMcpToolUis),
+        &nessa_protocol::conversation::view::ConversationBound::Point(
+            nessa_protocol::conversation::view::ConversationPoint {
+                execution_id: later.as_str().to_owned(),
+                at: None,
+            },
+        ),
+        None,
+        &Default::default(),
+    )
+    .unwrap();
+    let paged = &earlier.messages[0];
+    assert_eq!(paged.execution_id, id.as_str());
+    assert_eq!(paged.budget_exhausted, refused.budget_exhausted);
+    assert_eq!(paged.authentication_required, None);
+
     let unreadable = read(signed_out(), Some(b"not an outcome".to_vec()));
     assert_eq!(unreadable.budget_exhausted, None);
 

@@ -2747,6 +2747,7 @@ pub fn earlier_turns(
     }
     let restarted = unfinished_not_live(snapshot, live);
     let mut points = steering_points(records);
+    let refusals = budget_refusals(snapshot);
     let mut base = Projection::new(
         conversation_id.to_owned(),
         ConversationCapabilities::read_only(),
@@ -2785,6 +2786,11 @@ pub fn earlier_turns(
         .with_tool_uis(tool_uis.clone());
         if let Some(points) = points.remove(id) {
             projection.steering_points.insert(id.to_owned(), points);
+        }
+        if let Some(refusal) = refusals.get(id) {
+            projection
+                .budget_refusals
+                .insert(id.to_owned(), refusal.clone());
         }
         projection.record(record, restarted.contains(id));
         let view = projection.read();
