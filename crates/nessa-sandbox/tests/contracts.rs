@@ -148,3 +148,157 @@ async fn the_secret_store_issuer_refuses_without_an_imported_root() {
         Err(IssueError::RootUnavailable(_))
     ));
 }
+
+mod root_import {
+    use std::{
+        sync::Arc,
+        time::{Duration, SystemTime},
+    };
+
+    use nessa_sandbox::{
+        application::{sandbox_root_ca, SandboxSecrets},
+        infrastructure::{
+            import_root, write_test_root, ImportError, MemorySandboxSecrets, SecretWorkloadIssuer,
+        },
+    };
+    use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair, KeyUsagePurpose};
+
+    fn authority(name: &str) -> CertificateParams {
+        let mut params = CertificateParams::default();
+        params.distinguished_name.push(DnType::CommonName, name);
+        params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
+        params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+        params
+    }
+
+    type Case = (
+        &'static str,
+        String,
+        String,
+        SystemTime,
+        fn(&ImportError) -> bool,
+    );
+
+    fn root(name: &str) -> (String, String) {
+        let key = KeyPair::generate().unwrap();
+        let cert = authority(name).self_signed(&key).unwrap().pem();
+        (cert, key.serialize_pem())
+    }
+
+    #[tokio::test]
+    async fn spec_srca_001_an_imported_root_signs_the_next_workload_certificate() {
+        let secrets = Arc::new(MemorySandboxSecrets::new());
+        let (cert, key) = root("cell root");
+        let imported = import_root(secrets.as_ref(), &cert, &key, SystemTime::now()).unwrap();
+        assert_eq!(imported.replaced, None);
+        assert_eq!(imported.fingerprint.len(), 64);
+        let issuer = SecretWorkloadIssuer::new(secrets);
+        super::workload_contract(&issuer, &cert).await;
+    }
+
+    #[tokio::test]
+    async fn spec_srca_001_importing_again_replaces_the_root_and_names_the_one_replaced() {
+        let secrets = Arc::new(MemorySandboxSecrets::new());
+        let (first, first_key) = root("first");
+        let (second, second_key) = root("second");
+        let one = import_root(secrets.as_ref(), &first, &first_key, SystemTime::now()).unwrap();
+        let two = import_root(secrets.as_ref(), &second, &second_key, SystemTime::now()).unwrap();
+        assert_ne!(one.fingerprint, two.fingerprint);
+        assert_eq!(two.replaced, Some(one.fingerprint));
+        let issuer = SecretWorkloadIssuer::new(secrets);
+        super::workload_contract(&issuer, &second).await;
+    }
+
+    #[test]
+    fn spec_srca_002_a_root_that_could_not_sign_is_refused_and_nothing_is_written() {
+        let secrets = MemorySandboxSecrets::new();
+        let kept = write_test_root(&secrets).unwrap();
+        let now = SystemTime::now();
+        let (cert, key) = root("cell root");
+        let (_, other_key) = root("other");
+
+        let ca_key = KeyPair::generate().unwrap();
+        let ca = authority("parent");
+        let issuer = rcgen::Issuer::from_params(&ca, &ca_key);
+        let child_key = KeyPair::generate().unwrap();
+        let child = authority("child")
+            .signed_by(&child_key, &issuer)
+            .unwrap()
+            .pem();
+
+        let leaf_key = KeyPair::generate().unwrap();
+        let leaf = CertificateParams::new(vec!["leaf.example".to_owned()])
+            .unwrap()
+            .self_signed(&leaf_key)
+            .unwrap()
+            .pem();
+
+        let idle_key = KeyPair::generate().unwrap();
+        let mut idle = authority("signs nothing");
+        idle.key_usages = vec![KeyUsagePurpose::DigitalSignature];
+        let idle = idle.self_signed(&idle_key).unwrap().pem();
+
+        let cases: Vec<Case> = vec![
+            (
+                "an authority that may not sign certificates",
+                idle,
+                idle_key.serialize_pem(),
+                now,
+                |error| *error == ImportError::NotAnAuthority,
+            ),
+            (
+                "text around the certificate",
+                format!("issued by hand\n{cert}"),
+                key.clone(),
+                now,
+                |error| matches!(error, ImportError::Certificate(_)),
+            ),
+            (
+                "two keys",
+                cert.clone(),
+                format!("{key}{key}"),
+                now,
+                |error| matches!(error, ImportError::Key(_)),
+            ),
+            ("another key", cert.clone(), other_key, now, |error| {
+                *error == ImportError::OtherKey
+            }),
+            (
+                "an intermediate",
+                child,
+                child_key.serialize_pem(),
+                now,
+                |error| *error == ImportError::NotSelfSigned,
+            ),
+            ("a leaf", leaf, leaf_key.serialize_pem(), now, |error| {
+                *error == ImportError::NotAnAuthority
+            }),
+            (
+                "a root not yet in force",
+                cert.clone(),
+                key.clone(),
+                SystemTime::UNIX_EPOCH + Duration::from_secs(1),
+                |error| *error == ImportError::NotInForce,
+            ),
+            (
+                "two certificates",
+                format!("{cert}{cert}"),
+                key.clone(),
+                now,
+                |error| matches!(error, ImportError::Certificate(_)),
+            ),
+            ("no key", cert.clone(), cert.clone(), now, |error| {
+                matches!(error, ImportError::Key(_))
+            }),
+            ("a key as the certificate", key.clone(), key, now, |error| {
+                matches!(error, ImportError::Certificate(_))
+            }),
+        ];
+        for (name, cert, key, at, expected) in cases {
+            let refused = import_root(&secrets, &cert, &key, at).unwrap_err();
+            assert!(expected(&refused), "{name}: {refused:?}");
+        }
+        let held = secrets.read(&sandbox_root_ca()).unwrap().unwrap();
+        assert!(String::from_utf8_lossy(&held).contains(kept.trim_end().lines().nth(1).unwrap()));
+    }
+}
