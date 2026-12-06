@@ -12,11 +12,7 @@ impl Element {
         self.children.iter().find(|child| child.name == name)
     }
 
-    fn listed<'a>(
-        &'a self,
-        set: &str,
-        entry: &'static str,
-    ) -> impl Iterator<Item = &'a Element> {
+    fn listed<'a>(&'a self, set: &str, entry: &'static str) -> impl Iterator<Item = &'a Element> {
         self.child(set)
             .into_iter()
             .flat_map(move |set| set.children.iter().filter(move |child| child.name == entry))
