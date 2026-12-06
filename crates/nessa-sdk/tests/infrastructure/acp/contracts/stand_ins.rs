@@ -85,10 +85,13 @@ fn hosted_stand_ins_require_an_explicit_relay_and_keep_only_its_mapped_commands(
     assert!(hosted.credential_environment.is_empty());
 }
 
-struct HereHost(PathBuf);
+struct HereHost(PathBuf, &'static str);
 impl crate::application::agent_execution::providers::HarnessHost for HereHost {
     fn paths_here(&self) -> bool {
         true
+    }
+    fn context_environment(&self) -> Vec<(OsString, OsString)> {
+        vec![("CLAUDE_CONFIG_DIR".into(), self.1.into())]
     }
     fn workspace(&self) -> &std::path::Path {
         &self.0
@@ -130,7 +133,7 @@ async fn spec_ttoken_010_a_host_here_keeps_each_sessions_own_servers_and_leaves_
         .credential_environment
         .insert("ANTHROPIC_API_KEY".into(), "the-key".into());
     let workspace = root.path().join("team");
-    let here = config.for_host(&HereHost(workspace.clone()));
+    let here = config.for_host(&HereHost(workspace.clone(), "/homes/team/claude"));
     let session = SessionId::new("team-chat").unwrap();
     let opened = here.mcp_servers.opened_for(Some(&session)).await.current();
     assert_eq!(opened.len(), 1);
@@ -140,6 +143,16 @@ async fn spec_ttoken_010_a_host_here_keeps_each_sessions_own_servers_and_leaves_
     assert!(held.is_some());
     assert!(here.credential_environment.is_empty());
     assert_eq!(here.workspace, workspace);
+    assert_eq!(
+        here.environment.get(&OsString::from("CLAUDE_CONFIG_DIR")),
+        Some(&OsString::from("/homes/team/claude"))
+    );
+    let elsewhere = config.for_host(&HereHost(workspace.clone(), "/homes/other/claude"));
+    assert_ne!(
+        crate::infrastructure::acp::sessions::identity::model_change_context(&here, None),
+        crate::infrastructure::acp::sessions::identity::model_change_context(&elsewhere, None),
+        "the native home a host here launches in is part of the restoration identity"
+    );
 }
 
 /// The entries the fixture recorded for `method` (`new` or `resume`).

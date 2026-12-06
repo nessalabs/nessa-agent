@@ -325,6 +325,15 @@ struct LocalTeamHost {
     opened: watch::Receiver<bool>,
 }
 
+impl LocalTeamHost {
+    fn native_home(&self) -> PathBuf {
+        self.parts.agent_homes.join(match self.launch {
+            LaunchAgent::Claude => "claude",
+            LaunchAgent::Codex => "codex",
+        })
+    }
+}
+
 impl HarnessHost for LocalTeamHost {
     fn model_credential_helper(&self) -> Option<String> {
         match launch_spec(self.launch).session {
@@ -337,6 +346,13 @@ impl HarnessHost for LocalTeamHost {
         true
     }
 
+    fn context_environment(&self) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+        vec![(
+            launch_spec(self.launch).native_home.variable.into(),
+            self.native_home().into_os_string(),
+        )]
+    }
+
     fn workspace(&self) -> &Path {
         &self.workspace
     }
@@ -346,10 +362,7 @@ impl HarnessHost for LocalTeamHost {
             AgentError::InvalidInput("a team chat's agent has no launch on this machine".into())
         })?;
         let spec = launch_spec(self.launch);
-        let native_home = self.parts.agent_homes.join(match self.launch {
-            LaunchAgent::Claude => "claude",
-            LaunchAgent::Codex => "codex",
-        });
+        let native_home = self.native_home();
         let unavailable = |error: io::Error| AgentError::InvalidInput(error.to_string());
         nessa_local_storage::create_directory(&native_home).map_err(unavailable)?;
         let inherited: Vec<(String, String)> = here

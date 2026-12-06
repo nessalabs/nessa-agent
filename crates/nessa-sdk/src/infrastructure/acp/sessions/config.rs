@@ -612,13 +612,17 @@ impl AcpConfig {
     /// credentials (open credentials included) are always left behind: the
     /// host supplies the model credential. A host that runs the harness on
     /// this machine ([`HarnessHost::paths_here`]) keeps everything else,
-    /// its MCP servers read per session as for any open here; any other host
-    /// gets [`Self::on_host`].
+    /// its MCP servers read per session as for any open here, and adds its
+    /// [`HarnessHost::context_environment`] to the identity environment; any
+    /// other host gets [`Self::on_host`].
     pub(crate) fn for_host(&self, host: &dyn HarnessHost) -> Self {
         if !host.paths_here() {
             return self.on_host(host.workspace().to_path_buf(), host.mcp_relay());
         }
+        let mut environment = self.environment.clone();
+        environment.extend(host.context_environment());
         Self {
+            environment,
             credential_environment: BTreeMap::new(),
             open_credentials: OpenCredentials::none(),
             workspace: host.workspace().to_path_buf(),

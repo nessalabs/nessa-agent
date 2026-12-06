@@ -2,6 +2,7 @@ import {
   PHRASES,
   SAID,
 } from "../../../../scripts/mcp-test-server/scenarios/enterprise/P2-5.mjs"
+import { STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { connectClient, waitFor } from "../lib/gateway-stack.mjs"
 import { composerControls, css, keys } from "../lib/selectors.mjs"
 import { selectedStressConversation } from "../lib/stress-conversation.mjs"
@@ -18,7 +19,7 @@ import {
 export const plan = {
   knob: "enterpriseSmokes",
   default: 1,
-  what: "a team chat started in the window runs its agent on this machine with the gateway's own egress as its model endpoint: each turn's model call carries a turn token minted for that turn by the token helper, never a provider key, the egress pays it with the team's key, and the next turn in the same chat gets a token of its own",
+  what: "a team chat started in the window runs its agent on this machine with the gateway's own egress as its model endpoint: each turn's model call carries a turn token minted for that turn by the token helper, never a provider key, the egress pays it with the team's key, and the next turn in the same chat gets a token of its own; a personal chat whose agent is open when its project moves to the team reaches the model through the egress on its next turn",
   after: 900,
   needs: ["modelProvider"],
 }
@@ -106,7 +107,13 @@ export default async function enterpriseSmokeStep(run, step, failures) {
   const admin = await connectClient(run.stack.gateway, INSTANCE)
   const base = `stress-es${step.index ?? 0}-s${run.knobs.seed}`
   const account = `${base}-team`
-  const made = { teamId: null, channelId: null, profileId: null, keyed: false }
+  const made = {
+    teamId: null,
+    channelId: null,
+    movedId: null,
+    profileId: null,
+    keyed: false,
+  }
   const problems = []
   try {
     const listed = await admin.groups.list()
@@ -174,6 +181,44 @@ export default async function enterpriseSmokeStep(run, step, failures) {
     const later = await checked(run, conversationId, seen, second, account, problems)
     if (later?.token && later.token === earlier.token)
       say("the second turn called the model with the first turn's token")
+
+    const personal = await makeChannel(run, problems, {
+      name: `${base} moved project`,
+      coordinator: false,
+    })
+    if (!personal) return
+    made.movedId = personal.channelId
+    const before = prompt(run, STRESS.reply, step, " personal")
+    await home.locator(css.field).waitFor({ timeout: 15_000 })
+    await home.locator(css.field).fill(before)
+    await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
+    const movedChat = await waitFor(
+      () => selectedStressConversation(page, before),
+      30_000,
+    )
+    if (!movedChat) {
+      say("the personal chat's first message was never listed")
+      return
+    }
+    run.checked.push(movedChat)
+    const { view: opened } = await settled(
+      run,
+      movedChat,
+      new Set(),
+      before,
+      "completed",
+      problems,
+    )
+    if (!opened) return
+    await run.client.channels.transfer({
+      requestId: `${base}-move`,
+      channelId: personal.channelId,
+      to: { kind: "group", id: team.groupId },
+      profileId: saved.profileId,
+    })
+    const after = prompt(run, PHRASES.enterpriseSmoke, step, " moved")
+    const movedSeen = await send(run, movedChat, after, problems)
+    await checked(run, movedChat, movedSeen, after, account, problems)
   } finally {
     for (const problem of problems) say(problem)
     if (made.keyed)
@@ -189,20 +234,19 @@ export default async function enterpriseSmokeStep(run, step, failures) {
         )
         .catch((error) => say(`the team's key was not cleared: ${error}`))
     await page.keyboard.press(keys.escape).catch(() => {})
-    if (made.channelId) {
-      const { owners } = await run.client.channels
-        .ownerChoices()
-        .catch(() => ({ owners: [] }))
-      const person = owners.find((each) => each.owner.kind === "person")
-      if (person)
+    const { owners } = await run.client.channels
+      .ownerChoices()
+      .catch(() => ({ owners: [] }))
+    const person = owners.find((each) => each.owner.kind === "person")
+    for (const channelId of [made.channelId, made.movedId])
+      if (channelId && person)
         await run.client.channels
           .transfer({
-            requestId: `${made.channelId}-es-back`,
-            channelId: made.channelId,
+            requestId: `${channelId}-es-back`,
+            channelId,
             to: person.owner,
           })
           .catch((error) => say(`moving the project back: ${error.code ?? error}`))
-    }
     if (made.profileId) {
       const { revision } = await admin.team.profiles().catch(() => ({ revision: 0 }))
       await admin.team

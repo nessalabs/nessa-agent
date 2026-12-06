@@ -131,6 +131,14 @@ pub trait HarnessHost: Send + Sync {
     fn paths_here(&self) -> bool {
         false
     }
+
+    /// The variables that choose the harness's native context on a host
+    /// that runs it here ([`Self::paths_here`]), such as its config home.
+    /// They join the configuration's identity environment, so a saved
+    /// conversation resumes only into the context it was saved in.
+    fn context_environment(&self) -> Vec<(OsString, OsString)> {
+        Vec::new()
+    }
     /// The directory on the host the harness works in: its working
     /// directory and the agent protocol's session workspace. Absolute.
     fn workspace(&self) -> &Path;
