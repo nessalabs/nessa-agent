@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -23,7 +24,19 @@ struct Cached {
     until: Instant,
 }
 
-type Slot = Arc<tokio::sync::Mutex<Option<Cached>>>;
+#[derive(Default)]
+struct Flight {
+    cached: Option<Cached>,
+    failed: Option<InstallationFailure>,
+}
+
+#[derive(Default)]
+struct SlotState {
+    flight: tokio::sync::Mutex<Flight>,
+    finished: AtomicU64,
+}
+
+type Slot = Arc<SlotState>;
 
 pub trait AppJwtSigner: Send + Sync {
     fn sign(&self, key: &AppPrivateKey, app_id: u64, now: Duration) -> Option<String>;
@@ -67,6 +80,30 @@ impl AppInstallationTokens {
             .entry(installation)
             .or_default()
             .clone()
+    }
+
+    async fn mint(&self, installation: u64) -> Result<Cached, InstallationFailure> {
+        let sent = nessa_timer::clock::now();
+        let sent_wall = wall_ms().ok_or(InstallationFailure::Unavailable)?;
+        let (minted, _) = self
+            .signed(|jwt| async move { self.api.installation_token(&jwt, installation).await })
+            .await?;
+        let lifetime = u64::try_from(minted.lifetime.as_millis())
+            .map_err(|_| InstallationFailure::Unavailable)?;
+        let cached = Cached {
+            issued: IssuedInstallationToken {
+                token: minted.token,
+                expires_at_ms: sent_wall
+                    .checked_add(lifetime)
+                    .ok_or(InstallationFailure::Unavailable)?,
+            },
+            until: sent + minted.lifetime,
+        };
+        if usable(&cached, nessa_timer::clock::now()) {
+            Ok(cached)
+        } else {
+            Err(InstallationFailure::Unavailable)
+        }
     }
 
     async fn signed<T, F, Fut>(&self, call: F) -> Result<(T, u64), InstallationFailure>
@@ -143,33 +180,24 @@ impl GithubInstallationTokens for AppInstallationTokens {
         installation: u64,
     ) -> Result<IssuedInstallationToken, InstallationFailure> {
         let slot = self.slot(installation);
-        let mut held = slot.lock().await;
+        let seen = slot.finished.load(Ordering::SeqCst);
+        let mut held = slot.flight.lock().await;
         let now = nessa_timer::clock::now();
-        if let Some(cached) = held.as_ref().filter(|cached| usable(cached, now)) {
+        if let Some(cached) = held.cached.as_ref().filter(|cached| usable(cached, now)) {
             return Ok(cached.issued.clone());
         }
-        *held = None;
-        let (minted, _) = self
-            .signed(|jwt| async move { self.api.installation_token(&jwt, installation).await })
-            .await?;
-        let now = nessa_timer::clock::now();
-        let wall = wall_ms().ok_or(InstallationFailure::Unavailable)?;
-        let lifetime = u64::try_from(minted.lifetime.as_millis())
-            .map_err(|_| InstallationFailure::Unavailable)?;
-        let cached = Cached {
-            issued: IssuedInstallationToken {
-                token: minted.token,
-                expires_at_ms: wall
-                    .checked_add(lifetime)
-                    .ok_or(InstallationFailure::Unavailable)?,
-            },
-            until: now + minted.lifetime,
-        };
-        if !usable(&cached, now) {
-            return Err(InstallationFailure::Unavailable);
+        if slot.finished.load(Ordering::SeqCst) != seen {
+            if let Some(failed) = held.failed {
+                return Err(failed);
+            }
         }
+        held.cached = None;
+        let minted = self.mint(installation).await;
+        held.failed = minted.as_ref().err().copied();
+        slot.finished.fetch_add(1, Ordering::SeqCst);
+        let cached = minted?;
         let issued = cached.issued.clone();
-        *held = Some(cached);
+        held.cached = Some(cached);
         Ok(issued)
     }
 

@@ -64,6 +64,8 @@ struct Api {
     app_of_installation: u64,
     converted: Mutex<Option<ConvertedApp>>,
     jwts: Mutex<Vec<String>>,
+    failing: bool,
+    transit: Duration,
 }
 
 impl Api {
@@ -75,6 +77,8 @@ impl Api {
             app_of_installation: 7,
             converted: Mutex::new(None),
             jwts: Mutex::new(Vec::new()),
+            failing: false,
+            transit: Duration::ZERO,
         }
     }
 }
@@ -105,6 +109,10 @@ impl GithubAppApi for Api {
         let minted = self.mints.fetch_add(1, Ordering::SeqCst) + 1;
         if let Some(hold) = &self.hold {
             hold.notified().await;
+        }
+        tokio::time::sleep(self.transit).await;
+        if self.failing {
+            return Err(AppApiFailure::Unreachable);
         }
         Ok(MintedToken {
             token: AccessToken::new(format!("ghs_{installation}_{minted}")).unwrap(),
@@ -165,6 +173,49 @@ async fn spec_conn_009_a_token_near_expiry_is_minted_again() {
     let renewed = tokens.token(42).await.unwrap();
     assert_eq!(renewed.token.expose(), "ghs_42_2");
     assert_eq!(tokens.token(43).await.unwrap().token.expose(), "ghs_43_3");
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_conn_009_callers_waiting_on_a_failed_mint_share_its_failure() {
+    let hold = Arc::new(Notify::new());
+    let api = Arc::new(Api {
+        hold: Some(hold.clone()),
+        failing: true,
+        ..Api::new(HOUR)
+    });
+    let tokens = Arc::new(AppInstallationTokens::new(
+        api.clone(),
+        registered(7),
+        Arc::new(FakeJwt),
+    ));
+    let callers: Vec<_> = (0..4)
+        .map(|_| {
+            let tokens = tokens.clone();
+            tokio::spawn(async move { tokens.token(42).await.err() })
+        })
+        .collect();
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    hold.notify_one();
+    for caller in callers {
+        assert_eq!(
+            caller.await.unwrap(),
+            Some(InstallationFailure::Unavailable)
+        );
+    }
+    assert_eq!(api.mints.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_conn_009_the_lifetime_counts_from_the_request() {
+    let api = Arc::new(Api {
+        transit: Duration::from_secs(20),
+        ..Api::new(Duration::from_secs(5 * 60 + 10))
+    });
+    let tokens = AppInstallationTokens::new(api.clone(), registered(7), Arc::new(FakeJwt));
+    assert_eq!(
+        tokens.token(42).await.err(),
+        Some(InstallationFailure::Unavailable)
+    );
 }
 
 #[tokio::test(start_paused = true)]
