@@ -5,10 +5,16 @@ use nessa_conversation::application::{
 };
 use nessa_protocol::{
     lease::Data,
-    sandbox_runner::{Adopted, Cleanup, EgressConnection, Exited, Output, Started, ACP_CHANNEL},
+    sandbox_runner::{
+        Adopted, Cleanup, EgressConnection, Exited, McpOpened, Output, OutputClosed, Started,
+        ACP_CHANNEL,
+    },
 };
 use nessa_sdk::{
-    application::agent_execution::{agents::AgentError, providers::HarnessLaunch},
+    application::agent_execution::{
+        agents::AgentError,
+        providers::{HarnessLaunch, HarnessProcess},
+    },
     domain::agent_execution::leases::{LeaseEndCause, LeaseId, LeaseRefusal},
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -463,4 +469,213 @@ async fn a_lost_runs_end_answers_once_its_sandbox_is_asleep() {
             .unwrap()
             .forced
     );
+}
+
+#[derive(Default)]
+struct Shouting {
+    served: std::sync::Mutex<Vec<McpChannel>>,
+    ended: std::sync::Mutex<Vec<String>>,
+}
+
+impl SandboxMcp for Arc<Shouting> {
+    fn serve(&self, channel: McpChannel, mut stream: McpStream) -> McpServing {
+        let shouting = self.clone();
+        Box::pin(async move {
+            let server = channel.server.clone();
+            shouting.served.lock().unwrap().push(channel);
+            let mut buffer = [0u8; 64];
+            loop {
+                match stream.read(&mut buffer).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(read) if &buffer[..read] == b"bye" => break,
+                    Ok(read) => {
+                        if stream
+                            .write_all(&buffer[..read].to_ascii_uppercase())
+                            .await
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+            drop(stream);
+            shouting.ended.lock().unwrap().push(server);
+        })
+    }
+}
+
+async fn started(world: &World) -> (Arc<dyn SandboxRun>, HarnessProcess, Client) {
+    let (run, _key, mut client) = opened(world).await;
+    let process = run.host().start(launch()).unwrap();
+    let Some(LeaderFrame::Launch(_)) = run_frame(&mut client).await else {
+        panic!("expected the launch");
+    };
+    send(
+        &mut client,
+        RunnerFrame::Started(Started {
+            run: LEASE.to_owned(),
+            cmd_epoch: 3,
+            uid: 20_000,
+        }),
+    )
+    .await;
+    (run, process, client)
+}
+
+async fn stand_in_opens(client: &mut Client, channel: &str, server: &str) {
+    send(
+        client,
+        RunnerFrame::McpOpened(McpOpened {
+            run: LEASE.to_owned(),
+            cmd_epoch: 3,
+            channel: channel.to_owned(),
+            server: server.to_owned(),
+        }),
+    )
+    .await;
+}
+
+async fn stand_in_says(client: &mut Client, channel: &str, seq: u64, data: &[u8]) {
+    send(
+        client,
+        RunnerFrame::Output(Output {
+            run: LEASE.to_owned(),
+            cmd_epoch: 3,
+            channel: channel.to_owned(),
+            seq,
+            data: Data(data.to_vec()),
+        }),
+    )
+    .await;
+}
+
+async fn channel_frame(client: &mut Client) -> LeaderFrame {
+    loop {
+        match run_frame(client).await.expect("a frame for the channel") {
+            LeaderFrame::Ack(_) => continue,
+            frame => return frame,
+        }
+    }
+}
+
+async fn until(what: &str, held: impl Fn() -> bool) {
+    for _ in 0..500 {
+        if held() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("{what}");
+}
+
+#[tokio::test]
+async fn a_stand_ins_channel_is_served_for_its_chat_and_ends_with_either_side() {
+    let world = World::with_runs(HubTiming::default(), RunTiming::default()).await;
+    let shouting = Arc::new(Shouting::default());
+    world.runs.as_ref().unwrap().serve_mcp(
+        Arc::new(shouting.clone()),
+        std::path::PathBuf::from(nessa_protocol::mcp_stand_in::IMAGE_PATH),
+    );
+    let (run, _process, mut client) = started(&world).await;
+
+    let host = run.host();
+    let relay = host.mcp_relay().expect("a sandbox maps stand-ins");
+    let local = ["mcp-relay", "/ns/mcp/relay.sock", "mcptest", "sha256:ab"].map(str::to_owned);
+    assert_eq!(
+        relay.command(Path::new("/usr/local/bin/nessa"), &local),
+        Some((
+            "/opt/nessa/bin/nessa-mcp-stand-in".into(),
+            vec!["mcptest".to_owned(), "sha256:ab".to_owned()]
+        ))
+    );
+    assert_eq!(
+        relay.command(Path::new("/usr/bin/node"), &["server.mjs".to_owned()]),
+        None
+    );
+
+    stand_in_opens(&mut client, "mcp:0", "mcptest").await;
+    stand_in_says(&mut client, "mcp:0", 0, b"ping").await;
+    let LeaderFrame::Input(input) = channel_frame(&mut client).await else {
+        panic!("expected the server's answer");
+    };
+    assert_eq!(
+        (input.channel.as_str(), input.seq, input.data.0.as_slice()),
+        ("mcp:0", 0, b"PING".as_slice())
+    );
+    assert_eq!(
+        *shouting.served.lock().unwrap(),
+        [McpChannel {
+            conversation: CHAT.to_owned(),
+            server: "mcptest".to_owned(),
+        }]
+    );
+
+    send(
+        &mut client,
+        RunnerFrame::OutputClosed(OutputClosed {
+            run: LEASE.to_owned(),
+            cmd_epoch: 3,
+            channel: "mcp:0".to_owned(),
+        }),
+    )
+    .await;
+    until("the stand-in's leaving ended its session", || {
+        *shouting.ended.lock().unwrap() == ["mcptest"]
+    })
+    .await;
+
+    stand_in_opens(&mut client, "mcp:1", "issues").await;
+    stand_in_says(&mut client, "mcp:1", 0, b"bye").await;
+    let LeaderFrame::InputClosed(closed) = channel_frame(&mut client).await else {
+        panic!("expected the session's end to close the channel");
+    };
+    assert_eq!(closed.channel, "mcp:1");
+
+    stand_in_says(&mut client, "mcp:7", 0, b"lost").await;
+    let LeaderFrame::InputClosed(closed) = channel_frame(&mut client).await else {
+        panic!("expected a close for the channel nobody holds");
+    };
+    assert_eq!(closed.channel, "mcp:7");
+
+    stand_in_opens(&mut client, "mcp:2", "background").await;
+    stand_in_says(&mut client, "mcp:2", 0, b"ping").await;
+    let LeaderFrame::Input(_) = channel_frame(&mut client).await else {
+        panic!("expected the third session's answer");
+    };
+    send(
+        &mut client,
+        RunnerFrame::Exited(Exited {
+            run: LEASE.to_owned(),
+            cmd_epoch: 3,
+            cleanup: Cleanup {
+                confirmed: true,
+                forced: false,
+            },
+            workspace_changed: false,
+        }),
+    )
+    .await;
+    until("the run's end ended its last session", || {
+        *shouting.ended.lock().unwrap() == ["mcptest", "issues", "background"]
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_gateway_that_serves_no_mcp_maps_no_stand_in_and_closes_what_opens() {
+    let world = World::with_runs(HubTiming::default(), RunTiming::default()).await;
+    let (run, _process, mut client) = started(&world).await;
+    let local = ["mcp-relay", "/ns/mcp/relay.sock", "mcptest", "sha256:ab"].map(str::to_owned);
+    assert_eq!(
+        run.host()
+            .mcp_relay()
+            .and_then(|relay| relay.command(Path::new("/usr/local/bin/nessa"), &local)),
+        None
+    );
+    stand_in_opens(&mut client, "mcp:0", "mcptest").await;
+    let LeaderFrame::InputClosed(closed) = channel_frame(&mut client).await else {
+        panic!("expected the channel closed");
+    };
+    assert_eq!(closed.channel, "mcp:0");
 }

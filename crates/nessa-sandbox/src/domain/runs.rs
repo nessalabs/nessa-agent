@@ -2,7 +2,8 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use nessa_protocol::sandbox_runner::{
     Ack, Cleanup, Data, EgressConnection, HelloRun, Input, InputClosed, Killed, LaunchRefusal,
-    LeaderFrame, RunnerFrame, Stop, TaskEnded, ACP_CHANNEL, MAX_DATA_BYTES,
+    LeaderFrame, McpOpened, RunnerFrame, Stop, TaskEnded, ACP_CHANNEL, MAX_DATA_BYTES,
+    MCP_CHANNEL_PREFIX,
 };
 
 use super::InstanceKey;
@@ -10,6 +11,7 @@ use super::InstanceKey;
 pub const MAX_UNACKED_INPUT_BYTES: u64 = 4 * 1024 * 1024;
 pub const MAX_KEPT_REPORTS: usize = 256;
 pub const MAX_ABANDONED: usize = 64;
+pub const MAX_MCP_CHANNELS: usize = 16;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EntryKind {
@@ -71,6 +73,12 @@ struct Inputs {
     closed: bool,
 }
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+struct Stream {
+    output: Outputs,
+    input: Inputs,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Entry {
     kind: EntryKind,
@@ -85,6 +93,7 @@ pub struct Entry {
     let_go: bool,
     output: Outputs,
     input: Inputs,
+    channels: BTreeMap<String, Stream>,
     reports: Vec<EgressConnection>,
 }
 
@@ -114,6 +123,38 @@ impl Entry {
 
     pub fn unacked_input_bytes(&self) -> u64 {
         self.input.bytes
+    }
+
+    pub fn channels(&self) -> impl Iterator<Item = &str> {
+        self.channels.keys().map(String::as_str)
+    }
+
+    fn input(&self, channel: &str) -> Option<&Inputs> {
+        if channel == ACP_CHANNEL {
+            Some(&self.input)
+        } else {
+            self.channels.get(channel).map(|stream| &stream.input)
+        }
+    }
+
+    fn input_mut(&mut self, channel: &str) -> Option<&mut Inputs> {
+        if channel == ACP_CHANNEL {
+            Some(&mut self.input)
+        } else {
+            self.channels
+                .get_mut(channel)
+                .map(|stream| &mut stream.input)
+        }
+    }
+
+    fn output_mut(&mut self, channel: &str) -> Option<&mut Outputs> {
+        if channel == ACP_CHANNEL {
+            (self.kind == EntryKind::Turn).then_some(&mut self.output)
+        } else {
+            self.channels
+                .get_mut(channel)
+                .map(|stream| &mut stream.output)
+        }
     }
 
     pub fn let_go(&self) -> bool {
@@ -151,13 +192,20 @@ pub enum Dropped {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Effect {
     Send(u64, LeaderFrame),
+    Opened {
+        run: String,
+        channel: String,
+        server: String,
+    },
     Deliver {
         run: String,
+        channel: String,
         seq: u64,
         data: Vec<u8>,
     },
     EndOfOutput {
         run: String,
+        channel: String,
     },
     Ended {
         run: String,
@@ -325,6 +373,7 @@ impl RunTable {
                 let_go: false,
                 output: Outputs::default(),
                 input: Inputs::default(),
+                channels: BTreeMap::new(),
                 reports: Vec::new(),
             },
         );
@@ -425,6 +474,7 @@ impl RunTable {
     pub fn write(
         &mut self,
         run: &str,
+        channel: &str,
         data: &[u8],
         effects: &mut Vec<Effect>,
     ) -> Result<(), Refused> {
@@ -434,24 +484,27 @@ impl RunTable {
             if entry.ended().is_some() || entry.phase == Phase::Unlaunched {
                 return Err(Refused::Closed);
             }
-            if entry.input.closed {
+            let input = entry.input(channel).ok_or(Refused::Closed)?;
+            if input.closed {
                 return Err(Refused::Closed);
             }
-            if entry.input.bytes.saturating_add(data.len() as u64) > MAX_UNACKED_INPUT_BYTES {
+            if input.bytes.saturating_add(data.len() as u64) > MAX_UNACKED_INPUT_BYTES {
                 return Err(Refused::Full);
             }
             self.sendable(entry) && entry.takes_input()
         };
         let entry = self.entries.get_mut(run).ok_or(Refused::Unknown)?;
+        let cmd_epoch = entry.cmd_epoch;
+        let input = entry.input_mut(channel).ok_or(Refused::Closed)?;
         for chunk in data.chunks(MAX_DATA_BYTES) {
-            let seq = entry.input.next;
-            entry.input.next += 1;
-            entry.input.unacked.push_back((seq, chunk.to_vec()));
-            entry.input.bytes += chunk.len() as u64;
+            let seq = input.next;
+            input.next += 1;
+            input.unacked.push_back((seq, chunk.to_vec()));
+            input.bytes += chunk.len() as u64;
             if sendable {
                 effects.push(Effect::Send(
                     to,
-                    input_frame(run, entry.cmd_epoch, seq, chunk),
+                    input_frame(run, cmd_epoch, channel, seq, chunk),
                 ));
             }
         }
@@ -470,12 +523,49 @@ impl RunTable {
         let entry = self.entries.get_mut(run).ok_or(Refused::Unknown)?;
         entry.input.closed = true;
         if sendable {
-            effects.push(Effect::Send(to, input_closed_frame(run, entry.cmd_epoch)));
+            effects.push(Effect::Send(
+                to,
+                input_closed_frame(run, entry.cmd_epoch, ACP_CHANNEL),
+            ));
         }
         Ok(())
     }
 
-    pub fn read(&mut self, run: &str, seq: u64, effects: &mut Vec<Effect>) {
+    pub fn close_channel(&mut self, run: &str, channel: &str, effects: &mut Vec<Effect>) {
+        let to = self.connection();
+        let sendable = self
+            .entries
+            .get(run)
+            .is_some_and(|entry| self.sendable(entry) && entry.takes_input());
+        let Some(entry) = self.entries.get_mut(run) else {
+            return;
+        };
+        let cmd_epoch = entry.cmd_epoch;
+        let Some(stream) = entry.channels.get_mut(channel) else {
+            return;
+        };
+        if stream.input.closed {
+            return;
+        }
+        stream.input.closed = true;
+        stream.input.unacked.clear();
+        stream.input.bytes = 0;
+        if !stream.output.closed {
+            stream.output.closed = true;
+            effects.push(Effect::EndOfOutput {
+                run: run.to_owned(),
+                channel: channel.to_owned(),
+            });
+        }
+        if sendable {
+            effects.push(Effect::Send(
+                to,
+                input_closed_frame(run, cmd_epoch, channel),
+            ));
+        }
+    }
+
+    pub fn read(&mut self, run: &str, channel: &str, seq: u64, effects: &mut Vec<Effect>) {
         let to = self.connection();
         let sendable = self
             .entries
@@ -484,12 +574,17 @@ impl RunTable {
         let Some(entry) = self.entries.get_mut(run) else {
             return;
         };
-        if seq >= entry.output.next || seq < entry.output.read {
+        let live = entry.ended().is_none();
+        let cmd_epoch = entry.cmd_epoch;
+        let Some(output) = entry.output_mut(channel) else {
+            return;
+        };
+        if seq >= output.next || seq < output.read {
             return;
         }
-        entry.output.read = seq + 1;
-        if sendable && entry.ended().is_none() {
-            effects.push(Effect::Send(to, ack_frame(run, entry.cmd_epoch, seq)));
+        output.read = seq + 1;
+        if sendable && live {
+            effects.push(Effect::Send(to, ack_frame(run, cmd_epoch, channel, seq)));
         }
     }
 
@@ -665,20 +760,31 @@ impl RunTable {
         if !entry.takes_input() {
             return;
         }
-        for (seq, data) in &entry.input.unacked {
-            effects.push(Effect::Send(
-                to,
-                input_frame(run, entry.cmd_epoch, *seq, data),
-            ));
-        }
-        if entry.input.closed {
-            effects.push(Effect::Send(to, input_closed_frame(run, entry.cmd_epoch)));
-        }
-        if entry.output.read > 0 {
-            effects.push(Effect::Send(
-                to,
-                ack_frame(run, entry.cmd_epoch, entry.output.read - 1),
-            ));
+        let streams = std::iter::once((ACP_CHANNEL, &entry.input, &entry.output)).chain(
+            entry
+                .channels
+                .iter()
+                .map(|(channel, stream)| (channel.as_str(), &stream.input, &stream.output)),
+        );
+        for (channel, input, output) in streams {
+            for (seq, data) in &input.unacked {
+                effects.push(Effect::Send(
+                    to,
+                    input_frame(run, entry.cmd_epoch, channel, *seq, data),
+                ));
+            }
+            if input.closed {
+                effects.push(Effect::Send(
+                    to,
+                    input_closed_frame(run, entry.cmd_epoch, channel),
+                ));
+            }
+            if output.read > 0 {
+                effects.push(Effect::Send(
+                    to,
+                    ack_frame(run, entry.cmd_epoch, channel, output.read - 1),
+                ));
+            }
         }
     }
 
@@ -824,34 +930,41 @@ impl RunTable {
             RunnerFrame::LaunchRefused(refused) => {
                 self.end(&run, Ended::Refused(refused.reason), effects);
             }
+            RunnerFrame::McpOpened(opened) => self.opened(&run, opened, effects),
             RunnerFrame::Output(output) => self.output(&run, output, effects),
             RunnerFrame::OutputClosed(closed) => {
-                if closed.channel != ACP_CHANNEL || entry.kind != EntryKind::Turn {
+                let Some(entry) = self.entries.get_mut(&run) else {
+                    return;
+                };
+                let Some(output) = entry.output_mut(&closed.channel) else {
                     effects.push(Effect::Dropped(Dropped::Channel));
                     return;
+                };
+                if !output.closed {
+                    output.closed = true;
+                    effects.push(Effect::EndOfOutput {
+                        run,
+                        channel: closed.channel.clone(),
+                    });
                 }
-                if let Some(entry) = self.entries.get_mut(&run) {
-                    if !entry.output.closed {
-                        entry.output.closed = true;
-                        effects.push(Effect::EndOfOutput { run });
-                    }
-                }
+                entry.channels.remove(&closed.channel);
             }
             RunnerFrame::Ack(ack) => {
-                if ack.channel != ACP_CHANNEL {
+                let Some(input) = self
+                    .entries
+                    .get_mut(&run)
+                    .and_then(|entry| entry.input_mut(&ack.channel))
+                else {
                     effects.push(Effect::Dropped(Dropped::Channel));
                     return;
-                }
-                if let Some(entry) = self.entries.get_mut(&run) {
-                    while entry
-                        .input
-                        .unacked
-                        .front()
-                        .is_some_and(|(seq, _)| *seq <= ack.seq)
-                    {
-                        if let Some((_, data)) = entry.input.unacked.pop_front() {
-                            entry.input.bytes = entry.input.bytes.saturating_sub(data.len() as u64);
-                        }
+                };
+                while input
+                    .unacked
+                    .front()
+                    .is_some_and(|(seq, _)| *seq <= ack.seq)
+                {
+                    if let Some((_, data)) = input.unacked.pop_front() {
+                        input.bytes = input.bytes.saturating_sub(data.len() as u64);
                     }
                 }
             }
@@ -917,12 +1030,53 @@ impl RunTable {
         for (seq, data) in &entry.input.unacked {
             effects.push(Effect::Send(
                 to,
-                input_frame(run, entry.cmd_epoch, *seq, data),
+                input_frame(run, entry.cmd_epoch, ACP_CHANNEL, *seq, data),
             ));
         }
         if entry.input.closed {
-            effects.push(Effect::Send(to, input_closed_frame(run, entry.cmd_epoch)));
+            effects.push(Effect::Send(
+                to,
+                input_closed_frame(run, entry.cmd_epoch, ACP_CHANNEL),
+            ));
         }
+    }
+
+    fn opened(&mut self, run: &str, opened: &McpOpened, effects: &mut Vec<Effect>) {
+        let to = self.connection();
+        let sendable = self
+            .entries
+            .get(run)
+            .is_some_and(|entry| self.sendable(entry));
+        let Some(entry) = self.entries.get_mut(run) else {
+            return;
+        };
+        if entry.channels.contains_key(&opened.channel) {
+            effects.push(Effect::Dropped(Dropped::Repeat));
+            return;
+        }
+        let stand_in = opened.channel.starts_with(MCP_CHANNEL_PREFIX);
+        let admitted = stand_in
+            && entry.kind == EntryKind::Turn
+            && entry.takes_input()
+            && entry.channels.len() < MAX_MCP_CHANNELS;
+        if !admitted {
+            effects.push(Effect::Dropped(Dropped::Channel));
+            if sendable && stand_in {
+                effects.push(Effect::Send(
+                    to,
+                    input_closed_frame(run, entry.cmd_epoch, &opened.channel),
+                ));
+            }
+            return;
+        }
+        entry
+            .channels
+            .insert(opened.channel.clone(), Stream::default());
+        effects.push(Effect::Opened {
+            run: run.to_owned(),
+            channel: opened.channel.clone(),
+            server: opened.server.clone(),
+        });
     }
 
     fn output(
@@ -939,38 +1093,53 @@ impl RunTable {
         let Some(entry) = self.entries.get_mut(run) else {
             return;
         };
-        if output.channel != ACP_CHANNEL || entry.kind != EntryKind::Turn {
+        let cmd_epoch = entry.cmd_epoch;
+        let channel = output.channel.as_str();
+        let agent = channel == ACP_CHANNEL;
+        let Some(stream) = entry.output_mut(channel) else {
             effects.push(Effect::Dropped(Dropped::Channel));
+            if sendable && channel.starts_with(MCP_CHANNEL_PREFIX) {
+                effects.push(Effect::Send(
+                    to,
+                    input_closed_frame(run, cmd_epoch, channel),
+                ));
+            }
             return;
-        }
-        if entry.output.closed {
+        };
+        if stream.closed {
             effects.push(Effect::Dropped(Dropped::AfterEnd));
             return;
         }
-        if output.seq < entry.output.next {
+        if output.seq < stream.next {
             effects.push(Effect::Dropped(Dropped::Repeat));
-            if sendable && output.seq < entry.output.read {
+            if sendable && output.seq < stream.read {
                 effects.push(Effect::Send(
                     to,
-                    ack_frame(run, entry.cmd_epoch, entry.output.read - 1),
+                    ack_frame(run, cmd_epoch, channel, stream.read - 1),
                 ));
             }
             return;
         }
-        if output.seq > entry.output.next {
+        if output.seq > stream.next {
+            if !agent {
+                effects.push(Effect::Dropped(Dropped::Channel));
+                self.close_channel(run, channel, effects);
+                return;
+            }
             if sendable {
                 let ask = StopAsk {
                     grace_ms: 0,
                     kill_ms: 0,
                 };
-                effects.push(Effect::Send(to, stop_frame(run, entry.cmd_epoch, ask)));
+                effects.push(Effect::Send(to, stop_frame(run, cmd_epoch, ask)));
             }
             self.end(run, Ended::Lost(Lost::OutputGap), effects);
             return;
         }
-        entry.output.next += 1;
+        stream.next += 1;
         effects.push(Effect::Deliver {
             run: run.to_owned(),
+            channel: channel.to_owned(),
             seq: output.seq,
             data: output.data.0.clone(),
         });
@@ -1018,7 +1187,16 @@ impl RunTable {
             entry.output.closed = true;
             effects.push(Effect::EndOfOutput {
                 run: run.to_owned(),
+                channel: ACP_CHANNEL.to_owned(),
             });
+        }
+        for (channel, stream) in std::mem::take(&mut entry.channels) {
+            if !stream.output.closed {
+                effects.push(Effect::EndOfOutput {
+                    run: run.to_owned(),
+                    channel,
+                });
+            }
         }
         entry.launch = None;
         let forget = entry.let_go;
@@ -1042,6 +1220,7 @@ fn run_of(frame: &RunnerFrame) -> Option<(&str, u64)> {
         RunnerFrame::Output(frame) => Some((&frame.run, frame.cmd_epoch)),
         RunnerFrame::OutputClosed(frame) => Some((&frame.run, frame.cmd_epoch)),
         RunnerFrame::Ack(frame) => Some((&frame.run, frame.cmd_epoch)),
+        RunnerFrame::McpOpened(frame) => Some((&frame.run, frame.cmd_epoch)),
         RunnerFrame::Exited(frame) => Some((&frame.run, frame.cmd_epoch)),
         RunnerFrame::TaskEnded(frame) => Some((&frame.run, frame.cmd_epoch)),
         RunnerFrame::EgressConnection(frame) => Some((&frame.run, frame.cmd_epoch)),
@@ -1049,29 +1228,29 @@ fn run_of(frame: &RunnerFrame) -> Option<(&str, u64)> {
     }
 }
 
-fn input_frame(run: &str, cmd_epoch: u64, seq: u64, data: &[u8]) -> LeaderFrame {
+fn input_frame(run: &str, cmd_epoch: u64, channel: &str, seq: u64, data: &[u8]) -> LeaderFrame {
     LeaderFrame::Input(Input {
         run: run.to_owned(),
         cmd_epoch,
-        channel: ACP_CHANNEL.to_owned(),
+        channel: channel.to_owned(),
         seq,
         data: Data(data.to_vec()),
     })
 }
 
-fn input_closed_frame(run: &str, cmd_epoch: u64) -> LeaderFrame {
+fn input_closed_frame(run: &str, cmd_epoch: u64, channel: &str) -> LeaderFrame {
     LeaderFrame::InputClosed(InputClosed {
         run: run.to_owned(),
         cmd_epoch,
-        channel: ACP_CHANNEL.to_owned(),
+        channel: channel.to_owned(),
     })
 }
 
-fn ack_frame(run: &str, cmd_epoch: u64, seq: u64) -> LeaderFrame {
+fn ack_frame(run: &str, cmd_epoch: u64, channel: &str, seq: u64) -> LeaderFrame {
     LeaderFrame::Ack(Ack {
         run: run.to_owned(),
         cmd_epoch,
-        channel: ACP_CHANNEL.to_owned(),
+        channel: channel.to_owned(),
         seq,
     })
 }

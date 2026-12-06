@@ -21,7 +21,7 @@ pub const MAX_UNACKED_BYTES: u64 = nessa_protocol::sandbox_runner::MAX_UNACKED_O
 pub const KEEPALIVE_MS: u64 = nessa_protocol::lease::KEEPALIVE_INTERVAL.as_millis() as u64;
 pub const SILENCE_MS: u64 = nessa_protocol::lease::SILENCE_LIMIT.as_millis() as u64;
 pub const GRACE_MS: u64 = nessa_protocol::sandbox_runner::RUN_GRACE.as_millis() as u64;
-pub use nessa_protocol::sandbox_runner::ACP_CHANNEL;
+pub use nessa_protocol::sandbox_runner::{ACP_CHANNEL, MCP_CHANNEL_PREFIX};
 pub const ROOT_UID: u32 = 0;
 pub const HELPER_V1: u8 = nessa_agent_launch::protocol::HELPER_VERSION;
 pub const OWED_RUNS: usize = 4;
@@ -1294,7 +1294,7 @@ impl Runner {
         let Some(run) = self.runs.get_mut(&name) else {
             return;
         };
-        let channel = format!("mcp:{}", run.mcp_next);
+        let channel = format!("{MCP_CHANNEL_PREFIX}{}", run.mcp_next);
         run.mcp_next += 1;
         let opened = McpOpened {
             run: name.clone(),

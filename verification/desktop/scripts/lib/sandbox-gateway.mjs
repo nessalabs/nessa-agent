@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { connect, createServer } from "node:net"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import {
   EGRESS,
   SAYS,
@@ -447,7 +447,7 @@ export function alive(pid) {
  */
 export async function startSandboxGateway(
   run,
-  { name, instance, before, environment, isolated = false },
+  { name, instance, before, environment, isolated = false, servers = [] },
 ) {
   if (isolated && process.getuid?.() !== 0)
     throw new CannotRun(
@@ -493,10 +493,13 @@ export async function startSandboxGateway(
       stagedRuntime: launch.command.stagedRuntime,
       semanticArgs: launch.command.semanticArgs,
       model: launch.command.model,
-      mcpServers: [],
+      mcpServers: servers,
       environment: {
         NESSA_SANDBOX_PROVIDER: "local-process",
         NESSA_SANDBOX_RUNNER: wrapper,
+        NESSA_SANDBOX_MCP_STAND_IN:
+          process.env.NESSA_SANDBOX_MCP_STAND_IN ??
+          join(dirname(runnerBinary(name)), "nessa-mcp-stand-in"),
         ...(typeof environment === "function"
           ? await environment({ scratch, wrapper })
           : environment),
