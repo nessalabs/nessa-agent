@@ -434,7 +434,7 @@ fn running_mint(execution: &str, run_epoch: u64, provider: EgressProvider) -> Ru
 }
 
 #[tokio::test]
-async fn a_running_team_turn_gets_a_token_naming_its_sandbox_and_only_it() {
+async fn spec_ttoken_001_a_running_team_turn_gets_a_token_naming_its_sandbox() {
     let world = World::minting(Arc::new(TeamTurnTokens::new(
         Arc::new(RunningFacts),
         Arc::new(ClaimsAsToken),

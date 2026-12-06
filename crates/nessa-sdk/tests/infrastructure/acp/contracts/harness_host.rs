@@ -66,6 +66,9 @@ impl HarnessHost for LocalHost {
     fn workspace(&self) -> &Path {
         &self.workspace
     }
+    fn model_credential_helper(&self) -> Option<String> {
+        Some("\"$HOST_HELPER\" anthropic".to_owned())
+    }
     fn start(&self, launch: HarnessLaunch) -> Result<HarnessProcess, AgentError> {
         self.launches
             .lock()
@@ -170,6 +173,10 @@ async fn a_binding_on_a_host_runs_there_with_the_same_events_approvals_and_close
         .await
         .into_result()
         .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(host.workspace.join("api-key-helper")).unwrap(),
+        "\"\\\"$HOST_HELPER\\\" anthropic\""
+    );
     // Released through the host, and gone.
     assert_eq!(host.cleanups.load(Ordering::SeqCst), 1);
     assert_gone(&there, "pid");

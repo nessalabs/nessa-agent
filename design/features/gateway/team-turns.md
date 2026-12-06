@@ -35,7 +35,7 @@ moves it while the turn runs. The payer rule is MACC-005
 - [x] `admission` `TeamTurnStart::facts`; the submission's gate and the alignment before it.
 - [x] `wire` `ConversationMessage.turnFacts` and `model_account_missing` move out of `pending-wire.json`; `runEpoch` leaves `ConversationTurnFacts` (no record holds it).
 - [x] `stress` `payerFixed`; the group steps give the organization a key.
-- [ ] `egress` Mint turn tokens from the facts and launch through the egress (P2-5a PR 2c-2).
+- [x] `egress` Mint turn tokens from the facts for sandboxed turns (`design/features/gateway/turn-tokens.md`); local turns through the egress follow in P2-5a PR 2c-2b.
 
 ## Adversarial review
 

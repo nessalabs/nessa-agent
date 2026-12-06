@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-use nessa_agent_launch::spec::{launch_spec, LaunchAgent};
+use nessa_agent_launch::spec::{fixed_text, launch_spec, LaunchAgent, SessionSettings};
 use nessa_conversation::{
     application::{
         background_tasks::BackgroundRun, LeaseRelease, OrgSandboxes, SandboxFuture, SandboxOpen,
@@ -902,6 +902,13 @@ pub struct SandboxHarnessHost {
 impl HarnessHost for SandboxHarnessHost {
     fn workspace(&self) -> &Path {
         &self.workspace
+    }
+
+    fn model_credential_helper(&self) -> Option<String> {
+        match launch_spec(self.lease.agent).session {
+            SessionSettings::Claude { api_key_helper } => fixed_text(&api_key_helper),
+            SessionSettings::Codex { .. } => None,
+        }
     }
 
     fn start(&self, launch: HarnessLaunch) -> Result<HarnessProcess, AgentError> {

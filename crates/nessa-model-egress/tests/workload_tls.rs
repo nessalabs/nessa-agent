@@ -205,7 +205,7 @@ async fn ask(world: &World, config: ClientConfig, token: &str) -> std::io::Resul
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_sandbox_reaches_the_model_only_with_its_own_certificate_and_token() {
+async fn spec_ttoken_003_a_sandbox_reaches_the_model_only_with_its_own_certificate_and_token() {
     let world = world().await;
     let mine = workload(&world, CHAT).await;
     let theirs = workload(&world, OTHER_CHAT).await;
@@ -263,7 +263,7 @@ async fn a_sandbox_reaches_the_model_only_with_its_own_certificate_and_token() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn the_egress_answers_only_as_its_own_name_under_the_sandbox_root() {
+async fn spec_ttoken_004_the_egress_answers_only_as_its_own_name() {
     let world = world().await;
     let mine = workload(&world, CHAT).await;
     let stream = TcpStream::connect(world.address).await.unwrap();
@@ -275,7 +275,7 @@ async fn the_egress_answers_only_as_its_own_name_under_the_sandbox_root() {
 }
 
 #[test]
-fn a_peer_is_the_one_sandbox_name_of_this_deployment_its_certificate_holds() {
+fn spec_ttoken_003_a_peer_is_the_one_sandbox_name_its_certificate_holds() {
     let root = rcgen::KeyPair::generate().unwrap();
     let mut authority = rcgen::CertificateParams::default();
     authority.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);

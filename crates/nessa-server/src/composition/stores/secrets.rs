@@ -595,6 +595,21 @@ mod tests {
         assert!(inherited.read(&unknown).is_err());
     }
 
+    #[test]
+    fn spec_ttoken_005_turn_tokens_are_checked_with_the_deployment_signers_public_row() {
+        let (rows, wraps) = (MemorySealedRows::new(), wraps());
+        let deployment = leader(&rows, &wraps, 2);
+        let signature = deployment.turn_tokens().sign(b"claims").unwrap();
+        let check = StoredTurnTokenCheck::new(SecretReader::new(Arc::new(rows.clone()), wraps));
+        assert!(check.verify(b"claims", &signature));
+        assert!(!check.verify(b"other", &signature));
+        let runner = deployment.runner_tokens().sign(b"claims").unwrap();
+        assert!(
+            !check.verify(b"claims", &runner),
+            "a runner token's signature is not a turn token's"
+        );
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn spec_dsec_007_a_model_key_change_answers_the_key_it_replaced() {
         let (rows, wraps) = (MemorySealedRows::new(), wraps());

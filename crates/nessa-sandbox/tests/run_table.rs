@@ -1101,3 +1101,25 @@ fn an_unconfirmed_exit_of_a_run_given_up_on_stays_unknown_past_the_next_hello() 
     table.owed_only_to(None);
     assert!(!table.needs_record());
 }
+
+#[test]
+fn spec_ttoken_002_the_run_learns_its_turn_on_launch_adopt_and_after_a_refused_send() {
+    let mut world = World::new();
+    for step in [Step::Bind, Step::Launch] {
+        world.step(step);
+    }
+    assert_eq!(world.runner.bound.as_deref(), Some(EXECUTION));
+    world.step(Step::Started);
+    world.runner.bound = None;
+    world.step(Step::Reconnect);
+    world.step(Step::Adopted);
+    assert_eq!(
+        world.runner.bound.as_deref(),
+        Some(EXECUTION),
+        "a binding lost with its connection is sent again on the next adopt"
+    );
+    world.step(Step::BindRefused);
+    assert_eq!(world.runner.bound, None);
+    world.step(Step::Tick);
+    assert_eq!(world.runner.bound.as_deref(), Some(EXECUTION));
+}

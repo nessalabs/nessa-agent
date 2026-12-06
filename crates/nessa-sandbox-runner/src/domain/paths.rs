@@ -30,7 +30,9 @@ impl RunnerPaths {
     }
 
     pub fn under(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        Self {
+            root: root.into().components().collect(),
+        }
     }
 
     pub fn is_system(&self) -> bool {
@@ -141,6 +143,13 @@ mod cwd_tests {
             assert_eq!(paths.socket(MCP_SOCKET), paths.mcp_socket());
             assert_eq!(paths.socket(CONTROL_SOCKET), paths.control_socket());
         }
+        let runner = RunnerPaths::under("/a/long/rebased/root");
+        let helper = RunnerPaths::under(runner.at("/"));
+        assert_eq!(helper.token_socket(), runner.token_socket());
+        assert_eq!(
+            helper.git_credential_socket(),
+            runner.git_credential_socket()
+        );
         let rebased = RunnerPaths::under("/a/long/rebased/root").mcp_socket();
         assert!(rebased.starts_with(REBASED_SOCKETS));
         assert!(rebased.as_os_str().len() < 100);
