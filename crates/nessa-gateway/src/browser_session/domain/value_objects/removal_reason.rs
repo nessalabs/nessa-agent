@@ -17,4 +17,6 @@ pub enum RemovalReason {
     IdentityMismatch,
     /// Current credential state is no longer valid.
     InvalidCredential,
+    /// The deployment was put back to an earlier point in time.
+    Restored,
 }

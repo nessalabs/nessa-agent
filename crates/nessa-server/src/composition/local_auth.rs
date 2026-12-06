@@ -177,6 +177,7 @@ pub(super) struct LocalProduct {
     #[cfg(unix)]
     pub(super) restart: Arc<crate::core::self_restart::SelfRestart>,
     pub(super) sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
+    pub(super) deployment_secrets: Option<super::stores::secrets::DeploymentSecrets>,
 }
 
 #[cfg(unix)]
@@ -1101,6 +1102,7 @@ pub(super) async fn product_state(
         #[cfg(unix)]
         restart,
         sandboxes,
+        deployment_secrets,
     })
 }
 

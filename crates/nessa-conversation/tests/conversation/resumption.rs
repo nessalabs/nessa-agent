@@ -439,18 +439,7 @@ async fn failed_turn_as(
         )
         .await
         .unwrap();
-    *durable.provider.execution_reply.lock().unwrap() = Some(ProviderExecutionReply::Finished(
-        ExecutionReport::new(Some(Err(error.clone())), None, state),
-    ));
-    // The provider's event stream ends with the same failure.
-    *durable
-        .provider
-        .execution_observation_failure
-        .lock()
-        .unwrap() = Some(ObservationFailure::new(
-        error,
-        ObservationFailureCause::ExecutionFailed,
-    ));
+    arm_failure(durable, &error, state);
     service
         .submit(
             id.clone(),
@@ -599,6 +588,73 @@ async fn a_failure_a_retry_cannot_fix_is_not_retried() {
     .await;
     until(|| !durable.marks.holds(&id)).await;
     assert_eq!(durable.texts().len(), 1, "nothing was sent again");
+    service.shutdown().await.unwrap();
+    tokio::time::timeout(BOUND, retries).await.unwrap().unwrap();
+}
+
+fn arm_failure(durable: &Durable, error: &AgentError, state: ProviderSessionState) {
+    *durable.provider.execution_reply.lock().unwrap() = Some(ProviderExecutionReply::Finished(
+        ExecutionReport::new(Some(Err(error.clone())), None, state),
+    ));
+    *durable
+        .provider
+        .execution_observation_failure
+        .lock()
+        .unwrap() = Some(ObservationFailure::new(
+        error.clone(),
+        ObservationFailureCause::ExecutionFailed,
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_failure_that_outlasts_its_retries_stays_failed_once_the_host_stops_resuming() {
+    let durable = Durable::new();
+    let service = durable.start();
+    let retries = {
+        let service = service.clone();
+        tokio::spawn(async move { service.run_failure_retries().await })
+    };
+    let error = AgentError::Transport("pipe closed".into());
+    let hold = || {
+        let (release, held) = tokio::sync::oneshot::channel();
+        *durable.provider.after_updates_gate.lock().unwrap() = Some(held);
+        release
+    };
+    let mut release = hold();
+    let state = ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
+        forced: false,
+    }));
+    let id = failed_turn(&service, &durable, error.clone(), state.clone()).await;
+    let tries = 4;
+    for sent in 1..=tries {
+        until(|| {
+            durable.texts().len() == sent
+                && durable
+                    .provider
+                    .after_updates_gate
+                    .lock()
+                    .unwrap()
+                    .is_none()
+        })
+        .await;
+        arm_failure(&durable, &error, state.clone());
+        let next = if sent < tries { Some(hold()) } else { None };
+        release.send(()).unwrap();
+        let Some(next) = next else { break };
+        release = next;
+    }
+    until(|| !durable.marks.holds(&id)).await;
+    let view = service.read(id.clone(), caller("read")).await.unwrap();
+    let shown: Vec<_> = view
+        .messages
+        .iter()
+        .map(|message| (message.status, message.retry_owed))
+        .collect();
+    assert_eq!(
+        shown,
+        vec![(ConversationMessageStatus::Failed, None); tries]
+    );
+    assert_eq!(durable.texts().len(), tries);
     service.shutdown().await.unwrap();
     tokio::time::timeout(BOUND, retries).await.unwrap().unwrap();
 }

@@ -1,5 +1,8 @@
-use super::{DeploymentLease, Held, LeaderRoute, Published};
-use crate::{LeaseTerm, SlotId};
+use super::{
+    AdminError, DeploymentAdministration, DeploymentLease, Held, LeaderRoute, Published,
+    RestoreSource, SchemaVersion,
+};
+use crate::{DeploymentId, Epoch, Fenced, LeaseTerm, SlotId};
 use async_trait::async_trait;
 use std::time::Duration;
 
@@ -222,6 +225,191 @@ pub async fn route_contract(lease: &dyn DeploymentLease, route: &dyn LeaderRoute
     );
     assert_eq!(route.route().await.unwrap().unwrap(), moved);
     lease.release(&second).await.unwrap();
+}
+
+#[async_trait]
+pub trait AdministrationHarness: Send + Sync {
+    fn deployment(&self) -> DeploymentId;
+    fn administration(&self) -> &dyn DeploymentAdministration;
+    fn lease(&self) -> &dyn DeploymentLease;
+    fn route(&self) -> &dyn LeaderRoute;
+    fn stores(&self) -> Vec<String>;
+    async fn term(&self) -> Option<LeaseTerm>;
+    async fn write(&self, store: &str, epoch: Epoch, row: &str) -> Fenced;
+    async fn rows(&self, store: &str) -> Vec<String>;
+    async fn snapshot(&self) -> RestoreSource;
+    async fn snapshot_of_another_version(&self) -> RestoreSource;
+    async fn neighbour_rows(&self) -> Vec<String>;
+}
+
+pub async fn administration_contract(harness: &dyn AdministrationHarness, ttl: Duration) {
+    let admin = harness.administration();
+    let lease = harness.lease();
+    let stores = harness.stores();
+    assert!(!stores.is_empty());
+    let rows = |expected: &'static [&'static str]| {
+        let stores = stores.clone();
+        async move {
+            for store in &stores {
+                assert_eq!(harness.rows(store).await, expected, "store {store}");
+            }
+        }
+    };
+
+    let report = admin.schema_report().await.unwrap();
+    assert!(!report.is_empty());
+    assert!(report.iter().all(SchemaVersion::matches), "{report:?}");
+    assert_eq!(admin.schema_report().await.unwrap(), report);
+
+    let old = lease.join(&SlotId::new("a").unwrap()).await.unwrap();
+    let before = lease.acquire(&old).await.unwrap().expect("a free lease");
+    assert_eq!(
+        admin.recreate(&harness.deployment()).await,
+        Err(AdminError::Held {
+            until_lease_expiry: true
+        }),
+        "a held lease refuses recreate"
+    );
+    for store in &stores {
+        assert_eq!(
+            harness.write(store, before.epoch, "kept").await,
+            Fenced::Holds
+        );
+    }
+    let neighbour = harness.neighbour_rows().await;
+    let address = crate::RelayAddress::new("10.0.0.1:7443").unwrap();
+    assert_eq!(
+        harness.route().publish(&before, &address).await.unwrap(),
+        Published::Landed
+    );
+    let point = harness.snapshot().await;
+    let other_version = harness.snapshot_of_another_version().await;
+    for store in &stores {
+        assert_eq!(
+            harness.write(store, before.epoch, "lost").await,
+            Fenced::Holds
+        );
+    }
+
+    nessa_timer::clock::sleep(ttl + ttl / 2).await;
+    let operator = lease.join(&SlotId::new("admin").unwrap()).await.unwrap();
+    let grant = lease.acquire(&operator).await.unwrap().expect("expired");
+    assert!(grant.epoch > before.epoch);
+
+    assert_eq!(
+        admin.adopt_restore(&before, &point).await,
+        Err(AdminError::Deposed),
+        "only the live lease adopts a restore"
+    );
+    assert!(matches!(
+        admin.adopt_restore(&grant, &other_version).await,
+        Err(AdminError::Source(_))
+    ));
+    rows(&["kept", "lost"]).await;
+    assert_eq!(harness.term().await, Some(grant.term()));
+
+    let term = admin.adopt_restore(&grant, &point).await.unwrap();
+    assert_eq!(term.epoch, grant.epoch);
+    assert_ne!(
+        term.store, grant.store,
+        "a restore mints a store incarnation"
+    );
+    assert_eq!(harness.term().await, Some(term));
+    rows(&["kept"]).await;
+    assert_eq!(harness.route().route().await.unwrap(), None);
+    assert_eq!(harness.neighbour_rows().await, neighbour);
+    for store in &stores {
+        assert_eq!(
+            harness.write(store, before.epoch, "zombie").await,
+            Fenced::Deposed,
+            "store {store} refuses the epoch below the restore"
+        );
+    }
+    rows(&["kept"]).await;
+    assert_eq!(lease.keep_alive(&grant).await.unwrap(), Held::Yours);
+
+    for store in &stores {
+        assert_eq!(
+            harness.write(store, grant.epoch, "after").await,
+            Fenced::Holds
+        );
+    }
+    assert_eq!(admin.adopt_restore(&grant, &point).await, Ok(term));
+    rows(&["kept", "after"]).await;
+
+    lease.release(&grant).await.unwrap();
+    assert_eq!(
+        admin.adopt_restore(&grant, &point).await,
+        Err(AdminError::Deposed)
+    );
+    let successor = lease.acquire(&old).await.unwrap().expect("released");
+    assert_eq!(Some(successor.epoch), grant.epoch.next().ok());
+    assert_eq!(successor.store, term.store);
+
+    let stranger = DeploymentId::new("someone-else").unwrap();
+    assert_eq!(
+        admin.recreate(&stranger).await,
+        Err(AdminError::NotThisDeployment)
+    );
+    lease.release(&successor).await.unwrap();
+    assert_eq!(
+        admin.recreate(&stranger).await,
+        Err(AdminError::NotThisDeployment)
+    );
+    rows(&["kept", "after"]).await;
+    let standing = harness.term().await;
+    let answer = admin.recreate(&harness.deployment()).await.unwrap();
+    assert_eq!(
+        answer.before, standing,
+        "recreate answers the term it ended"
+    );
+    assert_eq!(Some(answer.after), harness.term().await);
+    rows(&[]).await;
+    assert_eq!(harness.neighbour_rows().await, neighbour);
+    let report = admin.schema_report().await.unwrap();
+    assert!(!report.iter().any(SchemaVersion::conflicts), "{report:?}");
+    let recreated = harness.term().await.expect("a recreated lease has a term");
+    assert_ne!(
+        recreated.store, term.store,
+        "recreate mints a store incarnation"
+    );
+    assert!(
+        recreated.epoch > successor.epoch,
+        "recreate never lets the epoch go back"
+    );
+
+    assert_eq!(lease.keep_alive(&successor).await.unwrap(), Held::Lost);
+    let reborn = lease.join(&SlotId::new("a").unwrap()).await.unwrap();
+    let first = lease.acquire(&reborn).await.unwrap().expect("recreated");
+    assert!(first.epoch > recreated.epoch);
+    assert_eq!(first.store, recreated.store);
+    assert_eq!(
+        admin.adopt_restore(&successor, &point).await,
+        Err(AdminError::Deposed),
+        "a grant from before the recreate is never live again"
+    );
+    for store in &stores {
+        assert_eq!(
+            harness.write(store, successor.epoch, "zombie").await,
+            Fenced::Deposed,
+            "store {store} refuses an epoch from before the recreate"
+        );
+        assert_eq!(
+            harness.write(store, first.epoch, "new").await,
+            Fenced::Holds
+        );
+    }
+    rows(&["new"]).await;
+
+    let before_recreate = admin.adopt_restore(&first, &point).await.unwrap();
+    assert_eq!(before_recreate.epoch, first.epoch);
+    rows(&["kept"]).await;
+    for store in &stores {
+        assert_eq!(
+            harness.write(store, successor.epoch, "zombie").await,
+            Fenced::Deposed
+        );
+    }
 }
 
 fn tenancy_row(

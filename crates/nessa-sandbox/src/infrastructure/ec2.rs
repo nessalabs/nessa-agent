@@ -2,7 +2,6 @@ pub mod boot;
 #[cfg(feature = "contract-tests")]
 pub mod fake;
 pub mod query;
-mod xml;
 
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 

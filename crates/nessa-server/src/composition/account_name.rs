@@ -4,6 +4,10 @@ pub(super) fn account_name() -> String {
     named([full_name(), login_name()])
 }
 
+pub(super) fn login() -> Option<String> {
+    login_name()
+}
+
 fn named(candidates: [Option<String>; 2]) -> String {
     candidates
         .into_iter()

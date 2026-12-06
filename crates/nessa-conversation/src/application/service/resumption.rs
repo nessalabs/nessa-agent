@@ -524,7 +524,7 @@ impl ConversationService {
                 Ok(Resumed::Exhausted) => tracing::warn!(
                     conversation_id = %id,
                     execution_id = %turn.execution_id().as_str(),
-                    "a turn cut off on every start is left ended"
+                    "a turn with no resumes left is left ended"
                 ),
                 Ok(Resumed::NotOwed) => {}
                 Err(error) => {

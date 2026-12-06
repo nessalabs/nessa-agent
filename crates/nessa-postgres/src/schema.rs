@@ -23,6 +23,10 @@ impl DeploymentSchemas {
         }
     }
 
+    pub fn audit(id: &DeploymentId) -> String {
+        name("a", id.as_str())
+    }
+
     pub fn usage(id: &DeploymentId) -> String {
         name("u", id.as_str())
     }
@@ -87,31 +91,83 @@ pub async fn ensure_schema(
     let lock = format!("nessa-schema:{schema}");
     let locked = "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))";
     let create = match pool.role() {
-        None => format!("CREATE SCHEMA IF NOT EXISTS \"{schema}\";"),
+        None => true,
         Some(role) => {
             assign_schema(pool, role, schema, locked, &lock).await?;
-            String::new()
+            false
         }
     };
     let mut client = pool.get().await?;
     let transaction = client.transaction().await?;
-    transaction.execute(locked, &[&lock]).await?;
+    ensure_in(&transaction, schema, component, create).await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+pub(crate) const VERSIONS: &str = "nessa_schema_versions";
+
+pub(crate) async fn lock(
+    transaction: &tokio_postgres::Transaction<'_>,
+    schema: &str,
+) -> Result<(), tokio_postgres::Error> {
+    transaction
+        .execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+            &[&format!("nessa-schema:{schema}")],
+        )
+        .await
+        .map(drop)
+}
+
+pub(crate) async fn versions_in(
+    client: &impl tokio_postgres::GenericClient,
+    schema: &str,
+) -> Result<Vec<(String, i32)>, tokio_postgres::Error> {
+    client
+        .query(
+            &format!("SELECT component, version FROM \"{schema}\".{VERSIONS} ORDER BY component"),
+            &[],
+        )
+        .await?
+        .iter()
+        .map(|row| Ok((row.try_get(0)?, row.try_get(1)?)))
+        .collect()
+}
+
+pub(crate) async fn ensure_in(
+    transaction: &tokio_postgres::Transaction<'_>,
+    schema: &str,
+    component: SchemaComponent,
+    create: bool,
+) -> Result<(), PostgresError> {
+    lock(transaction, schema).await?;
+    let create = if create {
+        format!("CREATE SCHEMA IF NOT EXISTS \"{schema}\";")
+    } else {
+        String::new()
+    };
     transaction
         .batch_execute(&format!(
             "{create}
-             CREATE TABLE IF NOT EXISTS \"{schema}\".nessa_schema_versions(
+             CREATE TABLE IF NOT EXISTS \"{schema}\".{VERSIONS}(
                component text PRIMARY KEY, version integer NOT NULL);"
         ))
         .await?;
     let found: Option<i32> = transaction
         .query_opt(
-            &format!("SELECT version FROM \"{schema}\".nessa_schema_versions WHERE component=$1"),
+            &format!("SELECT version FROM \"{schema}\".{VERSIONS} WHERE component=$1"),
             &[&component.name],
         )
         .await?
         .map(|row| row.get(0));
+    let standing = nessa_deployment::application::SchemaVersion {
+        schema: schema.into(),
+        component: component.name,
+        found,
+        expected: component.version,
+    };
     match found {
-        Some(version) if version == component.version => {}
+        Some(_) if standing.matches() => {}
         Some(found) => {
             return Err(PostgresError::SchemaMismatch {
                 schema: schema.into(),
@@ -134,14 +190,13 @@ pub async fn ensure_schema(
             transaction
                 .execute(
                     &format!(
-                        "INSERT INTO \"{schema}\".nessa_schema_versions(component,version) VALUES($1,$2)"
+                        "INSERT INTO \"{schema}\".{VERSIONS}(component,version) VALUES($1,$2)"
                     ),
                     &[&component.name, &component.version],
                 )
                 .await?;
         }
     }
-    transaction.commit().await?;
     Ok(())
 }
 

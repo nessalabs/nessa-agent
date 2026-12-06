@@ -558,3 +558,87 @@ async fn an_awaited_report_is_held_and_a_claim_calls_off_one_being_queued() {
     assert!(reports.take(&child, &[caller], finished).is_empty());
     service.shutdown().await.unwrap();
 }
+
+fn failed_then_not_resumed(
+    result: Option<Result<ExecutionOutcome, AgentError>>,
+) -> InvocationRecord {
+    use nessa_sdk::application::agent_execution::executions::ExecutionRequest;
+    use nessa_sdk::application::agent_execution::sessions::{
+        InvocationSchedulingEvent, SubmissionAcknowledgement,
+    };
+    use nessa_sdk::domain::agent_execution::executions::{
+        ExecutionId, Initiation, InvocationKind, SchedulingCause, SubmissionMode,
+    };
+    use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
+    let edge = |before, stage, cause, actor| InvocationSchedulingEvent {
+        kind: InvocationKind::Queued,
+        target: None,
+        before,
+        stage,
+        cause,
+        actor,
+        at_ms: None,
+    };
+    InvocationRecord {
+        decline: None,
+        cancellation_delivery: None,
+        resumed_from: None,
+        target_event_offset: None,
+        submission: SubmissionMode::Queued,
+        request: ExecutionRequest {
+            execution_id: ExecutionId::new("turn-1").unwrap(),
+            user_message: UserMessage::text_only(PromptText::new("hello").unwrap()),
+            estimated_input_tokens: 1,
+            reserved_output_tokens: 1,
+        },
+        actor: ActionContext::new("person", "panel", "turn-1").unwrap(),
+        initiation: Initiation::owner(),
+        host_facts: None,
+        notes: Vec::new(),
+        handoff: None,
+        acknowledgement: SubmissionAcknowledgement::Acknowledged,
+        events: Vec::new(),
+        scheduling: vec![
+            edge(
+                None,
+                InvocationStage::Queued,
+                SchedulingCause::Submitted,
+                None,
+            ),
+            edge(
+                Some(InvocationStage::Queued),
+                InvocationStage::Running,
+                SchedulingCause::Dispatched,
+                None,
+            ),
+            edge(
+                Some(InvocationStage::Running),
+                InvocationStage::Settled,
+                SchedulingCause::ExecutionFailed,
+                None,
+            ),
+            edge(
+                Some(InvocationStage::Settled),
+                InvocationStage::Cancelled,
+                SchedulingCause::NotResumed,
+                Some(ActionContext::new("host", "gateway", "resume").unwrap()),
+            ),
+        ],
+        cancellation: None,
+        provider_report: None,
+        local_cancellation: None,
+        local_outcome: None,
+        result,
+    }
+}
+
+#[test]
+fn a_failed_turn_the_host_stops_resuming_is_reported_failed() {
+    for result in [None, Some(Err(AgentError::Transport("pipe closed".into())))] {
+        let record = failed_then_not_resumed(result);
+        assert!(matches!(
+            in_record(std::slice::from_ref(&record), &record, false),
+            Found::Finished("failed", None)
+        ));
+    }
+}
