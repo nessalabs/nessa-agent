@@ -52,18 +52,20 @@ the chat's workspace from this repository's `node_modules` (real package
 files, so the snapshot compresses as a real workspace does), and then twenty
 times lets the sandbox sleep, sends a turn that wakes it, and sends one more
 turn while it is awake. The agent is the scripted stress agent, so a turn is
-almost all overhead.
+almost all overhead. A turn holds the sandbox awake while the workspace is
+filled, and after every wake the script counts the restored files' bytes and
+stops if they are not the bytes it filled.
 
 | Workspace | Snapshot | Sleep (snapshot) p50 / p95 | Provider start p50 / p95 | Hello p50 / p95 | Wake and turn p50 / p95 | Warm turn p50 / p95 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 14 MB, 20 wakes | 3.2 MB | 0.16 s / 0.19 s | 7 ms / 9 ms | 0.28 s / 0.46 s | 0.98 s / 1.22 s | 0.68 s / 0.75 s |
-| 526 MB, 20 wakes | 142 MB | 3.4 s / 3.8 s | 0.14 s / 0.28 s | 5.8 s / 6.7 s | 7.4 s / 8.4 s | 1.6 s / 1.7 s |
+| 14 MB, 20 wakes | 3.2 MB | 0.17 s / 0.25 s | 7 ms / 9 ms | 0.39 s / 0.50 s | 1.08 s / 1.26 s | 0.69 s / 0.74 s |
+| 526 MB, 20 wakes | 142 MB | 3.5 s / 4.3 s | 0.14 s / 0.39 s | 6.2 s / 7.2 s | 7.8 s / 9.0 s | 1.66 s / 1.73 s |
 
 - **Target met locally.** The target is a p95 of 15 s from wake to first
   token at 500 MB. The local provider's p95 for the whole wake and turn is
-  8.4 s. Almost all of it is the restore (download and extract) inside
+  9.0 s. Almost all of it is the restore (download and extract) inside
   `hello`.
-- **A turn costs more in a big workspace.** A warm turn takes 0.9 s longer at
+- **A turn costs more in a big workspace.** A warm turn takes 1.0 s longer at
   526 MB than at 14 MB. The likely cause is a walk of the workspace for every
   run; that is a guess, not traced yet. It is worth an issue of its own, and
   nothing here fixes it.

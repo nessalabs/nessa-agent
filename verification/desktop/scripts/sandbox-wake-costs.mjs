@@ -94,32 +94,69 @@ const TEAM = {
 
 function fill(workspace, megabytes, source) {
   const wanted = megabytes * 1024 * 1024
-  let copied = 0
-  const walk = (folder) => {
+  let written = 0
+  const walk = (folder, into) => {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
-      if (copied >= wanted) return
+      if (written >= wanted) return
       const from = join(folder, entry.name)
-      if (entry.isDirectory()) walk(from)
+      if (entry.isDirectory()) walk(from, into)
       else if (entry.isFile()) {
-        const to = join(workspace, "filled", relative(source, from))
+        const to = join(into, relative(source, from))
         mkdirSync(dirname(to), { recursive: true })
         cpSync(from, to)
-        copied += statSync(from).size
+        written += statSync(to).size
       }
     }
   }
-  for (let round = 0; copied < wanted; round += 1) {
-    const before = copied
-    walk(source)
-    if (copied === before) throw new Error(`${source} holds no files to fill from`)
-    if (copied < wanted) {
-      const again = join(workspace, `filled-${round}`)
-      cpSync(join(workspace, "filled"), again, { recursive: true })
-      copied *= 2
-    }
+  for (let round = 0; written < wanted; round += 1) {
+    const before = written
+    walk(source, join(workspace, `filled-${round}`))
+    if (written === before) throw new Error(`${source} holds no files to fill from`)
   }
   if (process.getuid?.() === 0) execFileSync("chown", ["-R", "65534:65534", workspace])
-  return copied
+  return written
+}
+
+function filledBytes(workspace) {
+  let bytes = 0
+  const walk = (folder) => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const path = join(folder, entry.name)
+      if (entry.isDirectory()) walk(path)
+      else if (entry.isFile()) bytes += statSync(path).size
+    }
+  }
+  for (const entry of readdirSync(workspace))
+    if (entry.startsWith("filled-")) walk(join(workspace, entry))
+  return bytes
+}
+
+async function held(client, conversationId, work) {
+  const { executionTargets } = await import("@nessa/client")
+  const text = `${STRESS.wait} ${randomUUID()}`
+  await client.conversation.submit(client.conversation.prepare(conversationId, text))
+  const mine = (view) => view.messages?.find((each) => each.userText === text)
+  const running = await viewUntil(
+    client,
+    conversationId,
+    (view) => mine(view)?.status === "running",
+    60_000,
+  )
+  const target = executionTargets(running).find(
+    (candidate) => candidate.executionId === mine(running)?.executionId,
+  )
+  if (!target) throw new Error("no turn held the sandbox awake for the fill")
+  try {
+    return work()
+  } finally {
+    await client.conversation.stop(target)
+    await viewUntil(
+      client,
+      conversationId,
+      (view) => mine(view)?.status !== "running",
+      60_000,
+    )
+  }
 }
 
 async function turn(client, conversationId, label) {
@@ -165,15 +202,15 @@ async function measureSize(megabytes, wakes, source) {
     const id = randomUUID()
     await client.conversation.create({ conversationId: id, agent: SANDBOX_AGENT })
     const coldMs = await turn(client, id, "first")
-    const first = (await client.conversation.read(id)).sandbox
-    const [folder] = readdirSync(join(sandboxes, "instances")).filter((entry) =>
-      entry.endsWith(`-g${first.generation}`),
-    )
-    const bytes = fill(
-      join(sandboxes, "instances", folder, "fs", "workspace"),
-      megabytes,
-      source,
-    )
+    const workspaceOf = async () => {
+      const { sandbox } = await client.conversation.read(id)
+      const [folder] = readdirSync(join(sandboxes, "instances")).filter((entry) =>
+        entry.endsWith(`-g${sandbox.generation}`),
+      )
+      return join(sandboxes, "instances", folder, "fs", "workspace")
+    }
+    const first = await workspaceOf()
+    const bytes = await held(client, id, () => fill(first, megabytes, source))
     log(`${megabytes} MB: filled ${bytes} bytes, first wake and turn ${coldMs} ms`)
     const wakeAndTurn = []
     const warmTurn = []
@@ -188,6 +225,11 @@ async function measureSize(megabytes, wakes, source) {
       if (slept.sandbox?.state !== "asleep")
         throw new Error(`the sandbox never slept: ${JSON.stringify(slept.sandbox)}`)
       wakeAndTurn.push(await turn(client, id, `wake ${wake}`))
+      const restored = filledBytes(await workspaceOf())
+      if (restored !== bytes)
+        throw new Error(
+          `wake ${wake} restored ${restored} of the ${bytes} bytes the workspace was filled with`,
+        )
       warmTurn.push(await turn(client, id, `warm ${wake}`))
       await sleep(50)
     }
