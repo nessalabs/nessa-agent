@@ -120,7 +120,6 @@ function Usage({ usage, teams }: { usage: UsageGateway; teams: TeamsGateway }) {
         team={team ? { id: team.id, name: team.name } : undefined}
         onOpenTeam={setTeamId}
         scope={scope}
-        scopeName={nameOf(scope)}
         today={today}
         summary={shown}
         days={days}

@@ -1,16 +1,9 @@
-import { Meter } from "@nessa-ui/react/meter"
 import { PersonMark, ReadFailure, TeamMark, type Shown } from "../../teams"
 import { ChoiceMenu } from "../../ui/choice-menu"
 import { DesktopIcon } from "../../ui/icons"
 import { tooltip } from "../../ui/tooltip"
 import { dollars, limitDollars } from "../model/cost"
-import {
-  fullestOf,
-  shareText,
-  spentShare,
-  type CostLimit,
-  type LimitScope,
-} from "../model/limits"
+import { fullestOf, shareText, type CostLimit, type LimitScope } from "../model/limits"
 import {
   barShares,
   type DayCost,
@@ -61,7 +54,6 @@ export function UsageView({
   team,
   onOpenTeam,
   scope,
-  scopeName,
   today,
   summary,
   days,
@@ -77,7 +69,6 @@ export function UsageView({
   team: { readonly id: string; readonly name: string } | undefined
   onOpenTeam: (teamId: string | undefined) => void
   scope: LimitScope
-  scopeName: string
   today: string
   summary: Shown<UsageViewSummary>
   days: Shown<readonly DayCost[]>
@@ -120,13 +111,6 @@ export function UsageView({
         </p>
       </div>
       <div className="usage-cap">
-        {cap ? (
-          <Meter
-            className="usage-cap-meter"
-            value={spentShare(cap)}
-            label={`Spent of the cost limit for ${scopeName}`}
-          />
-        ) : null}
         <button
           type="button"
           className="usage-cap-button"

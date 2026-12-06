@@ -23,14 +23,14 @@ window's own chart is
 - **USAGE-001** [property]: The limit editor sends one change at a time. An answer to an older change moves nothing, a refusal keeps the scope, the period and what was typed, a change is sent only for an amount that parses to cents, nothing but its own answer moves a change in flight, and every limit the gateway holds opens as an amount Save accepts.
 - **USAGE-002**: A change names the revision the window last read or learned and a request id minted once for that change; after a refusal or a settle the limits are read again, and `revision_conflict` shows as "changed just now".
   Required scenarios: names-revision-and-one-request-id, rereads-after-refusal
-- **USAGE-003**: A limit shows only its share as a percent; the amount, what was spent and the reset day show in the editor. A scope with a day and a month limit shows the fuller one.
+- **USAGE-003**: A limit shows only its share as a percent, with no meter, in a row, on the team page and under the total ("64% of $2,000"); the amount, what was spent and the reset day show in the editor. A scope with a day and a month limit shows the fuller one.
   Required scenarios: quiet-limit-cell, editor-shows-detail
 - **USAGE-004**: The period and the grouping are each one button that names the current choice and opens the others; picking one reads that window or grouping, and an answer to an older pick is not shown.
   Required scenarios: one-button-filters, older-read-dropped
 - **USAGE-005**: Rows are the gateway's: cost, chats started, tasks created and tasks closed per team or person, sorted by cost, a team row opening its people; the days of the period are drawn as bars from one organization total per UTC day.
   Required scenarios: rows-as-answered, team-opens-people, bars-per-day
-- **USAGE-006**: When the gateway refuses the reads as forbidden the tab says only an admin sees usage, and the team page shows no cost limit section and no cost limit item.
-  Required scenarios: member-sees-no-amounts
+- **USAGE-006** [property]: The gateway decides who sees usage and limits, and the window keeps no copy of who is an admin. Settings shows the Usage & limits tab, and finds it in search, only once the gateway has answered a limits read with anything but forbidden; a read that fails for another reason still shows the tab, which offers Try again. When the gateway refuses the reads as forbidden the tab is not shown, an open tab says only an admin sees usage, and the team page shows no cost limit section and no cost limit item.
+  Required scenarios: tab-follows-refusal, member-sees-no-tab, admin-sees-tab, member-sees-no-amounts
 - **USAGE-007**: A turn the gateway ended as `budgetExhausted` shows one line naming whose limit it was, with Change limit only where the window may open Usage & limits.
   Required scenarios: chat-line
 - **USAGE-008**: A read the tab or the team page's cost limit section depends on that fails for any reason but forbidden shows one line with Try again, which asks again for every read that failed; limits cannot be changed until the limits read answers. Limits that could not be read again after a change are treated as unread, not shown as they were.

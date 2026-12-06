@@ -105,6 +105,24 @@ pick changes the key, so an answer asked for the pick before is never shown
 [team owners](team-owners.md)). The day bars ask one organization total per
 UTC day, six at a time, and none for Today.
 
+## Who is shown the tab
+
+```mermaid
+stateDiagram-v2
+    [*] --> Unknown: Settings opens with Teams on / one limits read is asked
+    [*] --> Open: no gateway
+    Unknown --> Open: the read answers, or fails for a reason other than forbidden
+    Unknown --> Closed: the read is refused as forbidden
+```
+
+The gateway owns who may see usage and limits (`budget.manage`,
+`usage.read`); the window has no fact of its own about who is an admin.
+Settings asks the limits once when it opens (`use-usage-access.ts`) and the
+tab strip and Settings search list Usage & limits only while the answer is
+Open (`usageAccess` in `src/desktop/usage/model/usage-access.ts`). Unknown
+hides the tab, so a member never sees it appear and go. The tab itself still
+shows the admin line when a read is refused while it is open.
+
 ## Verification
 
 The editor's reducer is small enough to check whole.
