@@ -8,7 +8,9 @@ use futures_util::StreamExt;
 use nessa_agent_launch::protocol::TurnTokenClaims;
 use nessa_agent_launch::spec::EgressProvider;
 use nessa_model_egress::application::contract_tests::run;
-use nessa_model_egress::application::contract_tests::token::{cached, claims, DEPLOYMENT, PEER};
+use nessa_model_egress::application::contract_tests::token::{
+    cached, claims, TestSigner, DEPLOYMENT, PEER,
+};
 use nessa_model_egress::application::{
     Answer, CostLimitStore, Egress, EgressParts, EgressStoreError, Incoming, ModelKeys,
     ProviderKey, RowQuery, TokenMint, TokenVerifier, TurnRevocations, TurnTokenMint, UsageRead,
@@ -19,7 +21,6 @@ use nessa_model_egress::domain::{
 };
 use nessa_model_egress::infrastructure::fake::{plain_usage, FakeAnswer, FakeGateway};
 use nessa_model_egress::infrastructure::route_term::{CachedTerm, TermRead};
-use nessa_model_egress::infrastructure::signer::{Ed25519Check, Ed25519Signer};
 use nessa_model_egress::infrastructure::{Ledger, SCHEMA};
 
 fn sqlite_ledger(path: &std::path::Path) -> Ledger {
@@ -66,8 +67,8 @@ fn price() -> ModelPrice {
 fn harness(key: Option<&'static str>) -> Harness {
     let directory = tempfile::tempdir().unwrap();
     let ledger = sqlite_ledger(&directory.path().join("egress").join("ledger.sqlite"));
-    let (signer, _) = Ed25519Signer::generate().unwrap();
-    let check = Ed25519Check::new(signer.public_key());
+    let signer = TestSigner::generate();
+    let check = signer.check();
     let read: TermRead = Arc::new(|| Box::pin(async { Ok(Some(cached(1, 2))) }));
     let anthropic = Arc::new(FakeGateway::new(EgressProvider::Anthropic));
     let egress = Arc::new(Egress::new(EgressParts {

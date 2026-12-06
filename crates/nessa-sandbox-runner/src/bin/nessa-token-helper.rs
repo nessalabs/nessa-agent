@@ -10,16 +10,19 @@ fn main() {
         TOKEN_SOCKET,
         &json!({ "v": HELPER_V1, "provider": provider }),
     )
-    .ok()
-    .and_then(|line| serde_json::from_str::<HelperAnswer>(&line).ok());
+    .map_err(|error| error.to_string())
+    .and_then(|line| {
+        serde_json::from_str::<HelperAnswer>(&line)
+            .map_err(|_| format!("an answer that is not one: {:?}", line.len()))
+    });
     match answer {
-        Some(HelperAnswer::Token { token, .. }) => println!("{token}"),
-        Some(HelperAnswer::Refused { refused, .. }) => {
+        Ok(HelperAnswer::Token { token, .. }) => println!("{token}"),
+        Ok(HelperAnswer::Refused { refused, .. }) => {
             eprintln!("nessa-token-helper: refused: {refused:?}");
             std::process::exit(1);
         }
-        None => {
-            eprintln!("nessa-token-helper: the runner did not answer");
+        Err(why) => {
+            eprintln!("nessa-token-helper: the runner did not answer: {why}");
             std::process::exit(1);
         }
     }

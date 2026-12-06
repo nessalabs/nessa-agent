@@ -392,6 +392,11 @@ impl ClaudeAcpProvider {
             self.effort_level.clone(),
         )
         .following(self.native_hooks.clone())
+        .with_api_key_helper(
+            self.host
+                .as_ref()
+                .and_then(|host| host.model_credential_helper()),
+        )
     }
 
     /// The profile a launch speaks when native hooks are `allowed`.

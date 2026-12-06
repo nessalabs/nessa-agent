@@ -58,6 +58,11 @@ pub mod key {
     pub const SANDBOX_PROVIDER: &str = "NESSA_SANDBOX_PROVIDER";
     /// The runner executable a `local-process` sandbox starts; required with it.
     pub const SANDBOX_RUNNER: &str = "NESSA_SANDBOX_RUNNER";
+    /// Where a sandbox's runner reaches the model egress's workload listener:
+    /// `https://host:port`. The egress answers there as
+    /// `egress.<deployment>.nessa.internal`, whatever the host. Unset, a
+    /// sandboxed turn reaches no model.
+    pub const MODEL_EGRESS_URL: &str = "NESSA_MODEL_EGRESS_URL";
     /// How long a `local-process` sandbox stays awake with no turn, in
     /// milliseconds. Unset, the built-in window.
     pub const SANDBOX_IDLE_SLEEP_MS: &str = "NESSA_SANDBOX_IDLE_SLEEP_MS";

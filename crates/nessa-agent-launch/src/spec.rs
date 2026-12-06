@@ -99,6 +99,7 @@ pub struct AgentLaunchSpec {
 pub const CODEX_DELIVERY: CodexDelivery = CodexDelivery::ConfigFile;
 pub const CODEX_CONFIG_FILE: &str = "config.toml";
 pub const HELPER_TTL_MS: u64 = 5_000;
+pub const TOKEN_HELPER_VARIABLE: &str = "NESSA_TOKEN_HELPER";
 pub const CLAUDE_ACP_VERSION: &str = "0.76.0";
 pub const CODEX_ACP_VERSION: &str = "1.12.0";
 
@@ -159,6 +160,10 @@ fn claude() -> AgentLaunchSpec {
         ),
         ("DISABLE_TELEMETRY".to_owned(), plain("1")),
         ("DISABLE_ERROR_REPORTING".to_owned(), plain("1")),
+        (
+            TOKEN_HELPER_VARIABLE.to_owned(),
+            placeholder(Placeholder::TokenHelper),
+        ),
     ]);
     AgentLaunchSpec {
         agent: LaunchAgent::Claude,
@@ -185,10 +190,7 @@ fn claude() -> AgentLaunchSpec {
         .map(str::to_owned)
         .to_vec(),
         session: SessionSettings::Claude {
-            api_key_helper: value(vec![
-                LaunchPart::Placeholder(Placeholder::TokenHelper),
-                literal(" anthropic"),
-            ]),
+            api_key_helper: plain(&format!("\"${TOKEN_HELPER_VARIABLE}\" anthropic")),
         },
         native_home,
         copy_out: vec!["projects/**/*.jsonl".to_owned()],
@@ -290,6 +292,17 @@ fn toml_string(text: &str) -> String {
     }
     quoted.push('"');
     quoted
+}
+
+pub fn fixed_text(value: &LaunchValue) -> Option<String> {
+    value
+        .0
+        .iter()
+        .map(|part| match part {
+            LaunchPart::Literal(text) => Some(text.as_str()),
+            LaunchPart::Placeholder(_) => None,
+        })
+        .collect()
 }
 
 pub fn resolve(value: &LaunchValue, at: &dyn Fn(Placeholder) -> String) -> String {

@@ -2737,6 +2737,11 @@ impl ConversationService {
                                     )),
                                 }));
                             }
+                            if let Some(hold) = &opening.hold {
+                                agent.add_invocation_hook(Arc::new(sandboxes::LeaseTurnHook {
+                                    hold: Arc::downgrade(hold),
+                                }));
+                            }
                             // Every agent: whether a send to this thread
                             // waits on a report is decided as each turn ends.
                             agent.add_invocation_hook(Arc::new(

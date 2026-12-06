@@ -174,6 +174,9 @@ pub trait LeaseHold: Send + Sync {
     fn accounted(&self) -> Option<EnvironmentFuture<'static, ()>> {
         None
     }
+    /// The turn `execution` is about to run under this lease. Environments
+    /// that mint per-turn credentials name the turn to the run here.
+    fn turn_starting(&self, _execution: &str) {}
 }
 
 /// An uploaded file's bytes, read from the conversation's hold of exactly

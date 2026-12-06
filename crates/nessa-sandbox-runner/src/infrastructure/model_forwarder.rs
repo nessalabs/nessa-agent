@@ -4,6 +4,7 @@ use std::{
     time::Duration,
 };
 
+use nessa_deployment::{DeploymentId, EgressEndpoint};
 use rustls::{
     pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer, ServerName},
     ClientConfig, RootCertStore,
@@ -25,7 +26,6 @@ struct Target {
 
 pub struct ModelForwarder {
     dialer: Dialer,
-    roots: Arc<RootCertStore>,
     target: Mutex<Option<Target>>,
 }
 
@@ -33,42 +33,37 @@ fn invalid(what: &str, error: impl std::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, format!("{what}: {error}"))
 }
 
-pub fn public_roots() -> RootCertStore {
-    RootCertStore {
-        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
-    }
+pub fn egress_name(subject: &str) -> io::Result<String> {
+    DeploymentId::of_sandbox_name(subject)
+        .map(|deployment| deployment.egress_name())
+        .ok_or_else(|| invalid("workload subject", "not a sandbox workload name"))
 }
 
-pub fn egress_authority(url: &str) -> io::Result<(String, u16)> {
-    let rest = url
-        .strip_prefix("https://")
-        .ok_or_else(|| invalid("egress url", "not https"))?;
-    let authority = rest.split('/').next().unwrap_or_default();
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, port)) => (
-            host,
-            port.parse()
-                .map_err(|error| invalid("egress port", error))?,
-        ),
-        None => (authority, 443),
-    };
-    if host.is_empty() || authority.contains('@') {
-        return Err(invalid("egress url", "no host"));
+fn workload_roots(chain_pem: &str) -> io::Result<RootCertStore> {
+    let mut roots = RootCertStore::empty();
+    for root in CertificateDer::pem_slice_iter(chain_pem.as_bytes()).skip(1) {
+        roots
+            .add(root.map_err(|error| invalid("workload chain", error))?)
+            .map_err(|error| invalid("workload chain", error))?;
     }
-    Ok((host.to_ascii_lowercase(), port))
+    if roots.is_empty() {
+        return Err(invalid("workload chain", "no root"));
+    }
+    Ok(roots)
 }
 
 impl ModelForwarder {
-    pub fn new(roots: RootCertStore, dialer: Dialer) -> Self {
+    pub fn new(dialer: Dialer) -> Self {
         Self {
             dialer,
-            roots: Arc::new(roots),
             target: Mutex::new(None),
         }
     }
 
     pub fn configure(&self, adoption: &Adoption) -> io::Result<()> {
-        let (host, port) = egress_authority(&adoption.proxy)?;
+        let endpoint = EgressEndpoint::parse(&adoption.proxy)
+            .ok_or_else(|| invalid("egress url", "not https://host[:port]"))?;
+        let (host, port) = (endpoint.host().to_owned(), endpoint.port());
         let certificate = &adoption.certificate;
         let mut chain = CertificateDer::pem_slice_iter(certificate.cert_pem.as_bytes())
             .collect::<Result<Vec<_>, _>>()
@@ -87,11 +82,11 @@ impl ModelForwarder {
             ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
                 .with_safe_default_protocol_versions()
                 .map_err(|error| invalid("protocol versions", error))?
-                .with_root_certificates(self.roots.clone())
+                .with_root_certificates(Arc::new(workload_roots(&certificate.chain_pem)?))
                 .with_client_auth_cert(chain, key)
                 .map_err(|error| invalid("workload certificate", error))?;
-        let name =
-            ServerName::try_from(host.clone()).map_err(|error| invalid("egress host", error))?;
+        let name = ServerName::try_from(egress_name(&certificate.subject)?)
+            .map_err(|error| invalid("egress name", error))?;
         if let Ok(mut target) = self.target.lock() {
             *target = Some(Target {
                 host,
@@ -137,23 +132,4 @@ pub fn serve(listener: TcpListener, forwarder: Arc<ModelForwarder>) {
             });
         }
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn egress_url_authority() {
-        assert_eq!(
-            egress_authority("https://egress.a.example").unwrap(),
-            ("egress.a.example".to_owned(), 443)
-        );
-        assert_eq!(
-            egress_authority("https://Egress.A:8443/x").unwrap(),
-            ("egress.a".to_owned(), 8443)
-        );
-        assert!(egress_authority("http://egress.a").is_err());
-        assert!(egress_authority("https://u@egress.a").is_err());
-    }
 }

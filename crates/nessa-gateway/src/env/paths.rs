@@ -57,10 +57,6 @@ pub fn egress_report_accounts(namespace: &Path) -> PathBuf {
     namespace.join("egress").join("report-accounts.json")
 }
 
-pub fn turn_signer(namespace: &Path) -> PathBuf {
-    namespace.join("turn-signer")
-}
-
 pub fn listen_record(namespace: &Path) -> PathBuf {
     namespace.join("run").join("listen.json")
 }
