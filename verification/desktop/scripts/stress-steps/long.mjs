@@ -129,7 +129,7 @@ export default async function longStep(run, step, failures) {
   )
   // Its view lists only the newest answers. Scrolled back, the window reads
   // the rest a page at a time until the first turn shows.
-  const drawn = await readBackToStart(run, STRESS.long, step, failures)
+  const drawn = await readBackToStart(run, STRESS.long, step, failures, conversationId)
   // The oversized answer, joined from its pieces, is drawn whole.
   const pieces = [
     ...(drawn ?? "").matchAll(new RegExp(`(\\d+) x{${LONG_CHUNK_BYTES}}`, "g")),
@@ -164,7 +164,7 @@ const reopenGrowthMs = (turns) => 500 + 20 * turns
  * the turns near the screen, so the turns are read on a pass from the top
  * down; that pass also returns the oversized answer's text as drawn.
  */
-async function readBackToStart(run, phrase, step, failures) {
+async function readBackToStart(run, phrase, step, failures, conversationId) {
   // The pane showing this conversation: an earlier step can leave other
   // panes open, a hidden one among them.
   // Named once: the window draws only the turns near the screen, so the
@@ -239,7 +239,7 @@ async function readBackToStart(run, phrase, step, failures) {
   let found = await waitFor(findStandIn, 30_000)
   if (!found) {
     failures.push(
-      `the long conversation never showed a turn not read yet; ${await describeScroller(run, scroller, phrase)}`,
+      `the long conversation never showed a turn not read yet; ${await describeScroller(run, scroller, phrase, conversationId)}`,
     )
     return ""
   }
@@ -269,7 +269,7 @@ async function readBackToStart(run, phrase, step, failures) {
   const expected = Array.from({ length: step.turns }, (_, turn) => turn)
   if (shown.loading || JSON.stringify(said) !== JSON.stringify(expected))
     failures.push(
-      `read back over ${pages} pages, the window shows turns ${JSON.stringify(said)}${shown.loading ? ", still loading" : ""}; ${await describeScroller(run, scroller, phrase)}`,
+      `read back over ${pages} pages, the window shows turns ${JSON.stringify(said)}${shown.loading ? ", still loading" : ""}; ${await describeScroller(run, scroller, phrase, conversationId)}`,
     )
   if (shown.omitted) failures.push("the long conversation says some content is not shown")
   log(`long conversation read back to its first turn in ${pages} pages`)
@@ -312,7 +312,7 @@ async function readBackToStart(run, phrase, step, failures) {
  * time: the turns of `phrase` in the order they come into the page, and the
  * oversized answer's text once it is drawn.
  */
-async function describeScroller(run, scroller, phrase) {
+async function describeScroller(run, scroller, phrase, conversationId) {
   const matching = await run.page
     .locator(`${css.transcript}:visible`)
     .filter({ hasText: phrase })
@@ -337,7 +337,26 @@ async function describeScroller(run, scroller, phrase) {
       pane: element.closest("[class*=pane]")?.className ?? "",
     }
   })
-  return `${matching} visible transcripts hold the phrase; at the top ${JSON.stringify(seen)}`
+  const view = await run.client.conversation.read(conversationId).catch(() => null)
+  const listed = view && {
+    earlier: view.earlier,
+    truncated: view.truncated,
+    state: view.transcriptState,
+    messages: view.messages.map((message) => ({
+      turn: message.turn,
+      startsAt: message.startsAt,
+      user: (message.userText ?? "").slice(0, 24),
+      parts: message.parts?.length,
+      status: message.status,
+    })),
+  }
+  const notes = await scroller.evaluate((element) => ({
+    spaces: element.querySelectorAll("[data-virtual-space]").length,
+    history: [...element.querySelectorAll("[data-history-extent]")].map((note) =>
+      note.getAttribute("data-history-extent"),
+    ),
+  }))
+  return `${matching} visible transcripts hold the phrase; at the top ${JSON.stringify(seen)}; ${JSON.stringify(notes)}; gateway ${JSON.stringify(listed)}`
 }
 
 async function readDown(run, scroller, phrase) {
