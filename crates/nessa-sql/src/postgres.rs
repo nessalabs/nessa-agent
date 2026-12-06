@@ -57,6 +57,19 @@ impl PostgresEngine {
     }
 }
 
+impl PostgresEngine {
+    pub(crate) fn reader(target: &PostgresTarget) -> Self {
+        Self {
+            database: target.database.clone(),
+            search_path: format!(
+                "SET TRANSACTION READ ONLY; SET LOCAL search_path TO \"{}\"",
+                target.schema
+            ),
+            fence: Fence::new(FENCE_TABLE),
+        }
+    }
+}
+
 fn admitted(answer: Fenced) -> Result<(), SqlError> {
     match answer {
         Fenced::Holds => Ok(()),

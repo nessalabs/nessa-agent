@@ -79,6 +79,32 @@ pub(crate) trait Engine: Send + Sync + 'static {
 }
 
 #[derive(Clone)]
+pub struct SqlReader {
+    engine: Arc<dyn Engine>,
+}
+
+impl SqlReader {
+    pub fn sqlite(path: &Path) -> Result<Self, SqlError> {
+        Ok(Self {
+            engine: Arc::new(sqlite::SqliteEngine::reader(path)?),
+        })
+    }
+
+    pub fn postgres(target: &PostgresTarget) -> Self {
+        Self {
+            engine: Arc::new(postgres::PostgresEngine::reader(target)),
+        }
+    }
+
+    pub fn read<T, E: From<SqlError>>(
+        &self,
+        work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
+    ) -> Result<T, E> {
+        run(self.engine.as_ref(), None, work)
+    }
+}
+
+#[derive(Clone)]
 pub struct SqlStore {
     engine: Arc<dyn Engine>,
     epoch: Epoch,
@@ -111,6 +137,12 @@ impl SqlStore {
 
     pub fn epoch(&self) -> Epoch {
         self.epoch
+    }
+
+    pub fn reader(&self) -> SqlReader {
+        SqlReader {
+            engine: Arc::clone(&self.engine),
+        }
     }
 
     pub fn dialect(&self) -> Dialect {
@@ -148,18 +180,25 @@ impl SqlStore {
         fenced: Option<Epoch>,
         work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
     ) -> Result<T, E> {
-        let mut work = Some(work);
-        let mut answer = None;
-        self.engine.transaction(fenced, &mut |tx| {
-            let work = work
-                .take()
-                .ok_or_else(|| SqlError::Invalid("a transaction body ran twice".into()))?;
-            let result = work(tx);
-            let commit = result.is_ok();
-            answer = Some(result);
-            Ok(commit)
-        })?;
-        answer
-            .unwrap_or_else(|| Err(SqlError::Invalid("a transaction body never ran".into()).into()))
+        run(self.engine.as_ref(), fenced, work)
     }
+}
+
+fn run<T, E: From<SqlError>>(
+    engine: &dyn Engine,
+    fenced: Option<Epoch>,
+    work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
+) -> Result<T, E> {
+    let mut work = Some(work);
+    let mut answer = None;
+    engine.transaction(fenced, &mut |tx| {
+        let work = work
+            .take()
+            .ok_or_else(|| SqlError::Invalid("a transaction body ran twice".into()))?;
+        let result = work(tx);
+        let commit = result.is_ok();
+        answer = Some(result);
+        Ok(commit)
+    })?;
+    answer.unwrap_or_else(|| Err(SqlError::Invalid("a transaction body never ran".into()).into()))
 }

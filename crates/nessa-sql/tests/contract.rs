@@ -146,3 +146,37 @@ fn postgres_store_keeps_the_contract() {
         "Postgres cannot go on after a failed statement"
     );
 }
+
+#[test]
+fn a_sqlite_reader_reads_without_opening_the_schema_or_the_fence() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("reader.sqlite3");
+    assert!(matches!(
+        nessa_sql::SqlReader::sqlite(&path),
+        Err(SqlError::Unavailable(_))
+    ));
+    let store = SqlStore::sqlite(&path, SCHEMA, epoch(4)).unwrap();
+    store
+        .write(|tx| -> Result<u64, SqlError> {
+            tx.execute("INSERT INTO items(id, n, f) VALUES('r', 7, 0)", params![])
+        })
+        .unwrap();
+    let reader = nessa_sql::SqlReader::sqlite(&path).unwrap();
+    let read = |reader: &nessa_sql::SqlReader| -> i64 {
+        reader
+            .read(|tx| -> Result<i64, SqlError> {
+                tx.query_one("SELECT n FROM items WHERE id = ?1", params!["r"])?
+                    .get(0)
+            })
+            .unwrap()
+    };
+    assert_eq!(read(&reader), 7);
+    let refused: Result<u64, SqlError> =
+        reader.read(|tx| tx.execute("UPDATE items SET n = 8 WHERE id = 'r'", params![]));
+    assert!(refused.is_err(), "a reader's connection cannot write");
+    drop(SqlStore::sqlite(&path, SCHEMA, epoch(9)).unwrap());
+    assert_eq!(read(&reader), 7);
+    assert_eq!(SqlStore::sqlite_fence(&path).unwrap(), 9);
+}

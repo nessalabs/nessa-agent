@@ -27,6 +27,20 @@ impl SqliteEngine {
         })
     }
 
+    pub(crate) fn reader(path: &Path) -> Result<Self, SqlError> {
+        if !path.is_file() {
+            return Err(SqlError::Unavailable(format!(
+                "no store at {}",
+                path.display()
+            )));
+        }
+        let connection =
+            Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        Ok(Self {
+            connection: Mutex::new(connection),
+        })
+    }
+
     fn connection(&self) -> Result<std::sync::MutexGuard<'_, Connection>, SqlError> {
         self.connection
             .lock()
