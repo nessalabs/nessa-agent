@@ -8,7 +8,7 @@ summary: The transcript lays out every turn of a chat from the first read,
   screen reaches in any order, and keeps the reader's place as stand-ins turn
   into turns.
 parent: desktop-workspace
-sourceRevision: "81c1e34ad8fa49bc1effd83bfdc807b2e6b93c07"
+sourceRevision: "140f988fc65b5278b6635248dfb6e5299e133295"
 sources:
   - src/desktop/workspace/ui/transcript/transcript.tsx
   - src/desktop/workspace/adapters/gateway/earlier-turns.ts
@@ -86,32 +86,37 @@ while the read in flight is its head (`growsUp`), as the first row was while a
 page was read.
 
 Every read is tagged with the history it was asked of. The history is let go
-when the gateway refuses a read (another history now), when the view lists
-every turn, when a view of another incarnation arrives, when a page names
-another turn at a place the view lists, and when the chat is removed or the
-client finds itself ahead of the gateway and starts over. A page that comes
-back for a history let go is dropped.
+when the gateway refuses a read for the history still on screen, when the
+view lists every turn, when a view of another incarnation arrives, when a
+page names another turn at a place the view lists, and when the chat is
+removed or the client finds itself ahead of the gateway and starts over.
+
+| Event order | What the window shows |
+| --- | --- |
+| Replacement history arrives before the old read answers | The old page or refusal is dropped. The replacement's unread turns can be read. |
+| The gateway refuses the read before the replacement history arrives | The old history's unread turns are marked omitted. The replacement starts with its own unread turns available to read. |
 
 Two buttons move the reader: Jump to Latest, and Jump to Top, which shows
 once the reader is several screens from the start and moving up. Either lands
 first and then lets the window hold it. A trackpad's momentum keeps sending
-wheel events after a fling. Wheel events that run on from a stream already
-going when the button was pressed are not the reader taking the scroll back:
-a wheel made within 250 ms of the one before it, or of the press, continues
-that stream. Gaps are read from each wheel's own time, so a wheel made before
-the press but handed over after it still counts as the stream's.
-Chromium sends some wheels of a stream as ones that cannot be cancelled, so
-the move does not rely on cancelling them: until the stream goes quiet for
-250 ms, the move keeps the spot it landed on and puts back any scroll the
-stream makes after a wheel of it has arrived. The first wheel after a pause of 250 ms is the reader's, and
-ends a move still under way.
+wheel events after a fling. The transcript records wheel event timestamps
+before the jump so it can tell whether a stream was active at the press.
+
+| Event order | What the window does |
+| --- | --- |
+| Wheel stream is active when the reader jumps | A wheel within 250 ms of the previous wheel continues the stream. Until it goes quiet, the jump cancels those events where possible and restores the landing position if a non-cancelable event moves it. |
+| Reader jumps after a pause, then wheels | The first wheel is the reader's and ends a move still under way. |
+| Reader wheels after the pre-jump stream has gone quiet for 250 ms | The next wheel is the reader's and ends a move still under way. |
 
 ```mermaid
 stateDiagram-v2
  [*] --> Laid
  Laid --> Asking: A stand-in is drawn / ask for the turns nearest the drawn stretch's end
  Asking --> Laid: Page lands for the history held / stand-ins become turns, the group holds the place
- Asking --> Laid: Page lands for a history let go / dropped
+ Asking --> Laid: Page or refusal arrives for a history let go / dropped
+ Asking --> Omitted: Gateway refuses the read for the current history / omit unread turns
+ Omitted --> Laid: A replacement history arrives / show its unread turns
+ Omitted --> Laid: The view lists every turn / show the complete view
  Laid --> Laid: History let go / turns before the view are stand-ins again, the place is taken anew
 ```
 
@@ -148,4 +153,6 @@ The real stack clamps there, as it does for any row that shrinks.
 
 Disposition: direct model. It covers the anchor's group rule, the partial
 turn's bottom edge, the follow rule and the history tag on reads. Drawing,
-measuring and focus are covered by `desktop-transcript-scroll`.
+measuring and focus are covered by `desktop-transcript-scroll`. The gateway
+adapter tests cover refusal ordering, and the transcript and long-chat
+checks cover wheel ordering.
