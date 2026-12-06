@@ -999,14 +999,24 @@ pub struct UsageTotals { pub rows: Vec<UsageTotal>, pub total: UsageTotal, pub a
 #[async_trait]
 pub trait UsageQuery: Send + Sync + 'static {
     async fn summary(&self, window: &UsageWindow, by: &UsageGrouping) -> Result<UsageTotals, EgressStoreError>;
-    // P3-3c adds reconciled_through() and the unattributed total with their table
 }
+// UsageTotals also carries reconciled_through: Option<UtcDay> and unattributed: CostMicros (the window's provider_days)
 // crates/nessa-model-egress/src/application/reconcile.rs
+pub struct ReportAccess { pub provider: EgressProvider, pub key: ProviderKey, pub scope: String }   // admin credential, and the workspace (Anthropic) or project (OpenAI) only Nessa uses
+pub struct ReportAccount { pub payer_kind: PayerKind, pub payer_group: String, pub access: ReportAccess }
 #[async_trait]
-pub trait ProviderUsageReport: Send + Sync + 'static {       // adapters: Anthropic Usage & Cost Admin API, OpenAI usage API; fake for tests
-    async fn day(&self, payer: &Payer, provider: EgressProvider, day: UtcDay) -> Result<Option<ProviderDay>, ReportError>;  // None = not final yet
+pub trait ProviderUsageReport: Send + Sync + 'static {       // adapters in infrastructure/usage_reports/: Anthropic cost report, OpenAI costs, fake
+    async fn day(&self, access: &ReportAccess, day: UtcDay) -> Result<Option<ProviderDay>, ReportError>;  // None = not final yet
 }
-pub struct ProviderDay { pub cost: CostMicros, pub requests: u64 }
+pub struct ProviderDay { pub cost: CostMicros }
+#[async_trait]
+pub trait ReportAccounts: Send + Sync + 'static { async fn accounts(&self) -> Result<Vec<ReportAccount>, EgressStoreError>; }
+#[async_trait]
+pub trait ProviderDays: Send + Sync + 'static {              // on Ledger; the reconciler is the only writer
+    async fn last_day(&self, days: &PayerDays) -> Result<Option<UtcDay>, EgressStoreError>;
+    async fn first_day(&self, days: &PayerDays, proposed: UtcDay) -> Result<UtcDay, EgressStoreError>;  // kept once in provider_day_starts; an account with no row starts there
+    async fn record(&self, days: &PayerDays, day: UtcDay, provider: CostMicros) -> Result<DayRecorded, EgressStoreError>;  // Written(DayRecord) | Already | Open | Ahead
+}
 // nessa-issues::application::ports::IssueStore gains:
 fn activity(&self, organization: OrganizationId, from_ms: i64, to_ms: i64) -> IssueFuture<'_, Vec<IssueActivity>>;
 pub struct IssueActivity { pub owner: Owner, pub actor: Actor, pub created: u32, pub closed: u32 }  // closed = StatusChanged to done|canceled in the window
@@ -1025,11 +1035,14 @@ pub struct CreationCount { pub owner: Owner, pub creator: PrincipalId, pub count
 - Refusals: `invalid_request`, `usage_window_too_long`, `budget_subject_not_found` (the team filter), `budget_store_unavailable` (any of the three sources).
 - Feature file: `design/features/gateway/usage-summary.md`.
 
-**Reconciliation.** A `Scheduler` job runs on the leader of each deployment, daily, after the provider's day is final. For each payer and UTC day, it compares `ProviderUsageReport::day` with the ledger's `SUM(cost_micros)`.
-- It writes `provider_days(payer_kind, payer_id, provider, day, provider_micros, ledger_micros, unattributed_micros, checked_at_ms)`. The reconciler is the only writer.
-- It records an audit event and the metric `nessa.egress.reconcile_drift_micros`. Drift above max(1 %, $1) alerts.
-- Positive drift is written as `unattributed_micros` and, in the same transaction, added to the **organization** account's `settled` for the current period. For the org account, `CountersMatchLedger` is `settled == SUM(cost_micros) + SUM(unattributed_micros)` over that period.
-- Each payer account needs one provider key that only Nessa uses.
+**Reconciliation (P3-3c).** A `Scheduler` job (`reconcile_provider_days`) runs on the leader, hourly. For each report account it takes the UTC days from the day after its last written day (at most 31 a run; an account with no day yet starts at the last final day, which the ledger keeps as its first day until it is written) to the last day over for 48 hours, in order, and asks `ProviderUsageReport::day`; a day with no final report, an open permit or a failed report stops that account until the next run. Model: [UsageReconcile](../../state/services/gateway/usage-reconcile.md). Feature file: `design/features/gateway/usage-reconcile.md`.
+- `ProviderDays::record` is one transaction: refuse (`Open`) while the store clock is inside the day or any permit admitted in the day is open, and (`Ahead`) a day that is not the one after the account's last row; read the ledger's `SUM(cost_micros)` for the payer, provider and day; insert `provider_days(organization_id, payer_kind, payer_id, provider, day, provider_micros, ledger_micros, unattributed_micros, carried_micros, checked_at_ms)`; only if the insert landed, add `unattributed_micros = max(0, provider - ledger - carried in)` to the **organization** account's `settled` for the day and month the store clock gives. Carried in is the day before's `carried_micros`, and the day's own is `min(ledger, max(0, ledger + carried in - provider))`: the ledger counts a request on the day it was admitted and the provider may bill it on the next. A row is written once and never rewritten. Both tables are in `provider_days.sql`, part of the ledger schema and also run when a local ledger is opened, so a ledger made before them gets them.
+- For the org account, `CountersMatchLedger` is `settled == SUM(cost_micros) + SUM(unattributed_micros)`, the second sum over the rows whose `checked_at_ms` is in that period.
+- It records the metric `nessa.egress.reconcile_drift_micros` (provider minus ledger) per written day and warns when the drift is over max(1 %, $1). The audit event waits for `AuditSink` (P2-3 stage 3).
+- Report accounts are an operator file until the secret store carries them: `<namespace>/egress/report-accounts.json` (or `NESSA_EGRESS_REPORT_ACCOUNTS`), `{"finalAfterMs"?, "everyMs"?, "accounts": [{"payerKind": "team"|"organization", "payerGroup", "provider": "anthropic"|"openai", "adminKey", "scope"?}]}`, unknown fields refused, and so are a payer and provider named twice, one workspace or project named for two payers whatever their keys, and one admin key's default scope named for two payers (for OpenAI also the whole organization beside a project). Each payer needs a provider scope only Nessa uses: an Anthropic workspace (cost is reported per workspace, not per key; `""` is the default workspace) or an OpenAI project (`""` is the whole organization).
+- Adapters: Anthropic `GET /v1/organizations/cost_report` (`x-api-key` admin key, `group_by[]=workspace_id`, amounts in cents as decimal text), OpenAI `GET {base}/organization/costs` (admin key as bearer, `project_ids`, amounts in dollars). Both use the egress's provider base URLs. Amounts are parsed as decimal text and rounded up to the micro-dollar; a credit is taken off the day's sum, which is never under zero.
+- `usage.summary` answers `reconciledThrough` (the earliest of the last written days of the report accounts the file names now, null when there is none or one has no day yet; the composition gives the ledger the accounts in `UsageWindow::payers`) and `unattributedMicros` (the window's days, absent under a team filter).
+- The job runs where the leader opens the ledger, which today is a local deployment; a shared deployment gets it with its ledger (P2-H).
 
 ## 3. The ledger row
 
