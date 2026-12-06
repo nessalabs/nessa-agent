@@ -11,6 +11,11 @@ impl Run {
     pub fn get(self) -> u64 {
         self.0
     }
+
+    #[cfg(test)]
+    pub(crate) const fn numbered(run: u64) -> Self {
+        Self(run)
+    }
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]

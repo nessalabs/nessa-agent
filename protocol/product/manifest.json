@@ -1077,6 +1077,60 @@
       "lane": "requests",
       "result": null
     },
+    "cloud.aws.profiles": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AwsProfilesResult"
+    },
+    "cloud.aws.begin": {
+      "params": "AwsSetupBeginParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AwsSetupResult"
+    },
+    "cloud.aws.read": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AwsSetupReadResult"
+    },
+    "cloud.aws.plan": {
+      "params": "AwsSetupPlanParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AwsSetupResult"
+    },
+    "cloud.aws.back": {
+      "params": "AwsSetupPressParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AwsSetupResult"
+    },
+    "cloud.aws.approve": {
+      "params": "AwsSetupPressParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AwsSetupResult"
+    },
+    "cloud.aws.remove": {
+      "params": "AwsSetupPressParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AwsSetupResult"
+    },
+    "cloud.aws.again": {
+      "params": "AwsSetupPressParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AwsSetupResult"
+    },
+    "cloud.aws.close": {
+      "params": "AwsSetupCloseParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": null
+    },
     "cloud.boxes.list": {
       "params": null,
       "grant": "credential.manage",
