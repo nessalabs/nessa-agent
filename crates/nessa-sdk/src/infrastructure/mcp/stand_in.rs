@@ -15,7 +15,7 @@
 //! session closing after it ends them upstream by closing the server's stdin.
 use super::connection::{Connection, Reply};
 use super::framing::{self, Frames, MAX_FRAME_BYTES};
-use super::{wire, CallGate, McpError};
+use super::{wire, McpError};
 use crate::domain::agent_execution::tools::ToolCallId;
 use crate::infrastructure::acp::fields::identifier;
 use crate::infrastructure::acp::sessions::ForwardedResults;
@@ -129,21 +129,11 @@ impl Visibility {
 /// arguments are kept when the call is accepted, and where its result's
 /// `structuredContent` is kept, under the harness's id for the call, before
 /// the harness is answered.
-/// Whether `method` reaches what the server holds, not only what it offers:
-/// a gate is asked before these, never before a listing or a ping.
-fn uses_server(method: &str) -> bool {
-    !matches!(
-        method,
-        "ping" | "tools/list" | "resources/list" | "resources/templates/list" | "prompts/list"
-    )
-}
-
 pub(crate) async fn serve(
     connection: Arc<Connection>,
     initialized: Arc<Value>,
     visibility: Arc<Visibility>,
     forwarded: ForwardedResults,
-    gate: Option<Arc<dyn CallGate>>,
     server: &str,
     input: impl AsyncRead + Unpin,
     mut output: impl AsyncWrite + Unpin,
@@ -267,14 +257,7 @@ pub(crate) async fn serve(
                 }
                 let call = calls.spawn({
                     let key = key.clone();
-                    let gate = gate.clone().filter(|_| uses_server(&method));
                     async move {
-                        if let Some(gate) = gate {
-                            if let Err(message) = gate.admit().await {
-                                let refused = json!({ "code": -32001, "message": message });
-                                return (key, id, Ok(Err(refused)), None, call);
-                            }
-                        }
                         let reply = connection.call(&method, params).await;
                         let (reply, listed) = match (reply, order) {
                             (Ok(Ok(result)), Some(order)) => {

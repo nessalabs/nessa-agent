@@ -365,7 +365,8 @@ impl McpServerSource for StandIns {
                 );
                 return Vec::new();
             };
-            match team.session(session).await {
+            let answer = team.opened(session).await;
+            match answer {
                 TeamSession::Personal => self.servers(),
                 TeamSession::Team(stand_ins) => self.team_stand_ins(&stand_ins),
             }

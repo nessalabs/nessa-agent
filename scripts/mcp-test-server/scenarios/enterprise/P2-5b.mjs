@@ -1,7 +1,10 @@
 export const PHRASES = {
   teamConnector: "Team connector check: whoami on the team's own connector",
   teamPersonal: "Team personal check: report rows on the stack's own server",
+  teamConnectorLate: "Team connector late check: whoami after a pause",
 }
+
+export const LATE_PAUSE_MS = 4_000
 
 export const SAID = {
   teamConnector: "Team connector answered for: ",
@@ -15,6 +18,21 @@ export function turns() {
     {
       when: PHRASES.teamConnector,
       steps: [
+        {
+          do: "tool",
+          server: TEAM_CONNECTOR_NAME,
+          tool: "whoami",
+          arguments: {},
+          save: "who",
+        },
+        { do: "text", chunks: [SAID.teamConnector, "${who.account}"] },
+        { do: "end" },
+      ],
+    },
+    {
+      when: PHRASES.teamConnectorLate,
+      steps: [
+        { do: "pause", ms: LATE_PAUSE_MS },
         {
           do: "tool",
           server: TEAM_CONNECTOR_NAME,

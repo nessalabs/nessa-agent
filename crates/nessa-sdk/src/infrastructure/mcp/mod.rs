@@ -83,9 +83,9 @@ pub use http_exchange::{
 };
 pub use remote::{RemoteMcpServer, RemoteMcpUrl, RemoteUrlProblem};
 pub use servers::{
-    configuration_problem, CallGate, ListedPages, McpOwner, McpServerLaunch, McpServers,
-    McpSession, INITIALIZE_TIMEOUT, MAX_MCP_ENVIRONMENT_NAME_BYTES, MAX_TOOLS, MAX_TOOL_PAGES,
-    MCP_SESSION_VARIABLE, REQUEST_TIMEOUT,
+    configuration_problem, reaches_server, CallGate, ListedPages, McpOwner, McpServerLaunch,
+    McpServers, McpSession, INITIALIZE_TIMEOUT, MAX_MCP_ENVIRONMENT_NAME_BYTES, MAX_TOOLS,
+    MAX_TOOL_PAGES, MCP_SESSION_VARIABLE, REFUSED_BY_GATE, REQUEST_TIMEOUT,
 };
 pub use skills::{handle_skill_method, insert_server_skills_capabilities, VerifiedSkillFile};
 pub use versions::{answered_protocol_version, NEWEST_INITIALIZE_VERSION, PROTOCOL_VERSIONS};

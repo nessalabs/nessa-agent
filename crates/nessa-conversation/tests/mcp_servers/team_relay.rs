@@ -66,17 +66,19 @@ fn linear() -> TeamStandIn {
 }
 
 struct Team {
-    session: TeamSession,
+    session: Mutex<TeamSession>,
     opened: Mutex<Vec<(String, TeamStandIn)>>,
+    admitted: Mutex<Vec<ConnectorId>>,
 }
 
 #[async_trait::async_trait]
 impl TeamRelay for Team {
     async fn session(&self, _: &SessionId) -> TeamSession {
-        self.session.clone()
+        self.session.lock().unwrap().clone()
     }
-    async fn admit(&self, _: &SessionId, _: &ConnectorId) -> Result<TeamStandIn, String> {
-        Ok(linear())
+    async fn admit(&self, _: &SessionId, connector: &ConnectorId) -> Result<TeamStandIn, String> {
+        self.admitted.lock().unwrap().push(connector.clone());
+        Err("connector_use_denied".into())
     }
     async fn open(
         &self,
@@ -119,8 +121,9 @@ fn opened(session: Option<TeamSession>) -> Opened {
     let slot = TeamSlot::default();
     let team = session.map(|session| {
         Arc::new(Team {
-            session,
+            session: Mutex::new(session),
             opened: Mutex::new(Vec::new()),
+            admitted: Mutex::new(Vec::new()),
         })
     });
     if let Some(team) = &team {
@@ -207,7 +210,9 @@ async fn spec_conn_008_team_credential_only() {
     assert_eq!(refusal(&answer), Some(Refusal::ConfigurationChanged));
     assert!(opened.opened().is_empty());
 
-    let answer = opened.hello("linear", &team_digest(&key(), &linear())).await;
+    let answer = opened
+        .hello("linear", &team_digest(&key(), &linear()))
+        .await;
     assert_eq!(refusal(&answer), Some(Refusal::Unavailable));
     assert_eq!(opened.opened(), vec![("conversation".to_owned(), linear())]);
 }
@@ -215,9 +220,55 @@ async fn spec_conn_008_team_credential_only() {
 #[tokio::test]
 async fn spec_conn_008_personal_chat() {
     let opened = opened(Some(TeamSession::Personal));
-    let answer = opened.hello("linear", &team_digest(&key(), &linear())).await;
+    let answer = opened
+        .hello("linear", &team_digest(&key(), &linear()))
+        .await;
     assert_eq!(refusal(&answer), Some(Refusal::UnknownServer));
     let digest = built_in_digest(&key(), &tools(PERSON, true));
     assert_eq!(opened.hello(PERSON, &digest).await, Answer::Accepted);
     assert!(opened.opened().is_empty());
+}
+
+#[tokio::test]
+async fn spec_conn_008_call_gate_rereads_the_chat() {
+    let team = Arc::new(Team {
+        session: Mutex::new(TeamSession::Personal),
+        opened: Mutex::new(Vec::new()),
+        admitted: Mutex::new(Vec::new()),
+    });
+    let session = SessionId::new("conversation").unwrap();
+    let personal = super::ChatGate {
+        team: team.clone(),
+        session: session.clone(),
+        connector: None,
+    };
+    let connector = super::ChatGate {
+        team: team.clone(),
+        session,
+        connector: Some(linear().connector),
+    };
+    use nessa_sdk::infrastructure::mcp::CallGate;
+    assert_eq!(personal.admit("tools/call").await, Ok(()));
+    assert!(
+        connector.admit("tools/list").await.is_err(),
+        "a person's chat lists no team connector"
+    );
+    *team.session.lock().unwrap() = TeamSession::Team(vec![linear()]);
+    assert!(
+        personal.admit("tools/list").await.is_err(),
+        "a chat moved to a team leaves its person's servers"
+    );
+    assert!(personal.admit("tools/call").await.is_err());
+    assert_eq!(connector.admit("tools/list").await, Ok(()));
+    assert!(
+        team.admitted.lock().unwrap().is_empty(),
+        "a listing asks no connector.use"
+    );
+    assert!(connector.admit("tools/call").await.is_err());
+    assert_eq!(*team.admitted.lock().unwrap(), vec![linear().connector]);
+    *team.session.lock().unwrap() = TeamSession::Team(Vec::new());
+    assert!(
+        connector.admit("tools/list").await.is_err(),
+        "a detached connector lists nothing"
+    );
 }

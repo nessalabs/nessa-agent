@@ -25,6 +25,7 @@ ModelFixedAtStart == TRUE     \* the turn record fixes the model (FALSE: read fr
 TransferChecksProfile == TRUE \* moving the chat to another team needs a profile that team may use
 StartChecksProfile == TRUE    \* a turn starts only on a profile the chat's owning team may use
 TeamStandInsOnly == TRUE      \* a team turn opens with its profile's connectors only (FALSE: its members' personal servers too)
+PersonalRechecksChat == TRUE  \* a personal server's request first re-reads that the chat is still a person's (FALSE: admitted once at open)
 
 Teams == {"T1", "T2"}
 Org == "org"
@@ -128,11 +129,12 @@ CallSet(t) == IF ResolveAtCall THEN attached ELSE turn[t].conns
 \* opened with); the leader sends the call when c is in the set it resolves.
 \* The leader checks nothing else: who owns c was settled when c was
 \* attached and when the profile was bound to this chat's team. A personal
-\* server goes through the personal relay, which asks no profile.
+\* server's session asks no profile; it only re-reads that the chat is still
+\* a person's, which a team chat never is.
 Call(t, c) ==
   /\ Conn
   /\ t \in Live /\ c \in turn[t].conns /\ Cardinality(calls) < MaxCalls
-  /\ c \in CallSet(t) \/ ConnOwner(c) = "person:a"
+  /\ c \in CallSet(t) \/ (ConnOwner(c) = "person:a" /\ ~PersonalRechecksChat)
   /\ calls' = calls \cup {[t |-> t, c |-> c, owner |-> ConnOwner(c),
                            turnOwner |-> turn[t].owner, attachedNow |-> c \in attached]}
   /\ UNCHANGED <<chatOwner, profOwner, attached, model, turn, reqs>>

@@ -6,6 +6,8 @@ import {
 } from "../../../../scripts/mcp-test-server/scenarios/enterprise/P2-5b.mjs"
 import { CannotRun } from "../lib/cli.mjs"
 import { as, groupWithPeople, refusal } from "../lib/stress-groups.mjs"
+import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.mjs"
+import { waitFor } from "../lib/gateway-stack.mjs"
 import { prompt, send, settled } from "../lib/stress-shared.mjs"
 import { consentInBrowser } from "../lib/team-consent.mjs"
 
@@ -13,7 +15,7 @@ export const plan = {
   knob: "teamConnectorsOnly",
   default: 1,
   needs: ["teamOAuth"],
-  what: "a team chat reaches its profile's connectors and nothing of its members': its turn calls the team connector and is answered for the account the admin signed in, never for the member; the stack's own MCP server, which every personal chat has, is not offered to it; a personal chat is not offered the team connector; and once the connector is detached from the profile, a call on the session already open is refused before it reaches the provider",
+  what: "a team chat reaches its profile's connectors and nothing of its members': its turn calls the team connector and is answered for the account the admin signed in, never for the member; the stack's own MCP server, which every personal chat has, is not offered to it; a personal chat is not offered the team connector; and once the connector is detached from the profile while a turn runs, that turn's call on its open session is refused by connector.use before it reaches the provider, and the next turn reopens the agent without it",
   after: 312,
 }
 
@@ -94,17 +96,47 @@ export default async function teamConnectorsOnlyStep(run, step, failures) {
         `a personal chat did not reach the stack's own MCP server: ${said(ownTurn).slice(0, 160)}`,
       )
     const crossed = prompt(run, PHRASES.teamConnector, step, " own")
+    const crossedFrom = provider.requests().length
     const crossedSeen = await send(run, run.main.id, crossed, failures)
     await settled(run, run.main.id, crossedSeen, crossed, "failed", failures)
+    if (provider.requests().length !== crossedFrom)
+      failures.push("a personal chat's turn reached the team connector's provider")
 
+    const late = prompt(run, PHRASES.teamConnectorLate, step, " running")
+    const lateSent = await refusal(
+      member.client.conversation.submit(
+        member.client.conversation.prepare(conversationId, late),
+      ),
+    )
+    if (lateSent !== "allowed")
+      failures.push(`${JSON.stringify(late)} was refused ${lateSent}`)
+    const running = await waitFor(async () => {
+      const view = await readWithReviews(member.client, conversationId)
+      return view.messages.some(
+        (each) => each.userText === late && each.status === "running",
+      )
+    }, 10_000)
+    if (!running) failures.push("the late connector turn was never seen running")
     await admin.team.detachConnector(await profileRevision(), profileId, connectorId)
     attached = false
     const detachedFrom = provider.calls().length
-    const refused = await ask(PHRASES.teamConnector, " detached", "failed")
+    const refused = (
+      await settled(asMember, conversationId, new Set(), late, "failed", failures)
+    ).turn
     if (said(refused).includes(SAID.teamConnector))
-      failures.push("a team chat called a connector its profile no longer has")
+      failures.push("a running team turn called a connector its profile no longer has")
+    if (!JSON.stringify(refused ?? {}).includes("connector_use_denied"))
+      failures.push(
+        `the call after the detach was not refused by connector.use on its open session: ${JSON.stringify(refused?.error ?? said(refused)).slice(0, 200)}`,
+      )
     if (provider.calls().length !== detachedFrom)
       failures.push("a call on a detached connector reached the provider")
+
+    const next = await ask(PHRASES.teamConnector, " detached", "failed")
+    if (said(next).includes(SAID.teamConnector))
+      failures.push(
+        "a team chat's next turn was offered a connector its profile no longer has",
+      )
   } finally {
     if (connectorId) {
       if (attached)

@@ -1,5 +1,6 @@
-//! A gated owner's stand-in asks its gate before each request that reaches
-//! what the server holds, and answers a refusal without sending anything.
+//! A gated owner's session asks its gate before each request but a ping,
+//! from its stand-in and from the host alike, and answers a refusal without
+//! sending anything.
 use super::fixture::Behaviour;
 use super::{conversation, servers, Harness};
 use crate::infrastructure::mcp::{CallGate, McpOwner};
@@ -15,7 +16,7 @@ struct Switch {
 
 #[async_trait::async_trait]
 impl CallGate for Switch {
-    async fn admit(&self) -> Result<(), String> {
+    async fn admit(&self, _method: &str) -> Result<(), String> {
         self.asked.fetch_add(1, Ordering::SeqCst);
         if self.refuse.load(Ordering::SeqCst) {
             Err("connector_use_denied".into())
@@ -40,10 +41,15 @@ async fn spec_conn_008_call_gate() {
     let listed = harness.next().await.unwrap();
     assert_eq!(listed["id"], json!(1));
     assert!(listed.get("result").is_some(), "{listed}");
-    assert_eq!(gate.asked.load(Ordering::SeqCst), 0, "a listing asks no gate");
+    let asked_by_list = gate.asked.load(Ordering::SeqCst);
+    assert!(asked_by_list >= 1, "a listing asks the gate too");
 
     harness
-        .send(request(2, "tools/call", json!({ "name": "echo", "arguments": { "a": 1 } })))
+        .send(request(
+            2,
+            "tools/call",
+            json!({ "name": "echo", "arguments": { "a": 1 } }),
+        ))
         .await;
     let allowed = harness.next().await.unwrap();
     assert_eq!(allowed["id"], json!(2));
@@ -52,7 +58,11 @@ async fn spec_conn_008_call_gate() {
 
     gate.refuse.store(true, Ordering::SeqCst);
     harness
-        .send(request(3, "tools/call", json!({ "name": "echo", "arguments": { "a": 2 } })))
+        .send(request(
+            3,
+            "tools/call",
+            json!({ "name": "echo", "arguments": { "a": 2 } }),
+        ))
         .await;
     let refused = harness.next().await.unwrap();
     assert_eq!(
@@ -60,6 +70,32 @@ async fn spec_conn_008_call_gate() {
         (json!(3), json!(-32001))
     );
     assert_eq!(refused["error"]["message"], json!("connector_use_denied"));
-    assert_eq!(launcher.server(0).with_method("tools/call").len(), 1, "nothing more was sent");
-    assert_eq!(gate.asked.load(Ordering::SeqCst), 2);
+    assert_eq!(
+        launcher.server(0).with_method("tools/call").len(),
+        1,
+        "nothing more was sent"
+    );
+    assert_eq!(gate.asked.load(Ordering::SeqCst), asked_by_list + 2);
+
+    let app = servers
+        .call_tool(
+            &conversation(),
+            "fixture",
+            "echo",
+            Some(json!({ "a": 3 })),
+            std::time::Duration::from_secs(5),
+        )
+        .await;
+    assert!(
+        matches!(
+            &app,
+            Err(crate::infrastructure::mcp::McpError::Remote { code: -32001, .. })
+        ),
+        "{app:?}"
+    );
+    assert_eq!(
+        launcher.server(0).with_method("tools/call").len(),
+        1,
+        "an app call is refused too"
+    );
 }

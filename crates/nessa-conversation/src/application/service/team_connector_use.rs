@@ -25,6 +25,47 @@ fn stand_in(organization: &OrganizationId, connector: &TeamConnector) -> Option<
 }
 
 impl ConversationService {
+    /// [`Self::team_session`] for a provider open, kept as what that open
+    /// was offered.
+    pub async fn team_session_opened(&self, id: &ConversationId) -> TeamSession {
+        let offered = self.team_session(id).await;
+        self.inner
+            .opened_reach
+            .lock()
+            .expect("opened reach")
+            .insert(id.clone(), offered.clone());
+        offered
+    }
+
+    /// Whether `live`, idle, was opened offered other servers than `id`'s
+    /// chat may reach now: its owner, its profile or the profile's
+    /// connectors moved since. Such an agent is opened again before a new
+    /// message, so the turn is offered what the chat reaches now.
+    pub(super) async fn reach_moved(
+        &self,
+        id: &ConversationId,
+        live: &super::LiveConversation,
+    ) -> bool {
+        let offered = self
+            .inner
+            .opened_reach
+            .lock()
+            .expect("opened reach")
+            .get(id)
+            .cloned();
+        let Some(offered) = offered else {
+            return false;
+        };
+        if offered == self.team_session(id).await {
+            return false;
+        }
+        let idle = match live.agent.session_manager().snapshot().await {
+            Some(snapshot) => running_invocation(&snapshot).is_none(),
+            None => true,
+        };
+        idle && live.agent.owed_turns().await.is_empty()
+    }
+
     pub async fn team_session(&self, id: &ConversationId) -> TeamSession {
         match self.team_stand_ins(id).await {
             Ok(Some(stand_ins)) => TeamSession::Team(stand_ins),
@@ -49,25 +90,40 @@ impl ConversationService {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
-        if !matches!(record.owner().subject(), OwnerRef::Group(_)) {
+        let OwnerRef::Group(chat_owner) = record.owner().subject() else {
             return Ok(None);
-        }
+        };
         let Some(turn) = self.turn_profile(&record).await? else {
             return Ok(Some(Vec::new()));
         };
         let team = self.team_profiles().ok_or(ConversationError::Unavailable)?;
+        let organization = record.organization();
         let set = team
             .connectors
-            .read(record.organization())
+            .read(organization)
             .await
             .map_err(|_| ConversationError::Unavailable)?;
+        let root = team
+            .roots
+            .groups(organization)
+            .await
+            .map_err(|_| ConversationError::Unavailable)?
+            .root;
         Ok(Some(
             turn.profile
                 .connectors
                 .iter()
                 .filter_map(|connector| set.connectors.get(connector))
-                .filter_map(|connector| stand_in(record.organization(), connector))
-                .collect(),
+                .filter(|connector| &connector.owner == chat_owner || connector.owner == root)
+                .filter_map(|connector| stand_in(organization, connector))
+                .fold(Vec::<TeamStandIn>::new(), |mut kept, stand_in| {
+                    if kept.iter().any(|each| each.name == stand_in.name) {
+                        tracing::warn!(name = %stand_in.name, "two connectors on one profile share a name; only the first is offered");
+                    } else {
+                        kept.push(stand_in);
+                    }
+                    kept
+                }),
         ))
     }
 
@@ -100,6 +156,14 @@ impl ConversationService {
             .await
             .map_err(|_| ConversationError::Unavailable)?
             .root;
+        let OwnerRef::Group(chat_owner) = record.owner().subject() else {
+            return Err(ConversationError::ProfileNotUsable);
+        };
+        if !turn.profile.connectors.contains(connector)
+            || !(&found.owner == chat_owner || found.owner == root)
+        {
+            return Err(ConversationError::ProfileNotUsable);
+        }
         let live = self.live(id).await.ok_or(ConversationError::Unavailable)?;
         let snapshot = live
             .agent

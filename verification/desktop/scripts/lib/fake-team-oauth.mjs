@@ -86,6 +86,7 @@ const idToken = (account) =>
 function answerMcp(message, account, calls) {
   if (!message || typeof message.method !== "string")
     return [400, { error: "invalid_request" }]
+  calls.push({ account, method: message.method, tool: message.params?.name })
   if (message.id === undefined) return [202, null]
   const reply = (result) => [200, { jsonrpc: "2.0", id: message.id, result }]
   switch (message.method) {
@@ -108,7 +109,6 @@ function answerMcp(message, account, calls) {
         ],
       })
     case "tools/call":
-      calls.push({ account, tool: message.params?.name })
       return reply({
         content: [{ type: "text", text: account }],
         structuredContent: { account },
@@ -218,7 +218,8 @@ export async function startFakeTeamOAuth() {
     registrations: () => [...registrations],
     revocations: () => [...revocations],
     probes: () => [...probes],
-    calls: () => [...calls],
+    requests: () => [...calls],
+    calls: () => calls.filter((each) => each.method === "tools/call"),
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections?.()

@@ -595,8 +595,7 @@ async fn spec_tprof_003_transfer_moves_then_binds() {
 async fn spec_conn_008_profile_stand_ins() {
     use crate::mcp_servers::application::{TeamSession, TeamStandIn};
     use nessa_mcp_authorization::application::team_connectors::{
-        ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, TeamConnector,
-        TeamConnectors,
+        ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, TeamConnector, TeamConnectors,
     };
     let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
     let org = OrganizationId::new("org").unwrap();
@@ -610,7 +609,9 @@ async fn spec_conn_008_profile_stand_ins() {
     };
     let linear = connector("cn_aaaaaaaaaa", "linear", "https://linear.example/mcp");
     let slack = connector("cn_bbbbbbbbbb", "slack", "https://slack.example/mcp");
-    for (revision, each) in [(0, &linear), (1, &slack)] {
+    let mut foreign = connector("cn_cccccccccc", "foreign", "https://foreign.example/mcp");
+    foreign.owner = GroupId::new("other").unwrap();
+    for (revision, each) in [(0, &linear), (1, &slack), (2, &foreign)] {
         TeamConnectors::apply(
             team.store.as_ref(),
             &org,
@@ -628,7 +629,12 @@ async fn spec_conn_008_profile_stand_ins() {
         caller: &caller,
         role: MembershipRole::Admin,
     };
-    let (revision, _) = team.stored.service.list_profiles(admin, None).await.unwrap();
+    let (revision, _) = team
+        .stored
+        .service
+        .list_profiles(admin, None)
+        .await
+        .unwrap();
     team.stored
         .service
         .change_profile(
@@ -648,7 +654,10 @@ async fn spec_conn_008_profile_stand_ins() {
         .pop()
         .unwrap();
     let service = &team.stored.service;
-    assert_eq!(service.team_session(&chat).await, TeamSession::Team(Vec::new()));
+    assert_eq!(
+        service.team_session(&chat).await,
+        TeamSession::Team(Vec::new())
+    );
     service
         .set_profile(chat.clone(), owner(), ours.id.clone())
         .await
@@ -663,6 +672,7 @@ async fn spec_conn_008_profile_stand_ins() {
         }])
     );
     assert_eq!(service.team_session(&own).await, TeamSession::Personal);
+    assert!(service.connector_use(&chat, &foreign.id).await.is_err());
     assert!(service.connector_use(&chat, &slack.id).await.is_err());
     assert!(
         service.connector_use(&chat, &linear.id).await.is_err(),

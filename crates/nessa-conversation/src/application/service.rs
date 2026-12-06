@@ -1222,6 +1222,10 @@ struct Inner {
     /// Unbound, a person reaches only their own.
     group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
     team_profiles: OnceLock<crate::application::agent_profiles::TeamProfiles>,
+    /// What each chat's latest provider open was offered, so a message
+    /// can tell when the chat's reach has moved since.
+    opened_reach:
+        std::sync::Mutex<HashMap<ConversationId, crate::mcp_servers::application::TeamSession>>,
     resource_shares: OnceLock<Arc<dyn crate::application::ResourceShares>>,
     org_links: OnceLock<Arc<dyn crate::application::OrgLinkStore>>,
     issue_shares: OnceLock<Arc<dyn crate::application::IssueShareAdmission>>,
@@ -1898,6 +1902,7 @@ impl ConversationService {
                 credential_devices: OnceLock::new(),
                 group_closure: OnceLock::new(),
                 team_profiles: OnceLock::new(),
+                opened_reach: std::sync::Mutex::default(),
                 resource_shares: OnceLock::new(),
                 org_links: OnceLock::new(),
                 issue_shares: OnceLock::new(),
@@ -4726,7 +4731,8 @@ impl ConversationService {
                     && !writer.is_app()
                     && !owner.stopping.load(Ordering::SeqCst)
                     && (live.agent.awaits_close()
-                        || (resumption::stuck(&live).await && service.settles(&live).await))
+                        || (resumption::stuck(&live).await && service.settles(&live).await)
+                        || service.reach_moved(&id, &live).await)
                 {
                     // The ended agent holds its history's lease until the last
                     // handle goes, so this one goes before the conversation

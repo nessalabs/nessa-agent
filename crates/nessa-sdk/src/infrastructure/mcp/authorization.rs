@@ -89,6 +89,23 @@ pub trait RemoteAuthorization: Send + Sync {
         www_authenticate: &str,
     ) -> Result<Option<Bearer>, McpError>;
 
+    /// [`Self::rejected`], told the bearer the refused request carried, so an
+    /// owner that hands out several never refreshes over a newer one. The
+    /// transport calls this one.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::rejected`].
+    async fn rejected_sent(
+        &self,
+        server: Uuid,
+        sent: Option<&Bearer>,
+        www_authenticate: &str,
+    ) -> Result<Option<Bearer>, McpError> {
+        let _ = sent;
+        self.rejected(server, www_authenticate).await
+    }
+
     /// `server` answered 403 `insufficient_scope`. The transport does not
     /// retry the request. The owner records that a new consent is required.
     async fn insufficient_scope(&self, server: Uuid, www_authenticate: &str);

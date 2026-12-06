@@ -30,6 +30,10 @@ pub enum TeamSession {
 #[async_trait::async_trait]
 pub trait TeamRelay: Send + Sync {
     async fn session(&self, session: &SessionId) -> TeamSession;
+    /// [`Self::session`] for a provider open of `session`, kept as what it was offered.
+    async fn opened(&self, session: &SessionId) -> TeamSession {
+        self.session(session).await
+    }
     async fn admit(
         &self,
         session: &SessionId,

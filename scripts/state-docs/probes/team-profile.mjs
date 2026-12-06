@@ -11,11 +11,11 @@ const scoped = (spec, from, to, scope) =>
 export const probes = [
   {
     document: "gateway-team-profile",
-    name: "Open a team turn with its members' personal MCP servers as well as its profile's connectors",
+    name: "Open a team turn with its members' personal MCP servers, admitted once at open",
     expectedRules: ["NoPersonCredential"],
     mutate: (spec) =>
       scoped(
-        spec,
+        spec.replace("\nPersonalRechecksChat == TRUE", "\nPersonalRechecksChat == FALSE"),
         "\nTeamStandInsOnly == TRUE",
         "\nTeamStandInsOnly == FALSE",
         'scenario = "connectors"',

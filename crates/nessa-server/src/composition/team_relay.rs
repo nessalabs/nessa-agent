@@ -10,7 +10,7 @@ use nessa_sdk::infrastructure::mcp::{
     Bearer, McpError, McpOwner, McpServers, McpSession, RemoteAuthorization, RemoteMcpServer,
 };
 use sha2::{Digest, Sha256};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use uuid::Uuid;
 
 pub(super) fn fill(
@@ -63,6 +63,13 @@ impl TeamRelay for ServiceTeamRelay {
         }
     }
 
+    async fn opened(&self, session: &SessionId) -> TeamSession {
+        match conversation(session) {
+            Some(id) => self.service.team_session_opened(&id).await,
+            None => TeamSession::Team(Vec::new()),
+        }
+    }
+
     async fn admit(
         &self,
         session: &SessionId,
@@ -87,7 +94,6 @@ impl TeamRelay for ServiceTeamRelay {
         let authorization = Arc::new(TeamAuthorization {
             owner: credentials,
             stand_in: stand_in.clone(),
-            issued: Mutex::new(None),
         });
         self.servers
             .open_remote_authorized(remote, owner, authorization)
@@ -98,7 +104,6 @@ impl TeamRelay for ServiceTeamRelay {
 struct TeamAuthorization {
     owner: Arc<TeamConnectorOwner>,
     stand_in: TeamStandIn,
-    issued: Mutex<Option<u64>>,
 }
 
 impl TeamAuthorization {
@@ -116,10 +121,7 @@ impl TeamAuthorization {
             Ok(Some(AdmittedToken {
                 access_token,
                 generation,
-            })) => {
-                *self.issued.lock().expect("issued generation") = Some(generation);
-                Ok(Some(Bearer::new(access_token, generation)))
-            }
+            })) => Ok(Some(Bearer::new(access_token, generation))),
             Err(AdmissionRefusal::Unauthorized) => Err(McpError::Unauthorized),
             Err(AdmissionRefusal::InsufficientScope) => Err(McpError::InsufficientScope),
             Err(AdmissionRefusal::Unreachable) => Err(McpError::Unreachable),
@@ -138,9 +140,17 @@ impl RemoteAuthorization for TeamAuthorization {
         _server: Uuid,
         _www_authenticate: &str,
     ) -> Result<Option<Bearer>, McpError> {
-        let issued = *self.issued.lock().expect("issued generation");
-        match issued {
-            Some(generation) => self.bearer_after(Some(generation)).await,
+        self.rejected_sent(_server, None, _www_authenticate).await
+    }
+
+    async fn rejected_sent(
+        &self,
+        _server: Uuid,
+        sent: Option<&Bearer>,
+        _www_authenticate: &str,
+    ) -> Result<Option<Bearer>, McpError> {
+        match sent {
+            Some(sent) => self.bearer_after(Some(sent.generation())).await,
             None => Err(McpError::Unauthorized),
         }
     }

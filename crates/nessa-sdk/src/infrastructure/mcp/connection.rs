@@ -246,6 +246,8 @@ pub(crate) struct Connection {
     reader: JoinHandle<()>,
     /// Set for a remote session, so close can DELETE its upstream id once.
     http: Option<Arc<HttpSession>>,
+    /// Asked before every request but a ping, once set after the handshake.
+    gate: std::sync::OnceLock<Arc<dyn super::CallGate>>,
 }
 impl Drop for Connection {
     fn drop(&mut self) {
@@ -297,6 +299,7 @@ impl Connection {
             http_writer: None,
             reader,
             http: None,
+            gate: std::sync::OnceLock::new(),
         }
     }
 
@@ -391,6 +394,7 @@ impl Connection {
             http_writer: Some(http_writer),
             reader,
             http: Some(session),
+            gate: std::sync::OnceLock::new(),
         }
     }
 
@@ -409,11 +413,24 @@ impl Connection {
     /// [`McpError::Busy`] with [`MAX_IN_FLIGHT`] calls already waiting,
     /// [`McpError::TooLarge`] for a request past the frame bound, and the
     /// connection's end cause once it has ended.
+    pub(crate) fn guard(&self, gate: Arc<dyn super::CallGate>) {
+        let _ = self.gate.set(gate);
+    }
+
     pub(crate) async fn call(
         &self,
         method: &str,
         params: Option<Value>,
     ) -> Result<Reply, McpError> {
+        if method != "ping" {
+            if let Some(gate) = self.gate.get() {
+                if let Err(message) = gate.admit(method).await {
+                    return Ok(Err(
+                        json!({ "code": super::REFUSED_BY_GATE, "message": message }),
+                    ));
+                }
+            }
+        }
         let id = self.shared.next_id.fetch_add(1, Ordering::Relaxed);
         let mut request = json!({ "jsonrpc": "2.0", "id": id, "method": method });
         if let Some(params) = params {

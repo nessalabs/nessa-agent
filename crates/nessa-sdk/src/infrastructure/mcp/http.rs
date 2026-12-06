@@ -831,7 +831,7 @@ impl HttpSession {
             Err(error) => return SendOutcome::End(error),
         };
         let mut headers = vec![("Content-Type".into(), "application/json".into())];
-        if let Some(bearer) = bearer {
+        if let Some(bearer) = &bearer {
             headers.push(("Authorization".into(), format!("Bearer {}", bearer.token())));
         }
         match self
@@ -853,7 +853,11 @@ impl HttpSession {
                     .header("www-authenticate")
                     .unwrap_or("Bearer")
                     .to_owned();
-                match self.authorization.rejected(self.server, &challenge).await {
+                match self
+                    .authorization
+                    .rejected_sent(self.server, bearer.as_ref(), &challenge)
+                    .await
+                {
                     Ok(Some(retry)) => {
                         let mut headers = vec![("Content-Type".into(), "application/json".into())];
                         headers.push(("Authorization".into(), format!("Bearer {}", retry.token())));
@@ -1837,7 +1841,9 @@ async fn authorized_modern_post(
                 .unwrap_or("Bearer")
                 .to_owned();
             drop(response);
-            bearer = authorization.rejected(server, &challenge).await?;
+            bearer = authorization
+                .rejected_sent(server, bearer.as_ref(), &challenge)
+                .await?;
             if bearer.is_some() {
                 continue;
             }

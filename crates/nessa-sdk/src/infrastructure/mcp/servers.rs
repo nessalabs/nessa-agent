@@ -206,12 +206,25 @@ pub struct McpOwner {
     gate: Option<Arc<dyn CallGate>>,
 }
 
-/// Asked before a stand-in forwards each request of its harness to the
-/// server; a refusal answers that request with its message and sends nothing.
+/// Asked before each request any sender makes on a session opened under the
+/// owner, once it is initialized; a refusal answers that request with
+/// JSON-RPC error [`REFUSED_BY_GATE`] and its message, and sends nothing.
 #[async_trait::async_trait]
 pub trait CallGate: Send + Sync {
-    /// `Ok` to forward the request now, or the refusal its harness is answered with.
-    async fn admit(&self) -> Result<(), String>;
+    /// `Ok` to send `method` now, or the refusal it is answered with.
+    async fn admit(&self, method: &str) -> Result<(), String>;
+}
+
+/// The JSON-RPC error code a request refused by a [`CallGate`] is answered with.
+pub const REFUSED_BY_GATE: i64 = -32001;
+
+/// Whether `method` reaches what the server holds rather than only what it
+/// offers (its listings) or whether it is there (a ping).
+pub fn reaches_server(method: &str) -> bool {
+    !matches!(
+        method,
+        "ping" | "tools/list" | "resources/list" | "resources/templates/list" | "prompts/list"
+    )
 }
 /// One grant. Whether it is revoked and which sessions were opened under it
 /// share one lock, so registering a session (check, then add) and revoking
@@ -249,8 +262,7 @@ impl McpOwner {
             gate: None,
         }
     }
-    /// The same grant, with `gate` asked before each request its sessions'
-    /// stand-ins forward.
+    /// The same grant, with `gate` asked before each request on its sessions.
     #[must_use]
     pub fn gated(self, gate: Arc<dyn CallGate>) -> Self {
         Self {
@@ -950,6 +962,9 @@ impl McpServers {
                 return Err(error);
             }
         };
+        if let Some(gate) = owner.as_ref().and_then(|owner| owner.gate.clone()) {
+            connection.guard(gate);
+        }
         let session = {
             let mut live = inner.live.lock().expect("live sessions");
             if *inner.stopping.borrow() {
@@ -1635,11 +1650,6 @@ impl McpSession {
                     .owned_by
                     .as_ref()
                     .map_or_else(ForwardedResults::new, McpOwner::forwarded),
-                self.owner
-                    .0
-                    .owned_by
-                    .as_ref()
-                    .and_then(|owner| owner.gate.clone()),
                 &self.owner.0.server,
                 input,
                 output,

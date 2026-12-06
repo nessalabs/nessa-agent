@@ -183,6 +183,11 @@ description: Read GitHub repositories, issues, and pull requests using the signe
                 let (Some(service), Ok(source)) = (service, source) else {
                     return failed("github_tools_unavailable");
                 };
+                if service.team_session(&source).await
+                    != crate::mcp_servers::application::TeamSession::Personal
+                {
+                    return failed("github_tools_unavailable");
+                }
                 if call.is_empty() || call.len() > 256 {
                     return failed("invalid_request");
                 }

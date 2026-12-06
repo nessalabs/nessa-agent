@@ -24,8 +24,8 @@ use crate::timer::clock;
 use nessa_mcp_authorization::application::team_connectors::ConnectorId;
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_sdk::infrastructure::mcp::{
-    CallGate, McpError, McpOwner, McpServerLaunch, McpServers, McpSession, RemoteMcpServer,
-    INITIALIZE_TIMEOUT,
+    reaches_server, CallGate, McpError, McpOwner, McpServerLaunch, McpServers, McpSession,
+    RemoteMcpServer, INITIALIZE_TIMEOUT,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -52,6 +52,10 @@ const NO_CONVERSATION: &str =
 const UNKNOWN: &str = "no MCP server is configured under that name";
 /// What a team chat's stand-in for anything but its profile's connectors is told.
 const NOT_TEAM: &str = "this chat belongs to a team: it reaches its profile's connectors only";
+/// What a person's session is told once its chat belongs to a team.
+const NOW_TEAM: &str = "this chat belongs to a team now; start a new session";
+/// What a team connector's session is told once the chat's profile no longer has it.
+const DETACHED: &str = "connector_use_denied";
 /// What a team chat's stand-in is told before the team's connectors are wired.
 const TEAM_UNREADY: &str = "team connectors are not ready yet; start a new session";
 /// What a stand-in of a server since edited is told.
@@ -94,19 +98,38 @@ pub fn team_digest(key: &ConfigurationKey, stand_in: &TeamStandIn) -> String {
 /// the relay read the same one.
 pub type TeamSlot = Arc<OnceLock<Arc<dyn TeamRelay>>>;
 
-struct TeamGate {
+/// What a chat's session may reach, asked again before each of its requests:
+/// a person's session only while the chat is still a person's, a team
+/// connector's only while the chat's profile still has it, and a request that
+/// reaches what the server holds only when `connector.use` allows it now.
+struct ChatGate {
     team: Arc<dyn TeamRelay>,
     session: SessionId,
-    connector: ConnectorId,
+    connector: Option<ConnectorId>,
 }
 
 #[async_trait::async_trait]
-impl CallGate for TeamGate {
-    async fn admit(&self) -> Result<(), String> {
-        self.team
-            .admit(&self.session, &self.connector)
-            .await
-            .map(|_| ())
+impl CallGate for ChatGate {
+    async fn admit(&self, method: &str) -> Result<(), String> {
+        let Some(connector) = &self.connector else {
+            return match self.team.session(&self.session).await {
+                TeamSession::Personal => Ok(()),
+                TeamSession::Team(_) => Err(NOW_TEAM.to_owned()),
+            };
+        };
+        if reaches_server(method) {
+            return self.team.admit(&self.session, connector).await.map(|_| ());
+        }
+        match self.team.session(&self.session).await {
+            TeamSession::Team(stand_ins)
+                if stand_ins
+                    .iter()
+                    .any(|stand_in| &stand_in.connector == connector) =>
+            {
+                Ok(())
+            }
+            _ => Err(DETACHED.to_owned()),
+        }
     }
 }
 
@@ -413,6 +436,17 @@ impl Relay {
                 return;
             }
         };
+        let owner = match self.team.as_ref().and_then(|slot| slot.get().cloned()) {
+            Some(team) => {
+                let session = owner.session().clone();
+                owner.gated(Arc::new(ChatGate {
+                    team,
+                    session,
+                    connector: None,
+                }))
+            }
+            None => owner,
+        };
         let session = match self.open_admitted(&admitted, owner).await {
             Ok(session) => session,
             Err((reason, message)) => {
@@ -448,10 +482,10 @@ impl Relay {
         admit(&hello.server, &hello.configuration, &digests)
             .map_err(|reason| (reason, CHANGED.to_owned()))?;
         let session = owner.session().clone();
-        let gate = Arc::new(TeamGate {
+        let gate = Arc::new(ChatGate {
             team: team.clone(),
             session: session.clone(),
-            connector: stand_in.connector.clone(),
+            connector: Some(stand_in.connector.clone()),
         });
         team.open(&session, stand_in, owner.gated(gate))
             .await
