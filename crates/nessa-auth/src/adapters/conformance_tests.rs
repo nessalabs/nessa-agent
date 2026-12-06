@@ -338,7 +338,7 @@ impl ProviderHarness for Workos {
 }
 
 #[tokio::test]
-async fn plain_oidc_with_an_organization_claim_conforms_as_a_token_source() {
+async fn spec_idp_001_plain_oidc_with_an_organization_claim_conforms_as_a_token_source() {
     let harness = TokenOnly(Base::new(oidc(
         Tenancy::Claim {
             name: "org_id".into(),
@@ -351,7 +351,7 @@ async fn plain_oidc_with_an_organization_claim_conforms_as_a_token_source() {
 }
 
 #[tokio::test]
-async fn plain_oidc_for_a_whole_issuer_conforms_with_a_roster() {
+async fn spec_idp_001_plain_oidc_for_a_whole_issuer_conforms_with_a_roster() {
     let harness = RosterOnly(Base::new(oidc(
         Tenancy::WholeIssuer {
             organization: POOL.into(),
@@ -363,7 +363,7 @@ async fn plain_oidc_for_a_whole_issuer_conforms_with_a_roster() {
 }
 
 #[tokio::test]
-async fn workos_conforms_as_a_feed_source() {
+async fn spec_idp_001_workos_conforms_as_a_feed_source() {
     let settings = WorkosSettings {
         issuer: ISSUER.into(),
         client_id: CLIENT.into(),
@@ -404,7 +404,7 @@ fn groups(managed: bool) -> Groups {
 }
 
 #[tokio::test]
-async fn a_member_list_with_a_list_valued_role_claim_conforms_as_a_listing_source() {
+async fn spec_idp_001_a_member_list_with_a_list_valued_role_claim_conforms_as_a_listing_source() {
     identity_provider_contract(&groups(false)).await;
 }
 

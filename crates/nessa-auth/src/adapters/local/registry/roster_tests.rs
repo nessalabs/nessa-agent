@@ -118,7 +118,7 @@ fn waiting(store: &LocalCredentialStore, at: u64) -> Vec<String> {
 }
 
 #[test]
-fn an_invite_lets_one_subject_in_once_with_the_invites_role_and_name() {
+fn spec_idp_002_an_invite_lets_one_subject_in_once_with_the_invites_role_and_name() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(&directory);
     assert_eq!(
@@ -222,7 +222,7 @@ fn an_invite_lapses_after_fourteen_days_and_a_new_one_replaces_the_old() {
 }
 
 #[test]
-fn a_withdrawn_invite_lets_nobody_in() {
+fn spec_idp_002_a_withdrawn_invite_lets_nobody_in() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(&directory);
     let first = invite(&store, "ada@example.com", ExternalRole::Member, None, 1_000).unwrap();
@@ -246,7 +246,7 @@ fn a_withdrawn_invite_lets_nobody_in() {
 }
 
 #[test]
-fn an_admin_removes_restores_and_changes_roles_with_evidence() {
+fn spec_idp_002_an_admin_removes_restores_and_changes_roles_with_evidence() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(&directory);
     invite(&store, "ada@example.com", ExternalRole::Member, None, 1_000).unwrap();
@@ -410,7 +410,7 @@ fn a_first_name_is_written_only_while_the_person_has_none() {
 }
 
 #[test]
-fn roster_operations_are_refused_for_another_source_and_below_the_fence() {
+fn spec_idp_002_roster_operations_are_refused_for_another_source_and_below_the_fence() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(&directory);
     let request = || InviteRequest {
@@ -484,7 +484,7 @@ fn roster_operations_are_refused_for_another_source_and_below_the_fence() {
 }
 
 #[test]
-fn the_first_admin_is_seeded_only_into_an_empty_roster() {
+fn spec_idp_002_the_first_admin_is_seeded_only_into_an_empty_roster() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(&directory);
     let first = email("first@example.com");

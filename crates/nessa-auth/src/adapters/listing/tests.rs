@@ -85,7 +85,7 @@ impl Listing {
 }
 
 #[tokio::test]
-async fn an_unchanged_list_is_read_once_and_writes_nothing() {
+async fn spec_idp_003_an_unchanged_list_is_read_once_and_writes_nothing() {
     let world = listing(&[("a", ExternalRole::Member), ("b", ExternalRole::Admin)]);
     let first = world.poll(1).await;
     assert!(first.resynced);
@@ -101,7 +101,7 @@ async fn an_unchanged_list_is_read_once_and_writes_nothing() {
 }
 
 #[tokio::test]
-async fn a_changed_list_is_read_twice_the_same_and_written_whole() {
+async fn spec_idp_003_a_changed_list_is_read_twice_the_same_and_written_whole() {
     let world = listing(&[("a", ExternalRole::Member), ("b", ExternalRole::Member)]);
     world.poll(1).await;
     assert!(world.active("a", 1).await);
@@ -122,7 +122,7 @@ async fn a_changed_list_is_read_twice_the_same_and_written_whole() {
 }
 
 #[tokio::test]
-async fn a_member_missing_from_only_one_read_is_not_removed() {
+async fn spec_idp_003_a_member_missing_from_only_one_read_is_not_removed() {
     let world = listing(&[("a", ExternalRole::Member), ("b", ExternalRole::Member)]);
     world.poll(1).await;
     assert!(world.active("b", 1).await);
@@ -208,7 +208,8 @@ fn leader<'a>(
 }
 
 #[tokio::test]
-async fn a_list_that_returned_to_an_earlier_content_does_not_let_a_deposed_leader_write() {
+async fn spec_idp_003_a_list_that_returned_to_an_earlier_content_does_not_let_a_deposed_leader_write(
+) {
     let list = Arc::new(MemoryList::default());
     list.set(listed("a", ExternalRole::Member, None));
     let feed = ListingFeed::new(list.clone(), ORG, Arc::new(FixedClock(NOW)));
@@ -245,7 +246,7 @@ async fn a_list_that_returned_to_an_earlier_content_does_not_let_a_deposed_leade
 }
 
 #[tokio::test]
-async fn an_empty_list_is_unreadable_and_removes_nobody() {
+async fn spec_idp_003_an_empty_list_is_unreadable_and_removes_nobody() {
     let world = listing(&[("a", ExternalRole::Member)]);
     world.poll(1).await;
     assert!(world.active("a", 1).await);
@@ -262,7 +263,7 @@ async fn an_empty_list_is_unreadable_and_removes_nobody() {
 }
 
 #[tokio::test]
-async fn a_person_created_and_removed_between_polls_is_never_admitted() {
+async fn spec_idp_003_a_person_created_and_removed_between_polls_is_never_admitted() {
     let world = listing(&[("a", ExternalRole::Member)]);
     world.poll(1).await;
     world.list.set(listed("ghost", ExternalRole::Admin, None));

@@ -17,6 +17,7 @@ sources:
   - crates/nessa-auth/src/application/identity_verifier.rs
   - crates/nessa-auth/src/application/directory_feed.rs
   - crates/nessa-auth/src/application/hosted_people.rs
+  - crates/nessa-auth/src/application/managed_people.rs
   - crates/nessa-auth/src/application/contract_tests.rs
   - crates/nessa-auth/src/domain/email.rs
   - crates/nessa-auth/src/adapters/oidc/mod.rs
@@ -25,6 +26,11 @@ sources:
   - crates/nessa-auth/src/adapters/local/registry/roster.rs
   - crates/nessa-gateway/src/env/hosted_identity.rs
   - crates/nessa-server/src/composition/identity.rs
+  - crates/nessa-server/src/composition/aws.rs
+  - crates/nessa-cognito-aws/src/users.rs
+  - crates/nessa-cognito-aws/src/answers.rs
+  - crates/nessa-cognito-aws/src/calls.rs
+  - crates/nessa-cognito-aws/src/fake.rs
   - crates/nessa-gateway/src/product/people.rs
   - protocol/product/v1.json
 diagramLinks: {}
@@ -57,7 +63,7 @@ model:
       to its epoch, and only then reads and serves."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-06T09:35:12.420Z
+  date: 2026-12-06T12:16:31.979Z
   config: tla/services/auth/MembershipSources.cfg
   modelDigest: f6cb754af35117d8c92a6941d813dc514b0aa1b5e1b8b325328f3058ff0b6170
   states: 878
@@ -146,15 +152,49 @@ Two rules keep the loop the only writer of standing:
 - **A sign-in never creates standing.** A person the list has not shown yet gets "try again" and a nudge to the loop. Otherwise a person created and deleted between two polls could sign in with a token that still verifies, and no later poll would remove them, because the digest never changed.
 - **A new leader claims the registry before it reads or serves.** A list can return to an earlier content, so "the stored cursor is the one I read" does not stop a paused old leader's stale list. What stops it is the store: opening the shared registry raises the store's fence to the new leader's epoch (`RegistryStore::raise` in `open_shared`), and every later write names its epoch and revision. That one claim covers every source, the roster's admin writes included. The follow loop and sign-ins start only after the store is open.
 
-When the adapter can manage people, an admin's invite or removal in Nessa is a call to the provider followed by a nudge to the loop. The action shows up in the next list.
-
 If the list cannot be read when a leader starts, no hosted person is admitted until it can. An empty list is treated as unreadable: a deployment always has at least its first admin.
+
+### Managed listing: an admin's changes go to the provider
+
+Some providers that list their members also let an administrator change them through an API. Such an adapter implements a second port, `MemberManagement`, and an admin can then invite, remove, restore and change roles from Nessa. The provider stays the only owner of standing: Nessa asks the provider, and the answer comes back through the list like any other change.
+
+`ManagedPeople` (nessa-auth, application) does every managed action the same way:
+
+1. It refuses an action whose `HostedAct` does not say `Listing`.
+2. It finds the provider subject of the person named, through the mapping the registry already keeps (`ProviderRequests::subject_of`). A person of another issuer, or nobody, is `NotFound`.
+3. It writes down what the admin asked (`ProviderRequests::record`): the request, the admin and the time, in the registry, under the leader's fence. A deposed leader, or a registry that cannot be written, stops here and the provider is asked nothing. The registry keeps the last 1024 requests.
+4. It calls the provider.
+5. It nudges the follow loop, whether the call succeeded or not, because a call that failed halfway may still have changed the pool.
+
+Nessa writes no standing in any of these steps. The person's standing changes when the loop reads the list and writes it, with the same guards as any other list.
+
+What the record means: it is evidence of what an admin asked for, written before the call. It does not say the provider did it. Whether it happened is what the next list shows.
+
+A managed action can stop halfway, because most are two provider calls. Each one is safe to ask again:
+
+| Action | Provider calls, in order | If it stops halfway | Asking again |
+|---|---|---|---|
+| invite | find the user by email; create them (or send the invitation again when they are still invited); add to the admin group for an admin | the user is invited as a member, not yet an admin | sends the invitation again and adds them to the group. The person gets a second email. |
+| withdraw an invite | find by subject; delete, only while they have never signed in | nothing is half done: it is one write | answers "not found" once the user is gone, which is the outcome that was asked for. A user that goes between the read and the delete counts as withdrawn. |
+| remove | find by subject; disable; sign out everywhere | the user is disabled but their refresh tokens still work at the provider. Nessa already refuses them at the next list. | disables again (no change) and signs out |
+| restore | find by subject; set the group for the role; enable | the group is set and the user is still disabled, so nobody is let in with the wrong role | sets the group (no change) and enables |
+| set role | find by subject; read the admin group; add or remove only when it differs | nothing is half done: it is one write | reads the group first, so it never removes someone who is not in it |
+
+An invite for an email that an existing member already holds, or that two users hold, is a `Conflict`. A person invited at the provider but not yet signed in is not a member: they are in no list until they set a password.
+
+Known gaps:
+
+- Withdrawing an invite reads the user's status and then deletes. A person who completes their first sign-in between the two is deleted as a member. The window is one provider call.
+- An admin who removes the last enabled user leaves an empty list, which is unreadable, so everyone keeps the standing they had until someone is enabled at the provider. Nessa does not refuse the removal: who may remove whom is policy, and the policy says an admin may.
 
 ## In the code
 
 | Fact | Owner |
 |---|---|
-| Which source a deployment has | composition. It puts the one `MembershipSource` value in every sign-in's `Admission` and every admin action's `HostedAct`; the store keeps no copy and refuses a roster action whose `HostedAct` names another source (`HostedPeopleError::NotRoster`). |
+| Which source a deployment has | composition. It puts the one `MembershipSource` value in every sign-in's `Admission` and every admin action's `HostedAct`; the store keeps no copy and refuses a roster action whose `HostedAct` names another source (`HostedPeopleError::ManagedByProvider`). |
+| Whether people can be managed from Nessa | `HostedPeople::manages(source)`. The roster's store answers yes for `Roster`; `ManagedPeople` answers yes for `Listing`. Composition hands the gateway one `HostedPeople` (`ManagedPeople` when the listing's adapter gave it a `MemberManagement`, the store otherwise), so the handler calls one thing whatever the source. |
+| What an admin asked a provider to do | `ExternalState.provider_requests` in the registry, written only by `ProviderRequests::record`, only under `Listing`, and fenced like every hosted write. |
+| A person's Cognito user name | the adapter. Nessa knows a person by their `sub`; the adapter finds the user with `ListUsers` and the filter `sub = "<subject>"` and uses the `Username` that answer carries. A subject, email or name that could close the filter's quotes is refused before any call. |
 | "The list has not shown this person" | the store answers `Admitted::Unlisted` and writes nothing; `HostedCredentials` turns it into "try again" and calls the `ListingNudge` port composition gave it. A person the list removed is refused as inactive, like any removed person, and gets no nudge. |
 | The fence | `LocalCredentialStore::open_shared` raises the shared store's fence (`RegistryStore::raise`) before the gateway reads or serves; the store refuses a deposed leader's save. Each hosted write also names its epoch, so a deposed leader that is still running is answered `Deposed` rather than an error. |
 | A waiting invite | `ExternalState.invites` in the registry, written only by `HostedPeople` (`invite`, `withdraw`, `seed_first_admin`) and used up by the sign-in that binds it. The binding's evidence names the invite's email as cause and whoever invited as initiator: the admin, or the deployment for the first admin. A lapsed first-admin invite is stored again at the next start, since an empty roster has no other way in but the operator credential. |
@@ -189,9 +229,9 @@ Every setting, as the gateway's parser (`env/hosted_identity.rs`) reads it:
 | `NESSA_IDENTITY_ROLE_CLAIM` | a claim name | `role` | `oidc` |
 | `NESSA_IDENTITY_MEMBERS` | `roster` | unset: the preset's source | `oidc` |
 | `NESSA_IDENTITY_FIRST_ADMIN` | one email address | required with the roster | `oidc` with the roster |
-| `NESSA_IDENTITY_USER_POOL_ID` | the Cognito user pool id | required | `cognito` |
+| `NESSA_IDENTITY_USER_POOL_ID` | the Cognito user pool id, `<region>_<id>` | required | `cognito` |
 | `NESSA_IDENTITY_API_KEY`, `NESSA_IDENTITY_TOKEN_AUDIENCE` | the WorkOS API key and its access tokens' `aud` | required | `workos` |
-| `NESSA_IDENTITY_API_URL` | the WorkOS API base URL | `https://api.workos.com` | `workos` |
+| `NESSA_IDENTITY_API_URL` | the provider's API base URL: `https`, or `http` on loopback for a test provider | `workos`: `https://api.workos.com`; `cognito`: `https://cognito-idp.<region>.amazonaws.com` | `workos`, `cognito` |
 
 The parser refuses to start, each with its own message, when:
 
@@ -200,12 +240,49 @@ The parser refuses to start, each with its own message, when:
 - `NESSA_IDENTITY_MEMBERS` is anything but `roster`;
 - the roster has no first admin, the first admin is not one email address (`NormalizedEmail::parse`), or the scopes leave out `email`; or a first admin is named without the roster;
 - `workos` lacks its organization, API key or token audience; `cognito` lacks its user pool id, or its scopes ask for `offline_access`, which Cognito does not issue;
+- under `cognito` the pool id is not a region, an underscore and letters or digits (at most 55 bytes), or the issuer is not exactly `https://cognito-idp.<region>.amazonaws.com/<pool id>` for that pool. The region the calls are signed for comes from the pool id, so the tokens and the member list can only be the same pool's;
 - a preset is given a setting it does not read (a roster or claim name under `workos` or `cognito`, a pool id or API key under `oidc`), so a setting that would do nothing is never taken for one that does;
 - the scopes are not scope names separated by single spaces.
 
 What the parser returns (`HostedIdentity`) holds one `HostedMembership` value, and each variant carries only what its source needs: `Token` its organization claim, `Roster` its tenancy and first admin, `Feed` the WorkOS directory, `Listing` the pool. A `Token` source without an organization claim, or a roster without a first admin, cannot be written down.
 
-Composition (`nessa-server`, `composition/identity.rs`) takes the source, tenancy and scopes from that value. For the roster it stores the first admin's invite once the registry is open at this epoch, before the gateway serves. For a listing it follows the member list every 5 s and gives sign-in a nudge that wakes the loop, but never sooner than 1 s after the last read, so a stream of sign-ins by one unlisted person cannot make the gateway call the provider in a tight loop. A listing and a feed admit nobody until their first poll finds nothing new; a roster and a token source serve at once. The Cognito member list (the AWS calls) is not built yet: composition has one function that builds it, and until it exists a gateway set to `cognito` refuses to start with "the cognito member list is not built into this gateway yet".
+Composition (`nessa-server`, `composition/identity.rs`) takes the source, tenancy and scopes from that value. For the roster it stores the first admin's invite once the registry is open at this epoch, before the gateway serves. For a listing it follows the member list every 5 s and gives sign-in a nudge that wakes the loop, but never sooner than 1 s after the last read, so a stream of sign-ins by one unlisted person cannot make the gateway call the provider in a tight loop. A listing and a feed admit nobody until their first poll finds nothing new; a roster and a token source serve at once. For `cognito` it builds one `CognitoUsers` (crate `nessa-cognito-aws`) and uses it as both the member list and the `MemberManagement`.
+
+### Cognito
+
+The adapter calls the Cognito user pool API directly: a signed JSON `POST` per call, with no AWS SDK. It signs with `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (and `AWS_SESSION_TOKEN`) when both are set, and with the instance role otherwise; one of the two key settings without the other refuses to start. These are the same settings and the same rule the KMS adapter uses (`composition/aws.rs`).
+
+The gateway's role needs these actions on the user pool and nothing else: `cognito-idp:ListUsers`, `cognito-idp:ListUsersInGroup`, `cognito-idp:AdminCreateUser`, `cognito-idp:AdminAddUserToGroup`, `cognito-idp:AdminRemoveUserFromGroup`, `cognito-idp:AdminDisableUser`, `cognito-idp:AdminEnableUser`, `cognito-idp:AdminUserGlobalSignOut`, `cognito-idp:AdminDeleteUser`.
+
+What the pool must be: self sign-up off; a group named by `NESSA_IDENTITY_ADMIN_ROLE`; email as a way to sign in, because an invite creates the user under their email address; and an invitation email configured, because the invite asks Cognito to send it.
+
+How a user maps onto Nessa's model:
+
+| Cognito | Nessa |
+|---|---|
+| the `sub` attribute | the subject. `Username` is never used as one: it can be an email or a name the pool chose. |
+| enabled, and status `CONFIRMED` or `EXTERNAL_PROVIDER` | a member |
+| in the admin group (`ListUsersInGroup`) | an admin |
+| enabled, and status `FORCE_CHANGE_PASSWORD` | a waiting invite, not a member |
+| disabled, or any other status | not a member |
+| `name`, `email` | the person's name and email |
+
+Bounds, and why each number:
+
+| Bound | Value | Why |
+|---|---|---|
+| Users a page | 60 | the most `ListUsers` returns |
+| Pages a read | 50 for the users, and 50 more for the admin group | so a read ends. A pool of more than 3000 users is unreadable, not cut short: a list cut short would remove real members. |
+| One answer | 1 MiB, read a chunk at a time | 60 users with every attribute fit many times over |
+| Time between two list pages | 50 ms | at most 20 list calls a second from one gateway. Cognito allows 30 a second for `ListUsers` and `ListUsersInGroup` together, for the whole account in a region, and that quota cannot be raised. |
+| Listing interval | 5 s | unchanged. A pool of 60 users costs 2 calls a read, so 0.4 calls a second; a pool of 3000 costs about 51 calls over 2.5 s of every 5 s. |
+| Nudge floor | 1 s | unchanged |
+
+A read that changed something is read twice more, back to back, so the worst second is still 20 calls. A second deployment in the same account and region shares the 30: two large pools polling at once can be throttled, and a throttled read is an unreadable list, which changes nothing and is tried again at the next interval.
+
+An answer the adapter cannot use is an unreadable list (`AccessError::Unavailable`), never a shorter one: a status other than 200, throttling (which Cognito answers with status 400 and the type `TooManyRequestsException`, so the adapter reads the type, not the status), a body that is not the expected JSON object, a user with no `sub` or two of them, the same `sub` twice, a page token on the last allowed page. Management calls map the provider's refusals onto `HostedPeopleError`: no such user is `NotFound`; the user exists, or is in a state the call does not allow, is `Conflict`; a parameter the provider refuses is `Invalid`; everything else is `Unavailable`.
+
+`nessa-cognito-aws` has a fake Cognito (feature `fake`) that refuses what the service refuses: a wrong signature, credential scope, date or target; a pool it does not hold; a field or value an operation does not take; a page token it did not issue for that operation and filter; a second user with the same name; a user that does not exist; and it can be told to throttle. The adapter's tests and the provider conformance suite run against it. Nothing here has run against a real AWS account yet.
 
 The gateway's discovery document (`GET /.well-known/nessa-identity`) carries the scopes from the settings, and clients ask the provider for exactly those. A provider that issues no refresh token (Cognito without `offline_access`, or any provider whose scopes leave it out) still works: clients use the token until it expires, the gateway closes the session with `credential_expired`, and the person signs in again.
 
@@ -215,26 +292,31 @@ An organization admin manages hosted people over the product socket. Every metho
 
 | Method | Params | Result | What it does |
 |---|---|---|---|
-| `person.membership` | none | `{ source? }`: `feed`, `listing`, `roster` or `token`; absent on a gateway with no identity provider | tells a client whether to offer inviting (`roster`) or to say people are managed at the identity provider |
-| `person.invite` | `{ email, role, displayName? }` | `{ inviteId }` | stores a new invite; replaces a waiting one for the same address |
+| `person.membership` | none | `{ source?, managed }`: `source` is `feed`, `listing`, `roster` or `token`, absent on a gateway with no identity provider; `managed` says whether the other methods work here | tells a client whether to offer inviting and removing (`managed`) or to say people are managed at the identity provider |
+| `person.invite` | `{ email, role, displayName? }` | `{ inviteId }` | roster: stores a new invite and replaces a waiting one for the same address. Managed listing: the provider invites the person and sends the email. |
 | `person.invites` | `{ after? }` | `{ invites, next? }`, at most 32 a page, oldest first | lists waiting invites; `next` is passed back as `after` |
 | `person.withdrawInvite` | `{ inviteId }` | `{}` | takes a waiting invite back |
 | `person.remove` | `{ principalId }` | `{}` | removes a person; their sessions close at the next re-check |
 | `person.restore` | `{ principalId, role }` | `{}` | lets a removed person back in as the same principal |
 | `person.setRole` | `{ principalId, role }` | `{}` | makes a person who is not removed an admin or a member |
 
-`role` is `admin` or `member`. An invite is `{ inviteId, email, role, displayName?, invitedBy?, invitedAt, expiresAt }`; `invitedBy` is absent for the first admin, whom the settings name.
+`role` is `admin` or `member`. An invite is `{ inviteId, email, role, displayName?, invitedBy?, invitedAt, expiresAt? }`. `invitedBy` is absent for the first admin, whom the settings name, and for a provider's invite, because the provider does not say who made it. `expiresAt` is absent for a provider's invite: the provider decides when it lapses.
+
+An invite id is `inv_<number>` for a roster invite and `sub_<provider subject>` for a provider's invite. `InviteId` (nessa-auth) is the one parser of both, and the protocol schema's pattern is the same rule.
+
+Under a managed listing the same methods mean the provider's own actions: `person.remove` disables the user and signs them out at the provider, `person.restore` enables them, `person.setRole` moves them in or out of the admin group, and `person.withdrawInvite` deletes a user who has never signed in. The person's standing in Nessa follows at the next list, usually within about a second because of the nudge.
 
 | `HostedPeopleError` | Wire code |
 |---|---|
-| `NotRoster`, or no identity provider at all | `membership_managed_by_provider` |
+| `ManagedByProvider` (this source takes no admin's word here), or no identity provider at all | `membership_managed_by_provider` |
+| `Invalid` (the provider refused a value) | `invalid_request` |
 | `NotFound` | `person_not_found` for a person, `invite_not_found` for an invite |
 | `Conflict` | `person_standing_conflict` (restore of someone not removed, a role for someone removed) |
 | `Capacity` | `person_capacity` |
 | `Deposed`, `Unavailable` | `person_store_unavailable`; asking again may succeed |
 | a request nessa-auth's types refuse (email, invite id, name, principal id) | `invalid_request` |
 
-The invite list is read a page at a time because the roster keeps up to 4096 waiting invites and one answer holds 64 KiB. Invite ids only grow, so a page is "the 32 lowest ids above `after`" and an invite made or withdrawn between two pages is never listed twice.
+The invite list is read a page at a time because the roster keeps up to 4096 waiting invites and one answer holds 64 KiB. Roster invite ids only grow, and a provider's invite ids are ordered by their text, so a page is "the 32 lowest ids above `after`" and an invite made or withdrawn between two pages is never listed twice.
 
 The TypeScript client offers the same methods as `client.people` (`membership`, `invite`, `invites`, `withdrawInvite`, `remove`, `restore`, `setRole`).
 
@@ -252,8 +334,10 @@ The TypeScript client offers the same methods as `client.people` (`membership`, 
 
 Negative controls (`scripts/state-docs/probes/membership-sources.mjs`): a token alone making a member lets the uninvited subject in; a binding that lands although the invite was withdrawn since it was read lets a subject in against the admin's word; an invite that is not used up lets a second subject in on the same invite; a new leader that serves before it claims lets a paused leader's write land, and lets its stale list overwrite a newer one; a sign-in that creates a person under a listing leaves a member the list does not show.
 
+A managed action adds no step to the model. To the registry, an admin's change that went through the provider is the provider changing its membership: the model's `Change` step, followed by `Poll` and `WriteList`. The request record writes no standing, and it is fenced by the same store claim `NoDeposedWrite` already covers. So `RegistryIsTheList`, `ListingNeverRegresses` and `NoDeposedWrite` hold for a managed listing unchanged, and the model was not extended.
+
 The model leaves out token verification, the email comparison and invite expiry (unit tests), the event feed (its own model), the repeated list read, and the delay between a managed action at the provider and the next list. It checks a bounded abstraction, not the code.
 
 ## Provider conformance
 
-Every adapter runs one suite (`identity_provider_contract`, feature `contract-tests`) against a fake of its provider: a member signs in; an admin is an admin; an unknown role is a member; a token for another tenant is refused; a removed person's open session ends within the source's bound; a person added again gets the same principal; a name arrives; and, where the adapter manages people, an invite then a sign-in works and a removal ends the session. A new provider is an adapter, its fake and this suite.
+Every adapter runs one suite (`identity_provider_contract`, feature `contract-tests`) against a fake of its provider: a member signs in; an admin is an admin; an unknown role is a member; a token for another tenant is refused; a removed person's open session ends within the source's bound; a person added again gets the same principal; a name arrives; and, where the adapter manages people (`ProviderHarness::manages_people`), an invited person is not a member until they accept, then signs in with the invited role; a role change, a removal and a restore each land through the list; a withdrawn invite lets nobody in; and an adapter that does not manage people answers every method `ManagedByProvider`. Cognito runs the suite through its fake (`crates/nessa-cognito-aws/tests/cognito.rs`). A new provider is an adapter, its fake and this suite.
