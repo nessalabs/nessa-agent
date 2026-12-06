@@ -607,7 +607,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 252,
+          "maxItems": 254,
           "description": "Registered product methods; permission is checked for every command."
         }
       },

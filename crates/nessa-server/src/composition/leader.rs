@@ -66,6 +66,13 @@ fn opening_sql(dataset: crate::core::Dataset, path: &Path, error: nessa_sql::Sql
     }
 }
 
+pub(crate) const CONNECTOR_CREDENTIALS: SqlStoreSpec = SqlStoreSpec {
+    name: "connectorcredentials",
+    file: "connector-credentials.sqlite3",
+    schema: nessa_mcp_authorization::infrastructure::connector_credentials::SCHEMA,
+    opening: |path, error| opening_sql(crate::core::Dataset::ConnectorCredentials, path, error),
+};
+
 pub(crate) const SECRETS: SqlStoreSpec = SqlStoreSpec {
     name: "secrets",
     file: "secrets.sqlite3",
@@ -73,7 +80,13 @@ pub(crate) const SECRETS: SqlStoreSpec = SqlStoreSpec {
     opening: |path, error| opening_sql(crate::core::Dataset::Secrets, path, error),
 };
 
-const SQL_STORES: [SqlStoreSpec; 4] = [BROWSER_SESSIONS, SANDBOXES, TEAM_PROFILES, SECRETS];
+const SQL_STORES: [SqlStoreSpec; 5] = [
+    BROWSER_SESSIONS,
+    SANDBOXES,
+    TEAM_PROFILES,
+    CONNECTOR_CREDENTIALS,
+    SECRETS,
+];
 
 struct Relay {
     product: std::sync::Mutex<Option<tokio::net::TcpListener>>,
@@ -357,6 +370,10 @@ impl Leader {
 
     pub(crate) fn sql(&self, spec: &SqlStoreSpec) -> Option<OpenedStore> {
         self.sql.get(spec.name).cloned()
+    }
+
+    pub(crate) fn is_local(&self) -> bool {
+        matches!(self.records, Records::Local)
     }
 
     pub(crate) fn epoch(&self) -> Epoch {

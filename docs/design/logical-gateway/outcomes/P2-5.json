@@ -32,6 +32,19 @@
     "note": "Contract 13. Profile / org scope: team/org-owned connectors only in team chats."
   },
   {
+    "id": "A26b",
+    "item": "Team connector consent attempts, retire tickets and per-connector flight locks (`TeamConnectorOwner`) **[new]**",
+    "sites": ["crates/nessa-mcp-authorization/src/application/team_owner.rs"],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-5"
+      }
+    ],
+    "text": "Leader-scoped; every row write is fenced by the credential store's epoch, P2-5",
+    "note": "Contract 13, enterprise-contracts.md section 2.4. Attempts live only on the leader that started them and end on a leader change (the callback answers no attempt). A flight lock is only single flight within one process: the CAS claim in the fenced store is what stops a second leader."
+  },
+  {
     "id": "B-P5-1",
     "item": "Egress ledger hold renewal and stop signal (`nessa egress serve`) **[new]**",
     "sites": ["crates/nessa-server/src/composition/egress.rs"],
@@ -42,5 +55,18 @@
     ],
     "text": "Per egress process",
     "note": "Each egress process renews its own hold on the ledger's single `egress_holder` row from the moment it holds until its last write drains, and stops when the hold lapses or another process holds it; admit, settle and reconcile check the hold in their own transaction (enterprise-contracts.md \u00a72.1.1, EgressLedgerHold)."
+  },
+  {
+    "id": "B-P5-2",
+    "item": "Team connector sweep: queued provider revocations and rows of removed connectors (`TeamConnectorOwner::sweep`) **[new]**",
+    "sites": ["crates/nessa-server/src/composition/team_connectors.rs"],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-5"
+      }
+    ],
+    "text": "Leader-scoped, every 60 s from boot, P2-5",
+    "note": "The queue lives in the fenced credential store, so a new leader picks up what a deposed one left; a revocation POST sent twice is harmless (RFC 7009). A row whose connector the registry no longer holds is removed and its tokens queued."
   }
 ]

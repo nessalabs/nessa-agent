@@ -3,8 +3,8 @@ use std::fmt;
 use async_trait::async_trait;
 
 use crate::{
-    application::{PresignedUpload, SandboxError},
-    domain::{SecretRef, SnapshotRef},
+    application::{PresignedUpload, RunnerSnapshot, SandboxError},
+    domain::{InstanceKey, SecretRef, SnapshotRef},
 };
 
 #[async_trait]
@@ -28,6 +28,16 @@ impl fmt::Debug for PresignedDownload {
             .field("expires_at_ms", &self.expires_at_ms)
             .finish()
     }
+}
+
+#[async_trait]
+pub trait RunnerArchives: Send + Sync + 'static {
+    async fn archive(
+        &self,
+        key: &InstanceKey,
+        upload: &PresignedUpload,
+        max_bytes: u64,
+    ) -> Result<RunnerSnapshot, SandboxError>;
 }
 
 #[async_trait]
