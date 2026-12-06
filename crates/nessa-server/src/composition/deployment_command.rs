@@ -1,7 +1,7 @@
 use crate::{core::RunError, env::DeploymentDatabase};
 use nessa_deployment::application::{
     AdminError, AuditEvent, AuditSink, DeploymentAdministration, Initiator, SchemaVersion,
-    DEPLOYMENT_RECREATED,
+    DEPLOYMENT_RECREATED, DEPLOYMENT_SANDBOX_CA_IMPORTED,
 };
 use nessa_deployment::DeploymentId;
 use nessa_gateway::cli::entrypoint::{DeploymentCommand, DEPLOYMENT_HELP};
@@ -95,6 +95,116 @@ pub(crate) async fn recreate(
         confirm.as_str()
     );
     Ok(())
+}
+
+const IMPORT_CAUSE: &str = "nessa deployment import-sandbox-ca";
+
+pub(crate) struct RootImport<'a> {
+    pub(crate) deployment: &'a DeploymentId,
+    pub(crate) epoch: nessa_deployment::Epoch,
+    pub(crate) cert_pem: &'a str,
+    pub(crate) key_pem: &'a str,
+    pub(crate) now: std::time::SystemTime,
+    pub(crate) initiator: Option<Initiator>,
+}
+
+pub(crate) async fn import_root(
+    import: RootImport<'_>,
+    secrets: &dyn nessa_sandbox::application::SandboxSecrets,
+    audit: &dyn AuditSink,
+    out: &mut dyn Write,
+) -> Result<(), RunError> {
+    let initiator = import.initiator.ok_or_else(|| {
+        refused(&"this operating system account has no login name to record as the one who imported the sandbox root CA; nothing was changed")
+    })?;
+    let imported = nessa_sandbox::infrastructure::import_root(
+        secrets,
+        import.cert_pem,
+        import.key_pem,
+        import.now,
+    )
+    .map_err(|error| refused(&format!("{error}; nothing was changed")))?;
+    let mut event = AuditEvent::new(DEPLOYMENT_SANDBOX_CA_IMPORTED, initiator)
+        .with("deployment", import.deployment.as_str())
+        .with("cause", IMPORT_CAUSE)
+        .with("epoch", import.epoch.get().to_string())
+        .with("fingerprint", imported.fingerprint.clone())
+        .with("not_after", imported.not_after_secs.to_string());
+    if let Some(replaced) = &imported.replaced {
+        event = event.with("replaced", replaced.clone());
+    }
+    let unwritten = |error: &dyn std::fmt::Display| {
+        refused(&format!(
+            "the sandbox root CA {} WAS imported, but its audit record was not written: {error}",
+            imported.fingerprint
+        ))
+    };
+    match tokio::time::timeout(AUDIT_WAIT, audit.record(&event)).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => return Err(unwritten(&error)),
+        Err(_) => return Err(unwritten(&"the audit store did not answer in time")),
+    }
+    let _ = writeln!(
+        out,
+        "the sandbox root CA {} was imported for deployment {}{}",
+        imported.fingerprint,
+        import.deployment.as_str(),
+        match &imported.replaced {
+            Some(replaced) if *replaced != imported.fingerprint => format!(
+                "; it replaces {replaced}, whose sandbox certificates stay valid for at most a day"
+            ),
+            _ => String::new(),
+        }
+    );
+    Ok(())
+}
+
+fn pem_file(path: &str, what: &str) -> Result<zeroize::Zeroizing<String>, RunError> {
+    std::fs::read_to_string(path)
+        .map(zeroize::Zeroizing::new)
+        .map_err(|error| refused(&format!("the {what} file {path} was not read: {error}")))
+}
+
+async fn import(cert: &str, key: &str, out: &mut dyn Write) -> Result<(), RunError> {
+    let config = crate::env::Environment::from_system()?;
+    let shared = config.shared_deployment().ok_or_else(|| {
+        refused(&"this gateway has no shared deployment (NESSA_DEPLOYMENT_DATABASE_URL is not set)")
+    })?;
+    let database = DeploymentDatabase {
+        database_url: shared.database_url.clone(),
+        deployment: shared.deployment.clone(),
+    };
+    let cert_pem = pem_file(cert, "certificate")?;
+    let key_pem = pem_file(key, "key")?;
+    let leader = super::leader::lead_now(&config).await?;
+    let done = async {
+        let secrets = super::stores::secrets::DeploymentSecrets::compose(&config, &leader)
+            .await?
+            .ok_or_else(|| refused(&"the secrets store is not open"))?;
+        import_root(
+            RootImport {
+                deployment: &shared.deployment,
+                epoch: leader.epoch(),
+                cert_pem: &cert_pem,
+                key_pem: &key_pem,
+                now: nessa_timer::clock::wall_now(),
+                initiator: super::account_name::login()
+                    .and_then(|login| Initiator::operator(&login)),
+            },
+            secrets.sandbox_secrets().as_ref(),
+            &SharedAudit(&database),
+            out,
+        )
+        .await
+    }
+    .await;
+    let released = leader.release().await;
+    match (done, released) {
+        (Ok(()), Err(error)) => Err(refused(&format!(
+            "the sandbox root CA WAS imported, but the deployment's lease was not released: {error}. Wait for the lease to run out before you start its replicas"
+        ))),
+        (done, _) => done,
+    }
 }
 
 struct SharedAudit<'a>(&'a nessa_gateway::env::DeploymentDatabase);
@@ -196,13 +306,18 @@ pub(super) async fn execute(command: DeploymentCommand) -> Result<(), RunError> 
     {
         return restore(source_url, &confirm, &mut out).await;
     }
+    if let DeploymentCommand::ImportSandboxCa { cert, key } = &command {
+        return import(cert, key, &mut out).await;
+    }
     let shared = DeploymentDatabase::from_system()?.ok_or_else(|| {
         refused(&"this gateway has no shared deployment (NESSA_DEPLOYMENT_DATABASE_URL is not set)")
     })?;
     let shared = &shared;
     let administration = super::leader::administration(shared)?;
     match command {
-        DeploymentCommand::Help | DeploymentCommand::AdoptRestore { .. } => Ok(()),
+        DeploymentCommand::Help
+        | DeploymentCommand::AdoptRestore { .. }
+        | DeploymentCommand::ImportSandboxCa { .. } => Ok(()),
         DeploymentCommand::Check => check(&shared.deployment, &administration, &mut out).await,
         DeploymentCommand::Recreate { confirm } => {
             recreate(
@@ -357,6 +472,155 @@ mod tests {
                 out.is_empty(),
                 "no success is reported without its audit record"
             );
+        }
+    }
+
+    fn root() -> (String, String) {
+        let made = nessa_sandbox::infrastructure::MemorySandboxSecrets::new();
+        nessa_sandbox::infrastructure::write_test_root(&made).unwrap();
+        let held = nessa_sandbox::application::SandboxSecrets::read(
+            &made,
+            &nessa_sandbox::application::sandbox_root_ca(),
+        )
+        .unwrap()
+        .unwrap();
+        let material: serde_json::Value = serde_json::from_slice(&held).unwrap();
+        (
+            material["certPem"].as_str().unwrap().to_owned(),
+            material["keyPem"].as_str().unwrap().to_owned(),
+        )
+    }
+
+    fn importing<'a>(
+        deployment: &'a DeploymentId,
+        pair: &'a (String, String),
+        initiator: Option<Initiator>,
+    ) -> super::RootImport<'a> {
+        super::RootImport {
+            deployment,
+            epoch: Epoch::new(7).unwrap(),
+            cert_pem: &pair.0,
+            key_pem: &pair.1,
+            now: std::time::SystemTime::now(),
+            initiator,
+        }
+    }
+
+    fn held(secrets: &nessa_sandbox::infrastructure::MemorySandboxSecrets) -> Option<String> {
+        nessa_sandbox::application::SandboxSecrets::read(
+            secrets,
+            &nessa_sandbox::application::sandbox_root_ca(),
+        )
+        .unwrap()
+        .map(|held| String::from_utf8_lossy(&held).into_owned())
+    }
+
+    #[tokio::test]
+    async fn spec_srca_003_an_import_records_who_ran_it_which_root_and_which_it_replaced() {
+        let deployment = DeploymentId::new("acme").unwrap();
+        let secrets = nessa_sandbox::infrastructure::MemorySandboxSecrets::new();
+        let audit = MemoryAudit::default();
+        let (first, second) = (root(), root());
+        let mut out = Vec::new();
+        for pair in [&first, &second] {
+            super::import_root(
+                importing(&deployment, pair, operator()),
+                &secrets,
+                &audit,
+                &mut out,
+            )
+            .await
+            .unwrap();
+        }
+        let events = audit.events();
+        assert_eq!(events.len(), 2);
+        let field = |event: &nessa_deployment::application::AuditEvent, name: &str| {
+            event
+                .fields
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| value.clone())
+        };
+        for event in &events {
+            assert_eq!(
+                event.kind,
+                nessa_deployment::application::DEPLOYMENT_SANDBOX_CA_IMPORTED
+            );
+            assert_eq!(event.initiator.as_str(), "operator:dana");
+            assert_eq!(field(event, "deployment").as_deref(), Some("acme"));
+            assert_eq!(field(event, "epoch").as_deref(), Some("7"));
+            assert_eq!(
+                field(event, "cause").as_deref(),
+                Some("nessa deployment import-sandbox-ca")
+            );
+            assert!(!event
+                .fields
+                .iter()
+                .any(|(_, value)| value.contains("PRIVATE KEY")));
+        }
+        assert_eq!(field(&events[0], "replaced"), None);
+        assert_eq!(
+            field(&events[1], "replaced"),
+            field(&events[0], "fingerprint")
+        );
+        assert!(held(&secrets)
+            .unwrap()
+            .contains(second.1.lines().nth(1).unwrap()));
+        let said = String::from_utf8(out).unwrap();
+        assert!(!said.contains("PRIVATE KEY"), "{said}");
+        assert!(
+            said.contains(&field(&events[1], "fingerprint").unwrap()),
+            "{said}"
+        );
+    }
+
+    #[tokio::test]
+    async fn spec_srca_003_an_import_with_no_one_to_name_or_a_bad_root_writes_nothing() {
+        let deployment = DeploymentId::new("acme").unwrap();
+        let secrets = nessa_sandbox::infrastructure::MemorySandboxSecrets::new();
+        let audit = MemoryAudit::default();
+        let pair = root();
+        let mismatched = (pair.0.clone(), root().1);
+        let mut out = Vec::new();
+        for import in [
+            importing(&deployment, &pair, None),
+            importing(&deployment, &mismatched, operator()),
+        ] {
+            let refused = super::import_root(import, &secrets, &audit, &mut out)
+                .await
+                .unwrap_err()
+                .to_string();
+            assert!(refused.contains("nothing was changed"), "{refused}");
+        }
+        assert_eq!(held(&secrets), None);
+        assert!(audit.events().is_empty());
+        assert!(out.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn spec_srca_003_an_audit_that_fails_or_stalls_fails_the_command_and_says_the_import_happened(
+    ) {
+        let deployment = DeploymentId::new("acme").unwrap();
+        let pair = root();
+        for sink in [
+            &Refusing as &dyn nessa_deployment::application::AuditSink,
+            &Silent,
+        ] {
+            let secrets = nessa_sandbox::infrastructure::MemorySandboxSecrets::new();
+            let mut out = Vec::new();
+            let failed = super::import_root(
+                importing(&deployment, &pair, operator()),
+                &secrets,
+                sink,
+                &mut out,
+            )
+            .await
+            .unwrap_err()
+            .to_string();
+            assert!(failed.contains("WAS imported"), "{failed}");
+            assert!(failed.contains("audit record was not written"), "{failed}");
+            assert!(held(&secrets).is_some(), "the import still happened");
+            assert!(out.is_empty());
         }
     }
 }
