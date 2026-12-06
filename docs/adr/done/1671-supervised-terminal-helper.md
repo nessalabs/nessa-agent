@@ -297,7 +297,7 @@ A finding is impossible under the store (A), the intent (B), or the reader (C), 
 | 4787645087 | hub.rs | Covered by the single adoption of a completed inventory. A second pass does not bind an id twice. |
 | 4788395971 | supervise.rs | Covered by the close and rename tests. The acknowledgement token matches the waiter. |
 | 4789320923 | supervise.rs | Covered by the rename token tests. The token is taken before the frame is pushed. |
-| 4809585764 | resume.rs | One settings commit on the lane. There is no helper tell to interleave. |
+| 4809585764 | resume.rs | One settings commit, on the caller, under the resume lock. There is no helper tell to interleave. |
 | 4812088776 | resume.rs | Impossible under A. A failed settings commit rolls the gateway store back. There is no helper `Forgotten` to undo. |
 | 4812088809 | supervise.rs | Covered by the disconnect tests. A view whose detach cannot be queued is dropped. |
 | 4812309001 | resume.rs | Impossible under A. There is no pending forget racing a helper revision. |
@@ -321,7 +321,7 @@ A finding is impossible under the store (A), the intent (B), or the reader (C), 
 | 4813258984 | resume.rs | Impossible under A. An explicit forget removes the gateway file. There is no helper revision to acknowledge. Issue 1808 does not remain. |
 | 4813321024 | kept_helper.rs | Covered by the helper launch environment. The shell account is still initialized there. |
 | 4813321032 | local_auth.rs | The saved records are the gateway store. Restore reads that store. There is no helper copy to revalidate. |
-| 4814359630 | resume.rs | The lane orders restore with forget and settings. The restore commits before it launches. |
+| 4814359630 | resume.rs | Restore holds the terminal gate through the launch, so a forget or a disable waits. The restore commits before it launches. |
 | 4814440790 | resume.rs | Impossible under A. A program forget removes the gateway file. There is no replacement-session revision. |
 | 4814482427 | resume.rs | Impossible under A. The enabled bit is the commit. There is no startup suppression flag. |
 | 4815117505 | resume.rs | Impossible under C. Inventory and the frames after it are one ordered lane. |
