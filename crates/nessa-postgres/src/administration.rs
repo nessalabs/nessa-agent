@@ -452,12 +452,13 @@ impl PostgresAdministration {
         Ok(())
     }
 
-    async fn copy(
-        &self,
+    async fn fit<'a>(
+        &'a self,
         cell: &Transaction<'_>,
         scratch: &Transaction<'_>,
         grant: &LeaseGrant,
-    ) -> Result<LeaseTerm, Refusal> {
+        writing: bool,
+    ) -> Result<Vec<(&'a SchemaLayout, Found)>, Refusal> {
         Self::apart(cell, scratch).await?;
         let mut copied = Vec::new();
         let mut conflicts = Vec::new();
@@ -479,12 +480,13 @@ impl PostgresAdministration {
         if conflicts.iter().any(SchemaVersion::conflicts) {
             return Err(AdminError::Mismatch(conflicts).into());
         }
-
-        let standing: Vec<(&SchemaLayout, &Found)> = copied
-            .iter()
-            .map(|(layout, found)| (*layout, found))
-            .collect();
-        Self::gate(cell, &standing).await?;
+        if writing {
+            let standing: Vec<(&SchemaLayout, &Found)> = copied
+                .iter()
+                .map(|(layout, found)| (*layout, found))
+                .collect();
+            Self::gate(cell, &standing).await?;
+        }
         for (layout, found) in &copied {
             for fence in layout.fences.iter().filter(|fence| fence.within(found)) {
                 let (table, column) = layout.fence(fence);
@@ -502,6 +504,16 @@ impl PostgresAdministration {
                 }
             }
         }
+        Ok(copied)
+    }
+
+    async fn copy(
+        &self,
+        cell: &Transaction<'_>,
+        scratch: &Transaction<'_>,
+        grant: &LeaseGrant,
+    ) -> Result<LeaseTerm, Refusal> {
+        let copied = self.fit(cell, scratch, grant, true).await?;
         for (layout, found) in &copied {
             self.replace(cell, scratch, layout, found).await?;
         }
@@ -762,10 +774,29 @@ impl DeploymentAdministration for PostgresAdministration {
         })
     }
 
+    async fn restorable(
+        &self,
+        grant: &LeaseGrant,
+        source: &RestoreSource,
+    ) -> Result<(), AdminError> {
+        self.with_source(grant, source, false).await.map(|_| ())
+    }
+
     async fn adopt_restore(
         &self,
         grant: &LeaseGrant,
         source: &RestoreSource,
+    ) -> Result<LeaseTerm, AdminError> {
+        self.with_source(grant, source, true).await
+    }
+}
+
+impl PostgresAdministration {
+    async fn with_source(
+        &self,
+        grant: &LeaseGrant,
+        source: &RestoreSource,
+        writing: bool,
     ) -> Result<LeaseTerm, AdminError> {
         let mut cell = self.pool.get().await.map_err(unavailable)?;
         let cell = cell.transaction().await.map_err(unavailable)?;
@@ -790,6 +821,10 @@ impl DeploymentAdministration for PostgresAdministration {
             .batch_execute(SCRATCH_NAMES)
             .await
             .map_err(|error| AdminError::Source(error.to_string()))?;
+        if !writing {
+            self.fit(&cell, &scratch, grant, false).await?;
+            return Ok(grant.term());
+        }
         let term = self.copy(&cell, &scratch, grant).await?;
         cell.commit().await.map_err(unavailable)?;
         Ok(term)

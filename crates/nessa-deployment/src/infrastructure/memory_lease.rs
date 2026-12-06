@@ -55,6 +55,7 @@ impl MemoryLease {
     pub(crate) fn restore_if_live(
         &self,
         grant: &LeaseGrant,
+        writing: bool,
         ready: impl FnOnce() -> bool,
     ) -> std::io::Result<Option<StoreIncarnation>> {
         let mut state = self.state();
@@ -67,7 +68,7 @@ impl MemoryLease {
         if !live {
             return Ok(None);
         }
-        if state.store != grant.store || !ready() {
+        if state.store != grant.store || !ready() || !writing {
             return Ok(Some(state.store));
         }
         let store = super::fresh_incarnation()?;
