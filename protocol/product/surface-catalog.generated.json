@@ -1798,6 +1798,20 @@
       "grant": "conversation.write",
       "readOnly": false,
       "destructive": true
+    },
+    {
+      "name": "githubApp.read",
+      "params": "GithubAppReadParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "githubApp.register",
+      "params": "GithubAppRegisterParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
     }
   ]
 }

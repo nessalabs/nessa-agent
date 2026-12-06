@@ -1,8 +1,14 @@
 //! The sign-in's owner and the ports it is given.
+mod app_registration;
 mod budget;
 mod connections;
 mod ports;
+mod team_app;
 
+pub use app_registration::{
+    AppRegistrations, Begun, Initiated, ManifestForm, PendingApp, RegistrationRefusal,
+    RegistrationSite, Settled, REGISTRATION_TTL,
+};
 pub use budget::GithubRead;
 pub use connections::{GithubConnections, GithubError, GithubReadError};
 pub use ports::{
@@ -10,4 +16,9 @@ pub use ports::{
     GithubAnswerMeta, GithubApi, GithubAudit, GithubAuditEvent, GithubAuditRecord, GithubBody,
     GithubCaller, GithubReadFailure, GithubResponse, GithubSecret, GithubTokenStore, PollAnswer,
     StoreUnavailable,
+};
+pub use team_app::{
+    wall_ms, AppApiFailure, AppPrivateKey, ConvertedApp, GithubAppApi, GithubAppRegistration,
+    GithubAppRegistry, GithubInstallationTokens, InstallationFacts, InstallationFailure,
+    IssuedInstallationToken, MintedToken, Registered, RegistryFailure, TOKEN_MARGIN,
 };

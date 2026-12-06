@@ -10,6 +10,8 @@ import {
   type ConnectorCreateParams,
   type ConnectorListResult,
   type ConversationMutationResult,
+  type GithubAppReadResult,
+  type GithubAppRegisterResult,
   type ProfileChangeResult,
   type ProfileListResult,
   type ProfileSaveParams,
@@ -59,6 +61,8 @@ export type TeamApi = {
     conversationId: string,
     profileId: string,
   ): Promise<ConversationMutationResult>
+  githubApp(): Promise<GithubAppReadResult>
+  registerGithubApp(githubOrganization?: string): Promise<GithubAppRegisterResult>
 }
 
 export function createTeamApi(port: RpcRequester, newRequestId: () => string): TeamApi {
@@ -129,6 +133,12 @@ export function createTeamApi(port: RpcRequester, newRequestId: () => string): T
         conversationId,
         requestId: newRequestId(),
         profileId,
+      }),
+    githubApp: () => ask(ProductMethod.GithubAppRead, {}),
+    registerGithubApp: (githubOrganization) =>
+      ask(ProductMethod.GithubAppRegister, {
+        requestId: newRequestId(),
+        ...(githubOrganization === undefined ? {} : { githubOrganization }),
       }),
   }
 }

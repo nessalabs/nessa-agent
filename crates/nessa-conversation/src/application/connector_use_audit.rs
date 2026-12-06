@@ -9,7 +9,10 @@ use nessa_protocol::conversation::domain::ConversationId;
 pub struct ConnectorUseAuditRecord {
     pub conversation: ConversationId,
     pub organization: String,
+    /// The connector decided on; empty when none was found for `host`.
     pub connector: String,
+    /// The git host a credential was asked for.
+    pub host: Option<String>,
     /// The MCP method the request names.
     pub method: String,
     /// The running turn, when one was found.

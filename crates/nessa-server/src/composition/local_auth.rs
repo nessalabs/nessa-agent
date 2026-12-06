@@ -178,6 +178,7 @@ pub(super) struct LocalProduct {
     pub(super) restart: Arc<crate::core::self_restart::SelfRestart>,
     pub(super) sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     pub(super) deployment_secrets: Option<super::stores::secrets::DeploymentSecrets>,
+    pub(super) github_app: Option<super::github_app::TeamGithubApp>,
 }
 
 #[cfg(unix)]
@@ -539,11 +540,15 @@ pub(super) async fn product_state(
     let share_rows = Arc::new(crate::conversation::infrastructure::LateShareRows::default());
     let deployment_secrets =
         super::stores::secrets::DeploymentSecrets::compose(config, leader).await?;
+    let ledger = super::egress::ledger_routes(config);
+    let github_app = super::github_app::TeamGithubApp::compose(deployment_secrets.as_ref());
     let sandboxes = super::sandboxes::LeaderSandboxes::compose(
         config,
         leader,
         organization.clone(),
         deployment_secrets.as_ref(),
+        ledger.as_ref().map(|ledger| ledger.revocations.clone()),
+        github_app.as_ref(),
         telemetry.clone(),
     )?;
     let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
@@ -852,7 +857,7 @@ pub(super) async fn product_state(
         hosted.follow(leader.scheduler().as_ref(), Arc::new(SystemClock));
     }
     product = product.with_session_journal(session_journal);
-    if let Some(ledger) = super::egress::ledger_routes(config) {
+    if let Some(ledger) = ledger {
         product = product.with_budgets(ledger.budgets.clone());
         if let (Some(issues), Some(conversations)) = (&issues, creation_counts) {
             product = product.with_usage(Arc::new(nessa_gateway::product::UsageRoutes {
@@ -1117,6 +1122,7 @@ pub(super) async fn product_state(
         restart,
         sandboxes,
         deployment_secrets,
+        github_app,
     })
 }
 

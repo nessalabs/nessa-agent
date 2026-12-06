@@ -839,5 +839,7 @@
   "connector.remove": { "readOnly": false, "destructive": true },
   "connector.authorize": { "readOnly": false, "destructive": false },
   "connector.revoke": { "readOnly": false, "destructive": true },
-  "conversation.setProfile": { "readOnly": false, "destructive": false }
+  "conversation.setProfile": { "readOnly": false, "destructive": false },
+  "githubApp.read": { "readOnly": true, "destructive": false },
+  "githubApp.register": { "readOnly": false, "destructive": false }
 }

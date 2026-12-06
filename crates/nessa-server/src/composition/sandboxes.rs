@@ -1,10 +1,11 @@
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, OnceLock},
     time::Duration,
 };
 
 use async_trait::async_trait;
+use nessa_agent_launch::protocol::TurnFactsRecord;
 use nessa_auth::domain::OrganizationId;
 use nessa_conversation::{
     application::{
@@ -14,23 +15,26 @@ use nessa_conversation::{
         background_tasks::RoutedBackgroundTasks, CedarConversationAccessPolicy,
         OrgSandboxEnvironments,
     },
+    mcp_servers::infrastructure::{Relay, StandInOrigin},
 };
-use nessa_deployment::application::Scheduler;
+use nessa_deployment::application::{Scheduler, DEFAULT_LEASE_TTL};
 use nessa_deployment::{CellId, DeploymentId};
 use nessa_gateway::{
     core::served_origin::ServedOrigin,
-    env::{Environment, SandboxProviderConfig, SandboxTimingConfig},
+    env::{Environment, SandboxProviderConfig, SandboxTimingConfig, Stage},
     sandbox_runner::{
-        router, CedarEgressHosts, HubTiming, NoGithubInstallations, NoModelAccounts,
-        OrgSandboxService, RunTiming, RunnerHub, SandboxConversation, SandboxConversations,
-        SandboxRuns, SANDBOX_RUNNER_PATH,
+        router, CedarEgressHosts, GitConnectorRefusal, GitConnectors, GitCredentialSource,
+        HubTiming, McpChannel, McpServing, McpStream, NoGithubInstallations, OrgSandboxService,
+        RunTiming, RunnerHub, RunningTurnFacts, SandboxConversation, SandboxConversations,
+        SandboxMcp, SandboxRuns, TeamGitCredentials, TeamTurnTokens, SANDBOX_RUNNER_PATH,
     },
 };
+use nessa_model_egress::application::TokenMint;
 use nessa_sandbox::{
     application::{
         sandbox_root_ca, wall_clock, AdoptionConfig, Budgets, ControllerParts, ControllerTerm,
         EgressAllowSet, EgressError, MeteredAudit, MeteredProvider, NativeSnapshots,
-        NoProfileConnectors, RunnerAdmission, RunnerTokens, SandboxController, SandboxMeter,
+        ProfileGitHosts, RunnerAdmission, RunnerTokens, SandboxController, SandboxMeter,
         SandboxProvider, SandboxSecrets, SnapshotUploads, SpecTemplate,
     },
     infrastructure::{
@@ -57,6 +61,7 @@ pub(crate) struct LeaderSandboxes {
     runs: Arc<SandboxRuns>,
     conversations: Arc<LateConversations>,
     sweep_every: Duration,
+    mcp_stand_in: PathBuf,
 }
 
 #[derive(Default)]
@@ -84,18 +89,104 @@ impl SandboxConversations for LateConversations {
     }
 }
 
+impl LateConversations {
+    fn service(&self) -> Result<&ConversationService, EgressError> {
+        self.0
+            .get()
+            .ok_or_else(|| EgressError("conversations are not composed yet".to_owned()))
+    }
+}
+
+fn conversation_id(
+    conversation: &str,
+) -> Option<nessa_protocol::conversation::domain::ConversationId> {
+    nessa_protocol::conversation::domain::ConversationId::new(conversation).ok()
+}
+
+#[async_trait]
+impl ProfileGitHosts for LateConversations {
+    async fn github_hosts(&self, conversation: &str) -> Result<Vec<HostName>, EgressError> {
+        let service = self.service()?;
+        let Some(id) = conversation_id(conversation) else {
+            return Ok(Vec::new());
+        };
+        let hosts = service
+            .github_hosts(&id)
+            .await
+            .map_err(|error| EgressError(error.to_string()))?;
+        Ok(hosts
+            .iter()
+            .filter_map(|host| HostName::new(host).ok())
+            .collect())
+    }
+}
+
+#[async_trait]
+impl GitConnectors for LateConversations {
+    async fn installation(
+        &self,
+        conversation: &str,
+        host: &str,
+    ) -> Result<u64, GitConnectorRefusal> {
+        let service = self
+            .service()
+            .map_err(|_| GitConnectorRefusal::Unavailable)?;
+        let id = conversation_id(conversation).ok_or(GitConnectorRefusal::NoProfileConnector)?;
+        service
+            .github_installation(&id, host)
+            .await
+            .map_err(|error| match error {
+                nessa_conversation::application::ConversationError::Unavailable
+                | nessa_conversation::application::ConversationError::Audit => {
+                    GitConnectorRefusal::Unavailable
+                }
+                _ => GitConnectorRefusal::NoProfileConnector,
+            })
+    }
+}
+
+#[async_trait]
+impl RunningTurnFacts for LateConversations {
+    async fn facts(&self, conversation: &str, execution: &str) -> Option<TurnFactsRecord> {
+        let service = self.0.get()?;
+        service.running_turn_facts(conversation, execution).await
+    }
+}
+
 fn failed(what: &str) -> impl Fn(String) -> RunError + '_ {
     move |error| RunError::Agent(format!("org sandboxes: {what}: {error}"))
 }
 
-pub(crate) fn ensure_root(secrets: &dyn SandboxSecrets) -> Result<(), String> {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum RootSource {
+    MadeHere,
+    Imported,
+}
+
+impl RootSource {
+    pub(crate) fn of(shared: bool, stage: Stage) -> Self {
+        if shared && stage != Stage::Ci {
+            Self::Imported
+        } else {
+            Self::MadeHere
+        }
+    }
+}
+
+pub(crate) fn ensure_root(secrets: &dyn SandboxSecrets, source: RootSource) -> Result<(), String> {
     let rooted = secrets
         .read(&sandbox_root_ca())
         .map_err(|error| error.to_string())?;
-    if rooted.is_none() {
-        write_test_root(secrets).map_err(|error| format!("{error:?}"))?;
+    match (rooted, source) {
+        (Some(_), _) => Ok(()),
+        (None, RootSource::MadeHere) => write_test_root(secrets)
+            .map(|_| ())
+            .map_err(|error| format!("{error:?}")),
+        (None, RootSource::Imported) => Err(
+            "no sandbox root CA was imported; run `nessa deployment import-sandbox-ca --cert FILE --key FILE` first"
+                .to_owned(),
+        ),
     }
-    Ok(())
 }
 
 impl LeaderSandboxes {
@@ -104,6 +195,8 @@ impl LeaderSandboxes {
         leader: &Leader,
         organization: OrganizationId,
         deployment_secrets: Option<&DeploymentSecrets>,
+        revocations: Option<Arc<dyn nessa_model_egress::application::TurnRevocations>>,
+        github_app: Option<&super::github_app::TeamGithubApp>,
         telemetry: nessa_telemetry::Telemetry,
     ) -> Result<Option<Arc<Self>>, RunError> {
         let Some(chosen) = config.sandbox_provider() else {
@@ -127,7 +220,11 @@ impl LeaderSandboxes {
         let deployment_secrets = deployment_secrets
             .ok_or_else(|| failed("secrets")("the secrets store is not open".to_owned()))?;
         let secrets = deployment_secrets.sandbox_secrets();
-        ensure_root(secrets.as_ref()).map_err(failed("workload root"))?;
+        ensure_root(
+            secrets.as_ref(),
+            RootSource::of(config.shared_deployment().is_some(), config.stage),
+        )
+        .map_err(failed("workload root"))?;
         let placed = Placed::choose(config, chosen, secrets.clone())?;
         let timing = placed.timing;
         let meter: Arc<dyn SandboxMeter> = Arc::new(SandboxTelemetry::new(telemetry));
@@ -152,7 +249,7 @@ impl LeaderSandboxes {
             secrets: secrets.clone(),
             tokens: RunnerTokens::new(deployment_secrets.runner_tokens(), deployment, cell),
             egress: EgressAllowSet::new(
-                Arc::new(NoProfileConnectors),
+                conversations.clone(),
                 Arc::new(CedarEgressHosts::new(
                     organization,
                     conversations.clone(),
@@ -182,7 +279,10 @@ impl LeaderSandboxes {
             controller.clone(),
             Arc::new(SecretWorkloadIssuer::new(secrets)),
             AdoptionConfig {
-                proxy: NO_MODEL_EGRESS.to_owned(),
+                proxy: placed
+                    .model_egress
+                    .clone()
+                    .unwrap_or_else(|| NO_MODEL_EGRESS.to_owned()),
                 idle_report_ms: 30_000,
             },
         ));
@@ -190,15 +290,27 @@ impl LeaderSandboxes {
         let runs = SandboxRuns::new(
             controller.clone(),
             Arc::new(audit),
+            revocations,
             RunTiming {
                 idle_sleep: timing.idle_sleep.unwrap_or(run_defaults.idle_sleep),
                 ..run_defaults
             },
         );
+        let git: Arc<dyn GitCredentialSource> = match github_app {
+            Some(app) => Arc::new(TeamGitCredentials::new(
+                conversations.clone(),
+                app.tokens.clone(),
+            )),
+            None => Arc::new(NoGithubInstallations),
+        };
         let hub = Arc::new(RunnerHub::new(
             admission,
-            Arc::new(NoModelAccounts),
-            Arc::new(NoGithubInstallations),
+            Arc::new(TeamTurnTokens::new(
+                conversations.clone(),
+                Arc::new(TokenMint::new(deployment_secrets.turn_tokens())),
+                DEFAULT_LEASE_TTL,
+            )),
+            git,
             runs.clone(),
             HubTiming::default(),
         ));
@@ -212,7 +324,14 @@ impl LeaderSandboxes {
             runs,
             conversations,
             sweep_every: timing.sweep.unwrap_or(SWEEP_EVERY),
+            mcp_stand_in: placed.mcp_stand_in.clone(),
         })))
+    }
+
+    #[cfg_attr(not(unix), allow(dead_code))]
+    pub(crate) fn serve_mcp(&self, relay: Arc<Relay>) {
+        self.runs
+            .serve_mcp(Arc::new(RelayedMcp(relay)), self.mcp_stand_in.clone());
     }
 
     #[cfg_attr(not(unix), allow(dead_code))]
@@ -277,7 +396,9 @@ struct Placed {
     uploads: Arc<dyn SnapshotUploads>,
     template: SpecTemplate,
     timing: SandboxTimingConfig,
+    mcp_stand_in: PathBuf,
     hosted: Option<super::hosted::Hosted>,
+    model_egress: Option<String>,
 }
 
 impl Placed {
@@ -289,7 +410,9 @@ impl Placed {
         match chosen {
             SandboxProviderConfig::LocalProcess {
                 runner,
+                mcp_stand_in,
                 runner_address,
+                model_egress,
                 timing,
             } => {
                 let (runner_url, leader_host, leader_port) = match runner_address {
@@ -328,7 +451,9 @@ impl Placed {
                         }],
                     },
                     timing: *timing,
+                    mcp_stand_in: mcp_stand_in.clone(),
                     hosted: None,
+                    model_egress: model_egress.clone(),
                 })
             }
             SandboxProviderConfig::Ec2(ec2) => {
@@ -338,7 +463,9 @@ impl Placed {
                     uploads: hosted.uploads.clone(),
                     template: hosted.template.clone(),
                     timing: ec2.timing,
+                    mcp_stand_in: PathBuf::from(nessa_protocol::mcp_stand_in::IMAGE_PATH),
                     hosted: Some(hosted),
+                    model_egress: None,
                 })
             }
         }
@@ -375,4 +502,19 @@ fn local_provider(
         Arc::new(blobs),
     )
     .map_err(|error| failed("provider")(format!("{error:?}")))
+}
+
+struct RelayedMcp(Arc<Relay>);
+
+impl SandboxMcp for RelayedMcp {
+    fn serve(&self, channel: McpChannel, stream: McpStream) -> McpServing {
+        let relay = self.0.clone();
+        Box::pin(async move {
+            let origin = StandInOrigin {
+                conversation: channel.conversation,
+                server: channel.server,
+            };
+            relay.serve_from(stream, Some(&origin)).await;
+        })
+    }
 }

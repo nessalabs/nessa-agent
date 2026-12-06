@@ -6966,6 +6966,37 @@ export interface BudgetSetParams {
   period: BudgetPeriod
   limitMicros: CostMicros
 }
+/** No parameters. */
+export interface GithubAppReadParams {}
+/** The organization's own GitHub App, which every GitHub App connector is an installation of. Its private key never leaves the gateway. */
+export interface GithubAppReadResult {
+  /** Whether the organization registered its App. */
+  registered: boolean
+  /** Present when registered. */
+  appId?: number
+  /** Present when registered. */
+  slug?: string
+  /** The GitHub account or organization that owns the App. Present when registered. */
+  owner?: string
+  /** Where an admin installs the App on repositories. Present when registered. */
+  installUrl?: string
+}
+/** Start registering the organization's GitHub App through GitHub's manifest flow. */
+export interface GithubAppRegisterParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The GitHub organization to create the App in. Absent: the admin's own GitHub account. */
+  githubOrganization?: string
+}
+/** Result of githubApp.register. pending carries a start link on this gateway's own origin: the browser that opens it first is the attempt's session, creates the App on GitHub, and confirms the App GitHub names before it is kept. Starting again supersedes an open attempt. */
+export interface GithubAppRegisterResult {
+  /** registered: the organization already has its App. */
+  status: "pending" | "registered"
+  /** Present for pending. */
+  startUrl?: string
+  /** When the attempt expires. Present for pending. */
+  deadlineMs?: number
+}
 /** Result of connector.authorize. pending_consent carries the consent URL, whose redirect is the cell's one callback host and whose state is <deployment>.<attempt nonce>: the nonce is 128 random bits held only by this attempt on the leader, with the attempt's PKCE verifier. The callback stores nothing: the admin who started the attempt confirms the account the provider returned, in the browser session that started it, before the token is kept. An attempt the leader holds when it loses the lease is gone: authorize again. */
 export interface ConnectorAuthorizeResult {
   /** What authorize settled to. */
@@ -7006,7 +7037,7 @@ export interface ConnectorCreateParams {
   /** github_app: the installation id. */
   installationId?: number
 }
-/** Why the gateway refused a connector method; nothing changed. connector_in_use: a profile still attaches it (remove). connector_busy: a refresh or revoke of it is in flight. Others as their mcpServers counterparts. revision_conflict: the connector.list revision moved (details: ConnectorRevisionConflictDetails). connector_forbidden: the caller may see the connector or its owner but may not change it (an organization-owned connector is changed only by an admin). */
+/** Why the gateway refused a connector method; nothing changed. github_app_not_registered: a github_app connector needs the organization's GitHub App (githubApp.register). github_installation_unknown: GitHub has no installation of the organization's App with that id. github_app_unavailable: the App's key or GitHub could not be reached. connector_in_use: a profile still attaches it (remove). connector_busy: a refresh or revoke of it is in flight. Others as their mcpServers counterparts. revision_conflict: the connector.list revision moved (details: ConnectorRevisionConflictDetails). connector_forbidden: the caller may see the connector or its owner but may not change it (an organization-owned connector is changed only by an admin). */
 export const ConnectorErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
@@ -7021,6 +7052,9 @@ export const ConnectorErrorCode = {
   ConnectorStoreUnavailable: "connector_store_unavailable",
   AuditUnavailable: "audit_unavailable",
   ConnectorForbidden: "connector_forbidden",
+  GithubAppNotRegistered: "github_app_not_registered",
+  GithubAppUnavailable: "github_app_unavailable",
+  GithubInstallationUnknown: "github_installation_unknown",
 } as const
 export type ConnectorErrorCode =
   (typeof ConnectorErrorCode)[keyof typeof ConnectorErrorCode]
@@ -7509,7 +7543,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 272,
+  maxReadyMethods: 274,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -8007,6 +8041,8 @@ export const ProductMethod = {
   ConversationSetProfile: "conversation.setProfile",
   ConnectorAuthorize: "connector.authorize",
   ConnectorRevoke: "connector.revoke",
+  GithubAppRead: "githubApp.read",
+  GithubAppRegister: "githubApp.register",
 } as const
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
@@ -8302,6 +8338,8 @@ export const productReadyMethods = [
   "conversation.setProfile",
   "connector.authorize",
   "connector.revoke",
+  "githubApp.read",
+  "githubApp.register",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
 export const productMethodGrants = {
@@ -8578,4 +8616,6 @@ export const productMethodGrants = {
   "conversation.setProfile": "conversation.write",
   "connector.authorize": "conversation.write",
   "connector.revoke": "conversation.write",
+  "githubApp.read": "conversation.write",
+  "githubApp.register": "conversation.write",
 } as const
