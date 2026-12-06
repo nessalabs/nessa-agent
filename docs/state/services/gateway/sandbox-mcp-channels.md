@@ -42,7 +42,7 @@ model:
     RunEnds: "The run ends in the leader's table: its channels end with it."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-06T16:43:13.336Z
+  date: 2026-12-06T16:54:38.059Z
   config: tla/services/gateway/SandboxMcpChannels.cfg
   modelDigest: 30e3b16f48a33d7dd9637b87880f16297b4acb59307490ff56d09b2f74da6e3d
   states: 922
@@ -154,24 +154,29 @@ closed even if the leader did hear of it: the leader then sees the channel
 close and ends its session, and the agent sees that server as closed.
 
 A channel the leader does hold remembers its own close in its stream and the
-leader sends it again after adoption. The last acknowledgement of a held
-stand-in that left during the replay is kept on the run's entry
-(`owed_acks`, at most one per held channel) and sent in the same step.
+leader sends it again after adoption.
 
 ## What a channel's end settles
 
 A channel carries two counts besides its bytes: the gateway's writer that
 may be waiting for room, and the runner's count of bytes the leader has not
 acknowledged, which is shared by the whole run and kills the run past 4 MiB.
-Both must be settled when the channel ends, whichever side ends it:
+Both are settled when the channel ends, each by its owner:
 
-- The stand-in leaves: the leader acknowledges everything it received on the
-  channel in the step that removes it, so the runner frees those bytes.
-- The leader closes the channel, or answers bytes on a channel it does not
-  hold: the runner drops what it kept for that channel when the close
-  arrives, and keeps nothing more for it.
+- The gateway wakes the writer at every step that can change the answer to
+  its next write (see above).
+- The runner owns its count, so it never waits for the leader to free a
+  stand-in's bytes. It drops what it kept for a stand-in channel, and stops
+  counting it, when the stand-in leaves, when the leader closes the channel,
+  and when it closes a stand-in the leader never answered. Only an open
+  stand-in the leader is serving counts, and those bytes are acknowledged as
+  the relay reads them.
 
-So stand-ins that come and go cannot use up the run's budget.
+So stand-ins that come and go cannot use up the run's budget, and no
+acknowledgement the leader sends once has to arrive. The cost: if the
+connection drops just as a stand-in leaves, bytes it sent last that had not
+reached the leader are not replayed. The stand-in is gone, so nothing waits
+for their answer.
 
 ## Where the stand-in program is
 

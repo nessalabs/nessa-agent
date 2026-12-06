@@ -94,7 +94,6 @@ pub struct Entry {
     output: Outputs,
     input: Inputs,
     channels: BTreeMap<String, Stream>,
-    owed_acks: BTreeMap<String, u64>,
     reports: Vec<EgressConnection>,
 }
 
@@ -375,7 +374,6 @@ impl RunTable {
                 output: Outputs::default(),
                 input: Inputs::default(),
                 channels: BTreeMap::new(),
-                owed_acks: BTreeMap::new(),
                 reports: Vec::new(),
             },
         );
@@ -759,12 +757,6 @@ impl RunTable {
         if let Some(ask) = entry.stop {
             effects.push(Effect::Send(to, stop_frame(run, entry.cmd_epoch, ask)));
         }
-        for (channel, seq) in std::mem::take(&mut entry.owed_acks) {
-            effects.push(Effect::Send(
-                to,
-                ack_frame(run, entry.cmd_epoch, &channel, seq),
-            ));
-        }
         if !entry.takes_input() {
             return;
         }
@@ -941,8 +933,6 @@ impl RunTable {
             RunnerFrame::McpOpened(opened) => self.opened(&run, opened, effects),
             RunnerFrame::Output(output) => self.output(&run, output, effects),
             RunnerFrame::OutputClosed(closed) => {
-                let to = self.connection();
-                let sendable = self.sendable(entry);
                 let Some(entry) = self.entries.get_mut(&run) else {
                     return;
                 };
@@ -950,29 +940,14 @@ impl RunTable {
                     effects.push(Effect::Dropped(Dropped::Channel));
                     return;
                 };
-                let taken = output
-                    .next
-                    .checked_sub(1)
-                    .filter(|_| output.next > output.read);
                 if !output.closed {
                     output.closed = true;
                     effects.push(Effect::EndOfOutput {
-                        run: run.clone(),
+                        run,
                         channel: closed.channel.clone(),
                     });
                 }
-                if entry.channels.remove(&closed.channel).is_some() {
-                    match taken {
-                        Some(seq) if sendable => effects.push(Effect::Send(
-                            to,
-                            ack_frame(&run, cmd_epoch, &closed.channel, seq),
-                        )),
-                        Some(seq) => {
-                            entry.owed_acks.insert(closed.channel.clone(), seq);
-                        }
-                        _ => {}
-                    }
-                }
+                entry.channels.remove(&closed.channel);
             }
             RunnerFrame::Ack(ack) => {
                 let Some(input) = self

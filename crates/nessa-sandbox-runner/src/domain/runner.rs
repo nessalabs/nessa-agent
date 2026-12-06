@@ -1234,6 +1234,14 @@ impl Runner {
             return;
         }
         stream.closed = true;
+        if channel.starts_with(MCP_CHANNEL_PREFIX) {
+            let freed: u64 = stream
+                .unacked
+                .drain(..)
+                .map(|(_, data)| data.0.len() as u64)
+                .sum();
+            run.unacked_bytes = run.unacked_bytes.saturating_sub(freed);
+        }
         let closed = OutputClosed {
             run: name.to_owned(),
             cmd_epoch: run.cmd_epoch,

@@ -1040,3 +1040,57 @@ fn a_stand_in_the_leader_never_answered_is_closed_when_the_runner_is_adopted_aga
         .any(|effect| matches!(effect, Effect::CloseInput { .. })));
     assert_eq!(walk.runner.runs()["r1"].phase, Phase::Live);
 }
+
+#[test]
+fn a_stand_in_that_left_no_longer_counts_against_the_run() {
+    use nessa_sandbox_runner::domain::runner::Ticket;
+    let mut walk = fresh();
+    live_turn(&mut walk);
+    let uid = walk.runner.runs()["r1"].uid;
+    for index in 0..3u64 {
+        let channel = format!("mcp:{index}");
+        let at = 10 + index * 10;
+        walk.runner.handle(
+            at,
+            Event::McpConnected {
+                ticket: Ticket(index + 1),
+                uid,
+                server: "s".to_owned(),
+            },
+        );
+        walk.runner.handle(
+            at + 1,
+            Event::ProcessOutput {
+                run: "r1".to_owned(),
+                channel: channel.clone(),
+                data: vec![7; BIG],
+            },
+        );
+        let left = walk.runner.handle(
+            at + 2,
+            Event::ChannelClosed {
+                run: "r1".to_owned(),
+                channel: channel.clone(),
+            },
+        );
+        assert!(frames(&left).iter().any(
+            |frame| matches!(frame, RunnerFrame::OutputClosed(closed) if closed.channel == channel)
+        ));
+        assert_eq!(walk.runner.runs()["r1"].unacked_bytes, 0);
+    }
+    assert_eq!(walk.runner.runs()["r1"].phase, Phase::Live);
+    walk.runner.handle(50, Event::Disconnected(A));
+    walk.runner.handle(51, Event::Connected(B));
+    let adopted = walk.runner.handle(52, Event::Frame(B, adopt(1, BOOT)));
+    let replayed = frames(&adopted);
+    assert!(!replayed
+        .iter()
+        .any(|frame| matches!(frame, RunnerFrame::Output(_))));
+    assert_eq!(
+        replayed
+            .iter()
+            .filter(|frame| matches!(frame, RunnerFrame::OutputClosed(_)))
+            .count(),
+        3
+    );
+}
