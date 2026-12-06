@@ -3,38 +3,16 @@ use std::{collections::BTreeMap, fmt, sync::Arc, time::Duration};
 use base64::Engine;
 
 use nessa_aws::{
-    credentials::wall_ms,
-    install_tls_backend,
-    sigv4::{self, Request, Signing},
+    query::{plain, unreadable, QueryApi},
+    xml::Element,
     AwsCredentials,
 };
 
-use super::xml::{self, Element};
+pub use nessa_aws::query::CallError;
 
 pub const API_VERSION: &str = "2016-11-15";
 const SERVICE: &str = "ec2";
-const CONTENT_TYPE: &str = "application/x-www-form-urlencoded; charset=utf-8";
 const MAX_PAGES: usize = 50;
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum CallError {
-    NotSent(String),
-    Lost(String),
-    Api {
-        status: u16,
-        code: String,
-        message: String,
-    },
-}
-
-impl CallError {
-    pub fn code(&self) -> &str {
-        match self {
-            Self::Api { code, .. } => code,
-            Self::NotSent(_) | Self::Lost(_) => "",
-        }
-    }
-}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Instance {
@@ -92,65 +70,6 @@ pub struct Image {
     pub root_gib: u32,
 }
 
-pub struct Ec2QueryApi {
-    client: reqwest::Client,
-    endpoint: String,
-    host: String,
-    region: String,
-    credentials: Arc<dyn AwsCredentials>,
-}
-
-fn plain(text: &str, what: &str) -> Result<(), CallError> {
-    let ok = !text.is_empty()
-        && text.len() <= 128
-        && text
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"-_.$".contains(&byte));
-    if ok {
-        Ok(())
-    } else {
-        Err(CallError::NotSent(format!("{text:?} is not {what}")))
-    }
-}
-
-fn host_of(endpoint: &str) -> Option<&str> {
-    let rest = endpoint
-        .strip_prefix("https://")
-        .or_else(|| endpoint.strip_prefix("http://"))?;
-    (!rest.is_empty() && !rest.contains(['/', '@', '?', '#'])).then_some(rest)
-}
-
-fn error_kind(error: &reqwest::Error) -> String {
-    let kind = if error.is_timeout() {
-        "timed out"
-    } else if error.is_connect() {
-        "could not connect"
-    } else if error.is_body() || error.is_decode() {
-        "the answer was cut"
-    } else if error.is_request() {
-        "the request failed"
-    } else {
-        "the call failed"
-    };
-    kind.to_owned()
-}
-
-fn api_error(status: u16, body: &str) -> CallError {
-    let error = xml::parse(body).and_then(|root| {
-        let error = root.child("Errors")?.child("Error")?;
-        Some((
-            error.text_of("Code").to_owned(),
-            error.text_of("Message").chars().take(200).collect(),
-        ))
-    });
-    let (code, message) = error.unwrap_or_default();
-    CallError::Api {
-        status,
-        code,
-        message,
-    }
-}
-
 fn instance(element: &Element) -> Option<Instance> {
     let id = element.text_of("instanceId");
     let state = element.child("instanceState")?.text_of("name");
@@ -173,8 +92,8 @@ fn instance(element: &Element) -> Option<Instance> {
     })
 }
 
-fn unreadable(action: &str) -> CallError {
-    CallError::Lost(format!("the {action} answer is unreadable"))
+pub struct Ec2QueryApi {
+    api: QueryApi,
 }
 
 impl Ec2QueryApi {
@@ -184,101 +103,20 @@ impl Ec2QueryApi {
         credentials: Arc<dyn AwsCredentials>,
         call_timeout: Duration,
     ) -> Result<Self, CallError> {
-        install_tls_backend();
-        plain(region, "an AWS region")?;
-        let endpoint = endpoint.trim_end_matches('/').to_owned();
-        let host = host_of(&endpoint)
-            .ok_or_else(|| CallError::NotSent(format!("{endpoint:?} is not an EC2 endpoint")))?
-            .to_owned();
-        let client = reqwest::Client::builder()
-            .connect_timeout(call_timeout.min(Duration::from_secs(10)))
-            .timeout(call_timeout)
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|error| CallError::NotSent(format!("http client: {error}")))?;
         Ok(Self {
-            client,
-            endpoint,
-            host,
-            region: region.to_owned(),
-            credentials,
+            api: QueryApi::new(
+                SERVICE,
+                API_VERSION,
+                endpoint,
+                region,
+                credentials,
+                call_timeout,
+            )?,
         })
     }
 
-    async fn call(
-        &self,
-        action: &str,
-        mut pairs: Vec<(String, String)>,
-    ) -> Result<Element, CallError> {
-        pairs.push(("Action".to_owned(), action.to_owned()));
-        pairs.push(("Version".to_owned(), API_VERSION.to_owned()));
-        let body = sigv4::form(&pairs);
-        let keys = self
-            .credentials
-            .keys()
-            .await
-            .map_err(|error| CallError::NotSent(error.0))?;
-        let amz_date = sigv4::amz_date(i64::try_from(wall_ms() / 1000).unwrap_or(i64::MAX))
-            .ok_or_else(|| CallError::NotSent("the clock reads no date".to_owned()))?;
-        let mut headers = vec![
-            ("content-type", CONTENT_TYPE),
-            ("host", self.host.as_str()),
-            ("x-amz-date", amz_date.as_str()),
-        ];
-        if let Some(token) = &keys.session_token {
-            headers.push(("x-amz-security-token", token.expose()));
-        }
-        let authorization = sigv4::authorization(
-            &Signing {
-                access_key: &keys.access_key,
-                secret_key: keys.secret_key.expose(),
-                region: &self.region,
-                service: SERVICE,
-                amz_date: &amz_date,
-            },
-            &Request {
-                method: "POST",
-                path: "/",
-                query: "",
-                headers: &headers,
-                payload: body.as_bytes(),
-            },
-        );
-        let mut request = self
-            .client
-            .post(format!("{}/", self.endpoint))
-            .header("authorization", authorization)
-            .body(body);
-        for (name, value) in headers {
-            if name != "host" {
-                request = request.header(name, value);
-            }
-        }
-        let answer = request.send().await.map_err(|error| {
-            tracing::debug!(call = action, "ec2 call failed: {}", error_kind(&error));
-            if error.is_connect() || error.is_builder() {
-                CallError::NotSent(error_kind(&error))
-            } else {
-                CallError::Lost(error_kind(&error))
-            }
-        })?;
-        let status = answer.status();
-        let text = answer
-            .text()
-            .await
-            .map_err(|error| CallError::Lost(error_kind(&error)))?;
-        if !status.is_success() {
-            let error = api_error(status.as_u16(), &text);
-            tracing::debug!(
-                call = action,
-                status = status.as_u16(),
-                code = error.code(),
-                "ec2 call"
-            );
-            return Err(error);
-        }
-        tracing::debug!(call = action, status = status.as_u16(), "ec2 call");
-        xml::parse(&text).ok_or_else(|| unreadable(action))
+    async fn call(&self, action: &str, pairs: Vec<(String, String)>) -> Result<Element, CallError> {
+        self.api.call(action, pairs).await
     }
 
     pub async fn run(&self, launch: &Launch) -> Result<Instance, CallError> {
@@ -434,33 +272,6 @@ impl Ec2QueryApi {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn an_error_answer_reads_its_code() {
-        let body = "<?xml version=\"1.0\"?><Response><Errors><Error>\
-            <Code>IdempotentParameterMismatch</Code><Message>other parameters</Message>\
-            </Error></Errors><RequestID>r</RequestID></Response>";
-        assert_eq!(
-            api_error(400, body),
-            CallError::Api {
-                status: 400,
-                code: "IdempotentParameterMismatch".to_owned(),
-                message: "other parameters".to_owned()
-            }
-        );
-        assert_eq!(api_error(502, "<html>bad gateway</html>").code(), "");
-    }
-
-    #[test]
-    fn an_endpoint_names_its_host() {
-        assert_eq!(
-            host_of("https://ec2.us-east-1.amazonaws.com"),
-            Some("ec2.us-east-1.amazonaws.com")
-        );
-        assert_eq!(host_of("http://127.0.0.1:4010"), Some("127.0.0.1:4010"));
-        assert_eq!(host_of("ec2.amazonaws.com"), None);
-        assert_eq!(host_of("https://user@evil"), None);
-    }
 
     #[test]
     fn spec_esbx_007_user_data_is_never_shown() {

@@ -7,7 +7,7 @@ use nessa_mcp_authorization::infrastructure::central_callback::{
     OneDeployment, RoutedCallbackHost,
 };
 use nessa_mcp_authorization::infrastructure::connector_credentials::{
-    LocalKeySeal, SqlConnectorCredentials,
+    KeySeal, SqlConnectorCredentials,
 };
 use nessa_mcp_authorization::infrastructure::{
     FileAuthorizationAudit, HttpsOAuth, OsEntropy, SystemAuthClock,
@@ -20,11 +20,12 @@ use url::Url;
 pub(crate) const LOCAL_DEPLOYMENT: &str = "local";
 const SWEEP_EVERY: Duration = Duration::from_secs(60);
 
-pub(crate) fn compose(
+pub(crate) async fn compose(
     product: ProductRouteState,
     leader: &super::leader::Leader,
     config: &Environment,
     bound: SocketAddr,
+    secrets: Option<&super::stores::secrets::DeploymentSecrets>,
 ) -> Result<ProductRouteState, RunError> {
     if !leader.is_local() {
         return Ok(product);
@@ -35,15 +36,21 @@ pub(crate) fn compose(
     let directory = opened.place.parent().ok_or_else(|| {
         RunError::Authentication("connector credentials have no directory".into())
     })?;
-    let keys = directory.join("connector-keys");
     let audit = Arc::new(FileAuthorizationAudit::new(
         directory.join("connector-audit.jsonl"),
     ));
-    let Ok(seal) = LocalKeySeal::open(&keys) else {
-        tracing::warn!(
-            path = %keys.display(),
-            "the connector credential key could not be read; team connectors are off"
-        );
+    let Some(secrets) = secrets else {
+        return Ok(product);
+    };
+    let seal = match secrets.connector_row_key().await {
+        Ok(key) => KeySeal::new(key.expose()).ok(),
+        Err(error) => {
+            tracing::warn!(error = %error, "the connector credential key could not be read");
+            None
+        }
+    };
+    let Some(seal) = seal else {
+        tracing::warn!("team connectors are off: their credential key is unusable");
         return Ok(product);
     };
     let Some(http) = HttpsOAuth::new() else {

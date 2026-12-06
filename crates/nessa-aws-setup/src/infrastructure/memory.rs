@@ -175,6 +175,10 @@ impl MemoryCloud {
         self.cloud().executions.clone()
     }
 
+    pub fn change_sets(&self) -> usize {
+        self.cloud().sets.len()
+    }
+
     pub fn plans(&self) -> u32 {
         self.cloud().plans
     }
@@ -234,12 +238,8 @@ impl Stacks for MemoryCloud {
         Ok(Some(Plan { set, changes }))
     }
 
-    async fn discard(&self, set: &ChangeSetId, offer: Offer) -> Result<(), StackError> {
-        let mut cloud = self.cloud();
-        cloud.sets.remove(set);
-        if offer == Offer::Create && cloud.status == Status::InReview {
-            cloud.status = Status::Missing;
-        }
+    async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError> {
+        self.cloud().sets.remove(set);
         Ok(())
     }
 

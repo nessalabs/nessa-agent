@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -8,7 +7,7 @@ use nessa_sql::{params, SqlError, SqlSchema, SqlStore};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Mutex, Semaphore};
 
-use super::records::{load_or_create_key, seal, unseal};
+use super::records::{seal, unseal};
 use crate::application::team_connectors::ConnectorId;
 use crate::application::team_credentials::{
     ConnectorCredentials, Outbox, QueuedRevocation, RequestMemo, Revocation, SecretApplied,
@@ -81,20 +80,24 @@ pub trait RowSeal: Send + Sync {
     fn unseal(&self, sealed: &[u8]) -> Result<Vec<u8>, RecordFailure>;
 }
 
-pub struct LocalKeySeal {
-    key: Vec<u8>,
+pub const ROW_KEY_BYTES: usize = 32;
+
+pub struct KeySeal {
+    key: zeroize::Zeroizing<Vec<u8>>,
 }
 
-impl LocalKeySeal {
-    pub fn open(directory: &Path) -> Result<Self, RecordFailure> {
-        nessa_local_storage::create_directory(directory).map_err(|_| RecordFailure::Unavailable)?;
+impl KeySeal {
+    pub fn new(key: &[u8]) -> Result<Self, RecordFailure> {
+        if key.len() != ROW_KEY_BYTES {
+            return Err(RecordFailure::Unavailable);
+        }
         Ok(Self {
-            key: load_or_create_key(directory)?,
+            key: zeroize::Zeroizing::new(key.to_vec()),
         })
     }
 }
 
-impl RowSeal for LocalKeySeal {
+impl RowSeal for KeySeal {
     fn seal(&self, plain: &[u8]) -> Result<Vec<u8>, RecordFailure> {
         seal(&self.key, plain)
     }
