@@ -50,7 +50,12 @@ impl GithubHttps {
             .map_err(|_| AppApiFailure::Unreachable)?;
         match answer.status {
             200 | 201 => Ok(answer),
-            401 | 403 => Err(AppApiFailure::Unauthorized),
+            401 | 403 => Err(AppApiFailure::Unauthorized {
+                github_now: answer
+                    .meta
+                    .date
+                    .and_then(|seconds| u64::try_from(seconds).ok()),
+            }),
             404 | 422 => Err(AppApiFailure::NotFound),
             _ => Err(AppApiFailure::Unreachable),
         }

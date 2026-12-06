@@ -173,6 +173,100 @@ async fn spec_conn_009_a_token_without_its_margin_is_never_handed_out() {
     );
 }
 
+struct ClockedJwt;
+
+impl AppJwtSigner for ClockedJwt {
+    fn sign(&self, _key: &AppPrivateKey, _app_id: u64, now: Duration) -> Option<String> {
+        Some(now.as_secs().to_string())
+    }
+}
+
+struct BehindApi {
+    behind: u64,
+    calls: AtomicUsize,
+}
+
+impl BehindApi {
+    fn github_now(&self) -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+            - self.behind
+    }
+
+    fn check(&self, jwt: &str) -> Result<(), AppApiFailure> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let signed_at: u64 = jwt.parse().unwrap();
+        if signed_at.abs_diff(self.github_now()) > 5 {
+            return Err(AppApiFailure::Unauthorized {
+                github_now: Some(self.github_now()),
+            });
+        }
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl GithubAppApi for BehindApi {
+    async fn installation(
+        &self,
+        jwt: &str,
+        _installation: u64,
+    ) -> Result<InstallationFacts, AppApiFailure> {
+        self.check(jwt)?;
+        Ok(InstallationFacts {
+            app_id: 7,
+            account: "acme".into(),
+        })
+    }
+
+    async fn installation_token(
+        &self,
+        jwt: &str,
+        installation: u64,
+    ) -> Result<MintedToken, AppApiFailure> {
+        self.check(jwt)?;
+        Ok(MintedToken {
+            token: AccessToken::new(format!("ghs_{installation}")).unwrap(),
+            lifetime: HOUR,
+        })
+    }
+
+    async fn convert_manifest(&self, _code: &str) -> Result<ConvertedApp, AppApiFailure> {
+        Err(AppApiFailure::NotFound)
+    }
+}
+
+#[tokio::test]
+async fn spec_conn_009_the_jwt_is_signed_on_githubs_clock() {
+    let api = Arc::new(BehindApi {
+        behind: 600,
+        calls: AtomicUsize::new(0),
+    });
+    let tokens = AppInstallationTokens::new(api.clone(), registered(7), Arc::new(ClockedJwt));
+    assert_eq!(tokens.installation(42).await.unwrap().app_id, 7);
+    assert_eq!(api.calls.load(Ordering::SeqCst), 2);
+    assert_eq!(tokens.token(42).await.unwrap().token.expose(), "ghs_42");
+    assert_eq!(api.calls.load(Ordering::SeqCst), 3);
+    let refused = Arc::new(BehindApi {
+        behind: 0,
+        calls: AtomicUsize::new(0),
+    });
+    struct Wrong;
+    impl AppJwtSigner for Wrong {
+        fn sign(&self, _key: &AppPrivateKey, _app_id: u64, _now: Duration) -> Option<String> {
+            Some("1".into())
+        }
+    }
+    let tokens = AppInstallationTokens::new(refused.clone(), registered(7), Arc::new(Wrong));
+    assert_eq!(
+        tokens.installation(42).await.err(),
+        Some(InstallationFailure::Unavailable)
+    );
+    assert_eq!(refused.calls.load(Ordering::SeqCst), 1);
+}
+
 #[tokio::test]
 async fn spec_conn_009_unregistered_and_foreign_installations_are_refused() {
     let api = Arc::new(Api::new(HOUR));

@@ -101,7 +101,7 @@ pub struct ConvertedApp {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AppApiFailure {
     Unreachable,
-    Unauthorized,
+    Unauthorized { github_now: Option<u64> },
     NotFound,
     Malformed,
 }

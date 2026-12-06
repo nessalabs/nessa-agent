@@ -16,6 +16,7 @@ use crate::github::domain::AccessToken;
 
 const JWT_BACKDATE: Duration = Duration::from_secs(60);
 const JWT_LIFETIME: Duration = Duration::from_secs(9 * 60);
+const SKEW_TOLERANCE: i64 = 30;
 
 struct Cached {
     token: AccessToken,
@@ -42,6 +43,7 @@ pub struct AppInstallationTokens {
     registry: Arc<dyn GithubAppRegistry>,
     signer: Arc<dyn AppJwtSigner>,
     slots: Mutex<HashMap<u64, Slot>>,
+    github_ahead: Mutex<i64>,
 }
 
 impl AppInstallationTokens {
@@ -55,6 +57,7 @@ impl AppInstallationTokens {
             registry,
             signer,
             slots: Mutex::new(HashMap::new()),
+            github_ahead: Mutex::new(0),
         }
     }
 
@@ -67,29 +70,65 @@ impl AppInstallationTokens {
             .clone()
     }
 
-    async fn jwt(&self) -> Result<(String, u64), InstallationFailure> {
+    async fn signed<T, F, Fut>(&self, call: F) -> Result<(T, u64), InstallationFailure>
+    where
+        F: Fn(String) -> Fut,
+        Fut: std::future::Future<Output = Result<T, AppApiFailure>>,
+    {
         let registration = self
             .registry
             .read()
             .await
             .map_err(|_| InstallationFailure::Unavailable)?
             .ok_or(InstallationFailure::NotRegistered)?;
-        let now = nessa_timer::clock::wall_now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(|_| InstallationFailure::Unavailable)?;
-        self.signer
-            .sign(&registration.key, registration.app_id, now)
-            .map(|jwt| (jwt, registration.app_id))
-            .ok_or(InstallationFailure::Unavailable)
+        let mut retried = false;
+        loop {
+            let ours = nessa_timer::clock::wall_now()
+                .duration_since(UNIX_EPOCH)
+                .map_err(|_| InstallationFailure::Unavailable)?;
+            let ahead = *self.github_ahead.lock().expect("github clock");
+            let github = shifted(ours, ahead).ok_or(InstallationFailure::Unavailable)?;
+            let jwt = self
+                .signer
+                .sign(&registration.key, registration.app_id, github)
+                .ok_or(InstallationFailure::Unavailable)?;
+            match call(jwt).await {
+                Ok(answer) => return Ok((answer, registration.app_id)),
+                Err(AppApiFailure::Unauthorized {
+                    github_now: Some(github_now),
+                }) if !retried => {
+                    let seen = i64::try_from(github_now)
+                        .ok()
+                        .zip(i64::try_from(ours.as_secs()).ok())
+                        .map(|(theirs, ours)| theirs - ours)
+                        .ok_or(InstallationFailure::Unavailable)?;
+                    if (seen - ahead).abs() <= SKEW_TOLERANCE {
+                        return Err(InstallationFailure::Unavailable);
+                    }
+                    *self.github_ahead.lock().expect("github clock") = seen;
+                    retried = true;
+                }
+                Err(failed) => return Err(failure(failed)),
+            }
+        }
+    }
+}
+
+fn shifted(ours: Duration, ahead: i64) -> Option<Duration> {
+    let magnitude = Duration::from_secs(ahead.unsigned_abs());
+    if ahead >= 0 {
+        ours.checked_add(magnitude)
+    } else {
+        ours.checked_sub(magnitude)
     }
 }
 
 fn failure(failure: AppApiFailure) -> InstallationFailure {
     match failure {
         AppApiFailure::NotFound => InstallationFailure::UnknownInstallation,
-        AppApiFailure::Unreachable | AppApiFailure::Unauthorized | AppApiFailure::Malformed => {
-            InstallationFailure::Unavailable
-        }
+        AppApiFailure::Unreachable
+        | AppApiFailure::Unauthorized { .. }
+        | AppApiFailure::Malformed => InstallationFailure::Unavailable,
     }
 }
 
@@ -113,12 +152,9 @@ impl GithubInstallationTokens for AppInstallationTokens {
             });
         }
         *held = None;
-        let (jwt, _) = self.jwt().await?;
-        let minted = self
-            .api
-            .installation_token(&jwt, installation)
-            .await
-            .map_err(failure)?;
+        let (minted, _) = self
+            .signed(|jwt| async move { self.api.installation_token(&jwt, installation).await })
+            .await?;
         let now = nessa_timer::clock::now();
         let wall = nessa_timer::clock::wall_now()
             .duration_since(UNIX_EPOCH)
@@ -144,12 +180,9 @@ impl GithubInstallationTokens for AppInstallationTokens {
         &self,
         installation: u64,
     ) -> Result<InstallationFacts, InstallationFailure> {
-        let (jwt, registration_app) = self.jwt().await?;
-        let facts = self
-            .api
-            .installation(&jwt, installation)
-            .await
-            .map_err(failure)?;
+        let (facts, registration_app) = self
+            .signed(|jwt| async move { self.api.installation(&jwt, installation).await })
+            .await?;
         if facts.app_id != registration_app {
             return Err(InstallationFailure::UnknownInstallation);
         }
