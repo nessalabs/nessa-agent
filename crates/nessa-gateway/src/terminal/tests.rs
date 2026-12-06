@@ -3018,7 +3018,7 @@ fn a_replacement_session_still_forgets_the_saved_file() {
     let (hub, _engine) = resuming(store.clone());
     store.save(&kept_at(4)).unwrap();
     assert_eq!(hub.resume_saved(&Here), 1);
-    assert_eq!(store.saved()[0].generation, 4);
+    assert_eq!(store.saved()[0].generation, 0);
     hub.forget_saved(&owner("ana"), "t_kept").unwrap();
     assert!(store.saved().is_empty());
     let forget = store
@@ -3072,6 +3072,68 @@ fn a_replacement_session_still_forgets_the_saved_file() {
     assert_eq!(forget.after, "gone");
     assert_eq!(forget.cause, ResumeCause::Reconnect);
     assert_eq!(forget.initiator, "gateway");
+}
+
+#[test]
+fn a_program_clear_on_a_replacement_helper_removes_the_restored_file() {
+    let mut kept = kept_nvim();
+    kept.generation = 4;
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    store.save(&kept).unwrap();
+    assert_eq!(hub.resume_saved(&Here), 1);
+    assert_eq!(store.saved()[0].generation, 0);
+    assert!(store.saved()[0].record.resumed);
+    let events = engine.events.lock().unwrap().clone().expect("started");
+    events.resume_revision("t_kept", 0);
+    events.resume("t_kept", ResumeChange::Forget);
+    assert!(store.saved().is_empty());
+    let forget = store
+        .audits()
+        .into_iter()
+        .find(|audit| audit.fact == ResumeFact::Forget)
+        .expect("forget");
+    assert_eq!(forget.target, "t_kept");
+    assert_eq!(forget.cause, ResumeCause::Helper);
+    assert_eq!(forget.initiator, "program");
+    assert!(hub
+        .list(&owner("ana"))
+        .iter()
+        .any(|entry| entry.id == "t_kept" && entry.resume_command.is_none()));
+
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    store.save(&kept).unwrap();
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let mut newer = store.saved().remove(0);
+    newer.generation = 4;
+    newer.record.resumed = false;
+    newer.record.argv = vec!["vim".into()];
+    store.save(&newer).unwrap();
+    let events = engine.events.lock().unwrap().clone().expect("started");
+    events.resume_revision("t_kept", 1);
+    events.resume("t_kept", ResumeChange::Forget);
+    assert_eq!(store.saved()[0].generation, 4);
+    assert_eq!(store.saved()[0].record.argv, vec!["vim".to_owned()]);
+    assert!(store
+        .audits()
+        .iter()
+        .all(|audit| audit.fact != ResumeFact::Forget));
+
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    store.save(&kept).unwrap();
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(
+        vec![described(
+            "t_kept",
+            ipc::SessionLife::Running,
+            ipc::InventoryResume::Forgotten,
+        )],
+        Vec::new(),
+    );
+    assert!(store.saved().is_empty());
 }
 
 #[test]

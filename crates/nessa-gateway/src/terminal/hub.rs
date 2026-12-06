@@ -368,6 +368,14 @@ impl Resume {
             })
             .or_insert(revision);
     }
+
+    /// The restored file belongs to the helper that is starting this session.
+    fn adopt_revision(&self, id: &str, revision: u64) {
+        self.revisions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(id.to_owned(), revision);
+    }
 }
 
 /// One terminal's transactions. The same thread may re-enter: a start can

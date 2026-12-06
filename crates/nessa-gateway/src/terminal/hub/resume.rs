@@ -1016,6 +1016,8 @@ impl TerminalHub {
         };
         let mut marked = saved.clone();
         marked.record.resumed = true;
+        marked.generation = 0;
+        resume.adopt_revision(&saved.id, 0);
         if let Err(error) = resume.store.commit(&ResumeWrite {
             settings: None,
             save: vec![marked.clone()],
