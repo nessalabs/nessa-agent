@@ -1463,6 +1463,8 @@ publish, and refuses nothing the gateway would judge.
 - [ ] **With no gateway, MCP servers is pending** — the sample preview,
   whose workspace is the in-memory one (U1); the app window and the
   `?gateway` preview have one. _Check:_ unit test `integrations-tab.test.tsx`.
+- [ ] **While the list loads, two shared skeleton bars hold its rows and Add is disabled**
+  (U3). _Check:_ `integrations-tab.test.tsx` and the `settings-mcp-loading` coherence screen.
 - [ ] **Each write is the gateway's, and the list is what is shown** (gate 16):
   added with a variable, one row, its switch on, "Local · 1 variable", and the
   variable's value nowhere in the page — markup or field — after the save

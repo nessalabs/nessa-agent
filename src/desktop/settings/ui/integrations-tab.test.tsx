@@ -245,7 +245,9 @@ describe("Integrations", () => {
   it("U3: skeleton rows while listing, Add disabled, and one list under StrictMode", async () => {
     const fake = fakeGateway()
     await mount(fake.gateway)
-    expect(host.querySelectorAll("[data-mcp-skeleton]").length).toBe(2)
+    expect(
+      host.querySelectorAll("[data-mcp-skeleton] .desktop-skeleton-bar"),
+    ).toHaveLength(2)
     expect(button("Add Server…")?.disabled).toBe(true)
     expect(fake.requests.map((each) => each.method)).toEqual(["list"])
   })
