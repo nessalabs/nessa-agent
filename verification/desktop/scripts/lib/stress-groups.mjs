@@ -9,7 +9,7 @@
  * chats have a payer (`organizationPays`).
  *
  * `close()` gives every channel the group still owns to the first person, so
- * the group owns nothing, removes its profile, deletes the group and closes
+ * the group owns nothing, removes its profiles, deletes the group and closes
  * every client.
  */
 import { CannotRun } from "./cli.mjs"
@@ -23,6 +23,7 @@ export async function groupWithPeople(run, step, tag) {
   const channels = []
   let groupId
   let profileId
+  const profiles = []
   const close = async () => {
     try {
       if (groupId) {
@@ -34,9 +35,9 @@ export async function groupWithPeople(run, step, tag) {
               to: { kind: "person", id: people[0].principalId },
             })
             .catch(() => {})
-        if (profileId) {
+        for (const each of [profileId, ...profiles].filter(Boolean)) {
           const { revision } = await admin.team.profiles(groupId)
-          await admin.team.removeProfile(revision, profileId).catch(() => {})
+          await admin.team.removeProfile(revision, each).catch(() => {})
         }
         const { revision } = await admin.groups.list()
         await admin.groups.delete(revision, groupId).catch(() => {})
@@ -50,7 +51,8 @@ export async function groupWithPeople(run, step, tag) {
     const base = `stress-${tag}${step.index}-s${run.knobs.seed}`
     const { organizationId, gatewayId } = await admin.auth.session()
     const listed = await admin.groups.list()
-    const root = listed.groups[0]
+    const root = listed.groups.find((each) => each.parentId == null)
+    if (!root) throw new CannotRun("the registry lists no root group")
     await organizationPays(run, admin, root.id)
     const made = await admin.groups.create(listed.revision, root.id, `${base} team`)
     groupId = made.groupId
@@ -127,6 +129,10 @@ export async function groupWithPeople(run, step, tag) {
         return made
       },
       profile,
+      /** Remove `id`, a profile the step saved for the group, on close. */
+      removesOnClose(id) {
+        profiles.push(id)
+      },
       async bind(person, conversationId) {
         await person.client.team.setProfile(conversationId, await profile())
       },

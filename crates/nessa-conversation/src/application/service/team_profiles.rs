@@ -13,7 +13,7 @@ use nessa_auth::domain::{AppNamespace, GroupId, Owner, OwnerRef};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
 use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationId, ConversationModelId};
+use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::domain::agent_execution::executions::{ExecutionId, HostTurnFacts};
 use sha2::{Digest, Sha256};
 
@@ -21,12 +21,6 @@ use sha2::{Digest, Sha256};
 pub(super) enum ChangedBy {
     Person,
     Profile { admitted: bool },
-}
-
-pub(super) struct TeamTurn {
-    start: TeamTurnStart,
-    agent: AgentId,
-    model: ConversationModelId,
 }
 
 fn alignment_request(execution: &ExecutionId, from: &Conversation, to: &AgentProfile) -> String {
@@ -234,6 +228,18 @@ impl ConversationService {
         caller: &ConversationCaller,
         execution: &ExecutionId,
         admitted: bool,
+    ) {
+        if let Err(error) = self.try_align(id, caller, execution, admitted).await {
+            tracing::warn!(conversation_id = %id, ?error, "a team chat was not moved to its profile's agent and model; the turn runs on what the chat runs");
+        }
+    }
+
+    async fn try_align(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+        execution: &ExecutionId,
+        admitted: bool,
     ) -> Result<(), ConversationError> {
         if self.team_profiles().is_none() {
             return Ok(());
@@ -245,9 +251,15 @@ impl ConversationService {
             return Ok(());
         };
         let profile = &start.profile;
-        if start.runs(record.agent(), record.model()) || self.holds_work(id).await? {
+        if start.runs(record.agent(), record.model())
+            || self.inner.metadata.pending_mode_change(id).await?.is_some()
+            || self.inner.metadata.pending_model_change(id).await?.is_some()
+            || self.inner.metadata.pending_agent_switch(id).await?.is_some()
+            || self.holds_work(id).await?
+        {
             return Ok(());
         }
+        self.prepare_restored_history(id).await?;
         let aligning = ConversationCaller {
             action_id: alignment_request(execution, &record, profile),
             ..caller.clone()
@@ -268,23 +280,10 @@ impl ConversationService {
         }
     }
 
-    pub(super) async fn team_turn(
-        &self,
-        record: &Conversation,
-    ) -> Result<Option<TeamTurn>, ConversationError> {
-        let Some(start) = self.turn_profile(record).await? else {
-            return Ok(None);
-        };
-        Ok(Some(TeamTurn {
-            start,
-            agent: record.agent().ok_or(ConversationError::AgentUnsupported)?,
-            model: record.model().clone(),
-        }))
-    }
-
     pub(super) async fn team_turn_facts(
         &self,
-        turn: &TeamTurn,
+        start: &TeamTurnStart,
+        id: &ConversationId,
         organization: &OrganizationId,
         initiator: &PrincipalId,
         origin: Option<&TurnOrigin>,
@@ -293,15 +292,22 @@ impl ConversationService {
         let origin_kind = origin
             .map(TurnOrigin::launch_kind)
             .ok_or(ConversationError::Unavailable)?;
+        let record = self
+            .inner
+            .metadata
+            .load(id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        let agent = record.agent().ok_or(ConversationError::AgentUnsupported)?;
         let accounts = team
             .accounts
             .read(organization)
             .await
             .map_err(unavailable)?;
-        turn.start
+        start
             .facts(
-                turn.agent,
-                &turn.model,
+                agent,
+                record.model(),
                 &accounts,
                 organization,
                 initiator,

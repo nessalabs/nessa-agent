@@ -18,7 +18,7 @@ moves it while the turn runs. The payer rule is MACC-005
 
 ## Requirements
 
-- **TTURN-001** [model]: Before a person's (or an agent's) team message is admitted, the leader moves the chat to its profile's agent (`switchAgent`) or model (`setModel` on the same agent), as the sender, under a request id derived from the turn, the chat's agent and model, and the profile's. It does so only while the chat holds no work, checked under the chat's lock, and inside the caller's admission; a failure refuses the message before anything is saved. A turn admitted while the chat is busy, or by a scheduled send that holds the chat's lock, runs on the agent and model the chat runs, and its record names those. A person's own `setModel` or `switchAgent` in a team chat is refused `profile_not_usable`, so nothing else moves the chat's model while a turn runs.
+- **TTURN-001** [model]: Before a person's (or an agent's) team message is admitted, the leader moves the chat to its profile's agent (`switchAgent`) or model (`setModel` on the same agent), as the sender, under a request id derived from the turn, the chat's agent and model, and the profile's. It does so only while the chat holds no work and has no mode change, model change or agent switch pending, checked under the chat's lock, after a restored chat's history is prepared, and inside the caller's admission. Moving the chat is best effort: a failure is logged and the turn runs on what the chat runs, which its record names. A turn admitted while the chat is busy, or by a scheduled send that holds the chat's lock, runs on the agent and model the chat runs, and its record names those. A person's own `setModel` or `switchAgent` in a team chat is refused `profile_not_usable`, so nothing else moves the chat's model while a turn runs.
   Model rules: gateway-team-profile#ModelFixedPerTurn
   Required scenarios: a-turn-starts-only-on-its-profiles-agent-and-model
 - **TTURN-002**: Admission writes `TeamTurnFacts` into the turn record before the chat is marked as owing work: the owning team, the payer (`model_accounts::payer` for the provider of the agent the chat runs), the accounts (the organization, the owning team unless the organization owns the chat, the person), the initiator, how the turn arrived, the profile and its revision, and the agent and model the chat runs. With no key for the provider on the team or the organization the turn is refused `model_account_missing` and nothing is saved.
@@ -52,6 +52,17 @@ record, the one the SDK compares, not from a committed read. Apps' messages do
 not align (they open no agent). Kept: an unreadable origin refuses a team
 message (`temporarily_unavailable`, nothing saved), since its facts need the
 origin kind.
+
+Round 2 (same reviewer). Alignment still ran ahead of the submission's own
+recoveries (a stuck agent's uncertain model change, a pending mode change, a
+restored chat's deferred history), and refused the message when it failed. The
+same cause as round 1: alignment acted as if it owned the turn. Fixed:
+alignment is best effort, skips whenever a change is pending or the chat holds
+work, prepares a restored chat first, and logs a failure; the facts read the
+chat's agent and model again after alignment, so they name what the turn runs.
+The stress step removes its own profile and the team's key when it ends. Left
+for PR 2c-2: a steer gets fresh facts; the egress token will be minted from the
+run's facts.
 
 ## Verification
 

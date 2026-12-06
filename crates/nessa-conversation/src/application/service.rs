@@ -4562,13 +4562,7 @@ impl ConversationService {
         let (asked, outcome) = loop {
             if selection.is_none() && !writer.is_app() {
                 if let Ok(execution) = ExecutionId::new(execution_id.as_str()) {
-                    if let Err(error) = self.align_to_profile(&id, &caller, &execution, held).await
-                    {
-                        break (
-                            Arc::new(AtomicBool::new(false)),
-                            Ok(Err(Halt::Failed(error))),
-                        );
-                    }
+                    self.align_to_profile(&id, &caller, &execution, held).await;
                 }
             }
             let (asked, submission) = self.submission_future_permitted(
@@ -4697,7 +4691,7 @@ impl ConversationService {
             service.prepare_restored_history(&id).await?;
             let team_turn = match service.inner.metadata.load(&id).await? {
                 Some(record) if service.profile_governs(&record) => {
-                    match service.team_turn(&record).await {
+                    match service.turn_profile(&record).await {
                         Ok(turn) => turn,
                         Err(refused) => {
                             if !service.has_submission(&id, &execution).await? {
@@ -5111,6 +5105,7 @@ impl ConversationService {
                         service
                             .team_turn_facts(
                                 turn,
+                                &id,
                                 &caller.organization_id,
                                 &initiator,
                                 origin.as_ref().and_then(Option::as_ref),

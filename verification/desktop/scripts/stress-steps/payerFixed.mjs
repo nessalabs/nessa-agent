@@ -27,6 +27,7 @@ export default async function payerFixedStep(run, step, failures) {
   const [member] = group.people
   const tag = `stress-pf${step.index ?? 0}-${randomUUID()}`
   let rootId
+  let teamKeyed = false
   try {
     const listed = await admin.groups.list()
     rootId = listed.groups.find((each) => each.parentId == null).id
@@ -48,6 +49,7 @@ export default async function payerFixedStep(run, step, failures) {
       agent: run.stack.agent,
       model: other.modelId,
     })
+    group.removesOnClose(profileId)
     const channel = await group.channel(member, "payer")
     const conversationId = randomUUID()
     await member.client.conversation.create({
@@ -109,6 +111,7 @@ export default async function payerFixedStep(run, step, failures) {
     )
 
     const account = await admin.modelAccounts.get(group.groupId)
+    teamKeyed = true
     await admin.modelAccounts.setKey(
       `${tag}-team`,
       account.revision,
@@ -143,6 +146,7 @@ export default async function payerFixedStep(run, step, failures) {
       group.groupId,
       provider,
     )
+    teamKeyed = false
     const rootAccount = await admin.modelAccounts.get(rootId)
     await admin.modelAccounts.clearKey(
       `${tag}-root-clear`,
@@ -154,7 +158,22 @@ export default async function payerFixedStep(run, step, failures) {
     if (missing !== "model_account_missing")
       failures.push(`a team turn with no key anywhere answered ${missing}`)
   } finally {
-    if (rootId) await organizationPays(run, admin, rootId).catch(() => {})
+    if (teamKeyed)
+      await admin.modelAccounts
+        .get(group.groupId)
+        .then((account) =>
+          admin.modelAccounts.clearKey(
+            `${tag}-team-cleanup`,
+            account.revision,
+            group.groupId,
+            provider,
+          ),
+        )
+        .catch((error) => failures.push(`the team's key was not cleared: ${error}`))
+    if (rootId)
+      await organizationPays(run, admin, rootId).catch((error) =>
+        failures.push(`the organization's key was not restored: ${error}`),
+      )
     await group.close()
   }
 }
