@@ -138,6 +138,42 @@ impl RootFiles for DiskRootFiles {
     }
 }
 
+async fn record_import(
+    deployment: &DeploymentId,
+    imported: &nessa_sandbox::infrastructure::ImportedRoot,
+    secrets: &dyn nessa_sandbox::application::SandboxSecrets,
+    audit: &dyn AuditSink,
+) -> Result<(), RunError> {
+    let unwritten = |error: &dyn std::fmt::Display| {
+        refused(&format!(
+            "the sandbox root CA {} WAS imported, but its audit record was not written: {error}. Run the command again with --if-absent to write the record; the root stays as it is",
+            imported.fingerprint
+        ))
+    };
+    let initiator = Initiator::recorded(&imported.by.initiator)
+        .ok_or_else(|| unwritten(&"the stored root does not name who imported it"))?;
+    let mut event = AuditEvent::new(DEPLOYMENT_SANDBOX_CA_IMPORTED, initiator)
+        .with("deployment", deployment.as_str())
+        .with("cause", IMPORT_CAUSE)
+        .with("epoch", imported.by.epoch.to_string())
+        .with("fingerprint", imported.fingerprint.clone())
+        .with("not_after", imported.not_after_secs.to_string());
+    if let Some(replaced) = &imported.replaced {
+        event = event.with("replaced", replaced.clone());
+    }
+    match tokio::time::timeout(AUDIT_WAIT, audit.record(&event)).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => return Err(unwritten(&error)),
+        Err(_) => return Err(unwritten(&"the audit store did not answer in time")),
+    }
+    nessa_sandbox::infrastructure::import_recorded(secrets, &imported.fingerprint).map_err(|error| {
+        refused(&format!(
+            "the sandbox root CA {} is imported and its audit record is written, but the root was not marked as recorded: {error}. Run the command again with --if-absent; it writes the record once more",
+            imported.fingerprint
+        ))
+    })
+}
+
 pub(crate) async fn import_root(
     import: RootImport<'_>,
     files: &dyn RootFiles,
@@ -145,22 +181,32 @@ pub(crate) async fn import_root(
     audit: &dyn AuditSink,
     out: &mut dyn Write,
 ) -> Result<(), RunError> {
-    if import.if_absent {
-        let stored = secrets
-            .read(&nessa_sandbox::application::sandbox_root_ca())
-            .map_err(|error| {
-                refused(&format!(
-                    "the stored sandbox root CA was not read: {error}; nothing was changed"
-                ))
-            })?;
-        if stored.is_some() {
-            let _ = writeln!(
-                out,
-                "a sandbox root CA is already stored for deployment {}; nothing was changed",
-                import.deployment.as_str()
-            );
-            return Ok(());
-        }
+    use nessa_sandbox::infrastructure::StoredRoot;
+    let stored = nessa_sandbox::infrastructure::stored_root(secrets).map_err(|error| {
+        refused(&format!(
+            "the stored sandbox root CA was not read: {error}; nothing was changed"
+        ))
+    })?;
+    if let (StoredRoot::Unreadable(why), true) = (&stored, import.if_absent) {
+        return Err(refused(&format!(
+            "the stored sandbox root CA was not read: {why}; nothing was changed. Run the command without --if-absent to replace it"
+        )));
+    }
+    if let StoredRoot::Unrecorded(earlier) = &stored {
+        record_import(import.deployment, earlier, secrets, audit).await?;
+        let _ = writeln!(
+            out,
+            "the audit record of the sandbox root CA {}, imported earlier, was written",
+            earlier.fingerprint
+        );
+    }
+    if import.if_absent && stored != StoredRoot::Absent {
+        let _ = writeln!(
+            out,
+            "a sandbox root CA is already stored for deployment {}; it was kept",
+            import.deployment.as_str()
+        );
+        return Ok(());
     }
     let initiator = import.initiator.ok_or_else(|| {
         refused(&"this operating system account has no login name to record as the one who imported the sandbox root CA; nothing was changed")
@@ -174,29 +220,18 @@ pub(crate) async fn import_root(
     };
     let cert_pem = read(RootFile::Certificate, import.cert)?;
     let key_pem = read(RootFile::Key, import.key)?;
-    let imported =
-        nessa_sandbox::infrastructure::import_root(secrets, &cert_pem, &key_pem, import.now)
-            .map_err(|error| refused(&format!("{error}; nothing was changed")))?;
-    let mut event = AuditEvent::new(DEPLOYMENT_SANDBOX_CA_IMPORTED, initiator)
-        .with("deployment", import.deployment.as_str())
-        .with("cause", IMPORT_CAUSE)
-        .with("epoch", import.epoch.get().to_string())
-        .with("fingerprint", imported.fingerprint.clone())
-        .with("not_after", imported.not_after_secs.to_string());
-    if let Some(replaced) = &imported.replaced {
-        event = event.with("replaced", replaced.clone());
-    }
-    let unwritten = |error: &dyn std::fmt::Display| {
-        refused(&format!(
-            "the sandbox root CA {} WAS imported, but its audit record was not written: {error}",
-            imported.fingerprint
-        ))
-    };
-    match tokio::time::timeout(AUDIT_WAIT, audit.record(&event)).await {
-        Ok(Ok(())) => {}
-        Ok(Err(error)) => return Err(unwritten(&error)),
-        Err(_) => return Err(unwritten(&"the audit store did not answer in time")),
-    }
+    let imported = nessa_sandbox::infrastructure::import_root(
+        secrets,
+        &cert_pem,
+        &key_pem,
+        import.now,
+        &nessa_sandbox::infrastructure::ImportedBy {
+            initiator: initiator.as_str().to_owned(),
+            epoch: import.epoch.get(),
+        },
+    )
+    .map_err(|error| refused(&format!("{error}; nothing was changed")))?;
+    record_import(import.deployment, &imported, secrets, audit).await?;
     let _ = writeln!(
         out,
         "the sandbox root CA {} was imported for deployment {}{}",
@@ -627,6 +662,7 @@ mod tests {
             .contains(second.1.lines().nth(1).unwrap()));
         let said = String::from_utf8(out).unwrap();
         assert!(said.contains("already stored"), "{said}");
+        assert!(!held(&secrets).unwrap().contains("unrecorded"));
         let mut out = Vec::new();
         super::import_root(
             super::RootImport {
@@ -808,6 +844,176 @@ mod tests {
         assert_eq!(held(&secrets), None);
         assert!(audit.events().is_empty());
         assert!(out.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn spec_srca_006_an_import_whose_record_failed_is_recorded_by_the_next_run_before_it_succeeds(
+    ) {
+        let deployment = DeploymentId::new("acme").unwrap();
+        let (first, second) = (root(), root());
+        for (again_if_absent, kept) in [(true, &first), (false, &second)] {
+            let secrets = nessa_sandbox::infrastructure::MemorySandboxSecrets::new();
+            let mut out = Vec::new();
+            super::import_root(
+                importing(&deployment, operator()),
+                &Held::pair(&first),
+                &secrets,
+                &Refusing,
+                &mut out,
+            )
+            .await
+            .expect_err("the record was refused");
+            let still = super::import_root(
+                super::RootImport {
+                    if_absent: again_if_absent,
+                    epoch: Epoch::new(9).unwrap(),
+                    ..importing(&deployment, Initiator::operator("erin"))
+                },
+                &Held::pair(&second),
+                &secrets,
+                &Silent,
+                &mut out,
+            )
+            .await
+            .expect_err("a run that cannot write the record does not succeed")
+            .to_string();
+            assert!(still.contains("audit record was not written"), "{still}");
+            assert!(out.is_empty());
+            let owed = held(&secrets).unwrap();
+            assert!(owed.contains("unrecorded"));
+            assert!(owed.contains(first.1.lines().nth(1).unwrap()));
+            let audit = MemoryAudit::default();
+            super::import_root(
+                super::RootImport {
+                    if_absent: again_if_absent,
+                    epoch: Epoch::new(9).unwrap(),
+                    ..importing(&deployment, Initiator::operator("erin"))
+                },
+                &Held::pair(&second),
+                &secrets,
+                &audit,
+                &mut out,
+            )
+            .await
+            .unwrap();
+            let events = audit.events();
+            let field = |event: &nessa_deployment::application::AuditEvent, name: &str| {
+                event
+                    .fields
+                    .iter()
+                    .find(|(key, _)| *key == name)
+                    .map(|(_, value)| value.clone())
+            };
+            assert_eq!(events[0].initiator.as_str(), "operator:dana");
+            assert_eq!(field(&events[0], "epoch").as_deref(), Some("7"));
+            assert_eq!(field(&events[0], "replaced"), None);
+            assert_eq!(events.len(), if again_if_absent { 1 } else { 2 });
+            if let Some(next) = events.get(1) {
+                assert_eq!(next.initiator.as_str(), "operator:erin");
+                assert_eq!(field(next, "epoch").as_deref(), Some("9"));
+                assert_eq!(field(next, "replaced"), field(&events[0], "fingerprint"));
+            }
+            let stored = held(&secrets).unwrap();
+            assert!(!stored.contains("unrecorded"), "{stored}");
+            assert!(stored.contains(kept.1.lines().nth(1).unwrap()));
+            let before = audit.events().len();
+            super::import_root(
+                super::RootImport {
+                    if_absent: true,
+                    ..importing(&deployment, None)
+                },
+                &Held(Vec::new()),
+                &secrets,
+                &audit,
+                &mut out,
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                audit.events().len(),
+                before,
+                "a recorded root is left alone"
+            );
+        }
+    }
+
+    struct WritesOnce {
+        inner: nessa_sandbox::infrastructure::MemorySandboxSecrets,
+        left: std::sync::atomic::AtomicUsize,
+    }
+
+    impl nessa_sandbox::application::SandboxSecrets for WritesOnce {
+        fn read(
+            &self,
+            at: &nessa_sandbox::domain::SecretRef,
+        ) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>, nessa_sandbox::application::SecretError>
+        {
+            self.inner.read(at)
+        }
+
+        fn write(
+            &self,
+            at: &nessa_sandbox::domain::SecretRef,
+            value: &[u8],
+        ) -> Result<(), nessa_sandbox::application::SecretError> {
+            let left = self.left.load(std::sync::atomic::Ordering::SeqCst);
+            if left == 0 {
+                return Err(nessa_sandbox::application::SecretError(
+                    "the key service did not answer".to_owned(),
+                ));
+            }
+            self.left
+                .store(left - 1, std::sync::atomic::Ordering::SeqCst);
+            self.inner.write(at, value)
+        }
+
+        fn delete(
+            &self,
+            at: &nessa_sandbox::domain::SecretRef,
+        ) -> Result<(), nessa_sandbox::application::SecretError> {
+            self.inner.delete(at)
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_srca_006_a_record_whose_mark_stayed_is_written_once_more() {
+        let deployment = DeploymentId::new("acme").unwrap();
+        let secrets = WritesOnce {
+            inner: nessa_sandbox::infrastructure::MemorySandboxSecrets::new(),
+            left: std::sync::atomic::AtomicUsize::new(1),
+        };
+        let audit = MemoryAudit::default();
+        let mut out = Vec::new();
+        let failed = super::import_root(
+            importing(&deployment, operator()),
+            &Held::pair(&root()),
+            &secrets,
+            &audit,
+            &mut out,
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+        assert!(failed.contains("not marked as recorded"), "{failed}");
+        assert!(out.is_empty());
+        assert_eq!(audit.events().len(), 1);
+        secrets.left.store(1, std::sync::atomic::Ordering::SeqCst);
+        super::import_root(
+            super::RootImport {
+                if_absent: true,
+                ..importing(&deployment, None)
+            },
+            &Held(Vec::new()),
+            &secrets,
+            &audit,
+            &mut out,
+        )
+        .await
+        .unwrap();
+        let events = audit.events();
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0], events[1]);
+        assert!(!held(&secrets.inner).unwrap().contains("unrecorded"));
     }
 
     #[tokio::test(start_paused = true)]

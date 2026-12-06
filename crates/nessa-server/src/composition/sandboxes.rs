@@ -29,10 +29,10 @@ use nessa_gateway::{
 };
 use nessa_sandbox::{
     application::{
-        sandbox_root_ca, wall_clock, AdoptionConfig, Budgets, ControllerParts, ControllerTerm,
-        EgressAllowSet, EgressError, MeteredAudit, MeteredProvider, NativeSnapshots,
-        ProfileGitHosts, RunnerAdmission, RunnerTokens, SandboxController, SandboxMeter,
-        SandboxProvider, SandboxSecrets, SnapshotUploads, SpecTemplate,
+        wall_clock, AdoptionConfig, Budgets, ControllerParts, ControllerTerm, EgressAllowSet,
+        EgressError, MeteredAudit, MeteredProvider, NativeSnapshots, ProfileGitHosts,
+        RunnerAdmission, RunnerTokens, SandboxController, SandboxMeter, SandboxProvider,
+        SandboxSecrets, SnapshotUploads, SpecTemplate,
     },
     infrastructure::{
         local_process::{ChildRunners, LocalProcessConfig, LocalProcessProvider},
@@ -162,18 +162,22 @@ impl RootSource {
 }
 
 pub(crate) fn ensure_root(secrets: &dyn SandboxSecrets, source: RootSource) -> Result<(), String> {
-    let rooted = secrets
-        .read(&sandbox_root_ca())
-        .map_err(|error| error.to_string())?;
+    use nessa_sandbox::infrastructure::StoredRoot;
+    let rooted =
+        nessa_sandbox::infrastructure::stored_root(secrets).map_err(|error| error.to_string())?;
     match (rooted, source) {
-        (Some(_), _) => Ok(()),
-        (None, RootSource::MadeHere) => write_test_root(secrets)
+        (StoredRoot::Unrecorded(owed), RootSource::Imported) => Err(format!(
+            "the sandbox root CA {} is stored but its import has no audit record yet; run `nessa deployment import-sandbox-ca --if-absent --cert FILE --key FILE` to write it",
+            owed.fingerprint
+        )),
+        (StoredRoot::Absent, RootSource::MadeHere) => write_test_root(secrets)
             .map(|_| ())
             .map_err(|error| format!("{error:?}")),
-        (None, RootSource::Imported) => Err(
+        (StoredRoot::Absent, RootSource::Imported) => Err(
             "no sandbox root CA was imported; run `nessa deployment import-sandbox-ca --cert FILE --key FILE` first"
                 .to_owned(),
         ),
+        (_, _) => Ok(()),
     }
 }
 

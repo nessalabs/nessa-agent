@@ -703,6 +703,36 @@ mod tests {
     }
 
     #[test]
+    fn spec_srca_006_a_gateway_does_not_start_on_a_root_whose_import_is_not_recorded() {
+        use crate::composition::sandboxes::{ensure_root, RootSource};
+        use nessa_sandbox::infrastructure::{
+            import_recorded, import_root, write_test_root, ImportedBy, MemorySandboxSecrets,
+        };
+        let made = MemorySandboxSecrets::new();
+        write_test_root(&made).unwrap();
+        let pair: serde_json::Value =
+            serde_json::from_slice(&made.read(&sandbox_root_ca()).unwrap().unwrap()).unwrap();
+        let (rows, wraps) = (MemorySealedRows::new(), wraps());
+        let secrets = leader(&rows, &wraps, 2).sandbox_secrets();
+        let imported = import_root(
+            secrets.as_ref(),
+            pair["certPem"].as_str().unwrap(),
+            pair["keyPem"].as_str().unwrap(),
+            std::time::SystemTime::now(),
+            &ImportedBy {
+                initiator: "operator:dana".to_owned(),
+                epoch: 2,
+            },
+        )
+        .unwrap();
+        let refused = ensure_root(secrets.as_ref(), RootSource::Imported).unwrap_err();
+        assert!(refused.contains("no audit record yet"), "{refused}");
+        assert!(refused.contains(&imported.fingerprint), "{refused}");
+        import_recorded(secrets.as_ref(), &imported.fingerprint).unwrap();
+        ensure_root(secrets.as_ref(), RootSource::Imported).unwrap();
+    }
+
+    #[test]
     fn spec_dsec_007_the_sandbox_root_is_made_once() {
         let (rows, wraps) = (MemorySealedRows::new(), wraps());
         let first = leader(&rows, &wraps, 2).sandbox_secrets();
