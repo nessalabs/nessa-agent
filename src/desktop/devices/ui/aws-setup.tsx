@@ -366,7 +366,7 @@ export function AwsSetup({
               Looking for Nessa in this account
             </LoadingText>
           )}
-          {page === "looking" && view && (
+          {page === "looking" && view && !stopped && (
             <Button
               variant="tinted"
               size="30"
@@ -375,6 +375,9 @@ export function AwsSetup({
             >
               Stop
             </Button>
+          )}
+          {page === "looking" && view && stopped && (
+            <AnotherProfile disabled={busy} onPress={() => leave(view)} />
           )}
         </div>
       </>

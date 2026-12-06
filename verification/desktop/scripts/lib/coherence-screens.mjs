@@ -370,6 +370,7 @@ export const screens = [
     "review-update",
     "working",
     "verifying",
+    "stopped",
     "ready",
   ].map(awsSetup),
   {

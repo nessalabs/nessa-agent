@@ -183,3 +183,12 @@ it("reads a working step that says what went wrong as stopped, not moving", () =
     expect(awsStopped(view(step))).toBe(false)
   }
 })
+
+it("says where a stopped setup stopped, on the row it was working on", () => {
+  const rows = workRows({ ...view("following"), trouble: { message: "no" } })
+  expect(rows.map((row) => row.detail)).toEqual([
+    "Nessa stopped while AWS was applying the changes.",
+    "Deleting the stack by accident is turned off.",
+    "Waiting for the gateway to answer on Nessa 1.2.0.",
+  ])
+})

@@ -22,7 +22,7 @@ Devices view over a stand-in for the gateway's AWS setup. With --mock naming
 a folder of the mock's shots (mock-<state>.png), each is put beside its
 build shot.
 
-  cloud profiles looking foreign create refused review working verifying
+  cloud profiles looking foreign create refused review working verifying stopped
   ready update review-update undone removable not-serving`,
 }
 

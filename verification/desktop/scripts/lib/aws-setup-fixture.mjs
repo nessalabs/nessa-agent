@@ -16,6 +16,7 @@ export const awsSetupStates = {
   review: { page: "review" },
   working: { page: "working" },
   verifying: { page: "working" },
+  stopped: { page: "working" },
   ready: { page: "ready", address: true },
   update: { page: "update", address: true },
   "review-update": { page: "review" },

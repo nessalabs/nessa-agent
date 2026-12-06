@@ -78,6 +78,11 @@ const views: Record<string, AwsSetupView | undefined> = {
     },
   },
   review: { ...base, step: "shown", offer: "create", changes: made },
+  stopped: {
+    ...base,
+    step: "following",
+    trouble: { code: "aws_unavailable", message: "AWS did not answer in time." },
+  },
   working: { ...base, step: "following", offer: "create", changes: made },
   verifying: { ...base, step: "verifying", offer: "create", changes: made },
   ready: { ...base, step: "ready" },

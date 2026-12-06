@@ -271,9 +271,16 @@ export function workRows(view: AwsSetupView): readonly WorkRow[] {
       detail: `Waiting for the gateway to answer on Nessa ${view.release}.`,
     },
   } as const
+  const stopped = awsStopped(view)
+  const halted = {
+    apply: "Nessa stopped while AWS was applying the changes.",
+    protect: "Nessa stopped before it knew deleting the stack was turned off.",
+    verify: `Nessa stopped before the gateway answered on Nessa ${view.release}.`,
+  } as const
   return workOrder.map((id, index) => ({
     id,
-    ...words[id],
+    name: words[id].name,
+    detail: stopped && index === at ? halted[id] : words[id].detail,
     state: index < at ? "done" : index === at ? "working" : "waiting",
   }))
 }
