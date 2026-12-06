@@ -42,10 +42,17 @@ pub(crate) async fn compose(
     let Some(secrets) = secrets else {
         return Ok(product);
     };
-    let key = secrets.connector_row_key().await?;
-    let seal = KeySeal::new(key.expose()).map_err(|_| {
-        RunError::Authentication("the connector credential key is not a key".into())
-    })?;
+    let seal = match secrets.connector_row_key().await {
+        Ok(key) => KeySeal::new(key.expose()).ok(),
+        Err(error) => {
+            tracing::warn!(error = %error, "the connector credential key could not be read");
+            None
+        }
+    };
+    let Some(seal) = seal else {
+        tracing::warn!("team connectors are off: their credential key is unusable");
+        return Ok(product);
+    };
     let Some(http) = HttpsOAuth::new() else {
         tracing::warn!(
             "the HTTPS client for connector sign-in could not be built; team connectors are off"
