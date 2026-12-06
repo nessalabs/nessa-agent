@@ -414,7 +414,7 @@ async function startStack(options) {
     throw error
   }
   const github =
-    knobs.githubs > 0
+    knobs.githubs > 0 || selected.some((step) => step.kind === "teamGithubApp")
       ? await startFakeGithub({ clockBehindSeconds: GITHUB_CLOCK_BEHIND })
       : null
   // The `boatSignIn` step's Boat. Its access tokens last a minute, inside

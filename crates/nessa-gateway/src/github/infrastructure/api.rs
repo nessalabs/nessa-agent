@@ -43,8 +43,8 @@ const MAX_ETAG_BYTES: usize = 256;
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
 pub struct GithubHttps {
-    app: GithubApp,
-    client: reqwest::Client,
+    pub(super) app: GithubApp,
+    pub(super) client: reqwest::Client,
 }
 
 impl GithubHttps {
@@ -83,7 +83,7 @@ impl GithubHttps {
             .map_err(|failed| failed.failure)
     }
 
-    async fn send_within(
+    pub(super) async fn send_within(
         &self,
         request: reqwest::RequestBuilder,
         limit: usize,

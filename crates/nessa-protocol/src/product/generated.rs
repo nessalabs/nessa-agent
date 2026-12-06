@@ -7834,6 +7834,38 @@ pub struct BudgetSetParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubAppReadParams {}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubAppReadResult {
+    pub registered: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_id: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slug: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install_url: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubAppRegisterParams {
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_organization: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubAppRegisterResult {
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deadline_ms: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConnectorAuthorizeResult {
     pub status: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7894,6 +7926,12 @@ pub enum ConnectorErrorCode {
     AuditUnavailable,
     #[serde(rename = "connector_forbidden")]
     ConnectorForbidden,
+    #[serde(rename = "github_app_not_registered")]
+    GithubAppNotRegistered,
+    #[serde(rename = "github_app_unavailable")]
+    GithubAppUnavailable,
+    #[serde(rename = "github_installation_unknown")]
+    GithubInstallationUnknown,
 }
 impl ConnectorErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -7911,6 +7949,9 @@ impl ConnectorErrorCode {
             Self::ConnectorStoreUnavailable => "connector_store_unavailable",
             Self::AuditUnavailable => "audit_unavailable",
             Self::ConnectorForbidden => "connector_forbidden",
+            Self::GithubAppNotRegistered => "github_app_not_registered",
+            Self::GithubAppUnavailable => "github_app_unavailable",
+            Self::GithubInstallationUnknown => "github_installation_unknown",
         }
     }
 }
@@ -8713,6 +8754,8 @@ pub mod product_method {
     pub const CONVERSATION_SET_PROFILE: &str = "conversation.setProfile";
     pub const CONNECTOR_AUTHORIZE: &str = "connector.authorize";
     pub const CONNECTOR_REVOKE: &str = "connector.revoke";
+    pub const GITHUB_APP_READ: &str = "githubApp.read";
+    pub const GITHUB_APP_REGISTER: &str = "githubApp.register";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -8918,7 +8961,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 271
+                items.len() <= 273
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -9215,6 +9258,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "conversation.setProfile",
     "connector.authorize",
     "connector.revoke",
+    "githubApp.read",
+    "githubApp.register",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -9826,6 +9871,10 @@ pub enum ProductMethod {
     ConnectorAuthorize,
     /// `connector.revoke`
     ConnectorRevoke,
+    /// `githubApp.read`
+    GithubAppRead,
+    /// `githubApp.register`
+    GithubAppRegister,
 }
 
 impl ProductMethod {
@@ -10103,6 +10152,8 @@ impl ProductMethod {
         ProductMethod::ConversationSetProfile,
         ProductMethod::ConnectorAuthorize,
         ProductMethod::ConnectorRevoke,
+        ProductMethod::GithubAppRead,
+        ProductMethod::GithubAppRegister,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -10387,6 +10438,8 @@ impl ProductMethod {
             "conversation.setProfile" => Some(ProductMethod::ConversationSetProfile),
             "connector.authorize" => Some(ProductMethod::ConnectorAuthorize),
             "connector.revoke" => Some(ProductMethod::ConnectorRevoke),
+            "githubApp.read" => Some(ProductMethod::GithubAppRead),
+            "githubApp.register" => Some(ProductMethod::GithubAppRegister),
             _ => None,
         }
     }
@@ -10668,6 +10721,8 @@ impl ProductMethod {
             ProductMethod::ConversationSetProfile => "conversation.setProfile",
             ProductMethod::ConnectorAuthorize => "connector.authorize",
             ProductMethod::ConnectorRevoke => "connector.revoke",
+            ProductMethod::GithubAppRead => "githubApp.read",
+            ProductMethod::GithubAppRegister => "githubApp.register",
         }
     }
 
@@ -10947,6 +11002,8 @@ impl ProductMethod {
             ProductMethod::ConversationSetProfile => Some("conversation.write"),
             ProductMethod::ConnectorAuthorize => Some("conversation.write"),
             ProductMethod::ConnectorRevoke => Some("conversation.write"),
+            ProductMethod::GithubAppRead => Some("conversation.write"),
+            ProductMethod::GithubAppRegister => Some("conversation.write"),
         }
     }
 
@@ -11227,6 +11284,8 @@ impl ProductMethod {
             ProductMethod::ConversationSetProfile => false,
             ProductMethod::ConnectorAuthorize => false,
             ProductMethod::ConnectorRevoke => false,
+            ProductMethod::GithubAppRead => false,
+            ProductMethod::GithubAppRegister => false,
         }
     }
 
@@ -11505,6 +11564,8 @@ impl ProductMethod {
             ProductMethod::ConversationSetProfile => ProductLane::Requests,
             ProductMethod::ConnectorAuthorize => ProductLane::Requests,
             ProductMethod::ConnectorRevoke => ProductLane::Requests,
+            ProductMethod::GithubAppRead => ProductLane::Requests,
+            ProductMethod::GithubAppRegister => ProductLane::Requests,
         }
     }
 
@@ -11802,6 +11863,8 @@ impl ProductMethod {
             ProductMethod::ConversationSetProfile => Some(&["ConversationMutationResult"]),
             ProductMethod::ConnectorAuthorize => Some(&["ConnectorAuthorizeResult"]),
             ProductMethod::ConnectorRevoke => Some(&["ConnectorChangeResult"]),
+            ProductMethod::GithubAppRead => Some(&["GithubAppReadResult"]),
+            ProductMethod::GithubAppRegister => Some(&["GithubAppRegisterResult"]),
         }
     }
 
@@ -12694,6 +12757,12 @@ impl ProductMethod {
             ProductMethod::ConnectorRevoke => ProductParams::ConnectorRevoke(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::GithubAppRead => ProductParams::GithubAppRead(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::GithubAppRegister => ProductParams::GithubAppRegister(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
         })
     }
 }
@@ -12976,6 +13045,8 @@ pub enum ProductParams {
     ConversationSetProfile(ConversationSetProfileParams),
     ConnectorAuthorize(ConnectorRefParams),
     ConnectorRevoke(ConnectorRefParams),
+    GithubAppRead(GithubAppReadParams),
+    GithubAppRegister(GithubAppRegisterParams),
 }
 
 impl ProductParams {
@@ -13278,6 +13349,8 @@ impl ProductParams {
             ProductParams::ConversationSetProfile(_) => ProductMethod::ConversationSetProfile,
             ProductParams::ConnectorAuthorize(_) => ProductMethod::ConnectorAuthorize,
             ProductParams::ConnectorRevoke(_) => ProductMethod::ConnectorRevoke,
+            ProductParams::GithubAppRead(_) => ProductMethod::GithubAppRead,
+            ProductParams::GithubAppRegister(_) => ProductMethod::GithubAppRegister,
         }
     }
 }

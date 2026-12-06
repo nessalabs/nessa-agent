@@ -1,4 +1,5 @@
 import { groupWithPeople, refusal } from "../lib/stress-groups.mjs"
+import { FormBrowser as Browser } from "../lib/form-browser.mjs"
 import { consentInBrowser } from "../lib/team-consent.mjs"
 
 export const plan = {
@@ -11,33 +12,6 @@ export const plan = {
 
 const expect = (failures, got, want, what) => {
   if (got !== want) failures.push(`${what}: ${got}, not ${want}`)
-}
-
-class Browser {
-  cookies = new Map()
-
-  async get(url, { method = "GET", body, origin } = {}) {
-    const headers = {}
-    if (method === "POST") headers.origin = origin ?? new URL(url).origin
-    if (this.cookies.size)
-      headers.cookie = [...this.cookies]
-        .map(([name, value]) => `${name}=${value}`)
-        .join("; ")
-    if (body) headers["content-type"] = "application/x-www-form-urlencoded"
-    const answer = await fetch(url, { method, body, headers, redirect: "manual" })
-    for (const line of answer.headers.getSetCookie?.() ?? []) {
-      const [pair, ...attributes] = line.split(";")
-      const [name, value] = pair.split("=")
-      if (attributes.some((each) => each.trim().toLowerCase() === "max-age=0"))
-        this.cookies.delete(name.trim())
-      else this.cookies.set(name.trim(), value)
-    }
-    return {
-      status: answer.status,
-      location: answer.headers.get("location"),
-      text: await answer.text(),
-    }
-  }
 }
 
 const field = (html, name) => new RegExp(`name=${name} value="([^"]+)"`).exec(html)?.[1]
