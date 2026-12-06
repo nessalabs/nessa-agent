@@ -3575,6 +3575,33 @@ mod turn_outcome_records {
     }
 
     #[tokio::test]
+    async fn spec_ttoken_012_a_retry_after_a_failed_save_saves_the_kept_outcome() {
+        let (manager, lease, active) = manager(1).await;
+        lease.fail_save.store(true, Ordering::SeqCst);
+        assert!(matches!(
+            manager
+                .record_turn_outcome(active.clone(), outcome("refused"))
+                .await,
+            Err(TurnOutcomeError::Storage(_))
+        ));
+        assert!(lease
+            .load()
+            .await
+            .unwrap()
+            .snapshot()
+            .unwrap()
+            .turn_outcomes
+            .is_empty());
+        lease.fail_save.store(false, Ordering::SeqCst);
+        let again = manager
+            .record_turn_outcome(active, outcome("refused"))
+            .await
+            .unwrap();
+        let saved = lease.load().await.unwrap();
+        assert_eq!(saved.snapshot().unwrap().turn_outcomes, vec![again]);
+    }
+
+    #[tokio::test]
     async fn spec_ttoken_012_an_outcome_for_an_unknown_turn_records_nothing() {
         let (manager, lease, _) = manager(0).await;
         let saves = lease.changes.lock().unwrap().len();

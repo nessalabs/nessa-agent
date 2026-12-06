@@ -2015,6 +2015,9 @@ impl SessionManager {
             outcome.clone(),
         )?
         else {
+            self.save_observed(&mut evidence)
+                .await
+                .map_err(super::TurnOutcomeError::Storage)?;
             return Ok(super::TurnOutcomeRecord { turn, outcome });
         };
         evidence

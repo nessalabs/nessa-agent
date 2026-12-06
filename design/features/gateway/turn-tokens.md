@@ -64,6 +64,8 @@ Round 2 (Codex, head 42fd61a). Two findings, one cause again: the local team hos
 
 Round 3 (Codex, head 87c3d2e). One finding: asking the team home and then the agent's own one after the other doubled the deletion's worst case past the budget the client waits for (`conversationDeleteTimeoutMs`). The cause: the composed operation took a second budget nobody published. Fixed by asking both homes at once, so the published one-exchange budget still bounds it.
 
+TTOKEN-012 round 1 (Codex, head 9e86c53). One finding: a retry of the same outcome after a failed save answered saved from memory without writing it. The cause: the idempotent answer looked at the retained record, not at what storage holds. Fixed in the manager: the same-outcome path flushes retained evidence before it answers (`spec_ttoken_012_a_retry_after_a_failed_save_saves_the_kept_outcome`).
+
 ## Verification
 
 - `spec_ttoken_001_a_running_team_turn_gets_a_token_naming_its_sandbox` in `crates/nessa-gateway/tests/sandbox_runner/hub.rs`.
