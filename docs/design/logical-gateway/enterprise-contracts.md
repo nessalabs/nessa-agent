@@ -388,7 +388,7 @@ pub struct DeploymentRuntime { pub deployment: DeploymentId, pub route_state: Pr
 
 ```rust
 pub struct PlacementEpoch(u64);                                                        // at least 1; decimal text on the wire
-pub struct HostName(Box<str>);                                                         // lowercase DNS labels, no port, no trailing dot, at most 253 bytes
+pub struct HostName(Box<str>);                                                         // lowercase DNS labels, no port, no trailing dot, last label not all digits, at most 253 bytes
 pub type RouteAddress = nessa_deployment::RelayAddress;                                // host:port
 pub struct ReplicaWeight { pub replica: SlotId, pub address: RouteAddress, pub weight: u16 }   // 0 = no new sockets
 pub struct CellPlacement { pub cell: CellId, pub epoch: PlacementEpoch, pub replicas: Vec<ReplicaWeight> }
@@ -400,13 +400,15 @@ pub struct PlacementSnapshot { pub deployments: BTreeMap<DeploymentId, Deploymen
                                pub cells: BTreeMap<CellId, CellPlacement>, pub keys: BTreeMap<RouteKey, DeploymentId> }
 pub enum RouteDecision { Forward { cell: CellId, replica: SlotId }, UnknownHost, NoReplica }
 pub fn key_for_host(raw: &str, domain: &HostName) -> Option<RouteKey>;                 // pure; None = not a host name
+pub fn alias_allowed(alias: &HostName, domain: &HostName) -> bool;                     // pure; false at or under the routing domain
 pub fn route(cache: &PlacementSnapshot, key: &RouteKey, pick: u64) -> RouteDecision;   // pure
 pub fn apply(cache: &mut PlacementSnapshot, update: PlacementUpdate) -> bool;         // keeps the newer epoch only; says whether the cache moved
 pub enum PlacementError { Unavailable(String), Corrupt(String), Stale { epoch: PlacementEpoch }, NotFound, Taken }
 ```
 
 Rules of the pure functions:
-- **Host to key.** `key_for_host` drops a port and a trailing dot and lowercases. A host that is exactly one label under the router's routing domain is `RouteKey::Deployment(<that label>)`: the deployment id is read from the name and no table is consulted. Every other host is `RouteKey::Host`, an alias to look up. So an alias can never shadow a deployment's own name.
+- **Host to key.** `key_for_host` drops one port (1 to 5 digits, at most 65535) and one trailing dot, and lowercases ASCII letters only: a letter outside ASCII is never folded into one inside it, and an address literal is not a host name (both `None`). A host that is exactly one label under the router's routing domain is `RouteKey::Deployment(<that label>)`: the deployment id is read from the name and no table is consulted. Every other host is `RouteKey::Host`, an alias to look up.
+- **Aliases.** The store that owns the bindings is built with the routing domain and refuses an alias at or under it (`alias_allowed`, answer `Taken`): names there are deployment ids. A router on that domain never looks such a host up, so an alias cannot shadow a deployment's own name.
 - **Bindings.** `keys` holds only `Host` and `NativeKey` bindings. A binding names one deployment, never changes and is never removed, so it outlives its deployment's removal and the name or key is never given to another deployment. `apply` ignores a `Key` update for a key that is already bound.
 - **Removal is remembered.** `removed` holds the epoch at which a deployment was last unplaced, so a late, older `Deployment` update of it is dropped. A deployment is in `deployments` or in `removed`, never both. A newer placement clears the removal.
 - **Any order.** For any set of updates the authority issued, `apply` leaves the same cache whatever the order and however often each is delivered (exhaustive test in `nessa-placement/src/domain/placement.rs`; CellRouting `RouterConverges`).
@@ -934,21 +936,21 @@ pub trait PlacementStore: Send + Sync + 'static {            // control plane; t
 ```
 
 Guarantees:
-- **One sequence.** The authority draws every epoch from one sequence, so each change takes an epoch above every earlier change of any deployment or cell. A cell's 421 epoch and a deployment's epoch are therefore comparable, and `resolve(key, n + 1)` means "the authority at or after the change the cell saw".
+- **One sequence.** The authority draws every epoch from one sequence, so each change (a placement, a removal, a cell's replicas or weights, a new binding) takes an epoch above every earlier change of any kind. A cell's 421 epoch `n` is the epoch of the placement change the cell last committed, and `resolve(key, n)` means "the authority at or after that change": it answers also when that change is the newest one.
 - **Compare and set.** Every change names the epoch it expects: the cell's for `replica` and `set_weight`, the deployment's for `place` and `remove`. `None` means "never seen". A mismatch is `Stale { epoch }` with the current epoch; a thing that does not exist is `NotFound`.
 - **Cells.** `replica` registers a replica's address in a cell and creates the cell at its first replica. A new replica starts at weight 0; a known one keeps its weight when its address moves. `place` refuses a cell that has not registered (`NotFound`).
 - **Removal.** `remove` leaves a tombstone at its epoch. Placing the deployment again names that epoch.
 - **Names and keys.** `register_key` and `alias` bind to a placed deployment (`NotFound` otherwise), are idempotent for the same deployment, and answer `Taken` for any other, also after the first deployment was removed.
-- **Feed.** `watch` may lose, repeat and reorder; a subscriber that applies what it delivers converges on `snapshot`. `resolve` reads the authority and answers `Stale` when the authority is behind `at_least`.
+- **Feed.** `watch` may lose, repeat and reorder; a subscriber that applies what it delivers converges on `snapshot`, also after it fell behind (the memory feed replays the current state to a subscriber that lagged; the Postgres feed reads current state above its cursor). `resolve` reads the authority and answers `Stale { epoch }` with the authority's newest epoch when that is below `at_least`, and `NotFound` when the authority has had no change at all.
 - The contract suite (`nessa_placement::application::contract_tests::placement_contract`, on the memory and Postgres adapters) covers each line above, that weight 0 is never picked, and that K maps to exactly one deployment. Proportional picks, reorder and redelivery are exhaustive unit tests of the pure functions.
-- The shared vectors `protocol/router/vectors.json` (host to key; updates to cache; cache + key + pick to decision) are run by the Rust tests and by the Worker's tests, and are checked against `protocol/router/v1.json`.
+- The shared vectors `protocol/router/vectors.json` (host to key; updates to cache; cache + key + pick to decision; wire values with the verdict of the schema and of a decoder) are run by the Rust tests and by the Worker's tests, and are checked against `protocol/router/v1.json`. The decoder accepts nothing the schema refuses; where the schema accepts what a decoder refuses (a number's range, a repeat), the case says so.
 
 Adapters:
 - memory (`nessa_placement::infrastructure::MemoryPlacement`);
 - the Postgres control-plane store and feed (`nessa-postgres/src/placement.rs`, schema `cp`): every change locks the one sequence row, so epochs commit in order and the feed's poll by "epoch above my cursor" misses nothing;
 - a Cloudflare Worker (`deploy/router-worker/`), whose KV is a cache only. A control-plane job fills it, and `resolve` is an authenticated `GET /v1/placement/resolve` on the control plane.
 
-A cell asked for a deployment it does not serve answers 421 before the upgrade, with `Nessa-Placement-Epoch: <n>`. The router then calls `resolve(key, n+1)` and retries once. Otherwise it answers 503 with `Retry-After`.
+A cell asked for a deployment it does not serve answers 421 before the upgrade, with `Nessa-Placement-Epoch: <n>`, the `placement_epoch` of its tenancy row (the placement change it last committed, or 1 when it never served the deployment). The router then calls `resolve(key, n)` and retries once. Otherwise it answers 503 with `Retry-After`.
 
 Drain (`drain(replica, window_ms)`, through the cell admin API):
 1. `set_weight(r, 0)`.

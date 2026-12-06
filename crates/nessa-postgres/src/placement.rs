@@ -6,8 +6,8 @@ use nessa_placement::application::{
     PlacementError, PlacementFeed, PlacementStore, PlacementUpdates,
 };
 use nessa_placement::{
-    apply, CellPlacement, DeploymentPlacement, HostName, PlacementEpoch, PlacementSnapshot,
-    PlacementUpdate, ReplicaWeight, RouteAddress, RouteKey,
+    alias_allowed, apply, CellPlacement, DeploymentPlacement, HostName, PlacementEpoch,
+    PlacementSnapshot, PlacementUpdate, ReplicaWeight, RouteAddress, RouteKey,
 };
 use std::{collections::VecDeque, sync::Arc, time::Duration};
 use tokio_postgres::{IsolationLevel, Row, Transaction};
@@ -49,6 +49,7 @@ pub struct PostgresPlacement {
 
 struct Shared {
     pool: Pool,
+    domain: HostName,
     poll: Duration,
     sql: Statements,
 }
@@ -75,7 +76,12 @@ struct Statements {
 }
 
 impl PostgresPlacement {
-    pub async fn open(pool: Pool, schema: &str, poll: Duration) -> Result<Self, PostgresError> {
+    pub async fn open(
+        pool: Pool,
+        schema: &str,
+        domain: HostName,
+        poll: Duration,
+    ) -> Result<Self, PostgresError> {
         if !valid_identifier(schema) {
             return Err(PostgresError::Invalid(format!("schema name {schema:?}")));
         }
@@ -92,6 +98,7 @@ impl PostgresPlacement {
         Ok(Self {
             shared: Arc::new(Shared {
                 pool,
+                domain,
                 poll,
                 sql: Statements {
                     lock: format!("SELECT epoch FROM {sequence} FOR UPDATE"),
@@ -141,7 +148,7 @@ impl PostgresPlacement {
                     replicas_after: format!(
                         "SELECT r.cell, r.slot, r.address, r.weight FROM {replicas} r
                            JOIN {cells} c ON c.cell=r.cell
-                          WHERE c.epoch > $1 ORDER BY r.cell, r.slot"
+                          WHERE c.epoch > $1 ORDER BY r.cell COLLATE \"C\", r.slot COLLATE \"C\""
                     ),
                     keys_after: format!(
                         "SELECT kind, key, deployment FROM {keys} WHERE epoch > $1 ORDER BY epoch"
@@ -276,7 +283,12 @@ impl Shared {
         >,
     {
         let mut client = self.pool.get().await.map_err(unavailable)?;
-        let transaction = client.transaction().await.map_err(unavailable)?;
+        let transaction = client
+            .build_transaction()
+            .isolation_level(IsolationLevel::ReadCommitted)
+            .start()
+            .await
+            .map_err(unavailable)?;
         let row = transaction
             .query_one(&self.sql.lock, &[])
             .await
@@ -560,6 +572,9 @@ impl PlacementStore for PostgresPlacement {
         alias: &HostName,
         deployment: &DeploymentId,
     ) -> Result<(), PlacementError> {
+        if !alias_allowed(alias, &self.shared.domain) {
+            return Err(PlacementError::Taken);
+        }
         self.shared
             .bind(RouteKey::Host(alias.clone()), deployment)
             .await
@@ -600,9 +615,13 @@ impl PlacementFeed for PostgresPlacement {
                     nessa_timer::clock::sleep(watch.shared.poll).await;
                 }
                 watch.polled = true;
-                if let Ok((sequence, updates)) = watch.shared.changes(watch.cursor).await {
-                    watch.cursor = sequence;
-                    watch.ready.extend(updates);
+                match watch.shared.changes(watch.cursor).await {
+                    Ok((sequence, updates)) => {
+                        watch.cursor = sequence;
+                        watch.ready.extend(updates);
+                    }
+                    Err(PlacementError::Corrupt(_)) => return None,
+                    Err(_) => {}
                 }
             }
         })
@@ -629,10 +648,11 @@ impl PlacementFeed for PostgresPlacement {
             .map_err(unavailable)?
             .get(0);
         if u64::try_from(sequence).map_err(corrupt)? < at_least.get() {
-            return Err(match read_epoch(sequence) {
-                Ok(epoch) => PlacementError::Stale { epoch },
-                Err(_) => PlacementError::NotFound,
-            });
+            return Err(
+                read_epoch(sequence).map_or(PlacementError::NotFound, |epoch| {
+                    PlacementError::Stale { epoch }
+                }),
+            );
         }
         let row = match stored_key(key) {
             Some((kind, text)) => transaction

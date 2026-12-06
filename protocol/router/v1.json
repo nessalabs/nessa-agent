@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "nessa:router/v1",
   "title": "Placement: which cell serves a deployment, the updates a router caches, the resolve read, and the shared decision vectors",
-  "$comment": "File protocol/router/v1.json, owned by P3-2. Rust authority: crate nessa-placement, module infrastructure::wire (serde tag 'kind', deny_unknown_fields); crates/nessa-placement/tests/vectors.rs runs protocol/router/vectors.json through nessa_placement::{key_for_host, apply, route}, and scripts/router-vectors.test.mjs checks that file against this schema. Every router adapter (the Rust router and the Worker in deploy/router-worker/) runs the same vectors. A cell that does not serve the deployment it is asked for answers HTTP 421 before the WebSocket upgrade with the header Nessa-Placement-Epoch: <PlacementEpoch>; the router then sends ResolveRequest with atLeast one above that epoch and retries once, and otherwise answers 503 with Retry-After.",
+  "$comment": "File protocol/router/v1.json, owned by P3-2. Rust authority: crate nessa-placement, module infrastructure::wire (serde tag 'kind', deny_unknown_fields); crates/nessa-placement/tests/vectors.rs runs the wire cases through its decoder and protocol/router/vectors.json through nessa_placement::{key_for_host, apply, route}, and scripts/router-vectors.test.mjs checks that file against this schema. Every router adapter (the Rust router and the Worker in deploy/router-worker/) runs the same vectors. A cell that does not serve the deployment it is asked for answers HTTP 421 before the WebSocket upgrade with the header Nessa-Placement-Epoch: <PlacementEpoch>; the router then sends ResolveRequest with atLeast equal to that epoch and retries once, and otherwise answers 503 with Retry-After.",
   "$defs": {
     "Label": {
       "type": "string",
@@ -12,14 +12,14 @@
     "PlacementEpoch": {
       "type": "string",
       "pattern": "^[1-9][0-9]{0,19}$",
-      "description": "A u64 of at least 1 as decimal text, so no reader rounds it. The control plane draws every epoch from one sequence: each change takes an epoch above every earlier change. A reader keeps, per deployment and per cell, only the update with the highest epoch."
+      "description": "A u64 of at least 1 as decimal text, so no reader rounds it. The control plane draws every epoch from one sequence: each change takes an epoch above every earlier change. A reader keeps, per deployment and per cell, only the update with the highest epoch. The decoder refuses a value above 18446744073709551615, which this pattern cannot say."
     },
     "HostName": {
       "type": "string",
       "minLength": 1,
       "maxLength": 253,
       "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$",
-      "description": "A host name as the router compares it: lowercase, no port, no trailing dot."
+      "description": "A host name as the router compares it: lowercase, no port, no trailing dot. The decoder also refuses a name whose last label is all digits (an address, not a name), which this pattern cannot say."
     },
     "RouteKey": {
       "description": "What a socket is routed by. deployment: the host was <deployment>.<routing domain>, so the first label is the deployment id and no table is read. host: any other host, an alias bound to one deployment. native: the 32-byte public key K of a native relay Connect, as 64 lowercase hexadecimal digits.",
@@ -76,9 +76,10 @@
         },
         "address": {
           "type": "string",
-          "minLength": 1,
+          "minLength": 3,
           "maxLength": 255,
-          "description": "host:port the router forwards to."
+          "pattern": "^[A-Za-z0-9.\\[\\]:-]+:[1-9][0-9]{0,4}$",
+          "description": "host:port the router forwards to. The decoder also refuses a port above 65535."
         },
         "weight": {
           "type": "integer",
@@ -135,7 +136,7 @@
           "items": {
             "$ref": "#/$defs/ReplicaWeight"
           },
-          "description": "Each replica once, in the order a pick walks them."
+          "description": "Each replica once (the decoder refuses a repeat), in the order a pick walks them."
         }
       }
     },
@@ -145,8 +146,7 @@
       "required": ["key", "deployment"],
       "properties": {
         "key": {
-          "$ref": "#/$defs/RouteKey",
-          "description": "host or native only."
+          "$ref": "#/$defs/BoundKey"
         },
         "deployment": {
           "$ref": "#/$defs/Label"
@@ -211,7 +211,8 @@
               "maxItems": 1024,
               "items": {
                 "$ref": "#/$defs/ReplicaWeight"
-              }
+              },
+              "description": "Each replica once (the decoder refuses a repeat), in the order a pick walks them."
             }
           }
         },
@@ -224,7 +225,7 @@
               "const": "key"
             },
             "key": {
-              "$ref": "#/$defs/RouteKey"
+              "$ref": "#/$defs/BoundKey"
             },
             "deployment": {
               "$ref": "#/$defs/Label"
@@ -263,7 +264,7 @@
           }
         }
       },
-      "description": "Everything a router caches. A deployment is in deployments or in removed, never both."
+      "description": "Everything a router caches. A deployment is in deployments or in removed, never both. The decoder refuses a snapshot that names a deployment, cell or key twice."
     },
     "RouteDecision": {
       "description": "forward: send the socket to that replica of that cell. unknown_host: the key names no placed deployment (answer 404, or re-read the authority). no_replica: the deployment is placed but its cell has no replica above weight 0 in this cache (answer 503 with Retry-After).",
@@ -341,7 +342,7 @@
     "Vectors": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["version", "hosts", "apply", "route"],
+      "required": ["version", "hosts", "apply", "route", "wire"],
       "properties": {
         "version": {
           "const": 1
@@ -440,8 +441,73 @@
               }
             }
           }
+        },
+        "wire": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "def", "value", "schema", "decoder"],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "def": {
+                "enum": [
+                  "RouteKey",
+                  "PlacementUpdate",
+                  "PlacementSnapshot",
+                  "RouteDecision",
+                  "ResolveRequest",
+                  "ResolveResponse"
+                ]
+              },
+              "value": {},
+              "schema": {
+                "type": "boolean",
+                "description": "Whether this schema accepts the value."
+              },
+              "decoder": {
+                "type": "boolean",
+                "description": "Whether a decoder accepts the value. Never true where schema is false; false where schema is true only for what a schema cannot say (a number's range, a repeat)."
+              }
+            }
+          }
         }
       }
+    },
+    "BoundKey": {
+      "description": "A key that is bound in a table: a host alias or a native key. A deployment's own name is never bound.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "host"],
+          "properties": {
+            "kind": {
+              "const": "host"
+            },
+            "host": {
+              "$ref": "#/$defs/HostName"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "key"],
+          "properties": {
+            "kind": {
+              "const": "native"
+            },
+            "key": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        }
+      ]
     }
   }
 }

@@ -87,6 +87,84 @@
       "raw": "",
       "domain": "cells.example",
       "key": null
+    },
+    {
+      "name": "the largest port is a port",
+      "raw": "acme.cells.example:65535",
+      "domain": "cells.example",
+      "key": {
+        "kind": "deployment",
+        "deployment": "acme"
+      }
+    },
+    {
+      "name": "a port above 65535 is not a port",
+      "raw": "acme.cells.example:65536",
+      "domain": "cells.example",
+      "key": null
+    },
+    {
+      "name": "a letter outside ASCII is never folded into one inside it (Kelvin sign)",
+      "raw": "K.cells.example",
+      "domain": "cells.example",
+      "key": null
+    },
+    {
+      "name": "a letter outside ASCII is never folded into one inside it (long s)",
+      "raw": "acmeſ.cells.example",
+      "domain": "cells.example",
+      "key": null
+    },
+    {
+      "name": "two trailing dots are not a host name",
+      "raw": "acme.cells.example..",
+      "domain": "cells.example",
+      "key": null
+    },
+    {
+      "name": "a leading space is not trimmed",
+      "raw": " acme.cells.example",
+      "domain": "cells.example",
+      "key": null
+    },
+    {
+      "name": "two ports are not a host name",
+      "raw": "acme.cells.example:443:443",
+      "domain": "cells.example",
+      "key": null
+    },
+    {
+      "name": "a trailing dot before an empty port is not a host name",
+      "raw": "acme.cells.example.:",
+      "domain": "cells.example",
+      "key": null
+    },
+    {
+      "name": "an IPv4 address is not a host name",
+      "raw": "10.0.0.1",
+      "domain": "cells.example",
+      "key": null
+    },
+    {
+      "name": "an IPv4 address with a port is not a host name",
+      "raw": "10.0.0.1:443",
+      "domain": "cells.example",
+      "key": null
+    },
+    {
+      "name": "userinfo is not part of a host",
+      "raw": "user@acme.cells.example",
+      "domain": "cells.example",
+      "key": null
+    },
+    {
+      "name": "an uppercase alias is compared lowercase",
+      "raw": "Chat.ACME.com",
+      "domain": "cells.example",
+      "key": {
+        "kind": "host",
+        "host": "chat.acme.com"
+      }
     }
   ],
   "apply": [
@@ -1527,6 +1605,5779 @@
         "cell": "eu1",
         "replica": "c"
       }
+    }
+  ],
+  "wire": [
+    {
+      "name": "a placement",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "deployment",
+        "deployment": "acme",
+        "cell": "eu1",
+        "epoch": "7"
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "an epoch is text, not a number",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "deployment",
+        "deployment": "acme",
+        "cell": "eu1",
+        "epoch": 7
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "an epoch is at least 1",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "deployment",
+        "deployment": "acme",
+        "cell": "eu1",
+        "epoch": "0"
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "an epoch has no leading zero",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "deployment",
+        "deployment": "acme",
+        "cell": "eu1",
+        "epoch": "07"
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "the largest epoch",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "deployment",
+        "deployment": "acme",
+        "cell": "eu1",
+        "epoch": "18446744073709551615"
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "an epoch above the largest (a range the schema cannot say)",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "deployment",
+        "deployment": "acme",
+        "cell": "eu1",
+        "epoch": "18446744073709551616"
+      },
+      "schema": true,
+      "decoder": false
+    },
+    {
+      "name": "an epoch of 21 digits",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "deployment",
+        "deployment": "acme",
+        "cell": "eu1",
+        "epoch": "100000000000000000000"
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a deployment id is lowercase",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "deployment",
+        "deployment": "Acme",
+        "cell": "eu1",
+        "epoch": "7"
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a deployment id does not start with a hyphen",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "deployment",
+        "deployment": "-acme",
+        "cell": "eu1",
+        "epoch": "7"
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "an unknown field",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "deployment",
+        "deployment": "acme",
+        "cell": "eu1",
+        "epoch": "7",
+        "extra": 1
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "an unknown kind",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "moved",
+        "deployment": "acme"
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a removal",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "removed",
+        "deployment": "acme",
+        "epoch": "8"
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "a cell with no replicas",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "cell",
+        "cell": "eu1",
+        "epoch": "1",
+        "replicas": []
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "a cell",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "cell",
+        "cell": "eu1",
+        "epoch": "1",
+        "replicas": [
+          {
+            "replica": "a",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "b",
+            "address": "[::1]:9000",
+            "weight": 0
+          }
+        ]
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "a replica named twice (a repeat the schema cannot say)",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "cell",
+        "cell": "eu1",
+        "epoch": "1",
+        "replicas": [
+          {
+            "replica": "a",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "a",
+            "address": "10.0.0.2:7443",
+            "weight": 1
+          }
+        ]
+      },
+      "schema": true,
+      "decoder": false
+    },
+    {
+      "name": "an address without a port",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "cell",
+        "cell": "eu1",
+        "epoch": "1",
+        "replicas": [
+          {
+            "replica": "a",
+            "address": "nowhere",
+            "weight": 1
+          }
+        ]
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "an address with port 0",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "cell",
+        "cell": "eu1",
+        "epoch": "1",
+        "replicas": [
+          {
+            "replica": "a",
+            "address": "10.0.0.1:0",
+            "weight": 1
+          }
+        ]
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "an address with a port above 65535 (a range the schema cannot say)",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "cell",
+        "cell": "eu1",
+        "epoch": "1",
+        "replicas": [
+          {
+            "replica": "a",
+            "address": "10.0.0.1:70000",
+            "weight": 1
+          }
+        ]
+      },
+      "schema": true,
+      "decoder": false
+    },
+    {
+      "name": "a weight above 65535",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "cell",
+        "cell": "eu1",
+        "epoch": "1",
+        "replicas": [
+          {
+            "replica": "a",
+            "address": "10.0.0.1:7443",
+            "weight": 65536
+          }
+        ]
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a negative weight",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "cell",
+        "cell": "eu1",
+        "epoch": "1",
+        "replicas": [
+          {
+            "replica": "a",
+            "address": "10.0.0.1:7443",
+            "weight": -1
+          }
+        ]
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a fractional weight",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "cell",
+        "cell": "eu1",
+        "epoch": "1",
+        "replicas": [
+          {
+            "replica": "a",
+            "address": "10.0.0.1:7443",
+            "weight": 1.5
+          }
+        ]
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "more than 1024 replicas",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "cell",
+        "cell": "eu1",
+        "epoch": "1",
+        "replicas": [
+          {
+            "replica": "r0",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r2",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r3",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r4",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r5",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r6",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r7",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r8",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r9",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r10",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r11",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r12",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r13",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r14",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r15",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r16",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r17",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r18",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r19",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r20",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r21",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r22",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r23",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r24",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r25",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r26",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r27",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r28",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r29",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r30",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r31",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r32",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r33",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r34",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r35",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r36",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r37",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r38",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r39",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r40",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r41",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r42",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r43",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r44",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r45",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r46",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r47",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r48",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r49",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r50",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r51",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r52",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r53",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r54",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r55",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r56",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r57",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r58",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r59",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r60",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r61",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r62",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r63",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r64",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r65",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r66",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r67",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r68",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r69",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r70",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r71",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r72",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r73",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r74",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r75",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r76",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r77",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r78",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r79",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r80",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r81",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r82",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r83",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r84",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r85",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r86",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r87",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r88",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r89",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r90",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r91",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r92",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r93",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r94",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r95",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r96",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r97",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r98",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r99",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r100",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r101",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r102",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r103",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r104",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r105",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r106",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r107",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r108",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r109",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r110",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r111",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r112",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r113",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r114",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r115",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r116",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r117",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r118",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r119",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r120",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r121",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r122",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r123",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r124",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r125",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r126",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r127",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r128",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r129",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r130",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r131",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r132",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r133",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r134",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r135",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r136",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r137",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r138",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r139",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r140",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r141",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r142",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r143",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r144",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r145",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r146",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r147",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r148",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r149",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r150",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r151",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r152",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r153",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r154",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r155",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r156",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r157",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r158",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r159",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r160",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r161",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r162",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r163",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r164",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r165",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r166",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r167",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r168",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r169",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r170",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r171",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r172",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r173",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r174",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r175",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r176",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r177",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r178",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r179",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r180",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r181",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r182",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r183",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r184",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r185",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r186",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r187",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r188",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r189",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r190",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r191",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r192",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r193",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r194",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r195",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r196",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r197",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r198",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r199",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r200",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r201",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r202",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r203",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r204",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r205",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r206",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r207",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r208",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r209",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r210",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r211",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r212",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r213",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r214",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r215",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r216",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r217",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r218",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r219",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r220",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r221",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r222",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r223",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r224",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r225",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r226",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r227",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r228",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r229",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r230",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r231",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r232",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r233",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r234",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r235",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r236",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r237",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r238",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r239",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r240",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r241",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r242",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r243",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r244",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r245",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r246",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r247",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r248",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r249",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r250",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r251",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r252",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r253",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r254",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r255",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r256",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r257",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r258",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r259",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r260",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r261",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r262",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r263",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r264",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r265",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r266",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r267",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r268",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r269",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r270",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r271",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r272",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r273",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r274",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r275",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r276",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r277",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r278",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r279",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r280",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r281",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r282",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r283",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r284",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r285",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r286",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r287",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r288",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r289",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r290",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r291",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r292",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r293",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r294",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r295",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r296",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r297",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r298",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r299",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r300",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r301",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r302",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r303",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r304",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r305",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r306",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r307",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r308",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r309",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r310",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r311",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r312",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r313",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r314",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r315",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r316",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r317",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r318",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r319",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r320",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r321",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r322",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r323",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r324",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r325",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r326",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r327",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r328",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r329",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r330",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r331",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r332",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r333",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r334",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r335",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r336",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r337",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r338",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r339",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r340",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r341",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r342",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r343",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r344",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r345",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r346",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r347",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r348",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r349",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r350",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r351",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r352",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r353",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r354",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r355",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r356",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r357",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r358",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r359",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r360",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r361",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r362",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r363",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r364",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r365",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r366",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r367",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r368",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r369",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r370",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r371",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r372",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r373",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r374",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r375",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r376",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r377",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r378",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r379",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r380",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r381",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r382",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r383",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r384",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r385",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r386",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r387",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r388",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r389",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r390",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r391",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r392",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r393",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r394",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r395",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r396",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r397",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r398",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r399",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r400",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r401",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r402",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r403",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r404",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r405",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r406",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r407",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r408",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r409",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r410",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r411",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r412",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r413",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r414",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r415",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r416",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r417",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r418",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r419",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r420",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r421",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r422",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r423",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r424",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r425",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r426",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r427",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r428",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r429",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r430",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r431",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r432",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r433",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r434",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r435",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r436",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r437",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r438",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r439",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r440",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r441",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r442",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r443",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r444",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r445",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r446",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r447",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r448",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r449",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r450",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r451",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r452",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r453",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r454",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r455",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r456",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r457",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r458",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r459",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r460",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r461",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r462",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r463",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r464",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r465",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r466",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r467",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r468",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r469",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r470",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r471",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r472",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r473",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r474",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r475",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r476",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r477",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r478",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r479",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r480",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r481",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r482",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r483",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r484",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r485",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r486",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r487",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r488",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r489",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r490",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r491",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r492",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r493",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r494",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r495",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r496",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r497",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r498",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r499",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r500",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r501",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r502",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r503",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r504",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r505",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r506",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r507",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r508",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r509",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r510",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r511",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r512",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r513",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r514",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r515",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r516",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r517",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r518",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r519",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r520",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r521",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r522",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r523",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r524",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r525",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r526",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r527",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r528",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r529",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r530",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r531",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r532",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r533",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r534",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r535",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r536",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r537",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r538",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r539",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r540",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r541",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r542",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r543",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r544",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r545",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r546",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r547",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r548",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r549",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r550",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r551",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r552",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r553",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r554",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r555",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r556",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r557",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r558",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r559",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r560",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r561",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r562",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r563",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r564",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r565",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r566",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r567",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r568",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r569",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r570",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r571",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r572",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r573",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r574",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r575",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r576",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r577",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r578",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r579",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r580",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r581",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r582",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r583",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r584",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r585",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r586",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r587",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r588",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r589",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r590",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r591",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r592",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r593",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r594",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r595",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r596",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r597",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r598",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r599",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r600",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r601",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r602",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r603",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r604",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r605",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r606",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r607",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r608",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r609",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r610",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r611",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r612",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r613",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r614",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r615",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r616",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r617",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r618",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r619",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r620",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r621",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r622",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r623",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r624",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r625",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r626",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r627",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r628",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r629",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r630",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r631",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r632",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r633",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r634",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r635",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r636",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r637",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r638",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r639",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r640",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r641",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r642",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r643",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r644",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r645",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r646",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r647",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r648",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r649",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r650",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r651",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r652",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r653",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r654",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r655",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r656",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r657",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r658",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r659",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r660",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r661",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r662",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r663",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r664",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r665",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r666",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r667",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r668",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r669",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r670",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r671",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r672",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r673",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r674",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r675",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r676",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r677",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r678",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r679",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r680",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r681",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r682",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r683",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r684",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r685",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r686",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r687",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r688",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r689",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r690",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r691",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r692",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r693",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r694",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r695",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r696",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r697",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r698",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r699",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r700",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r701",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r702",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r703",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r704",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r705",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r706",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r707",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r708",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r709",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r710",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r711",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r712",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r713",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r714",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r715",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r716",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r717",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r718",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r719",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r720",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r721",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r722",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r723",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r724",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r725",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r726",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r727",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r728",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r729",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r730",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r731",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r732",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r733",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r734",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r735",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r736",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r737",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r738",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r739",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r740",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r741",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r742",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r743",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r744",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r745",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r746",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r747",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r748",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r749",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r750",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r751",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r752",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r753",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r754",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r755",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r756",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r757",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r758",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r759",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r760",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r761",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r762",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r763",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r764",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r765",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r766",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r767",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r768",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r769",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r770",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r771",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r772",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r773",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r774",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r775",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r776",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r777",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r778",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r779",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r780",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r781",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r782",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r783",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r784",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r785",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r786",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r787",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r788",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r789",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r790",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r791",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r792",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r793",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r794",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r795",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r796",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r797",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r798",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r799",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r800",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r801",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r802",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r803",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r804",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r805",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r806",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r807",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r808",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r809",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r810",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r811",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r812",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r813",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r814",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r815",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r816",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r817",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r818",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r819",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r820",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r821",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r822",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r823",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r824",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r825",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r826",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r827",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r828",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r829",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r830",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r831",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r832",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r833",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r834",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r835",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r836",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r837",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r838",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r839",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r840",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r841",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r842",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r843",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r844",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r845",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r846",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r847",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r848",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r849",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r850",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r851",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r852",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r853",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r854",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r855",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r856",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r857",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r858",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r859",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r860",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r861",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r862",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r863",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r864",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r865",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r866",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r867",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r868",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r869",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r870",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r871",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r872",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r873",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r874",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r875",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r876",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r877",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r878",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r879",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r880",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r881",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r882",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r883",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r884",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r885",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r886",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r887",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r888",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r889",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r890",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r891",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r892",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r893",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r894",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r895",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r896",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r897",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r898",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r899",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r900",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r901",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r902",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r903",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r904",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r905",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r906",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r907",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r908",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r909",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r910",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r911",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r912",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r913",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r914",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r915",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r916",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r917",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r918",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r919",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r920",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r921",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r922",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r923",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r924",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r925",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r926",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r927",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r928",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r929",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r930",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r931",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r932",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r933",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r934",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r935",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r936",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r937",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r938",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r939",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r940",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r941",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r942",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r943",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r944",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r945",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r946",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r947",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r948",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r949",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r950",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r951",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r952",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r953",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r954",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r955",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r956",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r957",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r958",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r959",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r960",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r961",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r962",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r963",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r964",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r965",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r966",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r967",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r968",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r969",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r970",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r971",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r972",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r973",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r974",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r975",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r976",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r977",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r978",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r979",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r980",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r981",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r982",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r983",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r984",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r985",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r986",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r987",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r988",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r989",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r990",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r991",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r992",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r993",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r994",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r995",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r996",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r997",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r998",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r999",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1000",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1001",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1002",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1003",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1004",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1005",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1006",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1007",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1008",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1009",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1010",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1011",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1012",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1013",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1014",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1015",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1016",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1017",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1018",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1019",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1020",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1021",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1022",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1023",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          },
+          {
+            "replica": "r1024",
+            "address": "10.0.0.1:7443",
+            "weight": 1
+          }
+        ]
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a host binding",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "key",
+        "key": {
+          "kind": "host",
+          "host": "chat.acme.com"
+        },
+        "deployment": "acme"
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "a native key binding",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "key",
+        "key": {
+          "kind": "native",
+          "key": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+        },
+        "deployment": "acme"
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "a deployment's own name is never bound",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "key",
+        "key": {
+          "kind": "deployment",
+          "deployment": "acme"
+        },
+        "deployment": "acme"
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a native key is lowercase hexadecimal",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "key",
+        "key": {
+          "kind": "native",
+          "key": "0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A"
+        },
+        "deployment": "acme"
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a native key is 32 bytes",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "key",
+        "key": {
+          "kind": "native",
+          "key": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+        },
+        "deployment": "acme"
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a bound host is lowercase",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "key",
+        "key": {
+          "kind": "host",
+          "host": "Chat.acme.com"
+        },
+        "deployment": "acme"
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a bound host is not an address (the schema cannot say)",
+      "def": "PlacementUpdate",
+      "value": {
+        "kind": "key",
+        "key": {
+          "kind": "host",
+          "host": "10.0.0.1"
+        },
+        "deployment": "acme"
+      },
+      "schema": true,
+      "decoder": false
+    },
+    {
+      "name": "a deployment key",
+      "def": "RouteKey",
+      "value": {
+        "kind": "deployment",
+        "deployment": "acme"
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "a key with a field of another kind",
+      "def": "RouteKey",
+      "value": {
+        "kind": "deployment",
+        "deployment": "acme",
+        "host": "a.b"
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "an empty snapshot",
+      "def": "PlacementSnapshot",
+      "value": {
+        "deployments": [],
+        "removed": [],
+        "cells": [],
+        "keys": []
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "a snapshot without a list",
+      "def": "PlacementSnapshot",
+      "value": {
+        "deployments": [],
+        "removed": [],
+        "cells": []
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a snapshot with a deployment both placed and removed (the schema cannot say)",
+      "def": "PlacementSnapshot",
+      "value": {
+        "deployments": [
+          {
+            "deployment": "acme",
+            "cell": "eu1",
+            "epoch": "3"
+          }
+        ],
+        "removed": [
+          {
+            "deployment": "acme",
+            "epoch": "5"
+          }
+        ],
+        "cells": [],
+        "keys": []
+      },
+      "schema": true,
+      "decoder": false
+    },
+    {
+      "name": "a snapshot with a deployment placed twice (the schema cannot say)",
+      "def": "PlacementSnapshot",
+      "value": {
+        "deployments": [
+          {
+            "deployment": "acme",
+            "cell": "eu1",
+            "epoch": "3"
+          },
+          {
+            "deployment": "acme",
+            "cell": "us1",
+            "epoch": "5"
+          }
+        ],
+        "removed": [],
+        "cells": [],
+        "keys": []
+      },
+      "schema": true,
+      "decoder": false
+    },
+    {
+      "name": "a snapshot that binds a deployment's own name",
+      "def": "PlacementSnapshot",
+      "value": {
+        "deployments": [],
+        "removed": [],
+        "cells": [],
+        "keys": [
+          {
+            "key": {
+              "kind": "deployment",
+              "deployment": "acme"
+            },
+            "deployment": "acme"
+          }
+        ]
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "forward",
+      "def": "RouteDecision",
+      "value": {
+        "kind": "forward",
+        "cell": "eu1",
+        "replica": "a"
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "unknown host",
+      "def": "RouteDecision",
+      "value": {
+        "kind": "unknown_host"
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "unknown host with a field",
+      "def": "RouteDecision",
+      "value": {
+        "kind": "unknown_host",
+        "x": 1
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "no replica with a field",
+      "def": "RouteDecision",
+      "value": {
+        "kind": "no_replica",
+        "cell": "eu1"
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "forward without a replica",
+      "def": "RouteDecision",
+      "value": {
+        "kind": "forward",
+        "cell": "eu1"
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a resolve request",
+      "def": "ResolveRequest",
+      "value": {
+        "key": {
+          "kind": "host",
+          "host": "chat.acme.com"
+        },
+        "atLeast": "7"
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "a resolve request without atLeast",
+      "def": "ResolveRequest",
+      "value": {
+        "key": {
+          "kind": "host",
+          "host": "chat.acme.com"
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a resolve request with a snake-case field",
+      "def": "ResolveRequest",
+      "value": {
+        "key": {
+          "kind": "host",
+          "host": "chat.acme.com"
+        },
+        "at_least": "7"
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a resolve response for a placed deployment",
+      "def": "ResolveResponse",
+      "value": {
+        "placement": {
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "7"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "a resolve response for no placed deployment",
+      "def": "ResolveResponse",
+      "value": {
+        "placement": null
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "a resolve response must say so",
+      "def": "ResolveResponse",
+      "value": {},
+      "schema": false,
+      "decoder": false
     }
   ]
 }

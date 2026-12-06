@@ -102,8 +102,8 @@ pub struct WireSnapshot {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum WireDecision {
     Forward { cell: String, replica: String },
-    UnknownHost,
-    NoReplica,
+    UnknownHost {},
+    NoReplica {},
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -116,8 +116,19 @@ pub struct WireResolveRequest {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct WireResolveResponse {
+    #[serde(deserialize_with = "nullable")]
     pub placement: Option<WireDeployment>,
 }
+
+fn nullable<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::deserialize(deserializer)
+}
+
+pub const MAX_CELL_REPLICAS: usize = 1024;
 
 fn hex(bytes: &[u8; 32]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -225,6 +236,9 @@ impl TryFrom<&WireCell> for CellPlacement {
     type Error = WireError;
 
     fn try_from(cell: &WireCell) -> Result<Self, WireError> {
+        if cell.replicas.len() > MAX_CELL_REPLICAS {
+            return Err(WireError("a cell has at most 1024 replicas".into()));
+        }
         let mut replicas: Vec<ReplicaWeight> = Vec::with_capacity(cell.replicas.len());
         for one in &cell.replicas {
             let replica = SlotId::new(one.replica.as_str()).map_err(bad)?;
@@ -408,8 +422,8 @@ impl From<&RouteDecision> for WireDecision {
                 cell: cell.as_str().to_owned(),
                 replica: replica.as_str().to_owned(),
             },
-            RouteDecision::UnknownHost => Self::UnknownHost,
-            RouteDecision::NoReplica => Self::NoReplica,
+            RouteDecision::UnknownHost => Self::UnknownHost {},
+            RouteDecision::NoReplica => Self::NoReplica {},
         }
     }
 }

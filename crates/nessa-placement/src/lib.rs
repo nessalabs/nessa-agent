@@ -5,7 +5,7 @@ pub mod domain;
 pub mod infrastructure;
 
 pub use domain::{
-    apply, key_for_host, route, CellPlacement, DeploymentPlacement, HostName, PlacementEpoch,
-    PlacementSnapshot, PlacementUpdate, PlacementValueError, ReplicaWeight, RouteAddress,
-    RouteDecision, RouteKey, MAX_HOST_BYTES,
+    alias_allowed, apply, key_for_host, route, CellPlacement, DeploymentPlacement, HostName,
+    PlacementEpoch, PlacementSnapshot, PlacementUpdate, PlacementValueError, ReplicaWeight,
+    RouteAddress, RouteDecision, RouteKey, MAX_HOST_BYTES,
 };

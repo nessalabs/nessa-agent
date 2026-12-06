@@ -7,6 +7,8 @@ use futures_util::StreamExt;
 use nessa_deployment::{CellId, DeploymentId, SlotId};
 use std::time::Duration;
 
+pub const CONTRACT_DOMAIN: &str = "cells.example";
+
 pub async fn placement_contract(store: &dyn PlacementStore, feed: &dyn PlacementFeed) {
     let eu = CellId::new("eu1").unwrap();
     let us = CellId::new("us1").unwrap();
@@ -117,7 +119,20 @@ pub async fn placement_contract(store: &dyn PlacementStore, feed: &dyn Placement
         Err(PlacementError::Stale { epoch: placed })
     );
     store.register_key(&acme, key).await.unwrap();
+    assert!(
+        feed.resolve(&RouteKey::Deployment(acme.clone()), placed.next().unwrap())
+            .await
+            .is_ok(),
+        "a new binding is a change of its own, above the placement before it"
+    );
     store.register_key(&acme, key).await.unwrap();
+    for inside in ["cells.example", "beta.cells.example", "a.b.cells.example"] {
+        assert_eq!(
+            store.alias(&HostName::new(inside).unwrap(), &acme).await,
+            Err(PlacementError::Taken),
+            "{inside} is at or under the routing domain, where names are deployment ids"
+        );
+    }
     store.alias(&chat, &acme).await.unwrap();
     store.alias(&chat, &acme).await.unwrap();
     let beta_placed = moved(store.place(&beta, &eu, None).await.unwrap());
@@ -188,6 +203,16 @@ pub async fn placement_contract(store: &dyn PlacementStore, feed: &dyn Placement
             .unwrap(),
     );
     let back = moved(store.place(&acme, &us, Some(gone)).await.unwrap());
+    let landed = feed.resolve(&by_name, back).await.unwrap().unwrap();
+    assert_eq!(
+        (&landed.cell, landed.epoch),
+        (&us, back),
+        "a reader that names the newest change gets it"
+    );
+    assert_eq!(
+        feed.resolve(&by_name, back.next().unwrap()).await,
+        Err(PlacementError::Stale { epoch: back })
+    );
     let moved_beta = moved(store.place(&beta, &us, Some(beta_placed)).await.unwrap());
     assert!(third < back && back < moved_beta);
 

@@ -1,8 +1,13 @@
-use nessa_placement::infrastructure::wire::{WireDecision, WireKey, WireSnapshot, WireUpdate};
+use nessa_placement::infrastructure::wire::{
+    WireDecision, WireDeployment, WireError, WireKey, WireResolveRequest, WireResolveResponse,
+    WireSnapshot, WireUpdate,
+};
 use nessa_placement::{
-    apply, key_for_host, route, HostName, PlacementSnapshot, PlacementUpdate, RouteKey,
+    apply, key_for_host, route, DeploymentPlacement, HostName, PlacementEpoch, PlacementSnapshot,
+    PlacementUpdate, RouteKey,
 };
 use serde::Deserialize;
+use serde_json::Value;
 
 const VECTORS: &str = include_str!("../../../protocol/router/vectors.json");
 
@@ -13,6 +18,7 @@ struct Vectors {
     hosts: Vec<HostCase>,
     apply: Vec<ApplyCase>,
     route: Vec<RouteCase>,
+    wire: Vec<WireCase>,
 }
 
 #[derive(Deserialize)]
@@ -43,25 +49,64 @@ struct RouteCase {
     decision: WireDecision,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WireCase {
+    name: String,
+    def: String,
+    value: Value,
+    schema: bool,
+    decoder: bool,
+}
+
+fn vectors() -> Vectors {
+    serde_json::from_str(VECTORS).unwrap()
+}
+
 fn applied(updates: &[WireUpdate]) -> (PlacementSnapshot, Vec<bool>) {
     let mut cache = PlacementSnapshot::default();
     let moved = updates
         .iter()
         .map(|update| {
-            let update: PlacementUpdate = update.try_into().unwrap();
-            assert_eq!(
-                &WireUpdate::from(&update),
-                &WireUpdate::from(&update.clone())
-            );
-            apply(&mut cache, update)
+            let read: PlacementUpdate = update.try_into().unwrap();
+            assert_eq!(&WireUpdate::from(&read), update);
+            apply(&mut cache, read)
         })
         .collect();
     (cache, moved)
 }
 
+fn shape<T: for<'de> Deserialize<'de>>(value: &Value) -> Result<T, WireError> {
+    serde_json::from_value(value.clone()).map_err(|error| WireError(error.to_string()))
+}
+
+fn decodes(def: &str, value: &Value) -> Result<(), WireError> {
+    match def {
+        "RouteKey" => RouteKey::try_from(&shape::<WireKey>(value)?).map(drop),
+        "PlacementUpdate" => PlacementUpdate::try_from(&shape::<WireUpdate>(value)?).map(drop),
+        "PlacementSnapshot" => {
+            PlacementSnapshot::try_from(&shape::<WireSnapshot>(value)?).map(drop)
+        }
+        "RouteDecision" => shape::<WireDecision>(value).map(drop),
+        "ResolveRequest" => {
+            let request = shape::<WireResolveRequest>(value)?;
+            RouteKey::try_from(&request.key)?;
+            PlacementEpoch::parse(&request.at_least)
+                .map(drop)
+                .map_err(|error| WireError(error.to_string()))
+        }
+        "ResolveResponse" => shape::<WireResolveResponse>(value)?
+            .placement
+            .as_ref()
+            .map(|placed: &WireDeployment| DeploymentPlacement::try_from(placed).map(drop))
+            .unwrap_or(Ok(())),
+        other => panic!("no decoder for {other}"),
+    }
+}
+
 #[test]
 fn the_shared_vectors_hold() {
-    let vectors: Vectors = serde_json::from_str(VECTORS).unwrap();
+    let vectors = vectors();
     assert_eq!(vectors.version, 1);
     for case in &vectors.hosts {
         let domain = HostName::new(case.domain.as_str()).unwrap();
@@ -89,32 +134,14 @@ fn the_shared_vectors_hold() {
 }
 
 #[test]
-fn the_wire_refuses_what_the_types_refuse() {
-    let update = |text: &str| -> Result<PlacementUpdate, String> {
-        let wire: WireUpdate = serde_json::from_str(text).map_err(|error| error.to_string())?;
-        (&wire)
-            .try_into()
-            .map_err(|error: nessa_placement::infrastructure::wire::WireError| error.to_string())
-    };
-    for bad in [
-        r#"{"kind":"deployment","deployment":"acme","cell":"eu1","epoch":"0"}"#,
-        r#"{"kind":"deployment","deployment":"acme","cell":"eu1","epoch":7}"#,
-        r#"{"kind":"deployment","deployment":"Acme","cell":"eu1","epoch":"7"}"#,
-        r#"{"kind":"deployment","deployment":"acme","cell":"eu1","epoch":"7","extra":1}"#,
-        r#"{"kind":"removed","deployment":"acme","epoch":"07"}"#,
-        r#"{"kind":"cell","cell":"eu1","epoch":"1","replicas":[{"replica":"a","address":"10.0.0.1:1","weight":1},{"replica":"a","address":"10.0.0.2:1","weight":1}]}"#,
-        r#"{"kind":"cell","cell":"eu1","epoch":"1","replicas":[{"replica":"a","address":"nowhere","weight":1}]}"#,
-        r#"{"kind":"cell","cell":"eu1","epoch":"1","replicas":[{"replica":"a","address":"10.0.0.1:1","weight":65536}]}"#,
-        r#"{"kind":"key","key":{"kind":"deployment","deployment":"acme"},"deployment":"acme"}"#,
-        r#"{"kind":"key","key":{"kind":"native","key":"0A"},"deployment":"acme"}"#,
-        r#"{"kind":"key","key":{"kind":"host","host":"Chat.acme.com"},"deployment":"acme"}"#,
-        r#"{"kind":"moved","deployment":"acme"}"#,
-    ] {
-        assert!(update(bad).is_err(), "{bad}");
+fn the_decoder_accepts_exactly_what_the_wire_cases_say() {
+    for case in vectors().wire {
+        let decoded = decodes(&case.def, &case.value);
+        assert_eq!(decoded.is_ok(), case.decoder, "{}: {decoded:?}", case.name);
+        assert!(
+            case.schema || !case.decoder,
+            "{}: the decoder accepts nothing the schema refuses",
+            case.name
+        );
     }
-    let both: WireSnapshot = serde_json::from_str(
-        r#"{"deployments":[{"deployment":"acme","cell":"eu1","epoch":"3"}],"removed":[{"deployment":"acme","epoch":"5"}],"cells":[],"keys":[]}"#,
-    )
-    .unwrap();
-    assert!(PlacementSnapshot::try_from(&both).is_err());
 }

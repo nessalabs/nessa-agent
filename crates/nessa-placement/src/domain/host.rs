@@ -22,7 +22,8 @@ impl HostName {
                     .iter()
                     .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-')
         };
-        if !value.split('.').all(label) {
+        let numeric = |label: &str| label.bytes().all(|byte| byte.is_ascii_digit());
+        if !value.split('.').all(label) || value.rsplit('.').next().is_some_and(numeric) {
             return Err(PlacementValueError::NotAHost);
         }
         Ok(Self(value.into_boxed_str()))
@@ -42,12 +43,14 @@ pub enum RouteKey {
 
 pub fn key_for_host(raw: &str, domain: &HostName) -> Option<RouteKey> {
     let host = match raw.rsplit_once(':') {
-        Some((host, port))
-            if !port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit()) =>
-        {
+        Some((host, port)) => {
+            let digits = !port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit());
+            if !digits || port.parse::<u16>().is_err() {
+                return None;
+            }
             host
         }
-        _ => raw,
+        None => raw,
     };
     let host = host.strip_suffix('.').unwrap_or(host).to_ascii_lowercase();
     let name = HostName::new(host).ok()?;
@@ -61,19 +64,48 @@ pub fn key_for_host(raw: &str, domain: &HostName) -> Option<RouteKey> {
     }
 }
 
+pub fn alias_allowed(alias: &HostName, domain: &HostName) -> bool {
+    !alias
+        .as_str()
+        .strip_suffix(domain.as_str())
+        .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn a_host_is_lowercase_labels() {
-        for good in ["a", "acme.cells.example", "a-b.c1", "xn--bcher-kva.example"] {
+    fn a_host_is_lowercase_labels_and_not_an_address() {
+        for good in [
+            "a",
+            "acme.cells.example",
+            "a-b.c1",
+            "xn--bcher-kva.example",
+            "7.a",
+        ] {
             assert!(HostName::new(good).is_ok(), "{good}");
         }
         let long = format!("{}.b", "a".repeat(64));
         let most = vec!["a".repeat(63); 4].join(".");
         for bad in [
-            "", ".", "a.", ".a", "a..b", "A.b", "-a.b", "a-.b", "a b", "a:1", "a_b", &long, &most,
+            "",
+            ".",
+            "a.",
+            ".a",
+            "a..b",
+            "A.b",
+            "-a.b",
+            "a-.b",
+            "a b",
+            "a:1",
+            "a_b",
+            "10.0.0.1",
+            "a.7",
+            "7",
+            "\u{212a}.b",
+            &long,
+            &most,
         ] {
             assert!(HostName::new(bad).is_err(), "{bad}");
         }
@@ -84,32 +116,42 @@ mod tests {
         let domain = HostName::new("cells.example").unwrap();
         let deployment = |id: &str| Some(RouteKey::Deployment(DeploymentId::new(id).unwrap()));
         let host = |name: &str| Some(RouteKey::Host(HostName::new(name).unwrap()));
-        assert_eq!(
-            key_for_host("acme.cells.example", &domain),
-            deployment("acme")
-        );
-        assert_eq!(
-            key_for_host("ACME.Cells.Example.:443", &domain),
-            deployment("acme")
-        );
-        assert_eq!(
-            key_for_host("cells.example", &domain),
-            host("cells.example")
-        );
-        assert_eq!(
-            key_for_host("a.b.cells.example", &domain),
-            host("a.b.cells.example")
-        );
-        assert_eq!(
-            key_for_host("acmecells.example", &domain),
-            host("acmecells.example")
-        );
-        assert_eq!(
-            key_for_host("chat.acme.com", &domain),
-            host("chat.acme.com")
-        );
-        assert_eq!(key_for_host("[::1]:443", &domain), None);
-        assert_eq!(key_for_host("acme.cells.example:", &domain), None);
-        assert_eq!(key_for_host("", &domain), None);
+        let key = |raw: &str| key_for_host(raw, &domain);
+        assert_eq!(key("acme.cells.example"), deployment("acme"));
+        assert_eq!(key("ACME.Cells.Example.:443"), deployment("acme"));
+        assert_eq!(key("acme.cells.example:65535"), deployment("acme"));
+        assert_eq!(key("cells.example"), host("cells.example"));
+        assert_eq!(key("a.b.cells.example"), host("a.b.cells.example"));
+        assert_eq!(key("acmecells.example"), host("acmecells.example"));
+        assert_eq!(key("chat.acme.com"), host("chat.acme.com"));
+        for bad in [
+            "",
+            "[::1]:443",
+            "acme.cells.example:",
+            "\u{212a}.cells.example",
+            "acme.cells.example:65536",
+            "acme.cells.example:99999999",
+            "acme.cells.example..",
+            " acme.cells.example",
+            "acme.cells.example:443:443",
+            "acme.cells.example.:",
+            "10.0.0.1",
+            "10.0.0.1:443",
+            "user@acme.cells.example",
+        ] {
+            assert_eq!(key(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn an_alias_is_never_at_or_under_the_routing_domain() {
+        let domain = HostName::new("cells.example").unwrap();
+        let allowed = |host: &str| alias_allowed(&HostName::new(host).unwrap(), &domain);
+        assert!(allowed("chat.acme.com"));
+        assert!(allowed("acmecells.example"));
+        assert!(allowed("example"));
+        assert!(!allowed("cells.example"));
+        assert!(!allowed("beta.cells.example"));
+        assert!(!allowed("a.b.cells.example"));
     }
 }

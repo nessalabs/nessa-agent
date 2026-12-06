@@ -1,17 +1,49 @@
 use crate::application::{PlacementError, PlacementFeed, PlacementStore, PlacementUpdates};
 use crate::{
-    apply, CellPlacement, DeploymentPlacement, HostName, PlacementEpoch, PlacementSnapshot,
-    PlacementUpdate, ReplicaWeight, RouteAddress, RouteKey,
+    alias_allowed, apply, CellPlacement, DeploymentPlacement, HostName, PlacementEpoch,
+    PlacementSnapshot, PlacementUpdate, ReplicaWeight, RouteAddress, RouteKey,
 };
 use async_trait::async_trait;
 use futures_util::{stream, StreamExt};
 use nessa_deployment::{CellId, DeploymentId, SlotId};
-use std::sync::{Mutex, MutexGuard};
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::broadcast::{self, error::RecvError};
 
 pub struct MemoryPlacement {
-    state: Mutex<State>,
+    domain: HostName,
+    state: Arc<Mutex<State>>,
     updates: broadcast::Sender<PlacementUpdate>,
+}
+
+fn locked(state: &Mutex<State>) -> MutexGuard<'_, State> {
+    state
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn replay(snapshot: &PlacementSnapshot) -> VecDeque<PlacementUpdate> {
+    let cells = snapshot.cells.values().cloned().map(PlacementUpdate::Cell);
+    let placed = snapshot
+        .deployments
+        .values()
+        .cloned()
+        .map(PlacementUpdate::Deployment);
+    let removed = snapshot
+        .removed
+        .iter()
+        .map(|(deployment, epoch)| PlacementUpdate::Removed {
+            deployment: deployment.clone(),
+            epoch: *epoch,
+        });
+    let keys = snapshot
+        .keys
+        .iter()
+        .map(|(key, deployment)| PlacementUpdate::Key {
+            key: key.clone(),
+            deployment: deployment.clone(),
+        });
+    cells.chain(placed).chain(removed).chain(keys).collect()
 }
 
 #[derive(Default)]
@@ -21,17 +53,16 @@ struct State {
 }
 
 impl MemoryPlacement {
-    pub fn new(buffer: usize) -> Self {
+    pub fn new(buffer: usize, domain: HostName) -> Self {
         Self {
-            state: Mutex::new(State::default()),
+            domain,
+            state: Arc::default(),
             updates: broadcast::channel(buffer.max(1)).0,
         }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
-        self.state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        locked(&self.state)
     }
 
     fn commit(
@@ -42,13 +73,10 @@ impl MemoryPlacement {
         let epoch = PlacementEpoch::new(state.sequence + 1)
             .map_err(|error| PlacementError::Corrupt(error.to_string()))?;
         state.sequence = epoch.get();
-        self.publish(state, update(epoch));
-        Ok(epoch)
-    }
-
-    fn publish(&self, state: &mut State, update: PlacementUpdate) {
+        let update = update(epoch);
         apply(&mut state.snapshot, update.clone());
         let _ = self.updates.send(update);
+        Ok(epoch)
     }
 
     fn bind(&self, key: RouteKey, deployment: &DeploymentId) -> Result<(), PlacementError> {
@@ -59,16 +87,12 @@ impl MemoryPlacement {
         match state.snapshot.keys.get(&key) {
             Some(owner) if owner == deployment => Ok(()),
             Some(_) => Err(PlacementError::Taken),
-            None => {
-                self.publish(
-                    &mut state,
-                    PlacementUpdate::Key {
-                        key,
-                        deployment: deployment.clone(),
-                    },
-                );
-                Ok(())
-            }
+            None => self
+                .commit(&mut state, |_| PlacementUpdate::Key {
+                    key,
+                    deployment: deployment.clone(),
+                })
+                .map(|_| ()),
         }
     }
 }
@@ -196,6 +220,9 @@ impl PlacementStore for MemoryPlacement {
         alias: &HostName,
         deployment: &DeploymentId,
     ) -> Result<(), PlacementError> {
+        if !alias_allowed(alias, &self.domain) {
+            return Err(PlacementError::Taken);
+        }
         self.bind(RouteKey::Host(alias.clone()), deployment)
     }
 }
@@ -207,11 +234,19 @@ impl PlacementFeed for MemoryPlacement {
     }
 
     fn watch(&self) -> PlacementUpdates {
-        stream::unfold(self.updates.subscribe(), |mut updates| async move {
+        let watch = (
+            self.updates.subscribe(),
+            Arc::clone(&self.state),
+            VecDeque::new(),
+        );
+        stream::unfold(watch, |(mut updates, state, mut ready)| async move {
             loop {
+                if let Some(update) = ready.pop_front() {
+                    return Some((update, (updates, state, ready)));
+                }
                 match updates.recv().await {
-                    Ok(update) => return Some((update, updates)),
-                    Err(RecvError::Lagged(_)) => {}
+                    Ok(update) => return Some((update, (updates, state, ready))),
+                    Err(RecvError::Lagged(_)) => ready = replay(&locked(&state).snapshot),
                     Err(RecvError::Closed) => return None,
                 }
             }
