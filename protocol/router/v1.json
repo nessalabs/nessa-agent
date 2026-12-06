@@ -1,0 +1,447 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "nessa:router/v1",
+  "title": "Placement: which cell serves a deployment, the updates a router caches, the resolve read, and the shared decision vectors",
+  "$comment": "File protocol/router/v1.json, owned by P3-2. Rust authority: crate nessa-placement, module infrastructure::wire (serde tag 'kind', deny_unknown_fields); crates/nessa-placement/tests/vectors.rs runs protocol/router/vectors.json through nessa_placement::{key_for_host, apply, route}, and scripts/router-vectors.test.mjs checks that file against this schema. Every router adapter (the Rust router and the Worker in deploy/router-worker/) runs the same vectors. A cell that does not serve the deployment it is asked for answers HTTP 421 before the WebSocket upgrade with the header Nessa-Placement-Epoch: <PlacementEpoch>; the router then sends ResolveRequest with atLeast one above that epoch and retries once, and otherwise answers 503 with Retry-After.",
+  "$defs": {
+    "Label": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$",
+      "description": "A DNS label: lowercase letters, digits and hyphens, 1 to 63 bytes, no hyphen first or last. Deployment, cell and replica slot ids are all labels (nessa_deployment::domain::label)."
+    },
+    "PlacementEpoch": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,19}$",
+      "description": "A u64 of at least 1 as decimal text, so no reader rounds it. The control plane draws every epoch from one sequence: each change takes an epoch above every earlier change. A reader keeps, per deployment and per cell, only the update with the highest epoch."
+    },
+    "HostName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$",
+      "description": "A host name as the router compares it: lowercase, no port, no trailing dot."
+    },
+    "RouteKey": {
+      "description": "What a socket is routed by. deployment: the host was <deployment>.<routing domain>, so the first label is the deployment id and no table is read. host: any other host, an alias bound to one deployment. native: the 32-byte public key K of a native relay Connect, as 64 lowercase hexadecimal digits.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "deployment"],
+          "properties": {
+            "kind": {
+              "const": "deployment"
+            },
+            "deployment": {
+              "$ref": "#/$defs/Label"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "host"],
+          "properties": {
+            "kind": {
+              "const": "host"
+            },
+            "host": {
+              "$ref": "#/$defs/HostName"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "key"],
+          "properties": {
+            "kind": {
+              "const": "native"
+            },
+            "key": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        }
+      ]
+    },
+    "ReplicaWeight": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["replica", "address", "weight"],
+      "properties": {
+        "replica": {
+          "$ref": "#/$defs/Label"
+        },
+        "address": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "description": "host:port the router forwards to."
+        },
+        "weight": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "0: the replica gets no new socket. Otherwise its share of new sockets is weight over the cell's total."
+        }
+      }
+    },
+    "DeploymentPlacement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["deployment", "cell", "epoch"],
+      "properties": {
+        "deployment": {
+          "$ref": "#/$defs/Label"
+        },
+        "cell": {
+          "$ref": "#/$defs/Label"
+        },
+        "epoch": {
+          "$ref": "#/$defs/PlacementEpoch"
+        }
+      }
+    },
+    "RemovedDeployment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["deployment", "epoch"],
+      "properties": {
+        "deployment": {
+          "$ref": "#/$defs/Label"
+        },
+        "epoch": {
+          "$ref": "#/$defs/PlacementEpoch"
+        }
+      },
+      "description": "A deployment that is placed nowhere since epoch. Kept so a late, older placement of it is dropped."
+    },
+    "CellPlacement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cell", "epoch", "replicas"],
+      "properties": {
+        "cell": {
+          "$ref": "#/$defs/Label"
+        },
+        "epoch": {
+          "$ref": "#/$defs/PlacementEpoch"
+        },
+        "replicas": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": {
+            "$ref": "#/$defs/ReplicaWeight"
+          },
+          "description": "Each replica once, in the order a pick walks them."
+        }
+      }
+    },
+    "KeyBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "deployment"],
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/RouteKey",
+          "description": "host or native only."
+        },
+        "deployment": {
+          "$ref": "#/$defs/Label"
+        }
+      },
+      "description": "A host alias or native key and the one deployment it names. A binding never changes and is never removed: it outlives its deployment's removal, so the name or key is never given to another."
+    },
+    "PlacementUpdate": {
+      "description": "One change from the control plane. The feed may lose, repeat and reorder updates.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "deployment", "cell", "epoch"],
+          "properties": {
+            "kind": {
+              "const": "deployment"
+            },
+            "deployment": {
+              "$ref": "#/$defs/Label"
+            },
+            "cell": {
+              "$ref": "#/$defs/Label"
+            },
+            "epoch": {
+              "$ref": "#/$defs/PlacementEpoch"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "deployment", "epoch"],
+          "properties": {
+            "kind": {
+              "const": "removed"
+            },
+            "deployment": {
+              "$ref": "#/$defs/Label"
+            },
+            "epoch": {
+              "$ref": "#/$defs/PlacementEpoch"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "cell", "epoch", "replicas"],
+          "properties": {
+            "kind": {
+              "const": "cell"
+            },
+            "cell": {
+              "$ref": "#/$defs/Label"
+            },
+            "epoch": {
+              "$ref": "#/$defs/PlacementEpoch"
+            },
+            "replicas": {
+              "type": "array",
+              "maxItems": 1024,
+              "items": {
+                "$ref": "#/$defs/ReplicaWeight"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "key", "deployment"],
+          "properties": {
+            "kind": {
+              "const": "key"
+            },
+            "key": {
+              "$ref": "#/$defs/RouteKey"
+            },
+            "deployment": {
+              "$ref": "#/$defs/Label"
+            }
+          }
+        }
+      ]
+    },
+    "PlacementSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["deployments", "removed", "cells", "keys"],
+      "properties": {
+        "deployments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DeploymentPlacement"
+          }
+        },
+        "removed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RemovedDeployment"
+          }
+        },
+        "cells": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CellPlacement"
+          }
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyBinding"
+          }
+        }
+      },
+      "description": "Everything a router caches. A deployment is in deployments or in removed, never both."
+    },
+    "RouteDecision": {
+      "description": "forward: send the socket to that replica of that cell. unknown_host: the key names no placed deployment (answer 404, or re-read the authority). no_replica: the deployment is placed but its cell has no replica above weight 0 in this cache (answer 503 with Retry-After).",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "cell", "replica"],
+          "properties": {
+            "kind": {
+              "const": "forward"
+            },
+            "cell": {
+              "$ref": "#/$defs/Label"
+            },
+            "replica": {
+              "$ref": "#/$defs/Label"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "const": "unknown_host"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "const": "no_replica"
+            }
+          }
+        }
+      ]
+    },
+    "ResolveRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "atLeast"],
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/RouteKey"
+        },
+        "atLeast": {
+          "$ref": "#/$defs/PlacementEpoch",
+          "description": "The answer must come from the authority at or after this epoch."
+        }
+      }
+    },
+    "ResolveResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["placement"],
+      "properties": {
+        "placement": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/DeploymentPlacement"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null: the key names no placed deployment."
+        }
+      }
+    },
+    "Vectors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "hosts", "apply", "route"],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "hosts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "raw", "domain", "key"],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "raw": {
+                "type": "string",
+                "description": "The Host header as received."
+              },
+              "domain": {
+                "$ref": "#/$defs/HostName",
+                "description": "The router's routing domain."
+              },
+              "key": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/RouteKey"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "null: not a host name; answer 400."
+              }
+            }
+          }
+        },
+        "apply": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "updates", "moved", "snapshot"],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "updates": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/PlacementUpdate"
+                }
+              },
+              "moved": {
+                "type": "array",
+                "items": {
+                  "type": "boolean"
+                },
+                "description": "Whether each update, applied in order to an empty cache, changed it."
+              },
+              "snapshot": {
+                "$ref": "#/$defs/PlacementSnapshot"
+              }
+            }
+          }
+        },
+        "route": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "updates", "key", "pick", "decision"],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "updates": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/PlacementUpdate"
+                },
+                "description": "Applied in order to an empty cache before the decision."
+              },
+              "key": {
+                "$ref": "#/$defs/RouteKey"
+              },
+              "pick": {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,19})$",
+                "description": "A u64 as decimal text. The replica is found at pick modulo the cell's total weight, walking replicas in order."
+              },
+              "decision": {
+                "$ref": "#/$defs/RouteDecision"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

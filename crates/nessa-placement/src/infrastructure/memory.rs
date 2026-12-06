@@ -1,0 +1,240 @@
+use crate::application::{PlacementError, PlacementFeed, PlacementStore, PlacementUpdates};
+use crate::{
+    apply, CellPlacement, DeploymentPlacement, HostName, PlacementEpoch, PlacementSnapshot,
+    PlacementUpdate, ReplicaWeight, RouteAddress, RouteKey,
+};
+use async_trait::async_trait;
+use futures_util::{stream, StreamExt};
+use nessa_deployment::{CellId, DeploymentId, SlotId};
+use std::sync::{Mutex, MutexGuard};
+use tokio::sync::broadcast::{self, error::RecvError};
+
+pub struct MemoryPlacement {
+    state: Mutex<State>,
+    updates: broadcast::Sender<PlacementUpdate>,
+}
+
+#[derive(Default)]
+struct State {
+    sequence: u64,
+    snapshot: PlacementSnapshot,
+}
+
+impl MemoryPlacement {
+    pub fn new(buffer: usize) -> Self {
+        Self {
+            state: Mutex::new(State::default()),
+            updates: broadcast::channel(buffer.max(1)).0,
+        }
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn commit(
+        &self,
+        state: &mut State,
+        update: impl FnOnce(PlacementEpoch) -> PlacementUpdate,
+    ) -> Result<PlacementEpoch, PlacementError> {
+        let epoch = PlacementEpoch::new(state.sequence + 1)
+            .map_err(|error| PlacementError::Corrupt(error.to_string()))?;
+        state.sequence = epoch.get();
+        self.publish(state, update(epoch));
+        Ok(epoch)
+    }
+
+    fn publish(&self, state: &mut State, update: PlacementUpdate) {
+        apply(&mut state.snapshot, update.clone());
+        let _ = self.updates.send(update);
+    }
+
+    fn bind(&self, key: RouteKey, deployment: &DeploymentId) -> Result<(), PlacementError> {
+        let mut state = self.state();
+        if !state.snapshot.deployments.contains_key(deployment) {
+            return Err(PlacementError::NotFound);
+        }
+        match state.snapshot.keys.get(&key) {
+            Some(owner) if owner == deployment => Ok(()),
+            Some(_) => Err(PlacementError::Taken),
+            None => {
+                self.publish(
+                    &mut state,
+                    PlacementUpdate::Key {
+                        key,
+                        deployment: deployment.clone(),
+                    },
+                );
+                Ok(())
+            }
+        }
+    }
+}
+
+fn cell_at(
+    snapshot: &PlacementSnapshot,
+    cell: &CellId,
+    expected: Option<PlacementEpoch>,
+) -> Result<Vec<ReplicaWeight>, PlacementError> {
+    match (snapshot.cells.get(cell), expected) {
+        (None, None) => Ok(Vec::new()),
+        (None, Some(_)) => Err(PlacementError::NotFound),
+        (Some(known), expected) if Some(known.epoch) == expected => Ok(known.replicas.clone()),
+        (Some(known), _) => Err(PlacementError::Stale { epoch: known.epoch }),
+    }
+}
+
+#[async_trait]
+impl PlacementStore for MemoryPlacement {
+    async fn replica(
+        &self,
+        cell: &CellId,
+        replica: &SlotId,
+        address: &RouteAddress,
+        expected: Option<PlacementEpoch>,
+    ) -> Result<PlacementEpoch, PlacementError> {
+        let mut state = self.state();
+        let mut replicas = cell_at(&state.snapshot, cell, expected)?;
+        match replicas.iter_mut().find(|one| &one.replica == replica) {
+            Some(known) => known.address = address.clone(),
+            None => replicas.push(ReplicaWeight {
+                replica: replica.clone(),
+                address: address.clone(),
+                weight: 0,
+            }),
+        }
+        replicas.sort_by(|left, right| left.replica.cmp(&right.replica));
+        self.commit(&mut state, |epoch| {
+            PlacementUpdate::Cell(CellPlacement {
+                cell: cell.clone(),
+                epoch,
+                replicas,
+            })
+        })
+    }
+
+    async fn set_weight(
+        &self,
+        cell: &CellId,
+        replica: &SlotId,
+        weight: u16,
+        expected: PlacementEpoch,
+    ) -> Result<PlacementEpoch, PlacementError> {
+        let mut state = self.state();
+        let mut replicas = cell_at(&state.snapshot, cell, Some(expected))?;
+        let known = replicas
+            .iter_mut()
+            .find(|one| &one.replica == replica)
+            .ok_or(PlacementError::NotFound)?;
+        known.weight = weight;
+        self.commit(&mut state, |epoch| {
+            PlacementUpdate::Cell(CellPlacement {
+                cell: cell.clone(),
+                epoch,
+                replicas,
+            })
+        })
+    }
+
+    async fn place(
+        &self,
+        deployment: &DeploymentId,
+        cell: &CellId,
+        expected: Option<PlacementEpoch>,
+    ) -> Result<PlacementEpoch, PlacementError> {
+        let mut state = self.state();
+        match (state.snapshot.deployment_epoch(deployment), expected) {
+            (known, expected) if known == expected => {}
+            (Some(epoch), _) => return Err(PlacementError::Stale { epoch }),
+            (None, _) => return Err(PlacementError::NotFound),
+        }
+        if !state.snapshot.cells.contains_key(cell) {
+            return Err(PlacementError::NotFound);
+        }
+        self.commit(&mut state, |epoch| {
+            PlacementUpdate::Deployment(DeploymentPlacement {
+                deployment: deployment.clone(),
+                cell: cell.clone(),
+                epoch,
+            })
+        })
+    }
+
+    async fn remove(
+        &self,
+        deployment: &DeploymentId,
+        expected: PlacementEpoch,
+    ) -> Result<PlacementEpoch, PlacementError> {
+        let mut state = self.state();
+        match state.snapshot.deployments.get(deployment) {
+            Some(placed) if placed.epoch == expected => {}
+            Some(placed) => {
+                return Err(PlacementError::Stale {
+                    epoch: placed.epoch,
+                })
+            }
+            None => return Err(PlacementError::NotFound),
+        }
+        self.commit(&mut state, |epoch| PlacementUpdate::Removed {
+            deployment: deployment.clone(),
+            epoch,
+        })
+    }
+
+    async fn register_key(
+        &self,
+        deployment: &DeploymentId,
+        public_key: [u8; 32],
+    ) -> Result<(), PlacementError> {
+        self.bind(RouteKey::NativeKey(public_key), deployment)
+    }
+
+    async fn alias(
+        &self,
+        alias: &HostName,
+        deployment: &DeploymentId,
+    ) -> Result<(), PlacementError> {
+        self.bind(RouteKey::Host(alias.clone()), deployment)
+    }
+}
+
+#[async_trait]
+impl PlacementFeed for MemoryPlacement {
+    async fn snapshot(&self) -> Result<PlacementSnapshot, PlacementError> {
+        Ok(self.state().snapshot.clone())
+    }
+
+    fn watch(&self) -> PlacementUpdates {
+        stream::unfold(self.updates.subscribe(), |mut updates| async move {
+            loop {
+                match updates.recv().await {
+                    Ok(update) => return Some((update, updates)),
+                    Err(RecvError::Lagged(_)) => {}
+                    Err(RecvError::Closed) => return None,
+                }
+            }
+        })
+        .boxed()
+    }
+
+    async fn resolve(
+        &self,
+        key: &RouteKey,
+        at_least: PlacementEpoch,
+    ) -> Result<Option<DeploymentPlacement>, PlacementError> {
+        let state = self.state();
+        if state.sequence < at_least.get() {
+            return Err(match PlacementEpoch::new(state.sequence) {
+                Ok(epoch) => PlacementError::Stale { epoch },
+                Err(_) => PlacementError::NotFound,
+            });
+        }
+        Ok(state
+            .snapshot
+            .deployment_for(key)
+            .and_then(|deployment| state.snapshot.deployments.get(deployment))
+            .cloned())
+    }
+}

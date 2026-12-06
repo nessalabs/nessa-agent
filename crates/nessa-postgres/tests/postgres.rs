@@ -339,3 +339,76 @@ async fn a_keep_alive_never_waits_for_a_data_connection() {
     }
     drop(busy);
 }
+
+#[tokio::test]
+async fn the_postgres_placement_keeps_the_contract() {
+    let Some(pool) = pool() else { return };
+    let schema = fresh("cp").deployment;
+    let placement =
+        nessa_postgres::PostgresPlacement::open(pool, &schema, Duration::from_millis(20))
+            .await
+            .unwrap();
+    nessa_placement::application::contract_tests::placement_contract(&placement, &placement).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_placement_writers_take_distinct_epochs_and_one_wins_each_race() {
+    use nessa_placement::application::{PlacementError, PlacementFeed, PlacementStore};
+    use nessa_placement::{PlacementSnapshot, RouteAddress};
+    let Some(pool) = pool() else { return };
+    let schema = fresh("cp-race").deployment;
+    let open = || {
+        nessa_postgres::PostgresPlacement::open(pool.clone(), &schema, Duration::from_millis(20))
+    };
+    let placement = std::sync::Arc::new(open().await.unwrap());
+    let other = std::sync::Arc::new(open().await.unwrap());
+    let cell = nessa_deployment::CellId::new("eu1").unwrap();
+    let slot = nessa_deployment::SlotId::new("a").unwrap();
+    let address = RouteAddress::new("10.0.0.1:7443").unwrap();
+    placement
+        .replica(&cell, &slot, &address, None)
+        .await
+        .unwrap();
+    let mut writers = Vec::new();
+    for index in 0..24u32 {
+        let store = if index % 2 == 0 {
+            placement.clone()
+        } else {
+            other.clone()
+        };
+        let cell = cell.clone();
+        writers.push(tokio::spawn(async move {
+            let own = DeploymentId::new(format!("d{index}")).unwrap();
+            let shared = DeploymentId::new("shared").unwrap();
+            let placed = store.place(&own, &cell, None).await.unwrap();
+            (placed, store.place(&shared, &cell, None).await)
+        }));
+    }
+    let mut epochs = Vec::new();
+    let mut winners = 0;
+    for writer in writers {
+        let (own, shared) = writer.await.unwrap();
+        epochs.push(own);
+        match shared {
+            Ok(epoch) => {
+                winners += 1;
+                epochs.push(epoch);
+            }
+            Err(PlacementError::Stale { .. }) => {}
+            Err(other) => panic!("{other}"),
+        }
+    }
+    assert_eq!(winners, 1);
+    let distinct: std::collections::BTreeSet<_> = epochs.iter().copied().collect();
+    assert_eq!(distinct.len(), epochs.len());
+    let snapshot: PlacementSnapshot = other.snapshot().await.unwrap();
+    assert_eq!(snapshot.deployments.len(), 25);
+    assert_eq!(
+        snapshot
+            .deployments
+            .values()
+            .map(|placed| placed.epoch)
+            .collect::<std::collections::BTreeSet<_>>(),
+        distinct
+    );
+}

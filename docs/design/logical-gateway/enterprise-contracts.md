@@ -387,19 +387,30 @@ pub struct DeploymentRuntime { pub deployment: DeploymentId, pub route_state: Pr
 ### 1.8 Placement (P3-2; new crate `nessa-placement`)
 
 ```rust
-pub struct PlacementEpoch(u64);
+pub struct PlacementEpoch(u64);                                                        // at least 1; decimal text on the wire
+pub struct HostName(Box<str>);                                                         // lowercase DNS labels, no port, no trailing dot, at most 253 bytes
+pub type RouteAddress = nessa_deployment::RelayAddress;                                // host:port
 pub struct ReplicaWeight { pub replica: SlotId, pub address: RouteAddress, pub weight: u16 }   // 0 = no new sockets
 pub struct CellPlacement { pub cell: CellId, pub epoch: PlacementEpoch, pub replicas: Vec<ReplicaWeight> }
 pub struct DeploymentPlacement { pub deployment: DeploymentId, pub cell: CellId, pub epoch: PlacementEpoch }
-pub enum RouteKey { Host(String), NativeKey([u8; 32]) }
-pub enum PlacementUpdate { Deployment(DeploymentPlacement), Removed { deployment: DeploymentId, epoch: PlacementEpoch }, Cell(CellPlacement) }
-pub struct PlacementSnapshot { pub deployments: BTreeMap<DeploymentId, DeploymentPlacement>, pub cells: BTreeMap<CellId, CellPlacement>,
-                               pub keys: BTreeMap<RouteKey, DeploymentId> }
+pub enum RouteKey { Deployment(DeploymentId), Host(HostName), NativeKey([u8; 32]) }
+pub enum PlacementUpdate { Deployment(DeploymentPlacement), Removed { deployment: DeploymentId, epoch: PlacementEpoch }, Cell(CellPlacement),
+                           Key { key: RouteKey, deployment: DeploymentId } }
+pub struct PlacementSnapshot { pub deployments: BTreeMap<DeploymentId, DeploymentPlacement>, pub removed: BTreeMap<DeploymentId, PlacementEpoch>,
+                               pub cells: BTreeMap<CellId, CellPlacement>, pub keys: BTreeMap<RouteKey, DeploymentId> }
 pub enum RouteDecision { Forward { cell: CellId, replica: SlotId }, UnknownHost, NoReplica }
+pub fn key_for_host(raw: &str, domain: &HostName) -> Option<RouteKey>;                 // pure; None = not a host name
 pub fn route(cache: &PlacementSnapshot, key: &RouteKey, pick: u64) -> RouteDecision;   // pure
-pub fn apply(cache: &mut PlacementSnapshot, update: PlacementUpdate) -> bool;         // keeps the newer epoch only
-pub enum PlacementError { Unavailable(String), Stale { epoch: PlacementEpoch }, NotFound }
+pub fn apply(cache: &mut PlacementSnapshot, update: PlacementUpdate) -> bool;         // keeps the newer epoch only; says whether the cache moved
+pub enum PlacementError { Unavailable(String), Corrupt(String), Stale { epoch: PlacementEpoch }, NotFound, Taken }
 ```
+
+Rules of the pure functions:
+- **Host to key.** `key_for_host` drops a port and a trailing dot and lowercases. A host that is exactly one label under the router's routing domain is `RouteKey::Deployment(<that label>)`: the deployment id is read from the name and no table is consulted. Every other host is `RouteKey::Host`, an alias to look up. So an alias can never shadow a deployment's own name.
+- **Bindings.** `keys` holds only `Host` and `NativeKey` bindings. A binding names one deployment, never changes and is never removed, so it outlives its deployment's removal and the name or key is never given to another deployment. `apply` ignores a `Key` update for a key that is already bound.
+- **Removal is remembered.** `removed` holds the epoch at which a deployment was last unplaced, so a late, older `Deployment` update of it is dropped. A deployment is in `deployments` or in `removed`, never both. A newer placement clears the removal.
+- **Any order.** For any set of updates the authority issued, `apply` leaves the same cache whatever the order and however often each is delivered (exhaustive test in `nessa-placement/src/domain/placement.rs`; CellRouting `RouterConverges`).
+- **Pick.** `route` walks the cell's replicas in order and returns the one at `pick mod (sum of weights)`. Weight 0 is never returned. `UnknownHost`: the key names no placed deployment. `NoReplica`: placed, but the cached cell has no replica above weight 0, or the cache has not heard of the cell.
 
 ## 2. Ports
 
@@ -913,22 +924,28 @@ pub trait PlacementFeed: Send + Sync + 'static {             // router side
 }
 #[async_trait]
 pub trait PlacementStore: Send + Sync + 'static {            // control plane; the authority
+    async fn replica(&self, cell: &CellId, replica: &SlotId, address: &RouteAddress, expected: Option<PlacementEpoch>) -> Result<PlacementEpoch, PlacementError>;
+    async fn set_weight(&self, cell: &CellId, replica: &SlotId, weight: u16, expected: PlacementEpoch) -> Result<PlacementEpoch, PlacementError>;
     async fn place(&self, deployment: &DeploymentId, cell: &CellId, expected: Option<PlacementEpoch>) -> Result<PlacementEpoch, PlacementError>;
     async fn remove(&self, deployment: &DeploymentId, expected: PlacementEpoch) -> Result<PlacementEpoch, PlacementError>;
-    async fn set_weight(&self, cell: &CellId, replica: &SlotId, weight: u16, expected: PlacementEpoch) -> Result<PlacementEpoch, PlacementError>;
     async fn register_key(&self, deployment: &DeploymentId, public_key: [u8; 32]) -> Result<(), PlacementError>;
-    async fn alias(&self, alias: &str, deployment: &DeploymentId) -> Result<(), PlacementError>;   // vanity names; tombstoned forever on removal
+    async fn alias(&self, alias: &HostName, deployment: &DeploymentId) -> Result<(), PlacementError>;   // vanity names
 }
 ```
 
 Guarantees:
-- Placement epochs are per deployment and per cell, and strictly increasing. `apply` keeps only the newer one. `resolve` reads the authority.
-- The contract suite covers: reorder and redelivery; the epoch is monotone; removal tombstones; an alias is never reused; weight 0 is never picked; `pick` is proportional to weight (a statistical test); K maps to exactly one deployment.
-- The shared vectors `protocol/router/vectors.json` (input cache + key + pick -> decision) are run by the Rust `route`/`apply` tests and by the Worker's tests.
+- **One sequence.** The authority draws every epoch from one sequence, so each change takes an epoch above every earlier change of any deployment or cell. A cell's 421 epoch and a deployment's epoch are therefore comparable, and `resolve(key, n + 1)` means "the authority at or after the change the cell saw".
+- **Compare and set.** Every change names the epoch it expects: the cell's for `replica` and `set_weight`, the deployment's for `place` and `remove`. `None` means "never seen". A mismatch is `Stale { epoch }` with the current epoch; a thing that does not exist is `NotFound`.
+- **Cells.** `replica` registers a replica's address in a cell and creates the cell at its first replica. A new replica starts at weight 0; a known one keeps its weight when its address moves. `place` refuses a cell that has not registered (`NotFound`).
+- **Removal.** `remove` leaves a tombstone at its epoch. Placing the deployment again names that epoch.
+- **Names and keys.** `register_key` and `alias` bind to a placed deployment (`NotFound` otherwise), are idempotent for the same deployment, and answer `Taken` for any other, also after the first deployment was removed.
+- **Feed.** `watch` may lose, repeat and reorder; a subscriber that applies what it delivers converges on `snapshot`. `resolve` reads the authority and answers `Stale` when the authority is behind `at_least`.
+- The contract suite (`nessa_placement::application::contract_tests::placement_contract`, on the memory and Postgres adapters) covers each line above, that weight 0 is never picked, and that K maps to exactly one deployment. Proportional picks, reorder and redelivery are exhaustive unit tests of the pure functions.
+- The shared vectors `protocol/router/vectors.json` (host to key; updates to cache; cache + key + pick to decision) are run by the Rust tests and by the Worker's tests, and are checked against `protocol/router/v1.json`.
 
 Adapters:
-- the Postgres control-plane store (`nessa-postgres/src/placement.rs`, schema `cp`);
-- a Postgres `PlacementFeed` for the Rust router;
+- memory (`nessa_placement::infrastructure::MemoryPlacement`);
+- the Postgres control-plane store and feed (`nessa-postgres/src/placement.rs`, schema `cp`): every change locks the one sequence row, so epochs commit in order and the feed's poll by "epoch above my cursor" misses nothing;
 - a Cloudflare Worker (`deploy/router-worker/`), whose KV is a cache only. A control-plane job fills it, and `resolve` is an authenticated `GET /v1/placement/resolve` on the control plane.
 
 A cell asked for a deployment it does not serve answers 421 before the upgrade, with `Nessa-Placement-Epoch: <n>`. The router then calls `resolve(key, n+1)` and retries once. Otherwise it answers 503 with `Retry-After`.

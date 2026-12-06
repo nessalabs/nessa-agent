@@ -1,0 +1,11 @@
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
+
+pub mod application;
+pub mod domain;
+pub mod infrastructure;
+
+pub use domain::{
+    apply, key_for_host, route, CellPlacement, DeploymentPlacement, HostName, PlacementEpoch,
+    PlacementSnapshot, PlacementUpdate, PlacementValueError, ReplicaWeight, RouteAddress,
+    RouteDecision, RouteKey, MAX_HOST_BYTES,
+};

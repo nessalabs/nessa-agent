@@ -1,0 +1,1532 @@
+{
+  "version": 1,
+  "hosts": [
+    {
+      "name": "a host under the routing domain names its deployment",
+      "raw": "acme.cells.example",
+      "domain": "cells.example",
+      "key": {
+        "kind": "deployment",
+        "deployment": "acme"
+      }
+    },
+    {
+      "name": "case, a port and a trailing dot are not part of the name",
+      "raw": "ACME.Cells.Example.:443",
+      "domain": "cells.example",
+      "key": {
+        "kind": "deployment",
+        "deployment": "acme"
+      }
+    },
+    {
+      "name": "the routing domain itself is only a host",
+      "raw": "cells.example",
+      "domain": "cells.example",
+      "key": {
+        "kind": "host",
+        "host": "cells.example"
+      }
+    },
+    {
+      "name": "two labels under the routing domain are not a deployment",
+      "raw": "a.b.cells.example",
+      "domain": "cells.example",
+      "key": {
+        "kind": "host",
+        "host": "a.b.cells.example"
+      }
+    },
+    {
+      "name": "a name that only ends with the domain's text is not under it",
+      "raw": "acmecells.example",
+      "domain": "cells.example",
+      "key": {
+        "kind": "host",
+        "host": "acmecells.example"
+      }
+    },
+    {
+      "name": "any other host is an alias to look up",
+      "raw": "chat.acme.com",
+      "domain": "cells.example",
+      "key": {
+        "kind": "host",
+        "host": "chat.acme.com"
+      }
+    },
+    {
+      "name": "a 63-byte label is a deployment",
+      "raw": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.cells.example",
+      "domain": "cells.example",
+      "key": {
+        "kind": "deployment",
+        "deployment": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "name": "an address literal is not a host name",
+      "raw": "[::1]:443",
+      "domain": "cells.example",
+      "key": null
+    },
+    {
+      "name": "an underscore is not in a host name",
+      "raw": "a_b.cells.example",
+      "domain": "cells.example",
+      "key": null
+    },
+    {
+      "name": "an empty port is not a host name",
+      "raw": "acme.cells.example:",
+      "domain": "cells.example",
+      "key": null
+    },
+    {
+      "name": "an empty host is not a host name",
+      "raw": "",
+      "domain": "cells.example",
+      "key": null
+    }
+  ],
+  "apply": [
+    {
+      "name": "an older placement that arrives late is dropped",
+      "updates": [
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "us1",
+          "epoch": "8"
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "3"
+        }
+      ],
+      "moved": [true, false],
+      "snapshot": {
+        "deployments": [
+          {
+            "deployment": "acme",
+            "cell": "us1",
+            "epoch": "8"
+          }
+        ],
+        "removed": [],
+        "cells": [],
+        "keys": []
+      }
+    },
+    {
+      "name": "a repeated update changes nothing",
+      "updates": [
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "3"
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "3"
+        }
+      ],
+      "moved": [true, false],
+      "snapshot": {
+        "deployments": [
+          {
+            "deployment": "acme",
+            "cell": "eu1",
+            "epoch": "3"
+          }
+        ],
+        "removed": [],
+        "cells": [],
+        "keys": []
+      }
+    },
+    {
+      "name": "a removal is remembered, so the placement it ended cannot come back",
+      "updates": [
+        {
+          "kind": "removed",
+          "deployment": "acme",
+          "epoch": "5"
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "3"
+        }
+      ],
+      "moved": [true, false],
+      "snapshot": {
+        "deployments": [],
+        "removed": [
+          {
+            "deployment": "acme",
+            "epoch": "5"
+          }
+        ],
+        "cells": [],
+        "keys": []
+      }
+    },
+    {
+      "name": "an older removal does not end a newer placement",
+      "updates": [
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "us1",
+          "epoch": "8"
+        },
+        {
+          "kind": "removed",
+          "deployment": "acme",
+          "epoch": "5"
+        }
+      ],
+      "moved": [true, false],
+      "snapshot": {
+        "deployments": [
+          {
+            "deployment": "acme",
+            "cell": "us1",
+            "epoch": "8"
+          }
+        ],
+        "removed": [],
+        "cells": [],
+        "keys": []
+      }
+    },
+    {
+      "name": "a placement after a removal clears the removal",
+      "updates": [
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "3"
+        },
+        {
+          "kind": "removed",
+          "deployment": "acme",
+          "epoch": "5"
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "us1",
+          "epoch": "8"
+        }
+      ],
+      "moved": [true, true, true],
+      "snapshot": {
+        "deployments": [
+          {
+            "deployment": "acme",
+            "cell": "us1",
+            "epoch": "8"
+          }
+        ],
+        "removed": [],
+        "cells": [],
+        "keys": []
+      }
+    },
+    {
+      "name": "a cell keeps only its newest weights",
+      "updates": [
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "6",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 100
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 0
+            }
+          ]
+        },
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "1",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 0
+            }
+          ]
+        }
+      ],
+      "moved": [true, false],
+      "snapshot": {
+        "deployments": [],
+        "removed": [],
+        "cells": [
+          {
+            "cell": "eu1",
+            "epoch": "6",
+            "replicas": [
+              {
+                "replica": "a",
+                "address": "10.0.0.1:7443",
+                "weight": 100
+              },
+              {
+                "replica": "b",
+                "address": "10.0.0.2:7443",
+                "weight": 0
+              }
+            ]
+          }
+        ],
+        "keys": []
+      }
+    },
+    {
+      "name": "a binding never moves to another deployment",
+      "updates": [
+        {
+          "kind": "key",
+          "key": {
+            "kind": "host",
+            "host": "chat.acme.com"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "host",
+            "host": "chat.acme.com"
+          },
+          "deployment": "beta"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "native",
+            "key": "0707070707070707070707070707070707070707070707070707070707070707"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "native",
+            "key": "0707070707070707070707070707070707070707070707070707070707070707"
+          },
+          "deployment": "acme"
+        }
+      ],
+      "moved": [true, false, true, false],
+      "snapshot": {
+        "deployments": [],
+        "removed": [],
+        "cells": [],
+        "keys": [
+          {
+            "key": {
+              "kind": "host",
+              "host": "chat.acme.com"
+            },
+            "deployment": "acme"
+          },
+          {
+            "key": {
+              "kind": "native",
+              "key": "0707070707070707070707070707070707070707070707070707070707070707"
+            },
+            "deployment": "acme"
+          }
+        ]
+      }
+    },
+    {
+      "name": "deployments and cells are apart",
+      "updates": [
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "9"
+        },
+        {
+          "kind": "deployment",
+          "deployment": "beta",
+          "cell": "eu1",
+          "epoch": "4"
+        },
+        {
+          "kind": "cell",
+          "cell": "us1",
+          "epoch": "7",
+          "replicas": []
+        }
+      ],
+      "moved": [true, true, true],
+      "snapshot": {
+        "deployments": [
+          {
+            "deployment": "acme",
+            "cell": "eu1",
+            "epoch": "9"
+          },
+          {
+            "deployment": "beta",
+            "cell": "eu1",
+            "epoch": "4"
+          }
+        ],
+        "removed": [],
+        "cells": [
+          {
+            "cell": "us1",
+            "epoch": "7",
+            "replicas": []
+          }
+        ],
+        "keys": []
+      }
+    }
+  ],
+  "route": [
+    {
+      "name": "pick 0 lands on the first weighted replica",
+      "updates": [
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "1",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 3
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 0
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "2"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "host",
+            "host": "chat.acme.com"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "native",
+            "key": "0707070707070707070707070707070707070707070707070707070707070707"
+          },
+          "deployment": "acme"
+        }
+      ],
+      "key": {
+        "kind": "deployment",
+        "deployment": "acme"
+      },
+      "pick": "0",
+      "decision": {
+        "kind": "forward",
+        "cell": "eu1",
+        "replica": "a"
+      }
+    },
+    {
+      "name": "pick 2 is still inside the first replica's weight",
+      "updates": [
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "1",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 3
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 0
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "2"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "host",
+            "host": "chat.acme.com"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "native",
+            "key": "0707070707070707070707070707070707070707070707070707070707070707"
+          },
+          "deployment": "acme"
+        }
+      ],
+      "key": {
+        "kind": "deployment",
+        "deployment": "acme"
+      },
+      "pick": "2",
+      "decision": {
+        "kind": "forward",
+        "cell": "eu1",
+        "replica": "a"
+      }
+    },
+    {
+      "name": "pick 3 skips the replica at weight 0",
+      "updates": [
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "1",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 3
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 0
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "2"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "host",
+            "host": "chat.acme.com"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "native",
+            "key": "0707070707070707070707070707070707070707070707070707070707070707"
+          },
+          "deployment": "acme"
+        }
+      ],
+      "key": {
+        "kind": "deployment",
+        "deployment": "acme"
+      },
+      "pick": "3",
+      "decision": {
+        "kind": "forward",
+        "cell": "eu1",
+        "replica": "c"
+      }
+    },
+    {
+      "name": "a pick wraps at the total weight",
+      "updates": [
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "1",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 3
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 0
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "2"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "host",
+            "host": "chat.acme.com"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "native",
+            "key": "0707070707070707070707070707070707070707070707070707070707070707"
+          },
+          "deployment": "acme"
+        }
+      ],
+      "key": {
+        "kind": "deployment",
+        "deployment": "acme"
+      },
+      "pick": "4",
+      "decision": {
+        "kind": "forward",
+        "cell": "eu1",
+        "replica": "a"
+      }
+    },
+    {
+      "name": "the largest pick is not rounded",
+      "updates": [
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "1",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 3
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 0
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "2"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "host",
+            "host": "chat.acme.com"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "native",
+            "key": "0707070707070707070707070707070707070707070707070707070707070707"
+          },
+          "deployment": "acme"
+        }
+      ],
+      "key": {
+        "kind": "deployment",
+        "deployment": "acme"
+      },
+      "pick": "18446744073709551615",
+      "decision": {
+        "kind": "forward",
+        "cell": "eu1",
+        "replica": "c"
+      }
+    },
+    {
+      "name": "an alias routes to its deployment",
+      "updates": [
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "1",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 3
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 0
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "2"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "host",
+            "host": "chat.acme.com"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "native",
+            "key": "0707070707070707070707070707070707070707070707070707070707070707"
+          },
+          "deployment": "acme"
+        }
+      ],
+      "key": {
+        "kind": "host",
+        "host": "chat.acme.com"
+      },
+      "pick": "3",
+      "decision": {
+        "kind": "forward",
+        "cell": "eu1",
+        "replica": "c"
+      }
+    },
+    {
+      "name": "a native key routes to its deployment",
+      "updates": [
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "1",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 3
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 0
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "2"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "host",
+            "host": "chat.acme.com"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "native",
+            "key": "0707070707070707070707070707070707070707070707070707070707070707"
+          },
+          "deployment": "acme"
+        }
+      ],
+      "key": {
+        "kind": "native",
+        "key": "0707070707070707070707070707070707070707070707070707070707070707"
+      },
+      "pick": "1",
+      "decision": {
+        "kind": "forward",
+        "cell": "eu1",
+        "replica": "a"
+      }
+    },
+    {
+      "name": "an unbound native key is unknown",
+      "updates": [
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "1",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 3
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 0
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "2"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "host",
+            "host": "chat.acme.com"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "native",
+            "key": "0707070707070707070707070707070707070707070707070707070707070707"
+          },
+          "deployment": "acme"
+        }
+      ],
+      "key": {
+        "kind": "native",
+        "key": "0808080808080808080808080808080808080808080808080808080808080808"
+      },
+      "pick": "1",
+      "decision": {
+        "kind": "unknown_host"
+      }
+    },
+    {
+      "name": "an unbound host is unknown",
+      "updates": [
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "1",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 3
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 0
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "2"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "host",
+            "host": "chat.acme.com"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "native",
+            "key": "0707070707070707070707070707070707070707070707070707070707070707"
+          },
+          "deployment": "acme"
+        }
+      ],
+      "key": {
+        "kind": "host",
+        "host": "chat.beta.com"
+      },
+      "pick": "1",
+      "decision": {
+        "kind": "unknown_host"
+      }
+    },
+    {
+      "name": "a deployment never placed is unknown",
+      "updates": [
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "1",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 3
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 0
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "2"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "host",
+            "host": "chat.acme.com"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "native",
+            "key": "0707070707070707070707070707070707070707070707070707070707070707"
+          },
+          "deployment": "acme"
+        }
+      ],
+      "key": {
+        "kind": "deployment",
+        "deployment": "beta"
+      },
+      "pick": "1",
+      "decision": {
+        "kind": "unknown_host"
+      }
+    },
+    {
+      "name": "a removed deployment is unknown by name",
+      "updates": [
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "1",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 3
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 0
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "2"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "host",
+            "host": "chat.acme.com"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "native",
+            "key": "0707070707070707070707070707070707070707070707070707070707070707"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "removed",
+          "deployment": "acme",
+          "epoch": "9"
+        }
+      ],
+      "key": {
+        "kind": "deployment",
+        "deployment": "acme"
+      },
+      "pick": "1",
+      "decision": {
+        "kind": "unknown_host"
+      }
+    },
+    {
+      "name": "a removed deployment is unknown by alias",
+      "updates": [
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "1",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 3
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 0
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "2"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "host",
+            "host": "chat.acme.com"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "native",
+            "key": "0707070707070707070707070707070707070707070707070707070707070707"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "removed",
+          "deployment": "acme",
+          "epoch": "9"
+        }
+      ],
+      "key": {
+        "kind": "host",
+        "host": "chat.acme.com"
+      },
+      "pick": "1",
+      "decision": {
+        "kind": "unknown_host"
+      }
+    },
+    {
+      "name": "a cell with every replica at weight 0 has no replica",
+      "updates": [
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "1",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 3
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 0
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "2"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "host",
+            "host": "chat.acme.com"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "native",
+            "key": "0707070707070707070707070707070707070707070707070707070707070707"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "5",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 0
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 0
+            }
+          ]
+        }
+      ],
+      "key": {
+        "kind": "deployment",
+        "deployment": "acme"
+      },
+      "pick": "1",
+      "decision": {
+        "kind": "no_replica"
+      }
+    },
+    {
+      "name": "a cell with no replicas has no replica",
+      "updates": [
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "1",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 3
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 0
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "2"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "host",
+            "host": "chat.acme.com"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "native",
+            "key": "0707070707070707070707070707070707070707070707070707070707070707"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "5",
+          "replicas": []
+        }
+      ],
+      "key": {
+        "kind": "deployment",
+        "deployment": "acme"
+      },
+      "pick": "1",
+      "decision": {
+        "kind": "no_replica"
+      }
+    },
+    {
+      "name": "a cell the cache has not heard of has no replica",
+      "updates": [
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "us1",
+          "epoch": "2"
+        }
+      ],
+      "key": {
+        "kind": "deployment",
+        "deployment": "acme"
+      },
+      "pick": "1",
+      "decision": {
+        "kind": "no_replica"
+      }
+    },
+    {
+      "name": "a drained replica gets no socket once its weight 0 arrives",
+      "updates": [
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "1",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 3
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 0
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "2"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "host",
+            "host": "chat.acme.com"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "native",
+            "key": "0707070707070707070707070707070707070707070707070707070707070707"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "5",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 0
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 0
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        }
+      ],
+      "key": {
+        "kind": "deployment",
+        "deployment": "acme"
+      },
+      "pick": "0",
+      "decision": {
+        "kind": "forward",
+        "cell": "eu1",
+        "replica": "c"
+      }
+    },
+    {
+      "name": "a late older cell update does not put a drained replica back",
+      "updates": [
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "5",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 0
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "2"
+        },
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "1",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 3
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        }
+      ],
+      "key": {
+        "kind": "deployment",
+        "deployment": "acme"
+      },
+      "pick": "0",
+      "decision": {
+        "kind": "forward",
+        "cell": "eu1",
+        "replica": "c"
+      }
+    },
+    {
+      "name": "a move to another cell routes there",
+      "updates": [
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "1",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 3
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 0
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "2"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "host",
+            "host": "chat.acme.com"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "key",
+          "key": {
+            "kind": "native",
+            "key": "0707070707070707070707070707070707070707070707070707070707070707"
+          },
+          "deployment": "acme"
+        },
+        {
+          "kind": "cell",
+          "cell": "us1",
+          "epoch": "6",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.1.0.1:7443",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "us1",
+          "epoch": "7"
+        }
+      ],
+      "key": {
+        "kind": "host",
+        "host": "chat.acme.com"
+      },
+      "pick": "5",
+      "decision": {
+        "kind": "forward",
+        "cell": "us1",
+        "replica": "a"
+      }
+    },
+    {
+      "name": "weights up to 65535 are summed without wrapping",
+      "updates": [
+        {
+          "kind": "cell",
+          "cell": "eu1",
+          "epoch": "1",
+          "replicas": [
+            {
+              "replica": "a",
+              "address": "10.0.0.1:7443",
+              "weight": 65535
+            },
+            {
+              "replica": "b",
+              "address": "10.0.0.2:7443",
+              "weight": 65535
+            },
+            {
+              "replica": "c",
+              "address": "10.0.0.3:7443",
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "kind": "deployment",
+          "deployment": "acme",
+          "cell": "eu1",
+          "epoch": "2"
+        }
+      ],
+      "key": {
+        "kind": "deployment",
+        "deployment": "acme"
+      },
+      "pick": "131070",
+      "decision": {
+        "kind": "forward",
+        "cell": "eu1",
+        "replica": "c"
+      }
+    }
+  ]
+}
