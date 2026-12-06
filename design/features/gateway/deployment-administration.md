@@ -73,11 +73,13 @@ point-in-time copy of the cluster shares, so the real restore source would have
 been refused. The check now asks the source whether it can see a lock the
 cell's own transaction holds, which is true only for the same running database.
 
-Known limits, recorded in the tracking issue: a record store of another format,
-or one that was never made, is dropped by `recreate` and has no fence until the
-new leader opens it (closing this needs event-stream to make a store at a given
-fence inside the caller's transaction); the same holds for a store absent from
-both sides of a restore; a scratch copy that stalls holds the cell's locks until
+`recreate` now makes the record store again through event-stream's own
+`PostgresStore::recreate_in` (event-stream#12), in the same transaction and at
+the new fence, whatever was there before, so no record store is ever absent
+after a recreate.
+
+Known limits, recorded in the tracking issue: a store absent from both sides of
+a restore has no fence until its first open; a scratch copy that stalls holds the cell's locks until
 the operator stops the command; `recreate` reads the old lease
 through this build's columns, so a lease table whose columns changed must be
 dropped by hand; `recreate` does not destroy sandbox machines.

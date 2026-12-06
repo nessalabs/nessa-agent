@@ -647,16 +647,12 @@ impl DeploymentAdministration for PostgresAdministration {
             .and_then(|next| u64::try_from(next).ok())
             .and_then(|next| nessa_deployment::Epoch::new(next).ok())
             .ok_or_else(|| corrupt("the deployment's epoch cannot go further"))?;
-        for (layout, found) in self.layouts.iter().zip(&standing) {
-            if let (Some(stamp), Some(found)) = (layout.stamp, found) {
-                if found.stamp == Some(stamp.expected) {
-                    let tables: BTreeSet<&str> =
-                        found.shape.iter().map(|row| row.0.as_str()).collect();
-                    records::empty_at(&transaction, &layout.schema, &tables, next)
-                        .await
-                        .map_err(unavailable)?;
-                    continue;
-                }
+        for layout in &self.layouts {
+            if layout.stamp.is_some() {
+                records::recreate_at(&transaction, &layout.schema, next)
+                    .await
+                    .map_err(unavailable)?;
+                continue;
             }
             transaction
                 .batch_execute(&format!(
