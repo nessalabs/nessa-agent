@@ -75,6 +75,7 @@ import { probes as sandboxRunner } from "./probes/sandbox-runner.mjs"
 import { probes as sandboxRuns } from "./probes/sandbox-runs.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as costLimits } from "./probes/cost-limits.mjs"
+import { probes as usageReconcile } from "./probes/usage-reconcile.mjs"
 import { probes as cellRouting } from "./probes/cell-routing.mjs"
 import { probes as listFeed } from "./probes/list-feed.mjs"
 import { probes as listFirstRows } from "./probes/list-first-rows.mjs"
@@ -152,6 +153,7 @@ const probes = [
   ...sandboxRuns,
   ...hostedRestore,
   ...costLimits,
+  ...usageReconcile,
   ...cellRouting,
   ...listFeed,
   ...listFirstRows,
