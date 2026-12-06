@@ -3,7 +3,7 @@ id: desktop-workspace-shared-reach
 title: Open work shared from any gateway the window reaches
 kind: statechart
 status: implemented
-sourceRevision: "625e75e282d0e7937d16cf99ba5a0adfa861eb1b"
+sourceRevision: "7db9509215612d36902140119915fc0df0e269da"
 parent: desktop-workspace
 summary: Chats, projects and issues shared with the person are listed and opened
   by the gateway that shared them, whichever way the window reaches it (the Mac
@@ -15,6 +15,8 @@ sources:
   - docs/state/tla/services/desktop/workspace/SharedReach.tla
   - src/desktop/shares/model/reached.ts
   - src/desktop/shares/application/reached-gateways.ts
+  - src/desktop/shares/adapters/reached-ports.ts
+  - src/desktop/issues/ui/issue-detail.tsx
   - src/desktop/shares/ui/shares-context.tsx
   - src/desktop/shares/ui/shared-access.tsx
   - src/desktop/shares/ui/shared-with-you.tsx
@@ -112,7 +114,16 @@ stateDiagram-v2
   the share is gone (`EndedOnlyWhenGone`); the latch here adds only that a
   reach started again with nothing read keeps the view ended.
 - While the gateway is away the view keeps what it showed and says "*name*
-  is away", the same note a bridged chat shows.
+  is away", the same note a bridged chat shows. An open issue holds its
+  unsent comment while the editor is unavailable and restores it when
+  the gateway returns.
+- A chat link in a directly shared issue opens the session on the issue's
+  gateway when that session is available to the workspace.
+- The linked organization names the person who offered the gateway and
+  any organization-qualified comment author. The directory matches both
+  the organization and the principal id.
+- Share updates from another gateway leave the open project's task
+  subscription in place.
 - The client for a gateway id is one lookup (`clientOf`): the Mac's own
   client, the reach's bridged session for `guest:`, or the registry's client.
   Issues, outputs, changes and held files of shared work all go through it.
@@ -123,6 +134,10 @@ stateDiagram-v2
 guest calls only methods the manifest marks `guest: true`.
 
 ## Verification
+
+[The shared-work browser check](../../../../../verification/desktop/scripts/shared-work.mjs)
+covers the draft, chat link, member names and task subscription. These
+desktop behaviors sit outside the reach lifecycle model.
 
 `SharedReach.tla` checks two gateways (one signed in, one bridged), reads in
 flight across sign-out, sign-in, reconnect and a restart of the bridged
