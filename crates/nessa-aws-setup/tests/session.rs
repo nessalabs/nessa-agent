@@ -1,13 +1,13 @@
 use async_trait::async_trait;
 use nessa_aws::{AwsCredentials, AwsKeys, SecretValue, StaticKeys};
 use nessa_aws_setup::application::{
-    Answer, Audited, Change, Form, HostImages, Plan, Release, Releases, SetupSession, StackError,
-    Stacks, Stage, Subject, Write,
+    Answer, Audited, Change, Form, GatewayOrigin, HostImages, Plan, Release, Releases,
+    SetupSession, StackError, Stacks, Stage, Subject, Write,
 };
 use nessa_aws_setup::infrastructure::fake::{self, FakeCloudFormation};
 use nessa_aws_setup::infrastructure::{
-    CloudFormationStacks, GatewayOrigin, GatewayRelease, KeyExport, MemoryAudit, MemoryCloud,
-    ProfileKeys, SsmHostImages, Template, DEPLOYMENT_TAG, STACK_NAME,
+    CloudFormationStacks, GatewayRelease, KeyExport, MemoryAudit, MemoryCloud, ProfileKeys,
+    SsmHostImages, Template, DEPLOYMENT_TAG, STACK_NAME,
 };
 use nessa_aws_setup::{ChangeSetId, ExecuteAnswer, Failure, Offer, Run, Seen, Settled, Step};
 use std::sync::atomic::{AtomicBool, Ordering};

@@ -7,8 +7,9 @@ use nessa_aws_setup::application::{
 use nessa_aws_setup::domain::{Failure, Offer, Profile, ProfileKind, Step};
 use nessa_protocol::product::generated::{
     AwsChange, AwsChangeAction, AwsProfile, AwsProfileKind, AwsProfilesResult, AwsSetupBeginParams,
-    AwsSetupCloseParams, AwsSetupErrorCode, AwsSetupOffer, AwsSetupPlanParams, AwsSetupPressParams,
-    AwsSetupReadResult, AwsSetupResult, AwsSetupStep, AwsSetupTrouble, AwsSetupView,
+    AwsSetupCloseParams, AwsSetupErrorCode, AwsSetupGatewayParams, AwsSetupGatewayResult,
+    AwsSetupOffer, AwsSetupPlanParams, AwsSetupPressParams, AwsSetupReadResult, AwsSetupResult,
+    AwsSetupStep, AwsSetupTrouble, AwsSetupView,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::de::DeserializeOwned;
@@ -202,6 +203,13 @@ pub(super) async fn dispatch(
         "cloud.aws.close" => match read::<AwsSetupCloseParams>(&frame) {
             Some(params) => match desk.close(params.setup, by) {
                 Ok(()) => success(&frame.id, &serde_json::Value::Null),
+                Err(error) => failure(&frame.id, code(&error).as_str()),
+            },
+            None => invalid(),
+        },
+        "cloud.aws.gateway" => match read::<AwsSetupGatewayParams>(&frame) {
+            Some(params) => match desk.origin(params.setup).await {
+                Ok(origin) => success(&frame.id, &AwsSetupGatewayResult { origin }),
                 Err(error) => failure(&frame.id, code(&error).as_str()),
             },
             None => invalid(),
