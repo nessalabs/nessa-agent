@@ -225,6 +225,75 @@ test("[AWSDEP-006|test|boots-the-named-release] the gateway's boot script fits i
   assert.ok(literal.includes("sha256sum --check"))
 })
 
+function sandboxSettings(image: string): string[] {
+  const script = readFileSync(
+    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
+    "utf8",
+  )
+  const found = script.match(/^sandbox_settings\(\) \{\n[\s\S]*?\n\}(?=\n\n)/m)
+  assert.ok(found, "sandbox_settings is in the boot script")
+  const run = spawnSync(
+    "bash",
+    ["-c", `set -euo pipefail\n${found[0]}\nsandbox_settings\n`],
+    {
+      env: {
+        PATH: process.env.PATH,
+        NESSA_SANDBOX_IMAGE: image,
+        NESSA_AWS_REGION: "eu-west-1",
+        NESSA_SANDBOX_LAUNCH_TEMPLATE: "lt-1",
+        NESSA_SANDBOX_LAUNCH_TEMPLATE_VERSION: "3",
+        NESSA_SANDBOX_SUBNETS: "subnet-a,subnet-b",
+        NESSA_SANDBOX_INSTANCE_TYPES: "t4g.small",
+      },
+      encoding: "utf8",
+    },
+  )
+  assert.equal(run.status, 0, run.stderr)
+  return run.stdout.split("\n").filter(Boolean)
+}
+
+test("[AWSDEP-006|test|no-sandboxes-without-an-image] the gateway is told to run sandboxes only once there is an image to run", () => {
+  assert.deepEqual(sandboxSettings(""), [])
+  const image = `nessa/sandbox@sha256:${"0".repeat(64)}`
+  assert.deepEqual(sandboxSettings(image), [
+    "NESSA_SANDBOX_PROVIDER=ec2",
+    "NESSA_EC2_REGION=eu-west-1",
+    "NESSA_EC2_LAUNCH_TEMPLATE=lt-1",
+    "NESSA_EC2_LAUNCH_TEMPLATE_VERSION=3",
+    "NESSA_EC2_SUBNETS=subnet-a,subnet-b",
+    "NESSA_EC2_INSTANCE_TYPES=t4g.small",
+    `NESSA_SANDBOX_IMAGE=${image}`,
+  ])
+  const script = readFileSync(
+    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
+    "utf8",
+  )
+  assert.equal(script.match(/NESSA_SANDBOX_PROVIDER/g)?.length, 1)
+  assert.ok(script.includes("\nsandbox_settings >> /etc/nessa/gateway.env\n"))
+  assert.ok(/^NESSA_BLOB_PREFIX=d_\$NESSA_DEPLOYMENT_ID\/$/m.test(script))
+})
+
+test("[AWSDEP-006|test|checks-the-database-before-it-starts] the gateway starts only after its database is checked against the release", () => {
+  const script = readFileSync(
+    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
+    "utf8",
+  )
+  const unit = script.slice(script.indexOf("nessa-gateway.service <<"))
+  const steps = [
+    "ExecStartPre=/opt/nessa/database-env\n",
+    "ExecStartPre=/opt/nessa/current/nessa deployment check\n",
+    "ExecStart=/opt/nessa/current/nessa server ",
+  ].map((step) => unit.indexOf(step))
+  assert.ok(
+    steps.every((at) => at >= 0),
+    JSON.stringify(steps),
+  )
+  assert.deepEqual(
+    steps,
+    [...steps].sort((a, b) => a - b),
+  )
+})
+
 function switched(gateway: string, health: string, start = "starts") {
   const script = readFileSync(
     new URL("../lib/boot/gateway-boot.sh", import.meta.url),

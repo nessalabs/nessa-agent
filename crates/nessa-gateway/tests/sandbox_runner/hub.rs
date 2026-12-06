@@ -521,6 +521,49 @@ async fn sleep_snapshots_through_the_runner_and_closes_it() {
 }
 
 #[tokio::test]
+async fn spec_hcmp_003_the_hub_answers_only_the_upload_its_runner_reported() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    let hold = world.hub.hold_runs(&key).unwrap();
+    let upload = nessa_sandbox::application::PresignedUpload {
+        id: "upload-1".to_owned(),
+        url: "https://bucket.example/upload-1".to_owned(),
+        expires_at_ms: u64::MAX,
+        max_bytes: 1 << 20,
+    };
+    let (hub, asked_key) = (world.hub.clone(), key.clone());
+    let taking = tokio::spawn(async move { hub.snapshot(&asked_key, hold, Some(upload)).await });
+    let Some(LeaderFrame::Snapshot(asked)) = next(&mut client).await else {
+        panic!("expected a snapshot request");
+    };
+    assert!(world.hub.uploaded(&key, "upload-1").is_none());
+    send(
+        &mut client,
+        RunnerFrame::Snapshotted(Snapshotted {
+            request: asked.request,
+            cmd_epoch: 3,
+            bytes: 12,
+            sha256: "ab".repeat(32),
+            head: None,
+        }),
+    )
+    .await;
+    taking.await.unwrap().unwrap();
+    assert_eq!(
+        world
+            .hub
+            .uploaded(&key, "upload-1")
+            .map(|taken| taken.bytes),
+        Some(12)
+    );
+    assert!(world.hub.uploaded(&key, "upload-2").is_none());
+    let mut later = key.clone();
+    later.generation = nessa_sandbox::Generation::new(key.generation.get() + 1).unwrap();
+    assert!(world.hub.uploaded(&later, "upload-1").is_none());
+}
+
+#[tokio::test]
 async fn a_snapshot_answered_for_another_epoch_fails_the_sleep() {
     let world = World::new(HubTiming::default()).await;
     let key = world.woken().await;

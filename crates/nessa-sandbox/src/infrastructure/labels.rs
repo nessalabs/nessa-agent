@@ -81,7 +81,7 @@ pub fn secret_variable_name(secret: &SecretRef) -> String {
     format!("NESSA_{}__{}", part(&secret.scope), part(&secret.name))
 }
 
-pub(crate) fn snapshot_id(key: &InstanceKey) -> Result<String, crate::application::SandboxError> {
+pub fn snapshot_id(key: &InstanceKey) -> Result<String, crate::application::SandboxError> {
     let mut nonce = [0u8; 8];
     getrandom::fill(&mut nonce).map_err(|error| {
         crate::application::SandboxError::Unavailable(format!("no randomness: {error}"))

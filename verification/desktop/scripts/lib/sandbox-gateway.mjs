@@ -442,7 +442,8 @@ export function alive(pid) {
  * A gateway whose chats run in org sandboxes on the local-process provider,
  * with the real runner started through a wrapper that installs the scripted
  * agent. `before` is shell run in that wrapper ahead of the runner, with
- * `$root` set to the instance's root; `environment` adds gateway variables.
+ * `$root` set to the instance's root; `environment` adds gateway variables,
+ * or is a function of `{ scratch, wrapper }` that answers them.
  */
 export async function startSandboxGateway(
   run,
@@ -496,7 +497,9 @@ export async function startSandboxGateway(
       environment: {
         NESSA_SANDBOX_PROVIDER: "local-process",
         NESSA_SANDBOX_RUNNER: wrapper,
-        ...environment,
+        ...(typeof environment === "function"
+          ? await environment({ scratch, wrapper })
+          : environment),
       },
     })
   } catch (error) {

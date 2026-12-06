@@ -61,6 +61,20 @@ pub struct ImageRef {
     pub digest: [u8; 32],
 }
 
+impl ImageRef {
+    pub fn parse(text: &str) -> Option<Self> {
+        let (repository, digest) = text.split_once("@sha256:")?;
+        let named = !repository.is_empty()
+            && repository
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"._-/:".contains(&byte));
+        Some(Self {
+            repository: named.then(|| repository.to_owned())?,
+            digest: super::parse_hex(digest)?,
+        })
+    }
+}
+
 impl fmt::Display for ImageRef {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{}@sha256:", self.repository)?;
