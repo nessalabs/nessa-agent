@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 
 use crate::application::EgressStoreError;
-use crate::domain::CostMicros;
+use crate::domain::{CostMicros, UtcDay};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UsageWindow {
@@ -31,6 +31,8 @@ pub struct UsageTotals {
     pub rows: Vec<UsageTotal>,
     pub total: UsageTotal,
     pub as_of_ms: u64,
+    pub reconciled_through: Option<UtcDay>,
+    pub unattributed: CostMicros,
 }
 
 #[async_trait]

@@ -7,14 +7,15 @@ use nessa_deployment::{Epoch, StoreIncarnation};
 use nessa_sql::{params, Dialect, Row, SqlError, SqlSchema, SqlStore, Tx};
 
 use crate::application::{
-    AccountSpend, AccountsAt, AdmitRequest, Attribution, BudgetRefusal, CostLimitStore,
-    EgressStore, EgressStoreError, Held, LimitApplied, RowEnd, RowPage, RowQuery, TurnRevocations,
-    UsageGrouping, UsageQuery, UsageRead, UsageTotal, UsageTotals, UsageWindow,
+    AccountSpend, AccountsAt, AdmitRequest, Attribution, BudgetRefusal, CostLimitStore, DayRecord,
+    DayRecorded, EgressStore, EgressStoreError, Held, LimitApplied, PayerDays, ProviderDays,
+    RowEnd, RowPage, RowQuery, TurnRevocations, UsageGrouping, UsageQuery, UsageRead, UsageTotal,
+    UsageTotals, UsageWindow,
 };
 use crate::domain::{
     removal_fingerprint, Admission, BudgetScope, CacheTtl, CostLimit, CostMicros, InputBucket,
     LedgerOutcome, LedgerRow, LimitPeriod, LimitsAt, PeriodKey, RequestId, RunRef, TokenUsage,
-    MAX_COST_LIMITS,
+    UtcDay, MAX_COST_LIMITS,
 };
 
 enum LimitChange {
@@ -785,11 +786,127 @@ impl SqlLedger {
             }
             rows.sort_by(|left, right| left.key.cmp(&right.key));
             let total = whole.ok_or_else(|| corrupt("a usage total"))?;
+            let (from, to) = (
+                UtcDay::containing(window.from_ms).to_string(),
+                UtcDay::containing(window.to_ms).to_string(),
+            );
+            let unattributed = micros(
+                tx.query_one(
+                    "SELECT CAST(COALESCE(SUM(unattributed_micros), 0) AS BIGINT) FROM provider_days
+                     WHERE organization_id = ?1 AND day >= ?2 AND day < ?3",
+                    params![window.organization.clone(), from, to],
+                )?
+                .get(0)?,
+            )?;
+            let through: Option<String> = tx
+                .query_one(
+                    "SELECT MIN(last) FROM (SELECT MAX(day) AS last FROM provider_days
+                     WHERE organization_id = ?1 GROUP BY payer_kind, payer_id, provider) AS each",
+                    params![window.organization.clone()],
+                )?
+                .get(0)?;
+            let reconciled_through = through
+                .map(|day| UtcDay::parse(&day).ok_or_else(|| corrupt("a reconciled day")))
+                .transpose()?;
             Ok(UsageTotals {
                 rows,
                 total,
                 as_of_ms,
+                reconciled_through,
+                unattributed,
             })
+        })
+    }
+
+    fn last_day_now(&self, days: &PayerDays) -> Result<Option<UtcDay>, EgressStoreError> {
+        self.store.read(|tx| {
+            let last: Option<String> = tx
+                .query_one(
+                    "SELECT MAX(day) FROM provider_days
+                     WHERE organization_id = ?1 AND payer_kind = ?2 AND payer_id = ?3 AND provider = ?4",
+                    params![
+                        days.organization.clone(),
+                        payer_kind_text(days.payer_kind),
+                        days.payer_group.clone(),
+                        provider_text(days.provider)
+                    ],
+                )?
+                .get(0)?;
+            last.map(|day| UtcDay::parse(&day).ok_or_else(|| corrupt("a reconciled day")))
+                .transpose()
+        })
+    }
+
+    fn record_day_now(
+        &self,
+        days: &PayerDays,
+        day: UtcDay,
+        provider: CostMicros,
+    ) -> Result<DayRecorded, EgressStoreError> {
+        self.store.write(|tx| {
+            let now = self.now(tx)?;
+            let (from, to) = (as_i64(day.start_ms())?, as_i64(day.end_ms())?);
+            if tx
+                .query_opt(
+                    "SELECT 1 FROM budget_permits WHERE admitted_at_ms >= ?1 AND admitted_at_ms < ?2 LIMIT 1",
+                    params![from, to],
+                )?
+                .is_some()
+            {
+                return Ok(DayRecorded::Open);
+            }
+            let (kind, provider_name) = (payer_kind_text(days.payer_kind), provider_text(days.provider));
+            let ledger = micros(
+                tx.query_one(
+                    "SELECT CAST(COALESCE(SUM(cost_micros), 0) AS BIGINT) FROM model_usage
+                     WHERE organization_id = ?1 AND payer_kind = ?2 AND payer_id = ?3 AND provider = ?4
+                       AND admitted_at_ms >= ?5 AND admitted_at_ms < ?6",
+                    params![days.organization.clone(), kind, days.payer_group.clone(), provider_name, from, to],
+                )?
+                .get(0)?,
+            )?;
+            let unattributed = provider.over(ledger);
+            let landed = tx.execute(
+                "INSERT INTO provider_days(organization_id, payer_kind, payer_id, provider, day,
+                   provider_micros, ledger_micros, unattributed_micros, checked_at_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) ON CONFLICT DO NOTHING",
+                params![
+                    days.organization.clone(),
+                    kind,
+                    days.payer_group.clone(),
+                    provider_name,
+                    day.to_string(),
+                    provider.get(),
+                    ledger.get(),
+                    unattributed.get(),
+                    as_i64(now)?
+                ],
+            )?;
+            if landed == 0 {
+                return Ok(DayRecorded::Already);
+            }
+            if unattributed != CostMicros::ZERO {
+                let scope = BudgetScope::Organization;
+                let id = scope_id(&scope, &days.organization).to_owned();
+                for period in LimitPeriod::ALL {
+                    let key = period.key(now);
+                    tx.execute(
+                        "INSERT INTO budget_accounts(scope_kind, scope_id, period_kind, period_start, settled_micros, reserved_micros, version)
+                         VALUES (?1, ?2, ?3, ?4, 0, 0, 0) ON CONFLICT DO NOTHING",
+                        params![scope.kind(), id.clone(), key.period.as_str(), as_i64(key.start_ms)?],
+                    )?;
+                    tx.execute(
+                        "UPDATE budget_accounts SET settled_micros = settled_micros + ?5
+                         WHERE scope_kind = ?1 AND scope_id = ?2 AND period_kind = ?3 AND period_start = ?4",
+                        params![scope.kind(), id.clone(), key.period.as_str(), as_i64(key.start_ms)?, unattributed.get()],
+                    )?;
+                }
+            }
+            Ok(DayRecorded::Written(DayRecord {
+                provider,
+                ledger,
+                unattributed,
+            }))
         })
     }
 
@@ -945,6 +1062,28 @@ impl UsageQuery for Ledger {
         let (window, by) = (window.clone(), by.clone());
         self.0
             .blocking(move |ledger| ledger.summary_now(&window, &by))
+            .await
+    }
+}
+
+#[async_trait]
+impl ProviderDays for Ledger {
+    async fn last_day(&self, days: &PayerDays) -> Result<Option<UtcDay>, EgressStoreError> {
+        let days = days.clone();
+        self.0
+            .blocking(move |ledger| ledger.last_day_now(&days))
+            .await
+    }
+
+    async fn record(
+        &self,
+        days: &PayerDays,
+        day: UtcDay,
+        provider: CostMicros,
+    ) -> Result<DayRecorded, EgressStoreError> {
+        let days = days.clone();
+        self.0
+            .blocking(move |ledger| ledger.record_day_now(&days, day, provider))
             .await
     }
 }
