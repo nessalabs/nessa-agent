@@ -51,6 +51,17 @@ export default async function secretsFailoverStep(pair, step, failures) {
     if (!((await pair.kms.calls()) > calls))
       failures.push("secretsFailover: saving a key did not reach the key service")
 
+    const keyless = await pair.start("keyless", { without: ["NESSA_KMS_KEY_ID"] })
+    if (!(await keyless.exited(10_000))) {
+      failures.push(
+        "secretsFailover: a replica with no key service stood by instead of refusing to start",
+      )
+      await keyless.stop()
+    } else if (!keyless.describe().includes("NESSA_KMS_KEY_ID"))
+      failures.push(
+        `secretsFailover: a replica with no key service did not say what it needs:\n${keyless.describe()}`,
+      )
+
     const epoch = leader.epoch()
     admin.close()
     leader.kill()
@@ -71,12 +82,17 @@ export default async function secretsFailoverStep(pair, step, failures) {
       failures.push(
         `secretsFailover: the new leader lists ${JSON.stringify(held.keys)} for the team`,
       )
+    const opened = await pair.kms.calls()
     const cleared = await successor.modelAccounts
       .clearKey(`${tag}-clear`, held.revision, team, "anthropic")
       .catch((error) => ({ refused: String(error?.code ?? error?.message ?? error) }))
     if (!cleared.applied)
       failures.push(
         `secretsFailover: the new leader could not open and remove the key the old leader sealed: ${JSON.stringify(cleared)}`,
+      )
+    if (!((await pair.kms.calls()) > opened))
+      failures.push(
+        "secretsFailover: the new leader removed a key without opening the row the old leader sealed",
       )
     const after = await successor.modelAccounts.get(team)
     if (after.keys.length)

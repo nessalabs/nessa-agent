@@ -85,6 +85,16 @@ fn failed(what: &str) -> impl Fn(String) -> RunError + '_ {
     move |error| RunError::Agent(format!("org sandboxes: {what}: {error}"))
 }
 
+pub(crate) fn ensure_root(secrets: &dyn SandboxSecrets) -> Result<(), String> {
+    let rooted = secrets
+        .read(&sandbox_root_ca())
+        .map_err(|error| error.to_string())?;
+    if rooted.is_none() {
+        write_test_root(secrets).map_err(|error| format!("{error:?}"))?;
+    }
+    Ok(())
+}
+
 impl LeaderSandboxes {
     pub(crate) fn compose(
         config: &Environment,
@@ -116,13 +126,7 @@ impl LeaderSandboxes {
         let deployment_secrets = deployment_secrets
             .ok_or_else(|| failed("secrets")("the secrets store is not open".to_owned()))?;
         let secrets = deployment_secrets.sandbox_secrets();
-        let rooted = secrets
-            .read(&sandbox_root_ca())
-            .map_err(|error| failed("workload root")(error.to_string()))?;
-        if rooted.is_none() {
-            write_test_root(secrets.as_ref())
-                .map_err(|error| failed("workload root")(format!("{error:?}")))?;
-        }
+        ensure_root(secrets.as_ref()).map_err(failed("workload root"))?;
         let provider = local_provider(&namespace.join("sandboxes"), runner, secrets.clone())?;
         let audit = MemorySandboxAudit::new();
         let conversations = Arc::new(LateConversations::default());

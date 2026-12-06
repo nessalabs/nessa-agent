@@ -106,6 +106,51 @@ fn spec_dsec_006_an_outage_and_a_refusal_are_told_apart() {
         key.expose()
     );
 
+    for (status, kind, tries, outage) in [
+        (400, "ThrottlingException", 2, true),
+        (429, "TooManyRequestsException", 2, true),
+        (400, "AccessDeniedException", 1, false),
+        (400, "KMSInvalidStateException", 1, false),
+    ] {
+        fake.answer_every_call(status, kind);
+        let before = fake.calls();
+        let answer = org.unwrap(&context, &wrapped);
+        assert_eq!(
+            matches!(answer, Err(WrapError::Unavailable(_))),
+            outage,
+            "{kind}"
+        );
+        assert_eq!(
+            matches!(answer, Err(WrapError::Refused(_))),
+            !outage,
+            "{kind}"
+        );
+        assert_eq!(fake.calls() - before, tries, "{kind}");
+    }
+    fake.set_down(false);
+
+    let session = Kms::new(
+        KmsConfig {
+            region: REGION.to_owned(),
+            endpoint: Some(fake.endpoint()),
+            call_timeout: DEFAULT_CALL_TIMEOUT,
+        },
+        Arc::new(StaticKeys(AwsKeys {
+            session_token: Some(SecretValue::new("a-session-token")),
+            ..keys(SECRET_KEY).0.clone()
+        })),
+    )
+    .unwrap();
+    assert_eq!(
+        session
+            .key(ScopeClass::Org, ORG_KEY)
+            .unwrap()
+            .unwrap(&context, &wrapped)
+            .unwrap()
+            .expose(),
+        key.expose()
+    );
+
     let (forged, _) = wraps(&kms(&fake, "another-secret"));
     let before = fake.calls();
     assert!(matches!(

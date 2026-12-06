@@ -55,6 +55,12 @@ fn host_of(endpoint: &str) -> Option<&str> {
     let rest = endpoint
         .strip_prefix("https://")
         .or_else(|| endpoint.strip_prefix("http://"))?;
+    let default_port = if endpoint.starts_with("https://") {
+        ":443"
+    } else {
+        ":80"
+    };
+    let rest = rest.strip_suffix(default_port).unwrap_or(rest);
     (!rest.is_empty() && !rest.contains(['/', '@', '?', '#'])).then_some(rest)
 }
 
@@ -91,7 +97,9 @@ fn failure(status: u16, body: &[u8]) -> Failed {
         | "ServiceUnavailableException"
         | "InternalFailure" => Failed::Retry(WrapError::Unavailable(kind)),
         "ExpiredTokenException" | "RequestExpired" => Failed::Final(WrapError::Unavailable(kind)),
-        _ if status >= 500 => Failed::Retry(WrapError::Unavailable(kind)),
+        _ if status >= 500 || status == 429 || status == 408 => {
+            Failed::Retry(WrapError::Unavailable(kind))
+        }
         _ => Failed::Final(WrapError::Refused(kind)),
     }
 }
@@ -269,22 +277,34 @@ struct Decrypted {
     plaintext: String,
 }
 
+const BODY_ROOM: usize = 4096;
+
+#[derive(serde::Serialize)]
+struct Ask<'a> {
+    #[serde(rename = "KeyId")]
+    key_id: &'a str,
+    #[serde(rename = "EncryptionContext")]
+    context: BTreeMap<&'a str, &'a str>,
+    #[serde(flatten)]
+    field: BTreeMap<&'a str, &'a str>,
+}
+
 fn unreadable() -> WrapError {
     WrapError::Unavailable("the key service's answer was unreadable".into())
 }
 
 impl KmsKeyWrap {
     fn body(&self, context: &WrapContext<'_>, field: &str, value: &str) -> Zeroizing<Vec<u8>> {
-        let pairs: BTreeMap<&str, &str> = context.pairs().into_iter().collect();
-        Zeroizing::new(
-            serde_json::json!({
-                "KeyId": self.key_id,
-                "EncryptionContext": pairs,
-                field: value,
-            })
-            .to_string()
-            .into_bytes(),
-        )
+        let ask = Ask {
+            key_id: &self.key_id,
+            context: context.pairs().into_iter().collect(),
+            field: BTreeMap::from([(field, value)]),
+        };
+        let mut body = Zeroizing::new(Vec::with_capacity(BODY_ROOM + value.len()));
+        if serde_json::to_writer(&mut *body, &ask).is_err() {
+            body.clear();
+        }
+        body
     }
 }
 
@@ -316,5 +336,80 @@ impl KeyWrap for KmsKeyWrap {
         let text = Zeroizing::new(answer.plaintext);
         let bytes = Zeroizing::new(STANDARD.decode(text.as_bytes()).map_err(|_| unreadable())?);
         DataKey::from_bytes(&bytes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Debug, Eq, PartialEq)]
+    enum Reads {
+        Damaged,
+        OutageTriedAgain,
+        OutageFinal,
+        Refused,
+    }
+
+    fn reads(status: u16, kind: &str) -> Reads {
+        let body = format!(r#"{{"__type":"com.amazonaws.kms#{kind}"}}"#);
+        match failure(status, body.as_bytes()) {
+            Failed::Final(WrapError::Damaged(_)) => Reads::Damaged,
+            Failed::Retry(WrapError::Unavailable(_)) => Reads::OutageTriedAgain,
+            Failed::Final(WrapError::Unavailable(_)) => Reads::OutageFinal,
+            Failed::Final(WrapError::Refused(_)) => Reads::Refused,
+            Failed::Retry(_) | Failed::Final(_) => panic!("{kind} reads as nothing known"),
+        }
+    }
+
+    #[test]
+    fn spec_dsec_006_every_key_service_answer_reads_as_one_kind() {
+        for (status, kind, expected) in [
+            (400, "InvalidCiphertextException", Reads::Damaged),
+            (400, "IncorrectKeyException", Reads::Damaged),
+            (400, "ThrottlingException", Reads::OutageTriedAgain),
+            (500, "KMSInternalException", Reads::OutageTriedAgain),
+            (503, "DependencyTimeoutException", Reads::OutageTriedAgain),
+            (500, "KeyUnavailableException", Reads::OutageTriedAgain),
+            (503, "ServiceUnavailableException", Reads::OutageTriedAgain),
+            (500, "InternalFailure", Reads::OutageTriedAgain),
+            (400, "ExpiredTokenException", Reads::OutageFinal),
+            (400, "RequestExpired", Reads::OutageFinal),
+            (400, "AccessDeniedException", Reads::Refused),
+            (400, "KMSInvalidStateException", Reads::Refused),
+            (400, "DisabledException", Reads::Refused),
+            (400, "NotFoundException", Reads::Refused),
+            (400, "InvalidKeyUsageException", Reads::Refused),
+            (400, "InvalidGrantTokenException", Reads::Refused),
+            (400, "InvalidSignatureException", Reads::Refused),
+            (400, "ValidationException", Reads::Refused),
+        ] {
+            assert_eq!(reads(status, kind), expected, "{kind}");
+        }
+        for (status, expected) in [
+            (408, Reads::OutageTriedAgain),
+            (429, Reads::OutageTriedAgain),
+            (502, Reads::OutageTriedAgain),
+            (403, Reads::Refused),
+        ] {
+            assert!(
+                matches!(
+                    (failure(status, b"not json"), &expected),
+                    (
+                        Failed::Retry(WrapError::Unavailable(_)),
+                        Reads::OutageTriedAgain
+                    ) | (Failed::Final(WrapError::Refused(_)), Reads::Refused)
+                ),
+                "status {status}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_signed_host_leaves_the_default_port_out() {
+        assert_eq!(host_of("https://kms.example:443"), Some("kms.example"));
+        assert_eq!(host_of("http://127.0.0.1:80"), Some("127.0.0.1"));
+        assert_eq!(host_of("http://127.0.0.1:443"), Some("127.0.0.1:443"));
+        assert_eq!(host_of("https://kms.example/path"), None);
     }
 }

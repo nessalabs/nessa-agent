@@ -23,11 +23,13 @@ pub const REGION: &str = "us-test-1";
 const MAX_PLAINTEXT: usize = 4096;
 const BLOB_MARK: &[u8] = b"fk1";
 const NONCE: usize = 12;
+const MAX_SKEW_MINUTES: i64 = 5;
+const OUTAGE: (u16, &str) = (500, "KMSInternalException");
 
 #[derive(Default)]
 pub struct Service {
     keys: BTreeMap<String, DataKey>,
-    down: bool,
+    forced: Option<(u16, String)>,
     denied: Vec<(String, String)>,
     calls: u64,
 }
@@ -64,6 +66,18 @@ fn answered(body: serde_json::Value) -> Response {
         .into_response()
 }
 
+fn recent(stated: &str) -> bool {
+    let now = nessa_timer::clock::wall_now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| i64::try_from(since.as_secs()).ok())
+        .unwrap_or_default();
+    (-MAX_SKEW_MINUTES..=MAX_SKEW_MINUTES).any(|minutes| {
+        sigv4::amz_date(now + minutes * 60)
+            .is_some_and(|near| stated.len() == near.len() && stated.get(..13) == near.get(..13))
+    })
+}
+
 fn signed(headers: &HeaderMap, body: &[u8]) -> bool {
     let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
     let Some(authorization) = header("authorization") else {
@@ -83,14 +97,17 @@ fn signed(headers: &HeaderMap, body: &[u8]) -> bool {
             None => return false,
         }
     }
-    let required = ["host", "x-amz-date", "x-amz-target"];
+    let required = ["content-type", "host", "x-amz-date", "x-amz-target"];
+    if header("content-type") != Some("application/x-amz-json-1.1") {
+        return false;
+    }
     if !required
         .iter()
         .all(|name| listed.iter().any(|(listed, _)| listed == name))
     {
         return false;
     }
-    let Some(amz_date) = header("x-amz-date") else {
+    let Some(amz_date) = header("x-amz-date").filter(|stated| recent(stated)) else {
         return false;
     };
     let expected = sigv4::authorization(
@@ -153,8 +170,11 @@ fn parts(blob: &[u8]) -> Option<(&str, &[u8], &[u8])> {
 async fn serve(State(service): State<Shared>, headers: HeaderMap, body: Bytes) -> Response {
     let mut service = held(&service);
     service.calls += 1;
-    if service.down {
-        return refused(StatusCode::INTERNAL_SERVER_ERROR, "KMSInternalException");
+    if let Some((status, kind)) = &service.forced {
+        return refused(
+            StatusCode::from_u16(*status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+            kind,
+        );
     }
     if !signed(&headers, &body) {
         return refused(StatusCode::BAD_REQUEST, "InvalidSignatureException");
@@ -225,8 +245,8 @@ async fn serve(State(service): State<Shared>, headers: HeaderMap, body: Bytes) -
 async fn switch(State(service): State<Shared>, body: Bytes) -> Response {
     let mut service = held(&service);
     match body.as_ref() {
-        b"down" => service.down = true,
-        b"up" => service.down = false,
+        b"down" => service.forced = Some((OUTAGE.0, OUTAGE.1.to_owned())),
+        b"up" => service.forced = None,
         b"calls" => {}
         _ => return StatusCode::BAD_REQUEST.into_response(),
     }
@@ -272,7 +292,11 @@ impl FakeKms {
     }
 
     pub fn set_down(&self, down: bool) {
-        held(&self.service).down = down;
+        held(&self.service).forced = down.then(|| (OUTAGE.0, OUTAGE.1.to_owned()));
+    }
+
+    pub fn answer_every_call(&self, status: u16, kind: &str) {
+        held(&self.service).forced = Some((status, kind.to_owned()));
     }
 
     pub fn deny_decrypt(&self, name: &str, value: &str) {

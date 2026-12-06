@@ -20,6 +20,7 @@ pub(crate) struct Leader {
     records: Records,
     relay: Option<Relay>,
     sql: std::collections::BTreeMap<&'static str, OpenedStore>,
+    key_wraps: Option<nessa_secrets::application::KeyWraps>,
 }
 
 #[derive(Clone)]
@@ -128,6 +129,10 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
     let Some(shared) = config.shared_deployment() else {
         return lead_locally(config.namespace(), config.auth_directory.as_deref()).await;
     };
+    let key_wraps = match (wait, config.auth_directory.as_deref()) {
+        (Wait::UntilFree, Some(auth)) => Some(super::stores::secrets::key_wraps(config, auth)?),
+        _ => None,
+    };
     let pool =
         nessa_postgres::Pool::new(&shared.database_url, nessa_postgres::PoolOptions::default())
             .map_err(|error| RunError::Runtime(error.to_string()))?;
@@ -206,6 +211,7 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
         },
     );
     leader.relay = relay;
+    leader.key_wraps = key_wraps;
     leader.open_sql_stores(config.auth_directory.as_deref())?;
     Ok(leader)
 }
@@ -348,6 +354,7 @@ impl Leader {
             records,
             relay: None,
             sql: std::collections::BTreeMap::new(),
+            key_wraps: None,
         }
     }
 
@@ -374,6 +381,10 @@ impl Leader {
 
     pub(crate) fn is_local(&self) -> bool {
         matches!(self.records, Records::Local)
+    }
+
+    pub(crate) fn key_wraps(&self) -> Option<nessa_secrets::application::KeyWraps> {
+        self.key_wraps.clone()
     }
 
     pub(crate) fn epoch(&self) -> Epoch {

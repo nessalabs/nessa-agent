@@ -16,6 +16,7 @@ use nessa_secrets::{
     infrastructure::{FileKeyWrap, SqlSealedReads, SqlSealedRows, SQL_SCHEMA},
     ScopeClass, SecretApplied, SecretBody, SecretRef, SecretRevision, SecretScope,
 };
+use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use super::super::leader::{Leader, SECRETS};
@@ -81,6 +82,11 @@ fn kms_wraps(org_key: &str) -> Result<Wraps, RunError> {
     )
     .map_err(|error| failed("key service")(&error))?;
     let cell_key = need("NESSA_CELL_KMS_KEY_ID")?;
+    if cell_key == org_key {
+        return Err(failed("key service")(
+            &"NESSA_KMS_KEY_ID and NESSA_CELL_KMS_KEY_ID name one key; the cell and the organization each have their own",
+        ));
+    }
     Ok((
         Arc::new(
             kms.key(ScopeClass::Org, org_key)
@@ -133,6 +139,12 @@ pub(crate) fn reader(config: &Environment) -> Result<SecretReader, RunError> {
     ))
 }
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Previous {
+    Answered,
+    Unread,
+}
+
 #[derive(Clone)]
 pub(crate) struct DeploymentSecrets {
     store: SecretStore,
@@ -151,8 +163,12 @@ impl DeploymentSecrets {
         };
         let config = config.clone();
         let epoch = leader.epoch();
+        let held = leader.key_wraps();
         tokio::task::spawn_blocking(move || {
-            let wraps = key_wraps(&config, &auth)?;
+            let wraps = match held {
+                Some(wraps) => wraps,
+                None => key_wraps(&config, &auth)?,
+            };
             let store = SecretStore::new(Arc::new(SqlSealedRows::new(opened.store)), wraps);
             let signer = DeploymentSigner::ensure(&store, epoch)
                 .map_err(|error| failed("signing key")(&error))?;
@@ -177,23 +193,37 @@ impl DeploymentSecrets {
         })
     }
 
+    fn held(
+        &self,
+        at: &SecretRef,
+        previous: Previous,
+    ) -> Result<(SecretRevision, Option<SecretBody>), SecretError> {
+        if previous == Previous::Answered {
+            match self.store.load(at) {
+                Ok(Some(stored)) => return Ok((stored.revision, Some(stored.body))),
+                Ok(None) => return Ok((SecretRevision::ABSENT, None)),
+                Err(SecretError::Corrupt(_) | SecretError::Wrap(WrapError::Damaged(_))) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok((self.store.revision(at)?, None))
+    }
+
     fn swap(
         &self,
         at: &SecretRef,
         body: Option<&SecretBody>,
+        previous: Previous,
     ) -> Result<Option<SecretBody>, SecretError> {
         for _ in 0..ATTEMPTS {
-            let found = self.store.load(at)?;
-            let expected = found
-                .as_ref()
-                .map_or(SecretRevision::ABSENT, |stored| stored.revision);
+            let (expected, found) = self.held(at, previous)?;
             let applied = match body {
                 Some(body) => self.store.apply(self.epoch, at, expected, body)?,
-                None if found.is_none() => return Ok(None),
+                None if expected == SecretRevision::ABSENT => return Ok(None),
                 None => self.store.remove(self.epoch, at, expected)?,
             };
             match applied {
-                SecretApplied::Applied(_) => return Ok(found.map(|stored| stored.body)),
+                SecretApplied::Applied(_) => return Ok(found),
                 SecretApplied::Stale(_) => {}
                 SecretApplied::Deposed => {
                     return Err(SecretError::Unavailable(
@@ -213,10 +243,12 @@ impl DeploymentSecrets {
         key: Option<SecretBody>,
     ) -> Result<Option<ProviderKey>, EgressStoreError> {
         let secrets = self.clone();
-        let previous = tokio::task::spawn_blocking(move || secrets.swap(&at, key.as_ref()))
-            .await
-            .map_err(|error| EgressStoreError::Unavailable(error.to_string()))?
-            .map_err(egress)?;
+        let previous = tokio::task::spawn_blocking(move || {
+            secrets.swap(&at, key.as_ref(), Previous::Answered)
+        })
+        .await
+        .map_err(|error| EgressStoreError::Unavailable(error.to_string()))?
+        .map_err(egress)?;
         previous.as_ref().map(provider_key).transpose()
     }
 }
@@ -230,9 +262,14 @@ fn model_key(
         EgressProvider::Anthropic => "anthropic",
         EgressProvider::Openai => "openai",
     };
+    let mut address = Sha256::new();
+    for part in [org, group, provider] {
+        address.update(u64::try_from(part.len()).unwrap_or(u64::MAX).to_be_bytes());
+        address.update(part.as_bytes());
+    }
     SecretRef::new(
         SecretScope::Org,
-        &format!("model-key:{org}:{group}:{provider}"),
+        &format!("model-key:{}", nessa_aws::hex(&address.finalize())),
     )
     .map_err(|error| EgressStoreError::Unavailable(error.to_string()))
 }
@@ -340,7 +377,7 @@ impl SandboxSecrets for DeploymentSecrets {
         value: &[u8],
     ) -> Result<(), nessa_sandbox::application::SecretError> {
         let at = place(at)?;
-        blocking(|| self.swap(&at, Some(&SecretBody::new(value))))
+        blocking(|| self.swap(&at, Some(&SecretBody::new(value)), Previous::Unread))
             .map(|_| ())
             .map_err(sandbox)
     }
@@ -350,7 +387,7 @@ impl SandboxSecrets for DeploymentSecrets {
         at: &nessa_sandbox::SecretRef,
     ) -> Result<(), nessa_sandbox::application::SecretError> {
         let at = place(at)?;
-        blocking(|| self.swap(&at, None))
+        blocking(|| self.swap(&at, None, Previous::Unread))
             .map(|_| ())
             .map_err(sandbox)
     }
@@ -490,9 +527,119 @@ mod tests {
         let cleared = second.clear("org", "team", anthropic).await.unwrap();
         assert_eq!(cleared.unwrap().expose(), "sk-two");
         assert!(read("team").await.is_none());
-        assert!(second
-            .set("org", "team\n", anthropic, &key("sk"))
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn spec_dsec_007_every_organization_and_team_has_a_key_row_of_its_own() {
+        let (rows, wraps) = (MemorySealedRows::new(), wraps());
+        let leader = leader(&rows, &wraps, 2);
+        let reader = StoredModelKeys(leader.store.reader());
+        let owners = [
+            ("a", "b:c"),
+            ("a:b", "c"),
+            ("a", "data team"),
+            ("a", "équipe"),
+            ("a", "team\n"),
+            ("a", ""),
+        ];
+        let long = "g".repeat(256);
+        let owners = owners.into_iter().chain([("o", long.as_str())]);
+        let providers = [EgressProvider::Anthropic, EgressProvider::Openai];
+        let mut written = Vec::new();
+        for (org, group) in owners {
+            for provider in providers {
+                let text = format!("sk-{}", written.len());
+                let replaced = leader
+                    .set(org, group, provider, &ProviderKey::new(text.clone()))
+                    .await
+                    .unwrap();
+                assert!(replaced.is_none(), "{org:?} {group:?} shares a row");
+                written.push((org, group, provider, text));
+            }
+        }
+        for (org, group, provider, text) in written {
+            let found = reader.key(org, group, provider).await.unwrap().unwrap();
+            assert_eq!(found.expose(), text);
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn spec_dsec_007_a_row_that_does_not_open_is_replaced_and_removed() {
+        let rows = MemorySealedRows::new();
+        let lost = leader(&rows, &wraps(), 2);
+        let anthropic = EgressProvider::Anthropic;
+        let key = |text: &str| ProviderKey::new(text.to_owned());
+        lost.set("org", "team", anthropic, &key("sk-one"))
             .await
-            .is_err());
+            .unwrap();
+        lost.set("org", "other", anthropic, &key("sk-other"))
+            .await
+            .unwrap();
+        let token = bootstrap_token("instance-1");
+        let kept = bootstrap_token("instance-2");
+        lost.sandbox_secrets().write(&token, b"one").unwrap();
+        lost.sandbox_secrets().write(&kept, b"one").unwrap();
+
+        let rows_only = MemorySealedRows::new();
+        let signer_wraps = wraps();
+        leader(&rows_only, &signer_wraps, 2);
+        let store = SecretStore::new(Arc::new(rows.clone()), signer_wraps.clone());
+        let epoch = Epoch::new(3).unwrap();
+        rows.raise(epoch);
+        let next = DeploymentSecrets {
+            signer: Arc::new(
+                DeploymentSigner::ensure(
+                    &SecretStore::new(Arc::new(rows_only), signer_wraps),
+                    Epoch::new(2).unwrap(),
+                )
+                .unwrap(),
+            ),
+            store,
+            epoch,
+        };
+        let reader = StoredModelKeys(next.store.reader());
+        assert!(reader.key("org", "team", anthropic).await.is_err());
+        assert!(next.sandbox_secrets().read(&token).is_err());
+
+        let replaced = next
+            .set("org", "team", anthropic, &key("sk-two"))
+            .await
+            .unwrap();
+        assert!(replaced.is_none(), "the lost key is not answered");
+        let found = reader.key("org", "team", anthropic).await.unwrap().unwrap();
+        assert_eq!(found.expose(), "sk-two");
+        assert!(next
+            .clear("org", "other", anthropic)
+            .await
+            .unwrap()
+            .is_none());
+        assert!(reader
+            .key("org", "other", anthropic)
+            .await
+            .unwrap()
+            .is_none());
+
+        let sandbox = next.sandbox_secrets();
+        sandbox.write(&token, b"two").unwrap();
+        assert_eq!(sandbox.read(&token).unwrap().unwrap().as_slice(), b"two");
+        sandbox.delete(&kept).unwrap();
+        assert!(sandbox.read(&kept).unwrap().is_none());
+    }
+
+    #[test]
+    fn spec_dsec_007_the_sandbox_root_is_made_once() {
+        let (rows, wraps) = (MemorySealedRows::new(), wraps());
+        let first = leader(&rows, &wraps, 2).sandbox_secrets();
+        assert!(first.read(&sandbox_root_ca()).unwrap().is_none());
+        crate::composition::sandboxes::ensure_root(first.as_ref()).unwrap();
+        let made = first.read(&sandbox_root_ca()).unwrap().unwrap();
+        crate::composition::sandboxes::ensure_root(first.as_ref()).unwrap();
+
+        let second = leader(&rows, &wraps, 3).sandbox_secrets();
+        crate::composition::sandboxes::ensure_root(second.as_ref()).unwrap();
+        assert_eq!(
+            second.read(&sandbox_root_ca()).unwrap().unwrap().as_slice(),
+            made.as_slice()
+        );
     }
 }

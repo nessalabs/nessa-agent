@@ -131,7 +131,7 @@ impl SecretStore {
         self.reader.sealed(&signer_key())
     }
 
-    pub(crate) fn revision(&self, at: &SecretRef) -> Result<SecretRevision, SecretError> {
+    pub fn revision(&self, at: &SecretRef) -> Result<SecretRevision, SecretError> {
         Ok(self
             .rows
             .load(at)?

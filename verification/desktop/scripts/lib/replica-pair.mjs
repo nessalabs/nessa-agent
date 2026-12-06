@@ -59,10 +59,12 @@ export async function startReplicaPair({
     directory: first.directory,
     replicas,
     kms,
-    async start(slot) {
+    async start(slot, { without = [] } = {}) {
       const port = await freePort()
+      const environment = { ...first.environment }
+      for (const name of without) delete environment[name]
       const child = spawn(first.executable, ["server"], {
-        env: { ...first.environment, NESSA_PORT: String(port), NESSA_REPLICA_SLOT: slot },
+        env: { ...environment, NESSA_PORT: String(port), NESSA_REPLICA_SLOT: slot },
         stdio: ["ignore", "pipe", "pipe"],
       })
       const replica = wrap(slot, port, child)
