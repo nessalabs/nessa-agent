@@ -11,9 +11,9 @@ sandbox holds no AWS credentials, boots with the environment the gateway gave
 it, and saves its workspace to the cell's blob store.
 
 The create order is the SandboxEc2Key model
-(`docs/state/services/gateway/sandbox-ec2-key.md`). What a cell has to
-provide in AWS, and the gateway role's permissions, are in
-`deploy/aws/README.md`.
+(`docs/state/services/gateway/sandbox-ec2-key.md`). The stack that
+provides a cell in AWS, and the gateway role's permissions, are in
+`deploy/aws/cdk`.
 
 ## Requirements
 

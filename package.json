@@ -17,7 +17,7 @@
     "test:agent-launch": "node --test --test-concurrency=1 scripts/agent-launch/pinned-agents.test.mjs",
     "format": "prettier --write src scripts packages eslint.config.js prettier.config.js",
     "format:check": "prettier --check src scripts packages verification eslint.config.js prettier.config.js",
-    "lint": "eslint src packages verification && node scripts/source-comments.mjs check",
+    "lint": "eslint src packages verification && eslint -c scripts/eslint/inherited-lookups.config.mjs scripts && node scripts/source-comments.mjs check",
     "lint:rules": "node --test scripts/eslint/*.test.mjs",
     "scripts:test": "node --test scripts/*.test.mjs scripts/mcp-test-server/*.test.mjs scripts/workspaces/*.test.mjs scripts/subagent-contracts/*.test.mjs scripts/process-cleanup/*.test.mjs scripts/visual-review/*.test.mjs",
     "scripts:cloud:test": "node --test scripts/cloud/startup.test.mjs",
