@@ -85,6 +85,7 @@ mod remote_gateways;
 mod tunnel;
 mod voice;
 
+mod deployment_command;
 mod egress;
 mod hosted;
 mod identity;

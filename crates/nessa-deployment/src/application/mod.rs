@@ -1,3 +1,4 @@
+mod administration;
 mod identity;
 mod leadership;
 mod lease;
@@ -8,6 +9,7 @@ mod scheduler;
 #[cfg(feature = "contract-tests")]
 pub mod contract_tests;
 
+pub use administration::{AdminError, DeploymentAdministration, RestoreSource, SchemaVersion};
 pub use identity::{IdentityUnavailable, WorkloadCredentials, WorkloadIdentity};
 pub use leadership::{Leadership, LeadershipEnd, Standing, Term};
 pub use lease::{DeploymentLease, Held, LeaseError, LeaseGrant, DEFAULT_LEASE_TTL};

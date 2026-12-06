@@ -168,6 +168,7 @@ impl CompositionRoot {
                 Err(RunError::Agent("MCP stand-ins require Unix sockets".into()))
             }
             Command::EgressServe { help } => super::egress::execute(help).await,
+            Command::Deployment(command) => super::deployment_command::execute(command).await,
             Command::RelayServe { listen, org } => {
                 super::relay_command::execute(&listen, org).await
             }

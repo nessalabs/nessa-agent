@@ -1,0 +1,420 @@
+use async_trait::async_trait;
+use nessa_deployment::application::contract_tests::{
+    administration_contract, AdministrationHarness,
+};
+use nessa_deployment::application::{
+    DeploymentAdministration, DeploymentLease, LeaderRoute, RestoreSource, SchemaVersion,
+};
+use nessa_deployment::{DeploymentId, Epoch, Fenced, LeaseTerm};
+use nessa_postgres::{
+    ensure_schema, record_store, BlockingDatabase, DeploymentSchemas, FenceCell, LeaseConnections,
+    Pool, PoolOptions, PostgresAdministration, PostgresLease, PostgresRegistry, SchemaComponent,
+    SchemaLayout,
+};
+use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use std::{
+    sync::{
+        atomic::{AtomicU32, Ordering},
+        Mutex,
+    },
+    time::Duration,
+};
+
+const TTL: Duration = Duration::from_millis(600);
+const STORES: [&str; 3] = ["probe", "records", "registry"];
+
+const PROBE: SchemaComponent = SchemaComponent {
+    name: "probe",
+    version: 1,
+    create: "CREATE TABLE {schema}.probe_fence(
+               singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+               epoch bigint NOT NULL);
+             INSERT INTO {schema}.probe_fence(epoch) VALUES(0);
+             CREATE TABLE {schema}.probe_parents(id bigserial PRIMARY KEY, body text NOT NULL);
+             CREATE TABLE {schema}.a_children(
+               parent bigint NOT NULL REFERENCES {schema}.probe_parents(id),
+               width integer GENERATED ALWAYS AS (1) STORED);",
+};
+
+fn url() -> Option<String> {
+    std::env::var("NESSA_POSTGRES_URL").ok()
+}
+
+fn unique(label: &str) -> String {
+    use std::hash::{BuildHasher, Hasher};
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    hasher.write_u8(0);
+    format!(
+        "{label}{}x{}x{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed),
+        hasher.finish() % 1_000_000
+    )
+}
+
+fn probe_schema(deployment: &DeploymentId) -> String {
+    DeploymentSchemas::store(deployment, "probe").unwrap()
+}
+
+fn probe_layout(deployment: &DeploymentId) -> SchemaLayout {
+    let fence = FenceCell {
+        table: "probe_fence",
+        column: "epoch",
+    };
+    SchemaLayout::store(probe_schema(deployment), vec![PROBE], vec![fence]).unwrap()
+}
+
+async fn build(url: &str, deployment: &DeploymentId) -> PostgresLease {
+    let pool = Pool::new(url, PoolOptions::default()).unwrap();
+    let schemas = DeploymentSchemas::for_deployment(deployment);
+    let lease = PostgresLease::open(
+        LeaseConnections::open(url).unwrap(),
+        &schemas.deployment,
+        TTL,
+    )
+    .await
+    .unwrap();
+    let (registry_url, registry_schema) = (url.to_owned(), schemas.deployment.clone());
+    tokio::task::spawn_blocking(move || {
+        let database = BlockingDatabase::open(&registry_url, PoolOptions::default()).unwrap();
+        drop(PostgresRegistry::open(database, &registry_schema, Duration::from_secs(60)).unwrap());
+    })
+    .await
+    .unwrap();
+    let root = tempfile::tempdir().unwrap();
+    RecordStorage::shared(root.path().join("sessions"), record_store(&pool, &schemas))
+        .unwrap()
+        .initialize()
+        .await
+        .unwrap();
+    ensure_schema(&pool, &probe_schema(deployment), PROBE)
+        .await
+        .unwrap();
+    lease
+}
+
+async fn write(
+    pool: &Pool,
+    deployment: &DeploymentId,
+    store: &str,
+    epoch: u64,
+    row: &str,
+) -> Fenced {
+    let schemas = DeploymentSchemas::for_deployment(deployment);
+    let probe = probe_schema(deployment);
+    let (fence, inserts): (String, Vec<String>) = match store {
+        "registry" => {
+            let d = &schemas.deployment;
+            (
+                format!(
+                    "UPDATE \"{d}\".registry_fence SET epoch=greatest(epoch,$1) RETURNING epoch"
+                ),
+                vec![format!(
+                    "INSERT INTO \"{d}\".registry_documents(scope,revision,body)
+                     SELECT $1, count(*)+1, ''::bytea FROM \"{d}\".registry_documents"
+                )],
+            )
+        }
+        "records" => {
+            let r = &schemas.records;
+            (
+                format!(
+                    "UPDATE \"{r}\".es_store SET fence=greatest(fence,$1), revision=revision+1
+                     RETURNING fence"
+                ),
+                vec![
+                    format!(
+                        "INSERT INTO \"{r}\".es_lifetimes(lifetime,public_id,incarnation)
+                         SELECT coalesce(max(lifetime),0)+1, $1, decode(repeat('00',16),'hex')
+                           FROM \"{r}\".es_lifetimes"
+                    ),
+                    format!(
+                        "INSERT INTO \"{r}\".es_records(lifetime,\"offset\",event_id,schema_id,schema_version,payload)
+                         SELECT max(lifetime), 1, 'e', 's', 1, convert_to($1,'UTF8')
+                           FROM \"{r}\".es_lifetimes"
+                    ),
+                ],
+            )
+        }
+        _ => (
+            format!("UPDATE \"{probe}\".probe_fence SET epoch=greatest(epoch,$1) RETURNING epoch"),
+            vec![
+                format!("INSERT INTO \"{probe}\".probe_parents(body) VALUES($1)"),
+                format!(
+                    "INSERT INTO \"{probe}\".a_children(parent)
+                     SELECT max(id) FROM \"{probe}\".probe_parents WHERE body=$1"
+                ),
+            ],
+        ),
+    };
+    let mut client = pool.get().await.unwrap();
+    let transaction = client.transaction().await.unwrap();
+    let stored = i64::try_from(epoch).unwrap();
+    let raised: i64 = transaction
+        .query_one(&fence, &[&stored])
+        .await
+        .unwrap()
+        .get(0);
+    if raised > stored {
+        return Fenced::Deposed;
+    }
+    for insert in inserts {
+        transaction.execute(&insert, &[&row]).await.unwrap();
+    }
+    transaction.commit().await.unwrap();
+    Fenced::Holds
+}
+
+async fn rows(pool: &Pool, deployment: &DeploymentId, store: &str) -> Vec<String> {
+    let schemas = DeploymentSchemas::for_deployment(deployment);
+    let probe = probe_schema(deployment);
+    let query = match store {
+        "registry" => format!(
+            "SELECT scope FROM \"{}\".registry_documents ORDER BY revision",
+            schemas.deployment
+        ),
+        "records" => format!(
+            "SELECT convert_from(payload,'UTF8') FROM \"{}\".es_records ORDER BY lifetime",
+            schemas.records
+        ),
+        _ => format!(
+            "SELECT body FROM \"{probe}\".probe_parents p
+               JOIN \"{probe}\".a_children c ON c.parent=p.id ORDER BY id"
+        ),
+    };
+    let client = pool.get().await.unwrap();
+    let Ok(rows) = client.query(&query, &[]).await else {
+        return Vec::new();
+    };
+    rows.iter().map(|row| row.get(0)).collect()
+}
+
+struct Cell {
+    url: String,
+    pool: Pool,
+    deployment: DeploymentId,
+    neighbour: DeploymentId,
+    lease: PostgresLease,
+    admin: PostgresAdministration,
+    journal: Mutex<Vec<(String, u64, String)>>,
+    scratch: Mutex<Vec<String>>,
+}
+
+impl Cell {
+    async fn open(url: &str) -> Self {
+        let deployment = DeploymentId::new(unique("adm")).unwrap();
+        let neighbour = DeploymentId::new(unique("nbr")).unwrap();
+        let pool = Pool::new(url, PoolOptions::default()).unwrap();
+        let lease = build(url, &deployment).await;
+        build(url, &neighbour).await;
+        write(&pool, &neighbour, "probe", 1, "theirs").await;
+        let admin = PostgresAdministration::new(
+            pool.clone(),
+            deployment.clone(),
+            vec![probe_layout(&deployment)],
+        )
+        .unwrap();
+        Self {
+            url: url.to_owned(),
+            pool,
+            deployment,
+            neighbour,
+            lease,
+            admin,
+            journal: Mutex::default(),
+            scratch: Mutex::default(),
+        }
+    }
+
+    async fn scratch(&self) -> (String, Pool) {
+        let name = unique("scratch");
+        let client = self.pool.get().await.unwrap();
+        client
+            .batch_execute(&format!("CREATE DATABASE {name}"))
+            .await
+            .unwrap();
+        self.scratch.lock().unwrap().push(name.clone());
+        let (server, _) = self.url.rsplit_once('/').unwrap();
+        let url = format!("{server}/{name}");
+        build(&url, &self.deployment).await;
+        build(&url, &self.neighbour).await;
+        let pool = Pool::new(&url, PoolOptions::default()).unwrap();
+        write(
+            &pool,
+            &self.neighbour,
+            "probe",
+            1,
+            "theirs at the restore point",
+        )
+        .await;
+        let journal = self.journal.lock().unwrap().clone();
+        for (store, epoch, row) in journal {
+            assert_eq!(
+                write(&pool, &self.deployment, &store, epoch, &row).await,
+                Fenced::Holds
+            );
+        }
+        (url, pool)
+    }
+
+    async fn drop_scratch(&self) {
+        let names = std::mem::take(&mut *self.scratch.lock().unwrap());
+        let client = self.pool.get().await.unwrap();
+        for name in names {
+            let _ = client
+                .batch_execute(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
+                .await;
+        }
+    }
+}
+
+#[async_trait]
+impl AdministrationHarness for Cell {
+    fn deployment(&self) -> DeploymentId {
+        self.deployment.clone()
+    }
+    fn administration(&self) -> &dyn DeploymentAdministration {
+        &self.admin
+    }
+    fn lease(&self) -> &dyn DeploymentLease {
+        &self.lease
+    }
+    fn route(&self) -> &dyn LeaderRoute {
+        &self.lease
+    }
+    fn stores(&self) -> Vec<String> {
+        STORES.iter().map(|store| (*store).to_owned()).collect()
+    }
+    async fn term(&self) -> Option<LeaseTerm> {
+        self.lease.read_term().await.ok().flatten()
+    }
+    async fn write(&self, store: &str, epoch: Epoch, row: &str) -> Fenced {
+        let answer = write(&self.pool, &self.deployment, store, epoch.get(), row).await;
+        if answer == Fenced::Holds {
+            self.journal
+                .lock()
+                .unwrap()
+                .push((store.to_owned(), epoch.get(), row.to_owned()));
+        }
+        answer
+    }
+    async fn rows(&self, store: &str) -> Vec<String> {
+        rows(&self.pool, &self.deployment, store).await
+    }
+    async fn snapshot(&self) -> RestoreSource {
+        RestoreSource {
+            database_url: self.scratch().await.0,
+        }
+    }
+    async fn snapshot_of_another_version(&self) -> RestoreSource {
+        let (database_url, pool) = self.scratch().await;
+        let client = pool.get().await.unwrap();
+        client
+            .execute(
+                &format!(
+                    "UPDATE \"{}\".nessa_schema_versions SET version=version+1 WHERE component='probe'",
+                    probe_schema(&self.deployment)
+                ),
+                &[],
+            )
+            .await
+            .unwrap();
+        RestoreSource { database_url }
+    }
+    async fn neighbour_rows(&self) -> Vec<String> {
+        rows(&self.pool, &self.neighbour, "probe").await
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_dadm_001_postgres_contract() {
+    let Some(url) = url() else { return };
+    let cell = Cell::open(&url).await;
+    administration_contract(&cell, TTL).await;
+    cell.drop_scratch().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_dadm_002_a_new_deployment_reports_nothing_and_creates_nothing() {
+    let Some(url) = url() else { return };
+    let pool = Pool::new(&url, PoolOptions::default()).unwrap();
+    let deployment = DeploymentId::new(unique("new")).unwrap();
+    let admin = PostgresAdministration::new(
+        pool.clone(),
+        deployment.clone(),
+        vec![probe_layout(&deployment)],
+    )
+    .unwrap();
+    let report = admin.schema_report().await.unwrap();
+    let components: Vec<&str> = report.iter().map(|version| version.component).collect();
+    assert_eq!(
+        components,
+        [
+            "deployment_lease",
+            "leader_route",
+            "registry_documents",
+            "event_stream",
+            "probe"
+        ]
+    );
+    assert!(report.iter().all(|version| version.found.is_none()));
+    assert!(!report.iter().any(SchemaVersion::conflicts));
+    let schemas = DeploymentSchemas::for_deployment(&deployment);
+    let client = pool.get().await.unwrap();
+    let made: i64 = client
+        .query_one(
+            "SELECT count(*) FROM pg_namespace WHERE nspname = ANY($1)",
+            &[&vec![
+                schemas.deployment,
+                schemas.records,
+                probe_schema(&deployment),
+            ]],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(made, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_dadm_002_another_version_is_reported_and_refuses_a_restore() {
+    use nessa_deployment::application::AdminError;
+    let Some(url) = url() else { return };
+    let cell = Cell::open(&url).await;
+    let source = cell.snapshot().await;
+    let (_, scratch) = {
+        let name = cell.scratch.lock().unwrap().last().cloned().unwrap();
+        let (server, _) = url.rsplit_once('/').unwrap();
+        let url = format!("{server}/{name}");
+        (
+            url.clone(),
+            Pool::new(&url, PoolOptions::default()).unwrap(),
+        )
+    };
+    let bump = format!(
+        "UPDATE \"{}\".nessa_schema_versions SET version=7 WHERE component='probe'",
+        probe_schema(&cell.deployment)
+    );
+    for pool in [&cell.pool, &scratch] {
+        pool.get().await.unwrap().execute(&bump, &[]).await.unwrap();
+    }
+    let report = cell.admin.schema_report().await.unwrap();
+    let conflicts: Vec<&SchemaVersion> = report.iter().filter(|v| v.conflicts()).collect();
+    assert_eq!(conflicts.len(), 1);
+    assert_eq!(
+        (conflicts[0].component, conflicts[0].found),
+        ("probe", Some(7))
+    );
+    let replica = cell
+        .lease
+        .join(&nessa_deployment::SlotId::new("admin").unwrap())
+        .await
+        .unwrap();
+    let grant = cell.lease.acquire(&replica).await.unwrap().unwrap();
+    assert!(matches!(
+        cell.admin.adopt_restore(&grant, &source).await,
+        Err(AdminError::Mismatch(_))
+    ));
+    cell.drop_scratch().await;
+}

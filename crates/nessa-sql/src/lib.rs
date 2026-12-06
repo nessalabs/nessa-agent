@@ -10,7 +10,7 @@ pub use error::SqlError;
 pub use nessa_deployment::Epoch;
 pub use nessa_local_database::OpenError;
 pub use nessa_postgres::{BlockingDatabase, PoolOptions};
-pub use postgres::PostgresTarget;
+pub use postgres::{postgres_layout, PostgresTarget};
 pub use value::{FromSql, Row, ToSql, Value};
 
 use std::{path::Path, sync::Arc};

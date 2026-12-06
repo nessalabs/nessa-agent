@@ -1,5 +1,6 @@
 #![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 
+mod administration;
 mod blocking;
 mod error;
 mod fence;
@@ -9,6 +10,7 @@ mod records;
 mod registry;
 mod schema;
 
+pub use administration::{FenceCell, PostgresAdministration, SchemaLayout};
 pub use blocking::BlockingDatabase;
 pub use error::PostgresError;
 pub use fence::Fence;

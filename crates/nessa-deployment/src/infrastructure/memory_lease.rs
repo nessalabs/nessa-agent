@@ -1,7 +1,7 @@
 use crate::application::{
     DeploymentLease, Held, LeaderRoute, LeaseError, LeaseGrant, Published, Route,
 };
-use crate::{Epoch, Incarnation, RelayAddress, ReplicaId, SlotId, StoreIncarnation};
+use crate::{Epoch, Incarnation, LeaseTerm, RelayAddress, ReplicaId, SlotId, StoreIncarnation};
 use async_trait::async_trait;
 use nessa_timer::clock;
 use std::{collections::HashMap, sync::Mutex, time::Duration};
@@ -42,6 +42,52 @@ impl MemoryLease {
         state.store = store;
         state.holder = None;
         state.route = None;
+    }
+
+    pub fn term(&self) -> Option<LeaseTerm> {
+        let state = self.state();
+        Some(LeaseTerm {
+            store: state.store,
+            epoch: Epoch::new(state.epoch).ok()?,
+        })
+    }
+
+    pub(crate) fn held(&self) -> bool {
+        let now = clock::now();
+        self.state()
+            .holder
+            .as_ref()
+            .is_some_and(|(_, deadline)| *deadline > now)
+    }
+
+    pub(crate) fn live_store(&self, grant: &LeaseGrant) -> Option<StoreIncarnation> {
+        let state = self.state();
+        let now = clock::now();
+        let live = state.epoch == grant.epoch.get()
+            && state
+                .holder
+                .as_ref()
+                .is_some_and(|(holder, deadline)| *holder == grant.replica && *deadline > now);
+        live.then_some(state.store)
+    }
+
+    pub(crate) fn restored(&self) -> std::io::Result<StoreIncarnation> {
+        let store = super::fresh_incarnation()?;
+        let mut state = self.state();
+        state.store = store;
+        state.route = None;
+        Ok(store)
+    }
+
+    pub(crate) fn recreated(&self) -> std::io::Result<()> {
+        let store = super::fresh_incarnation()?;
+        let mut state = self.state();
+        state.epoch = 0;
+        state.store = store;
+        state.holder = None;
+        state.incarnations.clear();
+        state.route = None;
+        Ok(())
     }
 
     pub fn set_unavailable(&self, unavailable: bool) {

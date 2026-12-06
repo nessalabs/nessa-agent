@@ -4396,7 +4396,9 @@ name = "nessa-postgres"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "bytes",
  "event-stream",
+ "futures-util",
  "nessa-deployment",
  "nessa-sdk",
  "nessa-timer",

@@ -5,7 +5,9 @@ use crate::{
 };
 use bytes::{BufMut, BytesMut};
 use nessa_deployment::Fenced;
-use nessa_postgres::{ensure_schema, BlockingDatabase, Fence, SchemaComponent};
+use nessa_postgres::{
+    ensure_schema, BlockingDatabase, Fence, FenceCell, SchemaComponent, SchemaLayout,
+};
 use std::{error::Error, sync::mpsc};
 use tokio_postgres::types::{self, IsNull, Type};
 
@@ -39,13 +41,7 @@ impl PostgresEngine {
             search_path: format!("SET LOCAL search_path TO \"{}\"", target.schema),
             fence: Fence::new(FENCE_TABLE),
         };
-        let version = i32::try_from(schema.stated()?.version())
-            .map_err(|_| SqlError::Invalid("schema version too large".into()))?;
-        let component = SchemaComponent {
-            name: schema.name,
-            version,
-            create: schema.postgres,
-        };
+        let component = component(schema)?;
         let pool = engine.database.pool().clone();
         let name = target.schema.clone();
         engine.database.run(async move {
@@ -55,6 +51,25 @@ impl PostgresEngine {
         })??;
         Ok(engine)
     }
+}
+
+fn component(schema: SqlSchema) -> Result<SchemaComponent, SqlError> {
+    let version = i32::try_from(schema.stated()?.version())
+        .map_err(|_| SqlError::Invalid("schema version too large".into()))?;
+    Ok(SchemaComponent {
+        name: schema.name,
+        version,
+        create: schema.postgres,
+    })
+}
+
+pub fn postgres_layout(name: String, schema: SqlSchema) -> Result<SchemaLayout, SqlError> {
+    let fence = FenceCell {
+        table: FENCE_TABLE,
+        column: "epoch",
+    };
+    SchemaLayout::store(name, vec![FENCE, component(schema)?], vec![fence])
+        .map_err(|error| SqlError::Invalid(error.to_string()))
 }
 
 fn admitted(answer: Fenced) -> Result<(), SqlError> {

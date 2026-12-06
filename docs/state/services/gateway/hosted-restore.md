@@ -97,6 +97,13 @@ the copied fences and would pass them. And `u_<D>` is not copied, so its rows
 outlive the restore while the ids they are keyed by (a successor turn's id is
 derived from its predecessor) are issued again.
 
+As built, the fenced SQL stores each have a schema of their own
+(`s<store>_<D>`), and the copy takes them with `d_<D>` and `r_<D>`. The copy
+leaves the three liveness tables of `d_<D>` alone (the lease row, the replica
+incarnations and the leader route): they hold nothing from T. So the lease row
+is never rolled back at all. It keeps the admin replica's live epoch and gets a
+fresh store incarnation, which is the model's `lease' = [inc, epoch]` step.
+
 ## Who owns what
 
 | Fact | Owner | Others |

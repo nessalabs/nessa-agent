@@ -10,7 +10,7 @@ use nessa_deployment::{
 };
 use std::time::Duration;
 
-const LEASE: SchemaComponent = SchemaComponent {
+pub(crate) const LEASE: SchemaComponent = SchemaComponent {
     name: "deployment_lease",
     version: 2,
     create: "CREATE TABLE {schema}.deployment_lease(
@@ -27,7 +27,7 @@ const LEASE: SchemaComponent = SchemaComponent {
                incarnation bigint NOT NULL CHECK (incarnation > 0));",
 };
 
-const ROUTE: SchemaComponent = SchemaComponent {
+pub(crate) const ROUTE: SchemaComponent = SchemaComponent {
     name: "leader_route",
     version: 1,
     create: "CREATE TABLE {schema}.leader_route(
@@ -36,6 +36,66 @@ const ROUTE: SchemaComponent = SchemaComponent {
                address text NOT NULL,
                epoch bigint NOT NULL CHECK (epoch > 0));",
 };
+
+pub(crate) async fn held(
+    transaction: &tokio_postgres::Transaction<'_>,
+    table: &str,
+) -> Result<bool, tokio_postgres::Error> {
+    let row = transaction
+        .query_one(
+            &format!("SELECT deadline >= clock_timestamp() FROM {table} FOR UPDATE"),
+            &[],
+        )
+        .await?;
+    Ok(row.get(0))
+}
+
+pub(crate) async fn live_store(
+    transaction: &tokio_postgres::Transaction<'_>,
+    table: &str,
+    grant: &LeaseGrant,
+) -> Result<Option<String>, tokio_postgres::Error> {
+    let row = transaction
+        .query_one(
+            &format!(
+                "SELECT epoch, slot, incarnation, deadline >= clock_timestamp(),
+                        store_incarnation::text
+                   FROM {table} FOR UPDATE"
+            ),
+            &[],
+        )
+        .await?;
+    let epoch: i64 = row.get(0);
+    let slot: Option<String> = row.get(1);
+    let incarnation: Option<i64> = row.get(2);
+    let alive: bool = row.get(3);
+    let live = alive
+        && u64::try_from(epoch).ok() == Some(grant.epoch.get())
+        && slot.as_deref() == Some(grant.replica.slot().as_str())
+        && incarnation.and_then(|value| u64::try_from(value).ok())
+            == Some(grant.replica.incarnation().get());
+    Ok(live.then(|| row.get(4)))
+}
+
+pub(crate) async fn restore_term(
+    transaction: &tokio_postgres::Transaction<'_>,
+    table: &str,
+    route: &str,
+) -> Result<String, tokio_postgres::Error> {
+    transaction
+        .execute(&format!("DELETE FROM {route}"), &[])
+        .await?;
+    let row = transaction
+        .query_one(
+            &format!(
+                "UPDATE {table} SET store_incarnation = gen_random_uuid()
+                 RETURNING store_incarnation::text"
+            ),
+            &[],
+        )
+        .await?;
+    Ok(row.get(0))
+}
 
 pub struct PostgresLease {
     pool: Pool,

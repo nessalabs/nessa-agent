@@ -46,6 +46,9 @@ export const STORE_OWNERS = [
       "crates/nessa-postgres/src/lease.rs",
       "crates/nessa-gateway/src/env/namespace_lock.rs",
       "crates/nessa-server/src/composition/restore_command.rs",
+      "crates/nessa-deployment/src/application/administration.rs",
+      "crates/nessa-deployment/src/infrastructure/memory_deployment.rs",
+      "crates/nessa-postgres/src/administration.rs",
     ],
   },
   {

@@ -831,7 +831,7 @@ pub struct SchemaVersion { pub schema: String, pub component: &'static str, pub 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RestoreSource { pub database_url: String }        // the scratch database the operator restored to point T
 #[derive(Debug)]
-pub enum AdminError { Held { until_lease_expiry: bool }, Deposed, Mismatch(Vec<SchemaVersion>), Source(String), Unavailable(String) }
+pub enum AdminError { Held { until_lease_expiry: bool }, Deposed, NotThisDeployment, Mismatch(Vec<SchemaVersion>), Source(String), Unavailable(String) }
 #[async_trait]
 pub trait DeploymentAdministration: Send + Sync + 'static {
     async fn schema_report(&self) -> Result<Vec<SchemaVersion>, AdminError>;
@@ -842,17 +842,21 @@ pub trait DeploymentAdministration: Send + Sync + 'static {
 
 It uses §1.1's `StoreIncarnation` and `LeaseTerm`, and declares no type of its own for them.
 
+As built (H-B), "the deployment's schemas" are `d_<D>`, `r_<D>` and one schema per fenced SQL store (`s<store>_<D>`, the leader's `SQL_STORES`). The Postgres adapter is given that list, as a `SchemaLayout` for each schema: its components, where its fence is, and its liveness tables. It never finds a deployment's schemas by a name pattern, because one deployment's name can end another's. `u_<D>` is in no layout.
+
+The liveness tables of `d_<D>` (`deployment_lease`, `deployment_replicas`, `leader_route`) hold no fact of the point T. A restore does not copy them: it keeps the live lease row at `grant.epoch`, gives it a fresh `store_incarnation`, and empties `leader_route`. The replica incarnations therefore never go back.
+
 Guarantees, each a case in the contract suite (memory and Postgres):
 - **`schema_report`** lists every registered `SchemaComponent` and writes nothing.
 - **`recreate`**:
   - refuses `Held` while the lease row's store-side deadline is in the future;
-  - refuses when `confirm` is not this deployment;
-  - drops and recreates both schemas in one transaction. The new lease row gets a fresh incarnation from the column default.
+  - refuses `NotThisDeployment` when `confirm` is not this deployment;
+  - drops every schema of the deployment and makes its registered components again in one transaction. The new lease row gets a fresh incarnation from the column default. `r_<D>` belongs to event-stream, which makes it again when the record store first opens.
   - is followed, in the command, by `deployment.recreated` in `AuditSink`.
 - **`adopt_restore`** (§13):
   - refuses `Deposed` unless `grant` is the live lease;
-  - refuses `Source` when the scratch copy's schema versions differ from the cell's;
-  - in one transaction, replaces `d_<D>` and `r_<D>` with the scratch copies, writes the lease row as `(fresh incarnation, grant.epoch)`, raises every fence in the copied schemas to `grant.epoch`, and clears `leader_route`;
+  - refuses `Source` when the scratch copy's schema versions, tables or columns differ from the cell's, and `Mismatch` when the cell's own versions are not this build's;
+  - in one transaction, replaces the rows of every schema of the deployment with the scratch copy's (the liveness tables excepted), sets every sequence to the scratch copy's value, writes the lease row as `(fresh incarnation, grant.epoch)`, raises every fence in the copied schemas to `grant.epoch`, and clears `leader_route`;
   - returns the new `LeaseTerm`;
   - is idempotent on `grant.epoch`: a second call with the same grant returns the term the first one wrote.
 

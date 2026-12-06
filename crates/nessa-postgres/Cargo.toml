@@ -13,7 +13,9 @@ adapter = true
 
 [dependencies]
 async-trait = "0.1"
+bytes = "1"
 event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "c7b827c91732d71b64f67127111faba1a764a326", default-features = false, features = ["postgres"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-timer = { path = "../nessa-timer" }
 sha2 = "0.10"

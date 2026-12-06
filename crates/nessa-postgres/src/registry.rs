@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-const REGISTRY: SchemaComponent = SchemaComponent {
+pub(crate) const REGISTRY: SchemaComponent = SchemaComponent {
     name: "registry_documents",
     version: 1,
     create: "CREATE TABLE {schema}.registry_fence(

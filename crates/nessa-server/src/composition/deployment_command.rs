@@ -1,0 +1,139 @@
+use crate::{core::RunError, env::Environment};
+use nessa_deployment::application::{AdminError, DeploymentAdministration, SchemaVersion};
+use nessa_deployment::DeploymentId;
+use nessa_gateway::cli::entrypoint::{DeploymentCommand, DEPLOYMENT_HELP};
+use std::io::Write;
+
+fn refused(error: &dyn std::fmt::Display) -> RunError {
+    RunError::Agent(format!("nessa deployment: {error}"))
+}
+
+fn line(version: &SchemaVersion) -> String {
+    let state = match version.found {
+        Some(found) if found == version.expected => format!("version {found}, ok"),
+        Some(found) => format!("version {found}, this build needs {}", version.expected),
+        None => format!(
+            "not made yet, the first start makes version {}",
+            version.expected
+        ),
+    };
+    format!("{}.{}: {state}\n", version.schema, version.component)
+}
+
+pub(crate) fn report(deployment: &DeploymentId, versions: &[SchemaVersion]) -> String {
+    let mut text = format!("deployment {}\n", deployment.as_str());
+    for version in versions {
+        text.push_str(&line(version));
+    }
+    text
+}
+
+pub(crate) async fn check(
+    deployment: &DeploymentId,
+    administration: &dyn DeploymentAdministration,
+    out: &mut dyn Write,
+) -> Result<(), RunError> {
+    let versions = administration
+        .schema_report()
+        .await
+        .map_err(|error| refused(&error))?;
+    let _ = out.write_all(report(deployment, &versions).as_bytes());
+    if versions.iter().any(SchemaVersion::conflicts) {
+        return Err(refused(&AdminError::Mismatch(versions)));
+    }
+    Ok(())
+}
+
+pub(crate) async fn recreate(
+    confirm: &str,
+    administration: &dyn DeploymentAdministration,
+    out: &mut dyn Write,
+) -> Result<(), RunError> {
+    let confirm =
+        DeploymentId::new(confirm).map_err(|_| refused(&AdminError::NotThisDeployment))?;
+    administration
+        .recreate(&confirm)
+        .await
+        .map_err(|error| refused(&error))?;
+    let _ = writeln!(
+        out,
+        "deployment {} was recreated: its records are gone and its next start begins a new store",
+        confirm.as_str()
+    );
+    Ok(())
+}
+
+pub(super) async fn execute(command: DeploymentCommand) -> Result<(), RunError> {
+    let mut out = std::io::stdout();
+    if command == DeploymentCommand::Help {
+        let _ = out.write_all(DEPLOYMENT_HELP.as_bytes());
+        return Ok(());
+    }
+    let config = Environment::from_system()?;
+    let shared = config.shared_deployment().ok_or_else(|| {
+        refused(&"this gateway has no shared deployment (NESSA_DEPLOYMENT_DATABASE_URL is not set)")
+    })?;
+    let administration = super::leader::administration(shared)?;
+    match command {
+        DeploymentCommand::Help => Ok(()),
+        DeploymentCommand::Check => check(&shared.deployment, &administration, &mut out).await,
+        DeploymentCommand::Recreate { confirm } => {
+            recreate(&confirm, &administration, &mut out).await
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{check, recreate};
+    use nessa_deployment::application::DeploymentLease;
+    use nessa_deployment::infrastructure::{MemoryDeployment, MemoryLease};
+    use nessa_deployment::{DeploymentId, Epoch, Fenced, SlotId};
+    use std::{sync::Arc, time::Duration};
+
+    fn cell() -> (DeploymentId, MemoryDeployment) {
+        let id = DeploymentId::new("acme").unwrap();
+        let lease = Arc::new(MemoryLease::new(Duration::from_secs(60)));
+        (id.clone(), MemoryDeployment::new(id, lease, &["records"]))
+    }
+
+    #[tokio::test]
+    async fn spec_dadm_002_check_lists_every_part_and_writes_nothing() {
+        let (id, cell) = cell();
+        assert_eq!(cell.write("records", Epoch::FIRST, "kept"), Fenced::Holds);
+        let mut out = Vec::new();
+        check(&id, &cell, &mut out).await.unwrap();
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "deployment acme\nrecords.memory_store: version 1, ok\n"
+        );
+        assert_eq!(cell.rows("records"), ["kept"]);
+    }
+
+    #[tokio::test]
+    async fn spec_dadm_003_recreate_needs_this_deployments_id_and_a_free_lease() {
+        let (_, cell) = cell();
+        cell.write("records", Epoch::FIRST, "kept");
+        let mut out = Vec::new();
+        for other in ["globex", "not an id"] {
+            let refused = recreate(other, &cell, &mut out).await.unwrap_err();
+            assert!(
+                refused.to_string().contains("another deployment"),
+                "{refused}"
+            );
+        }
+        let replica = cell.lease().join(&SlotId::new("a").unwrap()).await.unwrap();
+        let grant = cell.lease().acquire(&replica).await.unwrap().unwrap();
+        let held = recreate("acme", &cell, &mut out).await.unwrap_err();
+        assert!(held.to_string().contains("still holds"), "{held}");
+        assert_eq!(cell.rows("records"), ["kept"]);
+        assert!(out.is_empty());
+
+        cell.lease().release(&grant).await.unwrap();
+        recreate("acme", &cell, &mut out).await.unwrap();
+        assert!(cell.rows("records").is_empty());
+        assert!(String::from_utf8(out)
+            .unwrap()
+            .starts_with("deployment acme was recreated"));
+    }
+}

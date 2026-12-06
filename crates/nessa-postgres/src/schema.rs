@@ -61,6 +61,16 @@ pub async fn ensure_schema(
     }
     let mut client = pool.get().await?;
     let transaction = client.transaction().await?;
+    ensure_in(&transaction, schema, component).await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+pub(crate) async fn ensure_in(
+    transaction: &tokio_postgres::Transaction<'_>,
+    schema: &str,
+    component: SchemaComponent,
+) -> Result<(), PostgresError> {
     transaction
         .execute(
             "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
@@ -112,7 +122,6 @@ pub async fn ensure_schema(
                 .await?;
         }
     }
-    transaction.commit().await?;
     Ok(())
 }
 

@@ -75,6 +75,16 @@ impl Pool {
         })
     }
 
+    pub(crate) fn single(url: &str) -> Result<Self, PostgresError> {
+        Self::new(
+            url,
+            PoolOptions {
+                size: 1,
+                ..PoolOptions::default()
+            },
+        )
+    }
+
     pub async fn get(&self) -> Result<PooledClient, PostgresError> {
         let permit = Arc::clone(&self.inner.permits)
             .acquire_owned()
