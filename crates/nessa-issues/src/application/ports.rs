@@ -1,6 +1,6 @@
 use crate::domain::{
-    AssignmentId, AssignmentRecord, Change, Entry, EntryId, Issue, IssueId, IssueNumber, ProjectId,
-    Role, Status, ThreadId,
+    Actor, AssignmentId, AssignmentRecord, Change, Entry, EntryId, Issue, IssueId, IssueNumber,
+    ProjectId, Role, Status, ThreadId,
 };
 use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
 use std::{future::Future, pin::Pin};
@@ -46,6 +46,14 @@ pub struct NumberPage {
 pub struct ProjectCount {
     pub project: ProjectId,
     pub open: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IssueActivity {
+    pub owner: Owner,
+    pub actor: Actor,
+    pub created: u32,
+    pub closed: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,6 +126,13 @@ pub trait IssueStore: Send + Sync {
     ) -> IssueFuture<'_, NumberPage>;
 
     fn project_counts(&self, owner: Owner) -> IssueFuture<'_, Vec<ProjectCount>>;
+
+    fn activity(
+        &self,
+        organization: OrganizationId,
+        from_ms: i64,
+        to_ms: i64,
+    ) -> IssueFuture<'_, Vec<IssueActivity>>;
 
     fn children(
         &self,

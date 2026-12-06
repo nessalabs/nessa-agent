@@ -213,6 +213,8 @@ jobs:
       - run: cargo clippy -p nessa-deployment --all-targets -- -D warnings
       - run: cargo test -p nessa-sandbox
       - run: cargo clippy -p nessa-sandbox --all-targets -- -D warnings
+      - run: cargo test -p nessa-aws-setup
+      - run: cargo clippy -p nessa-aws-setup --all-targets -- -D warnings
       - run: shellcheck deploy/aws/ami/build.sh deploy/aws/ami/provision.sh deploy/aws/ami/nessa-sandbox-boot
       - uses: hashicorp/setup-packer@v3
         with:
@@ -226,8 +228,22 @@ jobs:
           packer fmt -check -diff sandbox.pkr.hcl
           packer init sandbox.pkr.hcl
           packer validate -syntax-only sandbox.pkr.hcl
+      - name: The Nessa stack synthesizes under cdk-nag and keeps its rules
+        working-directory: deploy/aws/cdk
+        run: |
+          set -euo pipefail
+          corepack enable
+          pnpm install --frozen-lockfile --ignore-workspace
+          pnpm format:check
+          pnpm typecheck
+          pnpm test
+          pipx install cfn-lint==1.61.0
+          cfn-lint template/nessa.template.json
+          shellcheck --shell=bash lib/boot/gateway-boot.sh
       - run: cargo test -p nessa-secrets
       - run: cargo clippy -p nessa-secrets --all-targets -- -D warnings
+      - run: cargo test -p nessa-aws -p nessa-kms-aws
+      - run: cargo clippy -p nessa-aws -p nessa-kms-aws --all-targets -- -D warnings
       - run: node scripts/check-architecture.mjs
       # The official client and protocol checks do not require the desktop UI's
       # separate repository. Install only their tooling in an isolated harness.
@@ -399,6 +415,8 @@ jobs:
           # The local sandbox host and runner (stress step sandboxLifecycle).
           cargo build -p nessa-sandbox --features contract-tests --bins
           cargo build -p nessa-sandbox-runner --bins
+          # The key service a replica pair seals its secrets with (stress fixture enterpriseOrg).
+          cargo build -p nessa-kms-aws --features fake --bins
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       # nessa service against this gateway in a temp HOME with a fake
@@ -519,6 +537,8 @@ jobs:
           # The local sandbox host and runner (stress step sandboxLifecycle).
           cargo build -p nessa-sandbox --features contract-tests --bins
           cargo build -p nessa-sandbox-runner --bins
+          # The key service a replica pair seals its secrets with (stress fixture enterpriseOrg).
+          cargo build -p nessa-kms-aws --features fake --bins
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       # The peer step enrolls through this example. It is not the gateway

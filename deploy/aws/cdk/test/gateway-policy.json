@@ -1,0 +1,458 @@
+{
+  "Statement": [
+    {
+      "Action": ["ec2:DescribeInstances", "ec2:DescribeImages"],
+      "Effect": "Allow",
+      "Resource": "*",
+      "Sid": "ReadInstancesAndImages"
+    },
+    {
+      "Action": "ec2:RunInstances",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/nessa_deployment": {
+            "Ref": "DeploymentId"
+          },
+          "ec2:InstanceType": {
+            "Ref": "SandboxInstanceTypes"
+          }
+        },
+        "ArnEquals": {
+          "ec2:LaunchTemplate": {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition"
+                },
+                ":ec2:",
+                {
+                  "Ref": "AWS::Region"
+                },
+                ":",
+                {
+                  "Ref": "AWS::AccountId"
+                },
+                ":launch-template/",
+                {
+                  "Ref": "SandboxesLaunchTemplateB17EFD0D"
+                }
+              ]
+            ]
+          }
+        }
+      },
+      "Effect": "Allow",
+      "Resource": {
+        "Fn::Join": [
+          "",
+          [
+            "arn:",
+            {
+              "Ref": "AWS::Partition"
+            },
+            ":ec2:",
+            {
+              "Ref": "AWS::Region"
+            },
+            ":",
+            {
+              "Ref": "AWS::AccountId"
+            },
+            ":instance/*"
+          ]
+        ]
+      },
+      "Sid": "LaunchTaggedSandboxesFromTheTemplate"
+    },
+    {
+      "Action": "ec2:RunInstances",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/nessa_deployment": {
+            "Ref": "DeploymentId"
+          }
+        }
+      },
+      "Effect": "Allow",
+      "Resource": {
+        "Fn::Join": [
+          "",
+          [
+            "arn:",
+            {
+              "Ref": "AWS::Partition"
+            },
+            ":ec2:",
+            {
+              "Ref": "AWS::Region"
+            },
+            ":",
+            {
+              "Ref": "AWS::AccountId"
+            },
+            ":volume/*"
+          ]
+        ]
+      },
+      "Sid": "LaunchTaggedSandboxDisks"
+    },
+    {
+      "Action": "ec2:RunInstances",
+      "Effect": "Allow",
+      "Resource": [
+        {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":ec2:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":",
+              {
+                "Ref": "AWS::AccountId"
+              },
+              ":network-interface/*"
+            ]
+          ]
+        },
+        {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":ec2:",
+              {
+                "Ref": "AWS::Region"
+              },
+              "::snapshot/*"
+            ]
+          ]
+        },
+        {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":ec2:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":",
+              {
+                "Ref": "AWS::AccountId"
+              },
+              ":security-group/",
+              {
+                "Fn::GetAtt": ["SandboxesSecurityGroupEDD63DAD", "GroupId"]
+              }
+            ]
+          ]
+        },
+        {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":ec2:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":",
+              {
+                "Ref": "AWS::AccountId"
+              },
+              ":launch-template/",
+              {
+                "Ref": "SandboxesLaunchTemplateB17EFD0D"
+              }
+            ]
+          ]
+        },
+        {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":ec2:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":",
+              {
+                "Ref": "AWS::AccountId"
+              },
+              ":subnet/",
+              {
+                "Ref": "NetworkVpcPrivateSubnet1Subnet6DD86AE6"
+              }
+            ]
+          ]
+        },
+        {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":ec2:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":",
+              {
+                "Ref": "AWS::AccountId"
+              },
+              ":subnet/",
+              {
+                "Ref": "NetworkVpcPrivateSubnet2Subnet1BDBE877"
+              }
+            ]
+          ]
+        }
+      ],
+      "Sid": "LaunchOnlyWithTheSandboxNetwork"
+    },
+    {
+      "Action": "ec2:RunInstances",
+      "Condition": {
+        "StringEquals": {
+          "ec2:ResourceTag/nessa_deployment": {
+            "Ref": "DeploymentId"
+          }
+        }
+      },
+      "Effect": "Allow",
+      "Resource": {
+        "Fn::Join": [
+          "",
+          [
+            "arn:",
+            {
+              "Ref": "AWS::Partition"
+            },
+            ":ec2:",
+            {
+              "Ref": "AWS::Region"
+            },
+            "::image/*"
+          ]
+        ]
+      },
+      "Sid": "LaunchOnlyThisDeploymentsImages"
+    },
+    {
+      "Action": "ec2:CreateTags",
+      "Condition": {
+        "StringEquals": {
+          "ec2:CreateAction": "RunInstances"
+        }
+      },
+      "Effect": "Allow",
+      "Resource": [
+        {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":ec2:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":",
+              {
+                "Ref": "AWS::AccountId"
+              },
+              ":instance/*"
+            ]
+          ]
+        },
+        {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":ec2:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":",
+              {
+                "Ref": "AWS::AccountId"
+              },
+              ":volume/*"
+            ]
+          ]
+        }
+      ],
+      "Sid": "TagOnlyWhatALaunchMakes"
+    },
+    {
+      "Action": ["ec2:StartInstances", "ec2:StopInstances", "ec2:TerminateInstances"],
+      "Condition": {
+        "StringEquals": {
+          "ec2:ResourceTag/nessa_deployment": {
+            "Ref": "DeploymentId"
+          }
+        },
+        "StringLike": {
+          "ec2:ResourceTag/nessa_key": "sbx-*"
+        }
+      },
+      "Effect": "Allow",
+      "Resource": {
+        "Fn::Join": [
+          "",
+          [
+            "arn:",
+            {
+              "Ref": "AWS::Partition"
+            },
+            ":ec2:",
+            {
+              "Ref": "AWS::Region"
+            },
+            ":",
+            {
+              "Ref": "AWS::AccountId"
+            },
+            ":instance/*"
+          ]
+        ]
+      },
+      "Sid": "ChangeOnlyThisDeploymentsSandboxes"
+    },
+    {
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject",
+        "s3:AbortMultipartUpload"
+      ],
+      "Effect": "Allow",
+      "Resource": {
+        "Fn::Join": [
+          "",
+          [
+            {
+              "Fn::GetAtt": ["DataBlobsA9860EC7", "Arn"]
+            },
+            "/d_",
+            {
+              "Ref": "DeploymentId"
+            },
+            "/*"
+          ]
+        ]
+      },
+      "Sid": "ReadAndWriteThisDeploymentsBlobs"
+    },
+    {
+      "Action": "s3:ListBucket",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": {
+            "Fn::Join": [
+              "",
+              [
+                "d_",
+                {
+                  "Ref": "DeploymentId"
+                },
+                "/*"
+              ]
+            ]
+          }
+        }
+      },
+      "Effect": "Allow",
+      "Resource": {
+        "Fn::GetAtt": ["DataBlobsA9860EC7", "Arn"]
+      },
+      "Sid": "ListThisDeploymentsBlobs"
+    },
+    {
+      "Action": ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey", "kms:DescribeKey"],
+      "Effect": "Allow",
+      "Resource": {
+        "Fn::GetAtt": ["DataCellKeyB68454A5", "Arn"]
+      },
+      "Sid": "UseTheCellKey"
+    },
+    {
+      "Action": ["kms:Encrypt", "kms:Decrypt", "kms:DescribeKey"],
+      "Effect": "Allow",
+      "Resource": {
+        "Fn::GetAtt": ["DataOrganizationKey9AAB632F", "Arn"]
+      },
+      "Sid": "UseTheOrganizationKey"
+    },
+    {
+      "Action": "secretsmanager:GetSecretValue",
+      "Effect": "Allow",
+      "Resource": {
+        "Ref": "DataDatabaseSecretAttachmentE9A05C49"
+      },
+      "Sid": "ReadTheDatabasePassword"
+    },
+    {
+      "Action": [
+        "ssm:UpdateInstanceInformation",
+        "ssmmessages:CreateControlChannel",
+        "ssmmessages:CreateDataChannel",
+        "ssmmessages:OpenControlChannel",
+        "ssmmessages:OpenDataChannel"
+      ],
+      "Effect": "Allow",
+      "Resource": "*",
+      "Sid": "LetAnAdminOpenASession"
+    },
+    {
+      "Action": [
+        "cognito-idp:AdminCreateUser",
+        "cognito-idp:AdminDeleteUser",
+        "cognito-idp:AdminDisableUser",
+        "cognito-idp:AdminEnableUser",
+        "cognito-idp:AdminGetUser",
+        "cognito-idp:AdminUpdateUserAttributes",
+        "cognito-idp:AdminUserGlobalSignOut",
+        "cognito-idp:AdminAddUserToGroup",
+        "cognito-idp:AdminRemoveUserFromGroup",
+        "cognito-idp:ListUsers",
+        "cognito-idp:ListUsersInGroup"
+      ],
+      "Effect": "Allow",
+      "Resource": {
+        "Fn::GetAtt": ["SignInPeople26B168CC", "Arn"]
+      },
+      "Sid": "InviteAndRemovePeople"
+    }
+  ],
+  "Version": "2012-10-17"
+}

@@ -1,7 +1,7 @@
 # Nessa on AWS
 
-The machine image a team sandbox boots from is built here (`ami/`), and this
-page lists the AWS resources a cell needs. The EC2 sandbox
+The machine image a team sandbox boots from is built here (`ami/`), and the
+stack that makes a cell's AWS resources is in `cdk/`. The EC2 sandbox
 provider that uses them is `Ec2SandboxProvider` in `crates/nessa-sandbox`; its
 rules are in
 [sandbox-ec2-key.md](../../docs/state/services/gateway/sandbox-ec2-key.md).
@@ -29,59 +29,24 @@ flowchart LR
 
 ## What a cell needs
 
-The infrastructure of a cell will be a CDK app (one CloudFormation stack per
-cell); it is not in the tree yet. This is what the stack has to make for the
-EC2 provider, worked out while building it.
+One CloudFormation stack, named `Nessa`, makes everything a cell needs: the
+network, the gateway instance and its role, the sandbox security group and
+launch template, Postgres, the blob bucket, the cell key, the user pool and
+the audit trail. It is the CDK app in [`cdk/`](cdk/README.md). The gateway
+role's statements are in `cdk/lib/gateway-policy.ts`, and the stack's outputs
+are what `Ec2Config`, the blob store and the store read.
 
-| Part | What it is |
-| --- | --- |
-| Network | A VPC with public and private subnets in at least two zones, a NAT for the private subnets and an S3 gateway endpoint. Sandboxes go in the private subnets. |
-| Sandbox security group | Nothing in. Out on TCP 443 to anywhere, and on 53 (UDP and TCP) to the VPC resolver. Its description may not hold an apostrophe: EC2 refuses it. |
-| Sandbox launch template | The sandbox security group, metadata service v2 only (`http_tokens = required`, hop limit 1), no instance profile, no key pair. The provider adds the AMI, the instance type, the root disk, one subnet, the user data and the tags. |
-| Gateway instance | arm64, in a public subnet with a fixed address, metadata service v2 only, its own security group: 80 and 443 from the public, 443 from the sandbox security group, and a way for an admin to reach it. |
-| Store | Postgres with a password AWS manages, TLS required, reachable only from the gateway. |
-| Blobs | One bucket: versioned, encrypted with the cell key, TLS only, no public access. The gateway uses the prefix `d_<deployment>/`. |
-| Cell key | One KMS key with rotation. |
-| Audit | A CloudTrail trail, and a cost alarm. |
+A sandbox is told apart from the rest by the tag key `nessa_key`, which only
+the provider writes. The stack never writes it.
 
-Tag everything the stack makes with `nessa_deployment` and `nessa_cell`. A
-sandbox is told apart from the rest by the tag key `nessa_key`, which only
-the provider writes.
-
-### The gateway role
-
-The gateway instance's role, and nothing else, talks to EC2. Condition keys
-apply per resource type, so each row is its own statement.
-
-| May | On | Only when |
-| --- | --- | --- |
-| `ec2:DescribeInstances`, `ec2:DescribeImages` | `*` | |
-| `ec2:RunInstances` | `instance/*` | request tag `nessa_deployment` is this deployment; `ec2:LaunchTemplate` is the sandbox template; `ec2:InstanceType` is one of the types in `Ec2Config.sizes` |
-| `ec2:RunInstances` | `volume/*` | request tag `nessa_deployment` is this deployment |
-| `ec2:RunInstances` | `network-interface/*`, `snapshot/*`, the sandbox security group, the sandbox launch template, the private subnets | |
-| `ec2:RunInstances` | `image/*` | resource tag `nessa_deployment` is this deployment (the AMI build writes it) |
-| `ec2:CreateTags` | `instance/*`, `volume/*` | `ec2:CreateAction` is `RunInstances` |
-| `ec2:StartInstances`, `ec2:StopInstances`, `ec2:TerminateInstances` | `instance/*` | resource tag `nessa_deployment` is this deployment and resource tag `nessa_key` is like `sbx-*` |
-| `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` | the bucket's `d_<deployment>/*` | |
-| `s3:ListBucket` | the bucket | `s3:prefix` is like `d_<deployment>/*` |
-| `kms:Encrypt`, `kms:Decrypt`, `kms:GenerateDataKey`, `kms:DescribeKey` | the cell key | |
-| `secretsmanager:GetSecretValue` | the database password | |
-
-The role needs no `iam:PassRole`, so it cannot give a sandbox a role. The
-gateway reads its credentials from the instance role (`InstanceRoleKeys`);
-no key is written to a file.
-
-### What the stack hands the provider
-
-| Stack output | Where it goes |
-| --- | --- |
-| The region | `Ec2Config.region`; the endpoint is `https://ec2.<region>.amazonaws.com` |
-| The sandbox launch template id | `Ec2Config.launch_template` |
-| The private subnet ids | `Ec2Config.subnets` |
-| The blob bucket and prefix | the blob store of the cell |
-| The cell key | the KMS key of the cell |
-| The database endpoint and password secret | the store |
-| The gateway's private address | what `NESSA_RUNNER_URL` resolves to for sandboxes |
+The gateway seals its secrets with two KMS keys that must differ
+(`design/features/gateway/deployment-secrets.md`, DSEC-007). The cell key
+(`NESSA_CELL_KMS_KEY_ID`) seals the cell's own secrets, such as the sandbox
+root CA. The organization key (`NESSA_KMS_KEY_ID`) seals connector tokens,
+model keys, sandbox bootstrap tokens and the deployment's signing key. The
+region goes in `NESSA_KMS_REGION`, and the gateway role needs `kms:Encrypt`
+and `kms:Decrypt` on both. A replica that cannot wrap and open with both
+refuses to start.
 
 ## The sandbox image
 
@@ -151,7 +116,6 @@ The gateway role cannot read it.
   Resolver DNS Firewall rule group would apply to the whole VPC, the gateway
   included, so it is left for a design of its own. The runner's allow list
   already decides which hosts a turn reaches.
-- **The CDK app** that makes the stack above.
 
 ## Checks
 

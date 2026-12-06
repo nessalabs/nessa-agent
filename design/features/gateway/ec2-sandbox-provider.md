@@ -11,9 +11,9 @@ sandbox holds no AWS credentials, boots with the environment the gateway gave
 it, and saves its workspace to the cell's blob store.
 
 The create order is the SandboxEc2Key model
-(`docs/state/services/gateway/sandbox-ec2-key.md`). What a cell has to
-provide in AWS, and the gateway role's permissions, are in
-`deploy/aws/README.md`.
+(`docs/state/services/gateway/sandbox-ec2-key.md`). The stack that
+provides a cell in AWS, and the gateway role's permissions, are in
+`deploy/aws/cdk`.
 
 ## Requirements
 
@@ -81,6 +81,6 @@ sends the same request; nothing has run against a real account.
 ## Verification
 
 - `spec_esbx_001_*`, `spec_esbx_002_the_provider_contract`, `spec_esbx_003_*`, `spec_esbx_004_*`, `spec_esbx_005_an_unknown_instance_is_not_taken_for_terminated`, `spec_esbx_005_a_failed_check_after_the_create_is_uncertain`, `spec_esbx_006_a_wrong_key_is_refused`, `spec_esbx_006_the_instance_role_signs_and_renews`, `spec_esbx_007_the_boot_script_hands_the_environment_unchanged`, `spec_esbx_008_a_snapshot_goes_into_the_supplied_upload` in `crates/nessa-sandbox/tests/ec2.rs`.
-- `spec_esbx_005_every_failed_change_reads_as_what_a_retry_may_assume` in `crates/nessa-sandbox/src/infrastructure/ec2.rs`; `spec_esbx_006_the_published_signature_example` in `ec2/sigv4.rs`; `spec_esbx_007_the_environment_reads_back_and_is_bounded` in `ec2/boot.rs`; `spec_esbx_007_user_data_is_never_shown` in `ec2/query.rs`.
+- `spec_esbx_005_every_failed_change_reads_as_what_a_retry_may_assume` in `crates/nessa-sandbox/src/infrastructure/ec2.rs`; `spec_esbx_006_the_published_signature_example` in `crates/nessa-aws/src/sigv4.rs`; `spec_esbx_007_the_environment_reads_back_and_is_bounded` in `ec2/boot.rs`; `spec_esbx_007_user_data_is_never_shown` in `ec2/query.rs`.
 - Model `gateway-sandbox-ec2-key` with probes in `scripts/state-docs/probes/sandbox-ec2-key.mjs`.
 - Stress step `sandboxEc2`.

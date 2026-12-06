@@ -13,14 +13,15 @@ use nessa_model_egress::domain::{
 use nessa_model_egress::infrastructure::{Ledger, SCHEMA};
 use serde_json::json;
 
-const RESULTS: [(&str, &str); 4] = [
+const RESULTS: [(&str, &str); 5] = [
+    ("usage.summary", "UsageSummaryResult"),
     ("budget.list", "BudgetListResult"),
     ("budget.set", "BudgetChangeResult"),
     ("budget.remove", "BudgetChangeResult"),
     ("modelUsage.list", "ModelUsageListResult"),
 ];
 
-async fn call(
+pub(crate) async fn call(
     state: &super::super::state::ProductRouteState,
     session: &nessa_auth::application::session::AuthenticatedSession,
     method: &str,
@@ -45,10 +46,10 @@ async fn call(
     answer
 }
 
-const NOW: u64 = 1_764_979_200_000 + 3_600_000;
+pub(crate) const NOW: u64 = 1_764_979_200_000 + 3_600_000;
 const CONVERSATION: &str = "0b7e2c4a-5d3f-4e21-9a8b-6c1d2e3f4a5b";
 
-fn ledger(directory: &tempfile::TempDir) -> Ledger {
+pub(crate) fn ledger(directory: &tempfile::TempDir) -> Ledger {
     let path = directory.path().join("egress").join("ledger.sqlite");
     nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
     let ledger = Ledger::over(nessa_sql::SqlStore::sqlite(&path, SCHEMA, Epoch::FIRST).unwrap());
@@ -56,14 +57,14 @@ fn ledger(directory: &tempfile::TempDir) -> Ledger {
     ledger
 }
 
-async fn holding(ledger: &Ledger) {
+pub(crate) async fn holding(ledger: &Ledger) {
     assert!(matches!(
         ledger.hold(60_000).await.unwrap(),
         nessa_model_egress::application::Held::Holding { .. }
     ));
 }
 
-async fn spend(ledger: &Ledger, n: u8, owning_group: &str, person: &str, cost: i64) {
+pub(crate) async fn spend(ledger: &Ledger, n: u8, owning_group: &str, person: &str, cost: i64) {
     spend_with(
         ledger,
         n,

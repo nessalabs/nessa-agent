@@ -28,19 +28,20 @@ use nessa_gateway::{
 };
 use nessa_sandbox::{
     application::{
-        wall_clock, AdoptionConfig, Budgets, ControllerParts, ControllerTerm, EgressAllowSet,
-        EgressError, NativeSnapshots, NoProfileConnectors, RunnerAdmission, RunnerTokens,
-        SandboxController, SpecTemplate,
+        sandbox_root_ca, wall_clock, AdoptionConfig, Budgets, ControllerParts, ControllerTerm,
+        EgressAllowSet, EgressError, NativeSnapshots, NoProfileConnectors, RunnerAdmission,
+        RunnerTokens, SandboxController, SandboxSecrets, SpecTemplate,
     },
     infrastructure::{
         local_process::{ChildRunners, LocalProcessConfig, LocalProcessProvider},
-        write_test_root, FileSnapshotBlobs, MemoryRunnerTokenSigner, MemorySandboxAudit,
-        MemorySandboxSecrets, SecretWorkloadIssuer, SqlSandboxStore, StoredSecrets,
+        write_test_root, FileSnapshotBlobs, MemorySandboxAudit, SecretWorkloadIssuer,
+        SqlSandboxStore, StoredSecrets,
     },
     EgressRule, HostName, ImageRef, SandboxSize,
 };
 
 use super::leader::{Leader, SANDBOXES};
+use super::stores::secrets::DeploymentSecrets;
 use crate::core::RunError;
 
 const LOCAL: &str = "local";
@@ -85,11 +86,22 @@ fn failed(what: &str) -> impl Fn(String) -> RunError + '_ {
     move |error| RunError::Agent(format!("org sandboxes: {what}: {error}"))
 }
 
+pub(crate) fn ensure_root(secrets: &dyn SandboxSecrets) -> Result<(), String> {
+    let rooted = secrets
+        .read(&sandbox_root_ca())
+        .map_err(|error| error.to_string())?;
+    if rooted.is_none() {
+        write_test_root(secrets).map_err(|error| format!("{error:?}"))?;
+    }
+    Ok(())
+}
+
 impl LeaderSandboxes {
     pub(crate) fn compose(
         config: &Environment,
         leader: &Leader,
         organization: OrganizationId,
+        deployment_secrets: Option<&DeploymentSecrets>,
     ) -> Result<Option<Arc<Self>>, RunError> {
         let Some(SandboxProviderConfig::LocalProcess { runner, timing }) =
             config.sandbox_provider()
@@ -114,9 +126,10 @@ impl LeaderSandboxes {
             }
         };
         let cell = CellId::new(LOCAL).map_err(|error| failed("cell")(error.to_string()))?;
-        let secrets = Arc::new(MemorySandboxSecrets::new());
-        write_test_root(secrets.as_ref())
-            .map_err(|error| failed("workload root")(format!("{error:?}")))?;
+        let deployment_secrets = deployment_secrets
+            .ok_or_else(|| failed("secrets")("the secrets store is not open".to_owned()))?;
+        let secrets = deployment_secrets.sandbox_secrets();
+        ensure_root(secrets.as_ref()).map_err(failed("workload root"))?;
         let provider = local_provider(&namespace.join("sandboxes"), runner, secrets.clone())?;
         let audit = MemorySandboxAudit::new();
         let conversations = Arc::new(LateConversations::default());
@@ -132,14 +145,7 @@ impl LeaderSandboxes {
             store: Arc::new(SqlSandboxStore::new(store.store)),
             provider: Arc::new(provider),
             secrets: secrets.clone(),
-            tokens: RunnerTokens::new(
-                Arc::new(
-                    MemoryRunnerTokenSigner::generate()
-                        .map_err(|error| failed("runner tokens")(format!("{error:?}")))?,
-                ),
-                deployment,
-                cell,
-            ),
+            tokens: RunnerTokens::new(deployment_secrets.runner_tokens(), deployment, cell),
             egress: EgressAllowSet::new(
                 Arc::new(NoProfileConnectors),
                 Arc::new(CedarEgressHosts::new(
@@ -271,7 +277,7 @@ impl LeaderSandboxes {
 fn local_provider(
     root: &Path,
     runner: &Path,
-    secrets: Arc<MemorySandboxSecrets>,
+    secrets: Arc<dyn SandboxSecrets>,
 ) -> Result<LocalProcessProvider, RunError> {
     let blobs = FileSnapshotBlobs::new(root.join("snapshots"))
         .map_err(|error| failed("snapshots")(format!("{error:?}")))?;
