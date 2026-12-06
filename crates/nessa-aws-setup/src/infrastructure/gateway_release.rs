@@ -17,15 +17,16 @@ impl GatewayOrigin for CloudFormationStacks {
             return Ok(None);
         };
         let output = |name: &str| stack.outputs.get(name).filter(|value| !value.is_empty());
-        let unpointed = stack
+        let recorded = stack
             .parameters
             .get(ZONE_PARAMETER)
-            .is_some_and(String::is_empty);
+            .is_some_and(|zone| !zone.is_empty());
         Ok(output(GATEWAY_NAME).map(|name| Served {
             origin: format!("https://{name}"),
-            point_at: output(PUBLIC_ADDRESS)
-                .filter(|address| unpointed && address.parse::<Ipv4Addr>().is_ok())
+            address: output(PUBLIC_ADDRESS)
+                .filter(|address| address.parse::<Ipv4Addr>().is_ok())
                 .cloned(),
+            recorded,
         }))
     }
 }

@@ -272,7 +272,6 @@ function working(view: AwsSetupView): boolean {
   }
 }
 
-/** How an open setup reads on the Devices list: a word, a dot, and whose account. */
 export interface AwsTile {
   readonly said: string
   readonly status: "online" | "offline" | "ready"
@@ -413,23 +412,25 @@ export function hostOf(origin: string): string {
   }
 }
 
-/** Where the gateway answers, and the address its name still has to be pointed at. */
 export interface AwsServedView {
   readonly origin?: string
   readonly pointAt?: string
+  readonly recorded?: boolean
 }
 
-/**
- * What the person has to do about the name, or `undefined` when the stack
- * made its record or names no address to point at.
- */
-export function pointWords(served: AwsServedView): string | undefined {
+export function pointWords(
+  served: AwsServedView,
+  when: "waiting" | "unanswered",
+): string | undefined {
   if (served.pointAt === undefined) return undefined
   const name = served.origin === undefined ? "the gateway’s name" : hostOf(served.origin)
-  return `Nessa made no DNS record for ${name}. Point it at ${served.pointAt} where you keep its DNS.`
+  if (!served.recorded)
+    return `Nessa made no DNS record for ${name}. Point it at ${served.pointAt} where you keep its DNS.`
+  return when === "unanswered"
+    ? `Nessa added a record for ${name} in Route 53. If its DNS is kept somewhere else, point it at ${served.pointAt} there.`
+    : undefined
 }
 
-/** Whether the stack has settled far enough to say where the gateway answers. */
 export function awsNamed(view: AwsSetupView): boolean {
   switch (view.step) {
     case "protecting":

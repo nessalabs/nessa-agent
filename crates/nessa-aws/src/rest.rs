@@ -16,6 +16,9 @@ pub struct RestXmlApi {
 
 fn is_path(path: &str) -> bool {
     path.starts_with('/')
+        && !path
+            .split('/')
+            .any(|segment| segment == "." || segment == "..")
         && path
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"/-_.".contains(&byte))
@@ -74,5 +77,7 @@ mod tests {
         assert!(!is_path("/a?b=c"));
         assert!(!is_path("/a b"));
         assert!(!is_path("/a%2Fb"));
+        assert!(!is_path("/a/../b"));
+        assert!(!is_path("/a/./b"));
     }
 }

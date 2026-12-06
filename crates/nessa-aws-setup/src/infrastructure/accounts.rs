@@ -52,13 +52,9 @@ struct StandInOrigin {
 #[async_trait]
 impl GatewayOrigin for StandInOrigin {
     async fn served(&self) -> Result<Option<Served>, StackError> {
-        Ok(Some(Served {
+        Ok(self.stacks.served().await?.map(|served| Served {
             origin: self.endpoint.clone(),
-            point_at: self
-                .stacks
-                .served()
-                .await?
-                .and_then(|served| served.point_at),
+            ..served
         }))
     }
 }

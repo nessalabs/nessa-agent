@@ -1,6 +1,8 @@
 use super::cloudformation::refused;
 use crate::application::{StackError, Zones};
-use crate::domain::{held_by, points_somewhere, zone_names, Held, Record, Zone, POINTING};
+use crate::domain::{
+    held_by, is_record, names_below, zone_names, Held, Record, Zone, DELEGATING, POINTING,
+};
 use async_trait::async_trait;
 use nessa_aws::rest::RestXmlApi;
 use nessa_aws::xml::Element;
@@ -14,7 +16,7 @@ const SERVICE: &str = "route53";
 const API: &str = "/2013-04-01";
 const ZONES_PER_NAME: &str = "10";
 
-const OTHER_PARTITIONS: [&str; 3] = ["us-gov-", "us-iso", "cn-"];
+const OTHER_PARTITIONS: [&str; 5] = ["us-gov-", "us-iso", "cn-", "eu-iso", "eusc-"];
 
 pub fn reaches_route53(region: &str) -> bool {
     !OTHER_PARTITIONS
@@ -54,7 +56,7 @@ fn zones(answer: &Element) -> Option<(Vec<Zone>, bool)> {
             name: zone.text_of("Name").to_owned(),
             private: zone
                 .child("Config")
-                .is_some_and(|config| config.text_of("PrivateZone") == "true"),
+                .is_none_or(|config| config.text_of("PrivateZone") != "false"),
         })
         .collect();
     let whole = match answer.text_of("IsTruncated") {
@@ -63,6 +65,10 @@ fn zones(answer: &Element) -> Option<(Vec<Zone>, bool)> {
         _ => return None,
     };
     Some((listed, whole))
+}
+
+pub fn zone_listing(answer: &str) -> Option<(Vec<Zone>, bool)> {
+    zones(&nessa_aws::xml::parse(answer)?)
 }
 
 fn first_record(answer: &Element) -> Option<Option<Record>> {
@@ -106,28 +112,37 @@ impl Route53Zones {
         Ok(held_by(name, &listed, whole))
     }
 
-    async fn points(&self, zone: &str, address: &str) -> Result<bool, StackError> {
+    async fn has(&self, zone: &str, name: &str, kind: &str) -> Result<bool, StackError> {
         const CALL: &str = "ListResourceRecordSets";
+        let answer = self
+            .api
+            .get(
+                CALL,
+                &format!("{API}/hostedzone/{zone}/rrset"),
+                &[
+                    pair("name", name),
+                    pair("type", kind),
+                    pair("maxitems", "1"),
+                ],
+            )
+            .await
+            .map_err(refused)?;
+        let first = first_record(&answer).ok_or_else(|| unreadable(CALL))?;
+        Ok(is_record(name, kind, first.as_ref()))
+    }
+
+    async fn free(&self, zone: &str, apex: &str, address: &str) -> Result<bool, StackError> {
         for kind in POINTING {
-            let answer = self
-                .api
-                .get(
-                    CALL,
-                    &format!("{API}/hostedzone/{zone}/rrset"),
-                    &[
-                        pair("name", address),
-                        pair("type", kind),
-                        pair("maxitems", "1"),
-                    ],
-                )
-                .await
-                .map_err(refused)?;
-            let first = first_record(&answer).ok_or_else(|| unreadable(CALL))?;
-            if points_somewhere(address, first.as_ref(), kind) {
-                return Ok(true);
+            if self.has(zone, address, kind).await? {
+                return Ok(false);
             }
         }
-        Ok(false)
+        for name in names_below(apex, address) {
+            if self.has(zone, &name, DELEGATING).await? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 }
 
@@ -139,7 +154,7 @@ impl Zones for Route53Zones {
                 Held::Nowhere => continue,
                 Held::Unclear => return Ok(None),
                 Held::In(zone) => {
-                    return Ok((!self.points(&zone, address).await?).then_some(zone));
+                    return Ok(self.free(&zone, &name, address).await?.then_some(zone));
                 }
             }
         }
@@ -161,6 +176,8 @@ mod tests {
             "cn-north-1",
             "us-iso-east-1",
             "us-isob-east-1",
+            "eu-isoe-west-1",
+            "eusc-de-east-1",
         ] {
             assert!(!reaches_route53(region), "{region}");
         }

@@ -245,7 +245,10 @@ export function AwsSetup({
     origin.state === "known" && origin.value.origin !== undefined
       ? hostOf(origin.value.origin)
       : undefined
-  const pointing = origin.state === "known" ? pointWords(origin.value) : undefined
+  const pointing =
+    origin.state === "known"
+      ? pointWords(origin.value, page === "not-serving" ? "unanswered" : "waiting")
+      : undefined
   const addressWords =
     address ??
     (origin.state === "unread"
@@ -660,7 +663,15 @@ export function AwsSetup({
             ? "Nessa stopped where it was. AWS keeps whatever it had started. Look again to see where the account stands."
             : "You can close this page. It keeps going, and it is here when you come back."}
         </Heading>
-        <SettingsGroup surface="flat" data-aws-work>
+        <SettingsGroup
+          surface="flat"
+          data-aws-work
+          footnote={
+            pointing !== undefined && !stopped ? (
+              <span data-aws-point>{pointing}</span>
+            ) : undefined
+          }
+        >
           {workRows(view).map((row) => (
             <SettingsRow
               key={row.id}
@@ -680,11 +691,6 @@ export function AwsSetup({
             />
           ))}
         </SettingsGroup>
-        {pointing !== undefined && !stopped && (
-          <p className="devices-muted aws-note" data-aws-point>
-            {pointing}
-          </p>
-        )}
         {stopped && (
           <div className="devices-actions">
             {lookAgain}

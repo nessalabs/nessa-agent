@@ -78,7 +78,8 @@ pub trait Releases: Send + Sync {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Served {
     pub origin: String,
-    pub point_at: Option<String>,
+    pub address: Option<String>,
+    pub recorded: bool,
 }
 
 #[async_trait]

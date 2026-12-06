@@ -196,14 +196,21 @@ it("sends a form only once its needed fields are filled, trimmed", () => {
 })
 
 it("says where to point the name only when the stack made no record", () => {
-  expect(pointWords({ origin: "https://team.example.com" })).toBeUndefined()
-  expect(pointWords({})).toBeUndefined()
-  expect(
-    pointWords({ origin: "https://team.example.com", pointAt: "203.0.113.10" }),
-  ).toBe(
-    "Nessa made no DNS record for team.example.com. Point it at 203.0.113.10 where you keep its DNS.",
+  const team = { origin: "https://team.example.com", pointAt: "203.0.113.10" }
+  for (const when of ["waiting", "unanswered"] as const) {
+    expect(pointWords({ origin: team.origin, recorded: false }, when)).toBeUndefined()
+    expect(pointWords({}, when)).toBeUndefined()
+    expect(pointWords({ ...team, recorded: false }, when)).toBe(
+      "Nessa made no DNS record for team.example.com. Point it at 203.0.113.10 where you keep its DNS.",
+    )
+  }
+  expect(pointWords({ pointAt: "203.0.113.10" }, "waiting")).toContain(
+    "the gateway’s name",
   )
-  expect(pointWords({ pointAt: "203.0.113.10" })).toContain("the gateway’s name")
+  expect(pointWords({ ...team, recorded: true }, "waiting")).toBeUndefined()
+  expect(pointWords({ ...team, recorded: true }, "unanswered")).toBe(
+    "Nessa added a record for team.example.com in Route 53. If its DNS is kept somewhere else, point it at 203.0.113.10 there.",
+  )
 })
 
 it("asks where the gateway answers only once the stack has settled", () => {

@@ -1217,7 +1217,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   AwsSetupGatewayParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"type":["integer"],"minimum":0}},"required":["setup"]}',
   AwsSetupGatewayResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"origin":{"type":["string"],"minLength":1,"maxLength":512},"pointAt":{"type":["string"],"minLength":7,"maxLength":15}},"required":[]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"origin":{"type":["string"],"minLength":1,"maxLength":512},"pointAt":{"type":["string"],"minLength":7,"maxLength":15},"recorded":{"type":["boolean"]}},"required":["recorded"]}',
   AwsSetupOffer: '{"type":["string"],"enum":["create","update"]}',
   AwsSetupPlanParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"type":["integer"],"minimum":0},"run":{"type":["integer"],"minimum":0},"form":{"$ref":"AwsSetupForm"}},"required":["setup","run"]}',

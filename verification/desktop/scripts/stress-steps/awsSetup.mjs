@@ -147,7 +147,7 @@ export default async function awsSetupStep(run, step, failures) {
     if (made?.parameters?.HostedZoneId !== "")
       say("a name that already points somewhere was given a record")
     const served = await ask("gateway", { setup: ready.setup })
-    if (served.pointAt !== AWS_PUBLIC_ADDRESS)
+    if (served.pointAt !== AWS_PUBLIC_ADDRESS || served.recorded !== false)
       say(`the address to point the name at was not answered: ${JSON.stringify(served)}`)
 
     const next = (await ask("begin", { profile: AWS_PROFILE })).setup

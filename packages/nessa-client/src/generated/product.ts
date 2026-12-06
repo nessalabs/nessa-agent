@@ -5288,8 +5288,10 @@ export interface AwsSetupGatewayParams {
 export interface AwsSetupGatewayResult {
   /** The https origin the gateway answers at, absent while the stack names none. */
   origin?: string
-  /** The public address the name must be pointed at by hand, present only when the stack made no DNS record. */
+  /** The gateway's public address, absent while the stack names none. */
   pointAt?: string
+  /** Whether the stack made the name's DNS record. When false, the name must be pointed at pointAt by hand. */
+  recorded: boolean
 }
 /** Lifecycle state of a persistent cloud gateway VM. */
 export const CloudBoxState = {

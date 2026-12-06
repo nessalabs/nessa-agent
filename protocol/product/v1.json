@@ -13322,12 +13322,16 @@
         },
         "pointAt": {
           "type": "string",
-          "description": "The public address the name must be pointed at by hand, present only when the stack made no DNS record.",
+          "description": "The gateway's public address, absent while the stack names none.",
           "minLength": 7,
           "maxLength": 15
+        },
+        "recorded": {
+          "type": "boolean",
+          "description": "Whether the stack made the name's DNS record. When false, the name must be pointed at pointAt by hand."
         }
       },
-      "required": [],
+      "required": ["recorded"],
       "description": "Where the team gateway answers."
     },
     "CloudBoxState": {

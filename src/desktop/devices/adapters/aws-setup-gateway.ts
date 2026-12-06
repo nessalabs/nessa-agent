@@ -19,6 +19,7 @@ export type AwsAnswer<T> =
 export interface AwsServed {
   readonly origin?: string
   readonly pointAt?: string
+  readonly recorded?: boolean
 }
 
 export interface AwsProfiles {
@@ -37,7 +38,6 @@ export interface AwsSetupGateway {
   approve(seen: AwsSetupView): Promise<AwsAnswer<AwsSetupView>>
   remove(seen: AwsSetupView): Promise<AwsAnswer<AwsSetupView>>
   again(seen: AwsSetupView): Promise<AwsAnswer<AwsSetupView>>
-  /** Where the team gateway answers, and where its name must be pointed by hand. */
   served(seen: AwsSetupView): Promise<AwsAnswer<AwsServed>>
   close(seen: AwsSetupView): Promise<AwsAnswer<void>>
 }

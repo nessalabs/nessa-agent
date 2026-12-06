@@ -33,7 +33,8 @@ impl GatewayOrigin for FixedOrigin {
     async fn served(&self) -> Result<Option<Served>, StackError> {
         Ok(Some(Served {
             origin: self.0.clone(),
-            point_at: None,
+            address: None,
+            recorded: true,
         }))
     }
 }
@@ -1488,14 +1489,15 @@ async fn spec_awsdep_019_an_update_asks_for_no_zone() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn spec_awsdep_018_the_address_to_point_at_is_named_only_without_a_record() {
+async fn spec_awsdep_018_the_answer_says_whether_the_stack_made_the_record() {
     let cloud = serve().await;
     put_created(&cloud, "1.0.0", true);
     assert_eq!(
         client(&cloud).served().await,
         Ok(Some(Served {
             origin: "https://team.example.com".to_owned(),
-            point_at: Some(fake::PUBLIC_ADDRESS.to_owned()),
+            address: Some(fake::PUBLIC_ADDRESS.to_owned()),
+            recorded: false,
         }))
     );
     cloud.lock().stacks[0]
@@ -1505,9 +1507,54 @@ async fn spec_awsdep_018_the_address_to_point_at_is_named_only_without_a_record(
         client(&cloud).served().await,
         Ok(Some(Served {
             origin: "https://team.example.com".to_owned(),
-            point_at: None,
+            address: Some(fake::PUBLIC_ADDRESS.to_owned()),
+            recorded: true,
         }))
     );
     let empty = serve().await;
     assert_eq!(client(&empty).served().await, Ok(None));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_019_a_name_handed_to_other_name_servers_gets_no_record() {
+    let (_, chosen) = zone_planned(
+        vec![zone(
+            "Z1PUBLIC",
+            "example.com",
+            false,
+            &[("team.example.com", "NS")],
+        )],
+        "gateway.team.example.com",
+    )
+    .await;
+    assert_eq!(chosen, "", "team.example.com is answered elsewhere");
+    let (_, chosen) = zone_planned(
+        vec![zone(
+            "Z1PUBLIC",
+            "example.com",
+            false,
+            &[("example.com", "NS"), ("other.example.com", "NS")],
+        )],
+        "gateway.team.example.com",
+    )
+    .await;
+    assert_eq!(
+        chosen, "Z1PUBLIC",
+        "the zone's own name servers are not a handing over"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_019_a_zone_that_does_not_say_it_is_public_is_not_counted() {
+    let listed = nessa_aws_setup::infrastructure::zone_listing(
+        "<R><HostedZones><HostedZone><Id>/hostedzone/Z1</Id><Name>example.com.</Name></HostedZone>\
+         <HostedZone><Id>/hostedzone/Z2</Id><Name>example.com.</Name><Config><PrivateZone>false</PrivateZone></Config></HostedZone>\
+         </HostedZones><IsTruncated>false</IsTruncated></R>",
+    )
+    .expect("the list is read");
+    assert_eq!(
+        listed.0.iter().map(|zone| zone.private).collect::<Vec<_>>(),
+        [true, false]
+    );
+    assert!(nessa_aws_setup::infrastructure::zone_listing("<R></R>").is_none());
 }

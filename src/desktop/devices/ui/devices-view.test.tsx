@@ -285,21 +285,28 @@ it("reads again every poll while open", async () => {
 })
 
 function awsAt(step: AwsSetupView["step"] | undefined, answers = true) {
-  const open: AwsSetupView | undefined = step && {
-    setup: 1,
-    run: 1,
-    profile: "team-admin",
-    region: "us-west-2",
-    release: "1.2.0",
-    step,
-    changes: [],
-    truncated: false,
-  }
+  const state = { reads: 0, step, answers }
   const never = () => new Promise<never>(() => {})
   const aws: AwsSetupGateway = {
     pollMs: 5,
     profiles: never,
-    read: async () => (answers ? { ok: true, value: open } : { ok: false }),
+    read: async () => {
+      state.reads += 1
+      if (!state.answers) return { ok: false }
+      return {
+        ok: true,
+        value: state.step && {
+          setup: 1,
+          run: 1,
+          profile: "team-admin",
+          region: "us-west-2",
+          release: "1.2.0",
+          step: state.step,
+          changes: [],
+          truncated: false,
+        },
+      }
+    },
     begin: never,
     plan: never,
     back: never,
@@ -309,13 +316,12 @@ function awsAt(step: AwsSetupView["step"] | undefined, answers = true) {
     served: never,
     close: never,
   }
-  return aws
+  return { aws, state }
 }
 
 it("lists a setup the gateway has open on AWS, and opens it", async () => {
-  const { host, root } = await mount(
-    fakeGateway({ awsSetup: awsAt("following") }).gateway,
-  )
+  const { aws } = awsAt("following")
+  const { host, root } = await mount(fakeGateway({ awsSetup: aws }).gateway)
   const tile = host.querySelector<HTMLButtonElement>("[data-devices-aws]")
   expect(tile?.getAttribute("data-devices-aws")).toBe("following")
   expect(tile?.getAttribute("aria-label")).toBe("Nessa on AWS, Setting up")
@@ -327,8 +333,29 @@ it("lists a setup the gateway has open on AWS, and opens it", async () => {
   await act(async () => root.unmount())
 })
 
+it("reads the open setup once with each read of the list", async () => {
+  const { aws, state } = awsAt("following")
+  const { host, root } = await mount(fakeGateway({ awsSetup: aws }).gateway)
+  expect(state.reads).toBe(1)
+  await act(async () => vi.advanceTimersByTime(5_000))
+  expect(state.reads).toBe(2)
+  state.answers = false
+  await act(async () => vi.advanceTimersByTime(5_000))
+  expect(state.reads).toBe(3)
+  expect(host.querySelector("[data-devices-aws]")).not.toBeNull()
+  state.answers = true
+  state.step = undefined
+  await act(async () => vi.advanceTimersByTime(5_000))
+  expect(host.querySelector("[data-devices-aws]")).toBeNull()
+  await act(async () => root.unmount())
+})
+
 it("lists no AWS tile when no setup is open or the gateway sets none up", async () => {
-  for (const awsSetup of [awsAt(undefined), awsAt("following", false), undefined]) {
+  for (const awsSetup of [
+    awsAt(undefined).aws,
+    awsAt("following", false).aws,
+    undefined,
+  ]) {
     const { host, root } = await mount(fakeGateway({ awsSetup }).gateway)
     expect(host.querySelector("[data-devices-aws]")).toBeNull()
     await act(async () => root.unmount())

@@ -12,6 +12,6 @@ pub use setup::{
     ChangeSetId, Effect, Event, ExecuteAnswer, Failure, Offer, Run, Seen, Settled, Setup, Step,
 };
 pub use zone::{
-    dns_name, held_by, points_somewhere, zone_id, zone_names, Held, Record, Zone, POINTING,
-    ZONE_NAMES,
+    dns_name, held_by, is_record, names_below, zone_id, zone_names, Held, Record, Zone, DELEGATING,
+    POINTING, ZONE_NAMES,
 };

@@ -71,7 +71,8 @@ function gatewayAt(open: AwsSetupView | undefined) {
     approve: answer("approve", () => view("executing")),
     remove: answer("remove", () => view("removing")),
     again: answer("again", () => view("looking", { run: 2 })),
-    served: async () => ok({ origin: "https://team.example.com" }),
+    served: async () =>
+      ok({ origin: "https://team.example.com", pointAt: "203.0.113.10", recorded: true }),
     close: async () => {
       asked.push("close")
       state.open = undefined
@@ -493,7 +494,7 @@ it.each([
 it("says where to point the name while the gateway is being asked", async () => {
   const { gateway } = gatewayAt(view("verifying"))
   gateway.served = async () =>
-    ok({ origin: "https://team.example.com", pointAt: "203.0.113.10" })
+    ok({ origin: "https://team.example.com", pointAt: "203.0.113.10", recorded: false })
   await show(gateway)
   expect(container.querySelector("[data-aws-point]")?.textContent).toBe(
     "Nessa made no DNS record for team.example.com. Point it at 203.0.113.10 where you keep its DNS.",
@@ -520,7 +521,7 @@ it("does not ask where the gateway answers before the stack has settled", async 
 it("names the address to point at when the gateway does not answer", async () => {
   const { gateway } = gatewayAt(view("notServing"))
   gateway.served = async () =>
-    ok({ origin: "https://team.example.com", pointAt: "203.0.113.10" })
+    ok({ origin: "https://team.example.com", pointAt: "203.0.113.10", recorded: false })
   await show(gateway)
   expect(container.querySelector("[data-aws-point]")?.textContent).toContain(
     "Point it at 203.0.113.10",
@@ -533,5 +534,13 @@ it("says so when it could not read where the name should point", async () => {
   await show(gateway)
   expect(container.querySelector("[data-aws-point]")?.textContent).toBe(
     "Nessa could not read where its name should point.",
+  )
+})
+
+it("says the record may be kept elsewhere when the gateway does not answer", async () => {
+  const { gateway } = gatewayAt(view("notServing"))
+  await show(gateway)
+  expect(container.querySelector("[data-aws-point]")?.textContent).toContain(
+    "If its DNS is kept somewhere else, point it at 203.0.113.10 there.",
   )
 })

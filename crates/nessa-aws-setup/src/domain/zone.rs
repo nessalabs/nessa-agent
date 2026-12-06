@@ -4,6 +4,7 @@ const LABEL_MAX_BYTES: usize = 63;
 const ZONE_ID_MAX_BYTES: usize = 32;
 const ZONE_ID_PREFIX: &str = "/hostedzone/";
 pub const POINTING: [&str; 2] = ["A", "CNAME"];
+pub const DELEGATING: &str = "NS";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Zone {
@@ -76,12 +77,17 @@ pub fn held_by(name: &str, listed: &[Zone], whole: bool) -> Held {
     }
 }
 
-pub fn points_somewhere(address: &str, first: Option<&Record>, kind: &str) -> bool {
+pub fn is_record(name: &str, kind: &str, first: Option<&Record>) -> bool {
     first.is_some_and(|record| {
-        POINTING.contains(&kind)
-            && record.kind == kind
-            && dns_name(&record.name).as_deref() == dns_name(address).as_deref()
+        record.kind == kind && dns_name(&record.name).as_deref() == dns_name(name).as_deref()
     })
+}
+
+pub fn names_below(zone: &str, address: &str) -> Vec<String> {
+    zone_names(address)
+        .into_iter()
+        .take_while(|name| dns_name(zone).as_deref() != Some(name.as_str()))
+        .collect()
 }
 
 #[cfg(test)]
@@ -180,37 +186,46 @@ mod tests {
     }
 
     #[test]
-    fn spec_awsdep_019_a_name_that_points_somewhere() {
+    fn spec_awsdep_019_a_record_is_read_by_its_name_and_type() {
         let record = |name: &str, kind: &str| Record {
             name: name.to_owned(),
             kind: kind.to_owned(),
         };
         let address = "nessa.example.com";
-        assert!(points_somewhere(
+        assert!(is_record(
             address,
-            Some(&record("Nessa.example.com.", "A")),
-            "A"
+            "A",
+            Some(&record("Nessa.example.com.", "A"))
         ));
-        assert!(points_somewhere(
+        assert!(is_record(
             address,
-            Some(&record("nessa.example.com.", "CNAME")),
-            "CNAME"
+            "NS",
+            Some(&record("nessa.example.com.", "NS"))
         ));
-        assert!(!points_somewhere(
+        assert!(!is_record(
             address,
-            Some(&record("nessa.example.com.", "TXT")),
-            "A"
+            "A",
+            Some(&record("nessa.example.com.", "TXT"))
         ));
-        assert!(!points_somewhere(
+        assert!(!is_record(
             address,
-            Some(&record("other.example.com.", "A")),
-            "A"
+            "A",
+            Some(&record("other.example.com.", "A"))
         ));
-        assert!(!points_somewhere(address, None, "A"));
-        assert!(!points_somewhere(
+        assert!(!is_record(
             address,
-            Some(&record("nessa.example.com.", "TXT")),
-            "TXT"
+            "A",
+            Some(&record("\\052.example.com.", "A"))
         ));
+        assert!(!is_record(address, "A", None));
+    }
+
+    #[test]
+    fn spec_awsdep_019_the_names_between_the_address_and_its_zone() {
+        assert_eq!(
+            names_below("example.com.", "gateway.team.example.com"),
+            ["gateway.team.example.com", "team.example.com"]
+        );
+        assert!(names_below("team.example.com", "team.example.com").is_empty());
     }
 }

@@ -39,8 +39,8 @@ export type AwsSetupApi = {
   again(seen: AwsSetupView): Promise<AwsSetupView>
   /**
    * Where the team gateway answers: its https origin, absent while the stack
-   * names none, and the public address to point the name at when the stack
-   * made no DNS record for it.
+   * names none, the stack's public address, and whether the stack made the
+   * name's DNS record.
    */
   gateway(seen: AwsSetupView): Promise<AwsSetupGatewayResult>
   /** Close the setup. AWS keeps whatever it was doing. */

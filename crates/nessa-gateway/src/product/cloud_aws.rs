@@ -211,7 +211,8 @@ pub(super) async fn dispatch(
                 Ok(served) => success(
                     &frame.id,
                     &AwsSetupGatewayResult {
-                        point_at: served.as_ref().and_then(|served| served.point_at.clone()),
+                        recorded: served.as_ref().is_some_and(|served| served.recorded),
+                        point_at: served.as_ref().and_then(|served| served.address.clone()),
                         origin: served.map(|served| served.origin),
                     },
                 ),

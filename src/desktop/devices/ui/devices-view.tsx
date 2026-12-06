@@ -34,7 +34,6 @@ import {
 import { AddGateway, listeningPort } from "./add-gateway"
 import { AddOrganization } from "./add-organization"
 import type { AwsSetupView } from "@nessa/client"
-import type { AwsSetupGateway } from "../adapters/aws-setup-gateway"
 import { awsTile } from "../model/aws-setup"
 import { AwsSetup } from "./aws-setup"
 import { MacOrganization } from "../../org-link"
@@ -60,6 +59,7 @@ interface Read {
   readonly linked?: readonly LinkedDevice[] | null
   /** Where the hub last said it listens; a gateway invitation names its port. */
   readonly listening?: string
+  readonly aws?: AwsSetupView
   /** The last read of the list failed. */
   readonly unreachable: boolean
 }
@@ -72,10 +72,11 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
     if (!gateway) return
     let live = true
     const load = async () => {
-      const [list, cloud, linked] = await Promise.all([
+      const [list, cloud, linked, aws] = await Promise.all([
         gateway.list(),
         gateway.cloud(),
         gateway.linked(),
+        gateway.awsSetup?.read(),
       ])
       if (!live) return
       setRead((last) => ({
@@ -84,6 +85,7 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
         cloud: cloud.ok ? cloud.value : null,
         linked: linked.ok ? linked.value : null,
         listening: list.ok ? list.value.listening : last.listening,
+        aws: aws === undefined ? undefined : aws.ok ? aws.value : last.aws,
         unreachable: !list.ok,
       }))
     }
@@ -112,10 +114,6 @@ export default function DevicesView() {
   const devices = useDevices(gateway)
   const [page, setPage] = useState<Page>({ kind: "list" })
   const registry = useGatewayRegistry()
-  const openAws = useOpenAwsSetup(
-    page.kind === "list" ? gateway?.awsSetup : undefined,
-    devices,
-  )
   if (!gateway)
     return (
       <div className="devices-page" data-devices-page="none">
@@ -140,7 +138,10 @@ export default function DevicesView() {
     return (
       <AwsSetup
         gateway={gateway.awsSetup}
-        onBack={list}
+        onBack={() => {
+          devices.reload()
+          list()
+        }}
         onConnect={(address) => setPage({ kind: "add-organization", address })}
       />
     )
@@ -206,7 +207,7 @@ export default function DevicesView() {
   return (
     <DevicesList
       read={devices}
-      aws={openAws}
+      aws={devices.aws}
       onCloud={(cloud) => setPage({ kind: "cloud", cloud })}
       onAws={() => setPage({ kind: "add-aws" })}
       onAdd={() => setPage({ kind: "add" })}
@@ -237,7 +238,6 @@ function DevicesList({
   onAdd,
 }: {
   read: Read
-  /** The AWS setup this gateway has open, when it has one. */
   aws: AwsSetupView | undefined
   onCloud: (cloud: Cloud) => void
   onAws: () => void
@@ -461,28 +461,6 @@ function CloudTiles({
       />
     )
   })
-}
-
-/**
- * The AWS setup this gateway has open, read with each of the list's reads. A
- * read with no answer keeps what the last one said.
- */
-function useOpenAwsSetup(
-  aws: AwsSetupGateway | undefined,
-  seen: unknown,
-): AwsSetupView | undefined {
-  const [open, setOpen] = useState<AwsSetupView | undefined>()
-  useEffect(() => {
-    if (!aws) return
-    let wanted = true
-    void aws.read().then((answer) => {
-      if (wanted && answer.ok) setOpen(answer.value)
-    })
-    return () => {
-      wanted = false
-    }
-  }, [aws, seen])
-  return aws ? open : undefined
 }
 
 function AwsTile({ open, onOpen }: { open: AwsSetupView; onOpen: () => void }) {

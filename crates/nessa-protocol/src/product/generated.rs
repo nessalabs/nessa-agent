@@ -5947,6 +5947,7 @@ pub struct AwsSetupGatewayResult {
     pub origin: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub point_at: Option<String>,
+    pub recorded: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum CloudBoxState {

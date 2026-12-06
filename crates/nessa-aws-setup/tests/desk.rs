@@ -77,7 +77,8 @@ struct Named;
 fn team() -> Served {
     Served {
         origin: "https://team.example.com".to_owned(),
-        point_at: Some("203.0.113.10".to_owned()),
+        address: Some("203.0.113.10".to_owned()),
+        recorded: false,
     }
 }
 
