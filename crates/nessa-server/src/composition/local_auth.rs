@@ -830,6 +830,12 @@ pub(super) async fn product_state(
         hosted.follow(leader.scheduler().as_ref(), Arc::new(SystemClock));
     }
     product = product.with_session_journal(session_journal);
+    if let Some(budgets) = super::egress::budget_routes(config) {
+        product = product.with_budgets(budgets);
+    }
+    if let Some(accounts) = super::egress::model_account_routes(config, profiles.accounts.clone()) {
+        product = product.with_model_accounts(accounts);
+    }
     if let Some(guests) = guest_routes {
         product = product.with_guests(guests);
     }

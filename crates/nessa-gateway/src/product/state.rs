@@ -288,6 +288,8 @@ pub struct AccountRoutes {
     /// `group_store_unavailable`.
     pub groups: Option<Arc<dyn GroupAdmin>>,
     pub people: Option<Arc<dyn nessa_auth::application::people_admin::PersonAdmin>>,
+    pub budgets: Option<Arc<super::budgets::BudgetRoutes>>,
+    pub model_accounts: Option<Arc<super::model_accounts::ModelAccountRoutes>>,
     /// Every store that can own work, asked before a group is deleted.
     pub group_resources: Option<OwnerWorkStores>,
     /// The registry's admission fence: held while work is given to a group,
@@ -680,6 +682,19 @@ impl ProductRouteState {
         people: Arc<dyn nessa_auth::application::people_admin::PersonAdmin>,
     ) -> Self {
         self.accounts.people = Some(people);
+        self
+    }
+
+    pub fn with_budgets(mut self, budgets: Arc<super::budgets::BudgetRoutes>) -> Self {
+        self.accounts.budgets = Some(budgets);
+        self
+    }
+
+    pub fn with_model_accounts(
+        mut self,
+        accounts: Arc<super::model_accounts::ModelAccountRoutes>,
+    ) -> Self {
+        self.accounts.model_accounts = Some(accounts);
         self
     }
 

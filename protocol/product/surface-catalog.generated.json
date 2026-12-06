@@ -1548,6 +1548,55 @@
       "destructive": false
     },
     {
+      "name": "budget.list",
+      "params": null,
+      "grant": "budget.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "budget.set",
+      "params": "BudgetSetParams",
+      "grant": "budget.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "budget.remove",
+      "params": "BudgetRemoveParams",
+      "grant": "budget.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "modelUsage.list",
+      "params": "ModelUsageListParams",
+      "grant": "usage.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "modelAccount.get",
+      "params": "ModelAccountParams",
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "modelAccount.setKey",
+      "params": "ModelAccountSetKeyParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "modelAccount.clearKey",
+      "params": "ModelAccountClearKeyParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
       "name": "profile.list",
       "params": "ProfileListParams",
       "grant": "conversation.write",

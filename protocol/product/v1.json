@@ -607,7 +607,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 247,
+          "maxItems": 254,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -17016,6 +17016,7 @@
           "maximum": 9007199254740991
         },
         "limits": {
+          "x-whole": "crates/nessa-model-egress/src/domain/budget.rs#MAX_COST_LIMITS",
           "type": "array",
           "maxItems": 1024,
           "items": { "$ref": "#/$defs/BudgetLimitView" }
@@ -17556,7 +17557,7 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "A live group of the caller's organization; the root group is the organization itself."
+          "description": "A group of the caller's organization, or a deleted one, so a key left behind can be removed; the root group is the organization itself."
         },
         "provider": { "$ref": "#/$defs/ModelProviderName" }
       },
@@ -17569,9 +17570,10 @@
         "revision_conflict",
         "group_not_found",
         "model_key_rejected",
+        "model_provider_unanswered",
         "model_account_store_unavailable"
       ],
-      "description": "Why the gateway refused a model account method; nothing changed. model_key_rejected: the provider refused the key on the probe. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails)."
+      "description": "Why the gateway refused a model account method; nothing changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails)."
     },
     "ModelAccountParams": {
       "type": "object",
@@ -17666,7 +17668,7 @@
         },
         "fallsBackToOrganization": {
           "type": "boolean",
-          "description": "True when this is a team account with no key for some provider."
+          "description": "True when this is a team account with no key for a provider the organization holds a key for, so that provider's turns are billed to the organization."
         }
       },
       "required": ["groupId", "revision", "keys", "fallsBackToOrganization"]
@@ -17679,7 +17681,7 @@
     "ModelUsageListParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Page through the organization's model usage ledger, oldest admission first. Organization admins only (grant usage.read).",
+      "description": "Page through the organization's model usage ledger, oldest admission first. A request still in flight holds back every row admitted after it, so no row is skipped: a page with rows then carries a cursor even when it is short, and the held-back rows appear after that cursor (or after the cursor you sent, if the page was empty) once the request ends. Organization admins only (grant usage.read).",
       "properties": {
         "sinceMs": {
           "type": "integer",
@@ -17786,7 +17788,7 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The provider's own id for the request (Anthropic request-id, OpenAI x-request-id). Absent when the provider sent none (refused before forwarding)."
+          "description": "The provider's own id for the request (Anthropic request-id, OpenAI x-request-id). Absent when the provider sent none (refused before forwarding) or sent one longer than 256 bytes."
         },
         "owningGroupId": {
           "type": "string",
@@ -17839,7 +17841,7 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The model the request named."
+          "description": "The model the request named, cut to 256 bytes. Absent when the request named none (a body the egress could not read, refused before forwarding)."
         },
         "usage": {
           "$ref": "#/$defs/ModelUsageTokens",
@@ -17891,7 +17893,6 @@
         "payerId",
         "payerFallback",
         "provider",
-        "model",
         "costMicros",
         "reservedMicros",
         "priceVersion",

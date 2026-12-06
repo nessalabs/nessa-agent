@@ -1274,7 +1274,7 @@ jobs:
           PROBE_ARGS: ${{ steps.scope.outputs.probes }}
         run: |
           read -ra probe_args <<< "$PROBE_ARGS"
-          node scripts/state-docs/probe-models.mjs "${probe_args[@]}" > probes.json || { cat probes.json; exit 1; }
+          node scripts/state-docs/probe-models.mjs --install "${probe_args[@]}" > probes.json || { cat probes.json; exit 1; }
       - uses: taiki-e/install-action@v2
         if: ${{ steps.scope.outputs.evidence == 'true' }}
         continue-on-error: true

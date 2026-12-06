@@ -1453,6 +1453,48 @@
       "lane": "requests",
       "result": "EmptyResult"
     },
+    "budget.list": {
+      "params": null,
+      "grant": "budget.manage",
+      "lane": "requests",
+      "result": "BudgetListResult"
+    },
+    "budget.set": {
+      "params": "BudgetSetParams",
+      "grant": "budget.manage",
+      "lane": "requests",
+      "result": "BudgetChangeResult"
+    },
+    "budget.remove": {
+      "params": "BudgetRemoveParams",
+      "grant": "budget.manage",
+      "lane": "requests",
+      "result": "BudgetChangeResult"
+    },
+    "modelUsage.list": {
+      "params": "ModelUsageListParams",
+      "grant": "usage.read",
+      "lane": "requests",
+      "result": "ModelUsageListResult"
+    },
+    "modelAccount.get": {
+      "params": "ModelAccountParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "ModelAccountView"
+    },
+    "modelAccount.setKey": {
+      "params": "ModelAccountSetKeyParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "ModelAccountChangeResult"
+    },
+    "modelAccount.clearKey": {
+      "params": "ModelAccountClearKeyParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "ModelAccountChangeResult"
+    },
     "profile.list": {
       "params": "ProfileListParams",
       "grant": "conversation.write",

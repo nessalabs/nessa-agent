@@ -63,12 +63,12 @@ export function SharedIssue({
   const names = placeNames(place, owner, known)
   return (
     <div className="shared-issue" data-shared-issue={issueId} data-access={viewer}>
-      {place.away ? <SharedAway name={place.title} what="issue" /> : null}
       <div className="issues-inset nessa-inset-panel">
         <IssuePage
           crumb="Shared with you"
           backLabel="Back to Shared with you"
           number={number}
+          mark={place.away ? <SharedAway name={place.title} what="issue" /> : undefined}
           onBack={onClose}
         >
           <IssueDetail

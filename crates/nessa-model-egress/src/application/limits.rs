@@ -18,7 +18,13 @@ pub trait CostLimitStore: Send + Sync + 'static {
         expected: u64,
         scope: &BudgetScope,
         period: LimitPeriod,
+        by: &str,
     ) -> Result<LimitApplied, EgressStoreError>;
+    async fn replayed(
+        &self,
+        request: &str,
+        fingerprint: &str,
+    ) -> Result<Option<LimitApplied>, EgressStoreError>;
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -26,4 +32,5 @@ pub enum LimitApplied {
     Applied { revision: u64 },
     Stale { revision: u64 },
     Full,
+    Reused,
 }

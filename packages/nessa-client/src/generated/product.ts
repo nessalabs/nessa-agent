@@ -6886,16 +6886,17 @@ export interface ModelAccountClearKeyParams {
   requestId: string
   /** As modelAccount.get. */
   revision: number
-  /** A live group of the caller's organization; the root group is the organization itself. */
+  /** A group of the caller's organization, or a deleted one, so a key left behind can be removed; the root group is the organization itself. */
   groupId: string
   provider: ModelProviderName
 }
-/** Why the gateway refused a model account method; nothing changed. model_key_rejected: the provider refused the key on the probe. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails). */
+/** Why the gateway refused a model account method; nothing changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails). */
 export const ModelAccountErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
   GroupNotFound: "group_not_found",
   ModelKeyRejected: "model_key_rejected",
+  ModelProviderUnanswered: "model_provider_unanswered",
   ModelAccountStoreUnavailable: "model_account_store_unavailable",
 } as const
 export type ModelAccountErrorCode =
@@ -6930,13 +6931,13 @@ export interface ModelAccountView {
   revision: number
   /** Providers this account holds a key for. */
   keys: ModelProviderName[]
-  /** True when this is a team account with no key for some provider. */
+  /** True when this is a team account with no key for a provider the organization holds a key for, so that provider's turns are billed to the organization. */
   fallsBackToOrganization: boolean
 }
 /** The provider wire the key is for: Anthropic Messages (Claude) or OpenAI Responses (Codex). */
 export const ModelProviderName = { Anthropic: "anthropic", Openai: "openai" } as const
 export type ModelProviderName = (typeof ModelProviderName)[keyof typeof ModelProviderName]
-/** Page through the organization's model usage ledger, oldest admission first. Organization admins only (grant usage.read). */
+/** Page through the organization's model usage ledger, oldest admission first. A request still in flight holds back every row admitted after it, so no row is skipped: a page with rows then carries a cursor even when it is short, and the held-back rows appear after that cursor (or after the cursor you sent, if the page was empty) once the request ends. Organization admins only (grant usage.read). */
 export interface ModelUsageListParams {
   /** Rows written at or after this instant. */
   sinceMs?: number
@@ -6976,7 +6977,7 @@ export interface ModelUsageRow {
   runEpoch: number
   /** The deployment store incarnation the token was minted under. */
   storeIncarnation: string
-  /** The provider's own id for the request (Anthropic request-id, OpenAI x-request-id). Absent when the provider sent none (refused before forwarding). */
+  /** The provider's own id for the request (Anthropic request-id, OpenAI x-request-id). Absent when the provider sent none (refused before forwarding) or sent one longer than 256 bytes. */
   providerRequestId?: string
   /** The group that owned the conversation when the turn started. Hosted gateways refuse person-owned conversations (owner_required), so every row has one. */
   owningGroupId: string
@@ -7000,8 +7001,8 @@ export interface ModelUsageRow {
   /** True when the owning team had no key for this provider and the organization paid. */
   payerFallback: boolean
   provider: ModelProviderName
-  /** The model the request named. */
-  model: string
+  /** The model the request named, cut to 256 bytes. Absent when the request named none (a body the egress could not read, refused before forwarding). */
+  model?: string
   /** Absent unless outcome is settled. */
   usage?: ModelUsageTokens
   /** Cost in millionths of a US dollar from the price table named by priceVersion. */
@@ -7258,7 +7259,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 247,
+  maxReadyMethods: 254,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -7719,6 +7720,13 @@ export const ProductMethod = {
   GuestKey: "guest.key",
   GuestDial: "guest.dial",
   GuestHangUp: "guest.hangUp",
+  BudgetList: "budget.list",
+  BudgetSet: "budget.set",
+  BudgetRemove: "budget.remove",
+  ModelUsageList: "modelUsage.list",
+  ModelAccountGet: "modelAccount.get",
+  ModelAccountSetKey: "modelAccount.setKey",
+  ModelAccountClearKey: "modelAccount.clearKey",
   ProfileList: "profile.list",
   ProfileSave: "profile.save",
   ProfileRemove: "profile.remove",
@@ -7989,6 +7997,13 @@ export const productReadyMethods = [
   "guest.key",
   "guest.dial",
   "guest.hangUp",
+  "budget.list",
+  "budget.set",
+  "budget.remove",
+  "modelUsage.list",
+  "modelAccount.get",
+  "modelAccount.setKey",
+  "modelAccount.clearKey",
   "profile.list",
   "profile.save",
   "profile.remove",
@@ -8240,6 +8255,13 @@ export const productMethodGrants = {
   "guest.key": "credential.manage",
   "guest.dial": "credential.manage",
   "guest.hangUp": "credential.manage",
+  "budget.list": "budget.manage",
+  "budget.set": "budget.manage",
+  "budget.remove": "budget.manage",
+  "modelUsage.list": "usage.read",
+  "modelAccount.get": "credential.manage",
+  "modelAccount.setKey": "credential.manage",
+  "modelAccount.clearKey": "credential.manage",
   "profile.list": "conversation.write",
   "profile.save": "conversation.write",
   "profile.remove": "conversation.write",

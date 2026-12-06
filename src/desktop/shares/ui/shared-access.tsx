@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Button } from "@nessa-ui/react/button"
-import { QuietNote } from "../../ui/quiet-note"
+import { DesktopIcon } from "../../ui/icons"
+import { tooltip } from "../../ui/tooltip"
 import type { Viewer } from "../../workspace/model/viewer"
 import {
   dayLabel,
@@ -107,10 +108,18 @@ export function SharedAway({
   name: string | undefined
   what: "project" | "issue"
 }) {
+  const words = `${name ?? "This gateway"} is away. This ${what} opens again when it’s back.`
   return (
-    <QuietNote data-shared-away>
-      {name ?? "This gateway"} is away. This {what} opens again when it’s back.
-    </QuietNote>
+    <span
+      className="shared-away-mark"
+      role="status"
+      tabIndex={0}
+      data-shared-away
+      {...tooltip(words)}
+    >
+      <DesktopIcon name="disconnect" />
+      <span className="sr-only">{words}</span>
+    </span>
   )
 }
 

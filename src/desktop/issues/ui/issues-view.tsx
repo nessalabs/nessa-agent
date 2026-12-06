@@ -321,22 +321,6 @@ export function IssuesView({
         event.preventDefault()
       }}
     >
-      <header className="issues-bar issues-header">
-        <h1 className="issues-title">Tasks</h1>
-        <span className="issues-spacer" />
-        {canCreate ? (
-          <Button
-            variant="inverse"
-            size="30"
-            press="scale"
-            className="issues-new-button"
-            onClick={said(() => setCreating(true))}
-          >
-            <DesktopIcon name="add" />
-            New task
-          </Button>
-        ) : null}
-      </header>
       <div className="issues-tabs-row">
         <Tabs value={tab} onValueChange={(value) => setTab(value as IssueTab)}>
           <TabsList aria-label="Which tasks" className="issues-tabs">
@@ -375,6 +359,18 @@ export function IssuesView({
             }
           }}
         />
+        {canCreate ? (
+          <Button
+            variant="inverse"
+            size="30"
+            press="scale"
+            className="issues-new-button"
+            onClick={said(() => setCreating(true))}
+          >
+            <DesktopIcon name="add" />
+            New task
+          </Button>
+        ) : null}
       </div>
       <div className="issues-status" aria-live="polite">
         {waitingWords ? <span className="issues-phase">{waitingWords}</span> : null}

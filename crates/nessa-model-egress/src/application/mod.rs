@@ -12,15 +12,16 @@ pub mod work;
 pub mod contract_tests;
 
 pub use gateway::{
-    ModelGateway, UpstreamExchange, UpstreamFailure, UpstreamRequest, UpstreamUsage,
+    KeyProbe, ModelGateway, UpstreamExchange, UpstreamFailure, UpstreamRequest, UpstreamUsage,
 };
-pub use keys::{ModelKeys, ProviderKey};
+pub use keys::{ModelKeyWriter, ModelKeys, ProviderKey};
 pub use limits::{CostLimitStore, LimitApplied};
 pub use proxy::{Answer, Egress, EgressParts, Incoming, Route};
 pub use request::{read_request, RequestShape, ShapeError};
 pub use store::{
     AccountSpend, AccountsAt, AdmitRequest, Attribution, BudgetRefusal, EgressStore,
-    EgressStoreError, Held, RowEnd, RowPage, RowQuery, TurnRevocations,
+    EgressStoreError, Held, RowEnd, RowPage, RowQuery, TurnRevocations, UsageRead,
+    MAX_PROVIDER_REQUEST_ID_BYTES,
 };
 pub use term::{EpochError, EpochView};
 pub use token::{
