@@ -8295,6 +8295,15 @@ impl ConversationService {
                             if on_confirm != ConfirmedClose::HoldSlot {
                                 self.release_slot(id, &slot).await;
                             }
+                        } else if on_confirm == ConfirmedClose::ReleaseSlot {
+                            if let Some(accounted) = live.lease.accounted() {
+                                self.stop_again_when_accounted(
+                                    id.clone(),
+                                    Arc::downgrade(&slot),
+                                    accounted,
+                                    (actor.clone(), ended_by.clone(), cause, end),
+                                );
+                            }
                         }
                         closed
                     }
@@ -8342,6 +8351,46 @@ impl ConversationService {
         })
         .await
         .unwrap_or(Err(AgentError::CleanupUncertain))
+    }
+
+    /// Ask a stop again once the environment can answer the End it left
+    /// unanswered (`docs/state/services/gateway/sandbox-lost-lease.md`). The
+    /// slot stays kept, and the conversation closed, until that stop confirms.
+    /// Nothing is asked once the slot is gone or holds another opening.
+    fn stop_again_when_accounted(
+        &self,
+        id: ConversationId,
+        slot: std::sync::Weak<Slot>,
+        accounted: super::EnvironmentFuture<'static, ()>,
+        by: (ActionContext, McpAppInitiator, LeaseEndCause, AgentEnd),
+    ) {
+        let service = self.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                () = accounted => {}
+                () = service.retired() => return,
+            }
+            let Some(slot) = slot.upgrade() else {
+                return;
+            };
+            let current = service.inner.conversations.lock().await.get(&id).cloned();
+            if !current.is_some_and(|current| Arc::ptr_eq(&current, &slot)) {
+                return;
+            }
+            let (actor, ended_by, cause, end) = by;
+            let stopped = service
+                .stop_and_release(&id, slot, &actor, &ended_by, cause, end)
+                .await;
+            match stopped {
+                Ok(()) => {
+                    tracing::info!(conversation_id = %id, "a stop left unanswered confirmed once its environment accounted for the lease");
+                    service.inner.live_changes.publish(&id);
+                }
+                Err(stop) => {
+                    tracing::warn!(conversation_id = %id, ?stop, "a stop asked again after its environment accounted for the lease did not confirm cleanup");
+                }
+            }
+        });
     }
 
     /// Close the agent `slot` holds, which stopped itself and waits for that

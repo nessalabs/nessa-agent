@@ -1,5 +1,91 @@
-export const placeholder = "P2-6"
+import { randomUUID } from "node:crypto"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { CannotRun, log } from "../lib/cli.mjs"
+import { waitFor } from "../lib/gateway-stack.mjs"
+import { alive, startSandboxGateway } from "../lib/sandbox-gateway.mjs"
+import { explain } from "../lib/stress-shared.mjs"
 
-export default async function sandboxSleepStep(_run, _step, failures) {
-  failures.push("sandboxSleep: not built (thread P2-6e)")
+export const plan = {
+  knob: "sandboxSleeps",
+  default: 1,
+  what: "a sandbox chat left idle past a two second window: the view shows it going to sleep and then asleep, its runner is gone and a snapshot is kept, and the next turn wakes the next generation with the first turn's workspace file in it; the wake time is written to the evidence",
+  after: 353,
+}
+
+const INSTANCE = "sandbox-sleep"
+const IDLE_MS = 2_000
+const MARKER = "kept-across-sleep.txt"
+
+export default async function sandboxSleepStep(run, step, failures) {
+  const say = (message) => failures.push(`sandboxSleep: ${message}`)
+  let stack
+  try {
+    stack = await startSandboxGateway(run, {
+      name: "sandboxSleep",
+      instance: INSTANCE,
+      environment: { NESSA_SANDBOX_IDLE_SLEEP_MS: String(IDLE_MS) },
+    })
+  } catch (error) {
+    if (error instanceof CannotRun) throw error
+    say(`the sandbox gateway did not start: ${explain(error)}`)
+    return
+  }
+  const { client } = stack
+  try {
+    const conversationId = randomUUID()
+    await stack.turn(conversationId, step, " before a sleep", { create: true, say })
+    const awake = await stack.sandbox(
+      conversationId,
+      (sandbox) => sandbox?.generation > 0,
+    )
+    const first = awake?.generation
+    const workspace = stack.workspace(first)
+    if (!workspace) {
+      say(`generation ${first} has no workspace under ${stack.sandboxes}`)
+      return
+    }
+    const text = `written before the sleep ${randomUUID()}`
+    writeFileSync(join(workspace, MARKER), text, { mode: 0o666 })
+    const running = stack.runnerPids()
+    const seen = new Set()
+    const asleep = await waitFor(async () => {
+      const { sandbox } = await client.conversation.read(conversationId)
+      seen.add(sandbox?.state)
+      return sandbox?.state === "asleep" && sandbox.generation === first
+    }, 60_000)
+    if (!asleep) say(`the idle sandbox never slept; it was ${[...seen].join(", ")}`)
+    const stopped = await waitFor(() => !running.some(alive), 30_000)
+    if (!stopped || running.length === 0)
+      say(`the sleep left runners: ${running.filter(alive).join(", ") || "none seen"}`)
+    if (stack.snapshots().length === 0) say("the sleep kept no snapshot")
+    const asked = Date.now()
+    await stack.turn(conversationId, step, " after a sleep", { say })
+    const woke = Date.now() - asked
+    const next = await stack.sandbox(
+      conversationId,
+      (sandbox) => sandbox?.state === "awake" && sandbox.generation > first,
+    )
+    if (next?.generation !== first + 1)
+      say(`after the sleep the sandbox is at ${next?.generation}, not ${first + 1}`)
+    const restored = stack.workspace(first + 1)
+    const found =
+      restored && existsSync(join(restored, MARKER))
+        ? readFileSync(join(restored, MARKER), "utf8")
+        : null
+    if (found !== text)
+      say(`the woken workspace holds ${JSON.stringify(found)} for the first turn's file`)
+    log(
+      `sandboxSleep: generation ${first} slept, ${first + 1} woke and answered in ${woke} ms`,
+    )
+    if (run.evidence)
+      writeFileSync(
+        join(run.evidence, "sandbox-sleep.json"),
+        `${JSON.stringify({ idleMs: IDLE_MS, states: [...seen], wakeAndTurnMs: woke }, null, 2)}\n`,
+      )
+  } catch (error) {
+    say(`the sandbox sleep check failed: ${explain(error)}`)
+  } finally {
+    await stack.close()
+  }
 }
