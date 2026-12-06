@@ -804,6 +804,23 @@ pub struct InvocationRecord {
     pub result: Option<Result<ExecutionOutcome, AgentError>>,
 }
 
+impl InvocationRecord {
+    /// The edge on which this input left the queue or stopped running: its
+    /// first `Settled`, `Cancelled` or `Injected` edge. How the input ended
+    /// is read here and nowhere else. A later edge
+    /// ([`SchedulingCause::NotResumed`]) decides only whether its work is
+    /// still owed.
+    #[must_use]
+    pub fn ending(&self) -> Option<&InvocationSchedulingEvent> {
+        self.scheduling.iter().find(|event| {
+            matches!(
+                event.stage,
+                InvocationStage::Settled | InvocationStage::Cancelled | InvocationStage::Injected
+            )
+        })
+    }
+}
+
 /// Durable acknowledgement state for a submitted invocation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SubmissionAcknowledgement {

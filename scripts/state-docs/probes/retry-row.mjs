@@ -7,8 +7,8 @@ export const probes = [
     expectedRules: ["NoFailureWhileOwed"],
     mutate: (spec) =>
       spec.replace(
-        'IF RetryOwed THEN "waiting"\n  ELSE IF Latest \\in {"passing", "final"} THEN "failed"',
-        'IF Latest \\in {"passing", "final"} THEN "failed"\n  ELSE IF RetryOwed THEN "waiting"',
+        'IF RetryOwed THEN "waiting"\n  ELSE IF Shown \\in {"passing", "final"} THEN "failed"',
+        'IF Shown \\in {"passing", "final"} THEN "failed"\n  ELSE IF RetryOwed THEN "waiting"',
       ),
   },
   {
@@ -47,5 +47,25 @@ export const probes = [
     expectedRules: ["WaitingIsOwed"],
     mutate: (spec) =>
       spec.replace("RetryOwed == HistoryOwed /\\ ~spent", "RetryOwed == HistoryOwed"),
+  },
+  {
+    document,
+    name: "Read a try's status from its last edge, so a later NotResumed turns a failure into a stop",
+    expectedRules: ["EndKept", "FinalFailureShown"],
+    mutate: (spec) =>
+      spec.replace(
+        'Shown == IF EndingStage = "cancelled" THEN "stopped" ELSE Latest',
+        'Shown == IF LastStage = "cancelled" THEN "stopped" ELSE Latest',
+      ),
+  },
+  {
+    document,
+    name: "Record NotResumed on a try that is still running",
+    expectedRules: ["DeclinedIsEnded"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ Latest = "passing" /\\ Len(tries) = MaxResumes + 1\n  /\\ ~moved /\\ ~declined\n',
+        "  /\\ Len(tries) = MaxResumes + 1\n  /\\ ~moved /\\ ~declined\n",
+      ),
   },
 ]
