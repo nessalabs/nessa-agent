@@ -449,15 +449,7 @@ export function alive(pid) {
  */
 export async function startSandboxGateway(
   run,
-  {
-    name,
-    instance,
-    before,
-    environment,
-    isolated = false,
-    forward = [],
-    servers = [],
-  },
+  { name, instance, before, environment, isolated = false, forward = [], servers = [] },
 ) {
   if (isolated && process.getuid?.() !== 0)
     throw new CannotRun(
