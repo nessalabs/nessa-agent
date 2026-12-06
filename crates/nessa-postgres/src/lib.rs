@@ -16,4 +16,4 @@ pub use lease::PostgresLease;
 pub use pool::{LeaseConnections, Pool, PoolOptions, PooledClient};
 pub use records::record_store;
 pub use registry::PostgresRegistry;
-pub use schema::{ensure_schema, DeploymentSchemas, SchemaComponent};
+pub use schema::{ensure_schema, valid_identifier, DeploymentSchemas, SchemaComponent};

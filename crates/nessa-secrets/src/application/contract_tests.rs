@@ -19,6 +19,8 @@ pub trait StoreHarness {
 
 const DOMAIN: SigningDomain = SigningDomain::new(b"nessa-contract/v1");
 const OTHER_DOMAIN: SigningDomain = SigningDomain::new(b"nessa-contract-other/v1");
+const SHORT_DOMAIN: SigningDomain = SigningDomain::new(b"nessa-contract/short");
+const LONG_DOMAIN: SigningDomain = SigningDomain::new(b"nessa-contract/short-long");
 
 fn at(scope: SecretScope, subject: &str) -> SecretRef {
     SecretRef::new(scope, subject).expect("a contract subject")
@@ -266,6 +268,12 @@ pub fn secret_store_contract(harness: &dyn StoreHarness) {
     assert!(checker.verify(DOMAIN, b"body", &signature));
     assert!(!checker.verify(DOMAIN, b"other", &signature));
     assert!(!checker.verify(OTHER_DOMAIN, b"body", &signature));
+    let split = signer.sign(SHORT_DOMAIN, b"-longbody");
+    assert!(checker.verify(SHORT_DOMAIN, b"-longbody", &split));
+    assert!(
+        !checker.verify(LONG_DOMAIN, b"body", &split),
+        "a domain that another one starts with must not share its signatures"
+    );
     for reserved in [signer_key(), signer_public_key()] {
         let current = rows.load(&reserved).expect("reads").expect("a row").0;
         assert!(matches!(
@@ -279,7 +287,7 @@ pub fn secret_store_contract(harness: &dyn StoreHarness) {
     }
 
     let public = signer_public_key();
-    let (revision, honest) = rows.load(&public).expect("reads").expect("a row");
+    let (revision, _) = rows.load(&public).expect("reads").expect("a row");
     let (_, other) = rows
         .load(&at(SecretScope::Deployment, "contract:every-scope"))
         .expect("reads")
@@ -289,8 +297,14 @@ pub fn secret_store_contract(harness: &dyn StoreHarness) {
         SignerPublic::read(&reader).is_err(),
         "a public key row swapped in the database must not pass"
     );
-    applied(rows.apply(first_epoch, &public, swapped, Some(&honest)));
+    let mended = DeploymentSigner::ensure(&first, first_epoch).expect("the same signer");
+    assert_eq!(mended.public(), signer.public());
+    assert_eq!(
+        SignerPublic::read(&reader).expect("a mended row"),
+        signer.public()
+    );
     let published = rows.load(&public).expect("reads").expect("a row").0;
+    assert!(published > swapped);
     applied(rows.apply(first_epoch, &public, published, None));
     assert_eq!(
         SignerPublic::read(&reader).err(),

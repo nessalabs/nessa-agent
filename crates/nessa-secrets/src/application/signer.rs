@@ -6,7 +6,10 @@ use ring::{
     signature::{Ed25519KeyPair, KeyPair, UnparsedPublicKey, ED25519, ED25519_PUBLIC_KEY_LEN},
 };
 
-use super::store::{SecretError, SecretReader, SecretStore};
+use super::{
+    store::{SecretError, SecretReader, SecretStore},
+    wrap::{bound, WrapError},
+};
 use crate::domain::{SecretApplied, SecretBody, SecretRef, SecretRevision, SecretScope};
 
 pub const SIGNER_SUBJECT: &str = "deployment-signer";
@@ -46,7 +49,7 @@ impl SigningDomain {
     }
 
     fn message(self, body: &[u8]) -> Vec<u8> {
-        [self.0, body].concat()
+        bound(&[self.0, body])
     }
 }
 
@@ -115,14 +118,13 @@ fn stored_or_made(store: &SecretStore, epoch: Epoch) -> Result<Ed25519KeyPair, S
 fn publish(store: &SecretStore, epoch: Epoch, public: &[u8]) -> Result<(), SignerError> {
     let at = signer_public_key();
     for _ in 0..ATTEMPTS {
-        let found = store.load(&at)?;
-        if found
-            .as_ref()
-            .is_some_and(|stored| stored.body.expose() == public)
-        {
-            return Ok(());
-        }
-        let expected = found.map_or(SecretRevision::ABSENT, |stored| stored.revision);
+        let expected = match store.load(&at) {
+            Ok(Some(stored)) if stored.body.expose() == public => return Ok(()),
+            Ok(Some(stored)) => stored.revision,
+            Ok(None) => SecretRevision::ABSENT,
+            Err(SecretError::Wrap(WrapError::Damaged(_))) => store.revision(&at)?,
+            Err(error) => return Err(error.into()),
+        };
         match store.create_or_replace(epoch, &at, expected, &SecretBody::new(public))? {
             SecretApplied::Applied(_) => return Ok(()),
             SecretApplied::Stale(_) => {}

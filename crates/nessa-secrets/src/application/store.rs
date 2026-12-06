@@ -120,6 +120,13 @@ impl SecretStore {
         self.rows.apply(epoch, at, expected, Some(&row))
     }
 
+    pub(crate) fn revision(&self, at: &SecretRef) -> Result<SecretRevision, SecretError> {
+        Ok(self
+            .rows
+            .load(at)?
+            .map_or(SecretRevision::ABSENT, |(revision, _)| revision))
+    }
+
     pub fn remove(
         &self,
         epoch: Epoch,

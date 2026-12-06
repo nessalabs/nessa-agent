@@ -1,5 +1,5 @@
 use std::{
-    io::{Read, Write},
+    io::{self, Read, Write},
     path::Path,
 };
 
@@ -19,11 +19,11 @@ pub struct FileKeyWrap {
     key: DataKey,
 }
 
-fn unavailable(error: std::io::Error) -> WrapError {
+fn unavailable(error: io::Error) -> WrapError {
     WrapError::Unavailable(error.to_string())
 }
 
-fn stored(path: &Path) -> std::io::Result<Zeroizing<Vec<u8>>> {
+fn stored(path: &Path) -> io::Result<Zeroizing<Vec<u8>>> {
     let mut file = open(path, OpenMode::ReadNonblocking)?;
     let mut bytes = Zeroizing::new(Vec::new());
     file.read_to_end(&mut bytes)?;
@@ -36,7 +36,7 @@ impl FileKeyWrap {
         let path = directory.join(format!("{}.key", class.as_str()));
         let bytes = match stored(&path) {
             Ok(bytes) => bytes,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 let made = DataKey::generate()?;
                 let mut file = PrivateTempFile::new_in(directory).map_err(unavailable)?;
                 file.as_file_mut()
@@ -45,9 +45,10 @@ impl FileKeyWrap {
                 file.as_file().sync_all().map_err(unavailable)?;
                 match file.publish(&path) {
                     Ok(()) => {}
-                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                     Err(error) => return Err(unavailable(error)),
                 }
+                nessa_local_storage::sync_directory(directory).map_err(unavailable)?;
                 stored(&path).map_err(unavailable)?
             }
             Err(error) => return Err(unavailable(error)),

@@ -1,7 +1,43 @@
 use nessa_sql::{
-    params, BlockingDatabase, Dialect, Epoch, PoolOptions, PostgresTarget, SqlError, SqlSchema,
-    SqlStore,
+    params, BlockingDatabase, Dialect, Epoch, PoolOptions, PostgresTarget, SqlError, SqlReader,
+    SqlSchema, SqlStore,
 };
+
+const NEWER: SqlSchema = SqlSchema {
+    name: "contract_items",
+    sqlite: "PRAGMA user_version = 2;
+CREATE TABLE items(id TEXT PRIMARY KEY);",
+    postgres: "CREATE TABLE items(id text PRIMARY KEY);",
+};
+
+fn reader_contract(early: SqlReader, newer: SqlReader, open: &Open<'_>) {
+    let count = |reader: &SqlReader| -> Result<i64, SqlError> {
+        reader.read(|tx| {
+            tx.query_one("SELECT count(*) FROM items", params![])?
+                .get(0)
+        })
+    };
+    assert!(matches!(count(&early), Err(SqlError::Unopened)));
+    assert!(matches!(count(&newer), Err(SqlError::Unopened)));
+    let store = open(epoch(1)).unwrap();
+    assert_eq!(count(&early).unwrap(), 0);
+    assert!(matches!(
+        count(&newer),
+        Err(SqlError::SchemaMismatch {
+            found: 1,
+            expected: 2
+        })
+    ));
+    let absent: Result<i64, SqlError> = early.read(|tx| {
+        tx.query_one("SELECT count(*) FROM no_such_table", params![])?
+            .get(0)
+    });
+    assert!(
+        matches!(absent, Err(SqlError::Unavailable(_))),
+        "a table an opened store lacks is a fault, not an unopened store: {absent:?}"
+    );
+    assert_eq!(count(&store.reader()).unwrap(), 0);
+}
 
 const SCHEMA: SqlSchema = SqlSchema {
     name: "contract_items",
@@ -131,6 +167,15 @@ fn postgres_store_keeps_the_contract() {
         database: BlockingDatabase::open(&url, PoolOptions::default()).unwrap(),
         schema,
     };
+    let unopened = PostgresTarget {
+        database: target.database.clone(),
+        schema: format!("contract_reader_{}", std::process::id()),
+    };
+    reader_contract(
+        SqlReader::postgres(&unopened, SCHEMA).unwrap(),
+        SqlReader::postgres(&unopened, NEWER).unwrap(),
+        &|epoch| SqlStore::postgres(&unopened, SCHEMA, epoch),
+    );
     suite(
         &|epoch| SqlStore::postgres(&target, SCHEMA, epoch),
         Dialect::Postgres,
@@ -148,12 +193,18 @@ fn postgres_store_keeps_the_contract() {
 }
 
 #[test]
-fn a_sqlite_reader_reads_without_opening_the_schema_or_the_fence() {
+fn spec_dsec_004_a_reader_neither_writes_nor_opens_the_store() {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
     let path = private.join("reader.sqlite3");
-    let early = nessa_sql::SqlReader::sqlite(&path);
+    let fresh = private.join("fresh.sqlite3");
+    reader_contract(
+        SqlReader::sqlite(&fresh, SCHEMA).unwrap(),
+        SqlReader::sqlite(&fresh, NEWER).unwrap(),
+        &|epoch| SqlStore::sqlite(&fresh, SCHEMA, epoch),
+    );
+    let early = nessa_sql::SqlReader::sqlite(&path, SCHEMA).unwrap();
     let unopened: Result<i64, SqlError> =
         early.read(|tx| tx.query_one("SELECT n FROM items", params![])?.get(0));
     assert!(matches!(unopened, Err(SqlError::Unopened)), "{unopened:?}");
@@ -163,7 +214,7 @@ fn a_sqlite_reader_reads_without_opening_the_schema_or_the_fence() {
             tx.execute("INSERT INTO items(id, n, f) VALUES('r', 7, 0)", params![])
         })
         .unwrap();
-    let reader = nessa_sql::SqlReader::sqlite(&path);
+    let reader = nessa_sql::SqlReader::sqlite(&path, SCHEMA).unwrap();
     let read = |reader: &nessa_sql::SqlReader| -> i64 {
         reader
             .read(|tx| -> Result<i64, SqlError> {

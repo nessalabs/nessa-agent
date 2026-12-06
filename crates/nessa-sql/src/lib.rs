@@ -86,16 +86,16 @@ pub struct SqlReader {
 }
 
 impl SqlReader {
-    pub fn sqlite(path: &Path) -> Self {
-        Self {
-            engine: Arc::new(sqlite::SqliteReader::new(path)),
-        }
+    pub fn sqlite(path: &Path, schema: SqlSchema) -> Result<Self, SqlError> {
+        Ok(Self {
+            engine: Arc::new(sqlite::SqliteReader::new(path, schema)?),
+        })
     }
 
-    pub fn postgres(target: &PostgresTarget) -> Self {
-        Self {
-            engine: Arc::new(postgres::PostgresEngine::reader(target)),
-        }
+    pub fn postgres(target: &PostgresTarget, schema: SqlSchema) -> Result<Self, SqlError> {
+        Ok(Self {
+            engine: Arc::new(postgres::PostgresEngine::reader(target, schema)?),
+        })
     }
 
     pub fn read<T, E: From<SqlError>>(

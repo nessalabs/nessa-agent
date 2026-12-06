@@ -72,7 +72,7 @@ impl StoreHarness for Sqlite {
     }
 
     fn reader(&self) -> SecretReader {
-        let reader = SqlReader::sqlite(&self.path);
+        let reader = SqlReader::sqlite(&self.path, SCHEMA).unwrap();
         SecretReader::new(Arc::new(SqlSealedReads::new(reader)), self.wraps())
     }
 }
@@ -92,7 +92,7 @@ fn sqlite(directory: &tempfile::TempDir) -> Sqlite {
 }
 
 #[test]
-fn the_memory_key_wraps_keep_the_contract() {
+fn spec_dsec_002_key_wraps_memory() {
     key_wrap_contract(
         Arc::new(MemoryKeyWrap::generate(ScopeClass::Org).unwrap()),
         Arc::new(MemoryKeyWrap::generate(ScopeClass::Cell).unwrap()),
@@ -100,7 +100,7 @@ fn the_memory_key_wraps_keep_the_contract() {
 }
 
 #[test]
-fn the_file_key_wraps_keep_the_contract() {
+fn spec_dsec_002_key_wraps_file() {
     let directory = tempfile::tempdir().unwrap();
     let keys = private(&directory);
     key_wrap_contract(
@@ -110,7 +110,7 @@ fn the_file_key_wraps_keep_the_contract() {
 }
 
 #[test]
-fn a_key_file_is_made_once_and_opens_what_an_earlier_open_wrapped() {
+fn spec_dsec_005_a_key_file_is_made_once() {
     let directory = tempfile::tempdir().unwrap();
     let keys = private(&directory);
     let at = SecretRef::new(SecretScope::Org, "model-key:team:anthropic").unwrap();
@@ -145,7 +145,7 @@ impl KeyWrap for LooseWrap {
 }
 
 #[test]
-fn the_seal_refuses_a_moved_row_even_when_the_key_service_binds_nothing() {
+fn spec_dsec_002_a_moved_row_does_not_open() {
     let loose = |organization: &str| {
         KeyWraps::new(
             organization,
@@ -186,32 +186,45 @@ fn the_seal_refuses_a_moved_row_even_when_the_key_service_binds_nothing() {
     assert_eq!(store.load(&home).unwrap().unwrap().body.expose(), b"token");
 }
 
-#[test]
-fn the_memory_store_keeps_the_contract() {
-    secret_store_contract(&Memory {
+fn memory() -> Memory {
+    Memory {
         rows: MemorySealedRows::new(),
         wraps: memory_wraps(),
-    });
-    for race in [signer_race_contract, writer_race_contract] {
-        race(&Memory {
-            rows: MemorySealedRows::new(),
-            wraps: memory_wraps(),
-        });
     }
 }
 
 #[test]
-fn the_sqlite_store_keeps_the_contract() {
-    let directory = tempfile::tempdir().unwrap();
-    secret_store_contract(&sqlite(&directory));
-    for race in [signer_race_contract, writer_race_contract] {
-        let directory = tempfile::tempdir().unwrap();
-        race(&sqlite(&directory));
-    }
+fn spec_dsec_001_store_memory() {
+    secret_store_contract(&memory());
 }
 
 #[test]
-fn a_deposed_leader_makes_no_signing_key() {
+fn spec_dsec_001_racing_writers_memory() {
+    writer_race_contract(&memory());
+}
+
+#[test]
+fn spec_dsec_003_racing_signers_memory() {
+    signer_race_contract(&memory());
+}
+
+#[test]
+fn spec_dsec_001_store_sqlite() {
+    secret_store_contract(&sqlite(&tempfile::tempdir().unwrap()));
+}
+
+#[test]
+fn spec_dsec_001_racing_writers_sqlite() {
+    writer_race_contract(&sqlite(&tempfile::tempdir().unwrap()));
+}
+
+#[test]
+fn spec_dsec_003_racing_signers_sqlite() {
+    signer_race_contract(&sqlite(&tempfile::tempdir().unwrap()));
+}
+
+#[test]
+fn spec_dsec_003_a_deposed_leader_makes_no_signing_key() {
     let harness = Memory {
         rows: MemorySealedRows::new(),
         wraps: memory_wraps(),
@@ -226,7 +239,7 @@ fn a_deposed_leader_makes_no_signing_key() {
 }
 
 #[test]
-fn a_store_opened_with_another_key_does_not_read_the_rows() {
+fn spec_dsec_002_another_key_does_not_read_the_rows() {
     let rows = MemorySealedRows::new();
     let epoch = Epoch::new(1).unwrap();
     rows.raise(epoch);
@@ -260,13 +273,13 @@ impl StoreHarness for Postgres {
     }
 
     fn reader(&self) -> SecretReader {
-        let reader = SqlReader::postgres(&self.target);
+        let reader = SqlReader::postgres(&self.target, SCHEMA).unwrap();
         SecretReader::new(Arc::new(SqlSealedReads::new(reader)), self.wraps.clone())
     }
 }
 
 #[test]
-fn the_postgres_store_keeps_the_contract() {
+fn spec_dsec_001_store_postgres() {
     let Ok(url) = std::env::var("NESSA_POSTGRES_URL") else {
         eprintln!("NESSA_POSTGRES_URL is not set; the Postgres contract did not run");
         return;
@@ -285,8 +298,10 @@ fn the_postgres_store_keeps_the_contract() {
             "signers" => signer_race_contract(&harness),
             _ => writer_race_contract(&harness),
         }
-        let refused: Result<u64, nessa_sql::SqlError> = SqlReader::postgres(&harness.target)
-            .read(|tx| tx.execute("DELETE FROM secrets", nessa_sql::params![]));
+        let refused: Result<u64, nessa_sql::SqlError> =
+            SqlReader::postgres(&harness.target, SCHEMA)
+                .unwrap()
+                .read(|tx| tx.execute("DELETE FROM secrets", nessa_sql::params![]));
         assert!(refused.is_err(), "a reader's transaction cannot write");
     }
 }

@@ -86,17 +86,19 @@ impl SealedReads for SqlSealedReads {
 #[derive(Clone)]
 pub struct SqlSealedRows {
     store: SqlStore,
+    reads: SqlSealedReads,
 }
 
 impl SqlSealedRows {
     pub fn new(store: SqlStore) -> Self {
-        Self { store }
+        let reads = SqlSealedReads::new(store.reader());
+        Self { store, reads }
     }
 }
 
 impl SealedReads for SqlSealedRows {
     fn load(&self, at: &SecretRef) -> Result<Option<(SecretRevision, SealedRow)>, SecretError> {
-        SqlSealedReads::new(self.store.reader()).load(at)
+        self.reads.load(at)
     }
 }
 

@@ -7,8 +7,9 @@ use nessa_local_database::rusqlite::{
     self, types::Value as SqliteValue, Connection, TransactionBehavior,
 };
 use std::{
+    io,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex, MutexGuard},
 };
 
 const FENCE: &str = "CREATE TABLE IF NOT EXISTS nessa_store_fence(
@@ -19,21 +20,56 @@ INSERT INTO nessa_store_fence(singleton, epoch) VALUES(1, 0) ON CONFLICT DO NOTH
 pub(crate) struct SqliteEngine {
     connection: Mutex<Connection>,
     path: PathBuf,
+    version: u32,
 }
 
 pub(crate) struct SqliteReader {
     path: PathBuf,
+    version: u32,
     connection: Mutex<Option<Connection>>,
 }
 
 const READ_ONLY: &str = "a read-only handle does not write";
 
 impl SqliteReader {
-    pub(crate) fn new(path: &Path) -> Self {
+    pub(crate) fn new(path: &Path, schema: SqlSchema) -> Result<Self, SqlError> {
+        Ok(Self::at(path, schema.stated()?.version()))
+    }
+
+    fn at(path: &Path, version: u32) -> Self {
         Self {
             path: path.to_path_buf(),
+            version,
             connection: Mutex::new(None),
         }
+    }
+
+    fn opened(&self) -> Result<Connection, SqlError> {
+        match self.path.symlink_metadata() {
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Err(SqlError::Unopened)
+            }
+            Err(error) => return Err(SqlError::Unavailable(error.to_string())),
+        }
+        let connection =
+            Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let fenced: i64 = connection.query_row(
+            "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'nessa_store_fence'",
+            [],
+            |row| row.get(0),
+        )?;
+        if fenced == 0 {
+            return Err(SqlError::Unopened);
+        }
+        let found: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if found != i64::from(self.version) {
+            return Err(SqlError::SchemaMismatch {
+                found,
+                expected: self.version,
+            });
+        }
+        Ok(connection)
     }
 }
 
@@ -48,15 +84,7 @@ impl Engine for SqliteReader {
             .map_err(|_| SqlError::Unavailable("a store read panicked".into()))?;
         let connection = match held.as_mut() {
             Some(connection) => connection,
-            None => {
-                if !self.path.is_file() {
-                    return Err(SqlError::Unopened);
-                }
-                held.insert(Connection::open_with_flags(
-                    &self.path,
-                    rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-                )?)
-            }
+            None => held.insert(self.opened()?),
         };
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
         let mut tx = SqliteTx(&transaction, true);
@@ -72,8 +100,8 @@ impl Engine for SqliteReader {
         Dialect::Sqlite
     }
 
-    fn reader(&self) -> std::sync::Arc<dyn Engine> {
-        std::sync::Arc::new(Self::new(&self.path))
+    fn reader(&self) -> Arc<dyn Engine> {
+        Arc::new(Self::at(&self.path, self.version))
     }
 }
 
@@ -85,10 +113,11 @@ impl SqliteEngine {
         Ok(Self {
             connection: Mutex::new(connection),
             path: path.to_path_buf(),
+            version: stated.version(),
         })
     }
 
-    fn connection(&self) -> Result<std::sync::MutexGuard<'_, Connection>, SqlError> {
+    fn connection(&self) -> Result<MutexGuard<'_, Connection>, SqlError> {
         self.connection
             .lock()
             .map_err(|_| SqlError::Unavailable("a store write panicked".into()))
@@ -165,8 +194,8 @@ impl Engine for SqliteEngine {
         Dialect::Sqlite
     }
 
-    fn reader(&self) -> std::sync::Arc<dyn Engine> {
-        std::sync::Arc::new(SqliteReader::new(&self.path))
+    fn reader(&self) -> Arc<dyn Engine> {
+        Arc::new(SqliteReader::at(&self.path, self.version))
     }
 }
 

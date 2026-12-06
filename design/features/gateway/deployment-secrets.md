@@ -1,0 +1,79 @@
+# Deployment secrets: sealed rows, key wraps and the signing key
+
+## User intent
+
+A team's gateway runs as several replicas over one database. A connector
+token, a model key or a sandbox certificate saved through one replica must be
+readable by whichever replica leads next, must not be readable from a copy of
+the database alone, and a signature one leader made (a sandbox runner token, a
+turn token) must check on every replica. An operator gives the deployment one
+key per scope class (an AWS KMS key when hosted, a key file on one machine)
+and nothing else.
+
+This feature is the ports and their local adapters: `SecretStore`,
+`SecretReader`, `KeyWrap` and `DeploymentSigner` in `crates/nessa-secrets`.
+The AWS KMS adapter and the leader's use of them follow in the hosted gateway
+PR. The write order is the DeploymentSecrets model
+(`docs/state/services/gateway/deployment-secrets.md`). The contract is
+`docs/design/logical-gateway/enterprise-contracts.md` §18 asks 1, 2 and 7.
+
+## Requirements
+
+- **DSEC-001** [model]: A secret is one row at one place (scope and subject) with a revision. A write names the revision it read and lands only when that is still the row's revision and the writer's lease epoch is not behind the store's fence; otherwise it answers the revision found, or that the writer is deposed, and changes nothing. Revisions come from one counter and are never used twice, so a row removed and made again is not mistaken for the one read. Of writers racing on one revision exactly one lands.
+  Model rules: gateway-deployment-secrets#NoLostUpdate, gateway-deployment-secrets#DeposedNeverWrites
+  Required scenarios: store-memory, store-sqlite, store-postgres, racing-writers-memory, racing-writers-sqlite
+- **DSEC-002**: A row holds only ciphertext. Its body is sealed with a data key made for that write, and the data key is wrapped by the key of the scope's class: the organization key for deployment, organization, person and profile secrets, the cell key for cell secrets. The class, the owning principal, the scope and the subject are bound into both the seal and the wrap, so a row copied to another place, a wrap from the other class, a damaged byte, or another key does not open. A key service that binds nothing does not weaken this, because the seal binds the same context itself.
+  Required scenarios: key-wraps-memory, key-wraps-file, a-moved-row-does-not-open, another-key-does-not-read-the-rows
+- **DSEC-003** [model]: The deployment has one signing key. A leader makes it only when the row is absent, at its own epoch, and every later leader adopts the stored one, so all leaders sign with the same key. The private half and the public half are two sealed rows that no caller of the store can write or remove; a public row that does not open or names another key is replaced from the private half the next time a leader starts. A signature covers the length of its domain, the domain and the body, so a signature made for one domain never checks under another, a longer one that starts with it included.
+  Model rules: gateway-deployment-secrets#OneSigner
+  Required scenarios: racing-signers-memory, racing-signers-sqlite, a-deposed-leader-makes-no-signing-key
+- **DSEC-004**: A reader reads rows and the public signing key without holding the lease. It cannot write through its handle, it never creates the schema or moves the fence, and it tells three cases apart by what the store states: a store no leader has opened yet (the file, the fence table or the schema's version record is absent) reads as no row; a store at another schema version is refused; anything else that fails is an outage.
+  Required scenarios: a-reader-neither-writes-nor-opens-the-store
+- **DSEC-005**: The local key wrap keeps one key file per scope class in a private folder. The file is made once, published without replacing one already there, and the folder is flushed before the key is used, so two processes starting together and a crash after the first write end with one key that opens everything wrapped under it.
+  Required scenarios: a-key-file-is-made-once
+
+## Plan
+
+- [x] `model` DeploymentSecrets: compare-and-set on the revision, the fence, fresh revisions, the signer adopted from the row; four negative controls and three witnesses.
+- [x] `ports` `KeyWrap` per scope class with `WrapContext`, `SecretStore`/`SecretReader` over `SealedRows`/`SealedReads`, `DeploymentSigner`/`SignerPublic` with `SigningDomain`.
+- [x] `adapters` SQL rows on SQLite and Postgres, memory rows, the key file wrap and a memory wrap; `SqlReader` in `nessa-sql`.
+- [x] `contract` Suites any adapter runs under the `contract-tests` feature: `key_wrap_contract`, `secret_store_contract`, `signer_race_contract`, `writer_race_contract`.
+- [ ] `kms` `nessa-kms-aws` `KeyWrap` over KMS Encrypt/Decrypt with the wrap context as the encryption context (hosted gateway PR).
+- [ ] `compose` The leader opens the store, the sandbox runner tokens, turn tokens, model keys and sandbox secrets move onto it, with stress step coverage (hosted gateway PR).
+
+## Adversarial review
+
+Local review rounds: an independent reviewer, then `/code-review high`.
+
+Round 1. The structural cause: guarantees were stated in one layer and kept
+in another. The wrap context was assembled by each adapter, the public key sat
+beside the row in the clear, callers passed raw bytes to sign, and the reader
+was read-only by convention. Fixed: the application owns `WrapContext` and the
+seal binds it whatever the wrap does; the public key is a second sealed row;
+`sign` takes a `SigningDomain`; the signer rows are reserved; the reader's
+engine refuses writes (a read-only SQLite connection, a read-only Postgres
+transaction); the wrap contract tries every scope against every other place
+and every damaged byte. The compare was briefly read before the counter row
+was locked; the lock now comes first and `writer_race_contract` fails without
+it. Kept: the revision is not bound into the seal (an older sealed row put
+back by someone who can write the database opens; the fence and the
+database's own access rule are what stop that writer); a reader handle is not
+a database permission.
+
+Round 2. The structural cause: "this store is not opened yet" was guessed from
+an error's text and SQLSTATE, so a missing table in an opened store, a
+half-made schema and a store at another version all read as "no row". Fixed:
+the reader decides from what the store states (file, fence table, version
+record) before the first read, checks the schema version, and every other
+failure stays an outage. Also fixed: `SqlError::Unopened` in the browser
+session journal's error mapping; the signing domain is framed by its length;
+a public key row that does not open is replaced from the private half; the key
+folder is flushed after the key file is published; the SQL rows keep one
+reader.
+
+## Verification
+
+- `spec_dsec_001_store_memory`, `spec_dsec_001_store_sqlite`, `spec_dsec_001_store_postgres`, `spec_dsec_001_racing_writers_memory`, `spec_dsec_001_racing_writers_sqlite`, `spec_dsec_002_key_wraps_memory`, `spec_dsec_002_key_wraps_file`, `spec_dsec_002_a_moved_row_does_not_open`, `spec_dsec_002_another_key_does_not_read_the_rows`, `spec_dsec_003_racing_signers_memory`, `spec_dsec_003_racing_signers_sqlite`, `spec_dsec_003_a_deposed_leader_makes_no_signing_key`, `spec_dsec_005_a_key_file_is_made_once` in `crates/nessa-secrets/tests/contract.rs`. The Postgres store also runs the signer and writer races when `NESSA_POSTGRES_URL` is set (the `store-contract` workflow).
+- `spec_dsec_004_a_reader_neither_writes_nor_opens_the_store` in `crates/nessa-sql/tests/contract.rs`.
+- Model `gateway-deployment-secrets` with probes in `scripts/state-docs/probes/deployment-secrets.mjs`.
+- The stress step arrives with the leader's use of the store (hosted gateway PR); this PR adds no product behavior a conversation can reach.

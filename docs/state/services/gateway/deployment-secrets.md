@@ -37,7 +37,7 @@ model:
 modelCheck:
   sourceRevision: "0a5d2a9beaf40a9a48fcaaecc03e08a33cd211e6"
   checker: tlc-1.7.4
-  date: 2026-12-06T07:57:36.998Z
+  date: 2026-12-06T08:19:22.345Z
   config: tla/services/gateway/DeploymentSecrets.cfg
   modelDigest: a90786248f4191e17218fe072ac282912f146d18ad4735783097851ff03d29bb
   states: 1200
@@ -102,8 +102,9 @@ Rules held by types and the contract suite, not by this model:
   lease. It needs the key service to open it, so someone who can write the
   database but cannot use the key service cannot put a key of their own
   there.
-- A signature is over the signing domain followed by the body
-  (`sign(domain, body)`), so one key serves several token kinds.
+- A signature is over the signing domain and the body, each after its own
+  length (`sign(domain, body)`), so one key serves several token kinds and no
+  domain's signatures check under another.
 
 Not defended: someone who can write the database can put back an older
 sealed row at the same address (the revision is not bound into the seal),

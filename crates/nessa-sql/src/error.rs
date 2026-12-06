@@ -53,9 +53,6 @@ impl From<nessa_local_database::rusqlite::Error> for SqlError {
             Error::FromSqlConversionFailure(..) | Error::InvalidColumnType(..) => {
                 Self::Conversion(error.to_string())
             }
-            Error::SqliteFailure(_, Some(message)) if message.starts_with("no such table") => {
-                Self::Unopened
-            }
             _ => Self::Unavailable(error.to_string()),
         }
     }
@@ -67,7 +64,6 @@ impl From<tokio_postgres::Error> for SqlError {
             Some(code) if code.code().starts_with("23") || code.code() == "P0001" => {
                 Self::Constraint(error.to_string())
             }
-            Some(code) if code.code() == "42P01" => Self::Unopened,
             _ => Self::Unavailable(error.to_string()),
         }
     }

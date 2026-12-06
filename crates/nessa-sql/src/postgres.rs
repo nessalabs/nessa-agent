@@ -6,7 +6,13 @@ use crate::{
 use bytes::{BufMut, BytesMut};
 use nessa_deployment::Fenced;
 use nessa_postgres::{ensure_schema, BlockingDatabase, Fence, SchemaComponent};
-use std::{error::Error, sync::mpsc};
+use std::{
+    error::Error,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc,
+    },
+};
 use tokio_postgres::types::{self, IsNull, Type};
 
 const FENCE_TABLE: &str = "nessa_store_fence";
@@ -31,7 +37,53 @@ pub(crate) struct PostgresEngine {
     schema: String,
     search_path: String,
     fence: Fence,
-    read_only: bool,
+    component: &'static str,
+    version: i32,
+    reads: Option<Arc<AtomicBool>>,
+}
+
+fn stated(schema: SqlSchema) -> Result<i32, SqlError> {
+    i32::try_from(schema.stated()?.version())
+        .map_err(|_| SqlError::Invalid("schema version too large".into()))
+}
+
+async fn opened(
+    transaction: &tokio_postgres::Transaction<'_>,
+    schema: &str,
+    component: &'static str,
+    version: i32,
+) -> Result<(), SqlError> {
+    let versions = format!("\"{schema}\".nessa_schema_versions");
+    let present: bool = transaction
+        .query_one("SELECT to_regclass($1::text) IS NOT NULL", &[&versions])
+        .await?
+        .get(0);
+    if !present {
+        return Err(SqlError::Unopened);
+    }
+    let found: Vec<(String, i32)> = transaction
+        .query(
+            &format!("SELECT component, version FROM {versions} WHERE component = ANY($1)"),
+            &[&vec![component, FENCE.name]],
+        )
+        .await?
+        .into_iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    let of = |name: &str| {
+        found
+            .iter()
+            .find(|(component, _)| component == name)
+            .map(|(_, version)| *version)
+    };
+    match (of(FENCE.name), of(component)) {
+        (Some(_), Some(found)) if found == version => Ok(()),
+        (Some(_), Some(found)) => Err(SqlError::SchemaMismatch {
+            found: i64::from(found),
+            expected: u32::try_from(version).unwrap_or(0),
+        }),
+        _ => Err(SqlError::Unopened),
+    }
 }
 
 const READ_ONLY: &str = "a read-only handle does not write";
@@ -43,10 +95,11 @@ impl PostgresEngine {
             schema: target.schema.clone(),
             search_path: format!("SET LOCAL search_path TO \"{}\"", target.schema),
             fence: Fence::new(FENCE_TABLE),
-            read_only: false,
+            component: schema.name,
+            version: stated(schema)?,
+            reads: None,
         };
-        let version = i32::try_from(schema.stated()?.version())
-            .map_err(|_| SqlError::Invalid("schema version too large".into()))?;
+        let version = engine.version;
         let component = SchemaComponent {
             name: schema.name,
             version,
@@ -64,16 +117,37 @@ impl PostgresEngine {
 }
 
 impl PostgresEngine {
-    pub(crate) fn reader(target: &PostgresTarget) -> Self {
-        Self {
-            database: target.database.clone(),
-            schema: target.schema.clone(),
-            read_only: true,
-            search_path: format!(
-                "SET TRANSACTION READ ONLY; SET LOCAL search_path TO \"{}\"",
+    pub(crate) fn reader(target: &PostgresTarget, schema: SqlSchema) -> Result<Self, SqlError> {
+        if !nessa_postgres::valid_identifier(&target.schema) {
+            return Err(SqlError::Invalid(format!(
+                "schema name {:?}",
                 target.schema
+            )));
+        }
+        Ok(Self::reading(
+            target.database.clone(),
+            target.schema.clone(),
+            schema.name,
+            stated(schema)?,
+        ))
+    }
+
+    fn reading(
+        database: BlockingDatabase,
+        schema: String,
+        component: &'static str,
+        version: i32,
+    ) -> Self {
+        Self {
+            search_path: format!(
+                "SET TRANSACTION READ ONLY; SET LOCAL search_path TO \"{schema}\""
             ),
+            database,
+            schema,
             fence: Fence::new(FENCE_TABLE),
+            component,
+            version,
+            reads: Some(Arc::new(AtomicBool::new(false))),
         }
     }
 }
@@ -98,7 +172,7 @@ enum Command {
 
 impl Engine for PostgresEngine {
     fn transaction(&self, fenced: Option<Epoch>, body: Body<'_>) -> Result<(), SqlError> {
-        if self.read_only && fenced.is_some() {
+        if self.reads.is_some() && fenced.is_some() {
             return Err(SqlError::Invalid(READ_ONLY.into()));
         }
         let (commands, mut receiver) = tokio::sync::mpsc::unbounded_channel::<Command>();
@@ -106,6 +180,8 @@ impl Engine for PostgresEngine {
         let pool = self.database.pool().clone();
         let search_path = self.search_path.clone();
         let fence = self.fence.clone();
+        let reads = self.reads.clone();
+        let (schema, component, version) = (self.schema.clone(), self.component, self.version);
         self.database.spawn(async move {
             let mut client = match pool.get().await {
                 Ok(client) => client,
@@ -122,6 +198,10 @@ impl Engine for PostgresEngine {
                 }
             };
             let opened = async {
+                if let Some(seen) = reads.as_ref().filter(|seen| !seen.load(Ordering::Acquire)) {
+                    opened(&transaction, &schema, component, version).await?;
+                    seen.store(true, Ordering::Release);
+                }
                 transaction.batch_execute(&search_path).await?;
                 if let Some(epoch) = fenced {
                     admitted(fence.check(&transaction, epoch).await?)?;
@@ -182,7 +262,7 @@ impl Engine for PostgresEngine {
         let mut tx = PostgresTx {
             commands: commands.clone(),
             failed: false,
-            read_only: self.read_only,
+            read_only: self.reads.is_some(),
         };
         let outcome = body(&mut tx);
         let commit = matches!(outcome, Ok(true)) && !tx.failed;
@@ -202,7 +282,7 @@ impl Engine for PostgresEngine {
     }
 
     fn raise(&self, epoch: Epoch) -> Result<(), SqlError> {
-        if self.read_only {
+        if self.reads.is_some() {
             return Err(SqlError::Invalid(READ_ONLY.into()));
         }
         let pool = self.database.pool().clone();
@@ -222,11 +302,13 @@ impl Engine for PostgresEngine {
         Dialect::Postgres
     }
 
-    fn reader(&self) -> std::sync::Arc<dyn Engine> {
-        std::sync::Arc::new(Self::reader(&PostgresTarget {
-            database: self.database.clone(),
-            schema: self.schema.clone(),
-        }))
+    fn reader(&self) -> Arc<dyn Engine> {
+        Arc::new(Self::reading(
+            self.database.clone(),
+            self.schema.clone(),
+            self.component,
+            self.version,
+        ))
     }
 }
 
