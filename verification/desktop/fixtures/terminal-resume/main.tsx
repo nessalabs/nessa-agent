@@ -9,7 +9,6 @@ import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
 import "../../../../src/desktop/styles.css"
 
-// An equally full page can be the whole list or have older programs behind it.
 const state: TerminalResumeState = {
   settings: { enabled: true, rules: [{ program: "nvim", action: "allow" }] },
   more: new URLSearchParams(location.search).has("older"),
