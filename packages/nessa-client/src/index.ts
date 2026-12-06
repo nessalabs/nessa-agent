@@ -607,6 +607,7 @@ export type { DevicesApi } from "./presentation/devices-api.js"
 export type { RemoteApi } from "./presentation/remote-api.js"
 export type { ReplyStyleApi } from "./presentation/reply-style-api.js"
 export { type BudgetApi, budgetRefusal } from "./presentation/budget-api.js"
+export { type UsageApi } from "./application/usage-api.js"
 export {
   type ModelAccountApi,
   modelAccountRefusal,

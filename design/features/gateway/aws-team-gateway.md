@@ -1,0 +1,56 @@
+# A team gateway in the team's own AWS account
+
+## User intent
+
+An admin sets up Nessa for their team on AWS from the app: pick an AWS
+profile, and Nessa creates or updates one CloudFormation stack that holds
+everything, shows what will change first, and then lets the admin invite
+people. Only invited people can sign in. Nothing about the team is kept
+outside the admin's own AWS account.
+
+The stack is a CDK app, [deploy/aws/cdk](../../../deploy/aws/cdk/README.md).
+The app deploys its synthesized template as a change set.
+
+## Requirements
+
+- **AWSDEP-001**: Everything Nessa makes in an account is one stack named Nessa, and the stack deploys from its committed template alone.
+  Required scenarios: one-stack, body-only, fits-one-request, committed-template-current, every-resource
+- **AWSDEP-002**: What holds a team's data is private, encrypted, audited, and kept when the stack is deleted. Only the gateway's ports 80 and 443 are open to the world.
+  Required scenarios: kept-on-delete, private-and-encrypted, closed-network, audited
+- **AWSDEP-003**: The gateway's role may do exactly what is listed, and what it may launch, stop or read is held to its own deployment.
+  Required scenarios: exact-statements, no-wildcard-actions, held-to-deployment
+- **AWSDEP-004**: A sandbox has no role and nothing reaches into it. The stack leaves the image, size, subnet and user data of a launch to the provider and never writes the tag that marks a sandbox.
+  Required scenarios: provider-owns-the-launch, nothing-reaches-in, never-marks-a-sandbox
+- **AWSDEP-005**: Only people an admin invited can sign in.
+  Required scenarios: invite-only
+- **AWSDEP-006**: An update keeps the gateway and the NAT instance. The gateway installs the release it is told to on every boot, after checking its sha256. Every instance takes the metadata service v2 only.
+  Required scenarios: image-kept, boots-the-named-release, metadata-v2
+- **AWSDEP-007**: The stack's outputs are the values the hosted gateway, the EC2 sandbox provider and the app read.
+  Required scenarios: outputs
+- **AWSDEP-008**: The defaults are the smallest sizes that work, nothing bills by the hour that an instance can do, and old versions, unfinished uploads and old logs expire.
+  Required scenarios: small-by-default, old-data-expires
+- **AWSDEP-009** [model]: The app applies only the change set the admin approved, by executing that change set, and asks again for the same one when the answer is lost. A change set that no longer fits the stack is planned again and shown again. An answer for an earlier run of the flow changes nothing.
+  Model rules: gateway-aws-team-gateway-setup#AppliedIsShown, gateway-aws-team-gateway-setup#OneExecute, gateway-aws-team-gateway-setup#ShownMatchesForm
+  Required scenarios: only-the-approved-change-set-is-executed, a-lost-execute-asks-for-the-same-change-set-again, a-change-set-that-no-longer-fits-is-planned-again, an-answer-for-another-run-changes-nothing, going-back-discards-the-shown-change-set, a-lost-execute-answer-runs-the-change-set-once, someone-elses-update-sends-the-admin-back-to-a-fresh-change-set, going-back-leaves-no-change-set-and-no-empty-stack, a-late-plan-from-an-earlier-run-does-not-replace-the-shown-changes, an-execute-is-not-asked-again-once-the-admin-has-started-over
+- **AWSDEP-010** [model]: The app removes only a stack whose first creation failed, and plans nothing against a stack named Nessa that lacks the deployment tag.
+  Model rules: gateway-aws-team-gateway-setup#NeverDeleteHeld, gateway-aws-team-gateway-setup#ForeignUntouched
+  Required scenarios: only-a-stack-whose-first-creation-failed-is-removed, a-foreign-stack-ends-the-flow, a-failed-first-creation-is-removed-and-tried-again, a-failed-update-offers-no-removal, a-foreign-stack-is-never-planned-against
+- **AWSDEP-011** [model]: The flow answers ready only after termination protection is on and the gateway itself says it serves the release. A stack found without protection is repaired first.
+  Model rules: gateway-aws-team-gateway-setup#ReadyIsReal
+  Required scenarios: ready-follows-protection-and-the-gateways-own-answer, a-stack-found-without-protection-is-repaired-first, a-first-setup-is-ready-once-protected-and-served, an-update-the-gateway-does-not-boot-is-not-ready, a-found-stack-gets-protection-before-it-is-ready
+- **AWSDEP-012**: The profiles the admin picks from are the ones in the AWS config and credentials files, each with its region and how it gets credentials. Listing them reads no secret.
+  Required scenarios: profiles-come-from-both-files-with-their-region-and-kind, no-secret-is-read-into-a-profile, missing-files-list-no-profiles
+
+## Plan
+
+- [x] `stack` The CDK app, its template, cdk-nag and the checks in CI, and the template in each release.
+- [x] `setup-model` Model finding, creating and updating the stack from the app as a state machine and check it: [the setup flow](../../../docs/state/services/gateway/aws-team-gateway-setup.md), 972 states, six rules, fourteen negative controls.
+- [x] `setup-flow` The flow's rules in code (`crates/nessa-aws-setup`), walked through every transition.
+- [ ] `setup` AWS setup in the app: profiles, find the stack, change set, progress, against a stand-in CloudFormation.
+- [ ] `desktop` The desktop flow: Add a cloud, AWS, changes first, invite page.
+- [ ] `live-run` A run against a real account.
+
+## Verification
+
+- AWSDEP-001 to AWSDEP-008: `deploy/aws/cdk/test/stack.test.ts`, run by the `gateway-contract` job of the pull request gate with cdk-nag, cfn-lint and shellcheck. No check needs an AWS account.
+- AWSDEP-009 to AWSDEP-011: `crates/nessa-aws-setup/src/domain/setup.rs` walks every transition, and `crates/nessa-aws-setup/tests/session.rs` runs whole setups against an in-memory CloudFormation that refuses what CloudFormation refuses (`spec_awsdep_NNN_scenario`). The model has fourteen negative controls.

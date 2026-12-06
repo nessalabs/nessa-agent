@@ -1,6 +1,6 @@
 #![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 
-use std::{collections::BTreeMap, path::PathBuf, process::ExitCode, sync::Arc};
+use std::{collections::BTreeMap, path::PathBuf, process::ExitCode, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use nessa_deployment::{CellId, DeploymentId, StoreIncarnation};
@@ -9,6 +9,10 @@ use nessa_sandbox::{
         InstanceState, SandboxError, SandboxProvider, SecretSource, SecretValue, SnapshotRequest,
     },
     infrastructure::{
+        ec2::{
+            fake::{self, FakeEc2},
+            image_tag, AwsKeys, AwsSecret, Ec2Config, Ec2SandboxProvider, Ec2Size, StaticKeys,
+        },
         labels::{hex, unhex32},
         local_process::{ChildRunners, LocalProcessConfig, LocalProcessProvider},
         secret_variable_name, FileSnapshotBlobs,
@@ -56,19 +60,25 @@ fn key(request: &Value) -> Result<InstanceKey, String> {
     })
 }
 
+fn image() -> ImageRef {
+    ImageRef {
+        repository: "local/nessa-sandbox".to_owned(),
+        digest: [0; 32],
+    }
+}
+
+const SIZE: SandboxSize = SandboxSize {
+    vcpu_milli: 1000,
+    memory_mib: 1024,
+    disk_gib: 1,
+};
+
 fn spec(request: &Value, key: &InstanceKey) -> Result<SandboxSpec, String> {
     let deployment =
         DeploymentId::new(text(request, "deployment")?).map_err(|error| error.to_string())?;
     Ok(SandboxSpec {
-        image: ImageRef {
-            repository: "local/nessa-sandbox".to_owned(),
-            digest: [0; 32],
-        },
-        size: SandboxSize {
-            vcpu_milli: 1000,
-            memory_mib: 1024,
-            disk_gib: 1,
-        },
+        image: image(),
+        size: SIZE,
         egress: vec![EgressRule::Allow {
             host: HostName::new("localhost").map_err(|error| error.to_string())?,
             port: 443,
@@ -126,7 +136,107 @@ fn error(error: SandboxError) -> String {
     }
 }
 
-async fn answer(provider: &LocalProcessProvider, request: &Value) -> Result<Value, String> {
+const EC2_CALL_TIMEOUT: Duration = Duration::from_secs(1);
+
+fn ec2_answer(ec2: &FakeEc2, request: &Value) -> Option<Result<Value, String>> {
+    let op = request["op"].as_str()?;
+    let running = || "the key has no running instance".to_owned();
+    Some(match op {
+        "fault" => {
+            let mut state = ec2.lock();
+            if let Some(lag) = request["lag"].as_u64() {
+                state.lag = u32::try_from(lag).unwrap_or(u32::MAX);
+            }
+            if request["loseNext"].as_bool() == Some(true) {
+                state.lose_next_change = Some(EC2_CALL_TIMEOUT * 2);
+            }
+            if let Some(forgets) = request["forgetTokens"].as_bool() {
+                state.forgets_tokens = forgets;
+            }
+            if let Some(name) = request["hide"].as_str() {
+                for instance in &mut state.instances {
+                    if instance.tags.get("nessa_key").map(String::as_str) == Some(name) {
+                        instance.hidden_for = 1;
+                    }
+                }
+            }
+            Ok(json!("set"))
+        }
+        "instances" => Ok(Value::Array(
+            ec2.lock()
+                .instances
+                .iter()
+                .map(|instance| {
+                    json!({
+                        "id": instance.id,
+                        "state": instance.state,
+                        "name": instance.tags.get("nessa_key"),
+                        "token": instance.launch.get("ClientToken"),
+                        "type": instance.launch.get("InstanceType"),
+                        "tags": instance.tags,
+                    })
+                })
+                .collect(),
+        )),
+        "write" => key(request).and_then(|key| {
+            let path = text(request, "path")?;
+            let bytes = text(request, "text")?.as_bytes();
+            ec2.write_workspace(&key, path, bytes)
+                .map(|()| json!("written"))
+                .ok_or_else(running)
+        }),
+        "digest" => key(request).and_then(|key| {
+            ec2.workspace_digest(&key)
+                .map(|digest| json!(hex(&digest)))
+                .ok_or_else(running)
+        }),
+        "environment" => key(request).and_then(|key| {
+            let environment = ec2.environment(&key).ok_or_else(running)?;
+            let expected = std::env::var(secret_variable_name(&bootstrap())).ok();
+            Ok(json!({
+                "names": environment.keys().collect::<Vec<_>>(),
+                "bootstrapDelivered": environment.get("NESSA_BOOTSTRAP_TOKEN") == expected.as_ref(),
+            }))
+        }),
+        _ => return None,
+    })
+}
+
+async fn ec2_provider(
+    snapshots: FileSnapshotBlobs,
+    snapshot_max_bytes: u64,
+) -> Result<(Ec2SandboxProvider, FakeEc2), String> {
+    let ec2 = FakeEc2::serve().await.map_err(|error| error.to_string())?;
+    ec2.admit_image(&image_tag(&image()));
+    let mut config = Ec2Config::new(fake::REGION, fake::LAUNCH_TEMPLATE);
+    config.endpoint = ec2.endpoint();
+    config.sizes = vec![Ec2Size {
+        vcpu_milli: SIZE.vcpu_milli,
+        memory_mib: SIZE.memory_mib,
+        instance_type: "t4g.micro".to_owned(),
+    }];
+    config.snapshot_max_bytes = snapshot_max_bytes;
+    config.call_timeout = EC2_CALL_TIMEOUT;
+    config.mismatch_backoff = Duration::from_millis(20);
+    config.mismatch_retries = 20;
+    let keys = StaticKeys(AwsKeys {
+        access_key: fake::ACCESS_KEY.to_owned(),
+        secret_key: AwsSecret::new(fake::SECRET_KEY),
+        session_token: None,
+        expires_at_ms: None,
+    });
+    let provider = Ec2SandboxProvider::new(
+        config,
+        Arc::new(keys),
+        Arc::new(EnvironmentSecrets),
+        Arc::new(snapshots),
+        Arc::new(ec2.clone()),
+    )
+    .map_err(|error| format!("{error:?}"))?;
+    Ok((provider, ec2))
+}
+
+async fn answer(provider: &Arc<dyn SandboxProvider>, request: &Value) -> Result<Value, String> {
     let listed = |listed: Vec<nessa_sandbox::application::Listed>| {
         Value::Array(
             listed
@@ -136,6 +246,25 @@ async fn answer(provider: &LocalProcessProvider, request: &Value) -> Result<Valu
         )
     };
     Ok(match text(request, "op")? {
+        "race" => {
+            let key = key(request)?;
+            let spec = spec(request, &key)?;
+            let creates: Vec<_> = (0..request["count"].as_u64().unwrap_or(2))
+                .map(|_| {
+                    let (provider, key, spec) = (provider.clone(), key.clone(), spec.clone());
+                    tokio::spawn(async move { provider.create(&key, &spec).await })
+                })
+                .collect();
+            let mut answers = Vec::new();
+            for create in creates {
+                answers.push(match create.await {
+                    Ok(Ok(created)) => json!({ "instance": created.instance.0 }),
+                    Ok(Err(refused)) => json!({ "error": error(refused) }),
+                    Err(joined) => json!({ "error": joined.to_string() }),
+                });
+            }
+            Value::Array(answers)
+        }
         "create" => {
             let key = key(request)?;
             let created = provider
@@ -196,12 +325,14 @@ async fn answer(provider: &LocalProcessProvider, request: &Value) -> Result<Valu
 fn main() -> ExitCode {
     let mut root = None;
     let mut runner = None;
+    let mut ec2_fake = false;
     let mut snapshot_max_bytes = 256 * 1024 * 1024;
     let mut words = std::env::args().skip(1);
     while let Some(word) = words.next() {
         match word.as_str() {
             "--root" => root = words.next().map(PathBuf::from),
             "--runner" => runner = words.next().map(PathBuf::from),
+            "--ec2-fake" => ec2_fake = true,
             "--snapshot-max-bytes" => {
                 snapshot_max_bytes = words.next().and_then(|n| n.parse().ok()).unwrap_or(0)
             }
@@ -211,9 +342,9 @@ fn main() -> ExitCode {
             }
         }
     }
-    let (Some(root), Some(runner)) = (root, runner) else {
+    let (Some(root), true) = (root, runner.is_some() != ec2_fake) else {
         eprintln!(
-            "usage: nessa-local-sandbox-host --root DIR --runner PATH [--snapshot-max-bytes N]"
+            "usage: nessa-local-sandbox-host --root DIR (--runner PATH | --ec2-fake) [--snapshot-max-bytes N]"
         );
         return ExitCode::from(2);
     };
@@ -231,18 +362,26 @@ fn main() -> ExitCode {
                 return ExitCode::from(2);
             }
         };
-        let provider = match LocalProcessProvider::new(
-            LocalProcessConfig {
-                root: root.join("sandboxes"),
-                snapshot_max_bytes,
-            },
-            Arc::new(ChildRunners::new(runner)),
-            Arc::new(EnvironmentSecrets),
-            Arc::new(blobs),
-        ) {
-            Ok(provider) => provider,
+        let built: Result<(Arc<dyn SandboxProvider>, Option<FakeEc2>), String> = match runner {
+            Some(runner) => LocalProcessProvider::new(
+                LocalProcessConfig {
+                    root: root.join("sandboxes"),
+                    snapshot_max_bytes,
+                },
+                Arc::new(ChildRunners::new(runner)),
+                Arc::new(EnvironmentSecrets),
+                Arc::new(blobs),
+            )
+            .map(|provider| (Arc::new(provider) as Arc<dyn SandboxProvider>, None))
+            .map_err(|error| format!("{error:?}")),
+            None => ec2_provider(blobs, snapshot_max_bytes)
+                .await
+                .map(|(provider, ec2)| (Arc::new(provider) as Arc<dyn SandboxProvider>, Some(ec2))),
+        };
+        let (provider, ec2) = match built {
+            Ok(built) => built,
             Err(error) => {
-                eprintln!("nessa-local-sandbox-host: {error:?}");
+                eprintln!("nessa-local-sandbox-host: {error}");
                 return ExitCode::from(2);
             }
         };
@@ -250,10 +389,16 @@ fn main() -> ExitCode {
         let mut stdout = tokio::io::stdout();
         while let Ok(Some(line)) = lines.next_line().await {
             let reply = match serde_json::from_str::<Value>(&line) {
-                Ok(request) => match answer(&provider, &request).await {
-                    Ok(ok) => json!({ "id": request["id"], "ok": ok }),
-                    Err(message) => json!({ "id": request["id"], "error": message }),
-                },
+                Ok(request) => {
+                    let answered = match ec2.as_ref().and_then(|ec2| ec2_answer(ec2, &request)) {
+                        Some(answered) => answered,
+                        None => answer(&provider, &request).await,
+                    };
+                    match answered {
+                        Ok(ok) => json!({ "id": request["id"], "ok": ok }),
+                        Err(message) => json!({ "id": request["id"], "error": message }),
+                    }
+                }
                 Err(parse) => json!({ "id": null, "error": format!("not JSON: {parse}") }),
             };
             if stdout
