@@ -171,6 +171,9 @@ export const TENANT_GLOBALS = {
       "why this process has no pty runtime, said once at start",
     ),
   },
+  "crates/nessa-placement/src/infrastructure/schema.rs": {
+    SCHEMA: fixed("OnceLock<Schema>", "the router wire schema, compiled in"),
+  },
   "crates/nessa-sdk/src/application/agent_execution/hooks/invocation.rs": {
     PERMISSION_HOOK_THREADS: capacity(
       "AtomicUsize",
