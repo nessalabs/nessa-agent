@@ -47,6 +47,7 @@ fn settings() -> WorkosSettings {
         audience: "acme".into(),
         organization: "org_acme".into(),
         admin_role: "admin".into(),
+        scopes: vec!["profile".into(), "email".into(), "offline_access".into()],
     }
 }
 

@@ -495,7 +495,7 @@ impl CompositionRoot {
                 Ok(mut app) => {
                     if let Some(origin) = config
                         .hosted_identity()
-                        .and_then(|hosted| reqwest::Url::parse(&hosted.issuer).ok())
+                        .and_then(|hosted| reqwest::Url::parse(hosted.issuer()).ok())
                         .map(|issuer| issuer.origin().ascii_serialization())
                     {
                         app = app.with_identity_provider(origin);

@@ -6,33 +6,73 @@
 //! Only composition opens sockets: nessa-auth's adapters take the two HTTP
 //! ports implemented here.
 use nessa_agent_install::infrastructure::https_archives::install_tls_backend;
+use nessa_auth::adapters::listing::{ListingFeed, MemberList};
 use nessa_auth::adapters::local::LocalCredentialStore;
 use nessa_auth::adapters::oidc::{
     default_name_claims, EmailTrust, JsonFetch, OidcSettings, OidcVerifier, Tenancy,
 };
 use nessa_auth::adapters::workos::{ApiAnswer, WorkosApi, WorkosDirectory, WorkosSettings};
 use nessa_auth::application::directory_feed::{DirectoryFeed, FollowDirectory};
+use nessa_auth::application::hosted_people::{HostedPeople, HostedPeopleError};
 use nessa_auth::application::identity_verifier::{
-    EitherCredential, HostedCredentials, IdentityVerifier, MembershipSource, PresentedToken,
-    SignInDescriptor,
+    EitherCredential, HostedCredentials, IdentityVerifier, ListingNudge, MembershipSource,
+    PresentedToken, SignInDescriptor,
 };
 use nessa_auth::application::ports::{AccessError, Clock, CredentialVerifier, PortFuture};
+use nessa_auth::domain::NormalizedEmail;
 use nessa_deployment::application::Scheduler;
-use nessa_gateway::env::{HostedIdentity, IdentityProvider};
+use nessa_gateway::env::{
+    CognitoPool, HostedIdentity, HostedMembership, WorkosDirectorySettings, COGNITO_ROLE_CLAIM,
+};
+use nessa_gateway::product::HostedPeopleRoutes;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::Notify;
 
 /// The leader reads the feed this often (the event-path bound's poll term).
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
+const LISTING_INTERVAL: Duration = Duration::from_secs(5);
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 const BODY_LIMIT: usize = 4 * 1024 * 1024;
+const COGNITO_LIST_NOT_BUILT: &str = "the cognito member list is not built into this gateway yet";
+
+struct Follow {
+    feed: Arc<dyn DirectoryFeed>,
+    interval: Duration,
+    nudge: Option<Arc<FollowNudge>>,
+}
+
+#[derive(Default)]
+struct FollowNudge(Notify);
+
+impl ListingNudge for FollowNudge {
+    fn nudge(&self) {
+        self.0.notify_one();
+    }
+}
+
+async fn rest(interval: Duration, nudge: Option<&FollowNudge>) {
+    let floor = interval.min(POLL_INTERVAL);
+    nessa_timer::clock::sleep(floor).await;
+    match nudge {
+        Some(nudge) => {
+            tokio::select! {
+                () = nessa_timer::clock::sleep(interval - floor) => {}
+                () = nudge.0.notified() => {}
+            }
+        }
+        None => nessa_timer::clock::sleep(interval - floor).await,
+    }
+}
 
 /// What composition wires in for a hosted organization gateway.
 pub(super) struct HostedSignIn {
     pub descriptor: SignInDescriptor,
     pub verifier: Arc<dyn CredentialVerifier>,
-    feed: Option<Arc<dyn DirectoryFeed>>,
+    follow: Option<Follow>,
+    source: MembershipSource,
+    first_admin: Option<NormalizedEmail>,
     organization: String,
     members: Arc<LocalCredentialStore>,
     epoch: u64,
@@ -126,6 +166,57 @@ impl WorkosApi for WorkosHttps {
     }
 }
 
+type MemberListOf = dyn Fn(&CognitoPool, &Https) -> Result<Arc<dyn MemberList>, String>;
+
+fn cognito_member_list(_pool: &CognitoPool, _https: &Https) -> Result<Arc<dyn MemberList>, String> {
+    Err(COGNITO_LIST_NOT_BUILT.to_owned())
+}
+
+fn oidc_settings(
+    settings: &HostedIdentity,
+    audience: &str,
+    tenancy: Tenancy,
+    role_claim: Option<&str>,
+) -> OidcSettings {
+    OidcSettings {
+        issuer: settings.issuer().to_owned(),
+        client_id: settings.client_id().to_owned(),
+        token_audience: settings.client_id().to_owned(),
+        audience: audience.to_owned(),
+        tenancy,
+        role_claim: role_claim.map(str::to_owned),
+        admin_role: settings.admin_role().to_owned(),
+        name_claims: default_name_claims(),
+        email_trust: EmailTrust::Claim,
+        scopes: settings.scopes().to_vec(),
+        authorize_parameters: vec![],
+        presented_token: PresentedToken::IdToken,
+    }
+}
+
+fn workos_feed(
+    settings: &HostedIdentity,
+    audience: &str,
+    directory: &WorkosDirectorySettings,
+    https: &Https,
+) -> (OidcSettings, Arc<dyn DirectoryFeed>) {
+    let workos = WorkosSettings {
+        issuer: settings.issuer().to_owned(),
+        client_id: settings.client_id().to_owned(),
+        token_audience: directory.token_audience.clone(),
+        audience: audience.to_owned(),
+        organization: directory.organization.clone(),
+        admin_role: settings.admin_role().to_owned(),
+        scopes: settings.scopes().to_vec(),
+    };
+    let api = Arc::new(WorkosHttps {
+        https: https.clone(),
+        base: directory.api_url.clone(),
+        key: directory.api_key.clone(),
+    });
+    (workos.oidc(), Arc::new(WorkosDirectory::new(workos, api)))
+}
+
 impl HostedSignIn {
     pub(super) fn compose(
         settings: &HostedIdentity,
@@ -135,89 +226,150 @@ impl HostedSignIn {
         clock: Arc<dyn Clock>,
         epoch: u64,
     ) -> Result<Self, String> {
+        Self::compose_with(
+            settings,
+            audience,
+            own,
+            members,
+            clock,
+            epoch,
+            &cognito_member_list,
+        )
+    }
+
+    fn compose_with(
+        settings: &HostedIdentity,
+        audience: &str,
+        own: Arc<dyn CredentialVerifier>,
+        members: Arc<LocalCredentialStore>,
+        clock: Arc<dyn Clock>,
+        epoch: u64,
+        member_list: &MemberListOf,
+    ) -> Result<Self, String> {
         let https = Https::new()?;
-        let (oidc, feed): (OidcSettings, Option<Arc<dyn DirectoryFeed>>) = match &settings.provider
-        {
-            IdentityProvider::Oidc {
+        let source = settings.source();
+        let (oidc, follow, first_admin) = match settings.membership() {
+            HostedMembership::Token {
                 organization_claim,
+                organization,
                 role_claim,
             } => (
-                OidcSettings {
-                    issuer: settings.issuer.clone(),
-                    client_id: settings.client_id.clone(),
-                    token_audience: settings.client_id.clone(),
-                    audience: audience.to_owned(),
-                    tenancy: Tenancy::Claim {
+                oidc_settings(
+                    settings,
+                    audience,
+                    Tenancy::Claim {
                         name: organization_claim.clone(),
-                        value: settings.organization.clone(),
+                        value: organization.clone(),
                     },
-                    role_claim: role_claim.clone(),
-                    admin_role: settings.admin_role.clone(),
-                    name_claims: default_name_claims(),
-                    email_trust: EmailTrust::Claim,
-                    scopes: vec!["profile".into(), "offline_access".into()],
-                    authorize_parameters: vec![],
-                    presented_token: PresentedToken::IdToken,
-                },
+                    Some(role_claim),
+                ),
+                None,
                 None,
             ),
-            IdentityProvider::Workos {
-                api_url,
-                api_key,
-                token_audience,
-            } => {
-                let workos = WorkosSettings {
-                    issuer: settings.issuer.clone(),
-                    client_id: settings.client_id.clone(),
-                    token_audience: token_audience.clone(),
-                    audience: audience.to_owned(),
-                    organization: settings.organization.clone(),
-                    admin_role: settings.admin_role.clone(),
+            HostedMembership::Roster {
+                tenancy,
+                first_admin,
+            } => (
+                oidc_settings(settings, audience, tenancy.clone(), None),
+                None,
+                Some(first_admin.clone()),
+            ),
+            HostedMembership::Feed(directory) => {
+                let (oidc, feed) = workos_feed(settings, audience, directory, &https);
+                let follow = Follow {
+                    feed,
+                    interval: POLL_INTERVAL,
+                    nudge: None,
                 };
-                let api = Arc::new(WorkosHttps {
-                    https: https.clone(),
-                    base: api_url.clone(),
-                    key: api_key.clone(),
-                });
-                (
-                    workos.oidc(),
-                    Some(Arc::new(WorkosDirectory::new(workos, api)) as Arc<dyn DirectoryFeed>),
-                )
+                (oidc, Some(follow), None)
+            }
+            HostedMembership::Listing(pool) => {
+                let follow = Follow {
+                    feed: Arc::new(ListingFeed::new(
+                        member_list(pool, &https)?,
+                        pool.organization.clone(),
+                        clock.clone(),
+                    )),
+                    interval: LISTING_INTERVAL,
+                    nudge: Some(Arc::new(FollowNudge::default())),
+                };
+                let oidc = oidc_settings(
+                    settings,
+                    audience,
+                    Tenancy::WholeIssuer {
+                        organization: pool.organization.clone(),
+                    },
+                    Some(COGNITO_ROLE_CLAIM),
+                );
+                (oidc, Some(follow), None)
             }
         };
         let identity = Arc::new(OidcVerifier::new(oidc, Arc::new(https)));
         let descriptor = identity.descriptor();
-        let caught_up = Arc::new(AtomicBool::new(feed.is_none()));
+        let caught_up = Arc::new(AtomicBool::new(follow.is_none()));
         let hosted = Arc::new(HostedCredentials {
             identity,
             members: members.clone(),
             clock,
             epoch,
-            source: if feed.is_some() {
-                MembershipSource::Feed
-            } else {
-                MembershipSource::Token
-            },
-            nudge: None,
+            source,
+            nudge: follow
+                .as_ref()
+                .and_then(|follow| follow.nudge.clone())
+                .map(|nudge| nudge as Arc<dyn ListingNudge>),
             caught_up: caught_up.clone(),
         });
         Ok(Self {
             descriptor,
             verifier: Arc::new(EitherCredential { own, hosted }),
-            feed,
-            organization: settings.organization.clone(),
+            follow,
+            source,
+            first_admin,
+            organization: settings.organization().to_owned(),
             members,
             epoch,
             caught_up,
         })
     }
 
-    /// Follow the directory on the leader: poll once a second, and admit
-    /// hosted sign-ins only after the first poll that found nothing new.
+    pub(super) fn people(&self) -> HostedPeopleRoutes {
+        HostedPeopleRoutes {
+            people: self.members.clone(),
+            source: self.source,
+            epoch: self.epoch,
+        }
+    }
+
+    pub(super) async fn seed_first_admin(&self, now: u64) -> Result<(), String> {
+        let Some(first_admin) = &self.first_admin else {
+            return Ok(());
+        };
+        match self
+            .members
+            .seed_first_admin(first_admin, now, self.epoch)
+            .await
+        {
+            Ok(true) => {
+                tracing::info!("the first admin's invite is waiting");
+                Ok(())
+            }
+            Ok(false) => Ok(()),
+            Err(HostedPeopleError::Deposed) => {
+                Err("another replica leads; the first admin's invite was not stored".to_owned())
+            }
+            Err(error) => Err(format!(
+                "the first admin's invite could not be stored: {error:?}"
+            )),
+        }
+    }
+
     pub(super) fn follow(&self, scheduler: &dyn Scheduler, clock: Arc<dyn Clock>) {
-        let Some(feed) = self.feed.clone() else {
+        let Some(follow) = &self.follow else {
             return;
         };
+        let feed = follow.feed.clone();
+        let interval = follow.interval;
+        let nudge = follow.nudge.clone();
         let members = self.members.clone();
         let organization = self.organization.clone();
         let epoch = self.epoch;
@@ -260,7 +412,7 @@ impl HostedSignIn {
                         }
                     }
                     if !more {
-                        nessa_timer::clock::sleep(POLL_INTERVAL).await;
+                        rest(interval, nudge.as_deref()).await;
                     }
                 }
             }),
@@ -316,3 +468,7 @@ mod tests {
         assert_eq!(bounded_body(within, 100).await.unwrap().len(), 80);
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/composition/identity_membership.rs"]
+mod membership_tests;

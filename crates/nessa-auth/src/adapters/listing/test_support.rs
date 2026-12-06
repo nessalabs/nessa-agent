@@ -74,13 +74,3 @@ impl MemberList for MemoryList {
         LIST_ISSUER
     }
 }
-
-impl MemberList for std::sync::Arc<MemoryList> {
-    fn list<'a>(&'a self, organization: &'a str, now: u64) -> PortFuture<'a, Vec<ListedMember>> {
-        self.as_ref().list(organization, now)
-    }
-
-    fn issuer(&self) -> &str {
-        self.as_ref().issuer()
-    }
-}

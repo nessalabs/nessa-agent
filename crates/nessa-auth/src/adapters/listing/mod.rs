@@ -26,6 +26,16 @@ pub trait MemberList: Send + Sync {
     fn issuer(&self) -> &str;
 }
 
+impl<L: MemberList + ?Sized> MemberList for Arc<L> {
+    fn list<'a>(&'a self, organization: &'a str, now: u64) -> PortFuture<'a, Vec<ListedMember>> {
+        self.as_ref().list(organization, now)
+    }
+
+    fn issuer(&self) -> &str {
+        self.as_ref().issuer()
+    }
+}
+
 pub struct ListingFeed<L> {
     list: L,
     organization: String,

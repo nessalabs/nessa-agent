@@ -23,6 +23,8 @@ sources:
   - crates/nessa-auth/src/adapters/listing/mod.rs
   - crates/nessa-auth/src/adapters/local/registry/external.rs
   - crates/nessa-auth/src/adapters/local/registry/roster.rs
+  - crates/nessa-gateway/src/env/hosted_identity.rs
+  - crates/nessa-server/src/composition/identity.rs
 diagramLinks: {}
 model:
   spec: tla/services/auth/MembershipSources.tla
@@ -163,11 +165,45 @@ A hosted gateway's provider is deployment configuration: the `NESSA_IDENTITY_*` 
 
 | `NESSA_IDENTITY_PROVIDER` | Tenancy | Role | Scopes | Source |
 |---|---|---|---|---|
-| `oidc` | `NESSA_IDENTITY_ORGANIZATION_CLAIM` when `NESSA_IDENTITY_ORGANIZATION` is set, else whole issuer | `NESSA_IDENTITY_ROLE_CLAIM` (string or list) | `openid profile email offline_access`, or `NESSA_IDENTITY_SCOPES` | `Token` with an organization; without one `NESSA_IDENTITY_MEMBERS=roster` must be set, or the gateway refuses to start |
+| `oidc` (the default) | `NESSA_IDENTITY_ORGANIZATION_CLAIM` when `NESSA_IDENTITY_ORGANIZATION` is set, else whole issuer | `NESSA_IDENTITY_ROLE_CLAIM` (string or list) | `openid profile email offline_access` | `Token` with an organization; without one `NESSA_IDENTITY_MEMBERS=roster` must be set, or the gateway refuses to start |
 | `workos` | `org_id` | feed | `openid profile email offline_access` | `Feed` |
 | `cognito` | whole issuer | the `cognito:groups` list | `openid profile email` | `Listing`, managed (`NESSA_IDENTITY_USER_POOL_ID`) |
 
-`NESSA_IDENTITY_MEMBERS=roster` selects the roster for any preset whose provider only signs people in. A dropped setting never changes who decides membership silently.
+`NESSA_IDENTITY_MEMBERS=roster` selects the roster for the `oidc` preset, whose provider only signs people in, with or without an organization claim. A dropped setting never changes who decides membership silently.
+
+Every setting, as the gateway's parser (`env/hosted_identity.rs`) reads it:
+
+| Setting | Values | Default | Read by |
+|---|---|---|---|
+| `NESSA_IDENTITY_ISSUER` | the exact issuer URL | none; unset means the gateway is not hosted | every preset |
+| `NESSA_IDENTITY_CLIENT_ID` | the OAuth client id | required | every preset |
+| `NESSA_IDENTITY_PROVIDER` | `oidc`, `workos`, `cognito` | `oidc` | |
+| `NESSA_IDENTITY_ADMIN_ROLE` | the role value that means admin | `admin` | every preset (the AWS stack sets `admins`) |
+| `NESSA_IDENTITY_SCOPES` | scope names separated by single spaces; `openid` is added when left out | the preset's scopes | every preset |
+| `NESSA_IDENTITY_ORGANIZATION` | the provider's id of this organization | `oidc`: none (whole issuer, named by the client id); `workos`: required; `cognito`: the user pool id | every preset |
+| `NESSA_IDENTITY_ORGANIZATION_CLAIM` | a claim name | `org_id` | `oidc` with an organization |
+| `NESSA_IDENTITY_ROLE_CLAIM` | a claim name | `role` | `oidc` |
+| `NESSA_IDENTITY_MEMBERS` | `roster` | unset: the preset's source | `oidc` |
+| `NESSA_IDENTITY_FIRST_ADMIN` | one email address | required with the roster | `oidc` with the roster |
+| `NESSA_IDENTITY_USER_POOL_ID` | the Cognito user pool id | required | `cognito` |
+| `NESSA_IDENTITY_API_KEY`, `NESSA_IDENTITY_TOKEN_AUDIENCE` | the WorkOS API key and its access tokens' `aud` | required | `workos` |
+| `NESSA_IDENTITY_API_URL` | the WorkOS API base URL | `https://api.workos.com` | `workos` |
+
+The parser refuses to start, each with its own message, when:
+
+- any identity setting is set without the issuer, the client id is missing, or the provider is not one of the three;
+- `oidc` has no organization and no `NESSA_IDENTITY_MEMBERS=roster` (everyone with an account at the issuer would be a member), or names an organization claim without an organization;
+- `NESSA_IDENTITY_MEMBERS` is anything but `roster`;
+- the roster has no first admin, the first admin is not one email address (`NormalizedEmail::parse`), or the scopes leave out `email`; or a first admin is named without the roster;
+- `workos` lacks its organization, API key or token audience; `cognito` lacks its user pool id, or its scopes ask for `offline_access`, which Cognito does not issue;
+- a preset is given a setting it does not read (a roster or claim name under `workos` or `cognito`, a pool id or API key under `oidc`), so a setting that would do nothing is never taken for one that does;
+- the scopes are not scope names separated by single spaces.
+
+What the parser returns (`HostedIdentity`) holds one `HostedMembership` value, and each variant carries only what its source needs: `Token` its organization claim, `Roster` its tenancy and first admin, `Feed` the WorkOS directory, `Listing` the pool. A `Token` source without an organization claim, or a roster without a first admin, cannot be written down.
+
+Composition (`nessa-server`, `composition/identity.rs`) takes the source, tenancy and scopes from that value. For the roster it stores the first admin's invite once the registry is open at this epoch, before the gateway serves. For a listing it follows the member list every 5 s and gives sign-in a nudge that wakes the loop, but never sooner than 1 s after the last read, so a stream of sign-ins by one unlisted person cannot make the gateway call the provider in a tight loop. A listing and a feed admit nobody until their first poll finds nothing new; a roster and a token source serve at once. The Cognito member list (the AWS calls) is not built yet: composition has one function that builds it, and until it exists a gateway set to `cognito` refuses to start with "the cognito member list is not built into this gateway yet".
+
+The gateway's discovery document (`GET /.well-known/nessa-identity`) carries the scopes from the settings, and clients ask the provider for exactly those. A provider that issues no refresh token (Cognito without `offline_access`, or any provider whose scopes leave it out) still works: clients use the token until it expires, the gateway closes the session with `credential_expired`, and the person signs in again.
 
 ## Model
 

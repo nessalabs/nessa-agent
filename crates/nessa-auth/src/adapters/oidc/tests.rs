@@ -264,6 +264,7 @@ async fn workos_signs_in_with_its_access_token_and_never_its_id_token() {
         audience: "acme".into(),
         organization: "org_acme".into(),
         admin_role: "admin".into(),
+        scopes: vec!["profile".into(), "email".into(), "offline_access".into()],
     };
     let provider = Arc::new(Provider {
         discovery: json!({"issuer": ISSUER, "jwks_uri": format!("{ISSUER}/jwks")}),

@@ -143,6 +143,13 @@ pub struct BrowserRoutes {
     pub served: crate::core::served_origin::ServedOrigin,
 }
 
+#[derive(Clone)]
+pub struct HostedPeopleRoutes {
+    pub people: Arc<dyn nessa_auth::application::hosted_people::HostedPeople>,
+    pub source: nessa_auth::application::identity_verifier::MembershipSource,
+    pub epoch: u64,
+}
+
 /// How the owner's own phone is told apart and what it may reach.
 #[derive(Clone)]
 pub struct OwnerPhoneRoutes {
@@ -288,6 +295,7 @@ pub struct AccountRoutes {
     /// `group_store_unavailable`.
     pub groups: Option<Arc<dyn GroupAdmin>>,
     pub people: Option<Arc<dyn nessa_auth::application::people_admin::PersonAdmin>>,
+    pub hosted_people: Option<HostedPeopleRoutes>,
     pub budgets: Option<Arc<super::budgets::BudgetRoutes>>,
     pub model_accounts: Option<Arc<super::model_accounts::ModelAccountRoutes>>,
     /// Every store that can own work, asked before a group is deleted.
@@ -505,8 +513,10 @@ impl ProductRouteState {
     pub fn with_hosted_sign_in(
         mut self,
         descriptor: nessa_auth::application::identity_verifier::SignInDescriptor,
+        people: HostedPeopleRoutes,
     ) -> Self {
         self.browser.hosted_sign_in = Some(Arc::new(descriptor));
+        self.accounts.hosted_people = Some(people);
         self
     }
 

@@ -57,6 +57,7 @@ pub struct WorkosSettings {
     pub organization: String,
     /// The role slug that means admin.
     pub admin_role: String,
+    pub scopes: Vec<String>,
 }
 
 impl WorkosSettings {
@@ -79,7 +80,7 @@ impl WorkosSettings {
             admin_role: self.admin_role.clone(),
             name_claims: default_name_claims(),
             email_trust: EmailTrust::Claim,
-            scopes: vec!["profile".into(), "email".into(), "offline_access".into()],
+            scopes: self.scopes.clone(),
             authorize_parameters: vec![("organization_id".into(), self.organization.clone())],
             presented_token: PresentedToken::AccessToken,
         }

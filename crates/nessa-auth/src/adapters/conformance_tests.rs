@@ -349,6 +349,7 @@ async fn workos_conforms_as_a_feed_source() {
         audience: "acme".into(),
         organization: ORGANIZATION.into(),
         admin_role: "admin".into(),
+        scopes: vec!["profile".into(), "email".into(), "offline_access".into()],
     };
     let api = Arc::new(FakeWorkos::default());
     let harness = Workos {
