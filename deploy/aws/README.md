@@ -155,7 +155,7 @@ The gateway role cannot read it.
 
 ## Checks
 
-The workflow `AWS deploy files` checks the Packer template and lints the
-scripts on every change under `deploy/aws`.
+The `gateway-contract` job of the pull request gate checks the Packer
+template and lints the scripts.
 `crates/nessa-sandbox/tests/ec2.rs` runs `ami/nessa-sandbox-boot` against a
 stand-in metadata service.
