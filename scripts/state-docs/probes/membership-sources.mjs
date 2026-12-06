@@ -11,7 +11,11 @@ export const probes = [
     name: "A token alone makes a member",
     expectedRules: ["RosterFollowsAdmin"],
     mutate: (spec) =>
-      replaceOnce(spec, "\nInviteRequired == TRUE", "\nInviteRequired == FALSE"),
+      replaceOnce(
+        replaceOnce(spec, "\nInviteRequired == TRUE", "\nInviteRequired == FALSE"),
+        "\nControlScope == TRUE",
+        '\nControlScope == scenario = "roster" /\\ epoch["b"] = 0' /\\ steps = 0',
+      ),
   },
   {
     document: sources,
@@ -22,24 +26,41 @@ export const probes = [
   },
   {
     document: sources,
-    name: "Removing a person leaves their invite waiting",
-    expectedRules: ["RosterFollowsAdmin"],
+    name: "Letting a subject in leaves the invite waiting",
+    expectedRules: ["OneInviteOneMember"],
     mutate: (spec) =>
-      replaceOnce(spec, "\nRemovalClearsInvite == TRUE", "\nRemovalClearsInvite == FALSE"),
+      replaceOnce(
+        replaceOnce(spec, "\nInviteUsedUp == TRUE", "\nInviteUsedUp == FALSE"),
+        "\nControlScope == TRUE",
+        '\nControlScope == scenario = "roster" /\\ epoch["b"] = 0',
+      ),
   },
   {
     document: sources,
-    name: "With no fence a paused leader's stale member list overwrites a newer one",
+    name: "A new leader serves before it claims the registry",
+    expectedRules: ["NoDeposedWrite", "ListingNeverRegresses"],
+    mutate: (spec) => replaceOnce(spec, "\nClaimFirst == TRUE", "\nClaimFirst == FALSE"),
+  },
+  {
+    document: sources,
+    name: "With no claim a paused leader's stale member list overwrites a newer one",
     expectedRules: ["ListingNeverRegresses"],
     mutate: (spec) =>
       replaceOnce(
         replaceOnce(
-          replaceOnce(spec, "\nFenceCheck == TRUE", "\nFenceCheck == FALSE"),
+          replaceOnce(spec, "\nClaimFirst == TRUE", "\nClaimFirst == FALSE"),
           "\nNoDeposedWrite == ~deposed",
           "\nNoDeposedWrite == TRUE",
         ),
         "\nControlScope == TRUE",
         '\nControlScope == scenario = "listing"',
       ),
+  },
+  {
+    document: sources,
+    name: "A sign-in creates a person the member list never showed",
+    expectedRules: ["RegistryIsTheList"],
+    mutate: (spec) =>
+      replaceOnce(spec, "\nAdmitNeverCreates == TRUE", "\nAdmitNeverCreates == FALSE"),
   },
 ]
