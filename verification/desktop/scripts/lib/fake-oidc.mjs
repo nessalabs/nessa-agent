@@ -122,8 +122,11 @@ export async function startFakeOidc({
   }
 
   const userRecord = (user) => {
-    const { email = `${user}@stress.example`, emailVerified = true, name } =
-      profiles.get(user) ?? {}
+    const {
+      email = `${user}@stress.example`,
+      emailVerified = true,
+      name,
+    } = profiles.get(user) ?? {}
     const [first, ...rest] = (name ?? "").split(" ")
     return {
       object: "user",
@@ -330,7 +333,9 @@ export async function startFakeOidc({
       if (url.pathname.startsWith("/user_management/users/")) {
         if (!keyed) return json(response, 401, { message: "Unauthorized" })
         asked.users += 1
-        const user = decodeURIComponent(url.pathname.slice("/user_management/users/".length))
+        const user = decodeURIComponent(
+          url.pathname.slice("/user_management/users/".length),
+        )
         if (!memberships.has(user) && !profiles.has(user))
           return json(response, 404, { code: "entity_not_found" })
         return json(response, 200, userRecord(user))

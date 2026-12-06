@@ -313,7 +313,9 @@ export default async function rosterSignInStep(run, step, failures) {
       failures.push(`with a second admin, demoting the first was answered ${handedOver}`)
     const alone = await refusalCode(restored.client.people.remove(memberId))
     if (alone !== "person_last_admin")
-      failures.push(`the admin left alone asking to remove themselves was answered ${alone}`)
+      failures.push(
+        `the admin left alone asking to remove themselves was answered ${alone}`,
+      )
     await restored.client.people.setRole(adminId, "admin")
     const adminAgain = await waitFor(
       async () => (await refusalCode(admin.client.people.membership())) === "accepted",
