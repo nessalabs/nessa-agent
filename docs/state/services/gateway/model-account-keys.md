@@ -13,9 +13,9 @@ sources:
   - crates/nessa-conversation/src/application/model_accounts.rs
   - crates/nessa-conversation/src/infrastructure/agent_profiles/mod.rs
   - crates/nessa-gateway/src/product/model_accounts.rs
-  - crates/nessa-model-egress/src/infrastructure/keys_file.rs
+  - crates/nessa-server/src/composition/stores/secrets.rs
   - docs/design/logical-gateway/enterprise-contracts.md
-sourceRevision: "eab3b7187e253220c04264ab3fa981fb8f6be630"
+sourceRevision: "ab4d0dbb4a99e0084706af6ce08d0386ff0bee96"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ModelAccountKeys.tla

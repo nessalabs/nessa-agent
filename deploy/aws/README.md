@@ -41,8 +41,8 @@ EC2 provider, worked out while building it.
 | Gateway instance | arm64, in a public subnet with a fixed address, metadata service v2 only, its own security group: 80 and 443 from the public, 443 from the sandbox security group, and a way for an admin to reach it. |
 | Store | Postgres with a password AWS manages, TLS required, reachable only from the gateway. |
 | Blobs | One bucket: versioned, encrypted with the cell key, TLS only, no public access. The gateway uses the prefix `d_<deployment>/`. |
-| Cell key | One KMS key with rotation. It seals the cell's own secrets (the sandbox root CA, sandbox bootstrap tokens) and the bucket. |
-| Organization key | A second KMS key with rotation. It seals the organization's secrets: connector tokens, model keys and the deployment's signing key. |
+| Cell key | One KMS key with rotation. It seals the cell's own secrets (the sandbox root CA) and the bucket. |
+| Organization key | A second KMS key with rotation. It seals the organization's secrets: connector tokens, model keys, sandbox bootstrap tokens and the deployment's signing key. |
 | Audit | A CloudTrail trail, and a cost alarm. |
 
 Tag everything the stack makes with `nessa_deployment` and `nessa_cell`. A

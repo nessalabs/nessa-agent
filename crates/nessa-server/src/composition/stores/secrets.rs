@@ -25,6 +25,7 @@ use crate::core::RunError;
 pub(crate) const LOCAL: &str = "local";
 const KEY_FOLDER: &str = "secret-keys";
 const ATTEMPTS: usize = 8;
+const SIGNING_KEY: &str = "the signing key did not open; the store was sealed with another key (restore that key, or remove the secrets store to start empty)";
 const RUNNER_TOKENS: SigningDomain = SigningDomain::new(b"nessa-sandbox-runner-token/v1");
 
 fn variable(name: &str) -> Option<String> {
@@ -120,6 +121,17 @@ pub(crate) fn key_wraps(config: &Environment, auth: &Path) -> Result<KeyWraps, R
     KeyWraps::new(&principal(config), org, LOCAL, cell).map_err(|error| failed("key wraps")(&error))
 }
 
+pub(crate) async fn checked(wraps: KeyWraps) -> Result<KeyWraps, RunError> {
+    tokio::task::spawn_blocking(move || {
+        wraps
+            .check()
+            .map(|()| wraps)
+            .map_err(|error| failed("key service")(&error))
+    })
+    .await
+    .map_err(|error| failed("key service")(&error))?
+}
+
 pub(crate) fn reader(config: &Environment) -> Result<SecretReader, RunError> {
     if config.shared_deployment().is_some() {
         return Err(failed("store")(
@@ -171,7 +183,7 @@ impl DeploymentSecrets {
             };
             let store = SecretStore::new(Arc::new(SqlSealedRows::new(opened.store)), wraps);
             let signer = DeploymentSigner::ensure(&store, epoch)
-                .map_err(|error| failed("signing key")(&error))?;
+                .map_err(|error| failed(SIGNING_KEY)(&error))?;
             Ok(Some(Self {
                 store,
                 signer: Arc::new(signer),

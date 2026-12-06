@@ -104,6 +104,7 @@ fn role_name(text: &str) -> Option<&str> {
 
 impl InstanceRoleKeys {
     pub fn new(base: &str, call_timeout: Duration) -> Result<Self, CredentialsError> {
+        crate::install_tls_backend();
         let client = reqwest::Client::builder()
             .connect_timeout(call_timeout.min(Duration::from_secs(2)))
             .timeout(call_timeout)
@@ -219,6 +220,11 @@ mod tests {
         ] {
             assert_eq!(expiration_ms(text), None, "{text}");
         }
+    }
+
+    #[test]
+    fn the_instance_role_source_needs_no_setup_before_it() {
+        assert!(InstanceRoleKeys::new(METADATA_SERVICE, Duration::from_secs(1)).is_ok());
     }
 
     #[test]

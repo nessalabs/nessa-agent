@@ -51,16 +51,21 @@ export default async function secretsFailoverStep(pair, step, failures) {
     if (!((await pair.kms.calls()) > calls))
       failures.push("secretsFailover: saving a key did not reach the key service")
 
-    const keyless = await pair.start("keyless", { without: ["NESSA_KMS_KEY_ID"] })
-    if (!(await keyless.exited(10_000))) {
-      failures.push(
-        "secretsFailover: a replica with no key service stood by instead of refusing to start",
-      )
-      await keyless.stop()
-    } else if (!keyless.describe().includes("NESSA_KMS_KEY_ID"))
-      failures.push(
-        `secretsFailover: a replica with no key service did not say what it needs:\n${keyless.describe()}`,
-      )
+    for (const [what, changed] of [
+      ["no key service", { NESSA_KMS_KEY_ID: undefined }],
+      ["a key the key service does not know", { NESSA_KMS_KEY_ID: "alias/mistyped" }],
+    ]) {
+      const unfit = await pair.start("unfit", changed)
+      if (!(await unfit.exited(15_000))) {
+        failures.push(
+          `secretsFailover: a replica with ${what} stood by instead of refusing to start`,
+        )
+        await unfit.stop()
+      } else if (!unfit.describe().includes("key service"))
+        failures.push(
+          `secretsFailover: a replica with ${what} did not say why it stopped:\n${unfit.describe()}`,
+        )
+    }
 
     const epoch = leader.epoch()
     admin.close()
@@ -103,7 +108,7 @@ export default async function secretsFailoverStep(pair, step, failures) {
   } finally {
     await pair.kms.up().catch(() => {})
     const client = successor ?? admin
-    if (team) {
+    if (team && (successor || leader.running())) {
       const { revision } = await client.groups.list()
       await client.groups
         .delete(revision, team)

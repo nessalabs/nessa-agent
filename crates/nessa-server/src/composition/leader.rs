@@ -130,7 +130,10 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
         return lead_locally(config.namespace(), config.auth_directory.as_deref()).await;
     };
     let key_wraps = match (wait, config.auth_directory.as_deref()) {
-        (Wait::UntilFree, Some(auth)) => Some(super::stores::secrets::key_wraps(config, auth)?),
+        (Wait::UntilFree, Some(auth)) => {
+            let wraps = super::stores::secrets::key_wraps(config, auth)?;
+            Some(super::stores::secrets::checked(wraps).await?)
+        }
         _ => None,
     };
     let pool =

@@ -59,9 +59,9 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
     let ledger = place.ledger().await?;
     let store: Arc<dyn EgressStore> = Arc::new(ledger);
     let check = signer_check(place.signer_directory()).await?;
+    let keys = model_keys(config).await?;
     take_hold(store.as_ref()).await?;
     let renewing = tokio::spawn(keep_hold(Arc::clone(&store)));
-    let keys = model_keys(config).await?;
     serve_holding(&place, &listen, prices, store, check, keys, renewing).await
 }
 
