@@ -250,7 +250,9 @@ function InviteDialog({
       >
         <Input
           className="teams-profile-name"
-          type="email"
+          type="text"
+          inputMode="email"
+          autoCapitalize="none"
           aria-label="Email"
           placeholder="Email"
           autoFocus

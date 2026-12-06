@@ -216,7 +216,7 @@ describe("inviting from the organization's team page", () => {
       [
         {
           kind: "invite",
-          invite: { email: "priya@nessa.dev", role: "admin", name: "Priya" },
+          invite: { email: " priya@nessa.dev ", role: "admin", name: "Priya" },
         },
       ],
     ])
@@ -236,6 +236,9 @@ describe("inviting from the organization's team page", () => {
     press("Invite someone")
     type("Email", "a@b@c")
     expect(button("Invite")?.disabled).toBe(false)
+    const email = document.querySelector<HTMLInputElement>('input[aria-label="Email"]')
+    expect(email?.type).toBe("text")
+    expect(email?.form?.checkValidity()).toBe(true)
     type("Name", "\u{1F600}".repeat(64))
     expect(button("Invite")?.disabled).toBe(false)
     type("Name", "\u{1F600}".repeat(65))
