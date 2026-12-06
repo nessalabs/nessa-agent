@@ -3,10 +3,8 @@ use async_trait::async_trait;
 use nessa_deployment::application::OrgTenancy;
 use nessa_deployment::DeploymentId;
 use nessa_timer::clock;
-use std::collections::HashSet;
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{oneshot, watch};
 
@@ -57,7 +55,7 @@ pub struct Launch {
     pub program: PathBuf,
     pub arguments: Vec<String>,
     pub environment: Vec<(String, String)>,
-    pub address: SocketAddr,
+    pub sockets: PathBuf,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -93,7 +91,7 @@ pub trait Spawner: Send + Sync + 'static {
 
 #[async_trait]
 pub trait Probe: Send + Sync + 'static {
-    async fn healthy(&self, address: SocketAddr) -> bool;
+    async fn healthy(&self, sockets: &Path) -> Option<PathBuf>;
 }
 
 pub trait Launches: Send + Sync + 'static {
@@ -102,7 +100,7 @@ pub trait Launches: Send + Sync + 'static {
 
 pub struct ChildGateway {
     deployment: DeploymentId,
-    address: SocketAddr,
+    socket: PathBuf,
     close: watch::Sender<bool>,
     ended: watch::Receiver<bool>,
 }
@@ -112,8 +110,8 @@ impl ChildGateway {
         &self.deployment
     }
 
-    pub fn address(&self) -> SocketAddr {
-        self.address
+    pub fn socket(&self) -> &Path {
+        &self.socket
     }
 
     pub fn closing(&self) -> bool {
@@ -146,23 +144,6 @@ pub struct ChildFactory {
     probe: Arc<dyn Probe>,
     launches: Arc<dyn Launches>,
     timing: Timing,
-    addresses: Arc<Mutex<HashSet<SocketAddr>>>,
-}
-
-const ADDRESS_TRIES: usize = 8;
-
-struct Held {
-    addresses: Arc<Mutex<HashSet<SocketAddr>>>,
-    address: SocketAddr,
-}
-
-impl Drop for Held {
-    fn drop(&mut self) {
-        self.addresses
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(&self.address);
-    }
 }
 
 impl ChildFactory {
@@ -177,30 +158,7 @@ impl ChildFactory {
             probe,
             launches,
             timing,
-            addresses: Arc::default(),
         }
-    }
-
-    fn held(&self, tenancy: &OrgTenancy) -> Result<(Launch, Held), StartError> {
-        for _ in 0..ADDRESS_TRIES {
-            let launch = self.launches.launch(tenancy).map_err(StartError)?;
-            let fresh = self
-                .addresses
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .insert(launch.address);
-            if fresh {
-                let held = Held {
-                    addresses: self.addresses.clone(),
-                    address: launch.address,
-                };
-                return Ok((launch, held));
-            }
-        }
-        Err(StartError(format!(
-            "no address for the gateway of {} that no other gateway of this cell holds",
-            tenancy.deployment.as_str()
-        )))
     }
 }
 
@@ -208,12 +166,11 @@ struct Drive {
     deployment: DeploymentId,
     process: Box<dyn Process>,
     probe: Arc<dyn Probe>,
-    address: SocketAddr,
+    sockets: PathBuf,
     timing: Timing,
     close: watch::Receiver<bool>,
-    started: Option<oneshot::Sender<bool>>,
+    started: Option<oneshot::Sender<Option<PathBuf>>>,
     ended: watch::Sender<bool>,
-    held: Held,
 }
 
 impl Drive {
@@ -222,18 +179,20 @@ impl Drive {
         phase: Phase,
         deadline: Option<tokio::time::Instant>,
         closed: bool,
-    ) -> Signal {
+    ) -> (Signal, Option<PathBuf>) {
         let probe = self.probe.clone();
-        let address = self.address;
+        let sockets = self.sockets.clone();
         let every = self.timing.probe_every;
         loop {
             tokio::select! {
-                () = self.process.exited() => return Signal::Exited,
+                () = self.process.exited() => return (Signal::Exited, None),
                 () = async { clock::sleep_until(deadline.unwrap_or_else(clock::now)).await },
-                    if deadline.is_some() => return Signal::Deadline,
-                _ = self.close.wait_for(|close| *close), if !closed => return Signal::Close,
-                healthy = async { clock::sleep(every).await; probe.healthy(address).await },
-                    if phase == Phase::Starting => if healthy { return Signal::Healthy },
+                    if deadline.is_some() => return (Signal::Deadline, None),
+                _ = self.close.wait_for(|close| *close), if !closed => return (Signal::Close, None),
+                healthy = async { clock::sleep(every).await; probe.healthy(&sockets).await },
+                    if phase == Phase::Starting => if healthy.is_some() {
+                        return (Signal::Healthy, healthy);
+                    },
             }
         }
     }
@@ -243,7 +202,7 @@ impl Drive {
         let mut deadline = Some(clock::now() + self.timing.start);
         let mut closed = false;
         while phase != Phase::Exited {
-            let signal = self.signal(phase, deadline, closed).await;
+            let (signal, socket) = self.signal(phase, deadline, closed).await;
             closed |= signal == Signal::Close;
             if signal == Signal::Deadline {
                 deadline = None;
@@ -254,7 +213,7 @@ impl Drive {
                 Act::Started => {
                     deadline = None;
                     if let Some(started) = self.started.take() {
-                        let _ = started.send(true);
+                        let _ = started.send(socket);
                     }
                 }
                 Act::Terminate => {
@@ -267,7 +226,7 @@ impl Drive {
                 }
                 Act::Failed => {
                     if let Some(started) = self.started.take() {
-                        let _ = started.send(false);
+                        let _ = started.send(None);
                     }
                 }
                 Act::Lost => {
@@ -280,7 +239,6 @@ impl Drive {
             }
         }
         drop(self.process);
-        drop(self.held);
         self.ended.send_replace(true);
     }
 }
@@ -288,7 +246,7 @@ impl Drive {
 #[async_trait]
 impl RuntimeFactory<ChildGateway> for ChildFactory {
     async fn start(&self, tenancy: &OrgTenancy) -> Result<Arc<ChildGateway>, StartError> {
-        let (launch, held) = self.held(tenancy)?;
+        let launch = self.launches.launch(tenancy).map_err(StartError)?;
         let process = self.spawner.spawn(&launch).await.map_err(StartError)?;
         let (close, closing) = watch::channel(false);
         let (ended, ending) = watch::channel(false);
@@ -298,24 +256,23 @@ impl RuntimeFactory<ChildGateway> for ChildFactory {
                 deployment: tenancy.deployment.clone(),
                 process,
                 probe: self.probe.clone(),
-                address: launch.address,
+                sockets: launch.sockets,
                 timing: self.timing,
                 close: closing,
                 started: Some(started),
                 ended,
-                held,
             }
             .run(),
         );
-        if !starting.await.unwrap_or(false) {
+        let Some(socket) = starting.await.ok().flatten() else {
             return Err(StartError(format!(
                 "the gateway of {} did not become healthy",
                 tenancy.deployment.as_str()
             )));
-        }
+        };
         let runtime = Arc::new(ChildGateway {
             deployment: tenancy.deployment.clone(),
-            address: launch.address,
+            socket,
             close,
             ended: ending,
         });
@@ -464,8 +421,10 @@ mod tests {
 
     #[async_trait]
     impl Probe for World {
-        async fn healthy(&self, _address: SocketAddr) -> bool {
-            self.healthy.load(Ordering::SeqCst)
+        async fn healthy(&self, sockets: &Path) -> Option<PathBuf> {
+            self.healthy
+                .load(Ordering::SeqCst)
+                .then(|| sockets.join("gateway.sock"))
         }
     }
 
@@ -478,7 +437,7 @@ mod tests {
                     "NESSA_DEPLOYMENT_ID".into(),
                     tenancy.deployment.as_str().into(),
                 )],
-                address: "127.0.0.1:1".parse().unwrap(),
+                sockets: format!("/run/cell/{}", self.spawned.load(Ordering::SeqCst)).into(),
             })
         }
     }
@@ -534,32 +493,6 @@ mod tests {
         }
     }
 
-    fn row(name: &str) -> OrgTenancy {
-        OrgTenancy {
-            deployment: DeploymentId::new(name).unwrap(),
-            organization: name.into(),
-            state: TenancyState::Serving,
-            placement_epoch: Epoch::new(1).unwrap(),
-            revision: Revision::new(1),
-        }
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn spec_cellchild_006_two_live_gateways_never_hold_one_address() {
-        let world = Arc::new(World::default());
-        world.healthy.store(true, Ordering::SeqCst);
-        let (_host, factory) = cell(&world, &MemoryTenancy::new());
-        let first = factory.start(&row("acme")).await.ok().unwrap();
-        let refused = factory.start(&row("bolt")).await.err().unwrap();
-        assert!(refused.0.contains("no address"), "{}", refused.0);
-        assert_eq!(world.spawned.load(Ordering::SeqCst), 1);
-        world.made(0).exit.notify_one();
-        first.gone().await;
-        let second = factory.start(&row("bolt")).await.ok().unwrap();
-        assert_eq!(second.address(), first.address());
-        assert_eq!(world.spawned.load(Ordering::SeqCst), 2);
-    }
-
     #[tokio::test(start_paused = true)]
     async fn spec_cellchild_002_a_gateway_is_handed_out_once_it_is_healthy() {
         let world = Arc::new(World::default());
@@ -576,6 +509,7 @@ mod tests {
         world.healthy.store(true, Ordering::SeqCst);
         let runtime = asking.await.unwrap().unwrap();
         assert_eq!(runtime.deployment(), &acme());
+        assert_eq!(runtime.socket(), Path::new("/run/cell/0/gateway.sock"));
         assert!(!runtime.closing());
         assert_eq!(world.spawned.load(Ordering::SeqCst), 1);
     }

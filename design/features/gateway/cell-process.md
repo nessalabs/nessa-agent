@@ -31,21 +31,23 @@ writes rows with `nessa cell tenancy put` and the cell polls. The contract is
   Required scenarios: a-gateway-that-exits-by-itself-is-replaced-on-the-next-request
 - **CELLCHILD-005**: Healthy means an HTTP 200 on `/health` within two seconds, and nothing else.
   Required scenarios: only-a-200-on-health-is-healthy
-- **CELLCHILD-006**: Two live gateways of one cell never hold the same address: an address stays held from the launch until its process has exited, so a health answer always comes from the gateway that was asked.
-  Required scenarios: two-live-gateways-never-hold-one-address
+- **CELLCHILD-006**: The cell reaches a gateway only through the unix socket that gateway made in the directory of its own launch. The health answer that makes it ready and every forwarded byte go to that socket, so neither can reach another process, alive or started later.
+  Required scenarios: a-gateway-is-handed-out-once-it-is-healthy, a-directory-with-two-sockets-names-no-gateway, a-gateway-that-is-gone-gets-no-bytes-and-the-request-is-unavailable
 - **CELLFRONT-001**: The front reads one HTTP/1 request head of at most 32 KiB and takes the one Host it names; a head with no Host, two Hosts, an absolute target or another protocol, or a line ending that is not CR LF, is answered 400.
   Required scenarios: a-head-names-its-host-and-path, a-head-that-cannot-name-one-host-is-refused
 - **CELLFRONT-002**: A host the cell does not serve is answered 421 with `Nessa-Placement-Epoch`; a deployment that cannot be reached now is answered 503 with `Retry-After`.
   Required scenarios: a-refusal-says-what-the-router-needs
 - **CELLFRONT-003**: A request for a served host reaches that deployment's gateway byte for byte, and the bytes of the answer come back; `/health` on a host no deployment claims is the cell's own.
   Required scenarios: a-request-reaches-the-gateway-of-its-host-unchanged, a-host-the-cell-does-not-serve-is-misdirected-with-the-row-epoch
-- **CELLLAUNCH-001**: A deployment's settings file is `NAME=value` lines. It may not name another deployment, the listen host or port, or one of the cell's own settings (the list `CELL_SETTINGS`); a gateway setting such as `NESSA_CELL_KMS_KEY_ID` is the file's to set.
+- **CELLLAUNCH-001**: A deployment's settings file is `NAME=value` lines. It may not name another deployment, the listen host or port, the socket directory, or one of the cell's own settings (the list `CELL_SETTINGS`); a gateway setting such as `NESSA_CELL_KMS_KEY_ID` is the file's to set.
   Required scenarios: a-settings-file-is-names-and-values, a-file-may-not-name-another-deployment-or-the-cells-settings
-- **CELLLAUNCH-002**: A gateway is launched with the cell's environment that is not Nessa's, then its file, then a loopback address the cell chose.
+- **CELLLAUNCH-002**: A gateway is launched with the cell's environment that is not Nessa's, then its file, then what the cell sets: loopback, any free port (the cell never uses it) and `NESSA_SOCKET_DIR`.
   Required scenarios: a-launch-is-the-cells-environment-then-the-file-then-the-address
+- **CELLLAUNCH-004**: Every launch gets a new directory under `NESSA_CELL_SOCKETS`, readable only by the cell's user, that no launch had before, also across restarts of the cell. A name therefore means one launch for ever.
+  Required scenarios: every-launch-gets-a-private-directory-no-launch-had-before
 - **CELLLAUNCH-003**: A host is routed to the one deployment whose file names it as `NESSA_PUBLIC_ORIGIN`; a host two files claim is routed to neither. The origin is read by the gateway's own `PublicOrigin`, so a value the gateway would refuse claims no host. The cell names a gateway setting, the health path and the origin only through their owners in `env` and `server`.
   Required scenarios: a-host-names-the-one-deployment-whose-file-claims-it
-- **CELLSETTINGS-001**: A cell starts only with its id, its listen address, its settings directory and exactly one tenancy store.
+- **CELLSETTINGS-001**: A cell starts only with its id, its listen address, its settings directory, its sockets directory and exactly one tenancy store.
   Required scenarios: a-cell-names-its-id-listener-files-and-one-tenancy-store, a-cell-with-a-setting-missing-or-wrong-does-not-start
 - **CELLSETTINGS-002**: A gateway inherits no `NESSA_` variable from the cell.
   Required scenarios: a-gateway-inherits-nothing-of-nessas-from-the-cell
@@ -77,3 +79,4 @@ writes rows with `nessa cell tenancy put` and the cell polls. The contract is
   - The child factory reported an exit to the host through a callback, so the report could arrive before the host kept the runtime and was dropped. Structural fix: the host owns the watch (CELLHOST-004); `on_lost` and the public `lost` are gone, and a request whose gateway ended before it was handed over is refused instead of starting more.
   - `launch.rs` read `NESSA_PUBLIC_ORIGIN` with its own parser that disagreed with the gateway's. Structural fix: the cell names no gateway fact itself. The origin goes through `PublicOrigin`, setting names come from `env`, the health path from `server::entrypoint::origin` (CELLLAUNCH-003).
 - Round 2 (Codex, 1 finding). A settings file could not carry `NESSA_CELL_KMS_KEY_ID`, which the gateway needs, because the cell refused every name starting `NESSA_CELL_`. Same cause as round 1 in another form: a name pattern guessed at a set that has an owner. The cell's own settings are now the list `CELL_SETTINGS` in `env/cell.rs`, and only those are refused in a file.
+- Round 3 (Codex, 1 finding; third round, so the structure was re-evaluated instead of patched). A request admitted to a gateway that then exited could be forwarded to whatever process got that loopback port next. The local review had already found the same shape once (two starting gateways given one port) and patched it with a set of held ports. Diagnosis: a loopback port is a name the cell does not own. The kernel hands it to anyone, and it means different processes over time, so every use needed its own guard. Structural change: the cell no longer addresses a gateway by port. Each launch gets a private directory that is never used again and the gateway serves its existing unix socket there (the one `nessa-ssh-forward` already uses). The held-port set, the port picking and its retry are gone (CELLCHILD-006, CELLLAUNCH-004).

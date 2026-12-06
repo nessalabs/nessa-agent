@@ -8,14 +8,16 @@ use std::path::PathBuf;
 pub const CELL_ID: &str = "NESSA_CELL_ID";
 pub const CELL_LISTEN: &str = "NESSA_CELL_LISTEN";
 pub const CELL_DEPLOYMENTS: &str = "NESSA_CELL_DEPLOYMENTS";
+pub const CELL_SOCKETS: &str = "NESSA_CELL_SOCKETS";
 pub const CELL_DATABASE_URL: &str = "NESSA_CELL_DATABASE_URL";
 pub const CELL_TENANCY_FILE: &str = "NESSA_CELL_TENANCY_FILE";
 pub const CELL_GATEWAY: &str = "NESSA_CELL_GATEWAY";
 pub const CELL_GATEWAY_ARGUMENTS: &str = "NESSA_CELL_GATEWAY_ARGUMENTS";
-pub const CELL_SETTINGS: [&str; 7] = [
+pub const CELL_SETTINGS: [&str; 8] = [
     CELL_ID,
     CELL_LISTEN,
     CELL_DEPLOYMENTS,
+    CELL_SOCKETS,
     CELL_DATABASE_URL,
     CELL_TENANCY_FILE,
     CELL_GATEWAY,
@@ -50,6 +52,7 @@ pub struct CellSettings {
     pub store: CellStore,
     pub listen: SocketAddr,
     pub deployments: PathBuf,
+    pub sockets: PathBuf,
     pub gateway: Option<PathBuf>,
     pub gateway_arguments: Vec<String>,
 }
@@ -113,6 +116,12 @@ impl CellSettings {
         .ok_or(EnvironmentError::Backend(
             "NESSA_CELL_DEPLOYMENTS is not set",
         ))?;
+        let sockets = absolute(
+            source,
+            CELL_SOCKETS,
+            "NESSA_CELL_SOCKETS is not an absolute path",
+        )?
+        .ok_or(EnvironmentError::Backend("NESSA_CELL_SOCKETS is not set"))?;
         let gateway = absolute(
             source,
             CELL_GATEWAY,
@@ -127,6 +136,7 @@ impl CellSettings {
             store,
             listen,
             deployments,
+            sockets,
             gateway,
             gateway_arguments,
         })
@@ -157,6 +167,7 @@ mod tests {
             .set(CELL_ID, "c1")
             .set(CELL_LISTEN, "0.0.0.0:7420")
             .set(CELL_DEPLOYMENTS, "/etc/nessa/deployments")
+            .set(CELL_SOCKETS, "/run/nessa/cell")
             .set(CELL_DATABASE_URL, "postgres://cell@db/cell")
     }
 
@@ -193,6 +204,7 @@ mod tests {
             full().set(CELL_ID, "Not A Label"),
             full().set(CELL_LISTEN, "7420"),
             full().set(CELL_DEPLOYMENTS, "relative"),
+            full().set(CELL_SOCKETS, "relative"),
             full().set(CELL_TENANCY_FILE, "/data/tenancy.sqlite"),
             full().set(CELL_GATEWAY, "nessa"),
             MockEnv::new()

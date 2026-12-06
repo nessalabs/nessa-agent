@@ -63,6 +63,7 @@ export async function startTenantCell({ deployments }) {
     NESSA_CELL_TENANCY_FILE: join(store, "tenancy.sqlite"),
     NESSA_CELL_LISTEN: `127.0.0.1:${port}`,
     NESSA_CELL_DEPLOYMENTS: settings,
+    NESSA_CELL_SOCKETS: join(directory, "s"),
     NESSA_CELL_GATEWAY: NESSA,
   }
   const tokens = {}

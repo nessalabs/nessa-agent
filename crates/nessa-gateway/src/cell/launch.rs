@@ -1,15 +1,18 @@
 use super::child::{Launch, Launches};
 use super::front::Hosts;
 use crate::core::served_origin::PublicOrigin;
-use crate::env::{CELL_SETTINGS, DEPLOYMENT_ID, HOST, PORT, PUBLIC_ORIGIN};
+use crate::env::{CELL_SETTINGS, DEPLOYMENT_ID, HOST, PORT, PUBLIC_ORIGIN, SOCKET_DIR};
 use nessa_deployment::application::OrgTenancy;
 use nessa_deployment::DeploymentId;
 use std::collections::HashMap;
-use std::net::{Ipv4Addr, SocketAddr, TcpListener};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::RwLock;
 
 pub const SETTINGS_SUFFIX: &str = ".env";
+const LOOPBACK: &str = "127.0.0.1";
+const ANY_PORT: &str = "0";
 
 pub fn parse(text: &str) -> Result<Vec<(String, String)>, String> {
     let mut settings: Vec<(String, String)> = Vec::new();
@@ -57,7 +60,11 @@ pub fn checked(
         }
     }
     for (name, _) in &settings {
-        if name == HOST || name == PORT || CELL_SETTINGS.contains(&name.as_str()) {
+        if name == HOST
+            || name == PORT
+            || name == SOCKET_DIR
+            || CELL_SETTINGS.contains(&name.as_str())
+        {
             return Err(format!("{name} is the cell's to set"));
         }
     }
@@ -66,6 +73,8 @@ pub fn checked(
 
 pub struct SettingsFiles {
     directory: PathBuf,
+    sockets: PathBuf,
+    launched: AtomicU64,
     program: PathBuf,
     arguments: Vec<String>,
     inherited: Vec<(String, String)>,
@@ -75,16 +84,31 @@ pub struct SettingsFiles {
 impl SettingsFiles {
     pub fn new(
         directory: PathBuf,
+        sockets: PathBuf,
         program: PathBuf,
         arguments: Vec<String>,
         inherited: Vec<(String, String)>,
     ) -> Self {
         Self {
             directory,
+            sockets,
+            launched: AtomicU64::new(0),
             program,
             arguments,
             inherited,
             hosts: RwLock::new(HashMap::new()),
+        }
+    }
+
+    fn fresh(&self) -> Result<PathBuf, String> {
+        loop {
+            let number = self.launched.fetch_add(1, Ordering::SeqCst);
+            let directory = self.sockets.join(number.to_string());
+            match std::fs::DirBuilder::new().mode(0o700).create(&directory) {
+                Ok(()) => return Ok(directory),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(format!("{}: {error}", directory.display())),
+            }
         }
     }
 
@@ -133,16 +157,10 @@ impl SettingsFiles {
     }
 }
 
-fn free_port() -> Result<SocketAddr, String> {
-    TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-        .and_then(|listener| listener.local_addr())
-        .map_err(|error| format!("no free loopback port: {error}"))
-}
-
 impl Launches for SettingsFiles {
     fn launch(&self, tenancy: &OrgTenancy) -> Result<Launch, String> {
         let settings = self.read(&tenancy.deployment)?;
-        let address = free_port()?;
+        let sockets = self.fresh()?;
         let mut environment: Vec<(String, String)> = self
             .inherited
             .iter()
@@ -150,13 +168,14 @@ impl Launches for SettingsFiles {
             .cloned()
             .collect();
         environment.extend(settings);
-        environment.push((HOST.into(), address.ip().to_string()));
-        environment.push((PORT.into(), address.port().to_string()));
+        environment.push((HOST.into(), LOOPBACK.into()));
+        environment.push((PORT.into(), ANY_PORT.into()));
+        environment.push((SOCKET_DIR.into(), sockets.display().to_string()));
         Ok(Launch {
             program: self.program.clone(),
             arguments: self.arguments.clone(),
             environment,
-            address,
+            sockets,
         })
     }
 }
@@ -192,8 +211,11 @@ mod tests {
     }
 
     fn files(directory: &Path) -> SettingsFiles {
+        let sockets = directory.join("sockets");
+        let _ = std::fs::create_dir(&sockets);
         SettingsFiles::new(
             directory.to_path_buf(),
+            sockets,
             "/opt/nessa".into(),
             vec!["server".into()],
             vec![
@@ -227,6 +249,7 @@ mod tests {
             ("NESSA_DEPLOYMENT_ID", "bolt"),
             ("NESSA_HOST", "0.0.0.0"),
             ("NESSA_PORT", "7420"),
+            ("NESSA_SOCKET_DIR", "/run/other"),
             ("NESSA_CELL_ID", "c1"),
             ("NESSA_CELL_DATABASE_URL", "postgres://cell"),
             ("NESSA_CELL_GATEWAY", "/bin/other"),
@@ -249,7 +272,7 @@ mod tests {
         let files = files(directory.path());
         let launch = files.launch(&row("acme")).unwrap();
         assert_eq!(launch.program, PathBuf::from("/opt/nessa"));
-        assert!(launch.address.ip().is_loopback());
+        assert_eq!(launch.sockets, directory.path().join("sockets/0"));
         assert_eq!(
             launch.environment,
             vec![
@@ -257,12 +280,50 @@ mod tests {
                 ("NESSA_STAGE".to_owned(), "prod".to_owned()),
                 ("NESSA_DEPLOYMENT_ID".to_owned(), "acme".to_owned()),
                 ("NESSA_HOST".to_owned(), "127.0.0.1".to_owned()),
-                ("NESSA_PORT".to_owned(), launch.address.port().to_string()),
+                ("NESSA_PORT".to_owned(), "0".to_owned()),
+                (
+                    "NESSA_SOCKET_DIR".to_owned(),
+                    launch.sockets.display().to_string()
+                ),
             ]
         );
         assert!(files.launch(&row("bolt")).is_err());
         std::fs::write(directory.path().join("bolt.env"), "NESSA_PORT=1\n").unwrap();
         assert!(files.launch(&row("bolt")).is_err());
+    }
+
+    #[test]
+    fn spec_celllaunch_004_every_launch_gets_a_private_directory_no_launch_had_before() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = tempfile::tempdir().unwrap();
+        std::fs::write(directory.path().join("acme.env"), "").unwrap();
+        std::fs::write(directory.path().join("bolt.env"), "").unwrap();
+        let sockets = directory.path().join("sockets");
+        std::fs::create_dir_all(sockets.join("1")).unwrap();
+        let files = files(directory.path());
+        let first = files.launch(&row("acme")).unwrap().sockets;
+        let second = files.launch(&row("bolt")).unwrap().sockets;
+        let third = files.launch(&row("acme")).unwrap().sockets;
+        assert_eq!(first, sockets.join("0"));
+        assert_eq!(second, sockets.join("2"));
+        assert_eq!(third, sockets.join("3"));
+        for made in [&first, &second, &third] {
+            let mode = std::fs::metadata(made).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o700, "{}", made.display());
+        }
+        let again = SettingsFiles::new(
+            directory.path().to_path_buf(),
+            sockets.clone(),
+            "/opt/nessa".into(),
+            Vec::new(),
+            Vec::new(),
+        );
+        assert_eq!(
+            again.launch(&row("acme")).unwrap().sockets,
+            sockets.join("4")
+        );
+        std::fs::remove_dir_all(&sockets).unwrap();
+        assert!(again.launch(&row("acme")).is_err());
     }
 
     #[test]

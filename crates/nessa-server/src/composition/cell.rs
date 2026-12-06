@@ -151,8 +151,10 @@ async fn serve() -> Result<(), RunError> {
         Some(program) => program,
         None => std::env::current_exe().map_err(|error| refused(&error))?,
     };
+    super::root::private_directory(&settings.sockets).map_err(|error| refused(&error))?;
     let files = Arc::new(SettingsFiles::new(
         settings.deployments.clone(),
+        settings.sockets.clone(),
         program,
         settings.gateway_arguments.clone(),
         inherited_from_system(),

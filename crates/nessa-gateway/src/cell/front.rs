@@ -6,7 +6,7 @@ use nessa_timer::clock;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpListener, TcpStream, UnixStream};
 use tokio::sync::Semaphore;
 
 pub const PLACEMENT_EPOCH_HEADER: &str = "Nessa-Placement-Epoch";
@@ -234,7 +234,7 @@ impl Front {
             }
         };
         let connected = tokio::select! {
-            connected = TcpStream::connect(runtime.address()) => connected.ok(),
+            connected = UnixStream::connect(runtime.socket()) => connected.ok(),
             () = clock::sleep(self.timing.connect) => None,
         };
         let Some(mut gateway) = connected else {
@@ -263,6 +263,8 @@ mod tests {
     use nessa_deployment::infrastructure::MemoryTenancy;
     use nessa_deployment::Epoch;
     use std::net::SocketAddr;
+    use std::path::{Path, PathBuf};
+    use tokio::net::UnixListener;
     use tokio::sync::Notify;
 
     struct Quiet(Arc<Notify>);
@@ -282,7 +284,7 @@ mod tests {
         }
     }
 
-    struct Fixed(SocketAddr);
+    struct Fixed(PathBuf);
 
     #[async_trait]
     impl Spawner for Fixed {
@@ -293,8 +295,8 @@ mod tests {
 
     #[async_trait]
     impl Probe for Fixed {
-        async fn healthy(&self, _address: SocketAddr) -> bool {
-            true
+        async fn healthy(&self, _sockets: &Path) -> Option<PathBuf> {
+            Some(self.0.clone())
         }
     }
 
@@ -304,7 +306,7 @@ mod tests {
                 program: "nessa".into(),
                 arguments: Vec::new(),
                 environment: Vec::new(),
-                address: self.0,
+                sockets: self.0.clone(),
             })
         }
     }
@@ -336,9 +338,9 @@ mod tests {
             .unwrap();
     }
 
-    async fn echo() -> SocketAddr {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
+    fn echo() -> PathBuf {
+        let address = tempfile::tempdir().unwrap().keep().join("gateway.sock");
+        let listener = UnixListener::bind(&address).unwrap();
         tokio::spawn(async move {
             loop {
                 let (mut stream, _) = listener.accept().await.unwrap();
@@ -362,7 +364,11 @@ mod tests {
     }
 
     async fn front(store: &MemoryTenancy) -> SocketAddr {
-        let gateway = Arc::new(Fixed(echo().await));
+        front_of(store, echo()).await
+    }
+
+    async fn front_of(store: &MemoryTenancy, socket: PathBuf) -> SocketAddr {
+        let gateway = Arc::new(Fixed(socket));
         let factory = Arc::new(ChildFactory::new(
             gateway.clone(),
             gateway.clone(),
@@ -396,6 +402,18 @@ mod tests {
         let reply = ask(front, request).await;
         assert!(reply.starts_with("HTTP/1.1 200 OK\r\n"), "{reply}");
         assert!(reply.ends_with(request), "{reply}");
+    }
+
+    #[tokio::test]
+    async fn spec_cellfront_003_a_gateway_that_is_gone_gets_no_bytes_and_the_request_is_unavailable(
+    ) {
+        let store = MemoryTenancy::new();
+        put(&store, "acme", TenancyState::Serving, 3).await;
+        let gone = echo();
+        std::fs::remove_file(&gone).unwrap();
+        let front = front_of(&store, gone).await;
+        let reply = ask(front, "GET / HTTP/1.1\r\nHost: acme.cell.test\r\n\r\n").await;
+        assert_eq!(reply, answer(Answer::Unavailable));
     }
 
     #[tokio::test]
