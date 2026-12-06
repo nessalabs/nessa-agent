@@ -528,6 +528,11 @@ impl Harness {
 
     /// Send one message and wait for its turn to complete.
     async fn turn(&self, execution: &str) {
+        self.send(execution).await.unwrap();
+        self.completes(execution).await;
+    }
+
+    async fn send(&self, execution: &str) -> Result<(), ConversationError> {
         self.service
             .submit(
                 self.id.clone(),
@@ -543,7 +548,10 @@ impl Harness {
                 SubmissionMode::Queue,
             )
             .await
-            .unwrap();
+            .map(|_| ())
+    }
+
+    async fn completes(&self, execution: &str) {
         tokio::time::timeout(LOADED_SUITE_WAIT, async {
             loop {
                 let view = self
@@ -1653,6 +1661,9 @@ struct Host {
     release: Arc<Mutex<Option<LeaseCleanup>>>,
     end_calls: Arc<AtomicUsize>,
     end_ids: Arc<Mutex<Vec<LeaseId>>>,
+    /// Sent once it can answer an End it left unanswered; its holds say so
+    /// only when it has subscribers to tell.
+    accounted: Option<tokio::sync::watch::Sender<bool>>,
 }
 
 impl Host {
@@ -1664,6 +1675,7 @@ impl Host {
             release: Arc::new(Mutex::new(Some(LeaseCleanup::Confirmed { forced: false }))),
             end_calls: Arc::new(AtomicUsize::new(0)),
             end_ids: Arc::default(),
+            accounted: None,
         }
     }
 }
@@ -1689,6 +1701,7 @@ impl Environment for Host {
             release: self.release.clone(),
             end_calls: self.end_calls.clone(),
             end_ids: self.end_ids.clone(),
+            accounted: self.accounted.as_ref().map(|sender| sender.subscribe()),
         });
         Box::pin(async move {
             Ok(EnvironmentLease {
@@ -1713,6 +1726,7 @@ struct HostHold {
     release: Arc<Mutex<Option<LeaseCleanup>>>,
     end_calls: Arc<AtomicUsize>,
     end_ids: Arc<Mutex<Vec<LeaseId>>>,
+    accounted: Option<tokio::sync::watch::Receiver<bool>>,
 }
 impl LeaseHold for HostHold {
     fn model_provider(
@@ -1744,6 +1758,12 @@ impl LeaseHold for HostHold {
                 None => LeaseRelease::Unanswered,
             }
         })
+    }
+    fn accounted(&self) -> Option<EnvironmentFuture<'static, ()>> {
+        let mut accounted = self.accounted.clone()?;
+        Some(Box::pin(async move {
+            let _ = accounted.wait_for(|accounted| *accounted).await;
+        }))
     }
 }
 
@@ -1865,6 +1885,67 @@ async fn an_expiry_whose_end_goes_unanswered_is_interrupted() {
     assert_eq!(kinds, ["issued", "ending", "interrupted"]);
     let view = nessa_projection::lease_view(&lease);
     assert_eq!(view.cause, Some(ConversationLeaseCause::Expired));
+}
+
+/// An End left unanswered is asked again by the gateway itself once the
+/// environment says it can account for the lease: the kept owner is let go
+/// with nobody closing the conversation, and the next turn opens again
+/// (`docs/state/services/gateway/sandbox-lost-lease.md`).
+#[tokio::test]
+async fn an_unanswered_end_is_asked_again_once_the_environment_accounts_for_it() {
+    let root = tempfile::tempdir().unwrap();
+    let mut host = Host::new();
+    let accounted = tokio::sync::watch::channel(false).0;
+    host.accounted = Some(accounted.clone());
+    *host.release.lock().unwrap() = None;
+    let host = Arc::new(host);
+    let harness = with_host(root.path(), host.clone());
+    harness.create().await;
+    harness.turn("turn-1").await;
+    host.lose.send_replace(Some(LeaseEndCause::Expired));
+    tokio::time::timeout(LOADED_SUITE_WAIT, async {
+        while kinds(&harness.committed_lease().await).len() < 3 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the lease ends");
+    assert_eq!(
+        kinds(&harness.committed_lease().await),
+        ["issued", "ending", "interrupted"]
+    );
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(harness.service.owns_unreleased_resources().await);
+    assert_eq!(host.end_calls.load(Ordering::SeqCst), 1);
+    *host.release.lock().unwrap() = Some(LeaseCleanup::NotHeld);
+    accounted.send_replace(true);
+    tokio::time::timeout(LOADED_SUITE_WAIT, async {
+        while harness.service.owns_unreleased_resources().await {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the kept owner is let go once the environment accounts for the lease");
+    assert_eq!(host.end_calls.load(Ordering::SeqCst), 2);
+    assert_eq!(
+        kinds(&harness.lease().await),
+        ["issued", "ending", "interrupted", "cleanup_reported"]
+    );
+    assert_eq!(host.opened.load(Ordering::SeqCst), 1);
+    host.lose.send_replace(None);
+    tokio::time::timeout(LOADED_SUITE_WAIT, async {
+        while let Err(refused) = harness.send("turn-2").await {
+            assert!(
+                matches!(refused, ConversationError::Agent(AgentError::Closed)),
+                "{refused:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the conversation opens again once its slot is let go");
+    harness.completes("turn-2").await;
+    assert_eq!(host.opened.load(Ordering::SeqCst), 2);
 }
 
 /// Row I8: a paired environment revoked while its lease runs is ended as

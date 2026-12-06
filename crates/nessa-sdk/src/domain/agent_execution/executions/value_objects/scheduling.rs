@@ -62,7 +62,9 @@ pub enum SchedulingCause {
     Interrupted,
     /// The host decided not to resume an owed input: the share grant that
     /// started it no longer admits it, or it was resumed as many times as a
-    /// chain may be. Final, like a person's stop. The one edge that may
+    /// chain may be. Final, like a person's stop: no successor follows. It
+    /// does not change how an input that already ended is said to have
+    /// ended; its first `Settled` or `Cancelled` edge says that. The one edge that may
     /// follow a cancellation or a settlement, and only one that left the
     /// input owed or ended it with a failure.
     NotResumed,

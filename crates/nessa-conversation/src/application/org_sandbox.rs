@@ -49,6 +49,9 @@ pub trait SandboxRun: Send + Sync {
     fn host(&self) -> Arc<dyn HarnessHost>;
     fn ends(&self) -> SandboxFuture<'static, LeaseEndCause>;
     fn end(&self, cause: LeaseEndCause) -> SandboxFuture<'_, LeaseRelease>;
+    /// Resolves once the sandbox can say what the run's cleanup took: an
+    /// [`Self::end`] it left unanswered answers when asked again.
+    fn accounted(&self) -> SandboxFuture<'static, ()>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

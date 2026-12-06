@@ -1,0 +1,16 @@
+[
+  {
+    "id": "C2",
+    "item": "Control-plane placement `cp.{placement_sequence,cells,cell_replicas,deployments,deployment_keys}` **[new]**",
+    "sites": ["crates/nessa-postgres/src/placement.rs"],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["PlacementStore", "PlacementFeed"],
+        "phase": "P3-2"
+      }
+    ],
+    "text": "Port `PlacementStore` (the authority) and `PlacementFeed` (the router's read), P3-2",
+    "note": "enterprise-contracts.md sections 1.8 and 2.10. Its own schema in the control plane's database, apart from every cell. Every change locks one sequence row and takes the next epoch, so epochs are distinct and commit in order; a router keeps only the newest per deployment and per cell."
+  }
+]

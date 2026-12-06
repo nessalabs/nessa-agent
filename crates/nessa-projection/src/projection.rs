@@ -219,30 +219,29 @@ pub fn lease_view(current: &CurrentLease) -> ConversationLeaseView {
 /// projection first accepted history, and that this process has not run.
 /// A result is that result even then.
 /// `a_restored_turn_takes_its_result_without_being_passed_as_active`.
-/// Injected and cancelled are the last stage, before that flag.
-/// `an_injected_or_cancelled_turn_keeps_that_status`.
+/// How a turn ended is its ending edge ([`InvocationRecord::ending`]), never
+/// a later decision about its owed work.
+/// `an_injected_or_cancelled_turn_keeps_that_status`,
+/// `a_failed_turn_the_host_stops_resuming_stays_failed`.
 /// A missing result is otherwise still running: the turn was admitted here
 /// and is between being saved and being active, or between leaving active
 /// and its result being committed.
 /// `a_turn_admitted_after_open_stays_running_until_its_result`.
 fn record_status(record: &InvocationRecord, restarted: bool) -> ConversationMessageStatus {
-    match &record.result {
-        Some(Ok(value)) => outcome(*value),
-        Some(Err(_))
-            if record
-                .scheduling
-                .last()
-                .is_some_and(|event| event.stage == InvocationStage::Cancelled) =>
-        {
-            ConversationMessageStatus::Cancelled
-        }
-        Some(Err(_)) => ConversationMessageStatus::Failed,
-        None => match record.scheduling.last().map(|event| event.stage) {
-            Some(InvocationStage::Injected) => ConversationMessageStatus::Injected,
-            Some(InvocationStage::Cancelled) => ConversationMessageStatus::Cancelled,
-            _ if restarted => ConversationMessageStatus::Unresolved,
-            _ => ConversationMessageStatus::Running,
-        },
+    let ending = record.ending().map(|event| event.stage);
+    let closed = record
+        .scheduling
+        .last()
+        .is_some_and(|event| event.stage == InvocationStage::Cancelled);
+    match (&record.result, ending) {
+        (Some(Ok(value)), _) => outcome(*value),
+        (Some(Err(_)), Some(InvocationStage::Cancelled)) => ConversationMessageStatus::Cancelled,
+        (Some(Err(_)), _) => ConversationMessageStatus::Failed,
+        (None, Some(InvocationStage::Injected)) => ConversationMessageStatus::Injected,
+        (None, Some(InvocationStage::Cancelled)) => ConversationMessageStatus::Cancelled,
+        (None, Some(InvocationStage::Settled)) if closed => ConversationMessageStatus::Failed,
+        (None, _) if restarted => ConversationMessageStatus::Unresolved,
+        (None, _) => ConversationMessageStatus::Running,
     }
 }
 
