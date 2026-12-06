@@ -11,6 +11,7 @@ use tokio::sync::Semaphore;
 pub const PLACEMENT_EPOCH_HEADER: &str = "Nessa-Placement-Epoch";
 pub const MAX_HEAD_BYTES: usize = 32 * 1024;
 const HEALTH_PATH: &str = "/health";
+const ACCEPT_PAUSE: Duration = Duration::from_millis(50);
 
 pub trait Hosts: Send + Sync + 'static {
     fn deployment(&self, host: &str) -> Option<DeploymentId>;
@@ -58,7 +59,11 @@ pub fn read_head(bytes: &[u8]) -> Result<Head, HeadError> {
     let end = head_end(bytes).ok_or(HeadError::Incomplete)?;
     let text = std::str::from_utf8(&bytes[..end - 4]).map_err(|_| HeadError::Malformed)?;
     let mut lines = text.split("\r\n");
-    let mut request = lines.next().ok_or(HeadError::Malformed)?.split(' ');
+    let request = lines.next().ok_or(HeadError::Malformed)?;
+    if request.contains(['\r', '\n']) {
+        return Err(HeadError::Malformed);
+    }
+    let mut request = request.split(' ');
     let (Some(method), Some(target), Some(version), None) = (
         request.next(),
         request.next(),
@@ -72,6 +77,9 @@ pub fn read_head(bytes: &[u8]) -> Result<Head, HeadError> {
     }
     let mut host = None;
     for line in lines {
+        if line.contains(['\r', '\n']) {
+            return Err(HeadError::Malformed);
+        }
         let (name, value) = line.split_once(':').ok_or(HeadError::Malformed)?;
         if name.is_empty() || name.contains(|c: char| c.is_ascii_whitespace()) {
             return Err(HeadError::Malformed);
@@ -144,7 +152,10 @@ impl Front {
 
     pub async fn serve(self: Arc<Self>, listener: TcpListener) -> std::io::Result<()> {
         loop {
-            let (stream, _) = listener.accept().await?;
+            let Ok((stream, _)) = listener.accept().await else {
+                clock::sleep(ACCEPT_PAUSE).await;
+                continue;
+            };
             let Ok(permit) = self.connections.clone().try_acquire_owned() else {
                 continue;
             };
@@ -442,6 +453,8 @@ mod tests {
             "PRI * HTTP/2.0\r\n\r\n",
             "GET /  HTTP/1.1\r\nHost: a\r\n\r\n",
             "GET /\r\nHost: a\r\n\r\n",
+            "GET / HTTP/1.1\r\nX: y\nHost: b\r\nHost: a\r\n\r\n",
+            "GET / HTTP/1.1\r\nX: y\rHost: b\r\nHost: a\r\n\r\n",
         ] {
             assert_eq!(head(text), Err(HeadError::Malformed), "{text:?}");
         }

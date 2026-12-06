@@ -31,7 +31,9 @@ writes rows with `nessa cell tenancy put` and the cell polls. The contract is
   Required scenarios: a-gateway-that-exits-by-itself-is-replaced-on-the-next-request
 - **CELLCHILD-005**: Healthy means an HTTP 200 on `/health` within two seconds, and nothing else.
   Required scenarios: only-a-200-on-health-is-healthy
-- **CELLFRONT-001**: The front reads one HTTP/1 request head of at most 32 KiB and takes the one Host it names; a head with no Host, two Hosts, an absolute target or another protocol is answered 400.
+- **CELLCHILD-006**: Two live gateways of one cell never hold the same address: an address stays held from the launch until its process has exited, so a health answer always comes from the gateway that was asked.
+  Required scenarios: two-live-gateways-never-hold-one-address
+- **CELLFRONT-001**: The front reads one HTTP/1 request head of at most 32 KiB and takes the one Host it names; a head with no Host, two Hosts, an absolute target or another protocol, or a line ending that is not CR LF, is answered 400.
   Required scenarios: a-head-names-its-host-and-path, a-head-that-cannot-name-one-host-is-refused
 - **CELLFRONT-002**: A host the cell does not serve is answered 421 with `Nessa-Placement-Epoch`; a deployment that cannot be reached now is answered 503 with `Retry-After`.
   Required scenarios: a-refusal-says-what-the-router-needs

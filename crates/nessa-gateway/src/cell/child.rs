@@ -3,9 +3,10 @@ use async_trait::async_trait;
 use nessa_deployment::application::OrgTenancy;
 use nessa_deployment::DeploymentId;
 use nessa_timer::clock;
+use std::collections::HashSet;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tokio::sync::{oneshot, watch};
 
@@ -148,6 +149,23 @@ pub struct ChildFactory {
     launches: Arc<dyn Launches>,
     timing: Timing,
     lost: Arc<OnceLock<Lost>>,
+    addresses: Arc<Mutex<HashSet<SocketAddr>>>,
+}
+
+const ADDRESS_TRIES: usize = 8;
+
+struct Held {
+    addresses: Arc<Mutex<HashSet<SocketAddr>>>,
+    address: SocketAddr,
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.addresses
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&self.address);
+    }
 }
 
 impl ChildFactory {
@@ -163,7 +181,30 @@ impl ChildFactory {
             launches,
             timing,
             lost: Arc::new(OnceLock::new()),
+            addresses: Arc::default(),
         }
+    }
+
+    fn held(&self, tenancy: &OrgTenancy) -> Result<(Launch, Held), StartError> {
+        for _ in 0..ADDRESS_TRIES {
+            let launch = self.launches.launch(tenancy).map_err(StartError)?;
+            let fresh = self
+                .addresses
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(launch.address);
+            if fresh {
+                let held = Held {
+                    addresses: self.addresses.clone(),
+                    address: launch.address,
+                };
+                return Ok((launch, held));
+            }
+        }
+        Err(StartError(format!(
+            "no address for the gateway of {} that no other gateway of this cell holds",
+            tenancy.deployment.as_str()
+        )))
     }
 
     pub fn on_lost(&self, lost: Lost) {
@@ -179,6 +220,7 @@ struct Drive {
     close: watch::Receiver<bool>,
     started: Option<oneshot::Sender<bool>>,
     ended: watch::Sender<bool>,
+    held: Held,
 }
 
 impl Drive {
@@ -239,6 +281,7 @@ impl Drive {
             }
         }
         drop(self.process);
+        drop(self.held);
         self.ended.send_replace(true);
     }
 }
@@ -246,7 +289,7 @@ impl Drive {
 #[async_trait]
 impl RuntimeFactory<ChildGateway> for ChildFactory {
     async fn start(&self, tenancy: &OrgTenancy) -> Result<Arc<ChildGateway>, StartError> {
-        let launch = self.launches.launch(tenancy).map_err(StartError)?;
+        let (launch, held) = self.held(tenancy)?;
         let process = self.spawner.spawn(&launch).await.map_err(StartError)?;
         let (close, closing) = watch::channel(false);
         let (ended, ending) = watch::channel(false);
@@ -260,6 +303,7 @@ impl RuntimeFactory<ChildGateway> for ChildFactory {
                 close: closing,
                 started: Some(started),
                 ended,
+                held,
             }
             .run(),
         );
@@ -500,6 +544,32 @@ mod tests {
         for _ in 0..50 {
             tokio::task::yield_now().await;
         }
+    }
+
+    fn row(name: &str) -> OrgTenancy {
+        OrgTenancy {
+            deployment: DeploymentId::new(name).unwrap(),
+            organization: name.into(),
+            state: TenancyState::Serving,
+            placement_epoch: Epoch::new(1).unwrap(),
+            revision: Revision::new(1),
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn spec_cellchild_006_two_live_gateways_never_hold_one_address() {
+        let world = Arc::new(World::default());
+        world.healthy.store(true, Ordering::SeqCst);
+        let (_host, factory) = cell(&world, &MemoryTenancy::new());
+        let first = factory.start(&row("acme")).await.ok().unwrap();
+        let refused = factory.start(&row("bolt")).await.err().unwrap();
+        assert!(refused.0.contains("no address"), "{}", refused.0);
+        assert_eq!(world.spawned.load(Ordering::SeqCst), 1);
+        world.made(0).exit.notify_one();
+        first.gone().await;
+        let second = factory.start(&row("bolt")).await.ok().unwrap();
+        assert_eq!(second.address(), first.address());
+        assert_eq!(world.spawned.load(Ordering::SeqCst), 2);
     }
 
     #[tokio::test(start_paused = true)]
