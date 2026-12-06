@@ -879,6 +879,11 @@ async function scenarioTurn({ sessionId, prompt: blocks }) {
         if (!endpoint) throw new Error("this agent has no model endpoint in its launch")
         return callModel(endpoint, request, { signal })
       },
+      credential: () => {
+        const endpoint = session.model()
+        if (!endpoint) throw new Error("this agent has no model endpoint in its launch")
+        return endpoint.credential.current()
+      },
     })
     if (outcome.fail) throw new Error(outcome.fail)
     return outcome.usage

@@ -132,4 +132,8 @@ impl LeaseHold for SandboxHold {
     fn accounted(&self) -> Option<EnvironmentFuture<'static, ()>> {
         Some(self.run.accounted())
     }
+
+    fn turn_starting(&self, execution: &str) {
+        self.run.turn_starting(execution);
+    }
 }

@@ -64,7 +64,9 @@ impl SandboxRunnerAddress {
 pub enum SandboxProviderConfig {
     LocalProcess {
         runner: PathBuf,
+        mcp_stand_in: PathBuf,
         runner_address: Option<SandboxRunnerAddress>,
+        model_egress: Option<String>,
         timing: SandboxTimingConfig,
     },
     Ec2(Box<Ec2Settings>),
@@ -359,13 +361,33 @@ fn load_sandbox_provider(
         )),
         Some("local-process") => match read_optional(source, key::SANDBOX_RUNNER)? {
             Some(runner) if std::path::Path::new(&runner).is_absolute() => {
+                let runner = PathBuf::from(runner);
+                let mcp_stand_in = match read_optional(source, key::SANDBOX_MCP_STAND_IN)? {
+                    Some(stand_in) => PathBuf::from(stand_in),
+                    None => runner.with_file_name(nessa_protocol::mcp_stand_in::PROGRAM),
+                };
+                if !mcp_stand_in.is_absolute() {
+                    return Err(EnvironmentError::Backend(
+                        "NESSA_SANDBOX_MCP_STAND_IN must be an absolute path",
+                    ));
+                }
                 Ok(Some(SandboxProviderConfig::LocalProcess {
-                    runner: PathBuf::from(runner),
+                    runner,
+                    mcp_stand_in,
                     runner_address: read_optional(source, key::SANDBOX_RUNNER_URL)?
                         .map(|url| {
                             SandboxRunnerAddress::parse(url).ok_or(EnvironmentError::Backend(
                                 "NESSA_SANDBOX_RUNNER_URL must be ws://host:port/path",
                             ))
+                        })
+                        .transpose()?,
+                    model_egress: read_optional(source, key::MODEL_EGRESS_URL)?
+                        .map(|url| {
+                            nessa_deployment::EgressEndpoint::parse(&url)
+                                .map(|endpoint| endpoint.to_string())
+                                .ok_or(EnvironmentError::Backend(
+                                    "NESSA_MODEL_EGRESS_URL must be https://host[:port]",
+                                ))
                         })
                         .transpose()?,
                     timing: load_sandbox_timing(source)?,
@@ -747,7 +769,9 @@ mod tests {
             Environment::load(&local).unwrap().sandbox_provider(),
             Some(&SandboxProviderConfig::LocalProcess {
                 runner: runner.clone(),
+                mcp_stand_in: runner.with_file_name("nessa-mcp-stand-in"),
                 runner_address: None,
+                model_egress: None,
                 timing: SandboxTimingConfig::default(),
             })
         );
@@ -760,11 +784,29 @@ mod tests {
             .sandbox_provider(),
             Some(&SandboxProviderConfig::LocalProcess {
                 runner: runner.clone(),
+                mcp_stand_in: runner.with_file_name("nessa-mcp-stand-in"),
                 runner_address: Some(SandboxRunnerAddress {
                     url: "ws://127.0.0.1:9/v1/sandbox-runner".to_owned(),
                     host: "127.0.0.1".to_owned(),
                     port: 9,
                 }),
+                model_egress: None,
+                timing: SandboxTimingConfig::default(),
+            })
+        );
+        assert_eq!(
+            Environment::load(
+                &local
+                    .clone()
+                    .set(key::MODEL_EGRESS_URL, "https://10.99.0.1:7481/")
+            )
+            .unwrap()
+            .sandbox_provider(),
+            Some(&SandboxProviderConfig::LocalProcess {
+                runner: runner.clone(),
+                mcp_stand_in: runner.with_file_name("nessa-mcp-stand-in"),
+                runner_address: None,
+                model_egress: Some("https://10.99.0.1:7481".to_owned()),
                 timing: SandboxTimingConfig::default(),
             })
         );
@@ -778,7 +820,9 @@ mod tests {
             Environment::load(&timed).unwrap().sandbox_provider(),
             Some(&SandboxProviderConfig::LocalProcess {
                 runner: runner.clone(),
+                mcp_stand_in: runner.with_file_name("nessa-mcp-stand-in"),
                 runner_address: None,
+                model_egress: None,
                 timing: SandboxTimingConfig {
                     idle_sleep: Some(Duration::from_millis(2000)),
                     wake: Some(Duration::from_millis(3000)),
@@ -797,6 +841,16 @@ mod tests {
                 .clone()
                 .set(key::SANDBOX_RUNNER_URL, "ws://team.test/runner"),
             local.clone().set(key::SANDBOX_RUNNER_URL, "ws://:9/runner"),
+            local.clone().set(key::SANDBOX_MCP_STAND_IN, "stand-in"),
+            local
+                .clone()
+                .set(key::MODEL_EGRESS_URL, "http://10.99.0.1:7481"),
+            local
+                .clone()
+                .set(key::MODEL_EGRESS_URL, "https://10.99.0.1:0"),
+            local
+                .clone()
+                .set(key::MODEL_EGRESS_URL, "https://user@10.99.0.1:7481"),
             MockEnv::new()
                 .set(STAGE, "alpha")
                 .set(SANDBOX_PROVIDER, "local-process")

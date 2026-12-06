@@ -1,8 +1,7 @@
 use super::{
-    CloudFormationStacks, GatewayOrigin, GatewayRelease, KeyExport, ProfileKeys, SsmHostImages,
-    Template,
+    CloudFormationStacks, GatewayRelease, KeyExport, ProfileKeys, SsmHostImages, Template,
 };
-use crate::application::{Accounts, Opened, StackError};
+use crate::application::{Accounts, GatewayOrigin, Opened, StackError};
 use crate::domain::{profiles, Profile};
 use async_trait::async_trait;
 use nessa_aws::AwsCredentials;
@@ -99,11 +98,15 @@ impl Accounts for ProfileAccounts {
             Reach::StandIn(endpoint) => Arc::new(FixedOrigin(endpoint.clone())),
         };
         let releases = Arc::new(GatewayRelease::new(
-            origin,
+            Arc::clone(&origin),
             self.timing.call,
             self.timing.release_poll,
             self.timing.release_asks,
         )?);
-        Ok(Opened { stacks, releases })
+        Ok(Opened {
+            stacks,
+            releases,
+            origin,
+        })
     }
 }

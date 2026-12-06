@@ -105,11 +105,7 @@ impl InstanceKey {
     }
 
     pub fn workload_name(&self, deployment: &DeploymentId) -> String {
-        format!(
-            "{}.sandboxes.{}.nessa.internal",
-            self.name(),
-            deployment.as_str()
-        )
+        deployment.sandbox_name(&self.name())
     }
 
     pub fn next_generation(&self) -> Result<Self, SandboxIdError> {
@@ -194,4 +190,8 @@ impl fmt::Display for RunId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.0)
     }
+}
+
+pub fn egress_name(deployment: &DeploymentId) -> String {
+    deployment.egress_name()
 }

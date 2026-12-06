@@ -3,22 +3,27 @@ import { createServer as createTls } from "node:https"
 import { connect, createServer } from "node:net"
 import { join } from "node:path"
 
-const [, , port, socket, folder, ready] = process.argv
+const [, , forwards, folder, ready] = process.argv
+const ports = forwards.split(",").map((each) => {
+  const at = each.indexOf("@")
+  return { port: Number(each.slice(0, at)), socket: each.slice(at + 1) }
+})
 export const INSIDE_ADDRESS = "10.99.0.1"
 const packument = readFileSync(join(folder, "packument.json"))
 const tarball = readFileSync(join(folder, "probe.tgz"))
 let listening = 0
 const up = () => {
   listening += 1
-  if (listening === 2) writeFileSync(ready, "ready\n")
+  if (listening === ports.length + 1) writeFileSync(ready, "ready\n")
 }
 
-createServer((inside) => {
-  const outside = connect(socket)
-  inside.pipe(outside).pipe(inside)
-  inside.on("error", () => outside.destroy())
-  outside.on("error", () => inside.destroy())
-}).listen(Number(port), "127.0.0.1", up)
+for (const { port, socket } of ports)
+  createServer((inside) => {
+    const outside = connect(socket)
+    inside.pipe(outside).pipe(inside)
+    inside.on("error", () => outside.destroy())
+    outside.on("error", () => inside.destroy())
+  }).listen(port, "127.0.0.1", up)
 
 createTls(
   {
