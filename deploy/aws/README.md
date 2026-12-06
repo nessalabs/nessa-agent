@@ -41,7 +41,8 @@ EC2 provider, worked out while building it.
 | Gateway instance | arm64, in a public subnet with a fixed address, metadata service v2 only, its own security group: 80 and 443 from the public, 443 from the sandbox security group, and a way for an admin to reach it. |
 | Store | Postgres with a password AWS manages, TLS required, reachable only from the gateway. |
 | Blobs | One bucket: versioned, encrypted with the cell key, TLS only, no public access. The gateway uses the prefix `d_<deployment>/`. |
-| Cell key | One KMS key with rotation. |
+| Cell key | One KMS key with rotation. It seals the cell's own secrets (the sandbox root CA, sandbox bootstrap tokens) and the bucket. |
+| Organization key | A second KMS key with rotation. It seals the organization's secrets: connector tokens, model keys and the deployment's signing key. |
 | Audit | A CloudTrail trail, and a cost alarm. |
 
 Tag everything the stack makes with `nessa_deployment` and `nessa_cell`. A
@@ -65,6 +66,7 @@ apply per resource type, so each row is its own statement.
 | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` | the bucket's `d_<deployment>/*` | |
 | `s3:ListBucket` | the bucket | `s3:prefix` is like `d_<deployment>/*` |
 | `kms:Encrypt`, `kms:Decrypt`, `kms:GenerateDataKey`, `kms:DescribeKey` | the cell key | |
+| `kms:Encrypt`, `kms:Decrypt` | the organization key | |
 | `secretsmanager:GetSecretValue` | the database password | |
 
 The role needs no `iam:PassRole`, so it cannot give a sandbox a role. The
@@ -79,7 +81,8 @@ no key is written to a file.
 | The sandbox launch template id | `Ec2Config.launch_template` |
 | The private subnet ids | `Ec2Config.subnets` |
 | The blob bucket and prefix | the blob store of the cell |
-| The cell key | the KMS key of the cell |
+| The cell key | `NESSA_CELL_KMS_KEY_ID`, and the key of the bucket |
+| The organization key | `NESSA_KMS_KEY_ID`, with the region in `NESSA_KMS_REGION` |
 | The database endpoint and password secret | the store |
 | The gateway's private address | what `NESSA_RUNNER_URL` resolves to for sandboxes |
 
