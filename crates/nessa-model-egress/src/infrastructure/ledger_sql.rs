@@ -736,13 +736,13 @@ impl SqlLedger {
         const SUMS: &str = "CAST(COALESCE(SUM(cost_micros), 0) AS BIGINT), COUNT(*),
             COUNT(DISTINCT store_incarnation || '/' || conversation_id || '/' || turn_id),
             COUNT(DISTINCT conversation_id)";
-        let sent = format!(
+        let charged = format!(
             "organization_id = ?1 AND admitted_at_ms >= ?2 AND admitted_at_ms < ?3
              AND (CAST(?4 AS TEXT) IS NULL OR owning_group_id = CAST(?4 AS TEXT))
              AND outcome IN ({})",
             LedgerOutcome::ALL
                 .into_iter()
-                .filter(|outcome| outcome.reached_provider())
+                .filter(|outcome| outcome.charged())
                 .map(|outcome| format!("'{}'", outcome.as_str()))
                 .collect::<Vec<_>>()
                 .join(", ")
@@ -763,9 +763,9 @@ impl SqlLedger {
             let as_of_ms = self.now(tx)?;
             let found = tx.query(
                 &format!(
-                    "SELECT 0, {key}, {SUMS} FROM model_usage WHERE {sent} GROUP BY {key}
+                    "SELECT 0, {key}, {SUMS} FROM model_usage WHERE {charged} GROUP BY {key}
                      UNION ALL
-                     SELECT 1, '', {SUMS} FROM model_usage WHERE {sent}"
+                     SELECT 1, '', {SUMS} FROM model_usage WHERE {charged}"
                 ),
                 params![
                     window.organization.clone(),

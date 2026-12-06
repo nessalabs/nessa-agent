@@ -969,7 +969,7 @@ pub struct CreationCount { pub owner: Owner, pub creator: PrincipalId, pub count
 
 **Rules (P3-3a).**
 - The ledger answers groups and whole in one statement, so one snapshot, with the store clock at the read as `as_of_ms`.
-- The root group is the organization, as in `budget.*`: with `by=team` what it owns directly has no row (it is in the total), and it is not a team filter (`budget_subject_not_found`). Each page is its own read: rows and total of one page agree, pages of a changing ledger need not. Only rows that reached a provider count (`LedgerOutcome::reached_provider`).
+- The root group is the organization, as in `budget.*`: with `by=team` what it owns directly has no row (it is in the total), and it is not a team filter (`budget_subject_not_found`). Each page is its own read: rows and total of one page agree, pages of a changing ledger need not. Only charged rows count (`LedgerOutcome::charged`: `settled` and `forfeit`). A `provider_refused` row is written for refusals the egress makes itself as well as the provider's, costs 0, and is not counted.
 - The handler joins the three sources by subject and pages the joined rows by subject key, 1000 a page; the cursor is the last key. A subject with work and no spend has a row, so the ledger cannot page.
 - `activity` counts a close as a `statusChanged` entry from an open status to a closed one, and leaves out what a tracker did. `creations` counts by the owner a conversation was made for, in the default app namespace.
 - Refusals: `invalid_request`, `usage_window_too_long`, `budget_subject_not_found` (the team filter), `budget_store_unavailable` (any of the three sources).

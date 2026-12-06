@@ -78,10 +78,10 @@ impl LedgerOutcome {
         Self::ALL.into_iter().find(|each| each.as_str() == text)
     }
 
-    pub fn reached_provider(self) -> bool {
+    pub fn charged(self) -> bool {
         match self {
-            Self::Settled | Self::Forfeit | Self::ProviderRefused => true,
-            Self::RefusedBudget | Self::RefusedKeyRemoved => false,
+            Self::Settled | Self::Forfeit => true,
+            Self::RefusedBudget | Self::RefusedKeyRemoved | Self::ProviderRefused => false,
         }
     }
 }

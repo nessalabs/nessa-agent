@@ -1311,11 +1311,12 @@ async fn usage_leaves_out_refusals_other_windows_and_other_organizations(ledger:
         row.outcome = outcome;
         ledger.store.settle(&row).await.unwrap();
     }
-    let sent = LedgerOutcome::ALL
+    let charged: Vec<_> = LedgerOutcome::ALL
         .into_iter()
-        .filter(|outcome| outcome.reached_provider())
-        .count() as u64;
-    assert_eq!(sent, 3);
+        .filter(|outcome| outcome.charged())
+        .collect();
+    assert_eq!(charged, [LedgerOutcome::Settled, LedgerOutcome::Forfeit]);
+    let sent = charged.len() as u64;
     let every = ledger
         .usage
         .summary(&window(NOW + DAY, NOW + DAY + 1), &UsageGrouping::Team)
