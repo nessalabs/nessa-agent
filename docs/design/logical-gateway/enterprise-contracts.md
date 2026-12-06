@@ -735,7 +735,7 @@ pub trait SandboxProvider: Send + Sync + 'static {
 }
 pub struct ProviderCapabilities { pub kind: ProviderKind, pub snapshots: SnapshotMode, pub egress: EgressEnforcement, pub idempotency: Idempotency }
 pub enum ProviderKind { Memory, LocalProcess, Cloudflare, FlyMachines }   // Memory: the in-process fake, never composed for hosted
-pub enum SnapshotMode { Native { max_bytes: u64 }, RunnerArchive { max_bytes: u64 } }
+pub enum SnapshotMode { Native { max_bytes: u64 }, RunnerArchive { max_bytes: u64 }, RunnerUpload { max_bytes: u64 } }   // RunnerUpload: only a connected runner can make one (EC2), so a lost runner's generation is given up
 pub enum EgressEnforcement { Outside, InsideOnly, None }    // hosted composition refuses None
 pub enum Idempotency { Native, Tagged }
 pub struct Created { pub instance: ProviderInstanceId, pub state: InstanceState }
@@ -833,7 +833,7 @@ Adapters:
 
 #### 2.6.1 Controller, admission and runner hub (P2-6c, as built)
 
-The lifecycle is modelled in `docs/state/tla/services/gateway/SandboxController.tla` (pages `gateway-sandbox-controller`, `gateway-sandbox-controller-restore` and `gateway-sandbox-controller-lost`, probes in `scripts/state-docs/probes/sandbox-controller.mjs`). The pure decisions are `nessa_sandbox::domain::lifecycle`; `SandboxController` only reads, decides, writes and then calls the provider.
+The lifecycle is modelled in `docs/state/tla/services/gateway/SandboxController.tla` (pages `gateway-sandbox-controller`, `gateway-sandbox-controller-restore`, `gateway-sandbox-controller-lost` and `gateway-sandbox-controller-forfeit`, probes in `scripts/state-docs/probes/sandbox-controller.mjs`). The pure decisions are `nessa_sandbox::domain::lifecycle`; `SandboxController` only reads, decides, writes and then calls the provider.
 - **Wake** signs and writes the bootstrap secret for the planned key, then writes `Waking` at the next generation (if that write loses, it forgets the secret only when the record does not name the key, since a racing wake of the same key owns it), then asks `create` (or `restore` from the record's snapshot). The runner's environment is only `NESSA_RUNNER_URL` (literal) and `NESSA_BOOTSTRAP_TOKEN` (`EnvValue::Secret`, subject `sandbox-bootstrap:<instance name>`). The leader puts nothing else in `spec.environment`; the provider adds its own reserved variables (6b: `NESSA_RUNNER_EGRESS`, and `NESSA_RESTORE_URL`/`NESSA_RESTORE_SHA256` on a restore).
 - **Admit** verifies the `nsb1`/`nss1` credential, accepts a `hello` only for the record's own key (`ForeignIncarnation`, `ForeignGeneration`, `Superseded`, `Destroyed` otherwise), writes the record on every accepted hello (`Awake` from `Waking`, otherwise only `last_active_ms`, so a snapshot asked before a re-dial cannot commit: `HelloTouches`), deletes the bootstrap secret, and answers `adopt` with a session token, the workload certificate and `egressPolicy`.
 - **Sleep** asks the runner to snapshot, asks the provider, and commits `Stopping` with the snapshot only at the revision it read (`SnapshotAtRevision`): an answer that arrives after a reset or any other write is dropped and its snapshot deleted.
@@ -1305,9 +1305,12 @@ R = required in a hosted cell, O = optional, — = must be unset in hosted. Owne
 | `NESSA_RELAY_LISTEN` | P2-2 | R `[::]:7443` | |
 | `NESSA_RELAY_ADDRESS` | P2-2 | R | `<machine>.vm.<app>.internal:7443` |
 | `NESSA_WORKLOAD_IDENTITY_DIR` | P2-2 `leader_relay::FileIdentity` | R | `/run/nessa/workload` (secret files) |
-| `NESSA_IDENTITY_ISSUER`, `_PROVIDER`, `_CLIENT_ID`, `_ORGANIZATION` | P2-4 `env::environment` | R | |
-| `NESSA_IDENTITY_ADMIN_ROLE`, `_ORGANIZATION_CLAIM`, `_ROLE_CLAIM`, `_API_URL` | P2-4 | O | |
-| `NESSA_IDENTITY_API_KEY` | P2-4 | R secret if `workos` | |
+| `NESSA_IDENTITY_ISSUER`, `_CLIENT_ID` | P2-4 `env::hosted_identity` | R | every setting and refusal: [membership sources](../../state/services/auth/auth-membership-sources.md#settings) |
+| `NESSA_IDENTITY_PROVIDER`, `_ADMIN_ROLE`, `_SCOPES`, `_ORGANIZATION_CLAIM`, `_ROLE_CLAIM`, `_API_URL` | P2-4 | O | |
+| `NESSA_IDENTITY_ORGANIZATION` | P2-4 | R if `workos` | |
+| `NESSA_IDENTITY_MEMBERS`, `_FIRST_ADMIN` | P2-4 | R if `oidc` has no organization | `roster` and the first admin's email |
+| `NESSA_IDENTITY_USER_POOL_ID` | P2-4 `nessa-cognito-aws` | R if `cognito` | `<region>_<id>`; the issuer must be `https://cognito-idp.<region>.amazonaws.com/<pool id>`; signs with the `AWS_*` keys below or the instance role; IAM actions: [membership sources](../../state/services/auth/auth-membership-sources.md#cognito) |
+| `NESSA_IDENTITY_API_KEY`, `_TOKEN_AUDIENCE` | P2-4 | R (key: secret) if `workos` | |
 | `NESSA_BLOB_ENDPOINT`, `_BUCKET`, `_REGION` | P2-3 S3 adapter | R | R2: `https://<acct>.r2.cloudflarestorage.com`, region `auto` |
 | `NESSA_BLOB_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` | P2-3 | R secret | scoped to the bucket |
 | `NESSA_KMS_KEY_ID`, `NESSA_KMS_REGION` | `nessa-kms-aws` (P2-H) | R for a shared deployment | the org's key; a shared deployment without it does not start, a local one seals with key files in `<auth>/secret-keys/` |

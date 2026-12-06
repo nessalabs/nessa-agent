@@ -54,6 +54,9 @@ export async function startFakeOidc({
   ttl = 300,
   pageSize = 100,
   provider = "workos",
+  organization = true,
+  groupsClaim = "groups",
+  refreshTokens = true,
 } = {}) {
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" })
   const jwk = {
@@ -67,8 +70,10 @@ export async function startFakeOidc({
   /** `user -> membership`, as the provider holds it now. */
   const memberships = new Map()
   const codes = new Map()
-  const refreshTokens = new Map()
+  const refreshable = new Map()
+  const profiles = new Map()
   const asked = { events: 0, memberships: 0, token: 0, refused: 0 }
+  let issuesRefreshTokens = refreshTokens
   let signInAs = null
   let lifetime = ttl
   let throttled = 0
@@ -90,19 +95,38 @@ export async function startFakeOidc({
     return { iat: now, exp: now + lifetime }
   }
 
-  const organization = (user) => ({
-    org_id: FAKE_OIDC_ORGANIZATION,
-    role: memberships.get(user)?.role?.slug ?? "member",
-  })
+  const organizationClaims = (user) =>
+    organization
+      ? {
+          org_id: FAKE_OIDC_ORGANIZATION,
+          role: memberships.get(user)?.role?.slug ?? "member",
+        }
+      : {}
+
+  const profileClaims = (user) => {
+    const {
+      email = `${user}@stress.example`,
+      emailVerified = true,
+      name,
+      groups,
+    } = profiles.get(user) ?? {}
+    return {
+      email,
+      ...(emailVerified === "absent" ? {} : { email_verified: emailVerified }),
+      ...(name === undefined ? {} : { name }),
+      ...(groups === undefined ? {} : { [groupsClaim]: groups }),
+    }
+  }
 
   const idToken = (user) =>
     jwt("JWT", {
       iss: base,
       sub: user,
       aud: FAKE_OIDC_CLIENT,
-      email: `${user}@stress.example`,
-      email_verified: true,
-      ...(provider === "workos" ? {} : { azp: FAKE_OIDC_CLIENT, ...organization(user) }),
+      ...profileClaims(user),
+      ...(provider === "workos"
+        ? {}
+        : { azp: FAKE_OIDC_CLIENT, ...organizationClaims(user) }),
       ...times(),
     })
 
@@ -114,22 +138,23 @@ export async function startFakeOidc({
       client_id: FAKE_OIDC_CLIENT,
       sid: `consent_${user}`,
       jti: base64url(randomBytes(9)),
-      ...organization(user),
+      ...organizationClaims(user),
       ...times(),
     })
 
   const presented = (user) => (provider === "workos" ? accessToken(user) : idToken(user))
 
   const tokens = (user) => {
-    const refresh = base64url(randomBytes(24))
-    refreshTokens.set(refresh, user)
-    return {
+    const issued = {
       token_type: "Bearer",
       id_token: idToken(user),
       access_token: accessToken(user),
-      refresh_token: refresh,
       expires_in: lifetime,
     }
+    if (!issuesRefreshTokens) return issued
+    const refresh = base64url(randomBytes(24))
+    refreshable.set(refresh, user)
+    return { ...issued, refresh_token: refresh }
   }
 
   const record = (kind, membership) => {
@@ -216,9 +241,9 @@ export async function startFakeOidc({
           return json(response, 429, { error: "rate_limited" })
         }
         if (form.get("grant_type") === "refresh_token") {
-          const user = refreshTokens.get(form.get("refresh_token"))
-          refreshTokens.delete(form.get("refresh_token"))
-          if (!user || memberships.get(user)?.status !== "active")
+          const user = refreshable.get(form.get("refresh_token"))
+          refreshable.delete(form.get("refresh_token"))
+          if (!user || (organization && memberships.get(user)?.status !== "active"))
             return json(response, 400, { error: "invalid_grant" })
           return json(response, 200, tokens(user))
         }
@@ -283,7 +308,7 @@ export async function startFakeOidc({
       NESSA_IDENTITY_PROVIDER: provider,
       NESSA_IDENTITY_ISSUER: base,
       NESSA_IDENTITY_CLIENT_ID: FAKE_OIDC_CLIENT,
-      NESSA_IDENTITY_ORGANIZATION: FAKE_OIDC_ORGANIZATION,
+      ...(organization ? { NESSA_IDENTITY_ORGANIZATION: FAKE_OIDC_ORGANIZATION } : {}),
       NESSA_IDENTITY_ADMIN_ROLE: FAKE_OIDC_ADMIN_ROLE,
       ...(provider === "workos"
         ? {
@@ -320,6 +345,12 @@ export async function startFakeOidc({
     /** Forget every event, as 90 days passing would: cursors stop working. */
     expireEvents() {
       events.splice(0, events.length)
+    },
+    person(user, profile) {
+      profiles.set(user, profile)
+    },
+    issueRefreshTokens(issue) {
+      issuesRefreshTokens = issue
     },
     /** The person the next browser approval signs in. */
     signInAs(user) {

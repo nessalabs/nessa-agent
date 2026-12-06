@@ -6,6 +6,9 @@ rust-version = "1.89"
 description = "Provider-neutral identity and access contracts for Nessa"
 publish = false
 
+[features]
+contract-tests = []
+
 [dependencies]
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-local-storage = { path = "../nessa-local-storage" }
@@ -32,6 +35,7 @@ rustls = { version = "=0.23.45", default-features = false, features = ["ring", "
 ring = "=0.17.14"
 
 [dev-dependencies]
+nessa-auth = { path = ".", features = ["contract-tests"] }
 tokio = { version = "1", features = ["sync", "time", "rt", "rt-multi-thread", "macros"] }
 
 [lints]

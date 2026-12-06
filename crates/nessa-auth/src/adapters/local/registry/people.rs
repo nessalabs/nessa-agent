@@ -43,6 +43,46 @@ fn in_organization(registry: &Registry, organization: &str, principal: &str) -> 
     })
 }
 
+pub(super) fn give_first_name(
+    registry: &mut Registry,
+    organization: &str,
+    principal: &str,
+    name: &PersonName,
+    at: u64,
+) -> bool {
+    let Some(held) = registry
+        .principals
+        .iter_mut()
+        .find(|each| each.id == principal && each.kind == PrincipalKindDto::Human)
+        .filter(|each| each.display_name.is_none())
+    else {
+        return false;
+    };
+    held.display_name = Some(name.as_str().to_owned());
+    let sequence = registry
+        .person_renames
+        .last()
+        .map_or(1, |last| last.sequence + 1);
+    registry.person_renames.push(StoredPersonRename {
+        sequence,
+        revision: registry.revision,
+        organization_id: organization.to_owned(),
+        principal_id: principal.to_owned(),
+        before: None,
+        after: name.as_str().to_owned(),
+        initiator: InitiatorDto::Principal {
+            id: principal.to_owned(),
+        },
+        at,
+    });
+    let overflow = registry
+        .person_renames
+        .len()
+        .saturating_sub(KEPT_PERSON_RENAMES);
+    registry.person_renames.drain(..overflow);
+    true
+}
+
 pub(super) fn check_new(principal: &PrincipalInputDto) -> Result<(), LocalStoreError> {
     let named = principal
         .display_name

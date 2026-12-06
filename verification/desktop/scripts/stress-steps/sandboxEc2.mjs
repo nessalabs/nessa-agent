@@ -4,7 +4,7 @@ import { startEc2SandboxHost } from "../lib/local-sandbox-host.mjs"
 export const plan = {
   knob: "sandboxEc2s",
   default: 1,
-  what: "a team chat's sandbox on the EC2 provider against a fake EC2 API: racing creates under a lagging listing make one instance, a lost answer is uncertain and settles, stop and start, snapshot through the runner, restore to the next generation, destroy, and a retired key refused even when EC2 forgot its token",
+  what: "a team chat's sandbox on the EC2 provider against a fake EC2 API: racing creates under a lagging listing make one instance, a lost answer is uncertain and settles, stop and start, snapshot through the runner, restore to the next generation, destroy, a retired key refused even when EC2 forgot its token, and a leader that gives a lost runner's generation up with the last snapshot and stops its instance",
   after: 355,
   needs: ["ec2Host"],
   make: (knobs) =>
@@ -34,7 +34,10 @@ export default async function sandboxEc2Step(run, step, failures) {
   const fixture = run?.fixtures?.ec2Host
   const own = fixture ? null : await startEc2SandboxHost()
   const host = fixture ?? own
-  await host.exclusive(() => play(host, step, say))
+  await host.exclusive(async () => {
+    await play(host, step, say)
+    await lostRunner(host, step, say)
+  })
   if (own) await own.close()
 }
 
@@ -153,5 +156,79 @@ async function play(host, step, say) {
     await host.call("deleteSnapshot", { snapshot: shot.ok })
   } catch (error) {
     say(error.message)
+  }
+}
+
+async function lostRunner(host, step, say) {
+  const chat = { conversation: conversation(step.slot, "a"), deployment: DEPLOYMENT }
+  const at = (generation) => ({ ...chat, generation })
+  const leader = async (op, fields = {}) => {
+    const answered = await host.call(op, { ...chat, ...fields })
+    if (answered.error) throw new Error(`${op}: ${answered.error}`)
+    return answered.ok
+  }
+  const record = () => leader("leaderRecord")
+  const sweptUntil = async (state) => {
+    let last
+    await waitFor(async () => {
+      await leader("leaderSweep")
+      last = await record()
+      return last.state === state
+    }, 15_000)
+    return last
+  }
+  const wake = async (generation) => {
+    const woken = await leader("leaderWake")
+    if (woken.generation !== generation)
+      say(`the wake made generation ${woken.generation}, not ${generation}`)
+    if ((await settles(host, at(generation), ["running"])) !== "running")
+      say(`generation ${generation} never ran`)
+  }
+  try {
+    await wake(1)
+    await leader("leaderHello")
+    await host.call("write", { ...at(1), path: "work.txt", text: "kept by the sleep" })
+    const kept = (await host.call("digest", at(1))).ok
+    const snapshot = await leader("leaderSleep")
+    await sweptUntil("asleep")
+
+    await wake(2)
+    await leader("leaderHello")
+    await host.call("write", { ...at(2), path: "work.txt", text: "lost with the runner" })
+    await leader("leaderLosesRunner")
+    const refused = await host.call("snapshot", at(2))
+    if (!refused.error?.startsWith("unavailable:"))
+      say(`a lost runner's disk was snapshotted: ${JSON.stringify(refused)}`)
+
+    await leader("leaderWaits", { millis: 120_000 })
+    const early = await leader("leaderSweep")
+    if (
+      early.abandoned.length ||
+      early.failed.length ||
+      (await record()).state !== "awake"
+    )
+      say(`a runner gone two minutes was given up: ${JSON.stringify(early)}`)
+
+    await leader("leaderWaits", { millis: 200_000 })
+    const swept = await leader("leaderSweep")
+    if (swept.abandoned.length !== 1 || swept.failed.length)
+      say(`the lost runner's generation was not given up: ${JSON.stringify(swept)}`)
+    const stopping = await record()
+    if (stopping.state !== "stopping" || stopping.snapshot !== snapshot)
+      say(`the give-up did not keep the last snapshot: ${JSON.stringify(stopping)}`)
+    if (!(await leader("leaderActions")).includes("RunnerGivenUp"))
+      say("the give-up was not audited")
+    if ((await settles(host, at(2), ["stopped"])) !== "stopped")
+      say("the given-up instance kept running")
+    const asleep = await sweptUntil("asleep")
+    if (asleep.snapshot !== snapshot) say("settling replaced the kept snapshot")
+
+    await wake(3)
+    if ((await host.call("digest", at(3))).ok !== kept)
+      say("the next generation does not hold the last snapshot's work")
+  } catch (error) {
+    say(error.message)
+  } finally {
+    for (const generation of [1, 2, 3]) await host.call("destroy", at(generation))
   }
 }

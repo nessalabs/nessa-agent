@@ -40,9 +40,17 @@ async function nessaClient() {
  */
 export async function startHostedGateway(
   run,
-  { instance, ttl = 300, web, provider = "workos", environment = {}, native } = {},
+  {
+    instance,
+    ttl = 300,
+    web,
+    provider = "workos",
+    identity = {},
+    environment = {},
+    native,
+  } = {},
 ) {
-  const idp = await startFakeOidc({ ttl, provider })
+  const idp = await startFakeOidc({ ttl, provider, ...identity })
   const launch = scriptedLaunch(run.stack.agent, { scenario: run.stack.scenario })
   let gateway
   try {
