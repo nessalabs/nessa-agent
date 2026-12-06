@@ -1,8 +1,7 @@
 use super::{
-    CloudFormationStacks, GatewayOrigin, GatewayRelease, KeyExport, ProfileKeys, SsmHostImages,
-    Template,
+    CloudFormationStacks, GatewayRelease, KeyExport, ProfileKeys, SsmHostImages, Template,
 };
-use crate::application::{Accounts, Opened, StackError};
+use crate::application::{Accounts, GatewayOrigin, Opened, StackError};
 use crate::domain::{profiles, Profile};
 use async_trait::async_trait;
 use nessa_aws::AwsCredentials;

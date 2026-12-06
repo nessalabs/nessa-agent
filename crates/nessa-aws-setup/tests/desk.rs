@@ -1336,3 +1336,87 @@ async fn spec_awsdep_016_a_press_kept_from_before_a_restart_is_refused_by_the_ga
     assert!(cloud.executions().is_empty());
     assert_eq!(after.read().expect("open").view.step, now.view.step);
 }
+
+struct Unnamed(MemoryCloud, Option<Arc<tokio::sync::Notify>>);
+
+struct Slow(Option<Arc<tokio::sync::Notify>>);
+
+#[async_trait]
+impl GatewayOrigin for Slow {
+    async fn origin(&self) -> Result<Option<String>, StackError> {
+        match &self.0 {
+            Some(go) => {
+                go.notified().await;
+                Ok(Some("https://team.example.com".to_owned()))
+            }
+            None => Ok(None),
+        }
+    }
+}
+
+#[async_trait]
+impl Accounts for Unnamed {
+    async fn profiles(&self) -> Vec<Profile> {
+        vec![Profile {
+            name: "team".to_owned(),
+            region: Some("eu-west-1".to_owned()),
+            kind: ProfileKind::Keys,
+        }]
+    }
+
+    async fn open(&self, _profile: &Profile, _region: &str) -> Result<Opened, StackError> {
+        Ok(Opened {
+            stacks: Arc::new(self.0.clone()),
+            releases: Arc::new(self.0.clone()),
+            origin: Arc::new(Slow(self.1.clone())),
+        })
+    }
+}
+
+fn naming(go: Option<Arc<tokio::sync::Notify>>) -> Desk {
+    Desk::new(
+        Arc::new(Unnamed(MemoryCloud::created("1.1.0", true), go)),
+        Arc::new(Shipped),
+        Arc::new(MemoryAudit::default()),
+        Duration::from_millis(2),
+        Lifetime::new(1),
+    )
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_018_the_address_is_answered_only_for_the_open_setup() {
+    let cloud = MemoryCloud::created("1.1.0", true);
+    let desk = desk(&[("team", Some("eu-west-1"), &cloud)]);
+    assert_eq!(desk.origin(1).await, Err(DeskError::NoSetup));
+    let first = desk.begin("team", None, "admin").await.expect("a setup");
+    assert_eq!(
+        desk.origin(first.setup).await,
+        Ok(Some("https://team.example.com".to_owned()))
+    );
+    let second = desk.begin("team", None, "admin").await.expect("a setup");
+    assert_eq!(desk.origin(first.setup).await, Err(DeskError::Stale));
+    desk.close(second.setup, "admin").expect("closed");
+    assert_eq!(desk.origin(second.setup).await, Err(DeskError::NoSetup));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_018_a_stack_that_names_no_address_is_answered_as_none() {
+    let desk = naming(None);
+    let begun = desk.begin("team", None, "admin").await.expect("a setup");
+    assert_eq!(desk.origin(begun.setup).await, Ok(None));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_018_an_address_read_while_the_setup_is_left_is_not_answered() {
+    let go = Arc::new(tokio::sync::Notify::new());
+    let desk = Arc::new(naming(Some(go.clone())));
+    let begun = desk.begin("team", None, "admin").await.expect("a setup");
+    let asked = {
+        let desk = desk.clone();
+        tokio::spawn(async move { desk.origin(begun.setup).await })
+    };
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    desk.close(begun.setup, "admin").expect("closed");
+    go.notify_one();
+    assert_eq!(asked.await.expect("asked"), Err(DeskError::NoSetup));
+}

@@ -9,7 +9,6 @@ mod host_image;
 mod memory;
 mod profile_keys;
 
-pub use crate::application::GatewayOrigin;
 pub use accounts::{ProfileAccounts, Reach, Timing};
 pub use audit::{lifetime, FileSetupAudit};
 pub use aws_cli::AwsCli;

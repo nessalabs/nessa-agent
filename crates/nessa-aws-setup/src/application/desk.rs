@@ -188,17 +188,19 @@ impl Desk {
     }
 
     pub async fn origin(&self, setup: u64) -> Result<Option<String>, DeskError> {
-        let origin = {
-            let held = self.held();
-            match (held.desk.admits(setup), &held.open) {
-                (Admission::Taken, Some(open)) => Arc::clone(&open.origin),
-                (Admission::MovedOn, _) => return Err(DeskError::Stale),
-                (Admission::NotOpen, _) | (Admission::Taken, None) => {
-                    return Err(DeskError::NoSetup)
-                }
-            }
-        };
-        origin.origin().await.map_err(DeskError::Trouble)
+        let origin = self.named(setup)?;
+        let answer = origin.origin().await;
+        self.named(setup)?;
+        answer.map_err(DeskError::Trouble)
+    }
+
+    fn named(&self, setup: u64) -> Result<Arc<dyn GatewayOrigin>, DeskError> {
+        let held = self.held();
+        match (held.desk.admits(setup), &held.open) {
+            (Admission::Taken, Some(open)) => Ok(Arc::clone(&open.origin)),
+            (Admission::MovedOn, _) => Err(DeskError::Stale),
+            (Admission::NotOpen, _) | (Admission::Taken, None) => Err(DeskError::NoSetup),
+        }
     }
 
     pub fn read(&self) -> Option<DeskView> {
