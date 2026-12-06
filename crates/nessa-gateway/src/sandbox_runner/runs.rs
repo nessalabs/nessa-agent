@@ -19,6 +19,8 @@ use nessa_conversation::{
     },
     domain::{BackgroundCommand, TaskCause, TaskOutcome, TaskStop},
 };
+use nessa_deployment::Epoch;
+use nessa_model_egress::{application::TurnRevocations, domain::RunRef};
 use nessa_protocol::{
     lease::{CommandEnd, MAX_DATA_BYTES},
     sandbox_runner::{Cleanup, Launch, LeaderFrame, RunnerFrame, StartTask, WORKSPACE},
@@ -101,6 +103,8 @@ impl Side {
 }
 
 pub struct SandboxRuns {
+    me: Weak<SandboxRuns>,
+    revocations: Option<Arc<dyn TurnRevocations>>,
     hub: OnceLock<Weak<RunnerHub>>,
     controller: Arc<SandboxController>,
     audit: Arc<dyn SandboxAudit>,
@@ -114,9 +118,12 @@ impl SandboxRuns {
     pub fn new(
         controller: Arc<SandboxController>,
         audit: Arc<dyn SandboxAudit>,
+        revocations: Option<Arc<dyn TurnRevocations>>,
         timing: RunTiming,
     ) -> Arc<Self> {
-        Arc::new(Self {
+        Arc::new_cyclic(|me| Self {
+            me: me.clone(),
+            revocations,
             hub: OnceLock::new(),
             controller,
             audit,
@@ -236,6 +243,11 @@ impl SandboxRuns {
                         tracing::warn!(%failure, conversation = %side.conversation, "an egress connection was not recorded");
                     }
                 }
+                Effect::Revoke {
+                    run,
+                    execution,
+                    cmd_epoch,
+                } => self.revoke(side, run, execution, cmd_epoch),
                 Effect::Dropped(why) => {
                     tracing::debug!(conversation = %side.conversation, ?why, "a runner frame was dropped");
                 }
@@ -247,6 +259,42 @@ impl SandboxRuns {
         if settled {
             side.bump();
         }
+    }
+
+    fn revoke(&self, side: &Side, run: String, execution: String, cmd_epoch: u64) {
+        let Some(runs) = self.me.upgrade() else {
+            return;
+        };
+        let Some(side) = runs
+            .all_sides()
+            .into_iter()
+            .find(|each| std::ptr::eq(Arc::as_ptr(each), side))
+        else {
+            return;
+        };
+        let turn = Epoch::new(cmd_epoch).map(|run_epoch| RunRef {
+            store: self.controller.term().store,
+            conversation: side.conversation.clone(),
+            turn: execution.clone(),
+            run_epoch,
+        });
+        tokio::spawn(async move {
+            let done = match (&runs.revocations, turn) {
+                (None, _) => Ok(()),
+                (Some(revocations), Ok(turn)) => revocations
+                    .revoke(&turn)
+                    .await
+                    .map_err(|error| error.to_string()),
+                (Some(_), Err(error)) => Err(error.to_string()),
+            };
+            runs.with_side(&side, |state, effects| match done {
+                Ok(()) => state.table.revoked(&run, &execution, effects),
+                Err(error) => {
+                    tracing::warn!(%error, conversation = %side.conversation, %run, "a finished turn was not revoked at the egress; the next tick asks again");
+                    state.table.revoke_failed(&run, &execution);
+                }
+            });
+        });
     }
 
     fn with_side<T>(

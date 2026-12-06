@@ -83,6 +83,7 @@ pub struct Entry {
     launch: Option<LeaderFrame>,
     execution: Option<String>,
     bind_owed: bool,
+    revoking: BTreeMap<String, bool>,
     queued_since_ms: Option<u64>,
     let_go: bool,
     output: Outputs,
@@ -131,7 +132,13 @@ impl Entry {
     }
 
     fn takes_input(&self) -> bool {
-        self.started && matches!(self.phase, Phase::Live | Phase::Stopping)
+        self.started
+            && matches!(self.phase, Phase::Live | Phase::Stopping)
+            && self.revoking.is_empty()
+    }
+
+    pub fn revoking(&self) -> impl Iterator<Item = &str> {
+        self.revoking.keys().map(String::as_str)
     }
 }
 
@@ -175,6 +182,11 @@ pub enum Effect {
     Report {
         run: String,
         report: EgressConnection,
+    },
+    Revoke {
+        run: String,
+        execution: String,
+        cmd_epoch: u64,
     },
     Dropped(Dropped),
 }
@@ -329,6 +341,7 @@ impl RunTable {
                 launch: None,
                 execution: None,
                 bind_owed: false,
+                revoking: BTreeMap::new(),
                 queued_since_ms: None,
                 let_go: false,
                 output: Outputs::default(),
@@ -428,12 +441,65 @@ impl RunTable {
         }
         let sendable = self.sendable(entry) && entry.launched();
         let entry = self.entries.get_mut(run).ok_or(Refused::Unknown)?;
-        entry.execution = Some(execution.to_owned());
+        if let Some(before) = entry.execution.replace(execution.to_owned()) {
+            entry.revoking.remove(execution);
+            entry.revoking.insert(before.clone(), true);
+            effects.push(Effect::Revoke {
+                run: run.to_owned(),
+                execution: before,
+                cmd_epoch: entry.cmd_epoch,
+            });
+        }
         entry.bind_owed = false;
         if let Some(frame) = bound_frame(run, entry).filter(|_| sendable) {
             effects.push(Effect::Send(to, frame));
         }
         Ok(())
+    }
+
+    pub fn revoked(&mut self, run: &str, execution: &str, effects: &mut Vec<Effect>) {
+        let Some(entry) = self.entries.get_mut(run) else {
+            return;
+        };
+        if entry.revoking.remove(execution).is_none() || !entry.revoking.is_empty() {
+            return;
+        }
+        if self
+            .entries
+            .get(run)
+            .is_some_and(|entry| self.sendable(entry))
+        {
+            self.flush_input(run, effects);
+        }
+    }
+
+    pub fn revoke_failed(&mut self, run: &str, execution: &str) {
+        if let Some(asked) = self
+            .entries
+            .get_mut(run)
+            .and_then(|entry| entry.revoking.get_mut(execution))
+        {
+            *asked = false;
+        }
+    }
+
+    fn flush_input(&self, run: &str, effects: &mut Vec<Effect>) {
+        let to = self.connection();
+        let Some(entry) = self.entries.get(run) else {
+            return;
+        };
+        if !entry.takes_input() {
+            return;
+        }
+        for (seq, data) in &entry.input.unacked {
+            effects.push(Effect::Send(
+                to,
+                input_frame(run, entry.cmd_epoch, *seq, data),
+            ));
+        }
+        if entry.input.closed {
+            effects.push(Effect::Send(to, input_closed_frame(run, entry.cmd_epoch)));
+        }
     }
 
     pub fn bind_not_sent(&mut self, run: &str) {
@@ -717,18 +783,7 @@ impl RunTable {
         if let Some(ask) = entry.stop {
             effects.push(Effect::Send(to, stop_frame(run, entry.cmd_epoch, ask)));
         }
-        if !entry.takes_input() {
-            return;
-        }
-        for (seq, data) in &entry.input.unacked {
-            effects.push(Effect::Send(
-                to,
-                input_frame(run, entry.cmd_epoch, *seq, data),
-            ));
-        }
-        if entry.input.closed {
-            effects.push(Effect::Send(to, input_closed_frame(run, entry.cmd_epoch)));
-        }
+        self.flush_input(run, effects);
         if entry.output.read > 0 {
             effects.push(Effect::Send(
                 to,
@@ -752,6 +807,16 @@ impl RunTable {
         let to = self.connection();
         let adopted = self.adopted_key().cloned();
         for (run, entry) in &mut self.entries {
+            for (execution, asked) in &mut entry.revoking {
+                if !*asked {
+                    *asked = true;
+                    effects.push(Effect::Revoke {
+                        run: run.clone(),
+                        execution: execution.clone(),
+                        cmd_epoch: entry.cmd_epoch,
+                    });
+                }
+            }
             if entry.bind_owed && entry.launched() && adopted.as_ref() == Some(&entry.key) {
                 entry.bind_owed = false;
                 if let Some(frame) = bound_frame(run, entry) {
@@ -962,7 +1027,6 @@ impl RunTable {
     }
 
     fn started(&mut self, run: &str, effects: &mut Vec<Effect>) {
-        let to = self.connection();
         let sendable = self
             .entries
             .get(run)
@@ -976,17 +1040,8 @@ impl RunTable {
         if entry.phase == Phase::Launching {
             entry.phase = Phase::Live;
         }
-        if !sendable {
-            return;
-        }
-        for (seq, data) in &entry.input.unacked {
-            effects.push(Effect::Send(
-                to,
-                input_frame(run, entry.cmd_epoch, *seq, data),
-            ));
-        }
-        if entry.input.closed {
-            effects.push(Effect::Send(to, input_closed_frame(run, entry.cmd_epoch)));
+        if sendable {
+            self.flush_input(run, effects);
         }
     }
 

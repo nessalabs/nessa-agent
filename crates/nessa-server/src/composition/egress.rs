@@ -17,11 +17,12 @@ use nessa_model_egress::application::{
     ProviderDays, ProviderUsageReport, Reconciler, RowPage, RowQuery, UsageGrouping, UsageQuery,
     UsageRead, UsageTotals, UsageWindow,
 };
+use nessa_model_egress::application::{BudgetRefusal, TurnRevocations};
 use nessa_model_egress::application::{
     Egress, EgressParts, EgressStore, EpochView, Held, ModelGateway, ModelKeys, TokenVerifier,
 };
 use nessa_model_egress::domain::{
-    BudgetScope, CostLimit, CostMicros, LimitPeriod, LimitsAt, PriceTable, UtcDay,
+    BudgetScope, CostLimit, CostMicros, LimitPeriod, LimitsAt, PriceTable, RunRef, UtcDay,
 };
 use nessa_model_egress::infrastructure::anthropic::{self, AnthropicGateway};
 use nessa_model_egress::infrastructure::openai::{self, OpenaiGateway};
@@ -387,6 +388,7 @@ pub(super) struct LedgerRoutes {
     pub(super) usage: Arc<dyn UsageQuery>,
     reports: FileReportAccounts,
     days: Arc<dyn ProviderDays>,
+    pub(super) revocations: Arc<dyn TurnRevocations>,
 }
 
 const RECONCILE_EVERY: Duration = Duration::from_secs(60 * 60);
@@ -472,7 +474,8 @@ pub(super) fn ledger_routes(config: &Environment) -> Option<LedgerRoutes> {
         }),
         usage: ledger.clone(),
         reports: FileReportAccounts::new(ledger.place.report_accounts()),
-        days: ledger,
+        days: ledger.clone(),
+        revocations: ledger,
     })
 }
 
@@ -533,6 +536,25 @@ impl CostLimitStore for LedgerOnUse {
         fingerprint: &str,
     ) -> Result<Option<LimitApplied>, EgressStoreError> {
         self.ledger().await?.replayed(request, fingerprint).await
+    }
+}
+
+#[async_trait::async_trait]
+impl TurnRevocations for LedgerOnUse {
+    async fn revoke(&self, run: &RunRef) -> Result<(), EgressStoreError> {
+        self.ledger().await?.revoke(run).await
+    }
+
+    async fn refusal(
+        &self,
+        store: &nessa_deployment::StoreIncarnation,
+        conversation: &str,
+        turn: &str,
+    ) -> Result<Option<BudgetRefusal>, EgressStoreError> {
+        self.ledger()
+            .await?
+            .refusal(store, conversation, turn)
+            .await
     }
 }
 

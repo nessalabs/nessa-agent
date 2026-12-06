@@ -114,6 +114,7 @@ impl LeaderSandboxes {
         leader: &Leader,
         organization: OrganizationId,
         deployment_secrets: Option<&DeploymentSecrets>,
+        revocations: Option<Arc<dyn nessa_model_egress::application::TurnRevocations>>,
         telemetry: nessa_telemetry::Telemetry,
     ) -> Result<Option<Arc<Self>>, RunError> {
         let Some(chosen) = config.sandbox_provider() else {
@@ -203,6 +204,7 @@ impl LeaderSandboxes {
         let runs = SandboxRuns::new(
             controller.clone(),
             Arc::new(audit),
+            revocations,
             RunTiming {
                 idle_sleep: timing.idle_sleep.unwrap_or(run_defaults.idle_sleep),
                 ..run_defaults

@@ -23,7 +23,7 @@ export const plan = {
   knob: "sandboxEgresses",
   default: 0,
   needs: ["modelProvider"],
-  what: "as root only (the Sandbox isolation step of the stress job runs it): a sandbox turn, run as its own user behind the runner's firewall in a network namespace of its own, installs a package from the registry through the runner's proxy and cannot reach the registry directly; a host outside the chat's policy is refused by the proxy, cannot be reached directly either, and both connections are recorded by the gateway; a team chat's sandboxed turn reaches the model through the runner, its workload certificate and the egress with a token minted for that turn and paid with the team's key, and that same token sent to the egress without the sandbox's certificate is refused",
+  what: "as root only (the Sandbox isolation step of the stress job runs it): a sandbox turn, run as its own user behind the runner's firewall in a network namespace of its own, installs a package from the registry through the runner's proxy and cannot reach the registry directly; a host outside the chat's policy is refused by the proxy, cannot be reached directly either, and both connections are recorded by the gateway; a team chat's sandboxed turn reaches the model through the runner, its workload certificate and the egress with a token minted for that turn and paid with the team's key; a second message queued behind it calls the model with a token minted for its own turn, never the first turn's; and the first token sent to the egress without the sandbox's certificate is refused",
   after: 357,
 }
 
@@ -34,6 +34,15 @@ export const waiting = {
 
 const INSTANCE = "sandbox-egress"
 const TURN_UIDS = [20_000, 20_999]
+
+function claimsOf(token) {
+  const [, body] = token.split(".")
+  try {
+    return JSON.parse(Buffer.from(body ?? "", "base64url").toString("utf8"))
+  } catch {
+    return null
+  }
+}
 
 async function reported(stack, conversationId, text, label, say, marker) {
   let turn
@@ -60,6 +69,7 @@ async function reported(stack, conversationId, text, label, say, marker) {
   const lines = whole.slice(at + marker.length).split("\n")
   return {
     whole,
+    execution: turn.executionId,
     ...Object.fromEntries(
       lines
         .filter((line) => line.includes("="))
@@ -196,6 +206,11 @@ async function turnTokenNeedsWorkloadIdentity(run, stack, step, egress, say) {
     say("the team chat's first message was never listed")
     return
   }
+  const next = `${PHRASES.sandboxNextTurn} ${step.index ?? 0}`
+  if (!(await stack.type(conversationId, next))) {
+    say("the window's composer kept the next turn's message after Send")
+    return
+  }
   const answer = await reported(
     stack,
     conversationId,
@@ -223,6 +238,25 @@ async function turnTokenNeedsWorkloadIdentity(run, stack, step, egress, say) {
     say(`the sandboxed turn's helper printed no turn token: ${JSON.stringify(token)}`)
     return
   }
+  if (claimsOf(token)?.turn !== answer.execution)
+    say(`the first turn's token names ${claimsOf(token)?.turn}, not ${answer.execution}`)
+  const following = await reported(
+    stack,
+    conversationId,
+    next,
+    "next turn",
+    say,
+    SAID.sandboxNextTurn,
+  )
+  if (!following) return
+  if (following.status !== "200")
+    say(`the next turn's model call answered ${following.status}`)
+  if (following.token === token)
+    say("the next turn called the model with the first turn's token")
+  if (claimsOf(following.token ?? "")?.turn !== following.execution)
+    say(
+      `the next turn's token names ${claimsOf(following.token ?? "")?.turn}, not ${following.execution}`,
+    )
   const seen = fake.seen().length
   const bare = await withoutCertificate(egress.workloadPort, token)
   if (!bare.refused)

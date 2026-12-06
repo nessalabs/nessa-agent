@@ -29,6 +29,9 @@ up to its depth). The contract is
   Required scenarios: turn-tokens-are-checked-with-the-deployment-signers-public-row
 - **TTOKEN-006**: A sandboxed Claude turn asks its runner for its token: the runner sets `NESSA_TOKEN_HELPER` to its helper's path, and the leader's `session/new` names `"$NESSA_TOKEN_HELPER" anthropic` as the session's `apiKeyHelper` (`HarnessHost::model_credential_helper`). A helper finds the runner's socket from the root the runner gave it, however that root is spelled.
   Required scenarios: a-session-on-a-host-names-the-hosts-credential-helper, a-helper-and-the-runner-name-the-same-socket-under-any-root
+- **TTOKEN-007** [model]: A token is good only for the turn it was minted for, even while the agent still caches it. When a run is bound to a new turn, the run table asks the egress to revoke the turn it leaves (`TurnRevocations::revoke`) and holds the run's input until that revocation is confirmed, so the next turn's prompt never reaches the agent while the old token still works; a failed revocation is asked again on the next tick. A cached token of the old turn is then refused 401, and the agent's helper asks the runner for the new turn's token.
+  Model rules: gateway-model-egress#NoForeignToken
+  Required scenarios: the-next-turn-reaches-the-sandbox-only-after-the-last-turn-is-revoked
 
 ## Plan
 
@@ -41,7 +44,7 @@ up to its depth). The contract is
 
 ## Adversarial review
 
-None yet.
+Round 1 (Codex, head 5029e4e). One finding: the agent caches its credential (Claude for `CLAUDE_CODE_API_KEY_HELPER_TTL_MS`), so a token minted for one turn could pay for the next turn on the same run, recorded against the first turn's initiator. The structural cause: the token check held only for the moment it was minted; nothing ended it when the run moved to another turn. Fixed where the binding is owned: the run table revokes the turn a run leaves and holds the run's input until the egress confirms it (TTOKEN-007). Today a sandboxed team turn is its own launch (the stress run shows a restored session per turn), so the agent's cache does not outlive a turn there; the hold covers a run that serves several turns.
 
 ## Verification
 
@@ -49,6 +52,7 @@ None yet.
 - `spec_ttoken_002_the_run_learns_its_turn_on_launch_adopt_and_after_a_refused_send` and the exhaustive table walk (`BoundReachesRunner`) in `crates/nessa-sandbox/tests/run_table.rs`.
 - `spec_ttoken_003_*`, `spec_ttoken_004_*` in `crates/nessa-model-egress/tests/workload_tls.rs`.
 - `spec_ttoken_005_turn_tokens_are_checked_with_the_deployment_signers_public_row` in `crates/nessa-server/src/composition/stores/secrets.rs`.
-- Model `gateway-model-egress` (`TokenTurnBound`, `PayerFromToken`).
+- `spec_ttoken_007_the_next_turn_reaches_the_sandbox_only_after_the_last_turn_is_revoked` and the exhaustive table walk (`NoInputPastAnUnrevokedTurn`, `RevokeRetried`) in `crates/nessa-sandbox/tests/run_table.rs`; with the hold removed the walk fails at `[Launch, Started, Bind, Rebind, Write]`.
+- Model `gateway-model-egress` (`TokenTurnBound`, `PayerFromToken`, `EndTurn` revokes).
 - `spec_ttoken_006_a_session_on_a_host_names_the_hosts_credential_helper` (a host run with the same events, approvals and close, and the session's `apiKeyHelper`) in `crates/nessa-sdk/tests/infrastructure/acp/contracts/harness_host.rs`; `spec_ttoken_006_a_helper_and_the_runner_name_the_same_socket_under_any_root` in `crates/nessa-sandbox-runner/src/domain/paths.rs`.
-- Stress step `sandboxEgress`: a team project made in the sandbox gateway's window, its first message typed there, the sandboxed turn's model call answered 200 through runner, workload certificate and egress, paid with the team's key, and the turn's token then refused without a certificate (no HTTP answer) and on the loopback listener (401). Run locally as root: 5/5 held.
+- Stress step `sandboxEgress`: a team project made in the sandbox gateway's window, its first message typed there and a second one queued behind it (which calls the model with a token naming its own turn), the sandboxed turn's model call answered 200 through runner, workload certificate and egress, paid with the team's key, and the turn's token then refused without a certificate (no HTTP answer) and on the loopback listener (401). Run locally as root: 5/5 held.

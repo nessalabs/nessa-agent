@@ -58,9 +58,12 @@ enum Step {
     LaunchRefused,
     Bind,
     BindRefused,
+    Rebind,
+    Revoked,
+    RevokeFailed,
 }
 
-const STEPS: [Step; 23] = [
+const STEPS: [Step; 26] = [
     Step::Launch,
     Step::Write,
     Step::CloseInput,
@@ -84,9 +87,13 @@ const STEPS: [Step; 23] = [
     Step::LaunchRefused,
     Step::Bind,
     Step::BindRefused,
+    Step::Rebind,
+    Step::Revoked,
+    Step::RevokeFailed,
 ];
 
 const EXECUTION: &str = "turn-1";
+const NEXT_EXECUTION: &str = "turn-2";
 
 #[derive(Clone, Debug, Default)]
 struct Runner {
@@ -121,6 +128,9 @@ struct World {
     forgot: bool,
     eof: bool,
     trace: Vec<Step>,
+    revokes_asked: Vec<String>,
+    revoked: Vec<String>,
+    written_before_rebind: Option<usize>,
 }
 
 impl World {
@@ -144,6 +154,9 @@ impl World {
             forgot: false,
             eof: false,
             trace: Vec::new(),
+            revokes_asked: Vec::new(),
+            revoked: Vec::new(),
+            written_before_rebind: None,
         };
         world.hello(1);
         world.adopt();
@@ -255,6 +268,14 @@ impl World {
                     assert!(self.table.entry(RUN).is_none());
                     self.forgot = true;
                 }
+                Effect::Revoke {
+                    execution,
+                    cmd_epoch,
+                    ..
+                } => {
+                    assert_eq!(cmd_epoch, EPOCH);
+                    self.revokes_asked.push(execution);
+                }
                 Effect::Report { .. } | Effect::Dropped(_) => {}
             }
         }
@@ -278,6 +299,14 @@ impl World {
                 if input.seq == self.runner.in_next && self.runner.holds {
                     self.runner.in_next += 1;
                     self.runner.applied.extend_from_slice(&input.data.0);
+                    if let Some(before) = self.written_before_rebind {
+                        assert!(
+                            self.runner.applied.len() <= before
+                                || self.revoked.iter().any(|done| done == EXECUTION),
+                            "NoInputPastAnUnrevokedTurn: {:?}",
+                            self.trace
+                        );
+                    }
                 }
                 if input.seq <= self.runner.in_next {
                     self.runner.acks_owed.push(input.seq);
@@ -509,6 +538,37 @@ impl World {
                 }
                 self.apply(effects);
             }
+            Step::Rebind => {
+                let bound_before = self
+                    .table
+                    .entry(RUN)
+                    .and_then(|entry| entry.execution().map(str::to_owned));
+                if self.table.bind(RUN, NEXT_EXECUTION, &mut effects).is_ok()
+                    && bound_before.as_deref() == Some(EXECUTION)
+                {
+                    self.written_before_rebind = Some(self.written.len());
+                    assert!(
+                        effects.iter().any(|effect| matches!(
+                            effect,
+                            Effect::Revoke { execution, .. } if execution == EXECUTION
+                        )),
+                        "a rebind revokes the turn it leaves"
+                    );
+                }
+                self.apply(effects);
+            }
+            Step::Revoked => {
+                if let Some(execution) = self.revokes_asked.pop() {
+                    self.revoked.push(execution.clone());
+                    self.table.revoked(RUN, &execution, &mut effects);
+                    self.apply(effects);
+                }
+            }
+            Step::RevokeFailed => {
+                if let Some(execution) = self.revokes_asked.pop() {
+                    self.table.revoke_failed(RUN, &execution);
+                }
+            }
             Step::BindRefused => {
                 if self.runner.bound.take().is_some() {
                     self.table.bind_not_sent(RUN);
@@ -591,6 +651,15 @@ impl World {
                 self.trace
             );
         }
+        if step == Step::Tick {
+            for execution in entry.revoking() {
+                assert!(
+                    self.revokes_asked.iter().any(|asked| asked == execution),
+                    "RevokeRetried after a tick: {:?}",
+                    self.trace
+                );
+            }
+        }
         if entry.let_go() {
             assert!(
                 matches!(entry.phase(), Phase::Stopping),
@@ -618,6 +687,31 @@ fn every_sequence_of_runner_and_leader_events_keeps_the_run_rules() {
     let mut visited = 0;
     walk(&World::new(), 5, &mut visited);
     assert!(visited > 1_000_000);
+}
+
+#[test]
+fn spec_ttoken_007_the_next_turn_reaches_the_sandbox_only_after_the_last_turn_is_revoked() {
+    let mut world = World::new();
+    for step in [
+        Step::Launch,
+        Step::Started,
+        Step::Bind,
+        Step::Write,
+        Step::Rebind,
+        Step::Write,
+    ] {
+        world.step(step);
+    }
+    assert_eq!(world.runner.applied, INPUT[0]);
+    assert_eq!(world.revokes_asked, [EXECUTION]);
+    world.step(Step::RevokeFailed);
+    world.step(Step::Write);
+    assert_eq!(world.runner.applied, INPUT[0]);
+    world.step(Step::Tick);
+    assert_eq!(world.revokes_asked, [EXECUTION]);
+    world.step(Step::Revoked);
+    assert_eq!(world.runner.applied, INPUT.concat());
+    assert_eq!(world.runner.bound.as_deref(), Some(NEXT_EXECUTION));
 }
 
 #[test]

@@ -234,7 +234,12 @@ impl World {
             },
         ));
         let runs = run_timing.map(|run_timing| {
-            SandboxRuns::new(controller.clone(), Arc::new(audit.clone()), run_timing)
+            SandboxRuns::new(
+                controller.clone(),
+                Arc::new(audit.clone()),
+                None,
+                run_timing,
+            )
         });
         let sink: Arc<dyn RunnerFrames> = match &runs {
             Some(runs) => runs.clone(),
