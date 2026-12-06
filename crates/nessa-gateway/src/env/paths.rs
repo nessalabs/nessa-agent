@@ -53,10 +53,6 @@ pub fn egress_ledger(namespace: &Path) -> PathBuf {
     namespace.join("egress").join("ledger.sqlite")
 }
 
-pub fn egress_model_keys(namespace: &Path) -> PathBuf {
-    namespace.join("egress").join("model-keys.json")
-}
-
 pub fn egress_report_accounts(namespace: &Path) -> PathBuf {
     namespace.join("egress").join("report-accounts.json")
 }

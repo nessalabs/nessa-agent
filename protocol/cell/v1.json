@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "nessa:cell/v1",
+  "title": "Cell admin API: control plane <-> cell",
+  "$comment": "File protocol/cell/v1.json (P3-1). The control plane is the only caller: the cell accepts a connection only over mutual TLS from a WorkloadIdentity of kind control-plane (enterprise-contracts.md sections 2.9 and 11). One Request is answered by one Response with the same id. Rust authority for the tenancy texts: crates/nessa-deployment/src/application/tenancy.rs (TenancyState::as_str, TenancyApplied::refusal); crates/nessa-deployment/tests/cell_protocol.rs checks them against this file. tenancy.put is TenancyStore::put: the store assigns the revision, and the answer is the committed revision or one refusal. The transport and the server land with the cell host slice of P3-1. P3-5 appends tenancy.freeze, tenancy.import and tenancy.release when it is triggered.",
+  "$defs": {
+    "Label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 63,
+      "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+    },
+    "DeploymentId": { "$ref": "#/$defs/Label" },
+    "SlotId": { "$ref": "#/$defs/Label" },
+    "Counter": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "Epoch": { "$ref": "#/$defs/Counter" },
+    "Revision": { "$ref": "#/$defs/Counter" },
+    "RequestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "OrganizationId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "TenancyState": {
+      "enum": ["serving", "suspended", "gone"]
+    },
+    "OrgTenancy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["deployment", "organization", "state", "placementEpoch", "revision"],
+      "properties": {
+        "deployment": { "$ref": "#/$defs/DeploymentId" },
+        "organization": { "$ref": "#/$defs/OrganizationId" },
+        "state": { "$ref": "#/$defs/TenancyState" },
+        "placementEpoch": { "$ref": "#/$defs/Epoch" },
+        "revision": { "$ref": "#/$defs/Revision" }
+      }
+    },
+    "ReplicaId": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slot", "incarnation"],
+      "properties": {
+        "slot": { "$ref": "#/$defs/SlotId" },
+        "incarnation": { "$ref": "#/$defs/Counter" }
+      }
+    },
+    "TenancyPutParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["deployment", "organization", "state", "placementEpoch"],
+      "properties": {
+        "deployment": { "$ref": "#/$defs/DeploymentId" },
+        "organization": { "$ref": "#/$defs/OrganizationId" },
+        "state": { "$ref": "#/$defs/TenancyState" },
+        "placementEpoch": { "$ref": "#/$defs/Epoch" },
+        "expectedRevision": {
+          "$comment": "The revision the caller read. Absent means the caller read no row.",
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "TenancyPutResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision"],
+      "properties": {
+        "revision": { "$ref": "#/$defs/Revision" }
+      }
+    },
+    "TenancyListParams": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "TenancyListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rows"],
+      "properties": {
+        "rows": {
+          "$comment": "Every row of the cell, ordered by deployment.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/OrgTenancy" }
+        }
+      }
+    },
+    "ReplicaDrainParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["replica", "windowMs"],
+      "properties": {
+        "replica": { "$ref": "#/$defs/ReplicaId" },
+        "windowMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400000
+        }
+      }
+    },
+    "ReplicaDrainResult": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "ReplicaStatusParams": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "ReplicaStatusResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["replica", "draining", "leading"],
+      "properties": {
+        "replica": { "$ref": "#/$defs/ReplicaId" },
+        "draining": { "type": "boolean" },
+        "leading": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/DeploymentId" }
+        }
+      }
+    },
+    "TenancyRefusal": {
+      "$comment": "Why tenancy.put changed nothing. conflict: expectedRevision is not the stored revision, read again. terminal: the stored row is gone. stale_epoch: placementEpoch is below the stored one. organization: the stored row belongs to another organization. range: a counter would pass 9007199254740991; a request that matches this schema never gets it for placementEpoch.",
+      "enum": ["conflict", "terminal", "stale_epoch", "organization", "range"]
+    },
+    "ErrorCode": {
+      "$comment": "wrong_replica: replica.drain named a replica that is not the one answering. invalid: the request does not match this schema. unavailable: the cell's store could not answer, try again. corrupt: the cell's store holds a row it cannot read; trying again does not help.",
+      "anyOf": [
+        { "$ref": "#/$defs/TenancyRefusal" },
+        { "enum": ["wrong_replica", "invalid", "unavailable", "corrupt"] }
+      ]
+    },
+    "Error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "$ref": "#/$defs/ErrorCode" },
+        "message": { "type": "string", "maxLength": 1024 }
+      }
+    },
+    "Request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "method", "params"],
+      "properties": {
+        "id": { "$ref": "#/$defs/RequestId" },
+        "method": {
+          "enum": ["tenancy.put", "tenancy.list", "replica.drain", "replica.status"]
+        },
+        "params": { "type": "object" }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "method": { "const": "tenancy.put" },
+            "params": { "$ref": "#/$defs/TenancyPutParams" }
+          }
+        },
+        {
+          "properties": {
+            "method": { "const": "tenancy.list" },
+            "params": { "$ref": "#/$defs/TenancyListParams" }
+          }
+        },
+        {
+          "properties": {
+            "method": { "const": "replica.drain" },
+            "params": { "$ref": "#/$defs/ReplicaDrainParams" }
+          }
+        },
+        {
+          "properties": {
+            "method": { "const": "replica.status" },
+            "params": { "$ref": "#/$defs/ReplicaStatusParams" }
+          }
+        }
+      ]
+    },
+    "Response": {
+      "$comment": "result has the shape named by the request's method: TenancyPutResult, TenancyListResult, ReplicaDrainResult or ReplicaStatusResult.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/RequestId" },
+        "result": {
+          "anyOf": [
+            { "$ref": "#/$defs/TenancyPutResult" },
+            { "$ref": "#/$defs/TenancyListResult" },
+            { "$ref": "#/$defs/ReplicaDrainResult" },
+            { "$ref": "#/$defs/ReplicaStatusResult" }
+          ]
+        },
+        "error": { "$ref": "#/$defs/Error" }
+      },
+      "oneOf": [{ "required": ["result"] }, { "required": ["error"] }]
+    }
+  },
+  "oneOf": [{ "$ref": "#/$defs/Request" }, { "$ref": "#/$defs/Response" }]
+}

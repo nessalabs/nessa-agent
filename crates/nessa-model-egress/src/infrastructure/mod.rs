@@ -1,6 +1,7 @@
 pub mod anthropic;
 pub mod fake;
 pub mod http;
+#[cfg(feature = "contract-tests")]
 pub mod keys_file;
 mod ledger_sql;
 pub mod openai;

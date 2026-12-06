@@ -978,3 +978,84 @@ fn owed_stops_are_kept_only_for_the_instance_the_record_says_is_live() {
     table.owed_only_to(Some(&key(2)));
     assert!(table.unused());
 }
+
+#[test]
+fn a_run_whose_cleanup_the_runner_could_not_confirm_is_held_until_its_instance_is_gone() {
+    let mut table = adopted_table(1, &[]);
+    table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
+    let mut effects = Vec::new();
+    table.launch(RUN, launch(), 0, &mut effects).unwrap();
+    table.frame(
+        1,
+        &key(1),
+        &RunnerFrame::Exited(Exited {
+            run: RUN.to_owned(),
+            cmd_epoch: EPOCH,
+            cleanup: Cleanup {
+                confirmed: false,
+                forced: true,
+            },
+            workspace_changed: false,
+        }),
+        &mut effects,
+    );
+    table.let_go(RUN, 0, &mut effects);
+    assert!(table.entry(RUN).is_none());
+    assert_eq!(table.holds(&key(1), RUN), None);
+    table.closed(1, 0);
+    table.hello(2, &key(1), &[], 10, &mut effects);
+    table.adopted(2, &[], &mut effects);
+    assert_eq!(table.holds(&key(1), RUN), None);
+    assert!(table.needs_record());
+    table.owed_only_to(Some(&key(1)));
+    assert_eq!(table.holds(&key(1), RUN), None);
+    table.owed_only_to(None);
+    assert!(!table.needs_record());
+}
+
+fn exited(confirmed: bool) -> RunnerFrame {
+    RunnerFrame::Exited(Exited {
+        run: RUN.to_owned(),
+        cmd_epoch: EPOCH,
+        cleanup: Cleanup {
+            confirmed,
+            forced: true,
+        },
+        workspace_changed: false,
+    })
+}
+
+fn given_up_and_listed_again() -> (RunTable, Vec<Effect>) {
+    let mut table = adopted_table(1, &[]);
+    table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
+    let mut effects = Vec::new();
+    table.launch(RUN, launch(), 0, &mut effects).unwrap();
+    table.closed(1, 0);
+    table.tick(LOST_AFTER, &mut effects);
+    table.let_go(RUN, LOST_AFTER, &mut effects);
+    table.hello(2, &key(1), &listed(), LOST_AFTER, &mut effects);
+    table.adopted(2, &[], &mut effects);
+    assert_eq!(table.holds(&key(1), RUN), None);
+    (table, effects)
+}
+
+#[test]
+fn a_confirmed_exit_settles_the_stop_owed_to_a_run_given_up_on() {
+    let (mut table, mut effects) = given_up_and_listed_again();
+    table.frame(2, &key(1), &exited(true), &mut effects);
+    assert_eq!(table.holds(&key(1), RUN), Some(false));
+    assert!(!table.needs_record());
+}
+
+#[test]
+fn an_unconfirmed_exit_of_a_run_given_up_on_stays_unknown_past_the_next_hello() {
+    let (mut table, mut effects) = given_up_and_listed_again();
+    table.frame(2, &key(1), &exited(false), &mut effects);
+    assert_eq!(table.holds(&key(1), RUN), None);
+    table.closed(2, LOST_AFTER);
+    table.hello(3, &key(1), &[], LOST_AFTER, &mut effects);
+    table.adopted(3, &[], &mut effects);
+    assert_eq!(table.holds(&key(1), RUN), None);
+    table.owed_only_to(None);
+    assert!(!table.needs_record());
+}

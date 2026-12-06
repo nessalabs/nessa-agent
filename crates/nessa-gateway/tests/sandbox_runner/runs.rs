@@ -402,3 +402,65 @@ async fn a_lease_let_go_after_its_run_was_lost_is_not_accounted_as_released() {
     );
     assert_eq!(world.service().account(CHAT, &lease()).await, None);
 }
+
+#[tokio::test]
+async fn a_lost_runs_end_answers_once_its_sandbox_is_asleep() {
+    let world = World::with_runs(
+        HubTiming::default(),
+        RunTiming {
+            tick: Duration::from_millis(20),
+            ..RunTiming::default()
+        },
+    )
+    .await;
+    let (run, key, mut client) = opened(&world).await;
+    let mut process = run.host().start(launch()).unwrap();
+    let Some(LeaderFrame::Launch(_)) = run_frame(&mut client).await else {
+        panic!("expected the launch");
+    };
+    drop(client);
+    let runs = world.runs.clone().unwrap();
+    for _ in 0..200 {
+        if !matches!(world.hub.presence(&key), Presence::Connected) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    world.clock.fetch_add(91_000, Ordering::SeqCst);
+    runs.tick_once().await;
+    assert_eq!(run.end(LeaseEndCause::Lost).await, LeaseRelease::Unanswered);
+    assert!(matches!(
+        process
+            .control
+            .cleanup(Duration::from_millis(10), Duration::from_millis(10))
+            .await,
+        Err(AgentError::CleanupUncertain)
+    ));
+    let mut accounted = Box::pin(run.accounted());
+    assert!(
+        tokio::time::timeout(Duration::from_millis(100), &mut accounted)
+            .await
+            .is_err(),
+        "nothing accounts for a lost run while its instance is still served"
+    );
+    world
+        .controller
+        .reset(CHAT, person(), world.hub.as_ref())
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(5), accounted)
+        .await
+        .expect("a sandbox asleep accounts for the lost run");
+    assert_eq!(
+        run.end(LeaseEndCause::Lost).await,
+        LeaseRelease::Released(nessa_sdk::domain::agent_execution::leases::LeaseCleanup::NotHeld)
+    );
+    assert!(
+        !process
+            .control
+            .cleanup(Duration::from_millis(10), Duration::from_millis(10))
+            .await
+            .unwrap()
+            .forced
+    );
+}
