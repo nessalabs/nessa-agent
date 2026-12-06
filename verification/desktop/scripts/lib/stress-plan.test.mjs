@@ -483,7 +483,9 @@ test("the shards of a plan run every planned step once, in the plan's order", ()
     const whole = plan(knobs)
     for (const count of [1, 2, 4, 7]) {
       const parts = Array.from({ length: count }, (_, n) =>
-        selectedPlan(knobs, undefined, "full", "claude", `${n + 1}/${count}`),
+        selectedPlan(knobs, undefined, "full", "claude", `${n + 1}/${count}`).filter(
+          (step) => !step.setup,
+        ),
       )
       const indexes = parts.flat().map((step) => step.index)
       assert.deepEqual(
@@ -499,20 +501,19 @@ test("the shards of a plan run every planned step once, in the plan's order", ()
   }
 })
 
-test("only the first shard changes or reads the access mode, so its plan's modes hold", () => {
+test("every step of every shard runs at the access mode the whole plan has in force", () => {
   for (let seed = 0; seed < 30; seed += 1) {
     const knobs = knobsFrom({ seed: String(seed), switches: "9", raises: "2" }, {})
-    const count = 4
-    const first = selectedPlan(knobs, undefined, "full", "claude", `1/${count}`)
+    const whole = plan(knobs)
+    const inForce = new Map()
     let mode = "ask"
-    for (const step of first) {
-      if ("mode" in step) assert.equal(step.mode, mode, JSON.stringify(step))
-      if (step.kind === "switch" || step.kind === "raise") {
-        assert.equal(step.from, mode)
-        mode = step.to
-      }
+    for (const step of whole) {
+      inForce.set(step.index, mode)
+      if (step.kind === "switch" || step.kind === "raise") mode = step.to
     }
-    for (let n = 2; n <= count; n += 1)
+    const count = 4
+    for (let n = 1; n <= count; n += 1) {
+      let current = "ask"
       for (const step of selectedPlan(
         knobs,
         undefined,
@@ -520,9 +521,23 @@ test("only the first shard changes or reads the access mode, so its plan's modes
         "claude",
         `${n}/${count}`,
       )) {
-        assert.ok(!("mode" in step), JSON.stringify(step))
-        assert.ok(!["switch", "raise", "refused-access"].includes(step.kind))
+        if (step.setup) {
+          assert.ok(n > 1)
+          assert.equal(step.kind, "switch")
+          assert.equal(step.from, current)
+          assert.notEqual(step.to, current)
+          current = step.to
+          continue
+        }
+        assert.equal(current, inForce.get(step.index), JSON.stringify(step))
+        if ("mode" in step) assert.equal(step.mode, current, JSON.stringify(step))
+        if (step.kind === "switch" || step.kind === "raise") {
+          assert.equal(n, 1)
+          assert.equal(step.from, current)
+          current = step.to
+        }
       }
+    }
   }
 })
 

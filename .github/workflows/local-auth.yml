@@ -371,15 +371,15 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.changes.outputs.stress_shards || '["1/1"]') }}
     runs-on: ubuntu-latest
-    # Planning bound: a cold gateway build, the browser install, the stress
-    # check, and the chaos check's seeds (with a shrink if one fails).
-    # Run 42072698358 finished in 33 minutes, 38 seconds of that in the
-    # browser install and about 31 minutes after it. Run 42079903038 was
-    # still fetching apt packages when the install step's 30 minute bound
-    # fired. The install step now allows the 45 minutes a moving apt install
-    # is given in scripts/desktop/install-linux-build-deps.sh. 45 for it, 65
-    # for the stress check's own bound and the 15 the rest took is 125.
-    timeout-minutes: 125
+    # Planning bound: a cold gateway build, the browser install and one
+    # shard of the stress check. Run 42079903038 was still fetching apt
+    # packages when the install step's 30 minute bound fired, so the install
+    # step allows the 45 minutes a moving apt install is given in
+    # scripts/desktop/install-linux-build-deps.sh. Shard 1 adds the one-off
+    # checks: 45 for the install, 55 for the stress step, 45 for the host
+    # service, remote host, provider and sandbox steps' own bounds and 15 for
+    # the builds is 160.
+    timeout-minutes: 160
     env:
       STRESS_EVIDENCE: ${{ github.workspace }}-stress-evidence
     steps:

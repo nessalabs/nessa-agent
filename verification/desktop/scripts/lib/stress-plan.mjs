@@ -251,7 +251,27 @@ export function selectedPlan(
     if (only) throw new Error("--only and --shard select a plan in two ways; pick one")
     const { index, count } = parseShard(shard)
     const shards = shardOf(planned, count)
-    return planned.filter((_, n) => shards[n] === index)
+    const part = []
+    let inForce = "ask"
+    let current = "ask"
+    planned.forEach((step, n) => {
+      if (shards[n] === index) {
+        if (index > 1 && inForce !== current) {
+          part.push({
+            index: step.index,
+            kind: "switch",
+            from: current,
+            to: inForce,
+            during: false,
+            setup: true,
+          })
+          current = inForce
+        }
+        part.push(step)
+      }
+      if (step.kind === "switch" || step.kind === "raise") inForce = step.to
+    })
+    return part
   }
   if (!only) return planned
   const selected = new Set(

@@ -105,13 +105,13 @@ export const RUST_TEST_PACKAGES = [
 ]
 
 /** The files API returns at most this many files; a list that long may be cut. */
+export const FILES_API_LIMIT = 3000
+
 export const STRESS_SHARDS = 4
 
 export function stressShards(count) {
   return Array.from({ length: count }, (_, n) => `${n + 1}/${count}`)
 }
-
-export const FILES_API_LIMIT = 3000
 
 const FRONTEND_ROOTS = ["src/", "packages/", "verification/", "docs/", "experiments/"]
 const ROOT_FRONTEND_FILE =

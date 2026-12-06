@@ -184,8 +184,8 @@ every crate is linted (`cargo clippy` with `-D warnings` in the
 lint, protocol and generated-file checks, type checks, unit tests, build), and
 the state models and workflow lint run as always. The `local-auth` legs run
 (`matrix=true`): Linux runs every crate's tests, and Windows and macOS lint
-every crate on their own platform with their tests skipped
-(`platform_tests=false`), because a break that only one platform's compiler
+every crate on their own platform and run their smoke and platform checks,
+with the shared Rust test suite skipped (`platform_tests=false`), because a break that only one platform's compiler
 sees was the second most common way two clean pull requests broke `main`
 together (2026-12-02 to 12-06: 62 runs failed on Windows alone). The first
 stress shard runs as the queue's smoke check (below). The rest of the long
@@ -203,9 +203,12 @@ runners (`scripts/ci-plan.mjs`), each with `--shard i/n`
 (`verification/desktop/scripts/lib/stress-plan.mjs`). The plan is made whole
 and then divided, so the n shards together run every planned step exactly
 once, each in the plan's order. Shard 1 holds every step that changes or
-reads the access mode (switches, raises, permission answers, and the steps
-the plan switches to Ask for), so the modes the plan wrote still hold; every
-other shard starts in Ask and nothing there changes it. Every other kind of
+reads the access mode (switches, raises, permission answers, the steps the
+plan switches to Ask for, and the reply turns that fill up `rounds`), so the
+modes the plan wrote still hold. Every other shard starts in Ask, and before
+a step whose mode in the whole plan differs from its own it inserts a plain
+switch (marked `setup`) to that mode, so each step runs at the access mode
+it would have had in the unsplit plan. Every other kind of
 step goes to one shard by a hash of its name, so adding a step never moves an
 existing one. A step that follows another (`after`, such as the reply after a
 failed turn) stays in its shard. Shard 1 also runs the job's one-off checks
@@ -217,8 +220,9 @@ leave the main conversation in a state that makes every later step wait out
 its deadline. Before the split, one failure reported the 8 to 117 steps
 after it as not run; now it hides only the rest of its own shard, and the
 other shards report their own results. `stress-plan.test.mjs` checks that the
-shards cover the plan once and in order, that only shard 1 touches the mode,
-that a following step stays with its step, and that the stress step's
+shards cover the plan once and in order, that every step of every shard runs
+at the mode the whole plan has in force there, that a following step stays
+with its step, and that the stress step's
 timeout covers the largest shard and the whole plan run as one shard (the
 workflow's fallback when the plan output is missing).
 
