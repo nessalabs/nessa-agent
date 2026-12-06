@@ -102,14 +102,44 @@ const IMPORT_CAUSE: &str = "nessa deployment import-sandbox-ca";
 pub(crate) struct RootImport<'a> {
     pub(crate) deployment: &'a DeploymentId,
     pub(crate) epoch: nessa_deployment::Epoch,
-    pub(crate) cert_pem: &'a str,
-    pub(crate) key_pem: &'a str,
+    pub(crate) cert: &'a str,
+    pub(crate) key: &'a str,
     pub(crate) now: std::time::SystemTime,
     pub(crate) initiator: Option<Initiator>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum RootFile {
+    Certificate,
+    Key,
+}
+
+impl std::fmt::Display for RootFile {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Certificate => "certificate",
+            Self::Key => "key",
+        })
+    }
+}
+
+pub(crate) trait RootFiles: Send + Sync {
+    fn read(&self, file: RootFile, path: &str) -> Result<zeroize::Zeroizing<String>, String>;
+}
+
+struct DiskRootFiles;
+
+impl RootFiles for DiskRootFiles {
+    fn read(&self, _: RootFile, path: &str) -> Result<zeroize::Zeroizing<String>, String> {
+        std::fs::read_to_string(path)
+            .map(zeroize::Zeroizing::new)
+            .map_err(|error| error.to_string())
+    }
+}
+
 pub(crate) async fn import_root(
     import: RootImport<'_>,
+    files: &dyn RootFiles,
     secrets: &dyn nessa_sandbox::application::SandboxSecrets,
     audit: &dyn AuditSink,
     out: &mut dyn Write,
@@ -117,13 +147,18 @@ pub(crate) async fn import_root(
     let initiator = import.initiator.ok_or_else(|| {
         refused(&"this operating system account has no login name to record as the one who imported the sandbox root CA; nothing was changed")
     })?;
-    let imported = nessa_sandbox::infrastructure::import_root(
-        secrets,
-        import.cert_pem,
-        import.key_pem,
-        import.now,
-    )
-    .map_err(|error| refused(&format!("{error}; nothing was changed")))?;
+    let read = |file: RootFile, path: &str| {
+        files.read(file, path).map_err(|error| {
+            refused(&format!(
+                "the {file} file {path} was not read: {error}; nothing was changed"
+            ))
+        })
+    };
+    let cert_pem = read(RootFile::Certificate, import.cert)?;
+    let key_pem = read(RootFile::Key, import.key)?;
+    let imported =
+        nessa_sandbox::infrastructure::import_root(secrets, &cert_pem, &key_pem, import.now)
+            .map_err(|error| refused(&format!("{error}; nothing was changed")))?;
     let mut event = AuditEvent::new(DEPLOYMENT_SANDBOX_CA_IMPORTED, initiator)
         .with("deployment", import.deployment.as_str())
         .with("cause", IMPORT_CAUSE)
@@ -159,12 +194,6 @@ pub(crate) async fn import_root(
     Ok(())
 }
 
-fn pem_file(path: &str, what: &str) -> Result<zeroize::Zeroizing<String>, RunError> {
-    std::fs::read_to_string(path)
-        .map(zeroize::Zeroizing::new)
-        .map_err(|error| refused(&format!("the {what} file {path} was not read: {error}")))
-}
-
 async fn import(cert: &str, key: &str, out: &mut dyn Write) -> Result<(), RunError> {
     let config = crate::env::Environment::from_system()?;
     let shared = config.shared_deployment().ok_or_else(|| {
@@ -174,8 +203,6 @@ async fn import(cert: &str, key: &str, out: &mut dyn Write) -> Result<(), RunErr
         database_url: shared.database_url.clone(),
         deployment: shared.deployment.clone(),
     };
-    let cert_pem = pem_file(cert, "certificate")?;
-    let key_pem = pem_file(key, "key")?;
     let leader = super::leader::lead_now(&config).await?;
     let done = async {
         let secrets = super::stores::secrets::DeploymentSecrets::compose(&config, &leader)
@@ -185,12 +212,13 @@ async fn import(cert: &str, key: &str, out: &mut dyn Write) -> Result<(), RunErr
             RootImport {
                 deployment: &shared.deployment,
                 epoch: leader.epoch(),
-                cert_pem: &cert_pem,
-                key_pem: &key_pem,
+                cert,
+                key,
                 now: nessa_timer::clock::wall_now(),
                 initiator: super::account_name::login()
                     .and_then(|login| Initiator::operator(&login)),
             },
+            &DiskRootFiles,
             secrets.sandbox_secrets().as_ref(),
             &SharedAudit(&database),
             out,
@@ -491,18 +519,42 @@ mod tests {
         )
     }
 
-    fn importing<'a>(
-        deployment: &'a DeploymentId,
-        pair: &'a (String, String),
-        initiator: Option<Initiator>,
-    ) -> super::RootImport<'a> {
+    const CERT: &str = "/run/root.pem";
+    const KEY: &str = "/run/root.key";
+
+    fn importing(deployment: &DeploymentId, initiator: Option<Initiator>) -> super::RootImport<'_> {
         super::RootImport {
             deployment,
             epoch: Epoch::new(7).unwrap(),
-            cert_pem: &pair.0,
-            key_pem: &pair.1,
+            cert: CERT,
+            key: KEY,
             now: std::time::SystemTime::now(),
             initiator,
+        }
+    }
+
+    struct Held(Vec<(super::RootFile, &'static str, Result<String, String>)>);
+
+    impl Held {
+        fn pair(pair: &(String, String)) -> Self {
+            Self(vec![
+                (super::RootFile::Certificate, CERT, Ok(pair.0.clone())),
+                (super::RootFile::Key, KEY, Ok(pair.1.clone())),
+            ])
+        }
+    }
+
+    impl super::RootFiles for Held {
+        fn read(
+            &self,
+            file: super::RootFile,
+            path: &str,
+        ) -> Result<zeroize::Zeroizing<String>, String> {
+            self.0
+                .iter()
+                .find(|(kind, at, _)| *kind == file && *at == path)
+                .map_or(Err("no such file".to_owned()), |(_, _, held)| held.clone())
+                .map(zeroize::Zeroizing::new)
         }
     }
 
@@ -524,7 +576,8 @@ mod tests {
         let mut out = Vec::new();
         for pair in [&first, &second] {
             super::import_root(
-                importing(&deployment, pair, operator()),
+                importing(&deployment, operator()),
+                &Held::pair(pair),
                 &secrets,
                 &audit,
                 &mut out,
@@ -575,22 +628,53 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn spec_srca_003_an_import_with_no_one_to_name_or_a_bad_root_writes_nothing() {
+    async fn spec_srca_003_an_import_with_no_one_to_name_an_unread_file_or_a_bad_root_writes_nothing(
+    ) {
         let deployment = DeploymentId::new("acme").unwrap();
         let secrets = nessa_sandbox::infrastructure::MemorySandboxSecrets::new();
         let audit = MemoryAudit::default();
         let pair = root();
         let mismatched = (pair.0.clone(), root().1);
         let mut out = Vec::new();
-        for import in [
-            importing(&deployment, &pair, None),
-            importing(&deployment, &mismatched, operator()),
+        let unreadable = Held(vec![
+            (super::RootFile::Certificate, CERT, Ok(pair.0.clone())),
+            (
+                super::RootFile::Key,
+                KEY,
+                Err("permission denied".to_owned()),
+            ),
+        ]);
+        let absent = Held(vec![(super::RootFile::Key, KEY, Ok(pair.1.clone()))]);
+        for (initiator, files, said) in [
+            (None, Held::pair(&pair), "no login name"),
+            (
+                operator(),
+                Held::pair(&mismatched),
+                "not the certificate's key",
+            ),
+            (
+                operator(),
+                unreadable,
+                "the key file /run/root.key was not read: permission denied",
+            ),
+            (
+                operator(),
+                absent,
+                "the certificate file /run/root.pem was not read: no such file",
+            ),
         ] {
-            let refused = super::import_root(import, &secrets, &audit, &mut out)
-                .await
-                .unwrap_err()
-                .to_string();
+            let refused = super::import_root(
+                importing(&deployment, initiator),
+                &files,
+                &secrets,
+                &audit,
+                &mut out,
+            )
+            .await
+            .unwrap_err()
+            .to_string();
             assert!(refused.contains("nothing was changed"), "{refused}");
+            assert!(refused.contains(said), "{refused}");
         }
         assert_eq!(held(&secrets), None);
         assert!(audit.events().is_empty());
@@ -609,7 +693,8 @@ mod tests {
             let secrets = nessa_sandbox::infrastructure::MemorySandboxSecrets::new();
             let mut out = Vec::new();
             let failed = super::import_root(
-                importing(&deployment, &pair, operator()),
+                importing(&deployment, operator()),
+                &Held::pair(&pair),
                 &secrets,
                 sink,
                 &mut out,
