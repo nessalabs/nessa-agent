@@ -31,7 +31,7 @@ model:
     Tick: "The store's clock rolls the period."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-06T10:13:06.865Z
+  date: 2026-12-06T10:53:14.691Z
   config: tla/services/gateway/UsageReconcile.cfg
   modelDigest: 961d9977616ccde740d60199f0d646e8d429dd6f438656d7f7056f2d1567488b
   states: 128
