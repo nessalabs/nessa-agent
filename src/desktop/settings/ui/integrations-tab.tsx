@@ -41,6 +41,7 @@ import {
   type ServerGroup,
   type VariableRow,
 } from "../model/mcp-servers"
+import { SkeletonBar } from "../../ui/skeleton"
 import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon } from "../../ui/icons"
 import {
@@ -399,10 +400,10 @@ function ServersBody({
     return (
       <>
         <div className="settings-skeleton" data-mcp-skeleton aria-hidden="true">
-          <span />
+          <SkeletonBar />
         </div>
         <div className="settings-skeleton" data-mcp-skeleton aria-hidden="true">
-          <span />
+          <SkeletonBar />
         </div>
         <div className="settings-servers-add">{add}</div>
       </>
