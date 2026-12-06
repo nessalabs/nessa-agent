@@ -899,8 +899,6 @@ fn resuming(store: Arc<dyn ResumeStore>) -> (Arc<TerminalHub>, Arc<FakeEngine>) 
             processes: Arc::new(OneAccount),
         }),
     );
-    // The first inventory accepts the loaded bit, so a later program save
-    // is stored. A test of the time before that inventory does not use this.
     let hook = engine.hook.lock().unwrap().clone().expect("hook");
     hook(Vec::new(), Vec::new());
     (hub, engine)
@@ -1293,8 +1291,6 @@ fn a_forget_whose_commit_fails_leaves_the_file_without_an_audit() {
     store
         .fail_audit
         .store(false, std::sync::atomic::Ordering::SeqCst);
-    // No pending entry was written, so an unset inventory leaves the file.
-    // The helper's Forgotten row is what removes it, as the program.
     hook(
         vec![described(
             "t_kept",
@@ -1393,8 +1389,6 @@ fn a_close_whose_pump_ends_first_and_whose_commit_fails_leaves_the_file() {
         .store(false, std::sync::atomic::Ordering::SeqCst);
     let hook = engine.hook.lock().unwrap().clone().unwrap();
     hook(Vec::new(), Vec::new());
-    // The commit failed, so no pending entry was written, and the row is
-    // already gone. An empty inventory does not invent the audit.
     assert_eq!(store.saved().len(), 1);
     assert!(store.record().pending.is_empty());
     assert!(store
@@ -2651,8 +2645,6 @@ fn an_unknown_retention_tell_is_reconciled_from_the_stored_settings() {
         .store(false, std::sync::atomic::Ordering::SeqCst);
     let hook = engine.hook.lock().unwrap().clone().unwrap();
     hook(Vec::new(), Vec::new());
-    // The tell that timed out was toward off. The next inventory retries
-    // that tell. It does not turn retention back on from the stored bit.
     assert!(!engine.retain.load(std::sync::atomic::Ordering::SeqCst));
     assert!(!hub.resume_settings().unwrap().enabled);
 }
@@ -2736,7 +2728,6 @@ fn a_close_whose_file_commit_fails_is_not_success() {
         .store(false, std::sync::atomic::Ordering::SeqCst);
     let hook = engine.hook.lock().unwrap().clone().unwrap();
     hook(Vec::new(), Vec::new());
-    // The row is already gone and the failed commit wrote no pending entry.
     assert_eq!(store.saved().len(), 1);
     assert!(store.record().pending.is_empty());
 }
@@ -2782,8 +2773,6 @@ fn a_save_committed_during_a_forget_keeps_the_newer_file() {
     assert_eq!(hub.resume_saved(&Here), 1);
     let events = engine.events.lock().unwrap().clone().expect("started");
     let saving = events.clone();
-    // Same thread, so the save commits under the lock the forget holds.
-    // The forget then compares the generation it read with this newer file.
     *engine.during_forget.lock().unwrap() = Some(Box::new(move || {
         saving.resume(
             "t_kept",
@@ -2950,8 +2939,6 @@ fn record_copies_follow_one_generation() {
         .fail_audit
         .store(false, std::sync::atomic::Ordering::SeqCst);
     let hook = engine.hook.lock().unwrap().clone().unwrap();
-    // A failed save commit writes no pending entry. The next inventory
-    // carries the helper's save and that commit writes the file.
     let mut session = described(
         "t_kept",
         ipc::SessionLife::Running,
@@ -3170,8 +3157,6 @@ fn a_save_keeps_a_title_the_helper_has_not_taken_back() {
     let (hub, engine) = resuming(store.clone());
     assert_eq!(hub.resume_saved(&Here), 1);
     *engine.fail_rename_call.lock().unwrap() = Some(1);
-    // The title file commit fails. The debt commit of the unchanged file
-    // is the next one, and it succeeds.
     store
         .fail_commits
         .store(1, std::sync::atomic::Ordering::SeqCst);
@@ -3250,7 +3235,6 @@ fn a_disable_forgets_a_committed_save_and_not_a_failed_one() {
         1,
     );
     assert!(store.saved().iter().all(|saved| saved.id != id));
-    // A failed commit writes no mirror and no pending entry.
     assert!(hub
         .list(&owner("ana"))
         .iter()
@@ -3459,8 +3443,6 @@ fn an_unknown_close_leaves_the_file_with_no_audit() {
         .audits()
         .iter()
         .all(|audit| audit.fact != ResumeFact::Forget));
-    // #1808 keeps the person's initiator for this end. Until then the
-    // file goes as the gateway, with no person on the audit.
     events.thread_ended("t_kept");
     assert!(store.saved().is_empty());
     let forget = store
@@ -3520,8 +3502,6 @@ fn an_explicit_forget_removes_the_generation_it_read() {
     let (hub, engine) = resuming(store.clone());
     assert_eq!(hub.resume_saved(&Here), 1);
     let generation = store.saved()[0].generation;
-    // #1808 keeps a save the helper accepts during this ask. This commit
-    // removes the generation read under the lock.
     hub.forget_saved(&owner("ana"), "t_kept").unwrap();
     assert!(store.saved().is_empty());
     let forget = store

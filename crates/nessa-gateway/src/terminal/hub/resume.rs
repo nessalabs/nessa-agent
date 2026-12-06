@@ -98,16 +98,11 @@ impl TerminalHub {
         let Some(resume) = &self.resume else {
             return;
         };
-        // The same lock `freeze` takes, so a change that passed the check
-        // cannot land after the freeze.
         let _hold = resume.hold();
         if resume.frozen() {
             return;
         }
         let now = self.clock.now_ms();
-        // A save is stored only when the committed phase is On. One that
-        // arrives earlier stays on the helper record; the next inventory
-        // commits it once the phase is On.
         if matches!(change, ResumeChange::Saved(_)) && !resume.stores_saves() {
             return;
         }
@@ -171,7 +166,6 @@ impl TerminalHub {
                         "terminal program will be kept across restarts"
                     ),
                     Err(error) => {
-                        // The commit wrote nothing, including the mirror.
                         let mut hub = self.lock();
                         if let Some(live) = hub
                             .terminals
@@ -388,7 +382,6 @@ impl TerminalHub {
                 initiator: who.clone(),
                 left,
             };
-            // `enabled` stays the last accepted bit until the helper accepts.
             resume
                 .commit(ResumeWrite {
                     settings: Some(was.clone()),
@@ -597,9 +590,6 @@ impl TerminalHub {
         let Some(resume) = &self.resume else {
             return;
         };
-        // The title retry waits for the terminal transaction before it reads
-        // the file. Holding this lock across that wait deadlocks a rename
-        // that already holds the transaction and then needs this lock to commit.
         let entries = {
             let _hold = resume.hold();
             resume.pending_entries()
@@ -975,8 +965,6 @@ impl TerminalHub {
 
     fn forget_saved_in(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
         let resume = self.resume.as_ref().ok_or(TerminalError::Unavailable)?;
-        // Held across the helper ask. #1808 is the save the helper accepts
-        // during that ask: this commit removes the generation read here.
         let _hold = resume.hold();
         let held = resume.store.saved().into_iter().any(|saved| {
             saved.id == id

@@ -616,8 +616,6 @@ impl TerminalHub {
         let resume = resume.map(|parts| {
             let initial = parts.store.settings();
             let loaded = parts.store.record();
-            // A process that has not committed its first reconcile is
-            // Starting, unless a tell was already in flight.
             let phase = match loaded.phase {
                 ResumePhase::Reconciling { .. } => loaded.phase,
                 _ => ResumePhase::Starting,
@@ -1502,8 +1500,6 @@ impl TerminalHub {
         let initiator = resume::actor(owner);
         self.begin_close(id);
         let _note = CloseNote { hub: self, id };
-        // Held across the helper ask and the file commit. #1808 is the
-        // unknown outcome: the file stays and no audit is written.
         let _resume = self.resume.as_ref().map(|resume| resume.hold());
         let confirmed = if let Some(engine) = &self.engine {
             match engine.close_session(id) {
@@ -1511,10 +1507,6 @@ impl TerminalHub {
                 Err(error) => {
                     if !self.lock().terminals.iter().any(|live| live.entry.id == id) {
                         self.forget_kept(id, true, &initiator)?;
-                    } else if matches!(error, TerminalError::Unknown) {
-                        // #1808 keeps this person's initiator until the session
-                        // ends. Until then an unknown close leaves the file
-                        // and writes no audit.
                     }
                     return Err(error);
                 }
@@ -1564,8 +1556,6 @@ impl TerminalHub {
     }
 
     fn forget_ended(&self, id: &str) {
-        // #1808 would remove the file as the person who closed it when the
-        // helper outcome was unknown. Until then the end is the gateway's.
         if self.close_owns(id) {
             return;
         }
@@ -1742,9 +1732,6 @@ impl TerminalHub {
         if restored {
             return;
         }
-        // The file commit failed and the helper kept the new title. The debt
-        // is its own commit of the file as it still is. If that commit fails
-        // too, no title debt is kept.
         let Some(saved) = resume
             .store
             .saved()
