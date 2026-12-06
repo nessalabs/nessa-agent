@@ -366,20 +366,29 @@ impl RetainedCache {
                     cache.wall.as_ref(),
                 )
             };
-            let local = cache.cache.take_refusal();
-            let result = run
-                .map(|run| (run.downloaded, run.pages))
-                .map_err(|error| joined_record_failure(error, local.as_ref()));
-            match (refusal.get(), result) {
-                (_, Err(ReadFailure::CacheUncertain)) => Err(ReadFailure::CacheUncertain),
-                (Some(reason), _) => Err(reason),
-                (None, result) => result,
-            }
+            cache.finish_selected_record_read(
+                run.map(|run| (run.downloaded, run.pages)),
+                refusal.get(),
+            )
         })();
         // Close an accepted binding even if opening the cache failed; close
         // cannot turn an already admitted durable result into a failed write.
         let _ = session.close();
         result
+    }
+
+    fn finish_selected_record_read<T>(
+        &mut self,
+        result: Result<T, RecordDriverError>,
+        publication_refusal: Option<ReadFailure>,
+    ) -> Result<T, ReadFailure> {
+        let local = self.cache.take_refusal();
+        let result = result.map_err(|error| joined_record_failure(error, local.as_ref()));
+        match (publication_refusal, result) {
+            (_, Err(ReadFailure::CacheUncertain)) => Err(ReadFailure::CacheUncertain),
+            (Some(reason), _) => Err(reason),
+            (None, result) => result,
+        }
     }
 }
 

@@ -2,7 +2,7 @@
 //! checkpoint, accepts one correlated page, then releases credit to the host.
 use super::*;
 use crate::protected::DeadlineStream;
-use crate::read_only_sync::application::{driver::TranscriptCache, Cancellation};
+use crate::read_only_sync::application::{driver::finish_records, Cancellation};
 use nessa_sync::replication::application::begin_pass_with_page;
 
 /// A single enrolled, explicitly selected live conversation on a pinned channel.
@@ -114,32 +114,19 @@ impl RetainedCache {
                 &mut source,
                 &mut records,
             );
-            let result = match pass {
-                Ok(pass) => records
-                    .observe_head(scope, pass.target())
-                    .map(|()| LiveRecordDelivery {
+            let delivery = pass.map(|pass| {
+                (
+                    pass.target(),
+                    LiveRecordDelivery {
                         head: pass.target(),
                         downloaded: pass.position(),
                         advanced: claimed.get(),
-                    })
-                    .map_err(RecordDriverCause::Cache),
-                Err(error) => Err(RecordDriverCause::Core(error)),
-            };
-            result.map_err(|cause| RecordDriverError {
-                cause,
-                freshness_failure: records.mark_unknown(scope).err(),
-                captured_check: None,
-            })
+                    },
+                )
+            });
+            finish_records(scope, &mut records, None, delivery)
         };
-        result.map_err(|failure| {
-            let local = self.cache.take_refusal();
-            let error = joined_record_failure(failure, local.as_ref());
-            if error == ReadFailure::CacheUncertain {
-                error
-            } else {
-                refusal.get().unwrap_or(error)
-            }
-        })
+        self.finish_selected_record_read(result, refusal.get())
     }
 
     pub(in crate::retained) fn retain_selected_live_pages<S: Read + Write, P>(
