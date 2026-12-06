@@ -228,12 +228,14 @@ jobs:
           packer fmt -check -diff sandbox.pkr.hcl
           packer init sandbox.pkr.hcl
           packer validate -syntax-only sandbox.pkr.hcl
+      - name: Install the Nessa stack's own dependencies
+        uses: ./.github/actions/pnpm-install
+        with:
+          directory: deploy/aws/cdk
       - name: The Nessa stack synthesizes under cdk-nag and keeps its rules
         working-directory: deploy/aws/cdk
         run: |
           set -euo pipefail
-          corepack enable
-          pnpm install --frozen-lockfile --ignore-workspace
           pnpm format:check
           pnpm typecheck
           pnpm test
