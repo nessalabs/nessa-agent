@@ -311,13 +311,9 @@ impl StandIns {
             .filter(|server| !server.person_credentials())
             .cloned()
             .collect();
-        let taken = |name: &str| built_in.iter().any(|server| server.name() == name);
         let room = nessa_sdk::infrastructure::acp::sessions::MAX_MCP_SERVERS
             .saturating_sub(built_in.len());
-        let offered: Vec<_> = team
-            .iter()
-            .filter(|stand_in| !taken(&stand_in.name))
-            .collect();
+        let offered: Vec<_> = team.iter().collect();
         if offered.len() > room {
             tracing::warn!(
                 offered = offered.len(),
@@ -424,6 +420,15 @@ pub(super) async fn compose(
         return Err(RunError::Agent(
             "built-in MCP server names must be distinct".into(),
         ));
+    }
+    if built_in
+        .iter()
+        .any(|server| !crate::mcp_servers::domain::reserved_for_built_in(server.name()))
+    {
+        return Err(RunError::Agent(format!(
+            "built-in MCP server names must start with {}",
+            crate::mcp_servers::domain::BUILT_IN_SERVER_PREFIX
+        )));
     }
     let app_policy: Arc<dyn AppCallPolicyEvaluator> =
         Arc::new(CedarAppCallPolicyEvaluator::new().map_err(|_| {

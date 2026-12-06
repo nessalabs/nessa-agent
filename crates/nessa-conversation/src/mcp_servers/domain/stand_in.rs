@@ -163,10 +163,20 @@ pub fn admit(
 /// configuration takes it.
 pub const MAX_TEAM_SERVER_NAME_BYTES: usize = 64;
 
+/// The start every built-in server's name has, and no team connector's.
+pub const BUILT_IN_SERVER_PREFIX: &str = "nessa-";
+
+/// Whether `name`, in any case, is kept for the built-in servers.
+pub fn reserved_for_built_in(name: &str) -> bool {
+    name.len() >= BUILT_IN_SERVER_PREFIX.len()
+        && name.as_bytes()[..BUILT_IN_SERVER_PREFIX.len()]
+            .eq_ignore_ascii_case(BUILT_IN_SERVER_PREFIX.as_bytes())
+}
+
 /// The server name a team connector is offered under: its display name with
 /// every run of other characters made one `-`, at most
 /// [`MAX_TEAM_SERVER_NAME_BYTES`] bytes, or `fallback` (its id) when nothing
-/// of the name is left. Only ASCII letters, digits, `-` and single `_` inside
+/// of the name is left or it is [`reserved_for_built_in`]. Only ASCII letters, digits, `-` and single `_` inside
 /// the name survive, which every agent's MCP configuration accepts.
 pub fn team_server_name(display: &str, fallback: &str) -> String {
     let mut name = String::new();
@@ -180,7 +190,7 @@ pub fn team_server_name(display: &str, fallback: &str) -> String {
     }
     name.truncate(MAX_TEAM_SERVER_NAME_BYTES);
     let name = name.trim_matches(|c| c == '-' || c == '_');
-    if name.is_empty() {
+    if name.is_empty() || reserved_for_built_in(name) {
         fallback.to_owned()
     } else {
         name.to_owned()
@@ -204,5 +214,13 @@ mod team_server_name_tests {
         assert_eq!(team_server_name("☃", "cn_abcdefghij"), "cn_abcdefghij");
         let long = "x".repeat(100);
         assert_eq!(team_server_name(&long, "cn_x").len(), 64);
+    }
+
+    #[test]
+    fn spec_conn_008_built_in_names_are_never_taken() {
+        assert_eq!(team_server_name("nessa-agents", "cn_x"), "cn_x");
+        assert_eq!(team_server_name("Nessa Issues", "cn_x"), "cn_x");
+        assert_eq!(team_server_name("nessa", "cn_x"), "nessa");
+        assert_eq!(team_server_name("nessaish", "cn_x"), "nessaish");
     }
 }
