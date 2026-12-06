@@ -109,15 +109,19 @@ UTC day, six at a time, and none for Today.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Unknown: Settings opens with Teams on / one limits read is asked
+    [*] --> Unknown: the window connects with Teams on / one limits read is asked
     [*] --> Open: no gateway
     Unknown --> Open: the read answers, or fails for a reason other than forbidden
     Unknown --> Closed: the read is refused as forbidden
+    Open --> Closed: asked again when Settings opens / refused as forbidden
+    Closed --> Open: asked again when Settings opens / answered
 ```
 
 The gateway owns who may see usage and limits (`budget.manage`,
 `usage.read`); the window has no fact of its own about who is an admin.
-Settings asks the limits once when it opens (`use-usage-access.ts`) and the
+The window asks the limits when it connects and again each time Settings
+opens (`use-usage-access.ts`, held by `TeamsProvider`), showing the last answer
+while it asks so the tab strip is settled before a person reaches Teams. The
 tab strip and Settings search list Usage & limits only while the answer is
 Open (`usageAccess` in `src/desktop/usage/model/usage-access.ts`). Unknown
 hides the tab, so a member never sees it appear and go. The tab itself still

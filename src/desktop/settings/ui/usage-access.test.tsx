@@ -135,3 +135,17 @@ it("[USAGE-006|test|admin-sees-tab] an admin sees the tab once the gateway answe
   )
   expect(tabNames()).toEqual(["All teams", "Usage & limits"])
 })
+
+it("[USAGE-006|test|asked-again-on-open] Settings asks again each time it opens, so a person who stopped being an admin loses the tab", async () => {
+  let admin = true
+  const gateway = usage(async () => {
+    if (!admin) throw new NessaRpcError("forbidden", "admins only")
+    return { revision: 1, limits: [] }
+  })
+  await openTeams(gateway)
+  expect(tabNames()).toEqual(["All teams", "Usage & limits"])
+  admin = false
+  await act(async () => root.render(null))
+  await openTeams(gateway)
+  expect(tabNames()).toEqual([])
+})

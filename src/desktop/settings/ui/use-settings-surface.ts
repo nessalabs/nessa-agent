@@ -6,6 +6,7 @@
  */
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -28,7 +29,7 @@ import type { DesktopThemeId } from "../../model/theme"
 import { focusInFront, performanceFocusClock } from "../../workspace"
 import { featureOn, useFeatureSettings } from "../../app-mode"
 import { settingsSidebar, settingsSidebarFits } from "../model/settings-sidebar"
-import { useUsageAccess } from "./use-usage-access"
+import { UsageAccessContext } from "./teams-context"
 import {
   categoryFeature,
   firstTabOf,
@@ -174,7 +175,12 @@ export function useSettingsSurface({
   // ⌘F with the sidebar away shows it, then searches once it is there.
   const [searchAsked, setSearchAsked] = useState(false)
 
-  const usageShown = useUsageAccess(shows("teams")) === "open"
+  const usageAccess = useContext(UsageAccessContext)
+  const askUsageAccess = usageAccess.ask
+  useEffect(() => {
+    askUsageAccess()
+  }, [askUsageAccess])
+  const usageShown = usageAccess.access === "open"
   const gateOpen = useCallback<GateOpen>(() => usageShown, [usageShown])
   const tabs = tabsOf(category, gateOpen)
   const tabsShown = showsTabs(category, gateOpen)

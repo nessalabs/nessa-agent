@@ -1,21 +1,33 @@
-import { useContext, useMemo } from "react"
+import { useMemo } from "react"
 import { useTeamRead } from "../../teams/ui/use-team-read"
 import { usageAccess, type UsageAccess } from "../../usage/model/usage-access"
 import { forbidden } from "../../usage/ui/refusal-text"
-import { UsageContext } from "./teams-context"
+import type { UsageGateway } from "../adapters/usage-gateway"
 
-export function useUsageAccess(wanted: boolean): UsageAccess {
-  const usage = useContext(UsageContext)
+export interface UsageAccessRead {
+  readonly access: UsageAccess
+  readonly ask: () => void
+}
+
+export function useUsageAccess(
+  usage: UsageGateway | undefined,
+  wanted: boolean,
+): UsageAccessRead {
   const asked = usage !== undefined && wanted
-  const [read] = useTeamRead(
+  const [read, ask] = useTeamRead(
     useMemo(() => (usage && asked ? () => usage.limits() : undefined), [usage, asked]),
     asked ? "access" : "",
   )
-  if (!usage) return usageAccess({ kind: "none" })
-  if (read.kind === "reading") return usageAccess({ kind: "reading" })
-  return usageAccess(
-    read.kind === "failed"
-      ? { kind: "failed", forbidden: forbidden(read.error) }
-      : { kind: "answered" },
-  )
+  const failed =
+    read.kind === "failed" ? read : read.kind === "read" ? read.stale : undefined
+  const access = !usage
+    ? usageAccess({ kind: "none" })
+    : read.kind === "reading"
+      ? usageAccess({ kind: "reading" })
+      : usageAccess(
+          failed
+            ? { kind: "failed", forbidden: forbidden(failed.error) }
+            : { kind: "answered" },
+        )
+  return useMemo(() => ({ access, ask }), [access, ask])
 }
