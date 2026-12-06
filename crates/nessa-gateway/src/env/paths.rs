@@ -57,6 +57,10 @@ pub fn egress_model_keys(namespace: &Path) -> PathBuf {
     namespace.join("egress").join("model-keys.json")
 }
 
+pub fn egress_report_accounts(namespace: &Path) -> PathBuf {
+    namespace.join("egress").join("report-accounts.json")
+}
+
 pub fn turn_signer(namespace: &Path) -> PathBuf {
     namespace.join("turn-signer")
 }

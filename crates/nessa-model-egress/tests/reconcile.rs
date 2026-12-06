@@ -90,7 +90,7 @@ fn query(heard: &str) -> Vec<(String, String)> {
 }
 
 #[tokio::test]
-async fn the_anthropic_report_sums_one_workspace_over_every_page() {
+async fn spec_recon_003_the_anthropic_report_sums_one_workspace_over_every_page() {
     let (base, heard) = provider(&[
         (
             200,
@@ -144,7 +144,7 @@ async fn the_anthropic_report_sums_one_workspace_over_every_page() {
 }
 
 #[tokio::test]
-async fn the_anthropic_report_reads_the_default_workspace_and_days_not_there_yet() {
+async fn spec_recon_003_the_anthropic_report_reads_the_default_workspace_and_days_not_there_yet() {
     let (base, _) = provider(&[
         (
             200,
@@ -174,9 +174,11 @@ async fn the_anthropic_report_reads_the_default_workspace_and_days_not_there_yet
     );
 }
 
+type Case = (u16, &'static str, fn(&ReportError) -> bool);
+
 #[tokio::test]
-async fn a_report_that_is_refused_down_or_not_the_documented_shape_is_an_error() {
-    let cases: [(u16, &str, fn(&ReportError) -> bool); 9] = [
+async fn spec_recon_003_a_report_that_is_refused_down_or_malformed_is_an_error() {
+    let cases: [Case; 9] = [
         (401, "{}", |error| *error == ReportError::Refused(401)),
         (404, "{}", |error| *error == ReportError::Refused(404)),
         (429, "{}", |error| {
@@ -235,7 +237,7 @@ async fn a_report_that_is_refused_down_or_not_the_documented_shape_is_an_error()
 }
 
 #[tokio::test]
-async fn the_openai_report_sums_a_project_in_dollars() {
+async fn spec_recon_003_the_openai_report_sums_a_project_in_dollars() {
     let start = day("2025-12-06").start_ms() / 1000;
     let body = format!(
         r#"{{"object":"page","data":[{{"object":"bucket","start_time":{start},"end_time":{},"results":[
@@ -251,7 +253,7 @@ async fn the_openai_report_sums_a_project_in_dollars() {
         (200, r#"{"data":[],"has_more":false,"next_page":null}"#),
     ])
     .await;
-    let report = OpenaiCostReport::new(base);
+    let report = OpenaiCostReport::new(format!("{base}/v1"));
     let project = access(EgressProvider::Openai, "proj_nessa");
     assert_eq!(
         report.day(&project, day("2025-12-06")).await.unwrap(),
@@ -296,7 +298,7 @@ async fn reports_are_asked_of_the_account_s_provider() {
 }
 
 #[test]
-fn the_days_due_follow_the_last_written_day_up_to_the_last_final_day() {
+fn spec_recon_002_the_days_due_follow_the_last_written_day_up_to_the_last_final_day() {
     let today = day("2025-12-10");
     let noon = today.start_ms() + DAY_MS / 2;
     let texts = |days: Vec<UtcDay>| days.iter().map(UtcDay::to_string).collect::<Vec<_>>();
@@ -334,7 +336,7 @@ fn the_days_due_follow_the_last_written_day_up_to_the_last_final_day() {
 }
 
 #[test]
-fn drift_alerts_over_one_percent_or_one_dollar_whichever_is_more() {
+fn spec_recon_004_drift_alerts_over_one_percent_or_one_dollar_whichever_is_more() {
     let record = |provider: i64, ledger: i64| DayRecord {
         provider: cost(provider),
         ledger: cost(ledger),
@@ -392,7 +394,7 @@ fn red(provider: EgressProvider) -> PayerDays {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_run_writes_each_final_day_in_order_and_stops_where_a_report_is_missing() {
+async fn spec_recon_002_a_run_writes_each_final_day_in_order_and_stops_where_a_report_is_missing() {
     let directory = tempfile::tempdir().unwrap();
     let ledger = ledger(&directory);
     let today = day("2025-12-10");
@@ -538,7 +540,7 @@ async fn a_run_writes_each_final_day_in_order_and_stops_where_a_report_is_missin
 }
 
 #[tokio::test]
-async fn the_report_accounts_file_names_payers_and_the_schedule() {
+async fn spec_recon_005_the_report_accounts_file_names_payers_and_the_schedule() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("report-accounts.json");
     let accounts = FileReportAccounts::new(path.clone());

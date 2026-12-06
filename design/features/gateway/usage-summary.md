@@ -24,6 +24,9 @@ feature adds reads only: no state, no writer, no cache. The contract is
 - **USAGE-004**: Every count in the three sources lands in the total once and on at most one row, and paging by subject returns every row once in order, whatever the page size.
   Required scenarios: every-count-lands-once-and-pages-split-the-rows
 
+- **USAGE-005**: The answer names the last UTC day every reconciled payer was checked through against its provider's cost report (`reconciledThrough`, null before any day was checked), and the provider cost of the window's days that no ledger row explains (`unattributedMicros`, organization level, absent under a team filter). Unattributed cost is not part of any row or of the total.
+  Required scenarios: unattributed-cost-and-the-day-reconciled-through
+
 ## Plan
 
 - [x] `ledger-query` `UsageQuery::summary`: the groups, the whole and the newest settle time in one statement, so one snapshot on SQLite and Postgres.
@@ -31,7 +34,7 @@ feature adds reads only: no state, no writer, no cache. The contract is
 - [x] `chat-creations` `ConversationCreations::creations`: counts per creation owner and creator.
 - [x] `handler` `usage.summary` joins the three by subject in a pure function and pages by subject key.
 - [x] `wire` Move `usage.summary` out of `pending-wire.json` with its dispatch arm; `client.usage.summary`.
-- [ ] `reconcile` `reconciledThrough` and `unattributedMicros` (P3-3c).
+- [x] `reconcile` `reconciledThrough` and `unattributedMicros` ([usage-reconcile.md](usage-reconcile.md)).
 - [ ] `limit-steps` Stress steps `costLimitHard`, `costLimitLowered`, `costLimitLateUsage`, once team turns go through the egress (P2-5a PR 2c).
 
 ## Design notes
@@ -47,7 +50,7 @@ feature adds reads only: no state, no writer, no cache. The contract is
 
 ## Verification
 
-- `spec_usage_001_rows_join_spend_and_work_by_subject`, `spec_usage_001_a_persons_cost_within_a_team_adds_up_to_the_teams`, `spec_usage_002_a_window_is_whole_utc_days_at_most_366`, `spec_usage_003_member_refused`, `spec_usage_004_every_count_lands_once_and_pages_split_the_rows` in `crates/nessa-gateway/tests/product/usage.rs`. The last enumerates every subset of eight source records under each grouping and every page size. Every answer is validated against `UsageSummaryResult` in `v1.json`.
+- `spec_usage_001_rows_join_spend_and_work_by_subject`, `spec_usage_001_a_persons_cost_within_a_team_adds_up_to_the_teams`, `spec_usage_002_a_window_is_whole_utc_days_at_most_366`, `spec_usage_003_member_refused`, `spec_usage_004_every_count_lands_once_and_pages_split_the_rows`, `spec_usage_005_unattributed_cost_and_the_day_reconciled_through` in `crates/nessa-gateway/tests/product/usage.rs`. The last enumerates every subset of eight source records under each grouping and every page size. Every answer is validated against `UsageSummaryResult` in `v1.json`.
 - Ledger contract suite on SQLite and Postgres: `usage_sums_by_organization_team_and_person`, `usage_leaves_out_refusals_other_windows_and_other_organizations`.
 - `activity_counts_what_each_actor_opened_and_closed_in_the_window` (issue store), `creations_count_each_creators_new_conversations_under_the_owner_they_were_made_for` (conversation store), `every_utc_day_reads_back_as_written`.
 - Stress step `usageSummary`.

@@ -52,7 +52,7 @@ impl ProviderUsageReport for OpenaiCostReport {
         access: &ReportAccess,
         day: UtcDay,
     ) -> Result<Option<ProviderDay>, ReportError> {
-        let url = format!("{}/v1/organization/costs", self.base.trim_end_matches('/'));
+        let url = format!("{}/organization/costs", self.base.trim_end_matches('/'));
         let (from, to) = (day.start_ms() / 1000, day.end_ms() / 1000);
         let mut cost = CostMicros::ZERO;
         let mut found = false;

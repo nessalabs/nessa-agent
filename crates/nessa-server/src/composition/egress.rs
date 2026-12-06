@@ -3,25 +3,33 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use nessa_deployment::application::Scheduler;
 use nessa_deployment::Epoch;
 use nessa_gateway::cli::entrypoint::EGRESS_HELP;
 use nessa_gateway::conversation::application::model_accounts::ModelAccountStore;
 use nessa_gateway::env::{self as gateway_env, Environment};
 use nessa_gateway::product::{BudgetRoutes, ModelAccountRoutes};
+use nessa_model_egress::application::reconcile::FINAL_AFTER_MS;
 use nessa_model_egress::application::{
-    AccountsAt, CostLimitStore, EgressStoreError, LimitApplied, RowPage, RowQuery, UsageGrouping,
-    UsageQuery, UsageRead, UsageTotals, UsageWindow,
+    AccountsAt, CostLimitStore, DayRecorded, EgressStoreError, LimitApplied, PayerDays,
+    ProviderDays, ProviderUsageReport, Reconciler, RowPage, RowQuery, UsageGrouping, UsageQuery,
+    UsageRead, UsageTotals, UsageWindow,
 };
 use nessa_model_egress::application::{
     Egress, EgressParts, EgressStore, EpochView, Held, ModelGateway, TokenVerifier,
 };
-use nessa_model_egress::domain::{BudgetScope, CostLimit, LimitPeriod, LimitsAt, PriceTable};
+use nessa_model_egress::domain::{
+    BudgetScope, CostLimit, CostMicros, LimitPeriod, LimitsAt, PriceTable, UtcDay,
+};
 use nessa_model_egress::infrastructure::anthropic::{self, AnthropicGateway};
 use nessa_model_egress::infrastructure::keys_file::FileModelKeys;
 use nessa_model_egress::infrastructure::openai::{self, OpenaiGateway};
 use nessa_model_egress::infrastructure::price_book;
 use nessa_model_egress::infrastructure::route_term::CachedTerm;
 use nessa_model_egress::infrastructure::signer::{Ed25519Check, SignerFiles};
+use nessa_model_egress::infrastructure::usage_reports::{
+    AnthropicCostReport, FileReportAccounts, OpenaiCostReport, ProviderReports,
+};
 use nessa_model_egress::infrastructure::{http, Ledger, SCHEMA};
 use nessa_model_egress::LOCAL_DEPLOYMENT;
 use nessa_sql::SqlStore;
@@ -249,6 +257,13 @@ impl Place {
             .map_or_else(|| gateway_env::turn_signer(&self.namespace), PathBuf::from)
     }
 
+    fn report_accounts(&self) -> PathBuf {
+        variable("NESSA_EGRESS_REPORT_ACCOUNTS").map_or_else(
+            || gateway_env::egress_report_accounts(&self.namespace),
+            PathBuf::from,
+        )
+    }
+
     fn model_keys(&self) -> PathBuf {
         variable("NESSA_EGRESS_MODEL_KEYS").map_or_else(
             || gateway_env::egress_model_keys(&self.namespace),
@@ -314,6 +329,67 @@ pub(super) fn model_account_routes(
 pub(super) struct LedgerRoutes {
     pub(super) budgets: Arc<BudgetRoutes>,
     pub(super) usage: Arc<dyn UsageQuery>,
+    reports: FileReportAccounts,
+    days: Arc<dyn ProviderDays>,
+}
+
+const RECONCILE_EVERY: Duration = Duration::from_secs(60 * 60);
+const RECONCILE_AT_LEAST_EVERY: Duration = Duration::from_millis(250);
+
+impl LedgerRoutes {
+    pub(super) fn reconcile(self, scheduler: &dyn Scheduler, organization: String) {
+        let Self { reports, days, .. } = self;
+        scheduler.spawn(
+            "reconcile_provider_days",
+            Box::pin(async move {
+                let accounts = Arc::new(reports);
+                let providers: Arc<dyn ProviderUsageReport> = Arc::new(ProviderReports {
+                    anthropic: Arc::new(AnthropicCostReport::new(
+                        variable("NESSA_EGRESS_ANTHROPIC_URL")
+                            .unwrap_or_else(|| anthropic::DEFAULT_BASE.into()),
+                    )),
+                    openai: Arc::new(OpenaiCostReport::new(
+                        variable("NESSA_EGRESS_OPENAI_URL")
+                            .unwrap_or_else(|| openai::DEFAULT_BASE.into()),
+                    )),
+                });
+                loop {
+                    let (schedule, any) = match accounts.read().await {
+                        Ok(Some(file)) => (Some(file.schedule), !file.accounts.is_empty()),
+                        Ok(None) => (None, false),
+                        Err(error) => {
+                            tracing::warn!(%error, "the report accounts file could not be read");
+                            (None, false)
+                        }
+                    };
+                    let every = schedule
+                        .and_then(|schedule| schedule.every_ms)
+                        .map_or(RECONCILE_EVERY, Duration::from_millis)
+                        .max(RECONCILE_AT_LEAST_EVERY);
+                    if let Some(schedule) = schedule.filter(|_| any) {
+                        let now_ms = nessa_timer::clock::wall_now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map_or(0, |elapsed| {
+                                u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+                            });
+                        let done = Reconciler {
+                            organization: organization.clone(),
+                            accounts: accounts.clone(),
+                            reports: providers.clone(),
+                            days: days.clone(),
+                            final_after_ms: schedule.final_after_ms.unwrap_or(FINAL_AFTER_MS),
+                        }
+                        .run(now_ms)
+                        .await;
+                        if done.failed > 0 {
+                            tracing::warn!(?done, "a provider reconciliation run had failures");
+                        }
+                    }
+                    nessa_timer::clock::sleep(every).await;
+                }
+            }),
+        );
+    }
 }
 
 pub(super) fn ledger_routes(config: &Environment) -> Option<LedgerRoutes> {
@@ -336,7 +412,9 @@ pub(super) fn ledger_routes(config: &Environment) -> Option<LedgerRoutes> {
             limits: ledger.clone(),
             usage: ledger.clone(),
         }),
-        usage: ledger,
+        usage: ledger.clone(),
+        reports: FileReportAccounts::new(ledger.place.report_accounts()),
+        days: ledger,
     })
 }
 
@@ -397,6 +475,22 @@ impl CostLimitStore for LedgerOnUse {
         fingerprint: &str,
     ) -> Result<Option<LimitApplied>, EgressStoreError> {
         self.ledger().await?.replayed(request, fingerprint).await
+    }
+}
+
+#[async_trait::async_trait]
+impl ProviderDays for LedgerOnUse {
+    async fn last_day(&self, days: &PayerDays) -> Result<Option<UtcDay>, EgressStoreError> {
+        self.ledger().await?.last_day(days).await
+    }
+
+    async fn record(
+        &self,
+        days: &PayerDays,
+        day: UtcDay,
+        provider: CostMicros,
+    ) -> Result<DayRecorded, EgressStoreError> {
+        self.ledger().await?.record(days, day, provider).await
     }
 }
 

@@ -7,10 +7,12 @@ use nessa_agent_launch::spec::EgressProvider;
 use crate::application::{ProviderDay, ProviderUsageReport, ReportAccess, ReportError};
 use crate::domain::{CostMicros, UtcDay};
 
+type Asked = (EgressProvider, String, UtcDay);
+
 #[derive(Default)]
 pub struct FakeUsageReport {
-    days: Mutex<BTreeMap<(EgressProvider, String, UtcDay), Result<CostMicros, ReportError>>>,
-    asked: Mutex<Vec<(EgressProvider, String, UtcDay)>>,
+    days: Mutex<BTreeMap<Asked, Result<CostMicros, ReportError>>>,
+    asked: Mutex<Vec<Asked>>,
 }
 
 impl FakeUsageReport {
