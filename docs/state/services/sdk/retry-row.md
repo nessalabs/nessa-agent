@@ -14,6 +14,7 @@ sources:
   - crates/nessa-sdk/src/domain/agent_execution/executions/value_objects/resumption.rs
   - crates/nessa-conversation/src/application/service/resumption.rs
   - crates/nessa-projection/src/projection.rs
+  - crates/nessa-conversation/src/application/service/event_read.rs
   - crates/nessa-gateway/src/product/conversation.rs
   - src/desktop/workspace/model/retry.ts
   - src/desktop/workspace/adapters/gateway/gateway-views.ts
@@ -61,6 +62,7 @@ four Failed lines. The chat now folds the chain into one message.
 | Which turn carries on which | the SDK's resume (`InvocationRecord::resumed_from`) | published as `resumedFrom` on the successor |
 | Which try a turn is | the successor's own identity (`Resumption::attempt`) | published as `resumeAttempt`, so a view listing only part of a chain still counts its tries |
 | How a try ended | its ending edge, the first scheduling edge that left Queued or Running (`InvocationRecord::ending`), with its result | the projection reads the status here; a `NotResumed` edge the host appends later says only that no try follows, and never changes it |
+| What the event feed says of a `NotResumed` edge | the edge's own cause and the stage before it (`event_read.rs`, `project_events`) | `state.changed` with status `not_resumed` after an ended turn; `cancelled` only when the edge is itself the ending |
 | Which ended turn is owed | the history's owed rule (`owed_turn_ids`), with a successor left in the chain | marked by the projection; a usage limit or a sign-in refusal is never marked |
 | Whether a try will follow, and when | the gateway's retry loop (`failure_retry`: its unfinished mark, not left to the next opening, which the loop records when it gives up) | the gateway keeps `retryOwed` only while this holds, adds `retryAtMs`, and publishes a live change whenever it schedules or gives up |
 | What the row says | the window (`model/retry.ts`) | read from the chain's newest try alone; never kept |
@@ -139,6 +141,9 @@ that did not end owing work. Each breaks its rule.
 - `crates/nessa-projection/tests/projection.rs`: a failed turn the host
   stops resuming stays failed, with or without a saved result, and a cut-off
   turn stays cancelled.
+- `crates/nessa-conversation/tests/conversation/event_read.rs`: a decision
+  not to resume an ended turn is `not_resumed` in the event feed, and a
+  cancellation only when it is the ending.
 - `crates/nessa-conversation/tests/conversation/resumption.rs`: a failure
   waits only while the loop will send a try, with its due time; a failure
   that outlasts its retries stays failed once the loop records `NotResumed`.

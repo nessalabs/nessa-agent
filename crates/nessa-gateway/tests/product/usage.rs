@@ -1,11 +1,13 @@
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use super::super::budgets::tests::{call, holding, ledger, spend, NOW};
 use super::super::groups::tests::{code, registry, session};
 use super::super::state::ProductRouteState;
 use super::{page, summarize, Counts, Sources, UsageRoutes};
 use async_trait::async_trait;
+use nessa_agent_launch::protocol::PayerKind;
+use nessa_agent_launch::spec::EgressProvider;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_conversation::application::{
@@ -18,9 +20,10 @@ use nessa_issues::domain::{
 };
 use nessa_issues::infrastructure::LocalIssueStore;
 use nessa_model_egress::application::{
-    EgressStoreError, UsageGrouping, UsageQuery, UsageTotal, UsageTotals, UsageWindow,
+    DayRecorded, EgressStoreError, PayerDays, ProviderDays, UsageGrouping, UsageQuery, UsageTotal,
+    UsageTotals, UsageWindow,
 };
-use nessa_model_egress::domain::CostMicros;
+use nessa_model_egress::domain::{CostMicros, UtcDay};
 use nessa_model_egress::infrastructure::Ledger;
 use serde_json::{json, Value};
 
@@ -66,6 +69,26 @@ impl UsageQuery for NoLedger {
         _: &UsageGrouping,
     ) -> Result<UsageTotals, EgressStoreError> {
         Err(EgressStoreError::Unavailable("down".into()))
+    }
+}
+
+struct Reconciling {
+    ledger: Ledger,
+    payers: Arc<Mutex<Vec<PayerDays>>>,
+}
+
+#[async_trait]
+impl UsageQuery for Reconciling {
+    async fn summary(
+        &self,
+        window: &UsageWindow,
+        by: &UsageGrouping,
+    ) -> Result<UsageTotals, EgressStoreError> {
+        let window = UsageWindow {
+            payers: self.payers.lock().unwrap().clone(),
+            ..window.clone()
+        };
+        self.ledger.summary(&window, by).await
     }
 }
 
@@ -171,6 +194,7 @@ struct Fixture {
     state: ProductRouteState,
     session: AuthenticatedSession,
     ledger: Ledger,
+    payers: Arc<Mutex<Vec<PayerDays>>>,
     issues: Arc<LocalIssueStore>,
     _directory: tempfile::TempDir,
 }
@@ -180,11 +204,15 @@ async fn fixture(role: MembershipRole, creations: Vec<CreationCount>) -> Fixture
     let (state, session) = session(role, registry(&directory)).await;
     let ledger = ledger(&directory);
     holding(&ledger).await;
+    let payers = Arc::new(Mutex::new(Vec::new()));
     let private = directory.path().join("issues");
     nessa_local_storage::create_directory(&private).unwrap();
     let issues = Arc::new(LocalIssueStore::open(&private.join("issues.sqlite3")).unwrap());
     let state = state.with_usage(Arc::new(UsageRoutes {
-        usage: Arc::new(ledger.clone()),
+        usage: Arc::new(Reconciling {
+            ledger: ledger.clone(),
+            payers: payers.clone(),
+        }),
         issues: issues.clone(),
         conversations: Arc::new(Creations(creations)),
     }));
@@ -192,6 +220,7 @@ async fn fixture(role: MembershipRole, creations: Vec<CreationCount>) -> Fixture
         state,
         session,
         ledger,
+        payers,
         issues,
         _directory: directory,
     }
@@ -243,7 +272,7 @@ async fn spec_usage_001_rows_join_spend_and_work_by_subject() {
     assert_eq!(organization["to"], NEXT_DAY);
     assert_eq!(organization["asOfMs"], NOW);
     assert_eq!(organization["reconciledThrough"], Value::Null);
-    assert!(organization.get("unattributedMicros").is_none());
+    assert_eq!(organization["unattributedMicros"], 0);
     assert!(organization.get("next").is_none());
 
     let teams = summary(&fixture, window("team")).await.unwrap();
@@ -367,6 +396,79 @@ async fn spec_usage_001_a_persons_cost_within_a_team_adds_up_to_the_teams() {
     assert_eq!(design_row["costMicros"], 12);
     assert_eq!(teams["rows"], json!([design_row]));
     assert_eq!(teams["total"]["costMicros"], 112);
+}
+
+#[tokio::test]
+async fn spec_usage_005_unattributed_cost_and_the_day_reconciled_through() {
+    let fixture = fixture(MembershipRole::Admin, Vec::new()).await;
+    let listed = call(&fixture.state, &fixture.session, "group.list", json!({}))
+        .await
+        .unwrap();
+    let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
+    let made = call(
+        &fixture.state,
+        &fixture.session,
+        "group.create",
+        json!({"revision": listed["revision"], "parentId": root, "name": "Design"}),
+    )
+    .await
+    .unwrap();
+    let design = made["groupId"].as_str().unwrap().to_owned();
+    spend(&fixture.ledger, 1, &design, "alice", 5).await;
+    let days = PayerDays {
+        organization: ORGANIZATION.into(),
+        payer_kind: PayerKind::Team,
+        payer_group: "grp_payer".into(),
+        provider: EgressProvider::Anthropic,
+    };
+    let day = UtcDay::parse(DAY).unwrap();
+    fixture.ledger.set_store_clock(Some(day.end_ms()));
+    let recorded = fixture
+        .ledger
+        .record(&days, day, CostMicros::new(40).unwrap())
+        .await
+        .unwrap();
+    assert!(matches!(recorded, DayRecorded::Written(_)));
+    let unnamed = summary(
+        &fixture,
+        json!({"from": DAY, "to": NEXT_DAY, "by": "organization"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(unnamed["unattributedMicros"], 40);
+    assert_eq!(unnamed["reconciledThrough"], Value::Null);
+    fixture.payers.lock().unwrap().push(days.clone());
+    let window = |from: &str, to: &str, by: &str| json!({"from": from, "to": to, "by": by});
+    for by in ["organization", "team", "person"] {
+        let inside = summary(&fixture, window(DAY, NEXT_DAY, by)).await.unwrap();
+        assert_eq!(inside["unattributedMicros"], 40, "{by}");
+        assert_eq!(inside["reconciledThrough"], DAY, "{by}");
+        assert_eq!(inside["total"]["costMicros"], 5, "{by}");
+    }
+    let later = summary(&fixture, window(NEXT_DAY, "2025-12-08", "organization"))
+        .await
+        .unwrap();
+    assert_eq!(later["unattributedMicros"], 0);
+    assert_eq!(later["reconciledThrough"], DAY);
+    let within = summary(
+        &fixture,
+        json!({"from": DAY, "to": NEXT_DAY, "by": "person", "teamId": design}),
+    )
+    .await
+    .unwrap();
+    assert!(within.get("unattributedMicros").is_none());
+    assert_eq!(within["reconciledThrough"], DAY);
+    fixture.payers.lock().unwrap().push(PayerDays {
+        provider: EgressProvider::Openai,
+        ..days
+    });
+    let behind = summary(
+        &fixture,
+        json!({"from": DAY, "to": NEXT_DAY, "by": "organization"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(behind["reconciledThrough"], Value::Null);
 }
 
 #[tokio::test]

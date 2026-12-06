@@ -82,6 +82,12 @@ pub trait DeploymentAdministration: Send + Sync + 'static {
 
     async fn recreate(&self, confirm: &DeploymentId) -> Result<Recreated, AdminError>;
 
+    async fn restorable(
+        &self,
+        grant: &LeaseGrant,
+        source: &RestoreSource,
+    ) -> Result<(), AdminError>;
+
     async fn adopt_restore(
         &self,
         grant: &LeaseGrant,
