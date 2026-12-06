@@ -714,14 +714,6 @@ fn initiator(person: Option<&str>) -> Initiator {
     }
 }
 
-fn launch_agent(name: &str) -> Option<LaunchAgent> {
-    match name {
-        "claude" => Some(LaunchAgent::Claude),
-        "codex" => Some(LaunchAgent::Codex),
-        _ => None,
-    }
-}
-
 fn cleaned(cleanup: Cleanup) -> Result<CloseOutcome, AgentError> {
     if cleanup.confirmed {
         Ok(CloseOutcome {
@@ -1102,7 +1094,7 @@ impl OrgSandboxes for OrgSandboxService {
         open: SandboxOpen<'a>,
     ) -> SandboxFuture<'a, Result<Arc<dyn SandboxRun>, LeaseRefusal>> {
         Box::pin(async move {
-            let agent = launch_agent(open.agent).ok_or(LeaseRefusal::AgentUnavailable)?;
+            let agent = LaunchAgent::named(open.agent).ok_or(LeaseRefusal::AgentUnavailable)?;
             let run = open.lease.as_str().to_owned();
             let opened = self
                 .open_entry(

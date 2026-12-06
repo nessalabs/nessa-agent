@@ -1,8 +1,11 @@
 # Enterprise P2-6a: the org sandbox runner as root and as an image.
 # The root job runs tests/root_sandbox.rs (contract case 8: a task uid's plain
 # curl reaches an allowed host through the runner's proxy, nothing else does)
-# in its own network namespace. The image job builds deploy/sandbox-image and
-# checks the runner boots in it with nftables and reaches its serving line.
+# in its own network namespace, then the provider contract on the
+# local-process provider with the real runner, not as root (case 13: each
+# runner says hello to the address it was started with). The image job builds
+# deploy/sandbox-image and checks the runner boots in it with nftables and
+# reaches its serving line.
 name: Sandbox runner
 on:
   pull_request:
@@ -96,6 +99,14 @@ jobs:
           while read -r binary; do
             sudo --preserve-env=RUST_BACKTRACE,RUST_LOG,NESSA_REQUIRE_ROOT_TESTS "$binary" < /dev/null
           done < "$RUNNER_TEMP/root-tests"
+      - name: The provider contract with the real runner (case 13)
+        shell: bash
+        env:
+          NESSA_REQUIRE_REAL_RUNNER: "1"
+        run: |
+          cargo build -p nessa-sandbox-runner --bin nessa-sandbox-runner
+          NESSA_SANDBOX_RUNNER="$PWD/target/debug/nessa-sandbox-runner" \
+            cargo test -p nessa-sandbox --test local_process the_real_runner
 
   image:
     name: Sandbox image boots

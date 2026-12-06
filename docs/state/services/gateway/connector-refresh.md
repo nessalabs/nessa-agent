@@ -76,10 +76,10 @@ model:
 modelCheck:
   sourceRevision: "1c72a0afe6e0f797d189053b42c5fcf0eae292ad"
   checker: tlc-1.7.4
-  date: 2026-12-06T05:55:25.029Z
+  date: 2026-12-06T12:27:45.508Z
   config: tla/services/gateway/ConnectorRefresh.cfg
-  modelDigest: 4ee6c16287eb50e5ec60786386751029c167f20d210dba70eadd23962b3cbf23
-  states: 1944
+  modelDigest: 3f1083260a32993cbb01297d49cb024031a176c38347c135ee5038805ce3ba41
+  states: 1964
   held:
     - TypeOK
     - NoRefreshReuse
@@ -124,6 +124,7 @@ stateDiagram-v2
     Posted --> Ready: Publish g+1 (own claim still there)
     Posted --> NeedsConsent: refused or answer lost
     Claimed --> NeedsConsent: new leader finds a lower epoch's claim (Takeover)
+    Ready --> NeedsConsent: the connector answers 403 insufficient_scope to the row's own generation, no claim held (ScopeRefused)
     NeedsConsent --> Pending: first callback of the attempt (latest attempt, PKCE, starting session)
     Pending --> Ready: the starting admin confirms the shown account
 ```

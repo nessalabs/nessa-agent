@@ -14,18 +14,28 @@
 //! JSON line of at most [`MAX_HELLO_BYTES`] within [`HELLO_TIMEOUT`] is closed
 //! without an answer.
 use super::grants::ConversationGrants;
-use crate::mcp_servers::application::BuiltInServer;
+use super::TeamRelay;
+use crate::mcp_servers::application::{BuiltInServer, TeamSession, TeamStandIn};
 use crate::mcp_servers::domain::{
-    admit, configuration_digest, remote_configuration_digest, ConfigurationKey, StandInRefusal,
+    admit, configuration_digest, remote_configuration_digest, team_configuration_digest,
+    ConfigurationKey, StandInRefusal,
 };
 #[cfg(unix)]
 use crate::timer::clock;
+use nessa_mcp_authorization::application::team_connectors::ConnectorId;
+use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_sdk::infrastructure::mcp::{
-    McpError, McpOwner, McpServerLaunch, McpServers, McpSession, RemoteMcpServer,
-    INITIALIZE_TIMEOUT,
+    reaches_server, CallGate, McpError, McpOwner, McpServerLaunch, McpServers, McpSession,
+    RemoteMcpServer, INITIALIZE_TIMEOUT,
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, io, path::Path, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeMap,
+    io,
+    path::Path,
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 use tokio::io::{
     AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader,
 };
@@ -41,6 +51,15 @@ const NO_CONVERSATION: &str =
     "this MCP stand-in belongs to no open conversation; start a new session";
 /// What a stand-in of a server since removed is told.
 const UNKNOWN: &str = "no MCP server is configured under that name";
+/// What a team chat's stand-in for anything but its profile's connectors is told.
+const NOT_TEAM: &str = "this chat belongs to a team: it reaches its profile's connectors only";
+/// What a person's session is told once its chat belongs to a team.
+const NOW_TEAM: &str = "this chat belongs to a team now; start a new session";
+/// What a team connector's session is told once the chat's profile no longer has it.
+const DETACHED: &str = "connector_use_denied";
+/// What a team chat's stand-in is told before the team's connectors are wired.
+const REACH_UNKNOWN: &str = "this chat's reach could not be read; try again";
+const TEAM_UNREADY: &str = "team connectors are not ready yet; start a new session";
 /// What a stand-in of a server since edited is told.
 const CHANGED: &str = "the MCP server is configured differently now; start a new session";
 
@@ -69,6 +88,57 @@ pub fn built_in_digest(key: &ConfigurationKey, server: &dyn BuiltInServer) -> St
         inputs.extend(skills.digest_inputs());
     }
     configuration_digest(key, Path::new(server.name()), &inputs, &BTreeMap::new())
+}
+
+/// The digest a team chat's stand-in for `stand_in` carries, keyed with
+/// this process's `key`: the connector and its URL.
+pub fn team_digest(key: &ConfigurationKey, stand_in: &TeamStandIn) -> String {
+    team_configuration_digest(key, stand_in.connector.as_str(), stand_in.url.as_str())
+}
+
+/// Where the team relay is put once composition has it; the stand-ins and
+/// the relay read the same one.
+pub type TeamSlot = Arc<OnceLock<Arc<dyn TeamRelay>>>;
+
+/// What a chat's session may reach, asked again before each of its requests:
+/// a person's session only while the chat is still a person's, a team
+/// connector's only while the chat's profile still has it, and a request that
+/// reaches what the server holds only when `connector.use` allows it now.
+struct ChatGate {
+    team: Arc<dyn TeamRelay>,
+    session: SessionId,
+    connector: Option<ConnectorId>,
+}
+
+#[async_trait::async_trait]
+impl CallGate for ChatGate {
+    async fn admit(&self, method: &str) -> Result<(), String> {
+        let Some(connector) = &self.connector else {
+            return match self.team.session(&self.session).await {
+                TeamSession::Personal => Ok(()),
+                TeamSession::Team(_) => Err(NOW_TEAM.to_owned()),
+                TeamSession::Unknown => Err(REACH_UNKNOWN.to_owned()),
+            };
+        };
+        if reaches_server(method) {
+            return self
+                .team
+                .admit(&self.session, connector, method)
+                .await
+                .map(|_| ());
+        }
+        match self.team.session(&self.session).await {
+            TeamSession::Team(stand_ins)
+                if stand_ins
+                    .iter()
+                    .any(|stand_in| &stand_in.connector == connector) =>
+            {
+                Ok(())
+            }
+            TeamSession::Unknown => Err(REACH_UNKNOWN.to_owned()),
+            _ => Err(DETACHED.to_owned()),
+        }
+    }
 }
 
 /// What a stand-in says first.
@@ -187,6 +257,9 @@ pub struct Relay {
     key: ConfigurationKey,
     /// The servers the gateway serves itself, each admitted by its own digest.
     built_in: Vec<Arc<dyn BuiltInServer>>,
+    /// Whose chats are a team's, and their connectors; `None` serves every
+    /// chat as a person's.
+    team: Option<TeamSlot>,
 }
 impl Relay {
     pub fn new(servers: McpServers, grants: ConversationGrants, key: ConfigurationKey) -> Self {
@@ -195,6 +268,29 @@ impl Relay {
             grants,
             key,
             built_in: Vec::new(),
+            team: None,
+        }
+    }
+
+    /// This relay, asking `team` which chats are a team's before admitting
+    /// their stand-ins: until it is filled, every stand-in is refused.
+    pub fn with_team(mut self, team: TeamSlot) -> Self {
+        self.team = Some(team);
+        self
+    }
+
+    async fn team_session(
+        &self,
+        session: &SessionId,
+    ) -> Result<Option<(Arc<dyn TeamRelay>, Vec<TeamStandIn>)>, String> {
+        let Some(slot) = &self.team else {
+            return Ok(None);
+        };
+        let team = slot.get().cloned().ok_or_else(|| TEAM_UNREADY.to_owned())?;
+        match team.session(session).await {
+            TeamSession::Personal => Ok(None),
+            TeamSession::Team(stand_ins) => Ok(Some((team, stand_ins))),
+            TeamSession::Unknown => Err(REACH_UNKNOWN.to_owned()),
         }
     }
 
@@ -287,11 +383,17 @@ impl Relay {
             let _ = write_line(&mut output, &answer).await;
             return;
         };
-        if let Some(server) = self
-            .built_in
-            .iter()
-            .find(|server| server.name() == hello.server)
-        {
+        let team = match self.team_session(owner.session()).await {
+            Ok(team) => team,
+            Err(message) => {
+                let answer = refused(StandInRefusal::Unavailable, message);
+                let _ = write_line(&mut output, &answer).await;
+                return;
+            }
+        };
+        if let Some(server) = self.built_in.iter().find(|server| {
+            server.name() == hello.server && !(team.is_some() && server.person_credentials())
+        }) {
             let digests = BTreeMap::from([(
                 server.name().to_owned(),
                 built_in_digest(&self.key, server.as_ref()),
@@ -305,15 +407,44 @@ impl Relay {
                 return;
             }
             let session = owner.session().clone();
+            let gate = self
+                .team
+                .as_ref()
+                .and_then(|slot| slot.get().cloned())
+                .filter(|_| server.person_credentials())
+                .map(|team| -> Arc<dyn CallGate> {
+                    Arc::new(ChatGate {
+                        team,
+                        session: session.clone(),
+                        connector: None,
+                    })
+                });
             super::built_in::serve(
                 server.clone(),
                 session,
                 hello.session,
                 self.grants.clone(),
+                gate,
                 input,
                 output,
             )
             .await;
+            return;
+        }
+        if let Some((team, stand_ins)) = team {
+            let answer = self.serve_team(&hello, owner, team, &stand_ins).await;
+            match answer {
+                Ok(session) => {
+                    if write_line(&mut output, &Answer::Accepted).await.is_err() {
+                        session.close().await;
+                        return;
+                    }
+                    session.serve(input, output).await;
+                }
+                Err((reason, message)) => {
+                    let _ = write_line(&mut output, &refused(reason, message)).await;
+                }
+            }
             return;
         }
         let admitted = match self.admitted(&hello) {
@@ -326,6 +457,17 @@ impl Relay {
                 let _ = write_line(&mut output, &refused(reason, message.into())).await;
                 return;
             }
+        };
+        let owner = match self.team.as_ref().and_then(|slot| slot.get().cloned()) {
+            Some(team) => {
+                let session = owner.session().clone();
+                owner.gated(Arc::new(ChatGate {
+                    team,
+                    session,
+                    connector: None,
+                }))
+            }
+            None => owner,
         };
         let session = match self.open_admitted(&admitted, owner).await {
             Ok(session) => session,
@@ -340,6 +482,36 @@ impl Relay {
         }
         // The reader keeps whatever it buffered past the hello.
         session.serve(input, output).await;
+    }
+
+    /// A team chat's stand-in: one of its profile's connectors as they are
+    /// now, opened under the team's credential, each request checked against
+    /// the turn running then ([`CallGate`]).
+    async fn serve_team(
+        &self,
+        hello: &Hello,
+        owner: McpOwner,
+        team: Arc<dyn TeamRelay>,
+        stand_ins: &[TeamStandIn],
+    ) -> Result<McpSession, (StandInRefusal, String)> {
+        let Some(stand_in) = stand_ins
+            .iter()
+            .find(|stand_in| stand_in.name == hello.server)
+        else {
+            return Err((StandInRefusal::UnknownServer, NOT_TEAM.into()));
+        };
+        let digests = BTreeMap::from([(stand_in.name.clone(), team_digest(&self.key, stand_in))]);
+        admit(&hello.server, &hello.configuration, &digests)
+            .map_err(|reason| (reason, CHANGED.to_owned()))?;
+        let session = owner.session().clone();
+        let gate = Arc::new(ChatGate {
+            team: team.clone(),
+            session: session.clone(),
+            connector: Some(stand_in.connector.clone()),
+        });
+        team.open(&session, stand_in, owner.gated(gate))
+            .await
+            .map_err(opening_refused)
     }
 
     /// Accept stand-ins on `relay` until the task is dropped.
@@ -429,3 +601,7 @@ pub async fn bind(socket: &std::path::Path) -> io::Result<BoundRelay> {
         _lock: lock,
     })
 }
+
+#[cfg(all(test, unix))]
+#[path = "../../../tests/mcp_servers/team_relay.rs"]
+mod team_tests;

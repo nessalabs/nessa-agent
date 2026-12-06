@@ -805,7 +805,7 @@ impl ConversationService {
         drop(live);
         if let (true, Some(slot)) = (ours, slot) {
             if !slot.stopping.load(std::sync::atomic::Ordering::SeqCst) {
-                self.reopen_ended(id, slot).await;
+                self.reopen_ended(id, slot, super::Reopen::Ended).await;
             }
         }
     }

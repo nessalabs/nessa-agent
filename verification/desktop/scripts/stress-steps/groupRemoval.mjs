@@ -7,6 +7,7 @@ import { prompt, settled } from "../lib/stress-shared.mjs"
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
   knob: "groupRemovals",
+  needs: ["modelProvider"],
   default: 1,
   what: "a person taken out of a group loses its work at once: the list they follow drops the group's conversation on its next page, the view they follow ends, and what they send next is refused, while the person still in the group goes on",
   after: 310,

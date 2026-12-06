@@ -68,6 +68,18 @@ pub fn remote_configuration_digest(key: &ConfigurationKey, id: &str, url: &str) 
     finished(hash)
 }
 
+pub fn team_configuration_digest(key: &ConfigurationKey, connector: &str, url: &str) -> String {
+    let mut hash = keyed(key);
+    let mut field = |bytes: &[u8]| {
+        hash.update(&(bytes.len() as u64).to_be_bytes());
+        hash.update(bytes);
+    };
+    field(b"team");
+    field(connector.as_bytes());
+    field(url.as_bytes());
+    finished(hash)
+}
+
 pub fn configuration_digest(
     key: &ConfigurationKey,
     command: &Path,
@@ -144,5 +156,71 @@ pub fn admit(
         None => Err(StandInRefusal::UnknownServer),
         Some(current) if current != configuration => Err(StandInRefusal::ConfigurationChanged),
         Some(_) => Ok(()),
+    }
+}
+
+/// The most bytes in a team connector's server name, as an agent's MCP
+/// configuration takes it.
+pub const MAX_TEAM_SERVER_NAME_BYTES: usize = 64;
+
+/// The start every built-in server's name has, and no team connector's.
+pub const BUILT_IN_SERVER_PREFIX: &str = "nessa-";
+
+/// Whether `name`, in any case, is kept for the built-in servers.
+pub fn reserved_for_built_in(name: &str) -> bool {
+    name.len() >= BUILT_IN_SERVER_PREFIX.len()
+        && name.as_bytes()[..BUILT_IN_SERVER_PREFIX.len()]
+            .eq_ignore_ascii_case(BUILT_IN_SERVER_PREFIX.as_bytes())
+}
+
+/// The server name a team connector is offered under: its display name with
+/// every run of other characters made one `-`, at most
+/// [`MAX_TEAM_SERVER_NAME_BYTES`] bytes, or `fallback` (its id) when nothing
+/// of the name is left or it is [`reserved_for_built_in`]. Only ASCII letters, digits, `-` and single `_` inside
+/// the name survive, which every agent's MCP configuration accepts.
+pub fn team_server_name(display: &str, fallback: &str) -> String {
+    let mut name = String::new();
+    for character in display.chars() {
+        let kept = character.is_ascii_alphanumeric() || character == '_';
+        if kept && !(character == '_' && name.ends_with('_')) {
+            name.push(character);
+        } else if !kept && !name.is_empty() && !name.ends_with('-') {
+            name.push('-');
+        }
+    }
+    name.truncate(MAX_TEAM_SERVER_NAME_BYTES);
+    let name = name.trim_matches(|c| c == '-' || c == '_');
+    if name.is_empty() || reserved_for_built_in(name) {
+        fallback.to_owned()
+    } else {
+        name.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod team_server_name_tests {
+    use super::team_server_name;
+
+    #[test]
+    fn spec_conn_008_server_names_are_mcp_safe() {
+        assert_eq!(team_server_name("teamtools", "cn_x"), "teamtools");
+        assert_eq!(
+            team_server_name("Linear Production", "cn_x"),
+            "Linear-Production"
+        );
+        assert_eq!(team_server_name("a__b", "cn_x"), "a_b");
+        assert_eq!(team_server_name("_edge_", "cn_x"), "edge");
+        assert_eq!(team_server_name("Écrit", "cn_x"), "crit");
+        assert_eq!(team_server_name("☃", "cn_abcdefghij"), "cn_abcdefghij");
+        let long = "x".repeat(100);
+        assert_eq!(team_server_name(&long, "cn_x").len(), 64);
+    }
+
+    #[test]
+    fn spec_conn_008_built_in_names_are_never_taken() {
+        assert_eq!(team_server_name("nessa-agents", "cn_x"), "cn_x");
+        assert_eq!(team_server_name("Nessa Issues", "cn_x"), "cn_x");
+        assert_eq!(team_server_name("nessa", "cn_x"), "nessa");
+        assert_eq!(team_server_name("nessaish", "cn_x"), "nessaish");
     }
 }

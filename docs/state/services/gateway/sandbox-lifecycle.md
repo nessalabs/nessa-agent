@@ -17,6 +17,7 @@ sources:
   - crates/nessa-sandbox-runner/src/application/session.rs
   - crates/nessa-conversation/src/infrastructure/sandbox_environment.rs
   - verification/desktop/scripts/stress-steps/sandboxAdopt.mjs
+  - verification/desktop/scripts/stress-steps/sandboxLifecycle.mjs
   - verification/desktop/scripts/stress-fixtures/sandboxRunners.mjs
 diagramLinks: {}
 model:
@@ -161,3 +162,18 @@ connection to the current leader.
   sandbox is awake, and exactly one runner is alive: on a later generation
   after a crash, two generations on after a lost start, and on the same runner
   exactly when the generation is unchanged after a zombie.
+
+## Checks on one gateway
+
+The stress step `sandboxLifecycle` first drives the provider alone (create,
+stop, start, snapshot, restore, crash, destroy), then makes the same moves
+through a gateway from the desktop window:
+
+- Park: once a turn settles, the chat's slot is ended and no agent process is
+  left in the sandbox. Only the runner stays.
+- Stop: pressing Stop while a turn runs ends that turn uncompleted, leaves no
+  agent process, and leaves the sandbox awake on the same generation.
+- Resume: the gateway is killed and started again. The next turn runs on the
+  same generation and the same runner process, the agent opens the session it
+  had before the restart with `session/resume`, and a file written to the
+  workspace before the restart is still there.

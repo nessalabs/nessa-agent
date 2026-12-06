@@ -198,6 +198,7 @@ async fn wire_control_budget(
             uploads: Vec::new(),
             authentication_required: None,
             usage_limit: None,
+            turn_facts: None,
             required_work_failed: None,
             parts: Vec::new(),
             steering_offset: None,
@@ -420,6 +421,7 @@ fn limit_message(execution_id: &str) -> ConversationMessage {
         uploads: Vec::new(),
         authentication_required: None,
         required_work_failed: None,
+        turn_facts: None,
         usage_limit: Some(ConversationUsageLimit {
             provider: ConversationUsageLimitProvider::Claude,
             recovery: ConversationUsageLimitRecovery::TimedReset,

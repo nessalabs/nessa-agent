@@ -3282,6 +3282,7 @@ async fn c15c_a_delete_giving_way_before_its_stop_reached_the_apps_drops_once_as
         closing: std::sync::atomic::AtomicBool::new(false),
         closing_changes: tokio::sync::Mutex::new(()),
         asking_again: std::sync::atomic::AtomicBool::new(false),
+        offered: std::sync::Mutex::new(None),
     });
     let live = fixture
         .service

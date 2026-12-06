@@ -6,6 +6,7 @@ import { prompt, settled } from "../lib/stress-shared.mjs"
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
   knob: "groupChannels",
+  needs: ["modelProvider"],
   default: 1,
   what: "a channel a group owns, used by two people in the group: one makes it and a conversation in it, the other lists both and talks in the same conversation, and files the channel's issues on the group's board, never their own; the owner, who is not in the group, sees neither",
   after: 310,

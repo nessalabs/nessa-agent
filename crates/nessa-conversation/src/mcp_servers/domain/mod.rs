@@ -18,6 +18,8 @@ pub use configured_server::{
 pub use resource_ticket::{resource_ticket, ResourceTicketDigest};
 pub use session_token::{session_token, TokenDigest};
 pub use stand_in::{
-    admit, configuration_digest, relay_arguments, remote_configuration_digest, stored_revision,
-    ConfigurationKey, StandInRefusal, RELAY_SUBCOMMAND,
+    admit, configuration_digest, relay_arguments, remote_configuration_digest,
+    reserved_for_built_in, stored_revision, team_configuration_digest, team_server_name,
+    ConfigurationKey, StandInRefusal, BUILT_IN_SERVER_PREFIX, MAX_TEAM_SERVER_NAME_BYTES,
+    RELAY_SUBCOMMAND,
 };

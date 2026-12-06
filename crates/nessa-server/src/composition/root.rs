@@ -380,6 +380,15 @@ impl CompositionRoot {
         )
         .await?;
         #[cfg(unix)]
+        if let (Some(mcp), Some(service)) = (&mcp, product.conversation.service.clone()) {
+            super::team_relay::fill(
+                &mcp.team,
+                (*service).clone(),
+                mcp.servers.clone(),
+                product.mcp.team.clone(),
+            );
+        }
+        #[cfg(unix)]
         let socket = match config.gateway_socket() {
             Some(path) => Some(GatewaySocket::bind(path).map_err(RunError::Serve)?),
             None => None,
