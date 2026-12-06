@@ -23,6 +23,9 @@ const texts: Readonly<Record<GroupErrorCode | PersonErrorCode, string>> = {
   person_not_found: "That person isn't in this organization any more.",
   person_capacity: "This organization can't take more renames.",
   person_store_unavailable: retry,
+  membership_managed_by_provider: "People are managed at your identity provider.",
+  invite_not_found: "That invite isn't waiting any more.",
+  person_standing_conflict: "That person changed just now. Try again.",
 }
 
 export function refusalText({ code, change }: TeamRefusal): string {

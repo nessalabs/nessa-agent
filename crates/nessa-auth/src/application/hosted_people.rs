@@ -6,20 +6,30 @@ pub const INVITE_LIFETIME_SECONDS: u64 = 14 * 24 * 60 * 60;
 pub const MAX_WAITING_INVITES: usize = 4096;
 
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
-pub struct InviteId(String);
+pub struct InviteId {
+    text: String,
+    sequence: u64,
+}
 
 impl InviteId {
     pub fn numbered(sequence: u64) -> Self {
-        Self(format!("inv_{sequence}"))
+        Self {
+            text: format!("inv_{sequence}"),
+            sequence,
+        }
     }
 
     pub fn parse(value: &str) -> Option<Self> {
         let sequence = value.strip_prefix("inv_")?.parse::<u64>().ok()?;
-        (Self::numbered(sequence).0 == value).then(|| Self(value.to_owned()))
+        Some(Self::numbered(sequence)).filter(|id| id.text == value)
     }
 
     pub fn as_str(&self) -> &str {
-        &self.0
+        &self.text
+    }
+
+    pub fn sequence(&self) -> u64 {
+        self.sequence
     }
 }
 

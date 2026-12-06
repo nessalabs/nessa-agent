@@ -25,6 +25,8 @@ sources:
   - crates/nessa-auth/src/adapters/local/registry/roster.rs
   - crates/nessa-gateway/src/env/hosted_identity.rs
   - crates/nessa-server/src/composition/identity.rs
+  - crates/nessa-gateway/src/product/people.rs
+  - protocol/product/v1.json
 diagramLinks: {}
 model:
   spec: tla/services/auth/MembershipSources.tla
@@ -157,6 +159,8 @@ If the list cannot be read when a leader starts, no hosted person is admitted un
 | The fence | `LocalCredentialStore::open_shared` raises the shared store's fence (`RegistryStore::raise`) before the gateway reads or serves; the store refuses a deposed leader's save. Each hosted write also names its epoch, so a deposed leader that is still running is answered `Deposed` rather than an error. |
 | A waiting invite | `ExternalState.invites` in the registry, written only by `HostedPeople` (`invite`, `withdraw`, `seed_first_admin`) and used up by the sign-in that binds it. The binding's evidence names the invite's email as cause and whoever invited as initiator: the admin, or the deployment for the first admin. A lapsed first-admin invite is stored again at the next start, since an empty roster has no other way in but the operator credential. |
 | A member list's cursor | `ListingFeed`: `list:` and the SHA-256 of the members sorted by subject, each field length-prefixed. A list that names a subject twice is refused. A read costs one listing; a change costs two more that must agree, tried three times before the poll fails. The feed reads its own `Clock` because `DirectoryFeed::read` carries no time. |
+| Who may manage hosted people | Cedar, through the `person.manage` action every `person.*` method names in the product manifest: an active organization admin. The gateway handler (`product/people.rs`) checks nothing itself; it parses the request with nessa-auth's own types (`NormalizedEmail`, `InviteId`, `PersonName`, `PrincipalId`), builds the `HostedAct` from the session and the source and epoch composition gave it, and calls `HostedPeople`. |
+| Ending a removed person's sessions | the socket's own re-check (`current_identity`, once a second): `person.remove` is one registry write, the next re-check reads the membership as inactive, and the socket closes with 4004 `authorization_lost`, exactly as after a feed removal. The handler closes nothing. |
 | A name a list or fact carries | the person's row (`ExternalPerson.display_name`). It becomes the principal's name only at a sign-in, and only while the principal has none. |
 
 ## Settings
@@ -204,6 +208,35 @@ What the parser returns (`HostedIdentity`) holds one `HostedMembership` value, a
 Composition (`nessa-server`, `composition/identity.rs`) takes the source, tenancy and scopes from that value. For the roster it stores the first admin's invite once the registry is open at this epoch, before the gateway serves. For a listing it follows the member list every 5 s and gives sign-in a nudge that wakes the loop, but never sooner than 1 s after the last read, so a stream of sign-ins by one unlisted person cannot make the gateway call the provider in a tight loop. A listing and a feed admit nobody until their first poll finds nothing new; a roster and a token source serve at once. The Cognito member list (the AWS calls) is not built yet: composition has one function that builds it, and until it exists a gateway set to `cognito` refuses to start with "the cognito member list is not built into this gateway yet".
 
 The gateway's discovery document (`GET /.well-known/nessa-identity`) carries the scopes from the settings, and clients ask the provider for exactly those. A provider that issues no refresh token (Cognito without `offline_access`, or any provider whose scopes leave it out) still works: clients use the token until it expires, the gateway closes the session with `credential_expired`, and the person signs in again.
+
+## Product methods
+
+An organization admin manages hosted people over the product socket. Every method needs the `person.manage` grant, so a member is answered `forbidden`.
+
+| Method | Params | Result | What it does |
+|---|---|---|---|
+| `person.membership` | none | `{ source? }`: `feed`, `listing`, `roster` or `token`; absent on a gateway with no identity provider | tells a client whether to offer inviting (`roster`) or to say people are managed at the identity provider |
+| `person.invite` | `{ email, role, displayName? }` | `{ inviteId }` | stores a new invite; replaces a waiting one for the same address |
+| `person.invites` | `{ after? }` | `{ invites, next? }`, at most 32 a page, oldest first | lists waiting invites; `next` is passed back as `after` |
+| `person.withdrawInvite` | `{ inviteId }` | `{}` | takes a waiting invite back |
+| `person.remove` | `{ principalId }` | `{}` | removes a person; their sessions close at the next re-check |
+| `person.restore` | `{ principalId, role }` | `{}` | lets a removed person back in as the same principal |
+| `person.setRole` | `{ principalId, role }` | `{}` | makes a person who is not removed an admin or a member |
+
+`role` is `admin` or `member`. An invite is `{ inviteId, email, role, displayName?, invitedBy?, invitedAt, expiresAt }`; `invitedBy` is absent for the first admin, whom the settings name.
+
+| `HostedPeopleError` | Wire code |
+|---|---|
+| `NotRoster`, or no identity provider at all | `membership_managed_by_provider` |
+| `NotFound` | `person_not_found` for a person, `invite_not_found` for an invite |
+| `Conflict` | `person_standing_conflict` (restore of someone not removed, a role for someone removed) |
+| `Capacity` | `person_capacity` |
+| `Deposed`, `Unavailable` | `person_store_unavailable`; asking again may succeed |
+| a request nessa-auth's types refuse (email, invite id, name, principal id) | `invalid_request` |
+
+The invite list is read a page at a time because the roster keeps up to 4096 waiting invites and one answer holds 64 KiB. Invite ids only grow, so a page is "the 32 lowest ids above `after`" and an invite made or withdrawn between two pages is never listed twice.
+
+The TypeScript client offers the same methods as `client.people` (`membership`, `invite`, `invites`, `withdrawInvite`, `remove`, `restore`, `setRole`).
 
 ## Model
 
