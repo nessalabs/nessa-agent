@@ -187,16 +187,30 @@ connection drops just as a stand-in leaves, bytes it sent last that had not
 reached the leader are not replayed. The stand-in is gone, so nothing waits
 for their answer.
 
-## A turn whose token is being revoked
+## What the agent's input waits for
 
 When a chat's next turn is bound, the run table holds the agent's own input
 until the last turn's model token is revoked at the egress (the turn token
-rules own that wait). A stand-in channel does not wait for it. The agent
-process and its MCP servers outlive one turn, so a channel can be opened,
-written to and closed while the revocation is still on its way, and a re-adopt
-in that window sends the channel's kept input again while the agent's input
-stays held. `a_channel_does_not_wait_for_the_last_turns_token_to_be_revoked`
-checks this.
+rules own that wait) and until the chat's allow set was sent again
+([sandbox-egress-refresh](sandbox-egress-refresh.md)). A stand-in channel
+waits for neither. The agent process and its MCP servers outlive one turn, so
+a channel can be opened, written to and closed while those are still on
+their way, and a re-adopt in that window sends the channel's kept input again
+while the agent's input stays held.
+`a_channel_does_not_wait_for_what_the_agents_input_waits_for` checks this.
+
+## Which servers a sandbox chat is offered
+
+The list of MCP servers a chat's agent is given belongs to the server's
+`StandIns::servers_for`, which answers per chat: a team chat is not offered
+a server that only a person may use. A hosted open asks that owner for its
+own chat, at the open, and then maps each command through the host's relay
+(`AcpConfig::on_host` keeps the source and the relay, it keeps no list of
+its own). An open that read one list for every chat offered a team chat a
+person's server, the relay refused the stand-in, and the chat never
+opened. Checked by
+`a_hosted_open_is_offered_what_the_source_says_for_its_session` and by the
+`sandboxEgress` stress step, whose chat is a team chat in a sandbox.
 
 ## Where the stand-in program is
 

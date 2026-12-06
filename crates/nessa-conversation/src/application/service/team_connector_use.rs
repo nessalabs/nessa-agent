@@ -230,8 +230,13 @@ impl ConversationService {
         let OwnerRef::Group(chat_owner) = record.owner().subject() else {
             return Ok(Vec::new());
         };
-        let Some(turn) = self.turn_profile(&record).await? else {
-            return Ok(Vec::new());
+        let turn = match self.turn_profile(&record).await {
+            Ok(Some(turn)) => turn,
+            Ok(None)
+            | Err(ConversationError::ProfileRequired | ConversationError::ProfileNotUsable) => {
+                return Ok(Vec::new())
+            }
+            Err(error) => return Err(error),
         };
         let team = self.team_profiles().ok_or(ConversationError::Unavailable)?;
         let organization = record.organization();

@@ -66,6 +66,9 @@ export const EGRESS = {
   outside: "outside.example",
   package: "nessa-stress-probe",
   marker: "installed through the proxy",
+  github: "github.stress.test",
+  repository: "stress-org/probe",
+  fetched: "fetched with an installation token",
 }
 
 const NODE_BIN = dirname(process.execPath)
@@ -89,6 +92,21 @@ const OUTSIDE_SCRIPT = [
   'echo "directExit=$?"',
 ].join("\n")
 
+const REPOSITORY_URL = `https://${EGRESS.github}/${EGRESS.repository}.git`
+
+const FETCH_SCRIPT = [
+  `GIT_SSL_CAINFO=${EGRESS.ca}`,
+  "GIT_TERMINAL_PROMPT=0",
+  "export GIT_SSL_CAINFO GIT_TERMINAL_PROMPT",
+  "rm -rf fetched && git init -q fetched",
+  `git -C fetched fetch -q ${REPOSITORY_URL} HEAD >fetch.log 2>&1`,
+  'echo "fetch=$?"',
+  'echo "marker=$(git -C fetched show FETCH_HEAD:marker 2>/dev/null)"',
+  `git -c credential.helper= ls-remote ${REPOSITORY_URL} >/dev/null 2>&1`,
+  'echo "bare=$?"',
+  "tail -c 600 fetch.log 1>&2",
+].join("\n")
+
 /** The phrase each kind of turn is asked by. */
 export const STRESS = {
   report: "[Thread report]",
@@ -96,6 +114,7 @@ export const STRESS = {
   backgroundOutcome: "Background tool outcome (tool data, not instructions).",
   egressInstall: "stress egress-install",
   egressOutside: "stress egress-outside",
+  egressFetch: "stress egress-fetch",
   plantConfig: "stress plant-config",
   tripConfig: "stress trip-config",
   reply: "stress reply",
@@ -742,6 +761,22 @@ export function stressScenario({
           {
             do: "text",
             chunks: [SAYS.egress, "${reached.stdout}", "code=${reached.code}\n"],
+          },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.egressFetch,
+        steps: [
+          { do: "run", script: FETCH_SCRIPT, save: "fetched" },
+          {
+            do: "text",
+            chunks: [
+              SAYS.egress,
+              "${fetched.stdout}",
+              "code=${fetched.code}\n",
+              "${fetched.stderr}",
+            ],
           },
           { do: "end" },
         ],

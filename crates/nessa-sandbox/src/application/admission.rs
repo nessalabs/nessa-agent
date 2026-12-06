@@ -104,6 +104,17 @@ impl RunnerAdmission {
             .map_err(|error| retry_later(&ControllerError::Egress(error)))
     }
 
+    pub async fn asks(
+        &self,
+        admitted: &Admitted,
+    ) -> Result<Vec<crate::application::EgressCandidate>, Refused> {
+        self.controller
+            .egress()
+            .candidates(&admitted.conversation)
+            .await
+            .map_err(|error| retry_later(&ControllerError::Egress(error)))
+    }
+
     async fn adoption(&self, admitted: Admitted, revision: u64) -> Result<Adoption, Refused> {
         let term = self.controller.term().clone();
         let now_ms = self.controller.now_ms();
