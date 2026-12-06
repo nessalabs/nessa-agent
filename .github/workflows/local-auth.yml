@@ -226,6 +226,18 @@ jobs:
           packer fmt -check -diff sandbox.pkr.hcl
           packer init sandbox.pkr.hcl
           packer validate -syntax-only sandbox.pkr.hcl
+      - name: The Nessa stack synthesizes under cdk-nag and keeps its rules
+        working-directory: deploy/aws/cdk
+        run: |
+          set -euo pipefail
+          corepack enable
+          pnpm install --frozen-lockfile --ignore-workspace
+          pnpm format:check
+          pnpm typecheck
+          pnpm test
+          pipx install cfn-lint==1.61.0
+          cfn-lint template/nessa.template.json
+          shellcheck --shell=bash lib/boot/gateway-boot.sh
       - run: cargo test -p nessa-secrets
       - run: cargo clippy -p nessa-secrets --all-targets -- -D warnings
       - run: node scripts/check-architecture.mjs

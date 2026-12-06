@@ -69,6 +69,7 @@ import { probes as teamProfile } from "./probes/team-profile.mjs"
 import { probes as sandboxController } from "./probes/sandbox-controller.mjs"
 import { probes as sandboxLifecycle } from "./probes/sandbox-lifecycle.mjs"
 import { probes as sandboxEc2Key } from "./probes/sandbox-ec2-key.mjs"
+import { probes as awsTeamGatewaySetup } from "./probes/aws-team-gateway-setup.mjs"
 import { probes as sandboxProviderKey } from "./probes/sandbox-provider-key.mjs"
 import { probes as sandboxRunner } from "./probes/sandbox-runner.mjs"
 import { probes as sandboxRuns } from "./probes/sandbox-runs.mjs"
@@ -145,6 +146,7 @@ const probes = [
   ...sandboxController,
   ...sandboxLifecycle,
   ...sandboxEc2Key,
+  ...awsTeamGatewaySetup,
   ...sandboxProviderKey,
   ...sandboxRunner,
   ...sandboxRuns,
