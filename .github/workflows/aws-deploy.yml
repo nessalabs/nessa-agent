@@ -51,6 +51,8 @@ jobs:
           tofu validate
       - name: The Packer template is formatted and parses
         working-directory: deploy/aws/ami
+        env:
+          PACKER_GITHUB_API_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           packer fmt -check -diff sandbox.pkr.hcl

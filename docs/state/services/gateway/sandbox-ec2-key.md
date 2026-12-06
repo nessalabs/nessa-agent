@@ -184,8 +184,12 @@ it. It saves a `RunInstances` for a key that is already retired.
 
 EC2 lists a terminated instance for about an hour and remembers its client
 token for longer, without promising how long. While the token is remembered
-a create is refused; once both are gone EC2 knows nothing of the key, and a
-create for it would make a new instance. The key's incarnation in its
+a create with the same parameters is refused as retired. A create with other
+user data (a restore presigns again) may be refused for its parameters
+instead; with the terminated instance no longer listed, that create answers
+`Unavailable` on every attempt rather than `KeyRetired`. It still makes no
+instance. Once both are gone EC2 knows nothing of the key, and a create for
+it would make a new instance. The key's incarnation in its
 name is the authority that no wake asks for a destroyed key
 (`NoRetiredKeyAsked`, [sandbox-lifecycle.md](sandbox-lifecycle.md)); the
 provider's refusal is a second line that holds for that time.

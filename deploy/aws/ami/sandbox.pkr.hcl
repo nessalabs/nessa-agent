@@ -42,13 +42,14 @@ variable "deployment" {
 }
 
 source "amazon-ebs" "sandbox" {
-  region        = var.region
-  instance_type = var.build_instance_type
-  subnet_id     = var.subnet_id == "" ? null : var.subnet_id
-  ssh_username  = "admin"
-  ami_name      = "nessa-sandbox-arm64-${formatdate("YYYYMMDDhhmmss", timestamp())}"
-  encrypt_boot  = true
-  imds_support  = "v2.0"
+  region                    = var.region
+  instance_type             = var.build_instance_type
+  subnet_id                 = var.subnet_id == "" ? null : var.subnet_id
+  ssh_username              = "admin"
+  ssh_clear_authorized_keys = true
+  ami_name                  = "nessa-sandbox-arm64-${formatdate("YYYYMMDDhhmmss", timestamp())}"
+  encrypt_boot              = true
+  imds_support              = "v2.0"
 
   source_ami_filter {
     owners      = ["136693071363"]

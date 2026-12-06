@@ -35,7 +35,7 @@ flowchart LR
 | --- | --- |
 | `network.tf` | A VPC, public and private subnets in `zone_count` zones, a small NAT instance and an S3 gateway endpoint. |
 | `sandbox.tf` | The sandbox security group (nothing in; out on 443 and to the VPC resolver) and the launch template every sandbox shares: metadata service v2 only, hop limit 1, no instance profile. |
-| `gateway.tf` | The gateway instance, its address and its role. The role may launch only from the sandbox launch template, into the sandbox subnets and security group, from an image tagged with this deployment, and only with the `nessa_deployment` tag; it may stop, start and terminate only instances that carry that tag. |
+| `gateway.tf` | The gateway instance, its address and its role. The role may launch only from the sandbox launch template, into the sandbox subnets and security group, from an image tagged with this deployment, only on the instance types in `sandbox_instance_types`, and only with the `nessa_deployment` tag; it may stop, start and terminate only instances that carry that tag and a sandbox's `nessa_key`. |
 | `data.tf` | The cell's KMS key, the blob bucket (versioned, encrypted with the cell key, TLS only) and the Postgres instance with a password AWS manages. |
 | `audit.tf` | A CloudTrail trail with its bucket, and a cost alarm when `monthly_budget_usd` is set. |
 
@@ -126,7 +126,8 @@ The gateway role cannot read it.
   nothing of IAM. The first run against a real account should launch once
   under the gateway role (`RunInstances` with `DryRun=true` is enough) to
   prove the policy, and check what EC2 answers a repeated client token after
-  its instance is terminated. A nightly run needs an AWS account, this
+  its instance is terminated, with the same user data and with other user
+  data. A nightly run needs an AWS account, this
   module applied and an AMI built.
 - **Wake time.** A wake is a new instance restored from the last snapshot.
   Measure it on the first live run (launch to the runner's hello) before

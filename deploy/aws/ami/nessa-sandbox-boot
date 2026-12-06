@@ -3,7 +3,7 @@
 # JSON document, {"environment": {NAME: value}} (crates/nessa-sandbox,
 # infrastructure/ec2/boot.rs owns the format). This script reads it from the
 # instance metadata service as root, exports each variable and replaces
-# itself with the runner, so the values live only in the runner's environment.
+# itself with the runner, so no file this script writes holds the values.
 set -eu
 
 imds="${NESSA_IMDS:-http://169.254.169.254}"

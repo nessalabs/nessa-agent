@@ -1,6 +1,6 @@
 resource "aws_security_group" "sandbox" {
   name        = "${local.name}-sandbox"
-  description = "A team chat's sandbox: nothing reaches in, and it reaches out on 443 and DNS only."
+  description = "The sandbox of a team chat: nothing reaches in, and it reaches out on 443 and DNS only."
   vpc_id      = aws_vpc.cell.id
 }
 
