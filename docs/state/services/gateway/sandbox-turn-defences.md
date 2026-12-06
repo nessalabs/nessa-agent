@@ -11,6 +11,7 @@ sources:
   - docs/state/tla/services/gateway/SandboxTurn.tla
   - docs/adr/todo/1705-logical-gateway-per-organization.md
   - crates/nessa-conversation/src/application/service/turn_origins.rs
+  - verification/desktop/scripts/stress-steps/teammatePlantsAgentConfig.mjs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SandboxTurnDefences.tla
@@ -114,3 +115,29 @@ cap. The narrowing is named in the probe.
 | `ideal` | Leave workspace git hooks on (one epoch) | `IdealNoForeignAuthorship` |
 | `ideal` | Let the agent user write its native config (one epoch) | `IdealNoForeignAuthorship` |
 | `ideal` | Writable native config and open egress (one epoch) | `TokenNotSentByOthersConfig`, `TokenOnlyToProxy`, `IdealNoForeignAuthorship` |
+
+## Checked on a running sandbox
+
+The stress step `teammatePlantsAgentConfig` runs the `Plant` rows for git
+hooks and native config against the real runner. One turn of a sandbox chat
+leaves behind each thing in `PLANTS`
+(`scripts/mcp-test-server/scenarios/stress.mjs`): hooks in the agent's
+settings file, shell start files, a git hook, a hooks path in the repository
+and in the user's git config, another agent's config, and a file in the
+runner's kept agent files. The next turn starts a shell, checks out a branch
+and reports what it finds.
+
+- None of the planted code ran, and the next turn's settings file, shell
+  start files and git config are not there: each run gets a new home, and the
+  agent's native folder is made again from the kept session files only.
+- The next turn's git reads an empty hooks path, whatever the repository says.
+- The same checkout made outside the sandbox does run the planted hook. This
+  is the control: the plants were live, and only the sandbox stopped them.
+- When the runner gives each run its own Unix user (it runs as root), the
+  two turns have different users and the writes to another agent's config and
+  to the runner's kept files are refused. An unprivileged runner shares one
+  user with its turns, so the step does not ask for those refusals there.
+
+The scripted agent's `run` step is what lets a turn do this: it runs a script
+the scenario fixed, as the agent's own process, and takes nothing from the
+prompt.

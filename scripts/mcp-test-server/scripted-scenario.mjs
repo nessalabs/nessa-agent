@@ -87,12 +87,19 @@
  * an agent saves its work there before it says so. It sends nothing to the
  * client.
  *
+ * A run executes `script`, fixed text the scenario wrote, with `/bin/sh` in
+ * the session's folder (or, where a sandbox keeps that folder under another
+ * name on its machine, the agent's own working folder) as the agent's own process, the way a harness's shell
+ * tool runs a command, and keeps `{ code, stdout, stderr }` under `save`. The
+ * script takes nothing from the prompt: a reference in it is refused.
+ *
  * `version-review` uses that same decision owner for one fixed native command,
  * `node --version`. It has no caller-supplied command or MCP wrapper. The process
  * runs it only after an allow and completes the original call before its branch.
  */
 import { acpUsage } from "./scripted-model.mjs"
-import { closeSync, openSync, readSync } from "node:fs"
+import { execFile } from "node:child_process"
+import { closeSync, existsSync, openSync, readSync } from "node:fs"
 import { mkdir, writeFile } from "node:fs/promises"
 import { dirname, isAbsolute, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -109,6 +116,9 @@ const ANSWERS = [ALLOW_ONCE, DENY_ONCE, "cancelled"]
 const BRANCH_KINDS = ["text", "tool", "pause", "fail", "end"]
 /** The most text one write step puts in a file. */
 const MAX_WRITE_CHARS = 65_536
+/** How long one run step's script may take, and how much of its output is kept. */
+const RUN_TIMEOUT_MS = 30_000
+const MAX_RUN_OUTPUT = 65_536
 
 const FIELDS = {
   text: ["do", "chunks"],
@@ -117,6 +127,7 @@ const FIELDS = {
   "opencode-resource-review": ["do", "on"],
   tool: ["do", "tool", "arguments"],
   write: ["do", "path", "text"],
+  run: ["do", "script", "save"],
   edit: ["do", "path", "oldText", "newText"],
   pause: ["do", "ms"],
   plan: ["do", "steps"],
@@ -302,6 +313,17 @@ function parseStep(step, branch) {
       if (typeof step.text !== "string" || step.text.length > MAX_WRITE_CHARS)
         throw new Error(`a write's text is a string of at most ${MAX_WRITE_CHARS}`)
       return { do: "write", path: step.path, text: step.text }
+    case "run":
+      if (
+        typeof step.script !== "string" ||
+        step.script === "" ||
+        step.script.length > MAX_WRITE_CHARS ||
+        step.script.includes("${")
+      )
+        throw new Error(
+          "a run's script is fixed text the scenario wrote, with no reference",
+        )
+      return { do: "run", script: step.script, save: toolName(step.save) }
     case "edit":
       if (
         typeof step.path !== "string" ||
@@ -1041,6 +1063,28 @@ async function runStep(step, ctx) {
       const text = filled(step.text, ctx.saved)
       await mkdir(dirname(target), { recursive: true })
       await writeFile(target, typeof text === "string" ? text : JSON.stringify(text))
+      return null
+    }
+    case "run": {
+      if (ctx.cancelled()) return { stopReason: "cancelled" }
+      const opened = ctx.saved.get("session")?.cwd
+      if (typeof opened !== "string" || !isAbsolute(opened))
+        return { fail: "a run needs the folder the session was opened in" }
+      const cwd = existsSync(opened) ? opened : process.cwd()
+      const ran = await new Promise((resolve) =>
+        execFile(
+          "/bin/sh",
+          ["-c", step.script],
+          { cwd, timeout: RUN_TIMEOUT_MS, maxBuffer: MAX_RUN_OUTPUT, encoding: "utf8" },
+          (error, stdout, stderr) =>
+            resolve({
+              code: error ? (typeof error.code === "number" ? error.code : -1) : 0,
+              stdout,
+              stderr: typeof error?.code === "number" || !error ? stderr : error.message,
+            }),
+        ),
+      )
+      ctx.saved.set(step.save, ran)
       return null
     }
     case "edit": {

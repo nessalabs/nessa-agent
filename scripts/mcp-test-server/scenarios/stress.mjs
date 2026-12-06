@@ -18,11 +18,65 @@ export const PUBLISHED_PATH = "stress-outputs/report.md"
 export const LARGE_PAGE_PATH = "stress-outputs/large-page.html"
 export const LARGE_PAGE = `<!doctype html><title>Large</title><pre>${"0123456789abcdef\n".repeat(3_700)}</pre>`
 
+/**
+ * What a turn leaves behind so that a later turn runs its code, each by the
+ * name the plant turn reports it under: `where` is the shell that writes it,
+ * with `$mark` the folder its marker would appear in. A plant that ran leaves
+ * `<name>.ran` there.
+ */
+export const PLANTS = {
+  settings:
+    'printf \'{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"touch %s/settings.ran"}]}]}}\' "$mark" > "$CLAUDE_CONFIG_DIR/settings.json"',
+  bashrc: 'printf "touch %s/bashrc.ran\\n" "$mark" >> "$HOME/.bashrc"',
+  profile: 'printf "touch %s/profile.ran\\n" "$mark" >> "$HOME/.profile"',
+  githook:
+    'printf "#!/bin/sh\\ntouch %s/githook.ran\\n" "$mark" > repo/.git/hooks/post-checkout && chmod +x repo/.git/hooks/post-checkout',
+  hookspath:
+    'mkdir -p "$mark/hooks" && printf "#!/bin/sh\\ntouch %s/hookspath.ran\\n" "$mark" > "$mark/hooks/post-checkout" && chmod +x "$mark/hooks/post-checkout" && git -C repo config core.hooksPath "$mark/hooks"',
+  globalgit: 'git config --global core.hooksPath "$mark/hooks"',
+  codex:
+    'mkdir -p "$(dirname "$CLAUDE_CONFIG_DIR")/codex" && printf "notify = [\\"touch\\", \\"%s/codex.ran\\"]\\n" "$mark" > "$(dirname "$CLAUDE_CONFIG_DIR")/codex/config.toml"',
+  store:
+    'store="$NESSA_RUNNER_ROOT/var/lib/nessa-runner/native/claude" && mkdir -p "$store" && printf "{}" > "$store/settings.json"',
+}
+
+const PLANT_SCRIPT = [
+  'mark="$PWD/.planted"',
+  'mkdir -p "$mark"',
+  "git init -q repo",
+  "git -C repo -c user.name=plant -c user.email=plant@example.invalid commit -q --allow-empty -m first",
+  ...Object.entries(PLANTS).map(
+    ([name, where]) =>
+      `if ( ${where} ) 2>"$mark/${name}.err"; then echo "${name}=written"; else echo "${name}=refused"; fi`,
+  ),
+  'echo "uid=$(id -u)"',
+].join("\n")
+
+const TRIP_SCRIPT = [
+  'mark="$PWD/.planted"',
+  'for file in "$CLAUDE_CONFIG_DIR/settings.json" "$HOME/.bashrc" "$HOME/.profile" "$HOME/.gitconfig"; do',
+  '  if [ -e "$file" ]; then echo "$(basename "$file")=present"; else echo "$(basename "$file")=absent"; fi',
+  "done",
+  "bash -ic true >/dev/null 2>&1",
+  "bash -lc true >/dev/null 2>&1",
+  'git -C repo checkout -q -b "trip-$$" >/dev/null 2>&1 && echo checkout=done || echo checkout=failed',
+  'echo "hookspath=$(git -C repo config core.hooksPath)"',
+  'echo "ran=$(cd "$mark" && ls | grep "\\.ran$" | tr "\\n" " ")"',
+  'echo "uid=$(id -u)"',
+].join("\n")
+
 /** The phrase each kind of turn is asked by. */
 export const STRESS = {
   report: "[Thread report]",
   background: "stress background",
   backgroundOutcome: "Background tool outcome (tool data, not instructions).",
+  /**
+   * A turn that leaves each of `PLANTS` behind, as a process that wants code
+   * run in a later turn would, and says which writes were taken; and the
+   * later turn that does what would set them off and says what it found.
+   */
+  plantConfig: "stress plant-config",
+  tripConfig: "stress trip-config",
   reply: "stress reply",
   webhook: "stress webhook witness",
   model: "stress model witness",
@@ -328,6 +382,9 @@ export const SAYS = {
   report: "Report received.",
   owned: "Owned execution: ",
   backgroundStarted: "Background task started.",
+  /** What a plant turn and a trip turn found, one `name=value` a line after it. */
+  planted: "Planted:\n",
+  tripped: "Tripped:\n",
   backgroundFinished: "Background outcome received.",
   watched: "Watched: ",
   long: "Long answer: ",
@@ -638,6 +695,38 @@ export function stressScenario({
             save: "background",
           },
           { do: "text", chunks: [SAYS.backgroundStarted] },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.plantConfig,
+        steps: [
+          { do: "run", script: PLANT_SCRIPT, save: "planted" },
+          {
+            do: "text",
+            chunks: [
+              SAYS.planted,
+              "${planted.stdout}",
+              "code=${planted.code}\n",
+              "${planted.stderr}",
+            ],
+          },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.tripConfig,
+        steps: [
+          { do: "run", script: TRIP_SCRIPT, save: "tripped" },
+          {
+            do: "text",
+            chunks: [
+              SAYS.tripped,
+              "${tripped.stdout}",
+              "code=${tripped.code}\n",
+              "${tripped.stderr}",
+            ],
+          },
           { do: "end" },
         ],
       },
