@@ -124,7 +124,7 @@ impl Event {
 pub enum Effect {
     Look,
     Plan(Offer),
-    Discard { set: ChangeSetId, offer: Offer },
+    Discard { set: ChangeSetId },
     Execute { set: ChangeSetId },
     Follow,
     Protect,
@@ -219,15 +219,9 @@ impl Setup {
                 (self.at(Step::Shown { set, offer: *offer }), Vec::new())
             }
             (Step::Planning(_), Event::PlanRefused { .. }) => self.look_again(),
-            (Step::Shown { set, offer }, Event::BackPressed) => {
+            (Step::Shown { set, .. }, Event::BackPressed) => {
                 let (next, mut effects) = self.look_again();
-                effects.insert(
-                    0,
-                    Effect::Discard {
-                        set: set.clone(),
-                        offer: *offer,
-                    },
-                );
+                effects.insert(0, Effect::Discard { set: set.clone() });
                 (next, effects)
             }
             (Step::Shown { set, .. }, Event::ApprovePressed) => (
@@ -518,16 +512,7 @@ mod tests {
         };
         let (after, effects) = shown.apply(Event::BackPressed);
         assert_eq!(after.run, Run(2));
-        assert_eq!(
-            effects,
-            vec![
-                Effect::Discard {
-                    set,
-                    offer: Offer::Create
-                },
-                Effect::Look
-            ]
-        );
+        assert_eq!(effects, vec![Effect::Discard { set }, Effect::Look]);
     }
 
     #[test]

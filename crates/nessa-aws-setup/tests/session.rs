@@ -61,6 +61,7 @@ trait Stand: Clone + Send + Sync + 'static {
     fn is_changing(&self) -> bool;
     fn is_missing(&self) -> bool;
     fn is_protected(&self) -> bool;
+    fn change_sets(&self) -> usize;
     fn executions(&self) -> Vec<ChangeSetId>;
     fn plans(&self) -> u32;
     fn execute_asks(&self) -> u32;
@@ -114,6 +115,10 @@ impl Stand for MemoryCloud {
 
     fn is_protected(&self) -> bool {
         MemoryCloud::is_protected(self)
+    }
+
+    fn change_sets(&self) -> usize {
+        MemoryCloud::change_sets(self)
     }
 
     fn executions(&self) -> Vec<ChangeSetId> {
@@ -179,7 +184,7 @@ fn put_created(cloud: &FakeCloudFormation, version: &str, protected: bool) {
         "CREATE_COMPLETE",
         &[(DEPLOYMENT_TAG, "nessa"), ("nessa_cell", "main")],
         Some((
-            &template(),
+            TEMPLATE,
             &[
                 ("GatewayAddress", "team.example.com"),
                 ("AdminEmail", "admin@example.com"),
@@ -249,6 +254,10 @@ impl Stand for Real {
         self.0
             .stack(STACK_NAME)
             .is_some_and(|stack| stack.protected)
+    }
+
+    fn change_sets(&self) -> usize {
+        self.0.lock().sets.len()
     }
 
     fn executions(&self) -> Vec<ChangeSetId> {
@@ -366,16 +375,20 @@ async fn scenario_009_someone_elses_update_sends_the_admin_back_to_a_fresh_chang
     assert_eq!(cloud.executions(), vec![second]);
 }
 
-async fn scenario_009_going_back_leaves_no_change_set_and_no_empty_stack<C: Stand>() {
+async fn scenario_009_going_back_leaves_no_change_set<C: Stand>() {
     let cloud = C::empty().await;
     let session = session(&cloud, "1.0.0");
     session.begin().await;
     session.plan(Some(form())).await;
-    assert!(!cloud.is_missing());
+    assert_eq!(cloud.change_sets(), 1);
     session.back().await;
-    assert!(cloud.is_missing());
+    assert_eq!(cloud.change_sets(), 0);
     assert_eq!(session.view().step, Step::Offering(Offer::Create));
     assert!(cloud.executions().is_empty());
+    session.plan(Some(form())).await;
+    approve_and_settle(&session, &cloud, Outcome::Done { boots: true }).await;
+    assert_eq!(session.view().step, Step::Ready);
+    assert_eq!(cloud.executions().len(), 1);
 }
 
 async fn scenario_010_a_failed_first_creation_is_removed_and_tried_again<C: Stand>() {
@@ -465,8 +478,8 @@ impl Stacks for SlowFirstPlan {
         plan
     }
 
-    async fn discard(&self, set: &ChangeSetId, offer: Offer) -> Result<(), StackError> {
-        self.cloud.discard(set, offer).await
+    async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError> {
+        self.cloud.discard(set).await
     }
 
     async fn execute(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError> {
@@ -558,8 +571,8 @@ macro_rules! against {
         }
 
         #[tokio::test(flavor = "multi_thread")]
-        async fn spec_awsdep_009_going_back_leaves_no_change_set_and_no_empty_stack() {
-            super::scenario_009_going_back_leaves_no_change_set_and_no_empty_stack::<$stand>().await;
+        async fn spec_awsdep_009_going_back_leaves_no_change_set() {
+            super::scenario_009_going_back_leaves_no_change_set::<$stand>().await;
         }
 
         #[tokio::test(flavor = "multi_thread")]
@@ -626,17 +639,15 @@ async fn spec_awsdep_013_a_first_plan_carries_the_form_the_release_and_the_deplo
     assert!(plan.changes.len() > 50, "the changes span pages");
     let stack = cloud.stack(STACK_NAME).expect("a stack in review");
     assert_eq!(stack.status, "REVIEW_IN_PROGRESS");
-    assert_eq!(
-        stack.tags.get(DEPLOYMENT_TAG).map(String::as_str),
-        Some("nessa")
-    );
-    assert_eq!(
-        stack.tags.get("nessa_cell").map(String::as_str),
-        Some("main")
-    );
-    assert!(!stack.tags.contains_key("nessa_key"));
     let set = cloud.lock().sets[0].clone();
     assert_eq!(set.id, plan.set.as_str());
+    assert_eq!(
+        set.tags,
+        [(DEPLOYMENT_TAG, "nessa"), ("nessa_cell", "main")]
+            .into_iter()
+            .map(|(key, value)| (key.to_owned(), value.to_owned()))
+            .collect()
+    );
     let reads = |name: &str| set.parameters.get(name).cloned().unwrap_or_default();
     assert_eq!(reads("GatewayAddress"), "team.example.com");
     assert_eq!(reads("AdminEmail"), "admin@example.com");
@@ -697,13 +708,7 @@ async fn spec_awsdep_013_a_stack_without_the_tag_is_foreign_and_untouched() {
     assert!(matches!(stacks.protect().await, Err(StackError::Denied(_))));
     assert!(matches!(stacks.remove().await, Err(StackError::Denied(_))));
     assert!(matches!(stacks.settled().await, Err(StackError::Denied(_))));
-    assert!(stacks
-        .discard(&ChangeSetId::new("nessa-1-none"), Offer::Create)
-        .await
-        .is_err());
-    assert!(mutations(&cloud)
-        .iter()
-        .all(|action| action == "DeleteChangeSet"));
+    assert!(mutations(&cloud).is_empty());
     assert!(cloud.stack(STACK_NAME).is_some());
 }
 
@@ -783,8 +788,16 @@ async fn spec_awsdep_013_a_change_set_still_being_made_is_waited_for() {
     let plan = client(&cloud)
         .plan(Run::FIRST, Offer::Create, Some(&form()), &release("1.0.0"))
         .await
-        .expect("the plan is made");
-    assert!(plan.is_some());
+        .expect("the plan is made")
+        .expect("the stack takes a plan");
+    assert_eq!(plan.changes.len(), template().resources().len());
+    let asked = cloud
+        .lock()
+        .requests
+        .iter()
+        .filter(|action| *action == "DescribeChangeSet")
+        .count();
+    assert!(asked >= 4, "{asked}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -857,32 +870,33 @@ async fn spec_awsdep_009_an_execute_says_whether_the_change_set_ran() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn spec_awsdep_009_going_back_keeps_a_review_stack_another_change_set_still_needs() {
+async fn spec_awsdep_013_a_review_stack_without_the_tag_is_an_empty_stack_not_a_foreign_one() {
+    let cloud = serve().await;
+    cloud.put_stack(STACK_NAME, "REVIEW_IN_PROGRESS", &[], None);
+    let stacks = client(&cloud);
+    assert_eq!(stacks.look(&release("1.0.0")).await, Ok(Seen::InReview));
+    assert!(matches!(stacks.remove().await, Err(StackError::Denied(_))));
+    assert!(matches!(
+        stacks.protect().await,
+        Err(StackError::Unavailable(_))
+    ));
+    assert!(mutations(&cloud).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_010_going_back_never_deletes_a_stack() {
     let cloud = serve().await;
     let stacks = client(&cloud);
-    let mut plans = Vec::new();
-    for _ in 0..2 {
-        plans.push(
-            stacks
-                .plan(Run::FIRST, Offer::Create, Some(&form()), &release("1.0.0"))
-                .await
-                .expect("the plan is made")
-                .expect("the stack takes a plan"),
-        );
-    }
-    assert_ne!(plans[0].set, plans[1].set);
-    stacks
-        .discard(&plans[0].set, Offer::Create)
+    let plan = stacks
+        .plan(Run::FIRST, Offer::Create, Some(&form()), &release("1.0.0"))
         .await
-        .expect("the first is discarded");
+        .expect("the plan is made")
+        .expect("the stack takes a plan");
+    stacks.discard(&plan.set).await.expect("it is discarded");
+    stacks.discard(&plan.set).await.expect("twice is fine");
     assert_eq!(
-        cloud.stack(STACK_NAME).map(|stack| stack.status),
-        Some("REVIEW_IN_PROGRESS".to_owned())
+        mutations(&cloud),
+        ["CreateChangeSet", "DeleteChangeSet", "DeleteChangeSet"]
     );
-    assert_eq!(cloud.lock().sets.len(), 1);
-    stacks
-        .discard(&plans[1].set, Offer::Create)
-        .await
-        .expect("the second is discarded");
-    assert!(cloud.stack(STACK_NAME).is_none());
+    assert!(cloud.lock().sets.is_empty());
 }

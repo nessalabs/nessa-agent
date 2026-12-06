@@ -187,8 +187,8 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
                     None => plain(Event::PlanRefused { run }),
                 }
             }
-            Effect::Discard { set, offer } => {
-                self.stacks.discard(&set, offer).await?;
+            Effect::Discard { set } => {
+                self.stacks.discard(&set).await?;
                 Ok(None)
             }
             Effect::Execute { set } => match self.stacks.execute(&set).await {

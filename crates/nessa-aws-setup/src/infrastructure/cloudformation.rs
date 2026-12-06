@@ -65,11 +65,12 @@ fn is(error: &CallError, codes: &[&str]) -> bool {
     matches!(error, CallError::Api { code, .. } if codes.contains(&code.as_str()))
 }
 
-fn absent(error: &CallError) -> bool {
+fn absent(error: &CallError, name: &str) -> bool {
     matches!(
         error,
         CallError::Api { code, message, .. }
-            if code == "ValidationError" && message.contains("does not exist")
+            if code == "ValidationError"
+                && *message == format!("Stack with id {name} does not exist")
     )
 }
 
@@ -369,7 +370,7 @@ impl CloudFormationStacks {
                 .and_then(found)
                 .map(Some)
                 .ok_or_else(|| unreadable("DescribeStacks")),
-            Err(error) if absent(&error) => Ok(None),
+            Err(error) if absent(&error, name) => Ok(None),
             Err(error) => Err(refused(error)),
         }
     }
@@ -377,7 +378,12 @@ impl CloudFormationStacks {
     async fn find(&self) -> Result<Read, StackError> {
         Ok(match self.described(STACK_NAME).await? {
             None => Read::Missing,
-            Some(stack) if stack.tags.contains_key(DEPLOYMENT_TAG) => Read::Ours(stack),
+            Some(stack)
+                if stack.tags.contains_key(DEPLOYMENT_TAG)
+                    || stack.standing() == Standing::InReview =>
+            {
+                Read::Ours(stack)
+            }
             Some(_) => Read::Foreign,
         })
     }
@@ -599,30 +605,6 @@ impl CloudFormationStacks {
         }
     }
 
-    async fn drop_empty_review(&self, dropped: &ChangeSetId) -> Result<(), StackError> {
-        let Some(stack) = self.ours().await? else {
-            return Ok(());
-        };
-        if stack.standing() != Standing::InReview {
-            return Ok(());
-        }
-        let answer = self
-            .api
-            .call("ListChangeSets", vec![pair("StackName", stack.id.as_str())])
-            .await
-            .map_err(refused)?;
-        let result = answer
-            .child("ListChangeSetsResult")
-            .ok_or_else(|| unreadable("ListChangeSets"))?;
-        let others = result
-            .members("Summaries")
-            .any(|summary| summary.text_of("ChangeSetId") != dropped.as_str());
-        if others || !result.text_of("NextToken").is_empty() {
-            return Ok(());
-        }
-        self.delete(&stack).await
-    }
-
     async fn ran(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError> {
         if let Read::Ours(stack) = self.find().await? {
             if stack.change_set.as_ref() == Some(set) {
@@ -727,18 +709,14 @@ impl Stacks for CloudFormationStacks {
         match self.shown(&set).await {
             Ok(changes) => Ok(Some(Plan { set, changes })),
             Err(error) => {
-                let _ = self.discard(&set, offer).await;
+                let _ = self.drop_set(&set).await;
                 Err(error)
             }
         }
     }
 
-    async fn discard(&self, set: &ChangeSetId, offer: Offer) -> Result<(), StackError> {
-        self.drop_set(set).await?;
-        match offer {
-            Offer::Create => self.drop_empty_review(set).await,
-            Offer::Update => Ok(()),
-        }
+    async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError> {
+        self.drop_set(set).await
     }
 
     async fn execute(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError> {

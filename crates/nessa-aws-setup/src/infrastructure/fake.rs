@@ -1,4 +1,3 @@
-use super::cloudformation::{Capability, Template, MAX_TEMPLATE_BYTES};
 use crate::application::{Release, Releases, StackError};
 use async_trait::async_trait;
 use axum::{
@@ -19,6 +18,24 @@ pub const SECRET_KEY: &str = "fake-stacks-secret-never-shown";
 pub const REGION: &str = "us-test-1";
 pub const ACCOUNT: &str = "000000000000";
 const PAGE: usize = 25;
+const TEMPLATE_BYTES: usize = 51_200;
+const IAM_KINDS: [&str; 8] = [
+    "AWS::IAM::AccessKey",
+    "AWS::IAM::Group",
+    "AWS::IAM::InstanceProfile",
+    "AWS::IAM::ManagedPolicy",
+    "AWS::IAM::Policy",
+    "AWS::IAM::Role",
+    "AWS::IAM::User",
+    "AWS::IAM::UserToGroupAddition",
+];
+const IAM_NAMES: [&str; 5] = [
+    "GroupName",
+    "InstanceProfileName",
+    "ManagedPolicyName",
+    "RoleName",
+    "UserName",
+];
 
 type Params = BTreeMap<String, String>;
 
@@ -73,6 +90,65 @@ pub struct Cloud {
     pub denied: Vec<String>,
     pub serving: Option<String>,
     made: u64,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Needs {
+    Nothing,
+    Iam,
+    NamedIam,
+}
+
+struct Sent {
+    defaults: BTreeMap<String, Option<String>>,
+    resources: BTreeMap<String, String>,
+    needs: Needs,
+}
+
+fn sent(body: &str) -> Result<Sent, String> {
+    let json: serde_json::Value =
+        serde_json::from_str(body).map_err(|_| "not well-formed JSON".to_owned())?;
+    let section = |name: &str| {
+        json.get(name)
+            .and_then(serde_json::Value::as_object)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let mut defaults = BTreeMap::new();
+    for (name, parameter) in section("Parameters") {
+        let default = match parameter.get("Default") {
+            None => None,
+            Some(serde_json::Value::String(text)) => Some(text.clone()),
+            Some(other) => Some(other.to_string()),
+        };
+        defaults.insert(name, default);
+    }
+    let mut resources = BTreeMap::new();
+    let mut needs = Needs::Nothing;
+    for (name, resource) in section("Resources") {
+        let Some(kind) = resource.get("Type").and_then(serde_json::Value::as_str) else {
+            return Err(format!("resource {name} has no Type"));
+        };
+        if IAM_KINDS.contains(&kind) {
+            let named = IAM_NAMES
+                .iter()
+                .any(|key| resource.pointer(&format!("/Properties/{key}")).is_some());
+            if named {
+                needs = Needs::NamedIam;
+            } else if needs == Needs::Nothing {
+                needs = Needs::Iam;
+            }
+        }
+        resources.insert(name, kind.to_owned());
+    }
+    if resources.is_empty() {
+        return Err("At least one Resources member must be defined.".to_owned());
+    }
+    Ok(Sent {
+        defaults,
+        resources,
+        needs,
+    })
 }
 
 fn failure(status: StatusCode, code: &str, message: &str) -> Response {
@@ -275,7 +351,7 @@ impl Cloud {
     }
 
     fn resolved(
-        template: &Template,
+        template: &Sent,
         params: &Params,
         stack: Option<&FakeStack>,
     ) -> Result<BTreeMap<String, String>, String> {
@@ -284,7 +360,7 @@ impl Cloud {
             let Some(key) = entry.get("ParameterKey") else {
                 return Err("a parameter has no key".to_owned());
             };
-            if !template.defaults().contains_key(key) {
+            if !template.defaults.contains_key(key) {
                 return Err(format!("Parameters: [{key}] do not exist in the template"));
             }
             let value = match (entry.get("ParameterValue"), entry.get("UsePreviousValue")) {
@@ -299,7 +375,7 @@ impl Cloud {
             };
             values.insert(key.clone(), value);
         }
-        for (name, default) in template.defaults() {
+        for (name, default) in &template.defaults {
             if values.contains_key(name) {
                 continue;
             }
@@ -322,10 +398,10 @@ impl Cloud {
             return invalid("the change set name is not a name");
         }
         let body = text("TemplateBody");
-        if body.len() > MAX_TEMPLATE_BYTES {
+        if body.len() > TEMPLATE_BYTES {
             return invalid("Template body exceeds the 51200 byte limit");
         }
-        let template = match Template::read(body) {
+        let template = match sent(body) {
             Ok(template) => template,
             Err(reason) => return invalid(&format!("Template format error: {reason}")),
         };
@@ -333,12 +409,12 @@ impl Cloud {
             .into_iter()
             .filter_map(|entry| entry.get("").cloned())
             .collect();
-        let enough = match template.capability() {
-            Capability::None => true,
-            Capability::Iam => stated
+        let enough = match template.needs {
+            Needs::Nothing => true,
+            Needs::Iam => stated
                 .iter()
                 .any(|name| name == "CAPABILITY_IAM" || name == "CAPABILITY_NAMED_IAM"),
-            Capability::NamedIam => stated.iter().any(|name| name == "CAPABILITY_NAMED_IAM"),
+            Needs::NamedIam => stated.iter().any(|name| name == "CAPABILITY_NAMED_IAM"),
         };
         if !enough {
             return failure(
@@ -390,7 +466,7 @@ impl Cloud {
                     protected: false,
                     ever_created: false,
                     change_set: None,
-                    tags: tags.clone(),
+                    tags: BTreeMap::new(),
                     parameters: BTreeMap::new(),
                     resources: BTreeMap::new(),
                     deleting: 0,
@@ -411,19 +487,19 @@ impl Cloud {
             );
         }
         let mut changes = Vec::new();
-        for (logical, kind) in template.resources() {
+        for (logical, kind) in &template.resources {
             if !stack.resources.contains_key(logical) {
                 changes.push(("Add".to_owned(), logical.clone(), kind.clone()));
             }
         }
         for (logical, kind) in &stack.resources {
-            if !template.resources().contains_key(logical) {
+            if !template.resources.contains_key(logical) {
                 changes.push(("Remove".to_owned(), logical.clone(), kind.clone()));
             }
         }
         if stack.ever_created && parameters != stack.parameters {
             if let Some((logical, kind)) = template
-                .resources()
+                .resources
                 .iter()
                 .find(|(_, kind)| kind.as_str() == "AWS::EC2::Instance")
             {
@@ -447,7 +523,7 @@ impl Cloud {
             .to_owned(),
             tags,
             parameters,
-            resources: template.resources().clone(),
+            resources: template.resources.clone(),
             changes,
             pending: self.slow_sets,
         });
@@ -524,40 +600,15 @@ impl Cloud {
         )
     }
 
-    fn list_change_sets(&self, params: &Params) -> Response {
-        let name = params.get("StackName").cloned().unwrap_or_default();
-        let Some(at) = self.stack_at(&name) else {
-            return invalid(&format!("Stack [{name}] does not exist"));
-        };
-        let summaries: String = self
-            .sets
-            .iter()
-            .filter(|set| set.stack == self.stacks[at].id)
-            .map(|set| {
-                format!(
-                    "<member><ChangeSetId>{}</ChangeSetId><ChangeSetName>{}</ChangeSetName><Status>{}</Status><ExecutionStatus>{}</ExecutionStatus></member>",
-                    escape(&set.id),
-                    escape(&set.name),
-                    set.status,
-                    set.execution
-                )
-            })
-            .collect();
-        success(
-            "ListChangeSets",
-            &format!("<Summaries>{summaries}</Summaries>"),
-        )
-    }
-
     fn delete_change_set(&mut self, params: &Params) -> Response {
         let Some(at) = self.set_at(params) else {
             return Self::missing_set(params);
         };
-        if self.sets[at].execution.starts_with("EXECUTE_") {
+        if self.sets[at].execution.starts_with("EXECUTE_") || self.sets[at].pending > 0 {
             return failure(
                 StatusCode::BAD_REQUEST,
                 "InvalidChangeSetStatus",
-                "An executed change set cannot be deleted",
+                "the change set cannot be deleted in its current status",
             );
         }
         self.sets.remove(at);
@@ -598,6 +649,7 @@ impl Cloud {
         }
         .to_owned();
         stack.change_set = Some(set.id.clone());
+        stack.tags = set.tags.clone();
         self.sets
             .retain(|other| other.stack != set.stack || other.id == set.id);
         if let Some(held) = self.sets.iter_mut().find(|held| held.id == set.id) {
@@ -678,7 +730,6 @@ impl Cloud {
                     set.execution = "EXECUTE_COMPLETE".to_owned();
                     stack.parameters = set.parameters.clone();
                     stack.resources = set.resources.clone();
-                    stack.tags = set.tags.clone();
                     if boots {
                         self.serving = stack.parameters.get("NessaVersion").cloned();
                     }
@@ -736,7 +787,6 @@ async fn handle(
         "DescribeStacks" => cloud.describe_stacks(&params),
         "CreateChangeSet" => cloud.create_change_set(&params),
         "DescribeChangeSet" => cloud.describe_change_set(&params),
-        "ListChangeSets" => cloud.list_change_sets(&params),
         "DeleteChangeSet" => cloud.delete_change_set(&params),
         "ExecuteChangeSet" => cloud.execute_change_set(&params),
         "UpdateTerminationProtection" => cloud.protect(&params),
@@ -791,22 +841,23 @@ impl FakeCloudFormation {
         name: &str,
         status: &str,
         tags: &[(&str, &str)],
-        template: Option<(&Template, &[(&str, &str)])>,
+        template: Option<(&str, &[(&str, &str)])>,
     ) -> String {
+        let template = template.and_then(|(body, given)| Some((sent(body).ok()?, given)));
         let mut cloud = self.lock();
         let id = cloud.id("stack", name);
         let mut parameters = BTreeMap::new();
         let mut resources = BTreeMap::new();
-        if let Some((template, given)) = template {
-            for (key, default) in template.defaults() {
+        if let Some((template, given)) = &template {
+            for (key, default) in &template.defaults {
                 if let Some(default) = default {
                     parameters.insert(key.clone(), default.clone());
                 }
             }
-            for (key, value) in given {
+            for (key, value) in given.iter() {
                 parameters.insert((*key).to_owned(), (*value).to_owned());
             }
-            resources = template.resources().clone();
+            resources = template.resources.clone();
             cloud.serving = parameters.get("NessaVersion").cloned();
         }
         cloud.stacks.push(FakeStack {

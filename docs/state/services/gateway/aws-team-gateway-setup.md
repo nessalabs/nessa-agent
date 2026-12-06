@@ -30,8 +30,8 @@ model:
     PlanAnswer: "The plan's answer arrives, named by the run that asked; an answer
       for an earlier run is dropped."
     Again: "The admin goes back, the app restarts, or the admin tries again: a new
-      run. Going back from a shown change set deletes it and the empty stack it
-      left."
+      run. Going back from a shown change set deletes it; the empty stack in
+      review stays."
     Approve: "The admin approves the change set on screen."
     Execute: "The app executes that change set; CloudFormation refuses one that no
       longer fits the stack or that already ran. A lost answer is asked again."
@@ -45,9 +45,9 @@ model:
     Remove: "The admin removes a stack whose first creation failed."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-06T09:26:22.263Z
+  date: 2026-12-06T11:01:42.153Z
   config: tla/services/gateway/AwsTeamGatewaySetup.cfg
-  modelDigest: ea2ddb2f635b8fc9cdc95cf2a807acdbacfcd4d22756aa885bc02d258523f4c0
+  modelDigest: 99833c5591651132b53a59f7c6e23b01fd69439a07184a67b7d83339d9944edb
   states: 972
   held:
     - TypeOK
@@ -83,7 +83,7 @@ stateDiagram-v2
     Look --> Verify: created and on this release
     Offer --> Plan: Create or Update pressed / make a change set
     Plan --> Shown: the answer for this run
-    Shown --> Look: Back / delete the change set and the empty stack
+    Shown --> Look: Back / delete the change set
     Shown --> Execute: the admin approves
     Execute --> Follow: CloudFormation started it, or had already
     Execute --> Execute: the answer was lost
@@ -117,8 +117,11 @@ stateDiagram-v2
   flow ends at Refused and the app plans nothing against it.
 - **An empty stack in review is not a setup.** A first change set makes
   CloudFormation create the stack in `REVIEW_IN_PROGRESS` with nothing in it.
-  The app reads that as "not created" and offers Create. Going back from the
-  change screen deletes the change set and that empty stack.
+  The app reads that as "not created" and offers Create, whether or not the
+  stack carries the tag yet. Going back from the change screen deletes the
+  change set and leaves the empty stack: it holds nothing and costs nothing,
+  and CloudFormation has no "delete only if still empty", so deleting it could
+  take down a stack someone else began creating a moment before.
 - **The app applies by executing the change set it showed.** It never sends
   the template a second time to apply it. CloudFormation computed the change
   set against one state of the stack, marks it obsolete if the stack changes,
