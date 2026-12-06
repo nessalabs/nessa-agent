@@ -36,6 +36,7 @@ mod shared_use;
 pub use resource_shares::{LinkOrgError, SharedWork};
 pub use shared_use::{CommandStanding, SharedRefusal, SharedUse};
 mod sign_in;
+mod team_connector_use;
 mod team_profiles;
 mod team_registry;
 pub use team_registry::{
@@ -1118,6 +1119,11 @@ struct Slot {
     /// Set once this slot's kept stop waits to be asked again
     /// ([`ConversationService::stop_again_when_accounted`]): one wait a slot.
     asking_again: AtomicBool,
+    /// What this slot's agent's latest provider open was offered, `Unknown`
+    /// included; `None` until an open asked. Kept with the agent it
+    /// describes, so it goes with that agent and no other agent's open
+    /// writes it.
+    offered: std::sync::Mutex<Option<crate::mcp_servers::application::TeamSession>>,
 }
 impl Slot {
     // Read the actual SDK/lease owner's resource receipt for this exact Slot,
@@ -1140,6 +1146,7 @@ impl Slot {
             closing: AtomicBool::new(false),
             closing_changes: tokio::sync::Mutex::new(()),
             asking_again: AtomicBool::new(false),
+            offered: std::sync::Mutex::new(None),
         }
     }
     /// The conversation is in use at `now_ms`.
@@ -1183,6 +1190,7 @@ struct Inner {
     clock: Arc<dyn Clock>,
     /// Acknowledges a source turn's delegation decision before target work.
     agent_tool_audit: OnceLock<Arc<dyn AgentToolAudit>>,
+    connector_use_audit: OnceLock<Arc<dyn crate::application::ConnectorUseAudit>>,
     /// Records each change made from Settings before it is reported.
     /// Unbound refuses those changes.
     settings_audit: OnceLock<Arc<dyn super::SettingsAudit>>,
@@ -1881,6 +1889,7 @@ impl ConversationService {
                 environment,
                 clock,
                 agent_tool_audit: OnceLock::new(),
+                connector_use_audit: OnceLock::new(),
                 before_open: OnceLock::new(),
                 settings_audit: OnceLock::new(),
                 agent_tool_admissions: Arc::new(SourcePermits::new(
@@ -4737,17 +4746,24 @@ impl ConversationService {
                 // (`messages_sent_while_a_failed_turn_settles_are_not_refused_for_the_mode`).
                 // An app's message opens nothing, and is refused below as
                 // before.
-                if !reopened
-                    && !writer.is_app()
-                    && !owner.stopping.load(Ordering::SeqCst)
-                    && (live.agent.awaits_close()
-                        || (resumption::stuck(&live).await && service.settles(&live).await))
+                let reopen = if reopened || writer.is_app() || owner.stopping.load(Ordering::SeqCst)
                 {
+                    None
+                } else if live.agent.awaits_close()
+                    || (resumption::stuck(&live).await && service.settles(&live).await)
+                {
+                    Some(Reopen::Ended)
+                } else if service.reach_moved(&id, &owner, &live, &execution).await {
+                    Some(Reopen::ReachMoved)
+                } else {
+                    None
+                };
+                if let Some(reason) = reopen {
                     // The ended agent holds its history's lease until the last
                     // handle goes, so this one goes before the conversation
                     // opens again.
                     drop(live);
-                    service.reopen_ended(&id, owner).await;
+                    service.reopen_ended(&id, owner, reason).await;
                     (owner, live) = service.resolve_opening(&id, &caller, true).await?;
                     reopened = true;
                 }
@@ -8505,7 +8521,7 @@ impl ConversationService {
     /// close, and let the slot go so the next resolve opens the conversation
     /// again. A close that cannot be confirmed keeps the slot, stopping, and
     /// the message that asked is refused as closed.
-    async fn reopen_ended(&self, id: &ConversationId, slot: Arc<Slot>) {
+    async fn reopen_ended(&self, id: &ConversationId, slot: Arc<Slot>, reason: Reopen) {
         let Ok(actor) = ActionContext::new(
             "gateway",
             "agent_ended",
@@ -8513,7 +8529,14 @@ impl ConversationService {
         ) else {
             return;
         };
-        tracing::warn!(conversation_id = %id, "the agent stopped itself; closing it to open the conversation again");
+        match reason {
+            Reopen::Ended => {
+                tracing::warn!(conversation_id = %id, "the agent stopped itself; closing it to open the conversation again")
+            }
+            Reopen::ReachMoved => {
+                tracing::info!(conversation_id = %id, "the chat's MCP reach moved since its agent opened; closing it to open the conversation again")
+            }
+        }
         // What it owed stays owed: the agent opened next resumes it.
         if let Err(stop) = self
             .stop_and_release(
@@ -8556,6 +8579,15 @@ impl ConversationService {
 /// conversation. Not a suspend that opens it again at once (a handoff, an
 /// agent reopened for a message), nor a lost connection or the gateway's
 /// own stop, which the next opening picks up as it was.
+/// Why a message closes its conversation's agent to open it again.
+#[derive(Clone, Copy, Debug)]
+enum Reopen {
+    /// It stopped itself, or is stuck at a mode it lost.
+    Ended,
+    /// It was offered other MCP servers than the chat reaches now.
+    ReachMoved,
+}
+
 /// What a pending-mode close did with the agent and its uploads.
 enum PendingClose {
     /// The close confirmed within the budget. `uploads` is this caller's

@@ -2919,3 +2919,38 @@ async fn spec_conn_007_sqlite_remembers_revoke_requests() {
         "a repeated request writes nothing"
     );
 }
+
+#[tokio::test]
+async fn spec_conn_008_insufficient_scope_needs_consent() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    credentials
+        .apply(
+            &organization(),
+            &connector().id,
+            SecretRevision::ABSENT,
+            Some(seeded(2, u64::MAX / 2)),
+        )
+        .await
+        .unwrap();
+    let owner = owner(&memory, &credentials);
+    owner
+        .scope_refused(&organization(), &connector().id, 1)
+        .await;
+    assert_eq!(
+        owner.status(&organization(), &connector()).await,
+        TeamConnectorStatus::Ready { generation: 2 },
+        "a refusal of an older bearer leaves the newer one"
+    );
+    owner
+        .scope_refused(&organization(), &connector().id, 2)
+        .await;
+    assert_eq!(
+        owner.status(&organization(), &connector()).await,
+        TeamConnectorStatus::NeedsConsent
+    );
+    assert_eq!(
+        owner.bearer(&organization(), &connector().id, None).await,
+        Err(AdmissionRefusal::Unauthorized)
+    );
+}

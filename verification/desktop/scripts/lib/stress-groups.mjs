@@ -112,6 +112,7 @@ export async function groupWithPeople(run, step, tag) {
     return {
       admin,
       groupId,
+      name: `${base} team`,
       owner,
       people,
       /** A channel the group owns, made by `person`. */

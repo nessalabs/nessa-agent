@@ -309,6 +309,25 @@ impl TeamConnectorOwner {
             .await
     }
 
+    /// The connector answered 403 `insufficient_scope` to the bearer of
+    /// `generation`: while the row still holds that bearer, it needs consent
+    /// again, so no turn is handed it any more. A newer bearer is left as it
+    /// is: its scope was not the one refused.
+    pub async fn scope_refused(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        generation: u64,
+    ) {
+        let core = self.core.clone();
+        let (organization, connector) = (organization.clone(), connector.clone());
+        let _ = tokio::spawn(async move {
+            core.scope_refused(&organization, &connector, generation)
+                .await
+        })
+        .await;
+    }
+
     pub async fn revoke_once(
         &self,
         organization: &OrganizationId,
@@ -359,6 +378,46 @@ impl TeamConnectorOwner {
 }
 
 impl OwnerCore {
+    async fn scope_refused(
+        &self,
+        organization: &OrganizationId,
+        connector: &ConnectorId,
+        generation: u64,
+    ) {
+        let key = key(organization, connector);
+        let lock = self.flight(&key);
+        let held = lock.lock().await;
+        let outcome = match self.wire.load(organization, connector).await {
+            Ok((revision, Some(row)))
+                if row.state == CredentialState::Ready
+                    && row.claim.is_none()
+                    && row.generation() == Some(generation) =>
+            {
+                match self
+                    .wire
+                    .credentials
+                    .apply(organization, connector, revision, Some(row.needs_consent()))
+                    .await
+                {
+                    Ok(SecretApplied::Applied(_)) => "needs_consent",
+                    Ok(
+                        SecretApplied::Stale(_)
+                        | SecretApplied::Released
+                        | SecretApplied::Repeated { .. },
+                    ) => "stale",
+                    Ok(SecretApplied::Deposed) | Err(_) => "store_unavailable",
+                }
+            }
+            Ok(_) => "stale",
+            Err(_) => "store_unavailable",
+        };
+        self.wire
+            .note_outcome(&key, SYSTEM, "insufficient_scope", generation, outcome)
+            .await;
+        drop(held);
+        self.prune(&key, &lock);
+    }
+
     fn new(
         credentials: Arc<dyn ConnectorCredentials>,
         http: Arc<dyn OAuthHttp>,

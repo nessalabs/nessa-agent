@@ -225,6 +225,15 @@ Publish(e) ==
   /\ resp' = [resp EXCEPT ![e] = [k |-> "none", g |-> 0]]
   /\ UNCHANGED <<epoch, fence, prov, lg, lrev, posts>>
 
+\* The connector answers 403 insufficient_scope to the row's token while no
+\* flight holds the row: the row needs consent again, by a fenced
+\* compare-and-set. A row a flight has claimed is left to that flight.
+ScopeRefused(e) ==
+  /\ Refresh /\ Active(e) /\ pc[e] = "idle" /\ row.state = "ready"
+  /\ row.claim = None /\ Fenced(e)
+  /\ row' = [row EXCEPT !.state = "consent", !.rev = @ + 1]
+  /\ UNCHANGED <<epoch, fence, prov, pc, lg, lrev, resp, posts>>
+
 \* A new leader takes the lease and raises the fence before it reads.
 Acquire ==
   /\ Refresh /\ epoch = 1
@@ -452,7 +461,7 @@ LifecycleStep ==
   \/ Crash \/ RemoveCommit \/ SweepRemoved \/ RemovalDone
 
 RefreshStep ==
-  \/ \E e \in Epochs : Read(e) \/ Claim(e) \/ Takeover(e) \/ Post(e) \/ Publish(e)
+  \/ \E e \in Epochs : Read(e) \/ Claim(e) \/ Takeover(e) \/ Post(e) \/ Publish(e) \/ ScopeRefused(e)
   \/ Acquire
 
 ConsentStep ==

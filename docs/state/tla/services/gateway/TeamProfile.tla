@@ -28,6 +28,8 @@ FactsFromSession == TRUE      \* the turn record names the agent and model the s
 AlignOnlyIdle == TRUE         \* the chat is moved to the profile's agent and model only with no turn live
 PeopleKeepOffSession == TRUE  \* FALSE: a person's setModel or switchAgent changes a team chat's session
 OwnersHeldToSave == TRUE      \* the owner is read again, with owner moves held, until the turn record is saved
+TeamStandInsOnly == TRUE      \* a team turn opens with its profile's connectors only (FALSE: its members' personal servers too)
+PersonalRechecksChat == TRUE  \* a personal server's request first re-reads that the chat is still a person's (FALSE: admitted once at open)
 
 Teams == {"T1", "T2"}
 Org == "org"
@@ -124,7 +126,9 @@ StartTurn(t) ==
   /\ StartChecksProfile => Usable(profOwner, Facts)
   /\ turn' = [turn EXCEPT ![t] = [st |-> "live", owner |-> Facts,
                                     model |-> IF FactsFromSession THEN session ELSE model,
-                                    conns |-> attached, savedUnder |-> chatOwner]]
+                                    conns |-> IF TeamStandInsOnly THEN attached
+                                              ELSE attached \cup {"cA"},
+                                    savedUnder |-> chatOwner]]
   /\ resolved' = None
   /\ UNCHANGED <<chatOwner, profOwner, attached, model, session, calls, reqs>>
 
@@ -167,11 +171,13 @@ CallSet(t) == IF ResolveAtCall THEN attached ELSE turn[t].conns
 \* The agent asks for connector c in turn t (from the server list it was
 \* opened with); the leader sends the call when c is in the set it resolves.
 \* The leader checks nothing else: who owns c was settled when c was
-\* attached and when the profile was bound to this chat's team.
+\* attached and when the profile was bound to this chat's team. A personal
+\* server's session asks no profile; it only re-reads that the chat is still
+\* a person's, which a team chat never is.
 Call(t, c) ==
   /\ Conn
   /\ t \in Live /\ c \in turn[t].conns /\ Cardinality(calls) < MaxCalls
-  /\ c \in CallSet(t)
+  /\ c \in CallSet(t) \/ (ConnOwner(c) = "person:a" /\ ~PersonalRechecksChat)
   /\ calls' = calls \cup {[t |-> t, c |-> c, owner |-> ConnOwner(c),
                            turnOwner |-> turn[t].owner, attachedNow |-> c \in attached]}
   /\ UNCHANGED <<chatOwner, profOwner, attached, model, session, turn, reqs, resolved>>

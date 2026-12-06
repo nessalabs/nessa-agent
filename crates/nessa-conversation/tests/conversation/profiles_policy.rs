@@ -328,37 +328,56 @@ fn spec_tprof_007_use_policy() {
     let who = principal("owner");
     let (team, other, own) = (group("team"), group("other"), person_ref("owner"));
     let attached = ["cn_aaaaaaaaaa"];
+    let use_in = |owner: &'_ OwnerRef,
+                  connectors: &'_ [&'_ str],
+                  chat: Option<&'_ OwnerRef>,
+                  policy: &CedarConversationAccessPolicy| {
+        let fact = ProfileFact {
+            owner: &team,
+            owner_is_root: false,
+            connectors,
+        };
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::AgentTurn {
+                organization: &org,
+                principal: &who,
+                owner_initiated: true,
+                conversation: "00000000-0000-4000-8000-000000000001",
+            },
+            action: AccessAction::ConnectorUse,
+            resource: AccessResource::Connector {
+                organization: &org,
+                id: "cn_aaaaaaaaaa",
+                owner,
+                owner_is_root: false,
+                kind: "remote_mcp",
+            },
+            held: None,
+            request: RequestShape {
+                profile: Some(fact),
+                chat_owner: chat,
+                ..RequestShape::default()
+            },
+            target: None,
+        })
+    };
     let use_ask =
         |owner: &'_ OwnerRef, connectors: &'_ [&'_ str], policy: &CedarConversationAccessPolicy| {
-            let fact = ProfileFact {
-                owner: &team,
-                owner_is_root: false,
-                connectors,
-            };
-            policy.evaluate(&AccessAsk {
-                subject: AccessSubject::AgentTurn {
-                    organization: &org,
-                    principal: &who,
-                    owner_initiated: true,
-                    conversation: "00000000-0000-4000-8000-000000000001",
-                },
-                action: AccessAction::ConnectorUse,
-                resource: AccessResource::Connector {
-                    organization: &org,
-                    id: "cn_aaaaaaaaaa",
-                    owner,
-                    owner_is_root: false,
-                    kind: "remote_mcp",
-                },
-                held: None,
-                request: RequestShape {
-                    profile: Some(fact),
-                    ..RequestShape::default()
-                },
-                target: None,
-            })
+            use_in(owner, connectors, Some(&team), policy)
         };
     let policy = grouped();
+    assert!(
+        !allowed(&use_in(&team, &attached, None, &policy)),
+        "a use names the chat it is for"
+    );
+    assert!(
+        !allowed(&use_in(&team, &attached, Some(&other), &policy)),
+        "a connector of another team is not this chat's"
+    );
+    assert!(
+        !allowed(&use_in(&team, &attached, Some(&own), &policy)),
+        "a person's chat uses no team connector"
+    );
     assert!(allowed(&use_ask(&team, &attached, &policy)));
     assert!(!allowed(&use_ask(&team, &[], &policy)));
     assert!(!allowed(&use_ask(&other, &attached, &policy)));

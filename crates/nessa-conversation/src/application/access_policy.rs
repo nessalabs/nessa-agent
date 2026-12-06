@@ -447,6 +447,8 @@ pub struct RequestShape<'a> {
     pub actor_role: Option<MembershipRole>,
     pub profile: Option<ProfileFact<'a>>,
     pub connector: Option<ConnectorFact<'a>>,
+    /// For a turn's use of a connector, who owns the chat the turn runs in.
+    pub chat_owner: Option<&'a OwnerRef>,
     /// The gateway binds team chats to team profiles.
     pub team_profiles: bool,
 }

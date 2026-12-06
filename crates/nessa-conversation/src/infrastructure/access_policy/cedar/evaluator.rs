@@ -796,6 +796,15 @@ fn context(
             ])?,
         ));
     }
+    if let Some(owner) = ask.request.chat_owner {
+        pairs.push((
+            "chat".to_owned(),
+            record([
+                ("owner", reference(owner_uid(owner)?)),
+                ("ownerKind", string(owner.kind())),
+            ])?,
+        ));
+    }
     if let Some(connector) = ask.request.connector {
         pairs.push((
             "connector".to_owned(),

@@ -1,4 +1,5 @@
 import { groupWithPeople, refusal } from "../lib/stress-groups.mjs"
+import { consentInBrowser } from "../lib/team-consent.mjs"
 
 export const plan = {
   knob: "connectorRefresh",
@@ -154,52 +155,8 @@ export default async function connectorRefreshStep(run, step, failures) {
     expect(failures, cancelled.status, 200, "cancelling the injected account")
     expect(failures, await status(), "needs_consent:-", "after a cancelled account")
 
-    const authorized = await admin.team.authorizeConnector(await revision(), connectorId)
-    if (authorized.status !== "pending_consent") {
-      failures.push(`authorize answered ${authorized.status}, not pending_consent`)
+    if (!(await consentInBrowser(run, admin, connectorId, "admin@team.test", failures)))
       return
-    }
-    provider.consentAs("admin@team.test")
-    const context = await run.page
-      .context()
-      .browser()
-      .newContext({ ignoreHTTPSErrors: true })
-    try {
-      const tab = await context.newPage()
-      const start = await tab.goto(authorized.consentUrl)
-      expect(failures, start?.status(), 200, "the start page in a real browser")
-      await tab.getByRole("button", { name: "Continue to sign in" }).click()
-      await tab.waitForURL((url) => url.pathname === "/oauth/confirm", {
-        timeout: 15_000,
-      })
-      const heading = await tab
-        .locator("h1", { hasText: "Confirm the account" })
-        .waitFor({ timeout: 15_000 })
-        .then(() => "Confirm the account")
-        .catch(async () => tab.locator("h1").textContent())
-      expect(
-        failures,
-        heading,
-        "Confirm the account",
-        "the confirm page in a real browser",
-      )
-      if (!(await tab.content()).includes("admin@team.test"))
-        failures.push("the confirm page did not show the admin's account")
-      await tab.getByRole("button", { name: "Use this account" }).click()
-      const done = await tab
-        .locator("h1", { hasText: "Connected" })
-        .waitFor({ timeout: 15_000 })
-        .then(() => "Connected")
-        .catch(async () => tab.locator("h1").textContent())
-      expect(
-        failures,
-        done,
-        "Connected",
-        "confirming the admin's account in a real browser",
-      )
-    } finally {
-      await context.close()
-    }
     expect(failures, await status(), "ready:1", "after the admin confirmed")
     if (!provider.codes().length) failures.push("the provider saw no code exchange")
     const revoked = await admin.team.revokeConnector(await revision(), connectorId)

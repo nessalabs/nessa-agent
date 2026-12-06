@@ -201,6 +201,22 @@
             },
             "additionalAttributes": false
           },
+          "chat": {
+            "type": "Record",
+            "required": false,
+            "attributes": {
+              "owner": {
+                "type": "Entity",
+                "name": "Owner",
+                "required": true
+              },
+              "ownerKind": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          },
           "hosted": {
             "type": "Boolean",
             "required": false
