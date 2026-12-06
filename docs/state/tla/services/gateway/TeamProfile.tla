@@ -24,6 +24,7 @@ ResolveAtCall == TRUE         \* the leader resolves the connector set at each c
 ModelFixedAtStart == TRUE     \* the turn record fixes the model (FALSE: read from the profile per request)
 TransferChecksProfile == TRUE \* moving the chat to another team needs a profile that team may use
 StartChecksProfile == TRUE    \* a turn starts only on a profile the chat's owning team may use
+TeamStandInsOnly == TRUE      \* a team turn opens with its profile's connectors only (FALSE: its members' personal servers too)
 
 Teams == {"T1", "T2"}
 Org == "org"
@@ -103,7 +104,8 @@ StartTurn(t) ==
   /\ turn[t].st = "none" /\ Live = {} /\ (t = 1 \/ turn[1].st # "none")
   /\ StartChecksProfile => Usable(profOwner, chatOwner)
   /\ turn' = [turn EXCEPT ![t] = [st |-> "live", owner |-> chatOwner, model |-> model,
-                                    conns |-> attached]]
+                                    conns |-> IF TeamStandInsOnly THEN attached
+                                              ELSE attached \cup {"cA"}]]
   /\ UNCHANGED <<chatOwner, profOwner, attached, model, calls, reqs>>
 
 EndTurn(t) ==
@@ -125,11 +127,12 @@ CallSet(t) == IF ResolveAtCall THEN attached ELSE turn[t].conns
 \* The agent asks for connector c in turn t (from the server list it was
 \* opened with); the leader sends the call when c is in the set it resolves.
 \* The leader checks nothing else: who owns c was settled when c was
-\* attached and when the profile was bound to this chat's team.
+\* attached and when the profile was bound to this chat's team. A personal
+\* server goes through the personal relay, which asks no profile.
 Call(t, c) ==
   /\ Conn
   /\ t \in Live /\ c \in turn[t].conns /\ Cardinality(calls) < MaxCalls
-  /\ c \in CallSet(t)
+  /\ c \in CallSet(t) \/ ConnOwner(c) = "person:a"
   /\ calls' = calls \cup {[t |-> t, c |-> c, owner |-> ConnOwner(c),
                            turnOwner |-> turn[t].owner, attachedNow |-> c \in attached]}
   /\ UNCHANGED <<chatOwner, profOwner, attached, model, turn, reqs>>

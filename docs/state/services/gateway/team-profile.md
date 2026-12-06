@@ -37,9 +37,9 @@ model:
     Call: "The leader sends a connector call the agent asked for."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-04T12:00:10.971Z
+  date: 2026-12-06T09:44:14.048Z
   config: tla/services/gateway/TeamProfile.cfg
-  modelDigest: 10d7e032cf101483a2ed465a60b9309317f41255ec8579c144dee8d5f383b45b
+  modelDigest: 975ffaf377c108b2b8e919656ecafc169f79b8785a295c60c331137e802d56c9
   states: 464
   held:
     - TypeOK
@@ -64,7 +64,7 @@ the profile: it is the owning team's `model_use` (ModelEgress).
 | --- | --- | --- |
 | Owning team, payer, initiator | once, at turn start, into the turn record | turn record (event store, leader-fenced) |
 | Agent and model | once, at turn start, into the turn record | turn record |
-| Connector set the agent is offered | at provider open (the MCP server list is fixed for that open, `AcpConfig::mcp_servers`) | profile row |
+| Connector set the agent is offered | at provider open (the MCP server list is fixed for that open, `McpServerSource::servers_for`) | profile row; a team chat is offered nothing else |
 | Whether a connector call may be sent | at each call | profile row, read by the leader |
 
 So a detach stops the next call even inside a running turn; an attach is
@@ -90,6 +90,12 @@ stateDiagram-v2
   call (defence in depth, tested on its own).
 - **Resolve the connector set at each call.** A set snapshotted at turn start
   keeps using a connector the team detached (`AttachedAtCall`).
+- **A team turn is offered its profile's connectors only.** If a team
+  chat's provider open also listed its members' own servers, the member's
+  sign-in would be used through the personal relay, which asks no profile
+  (`NoPersonCredential`). The stand-in list for a group-owned chat is built
+  from the profile alone (`TeamStandInsOnly`), and the relay refuses any
+  other name for that chat.
 - **Moving a chat must re-check its profile.** With neither the transfer nor
   the turn start checking that the owning team may use the profile, a chat
   moved to T2 keeps calling with T1's connector (`CallOwnedByTurnTeamOrOrg`).
@@ -100,8 +106,9 @@ stateDiagram-v2
 
 ## What is built
 
-`mixed`: the registry, the binding and both profile checks are built; the
-call-time connector check is not yet.
+`mixed`: the registry, the binding, both profile checks, the team-only
+stand-in list and the call-time connector check are built; the turn record's
+model is P2-5a's.
 
 - `Attach` is Cedar `connector.attach` with `profile.no_person_connector`
   (`AttachTeamOrOrgOnly`), asked by `ConversationService::change_profile`.
@@ -116,9 +123,19 @@ call-time connector check is not yet.
   any agent opens (`StartChecksProfile`), refusing `profile_required` or
   `profile_not_usable`. It returns `(profile, revision)`; P2-5a's turn record
   takes them, and until it does a turn runs on the chat's own agent and model.
-- `Call` (`ResolveAtCall`, Cedar `connector.use` at each relay call) and the
-  turn record's model (`ModelFixedAtStart`) land with relay admission and
-  P2-5a's turn facts.
+- The provider open (`TeamStandInsOnly`) asks `ConversationService::team_session`:
+  a person's chat gets the configured servers; a team's chat gets a stand-in
+  for each remote connector its profile has now and the built-in servers that
+  do not act with a person's sign-in (`BuiltInServer::person_credentials`).
+  The relay reads the same list at each hello, so a stand-in for anything
+  else is refused, and opens the connector under the team's credential
+  (`TeamConnectorOwner::bearer`, one authorization per session).
+- `Call` (`ResolveAtCall`): every request on a team stand-in that reaches what
+  the server holds (not a listing or a ping) first asks
+  `ConversationService::connector_use`: the profile read now and Cedar
+  `connector.use` for the turn running then. A refusal answers the request
+  with JSON-RPC error -32001 and sends nothing. The model's
+  `ModelFixedAtStart` lands with P2-5a's turn facts.
 
 Profiles, connectors and bindings are one fenced store (`team_profiles`), so
 a removal's in-use check and an attach's connector check are read in the
@@ -142,6 +159,7 @@ defence is in the model and that the control removes the defence.
 
 | Adversary action | Defence | Control | Breaks |
 | --- | --- | --- | --- |
+| `StartTurn`: a team turn opens with its members' own MCP servers too | `TeamStandInsOnly` | Open a team turn with its members' personal MCP servers as well as its profile's connectors | `NoPersonCredential` |
 | `Attach`: a person attaches their own sign-in to a team profile | `AttachTeamOrOrgOnly` | Let a person attach their own sign-in to a team profile | `NoPersonCredential` |
 | `Detach`: an admin detaches a connector while a turn runs | `ResolveAtCall` | Resolve the connector set once at turn start | `AttachedAtCall` |
 | `SetModel`: the profile's model changes while a turn runs | `ModelFixedAtStart` | Read the model from the profile on every request | `ModelFixedPerTurn` |
@@ -153,6 +171,7 @@ defence is in the model and that the control removes the defence.
 
 | Scenario | Probe | Expected to break |
 | --- | --- | --- |
+| `connectors` | Open a team turn with its members' personal MCP servers as well as its profile's connectors | `NoPersonCredential` |
 | `connectors` | Let a person attach their own sign-in to a team profile | `NoPersonCredential` |
 | `connectors` | Resolve the connector set once at turn start | `AttachedAtCall` |
 | `connectors` | Move a chat to another team and start turns without checking its profile | `CallOwnedByTurnTeamOrOrg` |

@@ -31,6 +31,8 @@ the `ConnectorCredentials` store, the provider and the clock.
   Required scenarios: leader-change, single-flight, lost-refresh, not-sent, rejected-generation, own-claim
 - **CONN-007**: The credential row is compared and fenced on every write and sealed at rest, a deleted row keeps its revision, revoke retires the row (keeping its highest generation) and removal deletes it. Every row write happens under the connector's lock and re-checks its own conditions there: a confirm or authorize that raced the connector's removal keeps nothing, and a probe that is not a clear answer never overwrites a sign-in. Every token that leaves the row or an attempt is queued for revocation in the same write (a rotation queues nothing, since its replaced tokens share the grant the row still holds), exchanged tokens are queued (not yet due) before they are shown and released only by the write that stores them, and the queue is retried until the provider answers or the tries run out, so a crash or a refusing provider loses no token that stays live. Removing a connector commits the registry change first; its row is then removed by the removal or by the sweep of rows whose connector is gone. A row that cannot be opened needs consent.
   Required scenarios: sqlite-fence, revoke
+- **CONN-008**: A team chat's turns reach its profile's connectors and nothing of its members'. Its provider open is offered a stand-in for each remote connector its profile has then, and the built-in servers that do not act with a person's sign-in; the relay reads the same list at each hello and refuses any other name, a stand-in whose connector moved, and every stand-in until the team relay is wired. A team connector is opened under the team's credential only, one authorization per session. Every request on it that reaches what the server holds (not a listing or a ping) asks `connector.use` first, against the profile read then and the turn running then, and a refusal sends nothing. A person's chat is never offered a team connector.
+  Required scenarios: profile-stand-ins, member-servers-refused, team-credential-only, personal-chat, call-gate, unwired-refused
 
 ## Plan
 
@@ -39,7 +41,8 @@ the `ConnectorCredentials` store, the provider and the clock.
 - [x] `owner` `TeamConnectorOwner`: authorize (discovery, registration, attempt), the consent pages, confirm, bearer with single-flight refresh, revoke.
 - [x] `wire` `connector.authorize` and `connector.revoke` moved out of `pending-wire.json`; `connector.list` reports the credential status and generation; `connector.remove` deletes the credential.
 - [x] `stress` `connectorRefresh` drives the consent half end to end in a browser-like cookie jar against a fake HTTPS provider.
-- [ ] `relay` Relay admission per profile, `connector.use` at each call, refresh through real turns, GitHub App installation tokens, `teamConnectorsOnly` (next PR).
+- [x] `relay` Relay admission per profile, `connector.use` at each call, refresh through real turns (the bearer is asked per request), `teamConnectorsOnly` stress step against the fake provider, now also a minimal streamable-HTTP MCP server.
+- [ ] `github` GitHub App installation tokens, `gitCredential.mint`, chaos actions (next PR).
 
 ## Adversarial review
 

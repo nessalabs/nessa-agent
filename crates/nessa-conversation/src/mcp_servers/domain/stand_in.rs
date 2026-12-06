@@ -68,6 +68,18 @@ pub fn remote_configuration_digest(key: &ConfigurationKey, id: &str, url: &str) 
     finished(hash)
 }
 
+pub fn team_configuration_digest(key: &ConfigurationKey, connector: &str, url: &str) -> String {
+    let mut hash = keyed(key);
+    let mut field = |bytes: &[u8]| {
+        hash.update(&(bytes.len() as u64).to_be_bytes());
+        hash.update(bytes);
+    };
+    field(b"team");
+    field(connector.as_bytes());
+    field(url.as_bytes());
+    finished(hash)
+}
+
 pub fn configuration_digest(
     key: &ConfigurationKey,
     command: &Path,

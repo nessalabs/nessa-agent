@@ -83,6 +83,48 @@ const idToken = (account) =>
     "",
   ].join(".")
 
+function answerMcp(message, account, calls) {
+  if (!message || typeof message.method !== "string")
+    return [400, { error: "invalid_request" }]
+  if (message.id === undefined) return [202, null]
+  const reply = (result) => [200, { jsonrpc: "2.0", id: message.id, result }]
+  switch (message.method) {
+    case "initialize":
+      return reply({
+        protocolVersion: message.params?.protocolVersion,
+        capabilities: { tools: {} },
+        serverInfo: { name: "team-oauth", version: "1.0.0" },
+      })
+    case "ping":
+      return reply({})
+    case "tools/list":
+      return reply({
+        tools: [
+          {
+            name: "whoami",
+            description: "Says which account this connection is signed in as.",
+            inputSchema: { type: "object", properties: {} },
+          },
+        ],
+      })
+    case "tools/call":
+      calls.push({ account, tool: message.params?.name })
+      return reply({
+        content: [{ type: "text", text: account }],
+        structuredContent: { account },
+      })
+    default:
+      return [
+        200,
+        {
+          jsonrpc: "2.0",
+          id: message.id,
+          error: { code: -32601, message: "method not found" },
+        },
+      ]
+  }
+}
+
 export async function startFakeTeamOAuth() {
   const directory = mkdtempSync(join(tmpdir(), "nessa-team-oauth-"))
   const tls = authority(directory)
@@ -90,6 +132,7 @@ export async function startFakeTeamOAuth() {
   const registrations = []
   const revocations = []
   const probes = []
+  const calls = []
   let base = ""
   const server = createServer(
     { key: tls.key, cert: tls.cert },
@@ -110,7 +153,15 @@ export async function startFakeTeamOAuth() {
               "www-authenticate": `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource"`,
             },
           )
-        return send(200, { ok: true })
+        if (request.method === "DELETE") return send(200, {})
+        if (request.method !== "POST") return send(405, { error: "method_not_allowed" })
+        const message = await bodyOf(request).catch(() => null)
+        const [status, body] = answerMcp(message, checked.account, calls)
+        if (body === null) {
+          response.writeHead(status)
+          return response.end()
+        }
+        return send(status, body)
       }
       if (url.pathname === "/.well-known/oauth-protected-resource")
         return send(200, {
@@ -167,6 +218,7 @@ export async function startFakeTeamOAuth() {
     registrations: () => [...registrations],
     revocations: () => [...revocations],
     probes: () => [...probes],
+    calls: () => [...calls],
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections?.()

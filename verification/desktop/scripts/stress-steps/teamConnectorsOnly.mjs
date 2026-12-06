@@ -1,5 +1,123 @@
-export const placeholder = "P2-5"
+import { randomUUID } from "node:crypto"
+import {
+  PHRASES,
+  SAID,
+  TEAM_CONNECTOR_NAME,
+} from "../../../../scripts/mcp-test-server/scenarios/enterprise/P2-5b.mjs"
+import { CannotRun } from "../lib/cli.mjs"
+import { as, groupWithPeople, refusal } from "../lib/stress-groups.mjs"
+import { prompt, send, settled } from "../lib/stress-shared.mjs"
+import { consentInBrowser } from "../lib/team-consent.mjs"
 
-export default async function teamConnectorsOnlyStep(_run, _step, failures) {
-  failures.push("teamConnectorsOnly: not built (thread P2-5b)")
+export const plan = {
+  knob: "teamConnectorsOnly",
+  default: 1,
+  needs: ["teamOAuth"],
+  what: "a team chat reaches its profile's connectors and nothing of its members': its turn calls the team connector and is answered for the account the admin signed in, never for the member; the stack's own MCP server, which every personal chat has, is not offered to it; a personal chat is not offered the team connector; and once the connector is detached from the profile, a call on the session already open is refused before it reaches the provider",
+  after: 312,
+}
+
+const TEAM_ACCOUNT = "team-admin@team.test"
+
+const said = (turn) => (turn?.parts ?? []).map((part) => part.text ?? "").join("")
+
+export default async function teamConnectorsOnlyStep(run, step, failures) {
+  if (run.stack.agent === "opencode")
+    throw new CannotRun("OpenCode refuses MCP tools and team profiles")
+  const provider = run.stack.fixtures.teamOAuth
+  const group = await groupWithPeople(run, step, "tc")
+  const admin = group.admin
+  let connectorId
+  let attached = false
+  const profileRevision = async () => (await admin.team.profiles()).revision
+  try {
+    const [member] = group.people
+    const { revision } = await admin.team.connectors()
+    const created = await admin.team.createConnector(revision, {
+      ownerId: group.groupId,
+      kind: "remote_mcp",
+      name: TEAM_CONNECTOR_NAME,
+      url: provider.resource,
+    })
+    connectorId = created.connectorId
+    if (!(await consentInBrowser(run, admin, connectorId, TEAM_ACCOUNT, failures))) return
+    const profileId = await group.profile()
+    await admin.team.attachConnector(await profileRevision(), profileId, connectorId)
+    attached = true
+
+    const channel = await group.channel(member, "connectors")
+    const conversationId = randomUUID()
+    await member.client.conversation.create({
+      conversationId,
+      agent: run.stack.agent,
+      channelId: channel.channelId,
+    })
+    await group.bind(member, conversationId)
+    const asMember = as(run, member)
+    const ask = async (phrase, extra, status) => {
+      const text = prompt(run, phrase, step, extra)
+      const sent = await refusal(
+        member.client.conversation.submit(
+          member.client.conversation.prepare(conversationId, text),
+        ),
+      )
+      if (sent !== "allowed") {
+        failures.push(`${JSON.stringify(text)} was refused ${sent}`)
+        return null
+      }
+      return (await settled(asMember, conversationId, new Set(), text, status, failures))
+        .turn
+    }
+
+    const before = provider.calls().length
+    const answered = await ask(PHRASES.teamConnector, " team", "completed")
+    if (!said(answered).includes(`${SAID.teamConnector}${TEAM_ACCOUNT}`))
+      failures.push(
+        `the team chat's connector call did not answer for ${TEAM_ACCOUNT}: ${said(answered).slice(0, 160)}`,
+      )
+    const made = provider.calls().slice(before)
+    if (made.length !== 1 || made[0].account !== TEAM_ACCOUNT)
+      failures.push(
+        `the provider saw ${JSON.stringify(made)}, not one call as ${TEAM_ACCOUNT}`,
+      )
+
+    const personal = await ask(PHRASES.teamPersonal, " team", "failed")
+    if (said(personal).includes(SAID.teamPersonal))
+      failures.push("a team chat reached the stack's own MCP server")
+
+    const own = prompt(run, PHRASES.teamPersonal, step, " own")
+    const seen = await send(run, run.main.id, own, failures)
+    const ownTurn = (await settled(run, run.main.id, seen, own, "completed", failures))
+      .turn
+    if (!said(ownTurn).includes(`${SAID.teamPersonal}30`))
+      failures.push(
+        `a personal chat did not reach the stack's own MCP server: ${said(ownTurn).slice(0, 160)}`,
+      )
+    const crossed = prompt(run, PHRASES.teamConnector, step, " own")
+    const crossedSeen = await send(run, run.main.id, crossed, failures)
+    await settled(run, run.main.id, crossedSeen, crossed, "failed", failures)
+
+    await admin.team.detachConnector(await profileRevision(), profileId, connectorId)
+    attached = false
+    const detachedFrom = provider.calls().length
+    const refused = await ask(PHRASES.teamConnector, " detached", "failed")
+    if (said(refused).includes(SAID.teamConnector))
+      failures.push("a team chat called a connector its profile no longer has")
+    if (provider.calls().length !== detachedFrom)
+      failures.push("a call on a detached connector reached the provider")
+  } finally {
+    if (connectorId) {
+      if (attached)
+        await admin.team
+          .detachConnector(await profileRevision(), await group.profile(), connectorId)
+          .catch(() => {})
+      const { revision } = await admin.team.connectors()
+      await admin.team
+        .removeConnector(revision, connectorId)
+        .catch((error) =>
+          failures.push(`removing the connector: ${error?.message ?? error}`),
+        )
+    }
+    await group.close()
+  }
 }

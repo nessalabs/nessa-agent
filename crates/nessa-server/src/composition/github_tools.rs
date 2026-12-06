@@ -89,6 +89,10 @@ fn error(error: GithubReadError) -> &'static str {
 }
 
 impl BuiltInServer for GithubTools {
+    fn person_credentials(&self) -> bool {
+        true
+    }
+
     fn name(&self) -> &str {
         SERVER_NAME
     }

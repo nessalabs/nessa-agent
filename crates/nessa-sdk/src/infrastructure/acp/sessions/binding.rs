@@ -88,7 +88,7 @@ pub(crate) async fn open<P: AcpProfile + Clone + Sync>(
     // keeps the servers it was given while a later open gets the host's
     // current ones.
     let config = AcpConfig {
-        mcp_servers: config.mcp_servers.opened(),
+        mcp_servers: config.mcp_servers.opened_for(session.as_ref()).await,
         ..config
     };
     config.validate().map_err(|cause| {

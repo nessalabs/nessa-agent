@@ -36,6 +36,7 @@ mod shared_use;
 pub use resource_shares::{LinkOrgError, SharedWork};
 pub use shared_use::{CommandStanding, SharedRefusal, SharedUse};
 mod sign_in;
+mod team_connector_use;
 mod team_profiles;
 mod team_registry;
 pub use team_profiles::TurnProfile;

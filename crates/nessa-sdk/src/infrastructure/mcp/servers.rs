@@ -203,6 +203,15 @@ fn configured_remote_as(
 pub struct McpOwner {
     session: SessionId,
     grant: Arc<Grant>,
+    gate: Option<Arc<dyn CallGate>>,
+}
+
+/// Asked before a stand-in forwards each request of its harness to the
+/// server; a refusal answers that request with its message and sends nothing.
+#[async_trait::async_trait]
+pub trait CallGate: Send + Sync {
+    /// `Ok` to forward the request now, or the refusal its harness is answered with.
+    async fn admit(&self) -> Result<(), String>;
 }
 /// One grant. Whether it is revoked and which sessions were opened under it
 /// share one lock, so registering a session (check, then add) and revoking
@@ -237,6 +246,16 @@ impl McpOwner {
         Self {
             session,
             grant: Arc::default(),
+            gate: None,
+        }
+    }
+    /// The same grant, with `gate` asked before each request its sessions'
+    /// stand-ins forward.
+    #[must_use]
+    pub fn gated(self, gate: Arc<dyn CallGate>) -> Self {
+        Self {
+            gate: Some(gate),
+            ..self
         }
     }
     /// The SDK session these sessions belong to.
@@ -778,7 +797,26 @@ impl McpServers {
     ) -> Result<McpSession, McpError> {
         contain_caller_wake(
             format!("MCP open of {}", remote.name()),
-            self.open_remote_session(remote, owner),
+            self.open_remote_session(remote, owner, None),
+        )
+        .await
+    }
+
+    /// Open `remote`, configured here or not, for `owner`'s grant, with
+    /// `authorization` deciding its bearer in place of the one installed.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::open`].
+    pub async fn open_remote_authorized(
+        &self,
+        remote: RemoteMcpServer,
+        owner: McpOwner,
+        authorization: Arc<dyn RemoteAuthorization>,
+    ) -> Result<McpSession, McpError> {
+        contain_caller_wake(
+            format!("MCP open of {}", remote.name()),
+            self.open_remote_session(remote, Some(owner), Some(authorization)),
         )
         .await
     }
@@ -787,6 +825,7 @@ impl McpServers {
         &self,
         remote: RemoteMcpServer,
         owner: Option<McpOwner>,
+        authorization: Option<Arc<dyn RemoteAuthorization>>,
     ) -> Result<McpSession, McpError> {
         let inner = &self.inner;
         if *inner.stopping.borrow() {
@@ -801,7 +840,8 @@ impl McpServers {
             .expect("http exchange")
             .clone()
             .ok_or(McpError::Unreachable)?;
-        let authorization = inner.authorization.lock().expect("authorization").clone();
+        let authorization = authorization
+            .unwrap_or_else(|| inner.authorization.lock().expect("authorization").clone());
         let (session, incoming) = HttpSession::open(
             remote.id(),
             remote.url().clone(),
@@ -1595,6 +1635,11 @@ impl McpSession {
                     .owned_by
                     .as_ref()
                     .map_or_else(ForwardedResults::new, McpOwner::forwarded),
+                self.owner
+                    .0
+                    .owned_by
+                    .as_ref()
+                    .and_then(|owner| owner.gate.clone()),
                 &self.owner.0.server,
                 input,
                 output,
