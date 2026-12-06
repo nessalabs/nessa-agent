@@ -844,9 +844,6 @@ fn assert_owner_app_export(live: bool) {
         gateway.commit_record_pilot();
 
         let expected_position = if live {
-            // The second independent save lands after the origin captured the
-            // first page. Reaching both in one call requires a second arm on
-            // the already selected session and a new durable starting cursor.
             let pending = device.root.join("live-page.pending");
             let observed = pending.with_extension("observed");
             std::fs::write(pending, []).unwrap();

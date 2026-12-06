@@ -101,9 +101,6 @@ pub(in crate::product) fn serve(
     {
         return selection.refuse();
     }
-    // Register on this conversation only, after its current read permissions
-    // were checked and before the first source read. The engine rechecks the
-    // source and permissions even when a commit or policy wake was lost.
     let watch = if live {
         let Some(watch) = state
             .reads

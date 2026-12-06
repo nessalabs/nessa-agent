@@ -64,8 +64,6 @@ fn exercise(joined: bool, revoke: bool) {
     let mut live = cache
         .open_live_records(access(), &scope, ReadStop::new(), WAIT)
         .unwrap();
-    // The binding is complete. Trigger the mutation only after the origin
-    // has captured the old head for the receiver's first standing request.
     let pending = device.root.join("live-head.pending");
     let observed = pending.with_extension("observed");
     std::fs::write(pending, []).unwrap();
