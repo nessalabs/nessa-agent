@@ -21,6 +21,7 @@ use std::{
 };
 
 const TTL: Duration = Duration::from_millis(600);
+const SETUP_TTL: Duration = Duration::from_secs(120);
 const STORES: [&str; 3] = ["probe", "records", "registry"];
 
 const PROBE: SchemaComponent = SchemaComponent {
@@ -238,6 +239,16 @@ impl Cell {
         }
     }
 
+    async fn lease_lasting(&self, ttl: Duration) -> PostgresLease {
+        PostgresLease::open(
+            LeaseConnections::open(&self.url).unwrap(),
+            &DeploymentSchemas::for_deployment(&self.deployment).deployment,
+            ttl,
+        )
+        .await
+        .unwrap()
+    }
+
     async fn scratch(&self) -> (String, Pool) {
         let name = unique("scratch");
         let client = self.pool.get().await.unwrap();
@@ -435,12 +446,12 @@ async fn spec_dadm_001_a_source_that_is_the_cell_or_another_line_is_refused() {
     use nessa_deployment::application::AdminError;
     let Some(url) = url() else { return };
     let cell = Cell::open(&url).await;
-    let replica = cell
-        .lease
+    let lease = cell.lease_lasting(SETUP_TTL).await;
+    let replica = lease
         .join(&nessa_deployment::SlotId::new("admin").unwrap())
         .await
         .unwrap();
-    let grant = cell.lease.acquire(&replica).await.unwrap().unwrap();
+    let grant = lease.acquire(&replica).await.unwrap().unwrap();
     assert_eq!(
         AdministrationHarness::write(&cell, "probe", grant.epoch, "kept").await,
         Fenced::Holds
@@ -474,7 +485,7 @@ async fn spec_dadm_001_a_source_that_is_the_cell_or_another_line_is_refused() {
         .await;
     assert!(matches!(refused, Err(AdminError::Source(_))), "{refused:?}");
     assert_eq!(rows(&cell.pool, &cell.deployment, "probe").await, ["kept"]);
-    assert_eq!(cell.lease.read_term().await.unwrap(), Some(grant.term()));
+    assert_eq!(lease.read_term().await.unwrap(), Some(grant.term()));
     cell.drop_scratch().await;
 }
 
