@@ -704,6 +704,12 @@ export const probes = [
       "moved == FALSE",
     ],
     [
+      "A position the browser lowered for a taller screen is the reader's move",
+      "FollowUntilReader",
+      "clamped == top < settled /\\ top = floor",
+      "clamped == FALSE",
+    ],
+    [
       "Following leaves the position where it is",
       "EndFollowed",
       "t2 == IF p2 THEN end ELSE Min(top, end)",

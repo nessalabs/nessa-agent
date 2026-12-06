@@ -35,6 +35,18 @@ Shorten ==
   /\ dirty' = TRUE
   /\ UNCHANGED <<floor, settled, pinned, left, place>>
 
+\* The screen gets taller, so every position the scroller reaches is one
+\* lower, the floor's with it, and the browser lowers the position to fit.
+\* Content may grow in the same frame, before any pass runs.
+Taller ==
+  /\ ~dirty /\ end > 0 /\ floor > 0
+  /\ top' = Min(top, floor - 1)
+  /\ floor' = floor - 1
+  /\ \E grown \in BOOLEAN : end' = IF grown THEN end ELSE end - 1
+  /\ place' = Min(place, floor - 1)
+  /\ dirty' = TRUE
+  /\ UNCHANGED <<settled, pinned, left>>
+
 \* Return to latest, or the person sends a message.
 Follow ==
   /\ ~dirty /\ pinned' = TRUE /\ left' = FALSE /\ dirty' = TRUE
@@ -44,14 +56,15 @@ Follow ==
 \* sets the floor at the content's end.
 Pass ==
   /\ dirty
-  /\ LET moved == top # settled
+  /\ LET clamped == top < settled /\ top = floor
+         moved == top # settled /\ ~clamped
          p2 == IF moved THEN top >= end ELSE pinned
          t2 == IF p2 THEN end ELSE Min(top, end)
      IN pinned' = p2 /\ top' = t2 /\ settled' = t2
   /\ floor' = end /\ place' = Min(place, end) /\ dirty' = FALSE
   /\ UNCHANGED <<end, left>>
 
-Next == Scroll \/ Grow \/ Shorten \/ Follow \/ Pass
+Next == Scroll \/ Grow \/ Shorten \/ Taller \/ Follow \/ Pass
 Spec == Init /\ [][Next]_vars
 
 TypeOK == top \in Ends /\ end \in Ends /\ floor \in Ends /\ settled \in Ends /\ place \in Ends
