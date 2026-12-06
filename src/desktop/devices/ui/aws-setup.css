@@ -1,0 +1,135 @@
+/* Devices › Add a cloud › AWS (`aws-setup.tsx`): one reading column of the
+   kit's flat settings rows, a short form, and one line of actions. */
+
+.aws-setup {
+  gap: 24px;
+}
+
+/* Each page of the setup arrives once: a short rise, never on a poll. */
+.aws-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  transition:
+    opacity var(--nessa-motion-duration-normal) var(--nessa-motion-easing-standard),
+    transform var(--nessa-motion-duration-normal) var(--nessa-motion-easing-standard);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+:root[data-motion="reduced"] .aws-page {
+  transition: none;
+}
+
+.aws-profile {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  cursor: pointer;
+  transition: background-color var(--nessa-motion-duration-fast) ease;
+}
+
+.aws-profile + .aws-profile {
+  border-top: 1px solid var(--hairline);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .aws-profile:hover {
+    background: color-mix(
+      in oklab,
+      var(--foreground) var(--nessa-state-hover),
+      transparent
+    );
+  }
+}
+
+.aws-profile:has(:disabled) {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* The radio is the control; the row's check is how it shows. */
+.aws-profile-radio {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+
+.aws-profile:has(:focus-visible) {
+  outline: var(--desktop-focus-outline);
+  outline-offset: -2px;
+  border-radius: var(--desktop-radius-sm);
+}
+
+.aws-profile-words {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.aws-profile-name {
+  overflow: hidden;
+  font-size: var(--desktop-text-footnote);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aws-profile-detail {
+  font-size: var(--desktop-text-footnote);
+}
+
+.aws-profile-check {
+  display: flex;
+  flex: none;
+  opacity: 0;
+  transition: opacity var(--nessa-motion-duration-fast) ease;
+}
+
+.aws-profile[data-chosen] .aws-profile-check {
+  opacity: 1;
+}
+
+.aws-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.aws-field {
+  display: grid;
+  max-width: 360px;
+  gap: 6px;
+}
+
+.aws-field-label {
+  font-weight: 500;
+}
+
+.aws-field-note,
+.aws-note {
+  font-size: var(--desktop-text-footnote);
+}
+
+/* A step not reached yet waits quietly under the one being worked on. */
+.aws-work-row[data-state="waiting"] {
+  opacity: 0.45;
+}
+
+.aws-done {
+  display: flex;
+  color: var(--nessa-step-done);
+}
+
+.aws-said {
+  padding: 0 14px;
+}

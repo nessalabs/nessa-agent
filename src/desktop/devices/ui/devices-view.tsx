@@ -33,6 +33,7 @@ import {
 } from "../model/devices"
 import { AddGateway, listeningPort } from "./add-gateway"
 import { AddOrganization } from "./add-organization"
+import { AwsSetup } from "./aws-setup"
 import { MacOrganization } from "../../org-link"
 import { useGatewayRegistry } from "../../settings/ui/settings-wiring"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
@@ -100,7 +101,8 @@ type Page =
   | { readonly kind: "add-cloud" }
   | { readonly kind: "add-phone" }
   | { readonly kind: "add-gateway" }
-  | { readonly kind: "add-organization" }
+  | { readonly kind: "add-organization"; readonly address?: string }
+  | { readonly kind: "add-aws" }
 
 export default function DevicesView() {
   const gateway = useContext(Gateway)
@@ -122,8 +124,19 @@ export default function DevicesView() {
         registry={registry}
         hostedReturn={hostedReturn}
         openInBrowser={openOrganizationSignIn}
+        address={page.address}
         onBack={() => setPage({ kind: "add" })}
         onDone={list}
+      />
+    )
+  if (page.kind === "add-aws" && gateway.awsSetup)
+    return (
+      <AwsSetup
+        gateway={gateway.awsSetup}
+        onBack={list}
+        onConnect={(origin) =>
+          setPage({ kind: "add-organization", address: new URL(origin).host })
+        }
       />
     )
   if (page.kind === "add-gateway" && gateway.gatewayPairing)
@@ -159,6 +172,9 @@ export default function DevicesView() {
       <AddCloud
         onBack={() => setPage({ kind: "add" })}
         onPick={(cloud) => setPage({ kind: "cloud", cloud })}
+        onAws={
+          gateway.awsSetup && registry ? () => setPage({ kind: "add-aws" }) : undefined
+        }
       />
     )
   if (page.kind === "add-phone")
@@ -527,9 +543,12 @@ function AddDevice({
 function AddCloud({
   onBack,
   onPick,
+  onAws,
 }: {
   onBack: () => void
   onPick: (cloud: Cloud) => void
+  /** Set up a team gateway on AWS; absent where this window cannot. */
+  onAws: (() => void) | undefined
 }) {
   return (
     <div className="devices-page" data-devices-page="add-cloud">
@@ -556,6 +575,24 @@ function AddCloud({
             </div>
           </button>
         ))}
+        {onAws && (
+          <button
+            type="button"
+            className="devices-tile"
+            onClick={onAws}
+            data-devices-add-cloud="aws"
+          >
+            <div className="devices-stage">
+              <DeviceFigure kind="server" className="devices-tile-figure" />
+            </div>
+            <div className="devices-tile-body">
+              <span className="devices-tile-name">AWS</span>
+              <span className="devices-muted">
+                A gateway for your team, in your own AWS account.
+              </span>
+            </div>
+          </button>
+        )}
       </div>
     </div>
   )

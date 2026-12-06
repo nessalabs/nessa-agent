@@ -1,0 +1,180 @@
+import { expect, it } from "vitest"
+import type { AwsChange, AwsSetupView } from "@nessa/client"
+import {
+  awsMoving,
+  awsPage,
+  changesByPart,
+  formToSend,
+  laterAnswer,
+  partChangeWords,
+  partOf,
+  profileDetail,
+  takesAway,
+  workRows,
+} from "./aws-setup"
+
+const steps = [
+  "looking",
+  "foreign",
+  "offering",
+  "planning",
+  "shown",
+  "executing",
+  "following",
+  "protecting",
+  "verifying",
+  "removable",
+  "removing",
+  "ready",
+  "undone",
+  "notServing",
+] as const
+
+function view(step: AwsSetupView["step"], offer?: AwsSetupView["offer"]): AwsSetupView {
+  return {
+    setup: 1,
+    run: 1,
+    profile: "team",
+    region: "eu-west-1",
+    release: "1.2.0",
+    step,
+    ...(offer ? { offer } : {}),
+    changes: [],
+    truncated: false,
+  }
+}
+
+const change = (
+  kind: string,
+  action: AwsChange["action"] = "add",
+  replaces = false,
+): AwsChange => ({ action, logicalId: kind, kind, replaces })
+
+it("gives every step of every offer one page, and no setup the profile list", () => {
+  expect(awsPage(undefined)).toBe("profiles")
+  const pages = steps.flatMap((step) =>
+    ([undefined, "create", "update"] as const).map((offer) => awsPage(view(step, offer))),
+  )
+  expect(pages.every((page) => typeof page === "string" && page !== "profiles")).toBe(
+    true,
+  )
+  expect(awsPage(view("offering", "create"))).toBe("create")
+  expect(awsPage(view("planning", "create"))).toBe("create")
+  expect(awsPage(view("offering", "update"))).toBe("update")
+  expect(awsPage(view("planning", "update"))).toBe("update")
+  expect(awsPage(view("shown", "update"))).toBe("review")
+  for (const step of ["executing", "following", "protecting", "verifying"] as const)
+    expect(awsPage(view(step))).toBe("working")
+  expect(awsPage(view("notServing"))).toBe("not-serving")
+})
+
+it("reads a setup again only while the gateway is still working on it", () => {
+  expect(awsMoving(undefined)).toBe(false)
+  const moving = steps.filter((step) => awsMoving(view(step)))
+  expect(moving).toEqual([
+    "looking",
+    "planning",
+    "executing",
+    "following",
+    "protecting",
+    "verifying",
+    "removing",
+  ])
+})
+
+it("keeps the later of two answers by the order they were asked in", () => {
+  expect(laterAnswer(0, 1)).toBe(true)
+  expect(laterAnswer(2, 2)).toBe(false)
+  expect(laterAnswer(3, 2)).toBe(false)
+})
+
+it("puts every resource type of the stack in a part", () => {
+  const parts: Record<string, string> = {
+    "AWS::EC2::VPC": "network",
+    "AWS::EC2::Subnet": "network",
+    "AWS::EC2::SecurityGroup": "network",
+    "AWS::Route53::RecordSet": "network",
+    "AWS::EC2::Instance": "gateway",
+    "AWS::IAM::Role": "gateway",
+    "AWS::RDS::DBInstance": "database",
+    "AWS::SecretsManager::Secret": "database",
+    "AWS::S3::Bucket": "files",
+    "AWS::KMS::Key": "keys",
+    "AWS::EC2::LaunchTemplate": "sandboxes",
+    "AWS::Cognito::UserPool": "sign-in",
+    "AWS::CloudTrail::Trail": "audit",
+    "AWS::Budgets::Budget": "audit",
+    "AWS::Lambda::Function": "other",
+  }
+  for (const [kind, part] of Object.entries(parts)) expect(partOf(kind)).toBe(part)
+})
+
+it("reads a change set by part, in the order the parts are told", () => {
+  const parts = changesByPart([
+    change("AWS::Cognito::UserPool"),
+    change("AWS::EC2::Instance", "modify", true),
+    change("AWS::IAM::Role", "modify"),
+    change("AWS::EC2::VPC"),
+    change("AWS::EC2::Subnet"),
+    change("AWS::S3::Bucket", "remove"),
+    change("AWS::Lambda::Function"),
+  ])
+  expect(parts.map((part) => [part.name, partChangeWords(part)])).toEqual([
+    ["Network", "2 added"],
+    ["Gateway", "1 changed, 1 replaced"],
+    ["Files", "1 removed"],
+    ["Sign-in", "1 added"],
+    ["Everything else", "1 added"],
+  ])
+  expect(changesByPart([])).toEqual([])
+})
+
+it("says when a change set deletes or replaces something", () => {
+  expect(takesAway([change("AWS::IAM::Role", "modify")])).toBe(false)
+  expect(takesAway([change("AWS::IAM::Role", "modify", true)])).toBe(true)
+  expect(takesAway([change("AWS::S3::Bucket", "remove")])).toBe(true)
+})
+
+it("shows the step being worked on, the ones done and the ones waiting", () => {
+  const states = (step: AwsSetupView["step"]) =>
+    workRows(view(step)).map((row) => row.state)
+  expect(states("executing")).toEqual(["working", "waiting", "waiting"])
+  expect(states("following")).toEqual(["working", "waiting", "waiting"])
+  expect(states("protecting")).toEqual(["done", "working", "waiting"])
+  expect(states("verifying")).toEqual(["done", "done", "working"])
+  expect(workRows(view("verifying"))[2]?.detail).toContain("1.2.0")
+})
+
+it("says a profile's region and how it signs in", () => {
+  expect(profileDetail({ name: "a", region: "us-west-2", kind: "singleSignOn" })).toBe(
+    "us-west-2 · signs in with SSO",
+  )
+  expect(profileDetail({ name: "a", kind: "keys" })).toBe("No region set · access keys")
+})
+
+it("sends a form only once its needed fields are filled, trimmed", () => {
+  expect(
+    formToSend({ gatewayAddress: " ", hostedZoneId: "", adminEmail: "a@b.co" }),
+  ).toBeUndefined()
+  expect(
+    formToSend({ gatewayAddress: "team.example.com", hostedZoneId: "", adminEmail: "" }),
+  ).toBeUndefined()
+  expect(
+    formToSend({
+      gatewayAddress: " Team.Example.com ",
+      hostedZoneId: " ",
+      adminEmail: " a@b.co ",
+    }),
+  ).toEqual({ gatewayAddress: "team.example.com", adminEmail: "a@b.co" })
+  expect(
+    formToSend({
+      gatewayAddress: "team.example.com",
+      hostedZoneId: "Z123",
+      adminEmail: "a@b.co",
+    }),
+  ).toEqual({
+    gatewayAddress: "team.example.com",
+    hostedZoneId: "Z123",
+    adminEmail: "a@b.co",
+  })
+})

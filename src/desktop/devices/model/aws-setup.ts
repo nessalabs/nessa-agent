@@ -1,0 +1,265 @@
+/**
+ * The AWS setup's words: what `cloud.aws.*` says of the open setup, read
+ * into the page that shows it (`docs/state/services/gateway/aws-team-gateway-setup.md`).
+ * The gateway owns the setup and every step of it; this only says which page
+ * a view is, which of two answers is the later one, and how a change set
+ * reads. Pure.
+ */
+import type { AwsChange, AwsProfile, AwsSetupView } from "@nessa/client"
+
+/** What the stack is made of, as the admin is told before creating it. */
+export const awsParts = [
+  {
+    id: "network",
+    name: "Network",
+    detail: "A private network. Sandboxes have no public address.",
+  },
+  {
+    id: "gateway",
+    name: "Gateway",
+    detail: "One small EC2 instance with its own role, allowed only what it needs.",
+  },
+  {
+    id: "database",
+    name: "Database",
+    detail: "Postgres on RDS, encrypted, backed up every day.",
+  },
+  {
+    id: "files",
+    name: "Files",
+    detail: "One private S3 bucket, versioned and encrypted.",
+  },
+  { id: "keys", name: "Keys", detail: "KMS keys for the team’s secrets." },
+  {
+    id: "sandboxes",
+    name: "Sandboxes",
+    detail:
+      "One EC2 instance per team chat, started when needed. They hold no AWS access.",
+  },
+  { id: "sign-in", name: "Sign-in", detail: "An Amazon Cognito user pool. Invite only." },
+  { id: "audit", name: "Audit", detail: "A CloudTrail trail and a budget alarm." },
+] as const
+
+export type AwsPartId = (typeof awsParts)[number]["id"] | "other"
+
+const partOfService: Readonly<Record<string, AwsPartId>> = {
+  "AWS::RDS": "database",
+  "AWS::SecretsManager": "database",
+  "AWS::S3": "files",
+  "AWS::KMS": "keys",
+  "AWS::Cognito": "sign-in",
+  "AWS::CloudTrail": "audit",
+  "AWS::Budgets": "audit",
+  "AWS::IAM": "gateway",
+  "AWS::Route53": "network",
+  "AWS::EC2": "network",
+}
+
+const partOfKind: Readonly<Record<string, AwsPartId>> = {
+  "AWS::EC2::Instance": "gateway",
+  "AWS::EC2::LaunchTemplate": "sandboxes",
+}
+
+/** The part of the stack a CloudFormation resource type belongs to. */
+export function partOf(kind: string): AwsPartId {
+  const service = kind.split("::").slice(0, 2).join("::")
+  return partOfKind[kind] ?? partOfService[service] ?? "other"
+}
+
+/** What a change set does to one part of the stack. */
+export interface PartChange {
+  readonly id: AwsPartId
+  readonly name: string
+  readonly added: number
+  readonly changed: number
+  readonly replaced: number
+  readonly removed: number
+}
+
+/** A change set by part, in the order the parts are told, parts it leaves alone left out. */
+export function changesByPart(changes: readonly AwsChange[]): readonly PartChange[] {
+  const named = [...awsParts, { id: "other", name: "Everything else" } as const]
+  return named.flatMap(({ id, name }) => {
+    const own = changes.filter((change) => partOf(change.kind) === id)
+    if (own.length === 0) return []
+    const count = (wanted: (change: AwsChange) => boolean) => own.filter(wanted).length
+    return [
+      {
+        id,
+        name,
+        added: count((change) => change.action === "add"),
+        changed: count((change) => change.action === "modify" && !change.replaces),
+        replaced: count((change) => change.action === "modify" && change.replaces),
+        removed: count((change) => change.action === "remove"),
+      },
+    ]
+  })
+}
+
+function counted(count: number, word: string): string | undefined {
+  return count === 0 ? undefined : `${count} ${word}`
+}
+
+/** "3 added, 1 replaced": what happens to a part, in words. */
+export function partChangeWords(change: PartChange): string {
+  return [
+    counted(change.added, "added"),
+    counted(change.changed, "changed"),
+    counted(change.replaced, "replaced"),
+    counted(change.removed, "removed"),
+  ]
+    .filter((words) => words !== undefined)
+    .join(", ")
+}
+
+/** Whether a change set deletes or replaces anything the stack has. */
+export function takesAway(changes: readonly AwsChange[]): boolean {
+  return changes.some((change) => change.action === "remove" || change.replaces)
+}
+
+/** The page a setup shows. `profiles`: no setup is open. */
+export type AwsPage =
+  | "profiles"
+  | "looking"
+  | "foreign"
+  | "create"
+  | "update"
+  | "review"
+  | "working"
+  | "ready"
+  | "undone"
+  | "removable"
+  | "removing"
+  | "not-serving"
+
+export function awsPage(view: AwsSetupView | undefined): AwsPage {
+  if (!view) return "profiles"
+  switch (view.step) {
+    case "looking":
+      return "looking"
+    case "foreign":
+      return "foreign"
+    case "offering":
+    case "planning":
+      return view.offer === "update" ? "update" : "create"
+    case "shown":
+      return "review"
+    case "executing":
+    case "following":
+    case "protecting":
+    case "verifying":
+      return "working"
+    case "removable":
+      return "removable"
+    case "removing":
+      return "removing"
+    case "ready":
+      return "ready"
+    case "undone":
+      return "undone"
+    case "notServing":
+      return "not-serving"
+  }
+}
+
+/** Whether the gateway is still working on the step, so the page reads it again. */
+export function awsMoving(view: AwsSetupView | undefined): boolean {
+  if (!view) return false
+  switch (view.step) {
+    case "looking":
+    case "planning":
+    case "executing":
+    case "following":
+    case "protecting":
+    case "verifying":
+    case "removing":
+      return true
+    default:
+      return false
+  }
+}
+
+export type WorkState = "done" | "working" | "waiting"
+
+export interface WorkRow {
+  readonly id: "apply" | "protect" | "verify"
+  readonly name: string
+  readonly detail: string
+  readonly state: WorkState
+}
+
+const workOrder = ["apply", "protect", "verify"] as const
+
+/** The rows of the page that follows a change set being applied. */
+export function workRows(view: AwsSetupView): readonly WorkRow[] {
+  const at = view.step === "verifying" ? 2 : view.step === "protecting" ? 1 : 0
+  const words = {
+    apply: {
+      name: "Stack",
+      detail:
+        view.step === "executing"
+          ? "Asking AWS to apply the changes."
+          : "AWS is applying the changes. A first setup takes about fifteen minutes.",
+    },
+    protect: {
+      name: "Protection",
+      detail: "Deleting the stack by accident is turned off.",
+    },
+    verify: {
+      name: "Gateway",
+      detail: `Waiting for the gateway to answer on Nessa ${view.release}.`,
+    },
+  } as const
+  return workOrder.map((id, index) => ({
+    id,
+    ...words[id],
+    state: index < at ? "done" : index === at ? "working" : "waiting",
+  }))
+}
+
+const kindWords: Readonly<Record<AwsProfile["kind"], string>> = {
+  keys: "access keys",
+  singleSignOn: "signs in with SSO",
+  assumedRole: "assumes a role",
+  process: "keys from a command",
+  other: "another way of signing in",
+}
+
+/** "us-west-2 · signs in with SSO": a profile's line under its name. */
+export function profileDetail(profile: AwsProfile): string {
+  return `${profile.region ?? "No region set"} · ${kindWords[profile.kind]}`
+}
+
+/**
+ * Whether `next` is the later of two answers about the setup. Answers carry
+ * the order they were asked in: one asked before the answer already shown is
+ * dropped, however late it arrives.
+ */
+export function laterAnswer(shown: number, asked: number): boolean {
+  return asked > shown
+}
+
+export interface AwsFormFields {
+  readonly gatewayAddress: string
+  readonly hostedZoneId: string
+  readonly adminEmail: string
+}
+
+/**
+ * The form as it is sent, or `undefined` while a needed field is empty. The
+ * stack's own parameter rules judge what is typed: AWS refuses a value they
+ * do not admit, and the setup says so in AWS's words.
+ */
+export function formToSend(
+  fields: AwsFormFields,
+): { gatewayAddress: string; hostedZoneId?: string; adminEmail: string } | undefined {
+  const gatewayAddress = fields.gatewayAddress.trim().toLowerCase()
+  const adminEmail = fields.adminEmail.trim()
+  const hostedZoneId = fields.hostedZoneId.trim()
+  if (gatewayAddress === "" || adminEmail === "") return undefined
+  return {
+    gatewayAddress,
+    adminEmail,
+    ...(hostedZoneId === "" ? {} : { hostedZoneId }),
+  }
+}
