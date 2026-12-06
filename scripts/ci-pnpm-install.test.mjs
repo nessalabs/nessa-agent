@@ -38,8 +38,6 @@ test("workflow installs go through the shared pnpm action", () => {
       (step) =>
         step !== optional && step.includes("uses: ./.github/actions/pnpm-install"),
     ).length,
-    // frontend, both stress jobs, the Linux smoke, the Mac release check and
-    // the AWS stack's own package.
     6,
   )
   const stack = localSteps.find((step) =>
