@@ -31,10 +31,10 @@ model:
 modelCheck:
   sourceRevision: "625e75e282d0e7937d16cf99ba5a0adfa861eb1b"
   checker: tlc-1.7.4
-  date: 2026-12-05T11:27:14.934Z
+  date: 2026-12-06T04:04:57.742Z
   config: tla/services/desktop/workspace/SharedReach.cfg
-  modelDigest: 28f0ebb7fb97e15d1590383cce5df7b69bb97d3cc53880a939ad7b10804e891c
-  states: 1634
+  modelDigest: 657068ed37cdf3f413172b12af31147a23944224406b01a455913e0bcebfc890
+  states: 1637
   held:
     - TypeOK
     - WithdrawnHoldsNothing
@@ -42,7 +42,8 @@ modelCheck:
     - KeptAcrossReconnect
     - RoutedHome
     - EndedInItsGeneration
-    - EndedStays
+    - EndedUntilListedAgain
+    - ListedAgainShowsLive
   broke: []
   unchecked: []
 ---
@@ -90,6 +91,7 @@ stateDiagram-v2
     Open --> Ended: a whole read of its gateway, newer than the view, lists it no more
     Open --> Ended: its gateway is signed out of, withdrawn, or its reach ended
     Away --> Ended: its gateway is withdrawn
+    Ended --> Open: a read of its gateway, asked after it ended, lists it again
     Ended --> [*]: Close
 ```
 
@@ -101,8 +103,14 @@ stateDiagram-v2
   generation here is its route: a client restart keeps the route and the
   open view, and a complete read of the restarted reach that no longer lists
   the work ends it.
-- Once a view shows Ended it stays ended until it is closed, even if the
-  gateway's reach starts again.
+- Once a view shows Ended it stays ended, even if the gateway's reach starts
+  again, until a read of its own gateway, in the generation it was opened
+  in and asked after it ended, lists the work again. Then the share is back
+  and the view shows the work live again, with nothing to close and reopen.
+  On the window's own gateway this is [Shared with you](shared-with-you.md)'s
+  rule that a view shows its access ended only while the newest answer says
+  the share is gone (`EndedOnlyWhenGone`); the latch here adds only that a
+  reach started again with nothing read keeps the view ended.
 - While the gateway is away the view keeps what it showed and says "*name*
   is away", the same note a bridged chat shows.
 - The client for a gateway id is one lookup (`clientOf`): the Mac's own
@@ -127,11 +135,16 @@ reach on its route, and one open view:
 - **RoutedHome**: the view ends only by its own gateway's read.
 - **EndedInItsGeneration**: a read ends the view only in the generation it
   was opened in.
-- **EndedStays**: a view that showed its access ended shows it until it is
-  closed, even when its bridged gateway's reach starts again on the same
-  route. The window latches every view; the model checks the latch on the
-  bridged gateway (a grant given back on the signed-in one takes a third
-  read, past the state cap).
+- **EndedUntilListedAgain**: a view that showed its access ended shows the
+  work live again only while its own gateway, in the view's generation,
+  lists it: a reach that starts again on the same route with nothing read
+  yet keeps it ended.
+- **ListedAgainShowsLive**: once a read asked after the view ended lists the
+  work again, the view shows it live.
+
+The window latches every view; the model checks the latch on the bridged
+gateway (a grant given back on the signed-in one takes a third read,
+past the state cap).
 
 Each has a probe that breaks the step it rests on
 (`scripts/state-docs/probes/shared-reach.mjs`). The bridged reach's own

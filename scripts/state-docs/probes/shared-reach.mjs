@@ -47,11 +47,21 @@ export const probes = [
   {
     document: reach,
     name: "Show the open work again once its reach starts again",
-    expectedRules: ["EndedStays"],
+    expectedRules: ["EndedUntilListedAgain"],
     mutate: (spec) =>
       spec.replace(
         'Latched == view.gw = "B" /\\ (ended \\/ ViewEnded \\/ ViewGone)',
         "Latched == FALSE",
+      ),
+  },
+  {
+    document: reach,
+    name: "Keep the open work ended once it is shared again",
+    expectedRules: ["ListedAgainShowsLive"],
+    mutate: (spec) =>
+      spec.replace(
+        "ended' = (view.open /\\ view'.open /\\ Latched /\\ ~ListedAgain(held', LatchedAt))",
+        "ended' = (view.open /\\ view'.open /\\ Latched)",
       ),
   },
 ]

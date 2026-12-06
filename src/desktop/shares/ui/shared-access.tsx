@@ -24,7 +24,9 @@ import "./shares.css"
  * Only the gateway the work was opened from (`gatewayId`, the window's own
  * when absent) is read, and work from a gateway the window no longer holds
  * has ended (`docs/state/services/desktop/workspace/shared-reach.md`).
- * Once ended, the view stays ended until it is closed.
+ * Once ended, the view stays ended until a read of the same gateway, asked
+ * after it ended, lists a share reaching the work again: then it shows the
+ * work live again.
  */
 export function useEnded(work: SharedWork, gatewayId?: string) {
   const place = useSharedPlace(gatewayId)
@@ -36,9 +38,16 @@ export function useEnded(work: SharedWork, gatewayId?: string) {
     askedAt(value) > opened &&
     !value.more &&
     reachingShare(value, work) === undefined
-  const [endedOnce, setEndedOnce] = useState(false)
-  const ended = endedOnce || place.gone || unlisted
-  if (ended && !endedOnce) setEndedOnce(true)
+  const [endedAfter, setEndedAfter] = useState<number | undefined>(undefined)
+  const listedAgain =
+    endedAfter !== undefined &&
+    !place.gone &&
+    value !== undefined &&
+    askedAt(value) > endedAfter &&
+    reachingShare(value, work) !== undefined
+  const ended = place.gone || unlisted || (endedAfter !== undefined && !listedAgain)
+  if (ended && endedAfter === undefined) setEndedAfter(asked())
+  if (listedAgain) setEndedAfter(undefined)
   return { ended, refuse: reread, away: place.away, place }
 }
 
