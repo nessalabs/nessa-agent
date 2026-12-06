@@ -1,4 +1,4 @@
-use super::ledger::{Audited, Ledger};
+use super::ledger::{Asking, Audited, Ledger};
 use super::ports::{Answer, Change, Form, Plan, Release, Releases, StackError, Stacks, Write};
 use crate::domain::{Effect, Event, ExecuteAnswer, Run, Setup, Step};
 use std::collections::VecDeque;
@@ -25,7 +25,12 @@ pub enum Press {
     Again,
 }
 
-pub struct Work(VecDeque<(Run, Effect)>);
+struct Due {
+    run: Run,
+    effect: Effect,
+}
+
+pub struct Work(VecDeque<Due>);
 
 enum Carried {
     Nothing,
@@ -121,7 +126,10 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
 
     pub fn look(&self) -> Work {
         let run = self.held().setup.run();
-        Work(VecDeque::from([(run, Effect::Look)]))
+        Work(VecDeque::from([Due {
+            run,
+            effect: Effect::Look,
+        }]))
     }
 
     pub fn take(&self, run: u64, press: Press, by: &str) -> Option<Work> {
@@ -194,7 +202,7 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
         self.finish(self.pressed(Press::Again)).await;
     }
 
-    fn feed(&self, event: Event, carried: Carried) -> VecDeque<(Run, Effect)> {
+    fn feed(&self, event: Event, carried: Carried) -> VecDeque<Due> {
         self.feed_at(None, event, carried).unwrap_or_default()
     }
 
@@ -203,7 +211,7 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
         seen: Option<(u64, &str)>,
         event: Event,
         carried: Carried,
-    ) -> Option<VecDeque<(Run, Effect)>> {
+    ) -> Option<VecDeque<Due>> {
         let mut held = self.held();
         if held.left || seen.is_some_and(|(seen, _)| seen != held.setup.run().get()) {
             return None;
@@ -229,15 +237,20 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
             held.ledger.rested();
         }
         let run = held.setup.run();
-        Some(effects.into_iter().map(|effect| (run, effect)).collect())
+        Some(
+            effects
+                .into_iter()
+                .map(|effect| Due { run, effect })
+                .collect(),
+        )
     }
 
-    fn owns(&self, run: Run, effect: &Effect) -> bool {
-        let held = self.held();
-        if held.left || held.setup.run() != run {
-            return false;
+    fn admits(&self, due: &Due) -> Option<Option<Asking>> {
+        let mut held = self.held();
+        if held.left || held.setup.run() != due.run {
+            return None;
         }
-        match (effect, held.setup.step()) {
+        let owned = match (&due.effect, held.setup.step()) {
             (Effect::Look, Step::Looking)
             | (Effect::Plan(_), Step::Planning(_))
             | (Effect::Follow, Step::Following { .. })
@@ -247,12 +260,14 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
             | (Effect::Discard { .. }, _) => true,
             (Effect::Execute { set }, Step::Executing { set: executing }) => set == executing,
             _ => false,
+        };
+        if !owned {
+            return None;
         }
-    }
-
-    fn asks(&self, run: Run, write: Write) -> bool {
-        let mut held = self.held();
-        !held.left && held.ledger.ask(run, write)
+        match write_of(&due.effect) {
+            Some(write) => held.ledger.ask(due.run, write).map(Some),
+            None => Some(None),
+        }
     }
 
     fn trouble(&self, run: Run, error: StackError) {
@@ -262,21 +277,17 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
         }
     }
 
-    async fn perform(&self, mut queue: VecDeque<(Run, Effect)>) {
-        while let Some((run, effect)) = queue.pop_front() {
-            if !self.owns(run, &effect) {
+    async fn perform(&self, mut queue: VecDeque<Due>) {
+        while let Some(due) = queue.pop_front() {
+            let Some(asking) = self.admits(&due) else {
                 continue;
-            }
-            let write = write_of(&effect);
-            if write.is_some_and(|write| !self.asks(run, write)) {
-                continue;
-            }
-            let wrote = write_of(&effect).is_some();
+            };
+            let Due { run, effect } = due;
             let answered = self.answer(run, effect).await;
             {
                 let mut held = self.held();
-                if wrote {
-                    held.ledger.answered(answer_of(&answered));
+                if let Some(asking) = asking {
+                    held.ledger.answered(asking, answer_of(&answered));
                 }
                 if let Ok(Some((Event::Settled { settled, .. }, _))) = &answered {
                     held.ledger.settled(settled);

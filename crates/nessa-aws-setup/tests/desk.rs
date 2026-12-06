@@ -848,3 +848,150 @@ async fn spec_awsdep_017_a_setup_is_not_opened_when_leaving_the_earlier_one_cann
     tokio::time::sleep(Duration::from_millis(30)).await;
     assert!(!other.is_protected(), "the other account was not touched");
 }
+
+struct FirstPlanWaits {
+    cloud: MemoryCloud,
+    waited: std::sync::atomic::AtomicBool,
+    go: Arc<tokio::sync::Notify>,
+}
+
+#[async_trait]
+impl Stacks for FirstPlanWaits {
+    async fn look(&self, release: &Release) -> Result<Seen, StackError> {
+        self.cloud.look(release).await
+    }
+    async fn plan(
+        &self,
+        run: Run,
+        offer: Offer,
+        form: Option<&Form>,
+        release: &Release,
+    ) -> Result<Option<Plan>, StackError> {
+        if !self.waited.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            self.go.notified().await;
+        }
+        self.cloud.plan(run, offer, form, release).await
+    }
+    async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError> {
+        self.cloud.discard(set).await
+    }
+    async fn execute(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError> {
+        self.cloud.execute(set).await
+    }
+    async fn settled(&self) -> Result<Option<Settled>, StackError> {
+        self.cloud.settled().await
+    }
+    async fn protect(&self) -> Result<(), StackError> {
+        self.cloud.protect().await
+    }
+    async fn remove(&self) -> Result<(), StackError> {
+        self.cloud.remove().await
+    }
+}
+
+struct WaitingAccount(MemoryCloud, Arc<tokio::sync::Notify>);
+
+#[async_trait]
+impl Accounts for WaitingAccount {
+    async fn profiles(&self) -> Vec<Profile> {
+        vec![Profile {
+            name: "team".to_owned(),
+            region: Some("eu-west-1".to_owned()),
+            kind: ProfileKind::Keys,
+        }]
+    }
+
+    async fn open(&self, _profile: &Profile, _region: &str) -> Result<Opened, StackError> {
+        Ok(Opened {
+            stacks: Arc::new(FirstPlanWaits {
+                cloud: self.0.clone(),
+                waited: std::sync::atomic::AtomicBool::new(false),
+                go: self.1.clone(),
+            }),
+            releases: Arc::new(self.0.clone()),
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_017_an_answer_that_comes_after_a_later_call_is_kept_under_its_own_asking() {
+    let cloud = MemoryCloud::empty();
+    let audit = MemoryAudit::default();
+    let go = Arc::new(tokio::sync::Notify::new());
+    let desk = Desk::new(
+        Arc::new(WaitingAccount(cloud.clone(), go.clone())),
+        Arc::new(Shipped),
+        Arc::new(audit.clone()),
+        Duration::from_millis(2),
+    );
+    desk.begin("team", None, "first").await.expect("a setup");
+    let offered = until(&desk, "the offer", |view| {
+        view.view.step == Step::Offering(Offer::Create)
+    })
+    .await;
+    let (setup, early) = at(&offered);
+    desk.press(setup, early, Press::Plan(Some(form())), "first")
+        .expect("the press is taken");
+    for _ in 0..500 {
+        if !audit.kept().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    desk.press(setup, early, Press::Again, "second")
+        .expect("starting over is taken");
+    let offered = until(&desk, "the offer again", |view| {
+        view.view.run.get() > early && view.view.step == Step::Offering(Offer::Create)
+    })
+    .await;
+    let (_, late) = at(&offered);
+    desk.press(setup, late, Press::Plan(Some(form())), "second")
+        .expect("the press is taken");
+    let view = until(&desk, "the change set", |view| {
+        matches!(view.view.step, Step::Shown { .. })
+    })
+    .await;
+    let later_set = shown_set(&view);
+    go.notify_one();
+    for _ in 0..500 {
+        if audit.kept().len() == 4 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    let kept: Vec<(u64, String, Stage)> = audit
+        .kept()
+        .into_iter()
+        .map(|evidence| {
+            assert_eq!(evidence.write, Write::Plan(Offer::Create));
+            (evidence.run, evidence.by, evidence.stage)
+        })
+        .collect();
+    assert_eq!(kept.len(), 4, "the earlier plan never answered: {kept:?}");
+    let Stage::Answered(Ok(Answer::Planned(Some(earlier_set)))) = kept[3].2.clone() else {
+        panic!("the earlier plan has no answer: {kept:?}");
+    };
+    assert_ne!(earlier_set, later_set);
+    assert_eq!(
+        kept,
+        vec![
+            (early, "first".to_owned(), Stage::Asked),
+            (late, "second".to_owned(), Stage::Asked),
+            (
+                late,
+                "second".to_owned(),
+                Stage::Answered(Ok(Answer::Planned(Some(later_set.clone()))))
+            ),
+            (
+                early,
+                "first".to_owned(),
+                Stage::Answered(Ok(Answer::Planned(Some(earlier_set))))
+            ),
+        ]
+    );
+    assert_eq!(
+        shown_set(&desk.read().expect("still open")),
+        later_set,
+        "the late answer does not replace what is shown"
+    );
+}

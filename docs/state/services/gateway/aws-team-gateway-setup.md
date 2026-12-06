@@ -139,8 +139,15 @@ once before it with who asked, once with what AWS answered, and for an applied
 change set once more when the stack settles. The flow owns when a call is
 made, so the flow writes the records, through one ledger
 (`crates/nessa-aws-setup/src/application/ledger.rs`) that holds who asked for
-the call under way and for the applied change set that has not settled. A
-record names that person, whoever presses or leaves afterwards. A call whose
+each call under way and for the applied change set that has not settled.
+Starting over is allowed while a call is still out, so two calls can be under
+way at once. Each asking hands back its own handle, and the answer is recorded
+through that handle, so an answer is always written under the attempt and the
+person of its own asking, in whatever order the answers come back. The
+ledger's tests walk every order of asking, answering, settling, resting and
+leaving for calls that overlap, and hold that each asking gets exactly one
+ending and each applied change set one ending for each time it was followed. A
+record names the person who asked, whoever presses or leaves afterwards. A call whose
 asking cannot be recorded is skipped, and that setup then shows the trouble
 and asks AWS for nothing more. Leaving a setup records, under the flow's own
 lock, that the outcome of each such change is not known; an answer that

@@ -69,6 +69,7 @@ export default async function awsSetupStep(run, step, failures) {
     return last
   }
   const at = (view) => ({ setup: view.setup, run: view.run })
+  const before = evidence(run.stack.gateway.directory).length
 
   try {
     await account.reset()
@@ -143,7 +144,7 @@ export default async function awsSetupStep(run, step, failures) {
     if (after.executions !== 2 || after.plans !== 2)
       say(`finding a ready stack changed it: ${JSON.stringify(after)}`)
 
-    const kept = evidence(run.stack.gateway.directory)
+    const kept = evidence(run.stack.gateway.directory).slice(before)
     const said = (action, stage, detail) =>
       kept.filter(
         (line) =>
