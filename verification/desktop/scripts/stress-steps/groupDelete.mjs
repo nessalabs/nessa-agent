@@ -3,6 +3,7 @@ import { as, groupWithPeople, refusal } from "../lib/stress-groups.mjs"
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
   knob: "groupDeletes",
+  needs: ["modelProvider"],
   default: 1,
   what: "a group that owns a channel is not deleted (group_owns_resources); once the channel is given to a person in it, the delete goes through, a transfer to a group the person is not in is refused, and a person's own Conversations coordinator is never given away",
   after: 310,

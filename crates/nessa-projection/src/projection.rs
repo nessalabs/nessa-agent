@@ -1,6 +1,7 @@
 use crate::records;
 use crate::tool_uis::{McpToolUis, NoMcpToolUis};
 use crate::view_of::{IntoView, ViewOf};
+use nessa_agent_launch::protocol::{PayerKind, TurnFactsRecord};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, LATEST_TIME_MS,
@@ -619,6 +620,25 @@ fn authentication_independent_failure(record: &InvocationRecord) -> bool {
         .and_then(|report| report.clone().into_result().err());
     report_error.as_ref().is_some_and(|error| error != refusal) || refusal != final_error
 }
+fn turn_facts(
+    facts: &nessa_sdk::domain::agent_execution::executions::HostTurnFacts,
+) -> Option<nessa_protocol::conversation::view::ConversationTurnFacts> {
+    let record = TurnFactsRecord::decode(facts.as_bytes())?;
+    use nessa_protocol::conversation::view::{ConversationPayerKind, ConversationTurnFacts};
+    Some(ConversationTurnFacts {
+        initiator_id: record.initiator,
+        owning_group_id: record.owning_team,
+        payer_kind: match record.payer.kind {
+            PayerKind::Team => ConversationPayerKind::Team,
+            PayerKind::Organization => ConversationPayerKind::Organization,
+        },
+        payer_id: record.payer.group,
+        payer_fallback: record.payer.fallback,
+        profile_id: record.profile,
+        profile_revision: record.profile_revision,
+    })
+}
+
 /// The saved usage limit. [`AgentError::usage_limit`] is the only walk of
 /// nested operation failures. A provider report owns the settlement when one
 /// was saved. Without one, that walk reads every position of an aggregate, so
@@ -1403,6 +1423,7 @@ impl Projection {
         let turn = *self.turns.entry(id.to_owned()).or_insert(next);
         self.view.messages.push(ConversationMessage {
             turn,
+            turn_facts: None,
             authentication_required: None,
             required_work_failed: None,
             usage_limit: None,
@@ -2146,6 +2167,7 @@ impl Projection {
             .filter(|_| !internal)
             .map(IntoView::into_view)
             .collect();
+        self.view.messages[index].turn_facts = record.host_facts.as_ref().and_then(turn_facts);
         self.view.messages[index].app = records::message_app(&record.request.user_message);
         self.view.messages[index].agent = records::message_agent(&record.request.user_message);
         self.view.messages[index].parts.clear();

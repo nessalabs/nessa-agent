@@ -274,6 +274,12 @@ impl TeamTurnFacts { pub fn encode(&self) -> Result<HostTurnFacts, FactsError>; 
 
 `Payer`, `TurnAccounts` and `OriginKind` are the `nessa_agent_launch::protocol` types (§1.2). `ProfileId` is a domain value (`domain::ProfileId`, `domain/profile_id.rs`) that `agent_profiles` (5b) uses. The codec sits in `application` because the domain layer may not name serde or `nessa_deployment::application`; `Revision` is `nessa_deployment::application::Revision`. The encoding is versioned camelCase JSON with unknown fields refused; it checks the shape of each id (including the payer group and the three accounts) on encode and on decode, and refuses facts over `HostTurnFacts::MAX_BYTES` as `FactsError::TooLarge` and decides nothing about who pays (that is `model_accounts::payer`, §2.2). A successor turn keeps its predecessor's `origin_kind` (m4). When the ledger or audit needs "this turn was resumed", it derives it from the turn's `Resumption` link, never from the facts.
 
+As built (P2-5a PR 2c-1, `design/features/gateway/team-turns.md`):
+- The encoding is `nessa_agent_launch::protocol::TurnFactsRecord` (`v` 1, camelCase, unknown fields refused), the one codec: `TeamTurnFacts` adds the typed id checks, and the projection reads the same record for `ConversationMessage.turnFacts`. `ConversationTurnFacts` has no `runEpoch`: no turn record holds the epoch a turn ran under.
+- Admission (`service/team_profiles.rs`): before the submission takes the chat's mode lock, the leader moves a team chat to its profile's agent (`switchAgent`) or model (`setModel`), as the sender, under a request id derived from the turn and the profile (TeamProfile `Align`, refused while a turn runs). Under the lock the submission admits the turn only when the chat runs the profile's agent and model (`TeamTurnStart::runs`), offering it again otherwise; then `TeamTurnStart::facts` picks the payer for `LaunchAgent::provider` and the submitter saves the facts (`Submitter::with_host_facts`). A retry is answered with the facts it was saved with. A person's `setModel` or `switchAgent` in a team chat is refused `profile_not_usable`.
+- `TurnAccounts.team` is the owning group unless the organization's root owns the chat.
+- The turn-origin audit record does not carry the facts yet.
+
 ### 1.5 Sandbox ids and spec (P2-6; `nessa-sandbox::domain::{ids, spec}`)
 
 ```rust

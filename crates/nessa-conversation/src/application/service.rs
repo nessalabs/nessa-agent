@@ -38,7 +38,7 @@ pub use shared_use::{CommandStanding, SharedRefusal, SharedUse};
 mod sign_in;
 mod team_profiles;
 mod team_registry;
-pub use team_profiles::TurnProfile;
+use team_profiles::TeamTurnGate;
 pub use team_registry::{
     ConversationProfiles, ListedConnector, ListedProfile, ProfileTarget, RegistryApplied,
     RegistryCaller, TeamRegistryError,
@@ -4049,23 +4049,26 @@ impl ConversationService {
 
     /// Metadata-only creation and an admitted cold preset may precede the
     /// first SDK record. Missing history is distinct from unreadable history.
-    async fn has_submission(
+    async fn saved_facts(
         &self,
         id: &ConversationId,
         execution: &ExecutionId,
-    ) -> Result<bool, ConversationError> {
+    ) -> Result<
+        Option<Option<nessa_sdk::domain::agent_execution::executions::HostTurnFacts>>,
+        ConversationError,
+    > {
         Ok(self
             .committed_if_present_with_order(id)
             .await?
             .and_then(|(committed, _)| {
-                committed.snapshot().map(|snapshot| {
+                committed.snapshot().and_then(|snapshot| {
                     snapshot
                         .invocations
                         .iter()
-                        .any(|record| &record.request.execution_id == execution)
+                        .find(|record| &record.request.execution_id == execution)
+                        .map(|record| record.host_facts.clone())
                 })
-            })
-            .unwrap_or(false))
+            }))
     }
 
     async fn committed_if_present_with_order(
@@ -4554,6 +4557,16 @@ impl ConversationService {
         // Who answers for the turn's span between offers.
         let hand_off = SpanHandOff::default();
         let (asked, outcome) = loop {
+            if selection.is_none() {
+                if let Ok(execution) = ExecutionId::new(execution_id.as_str()) {
+                    if let Err(error) = self.align_to_profile(&id, &caller, &execution).await {
+                        break (
+                            Arc::new(AtomicBool::new(false)),
+                            Ok(Err(Halt::Failed(error))),
+                        );
+                    }
+                }
+            }
             let (asked, submission) = self.submission_future_permitted(
                 id.clone(),
                 caller.clone(),
@@ -4678,15 +4691,14 @@ impl ConversationService {
             // opens an agent. A missing source refuses the send, and does not
             // start a fresh session over the history that was not fetched.
             service.prepare_restored_history(&id).await?;
-            if service.team_profiles().is_some() {
-                if let Some(record) = service.inner.metadata.load(&id).await? {
-                    if let Err(refused) = service.turn_profile(&record).await {
-                        if !service.has_submission(&id, &execution).await? {
-                            return Err(refused.into());
-                        }
-                    }
+            let team_turn = match service.inner.metadata.load(&id).await? {
+                Some(record) if service.profile_governs(&record) => {
+                    service
+                        .team_turn_gate(&record, &execution, _selection.is_none())
+                        .await?
                 }
-            }
+                _ => TeamTurnGate::Personal,
+            };
             // An app's message is for a live opening, and opens none: one
             // ended by the desktop stopping the agent is refused below, not
             // opened again for it.
@@ -5221,7 +5233,36 @@ impl ConversationService {
                 _ => caller.clone(),
             };
             let shared_turn = matches!(initiation.initiator(), Initiator::Shared(_));
-            let mut submitter = Submitter::new(actor, initiation);
+            let host_facts = match team_turn {
+                TeamTurnGate::Personal => None,
+                TeamTurnGate::Saved(facts) => facts,
+                TeamTurnGate::Fresh(start) => {
+                    let read = match origin.as_ref().and_then(Option::as_ref) {
+                        Some(read) => Some(read.clone()),
+                        None => service
+                            .submission_origin(
+                                &id,
+                                &execution_id,
+                                &writer.sender(),
+                                &caller.surface_id,
+                                initiation.initiator(),
+                            )
+                            .await
+                            .ok(),
+                    };
+                    Some(
+                        service
+                            .team_turn_facts(
+                                start,
+                                &caller.organization_id,
+                                &sender.principal_id,
+                                read.as_ref(),
+                            )
+                            .await?,
+                    )
+                }
+            };
+            let mut submitter = Submitter::new(actor, initiation).with_host_facts(host_facts);
             if let Some(notice) = on_admission {
                 submitter = submitter.when_admitted(notice);
             }

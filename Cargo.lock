@@ -4413,6 +4413,7 @@ dependencies = [
 name = "nessa-projection"
 version = "0.1.0"
 dependencies = [
+ "nessa-agent-launch",
  "nessa-protocol",
  "nessa-sdk",
  "serde",

@@ -1140,7 +1140,8 @@ impl ConversationService {
                         | ConversationError::ModelUnavailable
                         | ConversationError::ApprovalModeUnavailable
                         | ConversationError::ProfileRequired
-                        | ConversationError::ProfileNotUsable),
+                        | ConversationError::ProfileNotUsable
+                        | ConversationError::ModelAccountMissing),
                     ) => {
                         let parent = &report.parent;
                         tracing::warn!(%parent, %error, "a thread report's parent cannot open in this run; it stays saved for the next start");

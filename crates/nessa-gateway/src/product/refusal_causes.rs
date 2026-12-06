@@ -99,6 +99,7 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::ChannelNotFound => "channel-not-found",
         E::ProfileRequired => "profile-required",
         E::ProfileNotUsable => "profile-not-usable",
+        E::ModelAccountMissing => "model-account-missing",
         E::OwnerRequired => "owner-required",
         E::Deleted => "deleted",
         E::ShareTargetNotPaired => "share-target-not-paired",

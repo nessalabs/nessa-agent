@@ -97,4 +97,42 @@ export const probes = [
         'scenario = "connectors"',
       ),
   },
+  {
+    document: "gateway-team-profile",
+    name: "Start a team turn on whatever agent and model the chat's session runs",
+    expectedRules: ["ModelFixedPerTurn"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nStartChecksSession == TRUE",
+        "\nStartChecksSession == FALSE",
+        'scenario = "model"',
+      ),
+  },
+  {
+    document: "gateway-team-profile",
+    name: "Move the chat to its profile's model while a turn runs",
+    expectedRules: ["ModelFixedPerTurn"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nAlignOnlyIdle == TRUE",
+        "\nAlignOnlyIdle == FALSE",
+        'scenario = "model"',
+      ),
+  },
+  {
+    document: "gateway-team-profile",
+    name: "Let a person change a team chat's agent or model",
+    expectedRules: ["ModelFixedPerTurn"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nPeopleKeepOffSession == TRUE",
+        "\nPeopleKeepOffSession == FALSE",
+        'scenario = "model"',
+      ),
+  },
+
+
 ]

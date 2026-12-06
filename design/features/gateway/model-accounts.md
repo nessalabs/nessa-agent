@@ -36,7 +36,7 @@ The key change order is the ModelAccountKeys model
 - [x] `payer` `model_accounts::payer` with exhaustive tests over every key set of a root, a parent and a team.
 - [x] `probe` `ModelGateway::probe` on both provider adapters; `ModelKeyWriter` on the local key file.
 - [x] `wire` Move the three methods out of `pending-wire.json` with their handler; add `model_provider_unanswered`.
-- [ ] `admission` Use `payer` at turn admission and refuse `model_account_missing` (next PR).
+- [x] `admission` Use `payer` at turn admission and refuse `model_account_missing` (`design/features/gateway/team-turns.md`).
 
 ## Adversarial review
 

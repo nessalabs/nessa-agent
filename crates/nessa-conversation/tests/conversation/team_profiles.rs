@@ -52,8 +52,9 @@ fn team(policy: crate::infrastructure::CedarConversationAccessPolicy) -> Team {
     stored.service.bind_team_profiles(TeamProfiles {
         profiles: store.clone(),
         bindings: store.clone(),
-        connectors: store,
+        connectors: store.clone(),
         roots: Arc::new(Groups),
+        accounts: store,
     });
     Team {
         stored,

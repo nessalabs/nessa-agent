@@ -1,0 +1,50 @@
+# Team turns: the profile's agent and model, and who pays
+
+## User intent
+
+A person sends a message in a team chat. The turn runs on the agent and model
+of the chat's profile, whatever the chat was made on, and the turn records
+once, when it starts, who it ran for and whose model key pays: the owning team
+when it has a key for the agent's provider, else the organization. An admin
+who adds or removes a key changes who pays for the next turn, never for one
+already running or already recorded. Everyone reading the chat sees each
+turn's facts on its message.
+
+The model is TeamProfile (`docs/state/services/gateway/team-profile.md`): the
+session runs the profile's agent and model when a turn starts, and nothing
+moves it while the turn runs. The payer rule is MACC-005
+(`design/features/gateway/model-accounts.md`). The contract is
+`docs/design/logical-gateway/enterprise-contracts.md` §1.4, §2.2, §2.3 and §10.
+
+## Requirements
+
+- **TTURN-001** [model]: Before a team turn is admitted, the leader moves the chat to its profile's agent (`switchAgent`) or model (`setModel` on the same agent), as the person who sent it, under a request id derived from the turn and the profile. Both are refused while a turn runs. The submission, holding the chat's mode lock, admits the turn only when the chat runs the profile's agent and model, and offers it again otherwise. A person's own `setModel` or `switchAgent` in a team chat is refused `profile_not_usable`.
+  Model rules: gateway-team-profile#ModelFixedPerTurn
+  Required scenarios: a-turn-starts-only-on-its-profiles-agent-and-model
+- **TTURN-002**: Admission writes `TeamTurnFacts` into the turn record: the owning team, the payer (`model_accounts::payer` for the profile agent's provider), the accounts (the organization, the owning team unless the organization owns the chat, the person), the initiator, how the turn arrived, and the profile, its revision, agent and model. With no key for the provider on the team or the organization the turn is refused `model_account_missing` and nothing is saved.
+  Required scenarios: a-team-turn-is-paid-by-its-team-then-the-organization, the-facts-name-the-profile-the-owner-and-the-initiator
+- **TTURN-003**: A retry of a saved turn carries the facts it was saved with, and a successor turn its predecessor's (§10); neither reads the accounts again.
+  Required scenarios: successor-keeps-its-facts
+- **TTURN-004**: Every message of a team turn carries `turnFacts` (initiator, owning group, payer kind, id and fallback, profile and revision), read from the turn record by the projection through the one codec, `TurnFactsRecord`.
+  Required scenarios: a-team-turn-shows-the-facts-its-record-fixed
+
+## Plan
+
+- [x] `model` TeamProfile gains the chat's session, `Align` (idle only), a start guard and a control where people change the session.
+- [x] `codec` `TurnFactsRecord` in `nessa-agent-launch::protocol`; `TeamTurnFacts` keeps the typed checks.
+- [x] `admission` `TeamTurnStart::facts`; the submission's gate and the alignment before it.
+- [x] `wire` `ConversationMessage.turnFacts` and `model_account_missing` move out of `pending-wire.json`; `runEpoch` leaves `ConversationTurnFacts` (no record holds it).
+- [x] `stress` `payerFixed`; the group steps give the organization a key.
+- [ ] `egress` Mint turn tokens from the facts and launch through the egress (P2-5a PR 2c-2).
+
+## Adversarial review
+
+Pending.
+
+## Verification
+
+- `spec_tturn_001_a_turn_starts_only_on_its_profiles_agent_and_model`, `spec_tturn_002_a_team_turn_is_paid_by_its_team_then_the_organization`, `spec_tturn_002_the_facts_name_the_profile_the_owner_and_the_initiator` in `crates/nessa-conversation/tests/conversation/team_turn.rs`.
+- `spec_tturn_003_successor_keeps_its_facts` in `crates/nessa-conversation/tests/conversation/team_turn.rs`.
+- `spec_tturn_004_a_team_turn_shows_the_facts_its_record_fixed` in `crates/nessa-projection/tests/projection.rs`.
+- Model `gateway-team-profile` with probes in `scripts/state-docs/probes/team-profile.mjs`.
+- Stress step `payerFixed`.

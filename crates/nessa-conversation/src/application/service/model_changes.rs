@@ -50,6 +50,16 @@ impl ConversationService {
         caller: &ConversationCaller,
         model: ConversationModelId,
     ) -> Result<ConversationModelSelection, ConversationError> {
+        self.change_model_as(id, caller, model, false).await
+    }
+
+    pub(super) async fn change_model_as(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+        model: ConversationModelId,
+        by_profile: bool,
+    ) -> Result<ConversationModelSelection, ConversationError> {
         let _admission = self.admit().await?;
         let _selection = self.inner.records.mode_changes().lock(id).await;
         let actor = caller.actor()?;
@@ -57,6 +67,9 @@ impl ConversationService {
             .await?
             .ok_or(ConversationError::NotFound)?;
         self.access().admit(&record, caller)?;
+        if !by_profile && self.profile_governs(&record) {
+            return Err(ConversationError::ProfileNotUsable);
+        }
         if let Some(saved) = self
             .inner
             .metadata

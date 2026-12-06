@@ -4374,3 +4374,59 @@ fn a_failure_no_retry_follows_is_not_marked_owed() {
     let view = projected(vec![failed_turn(&id, overloaded()), answered]);
     assert_eq!(view.messages[0].retry_owed, None);
 }
+
+#[test]
+fn spec_tturn_004_a_team_turn_shows_the_facts_its_record_fixed() {
+    use nessa_agent_launch::protocol::{
+        OriginKind, Payer, PayerKind, TurnAccounts, TurnFactsRecord, TURN_FACTS_VERSION,
+    };
+    use nessa_protocol::conversation::view::{ConversationPayerKind, ConversationTurnFacts};
+    use nessa_sdk::domain::agent_execution::executions::HostTurnFacts;
+    let record = TurnFactsRecord {
+        v: TURN_FACTS_VERSION,
+        owning_team: "g_red".into(),
+        payer: Payer {
+            kind: PayerKind::Organization,
+            group: "g_root".into(),
+            fallback: true,
+        },
+        accounts: TurnAccounts {
+            organization: "org_1".into(),
+            team: Some("g_red".into()),
+            person: "p_ada".into(),
+        },
+        initiator: "p_ada".into(),
+        origin_kind: OriginKind::Person,
+        profile: "pf_abcdefg234".into(),
+        profile_revision: 4,
+        agent: "claude".into(),
+        model: "the-model".into(),
+    };
+    let read = |facts: Option<HostTurnFacts>| {
+        let mut snapshot = review_snapshot(Vec::new());
+        snapshot.invocations[0].host_facts = facts;
+        Projection::new(
+            "conversation".into(),
+            ConversationCapabilities::read_only(),
+            Some(&snapshot),
+        )
+        .read()
+        .messages[0]
+            .turn_facts
+            .clone()
+    };
+    assert_eq!(
+        read(HostTurnFacts::new(record.encode().unwrap())),
+        Some(ConversationTurnFacts {
+            initiator_id: "p_ada".into(),
+            owning_group_id: "g_red".into(),
+            payer_kind: ConversationPayerKind::Organization,
+            payer_id: "g_root".into(),
+            payer_fallback: true,
+            profile_id: "pf_abcdefg234".into(),
+            profile_revision: 4,
+        })
+    );
+    assert_eq!(read(None), None);
+    assert_eq!(read(HostTurnFacts::new(b"not facts".to_vec())), None);
+}

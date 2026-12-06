@@ -82,19 +82,20 @@ impl ConversationService {
         let service = self.clone();
         let changed = (self.inner.live_changes.clone(), id.clone());
         supervised(async move {
-            let result = service.switch(&id, &caller, agent, model).await;
+            let result = service.switch(&id, &caller, agent, model, false).await;
             changed.0.publish(&changed.1);
             result
         })
         .await
     }
 
-    async fn switch(
+    pub(super) async fn switch(
         &self,
         id: &ConversationId,
         caller: &ConversationCaller,
         agent: AgentId,
         model: ConversationModelId,
+        by_profile: bool,
     ) -> Result<bool, ConversationError> {
         let _admission = self.admit().await?;
         // Held to the end: no message is admitted to the agent being left,
@@ -105,6 +106,9 @@ impl ConversationService {
             .await?
             .ok_or(ConversationError::NotFound)?;
         self.access().admit(&record, caller)?;
+        if !by_profile && self.profile_governs(&record) {
+            return Err(ConversationError::ProfileNotUsable);
+        }
         let request = ConversationAgentSwitch {
             conversation_id: id.clone(),
             organization_id: caller.organization_id.clone(),

@@ -144,6 +144,7 @@ const conversationFailure: Record<ConversationErrorCode, SharingFailure> = {
   [ConversationErrorCode.UnavailableAfterSave]: "other",
   [ConversationErrorCode.ProfileRequired]: "other",
   [ConversationErrorCode.ProfileNotUsable]: "other",
+  [ConversationErrorCode.ModelAccountMissing]: "other",
   [ConversationErrorCode.OwnerRequired]: "other",
 }
 
