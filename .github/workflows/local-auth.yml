@@ -368,9 +368,9 @@ jobs:
     # browser install and about 31 minutes after it. Run 42079903038 was
     # still fetching apt packages when the install step's 30 minute bound
     # fired. The install step now allows the 45 minutes a moving apt install
-    # is given in scripts/desktop/install-linux-build-deps.sh. 45 for it, 50
-    # for the stress check's own bound and the 15 the rest took is 110.
-    timeout-minutes: 110
+    # is given in scripts/desktop/install-linux-build-deps.sh. 45 for it, 65
+    # for the stress check's own bound and the 15 the rest took is 125.
+    timeout-minutes: 125
     env:
       STRESS_EVIDENCE: ${{ github.workspace }}-stress-evidence
     steps:
@@ -458,10 +458,11 @@ jobs:
           mkdir -p "$STRESS_EVIDENCE"
           pnpm test:e2e:stress -- --inputFiles 0 --channel bundled --evidence "$STRESS_EVIDENCE" --out "$STRESS_EVIDENCE/result.json" 2>&1 | tee "$STRESS_EVIDENCE/stress.log"
         # The run builds its VM fixture gateway first (about 4 minutes, with
-        # terminals), then each planned step in about 12 seconds; 142 steps
-        # need 46. stress-plan.test.mjs keeps this at least 10 minutes plus
-        # 15 seconds a step of the plan this job runs.
-        timeout-minutes: 50
+        # terminals), then each planned step in about 12 seconds; 162 steps
+        # need 51, and 65 leaves room for about 220. stress-plan.test.mjs
+        # keeps this at least 10 minutes plus 15 seconds a step of the plan
+        # this job runs.
+        timeout-minutes: 65
       - name: Run the Codex and OpenCode conversation stress scenarios
         shell: bash
         run: |
