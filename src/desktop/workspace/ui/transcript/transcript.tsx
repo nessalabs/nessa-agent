@@ -398,7 +398,6 @@ export const Transcript = memo(function Transcript({
         if (returning.current === finish) returning.current = null
       }
       const quieted = () => {
-        // A queued wheel may arrive after this timer with an earlier event time.
         holding = false
       }
       const onWheel = (event: WheelEvent) => {
