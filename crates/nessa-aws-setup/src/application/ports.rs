@@ -62,7 +62,8 @@ pub trait Stacks: Send + Sync {
         offer: Offer,
         form: Option<&Form>,
         release: &Release,
-    ) -> Result<Option<Plan>, StackError>;
+    ) -> Result<Option<ChangeSetId>, StackError>;
+    async fn shown(&self, set: &ChangeSetId) -> Result<Vec<Change>, StackError>;
     async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError>;
     async fn execute(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError>;
     async fn settled(&self) -> Result<Option<Settled>, StackError>;
@@ -73,6 +74,11 @@ pub trait Stacks: Send + Sync {
 #[async_trait]
 pub trait Releases: Send + Sync {
     async fn serves(&self, release: &Release) -> Result<bool, StackError>;
+}
+
+#[async_trait]
+pub trait GatewayOrigin: Send + Sync {
+    async fn origin(&self) -> Result<Option<String>, StackError>;
 }
 
 #[async_trait]
@@ -99,8 +105,12 @@ impl<T: Stacks + ?Sized> Stacks for std::sync::Arc<T> {
         offer: Offer,
         form: Option<&Form>,
         release: &Release,
-    ) -> Result<Option<Plan>, StackError> {
+    ) -> Result<Option<ChangeSetId>, StackError> {
         (**self).plan(run, offer, form, release).await
+    }
+
+    async fn shown(&self, set: &ChangeSetId) -> Result<Vec<Change>, StackError> {
+        (**self).shown(set).await
     }
 
     async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError> {
@@ -122,4 +132,49 @@ impl<T: Stacks + ?Sized> Stacks for std::sync::Arc<T> {
     async fn remove(&self) -> Result<(), StackError> {
         (**self).remove().await
     }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Write {
+    Plan(Offer),
+    Discard(ChangeSetId),
+    Execute(ChangeSetId),
+    Protect,
+    Remove,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Answer {
+    Done,
+    Planned(Option<ChangeSetId>),
+    Executed(ExecuteAnswer),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Stage {
+    Asked,
+    Answered(Result<Answer, StackError>),
+    Settled(Settled),
+    Unfollowed,
+    Left,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Subject {
+    pub setup: u64,
+    pub profile: String,
+    pub region: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Evidence {
+    pub subject: Subject,
+    pub run: u64,
+    pub by: String,
+    pub write: Write,
+    pub stage: Stage,
+}
+
+pub trait SetupAudit: Send + Sync {
+    fn record(&self, evidence: &Evidence) -> Result<(), String>;
 }

@@ -10,7 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs"
-import { createServer } from "node:net"
+import { createConnection, createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -166,6 +166,29 @@ async function heldForward(row) {
       { views, said },
     )
     check(health(row.localPort) === "200", "box's gateway answers through the port")
+
+    const controlName = readdirSync(sockets).find((name) => name.startsWith("c"))
+    if (controlName) {
+      const control = join(sockets, controlName)
+      await new Promise((done, reject) => {
+        const client = createConnection(control)
+        client.once("error", reject)
+        client.once("connect", () => client.end())
+        client.once("close", done)
+      })
+      const probe = spawnSync(
+        fakes.laptop.NESSA_SSH_PROGRAM,
+        ["-S", control, "-O", "check", "--", "box"],
+        { env: laptopEnvironment, encoding: "utf8" },
+      )
+      check(
+        probe.status === 0,
+        "a cancelled control client leaves the master up",
+        probe.stderr,
+      )
+    } else {
+      check(false, "the running master has a control socket")
+    }
 
     killMaster()
     const back = await until(

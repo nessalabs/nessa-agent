@@ -53,12 +53,12 @@ pub fn egress_ledger(namespace: &Path) -> PathBuf {
     namespace.join("egress").join("ledger.sqlite")
 }
 
-pub fn egress_report_accounts(namespace: &Path) -> PathBuf {
-    namespace.join("egress").join("report-accounts.json")
+pub fn egress_listen(namespace: &Path) -> PathBuf {
+    namespace.join("egress").join("listen")
 }
 
-pub fn turn_signer(namespace: &Path) -> PathBuf {
-    namespace.join("turn-signer")
+pub fn egress_report_accounts(namespace: &Path) -> PathBuf {
+    namespace.join("egress").join("report-accounts.json")
 }
 
 pub fn listen_record(namespace: &Path) -> PathBuf {

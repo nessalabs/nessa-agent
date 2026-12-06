@@ -1,5 +1,6 @@
 use nessa_deployment::{
-    CellId, DeploymentId, Epoch, IdentityError, Incarnation, ReplicaId, SlotId, MAX_LABEL_BYTES,
+    CellId, DeploymentId, EgressEndpoint, Epoch, IdentityError, Incarnation, ReplicaId, SlotId,
+    MAX_LABEL_BYTES,
 };
 
 #[test]
@@ -93,4 +94,57 @@ fn every_refusal_says_what_was_wrong() {
             "epoch starts at 1",
         ]
     );
+}
+
+#[test]
+fn a_sandbox_names_its_own_deployments_egress() {
+    let deployment = DeploymentId::new("acme").unwrap();
+    let sandbox = deployment.sandbox_name("s1-0a1b2c3d-g1");
+    assert_eq!(sandbox, "s1-0a1b2c3d-g1.sandboxes.acme.nessa.internal");
+    assert_eq!(
+        DeploymentId::of_sandbox_name(&sandbox),
+        Some(deployment.clone())
+    );
+    assert_eq!(deployment.egress_name(), "egress.acme.nessa.internal");
+    for other in [
+        "acme.replicas.nessa.internal",
+        ".sandboxes.acme.nessa.internal",
+        "a.b.sandboxes.acme.nessa.internal",
+        "s1.sandboxes.a.b.nessa.internal",
+        "s1.sandboxes.ACME.nessa.internal",
+        "s1.sandboxes.acme.nessa.internal.evil",
+    ] {
+        assert_eq!(DeploymentId::of_sandbox_name(other), None, "{other}");
+    }
+}
+
+#[test]
+fn an_egress_endpoint_is_an_https_host_and_port() {
+    for (url, shown) in [
+        ("https://egress.example", "https://egress.example:443"),
+        ("https://127.0.0.1:7443", "https://127.0.0.1:7443"),
+        (
+            "https://Egress.Example:8443/",
+            "https://egress.example:8443",
+        ),
+    ] {
+        let endpoint = EgressEndpoint::parse(url).unwrap_or_else(|| panic!("{url}"));
+        assert_eq!(endpoint.to_string(), shown);
+        assert_eq!(EgressEndpoint::parse(shown), Some(endpoint));
+    }
+    for bad in [
+        "http://egress.example:443",
+        "https://",
+        "https://:443",
+        "https://egress.example:0",
+        "https://egress.example:0443",
+        "https://egress.example:70000",
+        "https://egress.example/v1",
+        "https://user@egress.example",
+        "https://egress.example:443/v1",
+        "https://-egress.example",
+        "https://egress_example",
+    ] {
+        assert_eq!(EgressEndpoint::parse(bad), None, "{bad}");
+    }
 }

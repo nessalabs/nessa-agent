@@ -11,17 +11,22 @@ use std::{
     time::Duration,
 };
 
-use nessa_agent_launch::spec::{launch_spec, LaunchAgent};
+use nessa_agent_launch::spec::{fixed_text, launch_spec, LaunchAgent, SessionSettings};
 use nessa_conversation::{
     application::{
         background_tasks::BackgroundRun, LeaseRelease, OrgSandboxes, SandboxFuture, SandboxOpen,
         SandboxPhase, SandboxResetError, SandboxRun, SandboxView,
     },
     domain::{BackgroundCommand, TaskCause, TaskOutcome, TaskStop},
+    mcp_servers::domain::RELAY_SUBCOMMAND,
 };
+use nessa_deployment::Epoch;
+use nessa_model_egress::{application::TurnRevocations, domain::RunRef};
 use nessa_protocol::{
     lease::{CommandEnd, MAX_DATA_BYTES},
-    sandbox_runner::{Cleanup, Launch, LeaderFrame, RunnerFrame, StartTask, WORKSPACE},
+    sandbox_runner::{
+        Cleanup, Launch, LeaderFrame, RunnerFrame, StartTask, ACP_CHANNEL, WORKSPACE,
+    },
 };
 use nessa_sandbox::{
     application::{
@@ -39,7 +44,7 @@ use nessa_sdk::{
         agents::AgentError,
         providers::{
             CloseOutcome, HarnessCleanupFuture, HarnessControl, HarnessHost, HarnessLaunch,
-            HarnessProcess,
+            HarnessMcpRelay, HarnessProcess,
         },
     },
     domain::agent_execution::leases::{LeaseCleanup, LeaseEndCause, LeaseId, LeaseRefusal},
@@ -49,7 +54,10 @@ use tokio::{
     sync::{broadcast, mpsc, watch},
 };
 
-use super::{RunnerFrames, RunnerHub};
+use super::{
+    mcp::{McpChannel, SandboxMcp},
+    RunnerFrames, RunnerHub,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RunTiming {
@@ -72,11 +80,13 @@ type Chunk = (u64, Vec<u8>);
 
 struct Pipe {
     output: Option<mpsc::UnboundedSender<Chunk>>,
+    channels: BTreeMap<String, mpsc::UnboundedSender<Chunk>>,
     ended: watch::Sender<Option<Ended>>,
     acked: watch::Sender<u64>,
 }
 
 struct SideState {
+    me: Weak<Side>,
     table: RunTable,
     pipes: BTreeMap<String, Pipe>,
     idle_since_ms: u64,
@@ -101,6 +111,9 @@ impl Side {
 }
 
 pub struct SandboxRuns {
+    me: Weak<SandboxRuns>,
+    mcp: OnceLock<(Arc<dyn SandboxMcp>, PathBuf)>,
+    revocations: Option<Arc<dyn TurnRevocations>>,
     hub: OnceLock<Weak<RunnerHub>>,
     controller: Arc<SandboxController>,
     audit: Arc<dyn SandboxAudit>,
@@ -114,9 +127,13 @@ impl SandboxRuns {
     pub fn new(
         controller: Arc<SandboxController>,
         audit: Arc<dyn SandboxAudit>,
+        revocations: Option<Arc<dyn TurnRevocations>>,
         timing: RunTiming,
     ) -> Arc<Self> {
-        Arc::new(Self {
+        Arc::new_cyclic(|me| Self {
+            me: me.clone(),
+            mcp: OnceLock::new(),
+            revocations,
             hub: OnceLock::new(),
             controller,
             audit,
@@ -129,6 +146,10 @@ impl SandboxRuns {
 
     pub fn attach(&self, hub: &Arc<RunnerHub>) {
         let _ = self.hub.set(Arc::downgrade(hub));
+    }
+
+    pub fn serve_mcp(&self, mcp: Arc<dyn SandboxMcp>, stand_in: PathBuf) {
+        let _ = self.mcp.set((mcp, stand_in));
     }
 
     fn hub(&self) -> Option<Arc<RunnerHub>> {
@@ -151,9 +172,10 @@ impl SandboxRuns {
         sides
             .entry(sandbox.clone())
             .or_insert_with(|| {
-                Arc::new(Side {
+                Arc::new_cyclic(|me| Side {
                     conversation: sandbox.conversation().to_owned(),
                     state: Mutex::new(SideState {
+                        me: me.clone(),
                         table: RunTable::new(self.lost_after_ms()),
                         pipes: BTreeMap::new(),
                         idle_since_ms: self.now_ms(),
@@ -179,17 +201,23 @@ impl SandboxRuns {
 
     fn apply(&self, side: &Side, state: &mut SideState, effects: Vec<Effect>) {
         let mut settled = false;
-        for effect in effects {
+        let mut effects = std::collections::VecDeque::from(effects);
+        while let Some(effect) = effects.pop_front() {
             match effect {
                 Effect::Send(connection, frame) => {
                     let Some(key) = state.table.adopted_key().cloned() else {
                         continue;
                     };
                     let launched = launched_run(&frame);
+                    let bound = bound_run(&frame);
                     let sent = match self.hub() {
                         Some(hub) => hub.send_to(&key, connection, frame),
                         None => Err(super::NotSent::NotConnected),
                     };
+                    if let (Err(why), Some(run)) = (&sent, bound) {
+                        tracing::debug!(sandbox = %key, %run, ?why, "a run's execution was not sent; the next tick sends it again");
+                        state.table.bind_not_sent(&run);
+                    }
                     if let (Err(why), Some(run)) = (sent, launched) {
                         if matches!(why, super::NotSent::Snapshotting) {
                             tracing::debug!(sandbox = %key, %run, "a launch waits for a snapshot");
@@ -199,16 +227,43 @@ impl SandboxRuns {
                         state.table.not_sent(&run, self.now_ms());
                     }
                 }
-                Effect::Deliver { run, seq, data } => {
-                    if let Some(output) =
-                        state.pipes.get(&run).and_then(|pipe| pipe.output.as_ref())
-                    {
+                Effect::Opened {
+                    run,
+                    channel,
+                    server,
+                } => {
+                    let served = self.open_channel(side, state, &run, &channel, server);
+                    if !served {
+                        let mut closing = Vec::new();
+                        state.table.close_channel(&run, &channel, &mut closing);
+                        effects.extend(closing);
+                    }
+                }
+                Effect::Deliver {
+                    run,
+                    channel,
+                    seq,
+                    data,
+                } => {
+                    let output = state.pipes.get(&run).and_then(|pipe| {
+                        if channel == ACP_CHANNEL {
+                            pipe.output.as_ref()
+                        } else {
+                            pipe.channels.get(&channel)
+                        }
+                    });
+                    if let Some(output) = output {
                         let _ = output.send((seq, data));
                     }
                 }
-                Effect::EndOfOutput { run } => {
+                Effect::EndOfOutput { run, channel } => {
                     if let Some(pipe) = state.pipes.get_mut(&run) {
-                        pipe.output = None;
+                        if channel == ACP_CHANNEL {
+                            pipe.output = None;
+                        } else {
+                            pipe.channels.remove(&channel);
+                        }
+                        pipe.acked.send_modify(|version| *version += 1);
                     }
                 }
                 Effect::Ended { run, ended } => {
@@ -231,6 +286,17 @@ impl SandboxRuns {
                         tracing::warn!(%failure, conversation = %side.conversation, "an egress connection was not recorded");
                     }
                 }
+                Effect::Revoke {
+                    run,
+                    execution,
+                    cmd_epoch,
+                } => self.revoke(side, run, execution, cmd_epoch),
+                Effect::Refresh {
+                    run,
+                    execution,
+                    key,
+                    connection,
+                } => self.refresh(side, run, execution, key, connection),
                 Effect::Dropped(why) => {
                     tracing::debug!(conversation = %side.conversation, ?why, "a runner frame was dropped");
                 }
@@ -242,6 +308,124 @@ impl SandboxRuns {
         if settled {
             side.bump();
         }
+    }
+
+    fn open_channel(
+        &self,
+        side: &Side,
+        state: &mut SideState,
+        run: &str,
+        channel: &str,
+        server: String,
+    ) -> bool {
+        let (Some(mcp), Some(runs), Some(me), Ok(runtime)) = (
+            self.mcp.get().map(|(mcp, _)| mcp.clone()),
+            self.me.upgrade(),
+            state.me.upgrade(),
+            tokio::runtime::Handle::try_current(),
+        ) else {
+            return false;
+        };
+        let Some(pipe) = state.pipes.get_mut(run) else {
+            return false;
+        };
+        let (output, chunks) = mpsc::unbounded_channel();
+        pipe.channels.insert(channel.to_owned(), output);
+        let wire = Wire {
+            runs,
+            side: me,
+            run: run.to_owned(),
+            channel: channel.to_owned(),
+        };
+        let stream = McpStream {
+            input: WireInput {
+                wire: wire.clone(),
+                waiting: None,
+            },
+            output: WireOutput {
+                wire,
+                chunks,
+                buffer: Vec::new(),
+                at: 0,
+            },
+        };
+        let channel = McpChannel {
+            conversation: side.conversation.clone(),
+            server,
+        };
+        runtime.spawn(async move { mcp.serve(channel, stream).await });
+        true
+    }
+
+    fn revoke(&self, side: &Side, run: String, execution: String, cmd_epoch: u64) {
+        let Some(runs) = self.me.upgrade() else {
+            return;
+        };
+        let Some(side) = runs
+            .all_sides()
+            .into_iter()
+            .find(|each| std::ptr::eq(Arc::as_ptr(each), side))
+        else {
+            return;
+        };
+        let turn = Epoch::new(cmd_epoch).map(|run_epoch| RunRef {
+            store: self.controller.term().store,
+            conversation: side.conversation.clone(),
+            turn: execution.clone(),
+            run_epoch,
+        });
+        tokio::spawn(async move {
+            let done = match (&runs.revocations, turn) {
+                (None, _) => Ok(()),
+                (Some(revocations), Ok(turn)) => revocations
+                    .revoke(&turn)
+                    .await
+                    .map_err(|error| error.to_string()),
+                (Some(_), Err(error)) => Err(error.to_string()),
+            };
+            runs.with_side(&side, |state, effects| match done {
+                Ok(()) => state.table.revoked(&run, &execution, effects),
+                Err(error) => {
+                    tracing::warn!(%error, conversation = %side.conversation, %run, "a finished turn was not revoked at the egress; the next tick asks again");
+                    state.table.revoke_failed(&run, &execution);
+                }
+            });
+        });
+    }
+
+    fn refresh(
+        &self,
+        side: &Side,
+        run: String,
+        execution: String,
+        key: InstanceKey,
+        connection: u64,
+    ) {
+        let Some(runs) = self.me.upgrade() else {
+            return;
+        };
+        let Some(side) = runs
+            .all_sides()
+            .into_iter()
+            .find(|each| std::ptr::eq(Arc::as_ptr(each), side))
+        else {
+            return;
+        };
+        tokio::spawn(async move {
+            let sent = match runs.hub() {
+                None => Ok(()),
+                Some(hub) => hub.refresh_moved(&key, connection).await,
+            };
+            runs.with_side(&side, |state, effects| match sent {
+                Ok(()) | Err(super::NotSent::PolicyUnavailable) => {
+                    state.table.refreshed(&run, &execution, connection, effects)
+                }
+                Err(why) => {
+                    tracing::debug!(?why, conversation = %side.conversation, %run, "a turn's allow set was not sent; the next tick asks again");
+                    state.table.refresh_failed(&run, &execution, connection);
+                }
+            });
+        });
     }
 
     fn with_side<T>(
@@ -398,6 +582,7 @@ impl SandboxRuns {
                                 run.to_owned(),
                                 Pipe {
                                     output: Some(output),
+                                    channels: BTreeMap::new(),
                                     ended: watch::Sender::new(None),
                                     acked: watch::Sender::new(0),
                                 },
@@ -690,6 +875,13 @@ struct Opened {
     output: Mutex<Option<mpsc::UnboundedReceiver<Chunk>>>,
 }
 
+fn bound_run(frame: &LeaderFrame) -> Option<String> {
+    match frame {
+        LeaderFrame::RunBound(bound) => Some(bound.run.clone()),
+        _ => None,
+    }
+}
+
 fn launched_run(frame: &LeaderFrame) -> Option<String> {
     match frame {
         LeaderFrame::Launch(launch) => Some(launch.run.clone()),
@@ -759,6 +951,7 @@ impl RunnerFrames for SandboxRuns {
         let linked = matches!(frame, RunnerFrame::Hello(_) | RunnerFrame::Adopted(_));
         let acked = match &frame {
             RunnerFrame::Ack(ack) => Some(ack.run.clone()),
+            RunnerFrame::OutputClosed(closed) => Some(closed.run.clone()),
             _ => None,
         };
         let now = self.now_ms();
@@ -803,6 +996,15 @@ struct RunLease {
 }
 
 impl RunLease {
+    fn wire(&self) -> Wire {
+        Wire {
+            runs: self.runs.clone(),
+            side: self.opened.side.clone(),
+            run: self.run.clone(),
+            channel: ACP_CHANNEL.to_owned(),
+        }
+    }
+
     fn ask_stop(&self, ask: StopAsk) {
         self.runs.stop(&self.opened.side, &self.run, ask);
     }
@@ -820,6 +1022,16 @@ impl RunLease {
 struct SandboxLease(Arc<RunLease>);
 
 impl SandboxRun for SandboxLease {
+    fn turn_starting(&self, execution: &str) {
+        let lease = &self.0;
+        let bound = lease.runs.with_side(&lease.opened.side, |state, effects| {
+            state.table.bind(&lease.run, execution, effects)
+        });
+        if let Err(refused) = bound {
+            tracing::info!(conversation = %lease.conversation, run = %lease.run, ?refused, "a turn's execution was not bound to its run");
+        }
+    }
+
     fn host(&self) -> Arc<dyn HarnessHost> {
         Arc::new(SandboxHarnessHost {
             lease: self.0.clone(),
@@ -877,9 +1089,31 @@ pub struct SandboxHarnessHost {
     workspace: PathBuf,
 }
 
+impl HarnessMcpRelay for SandboxHarnessHost {
+    fn command(&self, _program: &Path, arguments: &[String]) -> Option<(PathBuf, Vec<String>)> {
+        let (_, stand_in) = self.lease.runs.mcp.get()?;
+        let (server, configuration) = relayed(arguments)?;
+        Some((
+            stand_in.clone(),
+            vec![server.to_owned(), configuration.to_owned()],
+        ))
+    }
+}
+
 impl HarnessHost for SandboxHarnessHost {
+    fn mcp_relay(&self) -> Option<&dyn HarnessMcpRelay> {
+        Some(self)
+    }
+
     fn workspace(&self) -> &Path {
         &self.workspace
+    }
+
+    fn model_credential_helper(&self) -> Option<String> {
+        match launch_spec(self.lease.agent).session {
+            SessionSettings::Claude { api_key_helper } => fixed_text(&api_key_helper),
+            SessionSettings::Codex { .. } => None,
+        }
     }
 
     fn start(&self, launch: HarnessLaunch) -> Result<HarnessProcess, AgentError> {
@@ -924,14 +1158,20 @@ impl HarnessHost for SandboxHarnessHost {
             .map_err(|_| AgentError::Closed)?;
         Ok(HarnessProcess {
             input: Box::new(RunInput {
-                lease: lease.clone(),
-                waiting: None,
+                _lease: lease.clone(),
+                wire: WireInput {
+                    wire: lease.wire(),
+                    waiting: None,
+                },
             }),
             output: Box::new(RunOutput {
-                lease: lease.clone(),
-                chunks: output,
-                buffer: Vec::new(),
-                at: 0,
+                _lease: lease.clone(),
+                wire: WireOutput {
+                    wire: lease.wire(),
+                    chunks: output,
+                    buffer: Vec::new(),
+                    at: 0,
+                },
             }),
             control: Box::new(RunControl {
                 lease: lease.clone(),
@@ -941,14 +1181,22 @@ impl HarnessHost for SandboxHarnessHost {
     }
 }
 
-struct RunInput {
-    lease: Arc<RunLease>,
+#[derive(Clone)]
+struct Wire {
+    runs: Arc<SandboxRuns>,
+    side: Arc<Side>,
+    run: String,
+    channel: String,
+}
+
+struct WireInput {
+    wire: Wire,
     waiting: Option<Pin<Box<dyn Future<Output = ()> + Send>>>,
 }
 
-impl AsyncWrite for RunInput {
+impl WireInput {
     fn poll_write(
-        mut self: Pin<&mut Self>,
+        &mut self,
         context: &mut Context<'_>,
         buffer: &[u8],
     ) -> Poll<std::io::Result<usize>> {
@@ -959,15 +1207,17 @@ impl AsyncWrite for RunInput {
                     Poll::Pending => return Poll::Pending,
                 }
             }
-            let lease = self.lease.clone();
+            let wire = &self.wire;
             let take = buffer.len().min(MAX_DATA_BYTES);
-            let (written, acked) = lease.runs.with_side(&lease.opened.side, |state, effects| {
+            let (written, acked) = wire.runs.with_side(&wire.side, |state, effects| {
                 let acked = state
                     .pipes
-                    .get(&lease.run)
+                    .get(&wire.run)
                     .map(|pipe| pipe.acked.subscribe());
                 (
-                    state.table.write(&lease.run, &buffer[..take], effects),
+                    state
+                        .table
+                        .write(&wire.run, &wire.channel, &buffer[..take], effects),
                     acked,
                 )
             });
@@ -982,33 +1232,18 @@ impl AsyncWrite for RunInput {
             }
         }
     }
-
-    fn poll_flush(self: Pin<&mut Self>, _context: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        Poll::Ready(Ok(()))
-    }
-
-    fn poll_shutdown(
-        self: Pin<&mut Self>,
-        _context: &mut Context<'_>,
-    ) -> Poll<std::io::Result<()>> {
-        let lease = &self.lease;
-        let _ = lease.runs.with_side(&lease.opened.side, |state, effects| {
-            state.table.close_input(&lease.run, effects)
-        });
-        Poll::Ready(Ok(()))
-    }
 }
 
-struct RunOutput {
-    lease: Arc<RunLease>,
+struct WireOutput {
+    wire: Wire,
     chunks: mpsc::UnboundedReceiver<Chunk>,
     buffer: Vec<u8>,
     at: usize,
 }
 
-impl AsyncRead for RunOutput {
+impl WireOutput {
     fn poll_read(
-        mut self: Pin<&mut Self>,
+        &mut self,
         context: &mut Context<'_>,
         out: &mut ReadBuf<'_>,
     ) -> Poll<std::io::Result<()>> {
@@ -1022,9 +1257,9 @@ impl AsyncRead for RunOutput {
             }
             match self.chunks.poll_recv(context) {
                 Poll::Ready(Some((seq, data))) => {
-                    let lease = self.lease.clone();
-                    lease.runs.with_side(&lease.opened.side, |state, effects| {
-                        state.table.read(&lease.run, seq, effects)
+                    let wire = &self.wire;
+                    wire.runs.with_side(&wire.side, |state, effects| {
+                        state.table.read(&wire.run, &wire.channel, seq, effects)
                     });
                     self.buffer = data;
                     self.at = 0;
@@ -1033,6 +1268,105 @@ impl AsyncRead for RunOutput {
                 Poll::Pending => return Poll::Pending,
             }
         }
+    }
+}
+
+struct RunInput {
+    _lease: Arc<RunLease>,
+    wire: WireInput,
+}
+
+impl AsyncWrite for RunInput {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        buffer: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        self.wire.poll_write(context, buffer)
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _context: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_shutdown(
+        self: Pin<&mut Self>,
+        _context: &mut Context<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        let wire = &self.wire.wire;
+        let _ = wire.runs.with_side(&wire.side, |state, effects| {
+            state.table.close_input(&wire.run, effects)
+        });
+        Poll::Ready(Ok(()))
+    }
+}
+
+struct RunOutput {
+    _lease: Arc<RunLease>,
+    wire: WireOutput,
+}
+
+impl AsyncRead for RunOutput {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        out: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        self.wire.poll_read(context, out)
+    }
+}
+
+pub struct McpStream {
+    input: WireInput,
+    output: WireOutput,
+}
+
+impl AsyncWrite for McpStream {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        buffer: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        self.input.poll_write(context, buffer)
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _context: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_shutdown(
+        self: Pin<&mut Self>,
+        _context: &mut Context<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+}
+
+impl AsyncRead for McpStream {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        out: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        self.output.poll_read(context, out)
+    }
+}
+
+impl Drop for McpStream {
+    fn drop(&mut self) {
+        let wire = &self.input.wire;
+        wire.runs.with_side(&wire.side, |state, effects| {
+            state.table.close_channel(&wire.run, &wire.channel, effects)
+        });
+    }
+}
+
+fn relayed(arguments: &[String]) -> Option<(&str, &str)> {
+    match arguments {
+        [subcommand, _socket, server, configuration] if subcommand == RELAY_SUBCOMMAND => {
+            Some((server, configuration))
+        }
+        _ => None,
     }
 }
 

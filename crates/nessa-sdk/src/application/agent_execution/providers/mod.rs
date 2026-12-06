@@ -77,9 +77,10 @@ pub use executable_use::{
 pub(crate) use finalized_execution::{
     FinalizedExecutionProjection, FinalizedExecutionSource, FinalizedFailureComponent,
 };
+pub(crate) use harness_host::relay_of;
 pub use harness_host::{
     HarnessCleanupFuture, HarnessControl, HarnessHost, HarnessHostIdentity, HarnessLaunch,
-    HarnessMcpRelay, HarnessProcess,
+    HarnessMcpRelay, HarnessProcess, HereLaunch,
 };
 pub use identity::ProviderIdentity;
 pub use images::{ImageInputRefusal, UserImageError, UserImageFuture, UserImageSource};

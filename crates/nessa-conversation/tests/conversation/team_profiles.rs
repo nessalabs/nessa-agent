@@ -738,3 +738,122 @@ impl crate::application::ConnectorUseAudit for UseAudit {
         Box::pin(async { Ok(()) })
     }
 }
+
+#[tokio::test]
+async fn spec_conn_011_github_connectors_of_the_profile() {
+    use nessa_mcp_authorization::application::team_connectors::{
+        ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, TeamConnector, TeamConnectors,
+    };
+    let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
+    let org = OrganizationId::new("org").unwrap();
+    let github = |id: &str, owner: &str, host: &str| TeamConnector {
+        id: ConnectorId::new(id).unwrap(),
+        owner: GroupId::new(owner).unwrap(),
+        kind: ConnectorKind::GithubApp {
+            app: 7,
+            installation: 42,
+            host: host.into(),
+        },
+        name: ConnectorName::new("repos").unwrap(),
+    };
+    let ours = github("cn_aaaaaaaaaa", "team", "github.com");
+    let foreign = github("cn_bbbbbbbbbb", "other", "ghe.example");
+    for (revision, each) in [(0, &ours), (1, &foreign)] {
+        TeamConnectors::apply(
+            team.store.as_ref(),
+            &org,
+            Revision::new(revision),
+            &format!("create-{}", each.id.as_str()),
+            ConnectorChange::Create(each.clone()),
+        )
+        .await
+        .unwrap();
+    }
+    let chosen = profile(1, "team");
+    save(&team, MembershipRole::Admin, &chosen).await.unwrap();
+    let caller = owner();
+    let admin = RegistryCaller {
+        caller: &caller,
+        role: MembershipRole::Admin,
+    };
+    let (revision, _) = team
+        .stored
+        .service
+        .list_profiles(admin, None)
+        .await
+        .unwrap();
+    team.stored
+        .service
+        .change_profile(
+            admin,
+            revision,
+            "attach-github",
+            ProfileChange::Attach(chosen.id.clone(), ours.id.clone()),
+            false,
+            Ok(()),
+        )
+        .await
+        .unwrap();
+    let chat = stored_owned(&team.stored, "org", ("group", "team"), 1, false, |n| n + 1)
+        .pop()
+        .unwrap();
+    let own = stored_many(&team.stored, "org", "person", 1, false, |n| n + 2)
+        .pop()
+        .unwrap();
+    let unbound = stored_owned(&team.stored, "org", ("group", "team"), 1, false, |n| n + 3)
+        .pop()
+        .unwrap();
+    let service = &team.stored.service;
+    service
+        .set_profile(chat.clone(), owner(), chosen.id.clone())
+        .await
+        .unwrap();
+    let audit = Arc::new(UseAudit::default());
+    service.bind_connector_use_audit(audit.clone());
+    assert_eq!(service.github_hosts(&chat).await.unwrap(), ["github.com"]);
+    assert!(service.github_hosts(&own).await.unwrap().is_empty());
+    assert!(service.github_hosts(&unbound).await.unwrap().is_empty());
+    assert!(matches!(
+        service.github_installation(&chat, "ghe.example").await,
+        Err(ConversationError::ProfileNotUsable)
+    ));
+    let refused = audit
+        .0
+        .lock()
+        .unwrap()
+        .pop()
+        .expect("a refusal is recorded");
+    assert_eq!(
+        (
+            refused.connector.as_str(),
+            refused.host.as_deref(),
+            refused.reason.as_deref(),
+            refused.allowed
+        ),
+        (
+            "",
+            Some("ghe.example"),
+            Some("no_connector_for_host"),
+            false
+        )
+    );
+    assert!(
+        service
+            .github_installation(&chat, "github.com")
+            .await
+            .is_err(),
+        "no turn is running"
+    );
+    assert!(service
+        .connector_use(&chat, &ours.id, "tools/call")
+        .await
+        .is_err());
+    let recorded = audit.0.lock().unwrap().clone();
+    assert_eq!(recorded.len(), 2);
+    assert_eq!(recorded[0].method, "git/credential");
+    assert_eq!(recorded[0].connector, ours.id.as_str());
+    assert_eq!(recorded[0].host.as_deref(), Some("github.com"));
+    assert!(!recorded[0].allowed);
+    assert_eq!(recorded[1].method, "tools/call");
+    service.shutdown().await.unwrap();
+}

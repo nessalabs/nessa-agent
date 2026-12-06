@@ -178,6 +178,7 @@ pub(super) struct LocalProduct {
     pub(super) restart: Arc<crate::core::self_restart::SelfRestart>,
     pub(super) sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     pub(super) deployment_secrets: Option<super::stores::secrets::DeploymentSecrets>,
+    pub(super) github_app: Option<super::github_app::TeamGithubApp>,
 }
 
 #[cfg(unix)]
@@ -291,7 +292,7 @@ pub(super) async fn product_state(
     #[cfg(unix)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     #[cfg(unix)]
-    let (workspace_service, cloud_boxes_service) = {
+    let (workspace_service, cloud_boxes_service, cloud_aws_service) = {
         let boat_app = boat_app();
         let boat_oauth: Option<Arc<dyn BoatAuthorization>> = BoatOAuthHttps::new(boat_app.clone())
             .map(|oauth| Arc::new(oauth) as Arc<dyn BoatAuthorization>);
@@ -350,6 +351,12 @@ pub(super) async fn product_state(
                 Arc::new(GitHubBoxReleases::default()),
             ),
         };
+        let cloud_aws = (config.hosted_identity().is_none()
+            && config.served_origin() == crate::core::served_origin::ServedOrigin::Loopback)
+            .then(|| {
+                super::cloud_aws::compose(box_releases.clone(), namespace.join("aws-setup-audit"))
+            })
+            .flatten();
         let cloud_boxes = Arc::new(CloudBoxes::new(
             vec![
                 CloudBoxBackend {
@@ -386,7 +393,7 @@ pub(super) async fn product_state(
             ])),
             audit,
         ));
-        (workspaces, cloud_boxes)
+        (workspaces, cloud_boxes, cloud_aws)
     };
     let inventory =
         Arc::new(CommittedInventory::open(namespace, Arc::new(SystemClock)).map_err(setup_error)?);
@@ -533,13 +540,28 @@ pub(super) async fn product_state(
     let share_rows = Arc::new(crate::conversation::infrastructure::LateShareRows::default());
     let deployment_secrets =
         super::stores::secrets::DeploymentSecrets::compose(config, leader).await?;
+    let ledger = super::egress::ledger_routes(config);
+    let github_app = super::github_app::TeamGithubApp::compose(deployment_secrets.as_ref());
     let sandboxes = super::sandboxes::LeaderSandboxes::compose(
         config,
         leader,
         organization.clone(),
         deployment_secrets.as_ref(),
+        ledger.as_ref().map(|ledger| ledger.revocations.clone()),
+        github_app.as_ref(),
         telemetry.clone(),
     )?;
+    let local_team = match &settings.agents {
+        Some(agents) => super::local_team::LocalTeamTurns::compose(
+            config,
+            namespace,
+            &agents.workspace,
+            deployment_secrets.as_ref(),
+            ledger.as_ref().map(|ledger| ledger.revocations.clone()),
+            leader.scheduler().as_ref(),
+        )?,
+        None => None,
+    };
     let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
         CedarConversationAccessPolicy::new()
             .map_err(RunError::Agent)?
@@ -632,6 +654,7 @@ pub(super) async fn product_state(
                         telemetry: telemetry.clone(),
                         issues: issues.clone(),
                         sandboxes: sandboxes.clone(),
+                        local_team: local_team.clone(),
                     },
                 )
                 .await?;
@@ -846,7 +869,7 @@ pub(super) async fn product_state(
         hosted.follow(leader.scheduler().as_ref(), Arc::new(SystemClock));
     }
     product = product.with_session_journal(session_journal);
-    if let Some(ledger) = super::egress::ledger_routes(config) {
+    if let Some(ledger) = ledger {
         product = product.with_budgets(ledger.budgets.clone());
         if let (Some(issues), Some(conversations)) = (&issues, creation_counts) {
             product = product.with_usage(Arc::new(nessa_gateway::product::UsageRoutes {
@@ -889,6 +912,9 @@ pub(super) async fn product_state(
         product = product
             .with_workspaces(workspace_service)
             .with_cloud_boxes(cloud_boxes_service);
+        if let Some(desk) = cloud_aws_service {
+            product = product.with_cloud_aws(desk);
+        }
     }
     #[cfg(unix)]
     if let Some(github) = github {
@@ -1122,6 +1148,7 @@ pub(super) async fn product_state(
         restart,
         sandboxes,
         deployment_secrets,
+        github_app,
     })
 }
 
@@ -1239,6 +1266,8 @@ struct ConversationSettings {
     /// The issues a thread works, when their store opened.
     issues: Option<super::issues::ComposedIssues>,
     sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
+    /// Team chats here run their agents through the in-process egress.
+    local_team: Option<Arc<super::local_team::LocalTeamTurns>>,
     /// The origin this gateway's records carry when another reads them.
     record_origin: RecordId,
 }
@@ -1592,6 +1621,7 @@ async fn conversations(
         issues,
         record_origin,
         sandboxes,
+        local_team,
     } = settings;
     let mut warm_ups = Vec::new();
     // The gateway holds the one connection to each MCP server (ADR 344), so
@@ -1933,9 +1963,13 @@ async fn conversations(
         )),
         None => Arc::new(NoMcpToolUis),
     };
-    let environment = match &sandboxes {
-        Some(sandboxes) => sandboxes.environments(environments(&root)),
+    let environment = match &local_team {
+        Some(local_team) => local_team.environments(environments(&root)),
         None => environments(&root),
+    };
+    let environment = match &sandboxes {
+        Some(sandboxes) => sandboxes.environments(environment),
+        None => environment,
     };
     let dependencies = ConversationDependencies {
         input_files: Some(Arc::new(
@@ -2142,6 +2176,9 @@ async fn conversations(
         background_environment,
         Arc::new(shepherd::SystemClock),
     ));
+    if let Some(local_team) = &local_team {
+        local_team.attach(&service);
+    }
     let background_runner = match &sandboxes {
         Some(sandboxes) => {
             sandboxes.attach(&service);

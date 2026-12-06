@@ -14,7 +14,10 @@ use serde::{Deserialize, Serialize};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     net::{UnixListener, UnixStream},
-    sync::{mpsc::unbounded_channel, oneshot},
+    sync::{
+        mpsc::{unbounded_channel, UnboundedSender},
+        oneshot,
+    },
 };
 
 use crate::{
@@ -33,7 +36,10 @@ pub enum ArchiveReply {
     Failed(String),
 }
 
-type Pending<T> = Mutex<HashMap<Ticket, oneshot::Sender<T>>>;
+struct StandIn {
+    bound: oneshot::Sender<Option<(String, String)>>,
+    writer: UnboundedSender<Option<Vec<u8>>>,
+}
 
 #[derive(Default)]
 pub struct Tickets {
@@ -41,7 +47,8 @@ pub struct Tickets {
     helper: Mutex<HashMap<Ticket, oneshot::Sender<HelperAnswer>>>,
     git: Mutex<HashMap<Ticket, oneshot::Sender<GitAnswer>>>,
     egress: Mutex<HashMap<Ticket, oneshot::Sender<bool>>>,
-    mcp: Pending<Option<(String, String)>>,
+    mcp: Mutex<HashMap<Ticket, StandIn>>,
+    channels: Channels,
     archive: Mutex<HashMap<Ticket, oneshot::Sender<ArchiveReply>>>,
 }
 
@@ -61,6 +68,22 @@ impl Tickets {
         let (sender, receiver) = oneshot::channel();
         if let Ok(mut map) = map.lock() {
             map.insert(ticket, sender);
+        }
+        (ticket, receiver)
+    }
+
+    pub fn channels(&self) -> Channels {
+        self.channels.clone()
+    }
+
+    fn open_mcp(
+        &self,
+        writer: UnboundedSender<Option<Vec<u8>>>,
+    ) -> (Ticket, oneshot::Receiver<Option<(String, String)>>) {
+        let ticket = self.next_ticket();
+        let (bound, receiver) = oneshot::channel();
+        if let Ok(mut map) = self.mcp.lock() {
+            map.insert(ticket, StandIn { bound, writer });
         }
         (ticket, receiver)
     }
@@ -100,9 +123,13 @@ impl Answers for Tickets {
     }
 
     fn mcp(&self, ticket: Ticket, bound: Option<(String, String)>) {
-        if let Some(sender) = take(&self.mcp, ticket) {
-            let _ = sender.send(bound);
+        let Some(stand_in) = self.mcp.lock().ok().and_then(|mut map| map.remove(&ticket)) else {
+            return;
+        };
+        if let (Some(key), Ok(mut channels)) = (bound.clone(), self.channels.lock()) {
+            channels.insert(key, stand_in.writer);
         }
+        let _ = stand_in.bound.send(bound);
     }
 
     fn snapshot_busy(&self, ticket: Ticket) {
@@ -282,7 +309,8 @@ pub fn serve_mcp(listener: UnixListener, tickets: Arc<Tickets>, channels: Channe
                 else {
                     return;
                 };
-                let (ticket, bound) = tickets.open(&tickets.mcp);
+                let (writer, mut queue) = unbounded_channel::<Option<Vec<u8>>>();
+                let (ticket, bound) = tickets.open_mcp(writer);
                 let _ = inbox.send(Event::McpConnected {
                     ticket,
                     uid,
@@ -291,10 +319,6 @@ pub fn serve_mcp(listener: UnixListener, tickets: Arc<Tickets>, channels: Channe
                 let Ok(Some((run, channel))) = bound.await else {
                     return;
                 };
-                let (writer, mut queue) = unbounded_channel::<Option<Vec<u8>>>();
-                if let Ok(mut channels) = channels.lock() {
-                    channels.insert((run.clone(), channel.clone()), writer);
-                }
                 let early = stream.buffer().to_vec();
                 if !early.is_empty() {
                     let _ = inbox.send(Event::ProcessOutput {
@@ -388,4 +412,36 @@ pub async fn ask_control(path: &Path, max_bytes: u64) -> io::Result<ControlReply
     let mut line = String::new();
     stream.read_line(&mut line).await?;
     serde_json::from_str(line.trim_end()).map_err(io::Error::other)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stand_ins_socket_can_be_closed_before_its_task_hears_of_its_channel() {
+        let tickets = Tickets::default();
+        let (writer, mut queue) = unbounded_channel::<Option<Vec<u8>>>();
+        let (ticket, mut bound) = tickets.open_mcp(writer);
+        let key = ("r1".to_owned(), "mcp:0".to_owned());
+
+        Answers::mcp(&tickets, ticket, Some(key.clone()));
+        let registered = tickets.channels().lock().unwrap().remove(&key);
+        let registered = registered.expect("the channel's writer is registered with the answer");
+        registered.send(None).unwrap();
+
+        assert_eq!(queue.try_recv(), Ok(None));
+        assert_eq!(bound.try_recv(), Ok(Some(key)));
+    }
+
+    #[test]
+    fn a_refused_stand_in_registers_nothing() {
+        let tickets = Tickets::default();
+        let (writer, mut queue) = unbounded_channel::<Option<Vec<u8>>>();
+        let (ticket, mut bound) = tickets.open_mcp(writer);
+        Answers::mcp(&tickets, ticket, None);
+        assert!(tickets.channels().lock().unwrap().is_empty());
+        assert_eq!(bound.try_recv(), Ok(None));
+        assert!(queue.try_recv().is_err());
+    }
 }

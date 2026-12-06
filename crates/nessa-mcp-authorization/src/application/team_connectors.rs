@@ -57,6 +57,8 @@ impl ConnectorName {
     }
 }
 
+pub const GITHUB_APP_KIND: &str = "github_app";
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ConnectorKind {
     RemoteMcp {
@@ -86,7 +88,7 @@ impl ConnectorKind {
     pub fn name(&self) -> &'static str {
         match self {
             Self::RemoteMcp { .. } => "remote_mcp",
-            Self::GithubApp { .. } => "github_app",
+            Self::GithubApp { .. } => GITHUB_APP_KIND,
         }
     }
 }

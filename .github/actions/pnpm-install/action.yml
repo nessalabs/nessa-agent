@@ -10,12 +10,20 @@ inputs:
     description: Save the store when this lockfile key is not already cached.
     required: false
     default: "false"
+  directory:
+    description: >-
+      The package to install. A directory other than the repository root is a
+      package with its own lockfile outside the workspace, such as
+      deploy/aws/cdk, and is installed on its own.
+    required: false
+    default: "."
 
 runs:
   using: composite
   steps:
     - name: Enable pinned pnpm
       shell: bash
+      working-directory: ${{ inputs.directory }}
       run: |
         set -euo pipefail
         corepack enable
@@ -28,6 +36,7 @@ runs:
     - name: Choose the pnpm store cache key
       id: store
       shell: bash
+      working-directory: ${{ inputs.directory }}
       run: |
         set -euo pipefail
         if command -v sha256sum >/dev/null 2>&1; then
@@ -50,7 +59,8 @@ runs:
 
     - name: Install from the lockfile
       shell: bash
-      run: pnpm install --frozen-lockfile --prefer-offline
+      working-directory: ${{ inputs.directory }}
+      run: pnpm install --frozen-lockfile --prefer-offline ${{ inputs.directory != '.' && '--ignore-workspace' || '' }}
 
     # Two jobs on one operating system can both miss and then both save. The
     # loser finds the key taken. That is not a failed install, so it must not

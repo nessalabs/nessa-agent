@@ -780,9 +780,21 @@ export const probes = [
       "moved == FALSE",
     ],
     [
+      "The reader's move is measured from an end that grew since",
+      "FollowUntilReader",
+      "seen == Min(end, floor)",
+      "seen == end",
+    ],
+    [
+      "A reader moved at the end they saw is not shown an end that grew since",
+      "EndFollowed",
+      "shown == p2 /\\ (~moved \\/ end > floor)",
+      "shown == p2 /\\ ~moved",
+    ],
+    [
       "Following leaves the position where it is",
       "EndFollowed",
-      "t2 == IF p2 THEN end ELSE Min(top, end)",
+      "t2 == IF shown THEN end ELSE Min(top, end)",
       "t2 == Min(top, end)",
     ],
     [

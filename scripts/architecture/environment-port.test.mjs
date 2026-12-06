@@ -5,6 +5,7 @@ import { environmentPortViolations } from "./environment-port.mjs"
 const adapters = [
   "crates/nessa-conversation/src/infrastructure/environment.rs",
   "crates/nessa-conversation/src/infrastructure/sandbox_environment.rs",
+  "crates/nessa-conversation/src/infrastructure/team_environment.rs",
 ]
 
 test("each adapter implements the port and the service and composition name it", () => {

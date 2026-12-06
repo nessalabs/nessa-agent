@@ -91,6 +91,7 @@ const PROCESS_ADAPTERS = [
   "crates/nessa-gateway/src/host_client/infrastructure/browser.rs",
   "crates/nessa-gateway/src/host_install/infrastructure/files.rs",
   "crates/nessa-gateway/src/host_install/infrastructure/systemd.rs",
+  "crates/nessa-gateway/src/local_team/infrastructure/process.rs",
   "crates/nessa-gateway/src/terminal/infrastructure/helper_process.rs",
   "crates/nessa-sdk/src/infrastructure/claude_acp/sessions/binding.rs",
   "crates/nessa-sdk/src/infrastructure/codex_acp/sessions/binding.rs",

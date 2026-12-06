@@ -7,8 +7,8 @@ database from any machine that can reach it. They read two settings,
 replica's other settings such as its slot or identity files. They are not for a
 laptop gateway, which has no shared deployment and refuses them.
 
-This page covers `check`, `recreate` and `adopt-restore`. Importing the sandbox
-root key (`import-sandbox-ca`) is being built; the design is in
+This page covers `check`, `recreate`, `adopt-restore` and `import-sandbox-ca`.
+The design is in
 [the enterprise contracts](../../design/logical-gateway/enterprise-contracts.md)
 (§2.8, §11.1, §13.1).
 
@@ -159,3 +159,46 @@ A sandbox whose runner is lost cannot be snapshotted on EC2. Until the
 controller can give such a sandbox up, its instance keeps running: look for
 instances tagged `nessa_key` whose chat shows no runner, and terminate them by
 hand.
+
+## Bring in the sandbox root
+
+Each sandbox proves who it is with a certificate the gateway signs. The key
+that signs them is a root you make yourself, away from the gateway:
+
+```sh
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+  -keyout sandbox-root.key -out sandbox-root.pem -days 365 \
+  -subj "/CN=Nessa sandbox root" \
+  -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
+  -addext "keyUsage=critical,keyCertSign,cRLSign"
+```
+
+Then, on a gateway machine, with the gateway's whole settings and with every
+gateway of the deployment stopped:
+
+```sh
+nessa deployment import-sandbox-ca --cert sandbox-root.pem --key sandbox-root.key
+```
+
+The command stores the root sealed with the cell's key, prints the root's
+SHA-256 fingerprint, and writes a `deployment.sandbox_ca_imported` row to the
+audit schema with who ran it. Delete the key file afterwards, or keep it
+offline. A hosted gateway with a sandbox provider does not start until a root
+was imported. On an AWS cell with a sandbox image set, run the import before
+the gateway's first start.
+
+It is refused, and nothing is changed, when a gateway of the deployment still
+leads, when a file is not exactly one PEM certificate or one PKCS#8 PEM key
+(`BEGIN PRIVATE KEY`, which the command above writes), when the
+certificate is not a self-signed certificate authority in force now, or when
+the key is not the certificate's.
+
+With `--if-absent` at the end, the command stores the root only when the
+deployment has none: a root that is already stored is kept, neither file is
+read and nothing is recorded. The AWS stack's gateway runs it that way before
+every start, with a root it makes on the instance, so the first start brings
+one in and later starts change nothing.
+
+Running it again without `--if-absent` replaces the root. Sandboxes that are awake keep the
+certificate they have, for at most a day; the next certificate each one gets is
+signed by the new root.

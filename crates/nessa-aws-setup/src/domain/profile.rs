@@ -100,16 +100,20 @@ fn read(text: &str, file: File, sections: &mut BTreeMap<String, Section>) {
     }
 }
 
+pub const PROFILE_NAME_MAX_BYTES: usize = 128;
+pub const REGION_MIN_BYTES: usize = 5;
+pub const REGION_MAX_BYTES: usize = 32;
+
 pub fn is_profile_name(name: &str) -> bool {
     !name.is_empty()
-        && name.len() <= 128
+        && name.len() <= PROFILE_NAME_MAX_BYTES
         && name
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"_-.@:/+=,%".contains(&byte))
 }
 
 pub fn is_region(text: &str) -> bool {
-    (5..=32).contains(&text.len())
+    (REGION_MIN_BYTES..=REGION_MAX_BYTES).contains(&text.len())
         && text
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')

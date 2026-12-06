@@ -107,7 +107,8 @@ button.teams-item,
   }
 }
 
-.teams-choice:disabled {
+.teams-choice:disabled,
+.teams-choices[aria-disabled="true"] > .teams-choice {
   cursor: default;
   opacity: 0.45;
 }

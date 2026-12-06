@@ -1,4 +1,6 @@
-use crate::application::{Change, ChangeAction, Form, Plan, Release, Releases, StackError, Stacks};
+use crate::application::{
+    Change, ChangeAction, Evidence, Form, Release, Releases, SetupAudit, StackError, Stacks,
+};
 use crate::domain::{ChangeSetId, ExecuteAnswer, Offer, Run, Seen, Settled};
 use async_trait::async_trait;
 use std::collections::HashMap;
@@ -31,6 +33,7 @@ struct Set {
     base: u64,
     status: SetStatus,
     release: String,
+    offer: Offer,
 }
 
 struct Cloud {
@@ -207,7 +210,7 @@ impl Stacks for MemoryCloud {
         offer: Offer,
         _form: Option<&Form>,
         release: &Release,
-    ) -> Result<Option<Plan>, StackError> {
+    ) -> Result<Option<ChangeSetId>, StackError> {
         let mut cloud = self.cloud();
         match cloud.status {
             Status::Changing { .. } | Status::FirstCreationFailed => return Ok(None),
@@ -224,18 +227,27 @@ impl Stacks for MemoryCloud {
                 base,
                 status: SetStatus::Ready,
                 release: release.version.clone(),
+                offer,
             },
         );
-        let changes = vec![Change {
-            action: match offer {
+        Ok(Some(set))
+    }
+
+    async fn shown(&self, set: &ChangeSetId) -> Result<Vec<Change>, StackError> {
+        let cloud = self.cloud();
+        let held = cloud
+            .sets
+            .get(set)
+            .ok_or_else(|| StackError::Unavailable("the change set is gone".to_owned()))?;
+        Ok(vec![Change {
+            action: match held.offer {
                 Offer::Create => ChangeAction::Add,
                 Offer::Update => ChangeAction::Modify,
             },
             logical_id: "GatewayInstance".to_owned(),
             kind: "AWS::EC2::Instance".to_owned(),
             replaces: false,
-        }];
-        Ok(Some(Plan { set, changes }))
+        }])
     }
 
     async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError> {
@@ -321,5 +333,41 @@ impl Stacks for MemoryCloud {
 impl Releases for MemoryCloud {
     async fn serves(&self, release: &Release) -> Result<bool, StackError> {
         Ok(self.cloud().serving.as_deref() == Some(&release.version))
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct MemoryAudit(Arc<Mutex<MemoryAuditHeld>>);
+
+#[derive(Default)]
+struct MemoryAuditHeld {
+    kept: Vec<Evidence>,
+    refusing: bool,
+}
+
+impl MemoryAudit {
+    fn held(&self) -> std::sync::MutexGuard<'_, MemoryAuditHeld> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub fn kept(&self) -> Vec<Evidence> {
+        self.held().kept.clone()
+    }
+
+    pub fn refuse(&self, refusing: bool) {
+        self.held().refusing = refusing;
+    }
+}
+
+impl SetupAudit for MemoryAudit {
+    fn record(&self, evidence: &Evidence) -> Result<(), String> {
+        let mut held = self.held();
+        if held.refusing {
+            return Err("the audit store refuses".to_owned());
+        }
+        held.kept.push(evidence.clone());
+        Ok(())
     }
 }

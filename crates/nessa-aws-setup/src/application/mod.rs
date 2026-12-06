@@ -1,7 +1,12 @@
+mod desk;
+mod ledger;
 mod ports;
 mod session;
 
+pub use desk::{Accounts, Desk, DeskError, DeskView, Opened, ReleaseSource};
+pub use ledger::Audited;
 pub use ports::{
-    Change, ChangeAction, Form, HostImages, Plan, Release, Releases, StackError, Stacks,
+    Answer, Change, ChangeAction, Evidence, Form, GatewayOrigin, HostImages, Plan, Release,
+    Releases, SetupAudit, StackError, Stacks, Stage, Subject, Write,
 };
-pub use session::{SetupSession, View};
+pub use session::{Press, SetupSession, View, Work};

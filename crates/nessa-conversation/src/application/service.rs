@@ -2653,6 +2653,7 @@ impl ConversationService {
                                 None => service.ownership_gate(&id, &actor, Some(owner.acquisition.clone())).await
                                     .map_err(|cause| OpeningFailure { cause, holds: false })?,
                             };
+                            service.team_session_opened(&id).await;
                             let environment = service
                                 .inner
                                 .environment
@@ -2735,6 +2736,11 @@ impl ConversationService {
                                     shared: Arc::new(shared_use::ServiceSharedCalls::new(
                                         Arc::downgrade(&service.inner),
                                     )),
+                                }));
+                            }
+                            if let Some(hold) = &opening.hold {
+                                agent.add_invocation_hook(Arc::new(sandboxes::LeaseTurnHook {
+                                    hold: Arc::downgrade(hold),
                                 }));
                             }
                             // Every agent: whether a send to this thread

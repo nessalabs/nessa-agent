@@ -87,7 +87,6 @@
         "crates/nessa-agent-launch/src/lib.rs",
         "crates/nessa-agent-launch/src/spec.rs",
         "crates/nessa-agent-launch/src/protocol.rs",
-        ".github/workflows/hosted-gateway.yml",
         "verification/desktop/scripts/enterprise-chaos.mjs",
         "verification/desktop/scripts/stress-steps/connectorRefresh.mjs",
         "verification/desktop/scripts/stress-steps/costLimitHard.mjs",
@@ -557,9 +556,7 @@
       "repository": "nessalabs/nessa-agent",
       "owns": [],
       "creates": [
-        "deploy/hosted/",
         "docs/guides/hosted-gateway/",
-        ".github/workflows/hosted-gateway.yml",
         "crates/nessa-server/src/composition/hosted.rs",
         "crates/nessa-server/src/composition/deployment_command.rs",
         "crates/nessa-gateway/src/core/served_origin.rs",
@@ -569,12 +566,12 @@
         "crates/nessa-kms-aws/",
         "crates/nessa-aws/",
         "verification/desktop/scripts/stress-steps/secretsFailover.mjs",
-        "verification/desktop/scripts/lib/oci-launcher.mjs",
         "verification/desktop/scripts/stress-fixtures/publicOrigin.mjs",
         "verification/desktop/scripts/stress-steps/publicOrigin.mjs",
         "verification/desktop/scripts/stress-steps/schemaRefusal.mjs",
         "verification/desktop/scripts/stress-steps/hostedRestore.mjs",
         "verification/desktop/scripts/stress-steps/sandboxHosted.mjs",
+        "verification/desktop/scripts/stress-steps/sandboxRootImport.mjs",
         "verification/desktop/scripts/lib/hosted-cell.mjs",
         "verification/desktop/scripts/lib/run-authority.mjs"
       ],
@@ -586,9 +583,9 @@
         "schemaRefusal",
         "hostedRestore",
         "sandboxHosted",
+        "sandboxRootImport",
         "restore",
-        "two-replica",
-        "hosted-image"
+        "two-replica"
       ],
       "done": false
     },

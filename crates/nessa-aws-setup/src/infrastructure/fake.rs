@@ -874,6 +874,59 @@ async fn handle(
     }
 }
 
+async fn settle(State(shared): State<Arc<Mutex<Cloud>>>, body: String) -> Response {
+    let outcome = match body.trim() {
+        "done" => Outcome::Done { boots: true },
+        "dead" => Outcome::Done { boots: false },
+        "undone" => Outcome::Undone,
+        _ => return StatusCode::BAD_REQUEST.into_response(),
+    };
+    let settled = shared
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .settle(outcome);
+    settled.to_string().into_response()
+}
+
+async fn reset(State(shared): State<Arc<Mutex<Cloud>>>) -> Response {
+    let mut cloud = shared
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    *cloud = Cloud {
+        host_image: cloud.host_image.take(),
+        ..Cloud::default()
+    };
+    StatusCode::NO_CONTENT.into_response()
+}
+
+async fn state(State(shared): State<Arc<Mutex<Cloud>>>) -> Response {
+    let cloud = shared
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let stacks: Vec<serde_json::Value> = cloud
+        .stacks
+        .iter()
+        .map(|stack| {
+            serde_json::json!({
+                "name": stack.name,
+                "status": stack.status,
+                "protected": stack.protected,
+                "tags": stack.tags,
+                "parameters": stack.parameters,
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "stacks": stacks,
+        "sets": cloud.sets.len(),
+        "plans": cloud.plans,
+        "executions": cloud.executions.len(),
+        "serving": cloud.serving,
+    })
+    .to_string()
+    .into_response()
+}
+
 #[derive(Clone)]
 pub struct FakeCloudFormation {
     shared: Arc<Mutex<Cloud>>,
@@ -885,6 +938,9 @@ impl FakeCloudFormation {
         let shared = Arc::new(Mutex::new(Cloud::default()));
         let routes = Router::new()
             .route("/health", axum::routing::get(health))
+            .route("/__fake/settle", axum::routing::post(settle))
+            .route("/__fake/state", axum::routing::get(state))
+            .route("/__fake/reset", axum::routing::post(reset))
             .fallback(handle)
             .with_state(shared.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;

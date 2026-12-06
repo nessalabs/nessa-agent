@@ -1,4 +1,5 @@
 use super::cloudformation::CloudFormationStacks;
+use crate::application::GatewayOrigin;
 use crate::application::{Release, Releases, StackError};
 use async_trait::async_trait;
 use std::sync::Arc;
@@ -7,11 +8,6 @@ use std::time::Duration;
 pub const RELEASE_HEADER: &str = "x-nessa-release";
 const HEALTH: &str = "/health";
 const GATEWAY_NAME: &str = "GatewayName";
-
-#[async_trait]
-pub trait GatewayOrigin: Send + Sync {
-    async fn origin(&self) -> Result<Option<String>, StackError>;
-}
 
 #[async_trait]
 impl GatewayOrigin for CloudFormationStacks {

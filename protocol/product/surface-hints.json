@@ -645,6 +645,46 @@
     "readOnly": false,
     "destructive": false
   },
+  "cloud.aws.profiles": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "cloud.aws.begin": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "cloud.aws.read": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "cloud.aws.plan": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "cloud.aws.back": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "cloud.aws.approve": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "cloud.aws.remove": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "cloud.aws.again": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "cloud.aws.close": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "cloud.aws.gateway": {
+    "readOnly": true,
+    "destructive": false
+  },
   "cloud.boxes.list": {
     "readOnly": true,
     "destructive": false
@@ -799,5 +839,7 @@
   "connector.remove": { "readOnly": false, "destructive": true },
   "connector.authorize": { "readOnly": false, "destructive": false },
   "connector.revoke": { "readOnly": false, "destructive": true },
-  "conversation.setProfile": { "readOnly": false, "destructive": false }
+  "conversation.setProfile": { "readOnly": false, "destructive": false },
+  "githubApp.read": { "readOnly": true, "destructive": false },
+  "githubApp.register": { "readOnly": false, "destructive": false }
 }

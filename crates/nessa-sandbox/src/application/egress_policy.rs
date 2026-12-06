@@ -78,6 +78,7 @@ pub trait EgressHostPolicy: Send + Sync + 'static {
 pub struct AllowSet {
     pub hosts: Vec<EgressCandidate>,
     pub git_hosts: Vec<HostName>,
+    pub asked: Vec<EgressCandidate>,
 }
 
 impl AllowSet {
@@ -114,7 +115,10 @@ impl EgressAllowSet {
         }
     }
 
-    pub async fn derive(&self, conversation: &str) -> Result<AllowSet, EgressError> {
+    pub async fn candidates(
+        &self,
+        conversation: &str,
+    ) -> Result<Vec<EgressCandidate>, EgressError> {
         let mut candidates = DEFAULT_HOSTS
             .iter()
             .map(|default| {
@@ -133,7 +137,15 @@ impl EgressAllowSet {
                 origin: EgressOrigin::Connector,
             });
         }
-        let mut allowed = AllowSet::default();
+        Ok(candidates)
+    }
+
+    pub async fn derive(&self, conversation: &str) -> Result<AllowSet, EgressError> {
+        let candidates = self.candidates(conversation).await?;
+        let mut allowed = AllowSet {
+            asked: candidates.clone(),
+            ..AllowSet::default()
+        };
         for candidate in candidates {
             let verdict = self.policy.decide(conversation, &candidate).await?;
             self.audit

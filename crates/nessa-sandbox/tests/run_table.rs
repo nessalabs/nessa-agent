@@ -56,9 +56,14 @@ enum Step {
     LetGo,
     Gate,
     LaunchRefused,
+    Bind,
+    BindRefused,
+    Rebind,
+    Revoked,
+    RevokeFailed,
 }
 
-const STEPS: [Step; 21] = [
+const STEPS: [Step; 26] = [
     Step::Launch,
     Step::Write,
     Step::CloseInput,
@@ -80,7 +85,15 @@ const STEPS: [Step; 21] = [
     Step::LetGo,
     Step::Gate,
     Step::LaunchRefused,
+    Step::Bind,
+    Step::BindRefused,
+    Step::Rebind,
+    Step::Revoked,
+    Step::RevokeFailed,
 ];
+
+const EXECUTION: &str = "turn-1";
+const NEXT_EXECUTION: &str = "turn-2";
 
 #[derive(Clone, Debug, Default)]
 struct Runner {
@@ -94,6 +107,7 @@ struct Runner {
     applied: Vec<u8>,
     acks_owed: Vec<u64>,
     stop_seen: bool,
+    bound: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -114,6 +128,11 @@ struct World {
     forgot: bool,
     eof: bool,
     trace: Vec<Step>,
+    revokes_asked: Vec<String>,
+    revoked: Vec<String>,
+    refreshes_held: bool,
+    refreshes_asked: Vec<String>,
+    written_before_rebind: Option<usize>,
 }
 
 impl World {
@@ -137,6 +156,11 @@ impl World {
             forgot: false,
             eof: false,
             trace: Vec::new(),
+            revokes_asked: Vec::new(),
+            refreshes_held: false,
+            refreshes_asked: Vec::new(),
+            revoked: Vec::new(),
+            written_before_rebind: None,
         };
         world.hello(1);
         world.adopt();
@@ -229,7 +253,11 @@ impl World {
                     assert!(self.connected.is_some());
                     self.send_to_runner(frame);
                 }
-                Effect::Deliver { seq, data, .. } => {
+                Effect::Opened { .. } => unreachable!("this runner opens no channel"),
+                Effect::Deliver {
+                    channel, seq, data, ..
+                } => {
+                    assert_eq!(channel, ACP_CHANNEL);
                     assert!(self.ended.is_none(), "EndAbsorbs: delivered after the end");
                     self.delivered.extend_from_slice(&data);
                     self.delivered_seqs.push(seq);
@@ -247,6 +275,31 @@ impl World {
                     assert!(self.ended.is_some(), "only an ended run is forgotten");
                     assert!(self.table.entry(RUN).is_none());
                     self.forgot = true;
+                }
+                Effect::Revoke {
+                    execution,
+                    cmd_epoch,
+                    ..
+                } => {
+                    assert_eq!(cmd_epoch, EPOCH);
+                    self.revokes_asked.push(execution);
+                }
+                Effect::Refresh {
+                    execution,
+                    key,
+                    connection,
+                    ..
+                } => {
+                    assert_eq!(key, self::key(1));
+                    assert_eq!(Some(connection), self.connected);
+                    if self.refreshes_held {
+                        self.refreshes_asked.push(execution);
+                    } else {
+                        let mut released = Vec::new();
+                        self.table
+                            .refreshed(RUN, &execution, connection, &mut released);
+                        self.apply(released);
+                    }
                 }
                 Effect::Report { .. } | Effect::Dropped(_) => {}
             }
@@ -271,6 +324,14 @@ impl World {
                 if input.seq == self.runner.in_next && self.runner.holds {
                     self.runner.in_next += 1;
                     self.runner.applied.extend_from_slice(&input.data.0);
+                    if let Some(before) = self.written_before_rebind {
+                        assert!(
+                            self.runner.applied.len() <= before
+                                || self.revoked.iter().any(|done| done == EXECUTION),
+                            "NoInputPastAnUnrevokedTurn: {:?}",
+                            self.trace
+                        );
+                    }
                 }
                 if input.seq <= self.runner.in_next {
                     self.runner.acks_owed.push(input.seq);
@@ -280,12 +341,19 @@ impl World {
                 self.runner.out_unacked_from = self.runner.out_unacked_from.max(ack.seq + 1);
             }
             LeaderFrame::Stop(_) => self.runner.stop_seen = true,
+            LeaderFrame::RunBound(bound) => {
+                assert_eq!(bound.cmd_epoch, EPOCH);
+                if self.runner.holds && self.runner.received_launch {
+                    self.runner.bound = Some(bound.execution_id);
+                }
+            }
             _ => {}
         }
     }
 
     fn step(&mut self, step: Step) {
         self.trace.push(step);
+        let adopted_before = self.table.adopted_key().is_some();
         let mut effects = Vec::new();
         match step {
             Step::Launch => {
@@ -295,7 +363,11 @@ impl World {
             Step::Write => {
                 if self.writes < INPUT.len() {
                     let data = INPUT[self.writes];
-                    if self.table.write(RUN, data, &mut effects).is_ok() {
+                    if self
+                        .table
+                        .write(RUN, ACP_CHANNEL, data, &mut effects)
+                        .is_ok()
+                    {
                         self.writes += 1;
                         self.written.extend_from_slice(data);
                     }
@@ -397,7 +469,7 @@ impl World {
             Step::Read => {
                 if let Some(seq) = self.delivered_seqs.get(self.read_through).copied() {
                     self.read_through += 1;
-                    self.table.read(RUN, seq, &mut effects);
+                    self.table.read(RUN, ACP_CHANNEL, seq, &mut effects);
                     self.apply(effects);
                 }
             }
@@ -487,6 +559,50 @@ impl World {
                     self.table.not_sent(RUN, self.now);
                 }
             }
+            Step::Bind => {
+                let before = self.table.clone();
+                let bound = self.table.bind(RUN, EXECUTION, &mut effects);
+                if bound.is_err() {
+                    assert_eq!(before, self.table, "a refused bind changes nothing");
+                }
+                self.apply(effects);
+            }
+            Step::Rebind => {
+                let bound_before = self
+                    .table
+                    .entry(RUN)
+                    .and_then(|entry| entry.execution().map(str::to_owned));
+                if self.table.bind(RUN, NEXT_EXECUTION, &mut effects).is_ok()
+                    && bound_before.as_deref() == Some(EXECUTION)
+                {
+                    self.written_before_rebind = Some(self.written.len());
+                    assert!(
+                        effects.iter().any(|effect| matches!(
+                            effect,
+                            Effect::Revoke { execution, .. } if execution == EXECUTION
+                        )),
+                        "a rebind revokes the turn it leaves"
+                    );
+                }
+                self.apply(effects);
+            }
+            Step::Revoked => {
+                if let Some(execution) = self.revokes_asked.pop() {
+                    self.revoked.push(execution.clone());
+                    self.table.revoked(RUN, &execution, &mut effects);
+                    self.apply(effects);
+                }
+            }
+            Step::RevokeFailed => {
+                if let Some(execution) = self.revokes_asked.pop() {
+                    self.table.revoke_failed(RUN, &execution);
+                }
+            }
+            Step::BindRefused => {
+                if self.runner.bound.take().is_some() {
+                    self.table.bind_not_sent(RUN);
+                }
+            }
             Step::Gap => {
                 if self.runner.holds && self.runner.started && self.generation == 1 {
                     let seq = self.runner.out_next + 1;
@@ -500,7 +616,7 @@ impl World {
                 }
             }
         }
-        self.check(step);
+        self.check(step, adopted_before);
     }
 
     fn check_end(&self) {
@@ -528,7 +644,7 @@ impl World {
         }
     }
 
-    fn check(&self, step: Step) {
+    fn check(&self, step: Step, adopted_before: bool) {
         let output: Vec<u8> = OUTPUT.concat();
         assert!(
             output.starts_with(&self.delivered),
@@ -549,6 +665,30 @@ impl World {
             entry.unacked_input_bytes() <= nessa_sandbox::domain::runs::MAX_UNACKED_INPUT_BYTES
         );
         assert_eq!(self.ended.as_ref(), entry.ended());
+        let settled = step == Step::Tick || (step == Step::Adopted && !adopted_before);
+        let linked = self.table.adopted_key() == Some(&key(1)) && self.generation == 1;
+        if settled
+            && linked
+            && self.runner.holds
+            && self.runner.received_launch
+            && entry.ended().is_none()
+        {
+            assert_eq!(
+                self.runner.bound.as_deref(),
+                entry.execution(),
+                "BoundReachesRunner after {step:?}: {:?}",
+                self.trace
+            );
+        }
+        if step == Step::Tick {
+            for execution in entry.revoking() {
+                assert!(
+                    self.revokes_asked.iter().any(|asked| asked == execution),
+                    "RevokeRetried after a tick: {:?}",
+                    self.trace
+                );
+            }
+        }
         if entry.let_go() {
             assert!(
                 matches!(entry.phase(), Phase::Stopping),
@@ -576,6 +716,110 @@ fn every_sequence_of_runner_and_leader_events_keeps_the_run_rules() {
     let mut visited = 0;
     walk(&World::new(), 5, &mut visited);
     assert!(visited > 1_000_000);
+}
+
+#[test]
+fn spec_ttoken_007_the_next_turn_reaches_the_sandbox_only_after_the_last_turn_is_revoked() {
+    let mut world = World::new();
+    for step in [
+        Step::Launch,
+        Step::Started,
+        Step::Bind,
+        Step::Write,
+        Step::Rebind,
+        Step::Write,
+    ] {
+        world.step(step);
+    }
+    assert_eq!(world.runner.applied, INPUT[0]);
+    assert_eq!(world.revokes_asked, [EXECUTION]);
+    world.step(Step::RevokeFailed);
+    world.step(Step::Write);
+    assert_eq!(world.runner.applied, INPUT[0]);
+    world.step(Step::Tick);
+    assert_eq!(world.revokes_asked, [EXECUTION]);
+    world.step(Step::Revoked);
+    assert_eq!(world.runner.applied, INPUT.concat());
+    assert_eq!(world.runner.bound.as_deref(), Some(NEXT_EXECUTION));
+}
+
+#[test]
+fn a_turns_input_waits_until_its_allow_set_was_sent() {
+    let mut world = World::new();
+    world.refreshes_held = true;
+    for step in [Step::Launch, Step::Started, Step::Bind, Step::Write] {
+        world.step(step);
+    }
+    assert_eq!(world.refreshes_asked, [EXECUTION]);
+    assert!(world.runner.applied.is_empty());
+    assert_eq!(world.runner.bound.as_deref(), Some(EXECUTION));
+
+    let mut effects = Vec::new();
+    world.table.refresh_failed(RUN, EXECUTION, world.connection);
+    world.refreshes_asked.clear();
+    world.step(Step::Write);
+    assert!(world.runner.applied.is_empty());
+    world.step(Step::Tick);
+    assert_eq!(world.refreshes_asked, [EXECUTION]);
+    world.step(Step::Tick);
+    assert_eq!(world.refreshes_asked, [EXECUTION]);
+
+    world.step(Step::Rebind);
+    assert_eq!(world.refreshes_asked, [EXECUTION, NEXT_EXECUTION]);
+    world
+        .table
+        .refreshed(RUN, EXECUTION, world.connection, &mut effects);
+    world.apply(std::mem::take(&mut effects));
+    assert!(world.runner.applied.is_empty());
+    world.step(Step::Revoked);
+    assert!(world.runner.applied.is_empty());
+
+    world
+        .table
+        .refreshed(RUN, NEXT_EXECUTION, world.connection, &mut effects);
+    world.apply(effects);
+    assert_eq!(world.runner.applied, INPUT.concat());
+}
+
+#[test]
+fn a_turns_input_waits_for_the_allow_set_of_the_connection_it_goes_out_on() {
+    let mut world = World::new();
+    world.refreshes_held = true;
+    for step in [Step::Launch, Step::Started, Step::Bind, Step::Write] {
+        world.step(step);
+    }
+    let first = world.connection;
+    world.step(Step::Reconnect);
+    world.step(Step::Adopted);
+    let second = world.connection;
+    assert_ne!(first, second);
+    assert_eq!(world.refreshes_asked, [EXECUTION, EXECUTION]);
+
+    let mut effects = Vec::new();
+    world.table.refreshed(RUN, EXECUTION, first, &mut effects);
+    world.apply(std::mem::take(&mut effects));
+    assert!(
+        world.runner.applied.is_empty(),
+        "the replaced connection's refresh releases nothing"
+    );
+    world.table.refreshed(RUN, EXECUTION, second, &mut effects);
+    world.apply(std::mem::take(&mut effects));
+    assert_eq!(world.runner.applied, INPUT[0]);
+
+    world.refreshes_asked.clear();
+    world.step(Step::Reconnect);
+    world.step(Step::Adopted);
+    world.step(Step::Write);
+    assert_eq!(world.refreshes_asked, [EXECUTION]);
+    assert_eq!(
+        world.runner.applied, INPUT[0],
+        "a turn already refreshed waits again on a new connection"
+    );
+    world
+        .table
+        .refreshed(RUN, EXECUTION, world.connection, &mut effects);
+    world.apply(effects);
+    assert_eq!(world.runner.applied, INPUT.concat());
 }
 
 #[test]
@@ -1058,4 +1302,26 @@ fn an_unconfirmed_exit_of_a_run_given_up_on_stays_unknown_past_the_next_hello() 
     assert_eq!(table.holds(&key(1), RUN), None);
     table.owed_only_to(None);
     assert!(!table.needs_record());
+}
+
+#[test]
+fn spec_ttoken_002_the_run_learns_its_turn_on_launch_adopt_and_after_a_refused_send() {
+    let mut world = World::new();
+    for step in [Step::Bind, Step::Launch] {
+        world.step(step);
+    }
+    assert_eq!(world.runner.bound.as_deref(), Some(EXECUTION));
+    world.step(Step::Started);
+    world.runner.bound = None;
+    world.step(Step::Reconnect);
+    world.step(Step::Adopted);
+    assert_eq!(
+        world.runner.bound.as_deref(),
+        Some(EXECUTION),
+        "a binding lost with its connection is sent again on the next adopt"
+    );
+    world.step(Step::BindRefused);
+    assert_eq!(world.runner.bound, None);
+    world.step(Step::Tick);
+    assert_eq!(world.runner.bound.as_deref(), Some(EXECUTION));
 }
