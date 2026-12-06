@@ -1,0 +1,494 @@
+use super::super::super::tests::{bootstrap, open_store, ready};
+use super::*;
+use crate::application::identity_verifier::{Admission, Admitted};
+use crate::application::people_admin::PersonAdmin;
+use crate::domain::MembershipRole;
+
+const ISSUER: &str = "https://idp.example";
+const DAY: u64 = 24 * 60 * 60;
+
+fn store(directory: &tempfile::TempDir) -> LocalCredentialStore {
+    let store = open_store(directory.path().join("auth/credentials.v1.json")).unwrap();
+    store.bootstrap(bootstrap()).unwrap();
+    store
+}
+
+fn act(at: u64) -> HostedAct {
+    act_of(at, 1, MembershipSource::Roster)
+}
+
+fn act_of(at: u64, epoch: u64, source: MembershipSource) -> HostedAct {
+    HostedAct {
+        by: PrincipalId::new("owner").unwrap(),
+        epoch,
+        at,
+        source,
+    }
+}
+
+fn email(value: &str) -> NormalizedEmail {
+    NormalizedEmail::parse(value).unwrap()
+}
+
+fn invite(
+    store: &LocalCredentialStore,
+    address: &str,
+    role: ExternalRole,
+    name: Option<&str>,
+    at: u64,
+) -> Result<(), HostedPeopleError> {
+    ready(HostedPeople::invite(
+        store,
+        InviteRequest {
+            email: email(address),
+            role,
+            display_name: name.map(|name| PersonName::new(name).unwrap()),
+        },
+        &act(at),
+    ))
+}
+
+fn token(subject: &str, address: Option<&str>, name: Option<&str>) -> ExternalIdentity {
+    ExternalIdentity {
+        issuer: ISSUER.into(),
+        subject: subject.into(),
+        organization: "acme".into(),
+        role: ExternalRole::Admin,
+        profile: ExternalProfile {
+            display_name: name.map(str::to_owned),
+            email: address.map(str::to_owned),
+        },
+        issued_at: 100,
+        expires_at: 400,
+    }
+}
+
+fn sign_in(
+    store: &LocalCredentialStore,
+    who: &ExternalIdentity,
+    at: u64,
+) -> Result<CredentialId, AccessError> {
+    sign_in_as(store, who, at, 1)
+}
+
+fn sign_in_as(
+    store: &LocalCredentialStore,
+    who: &ExternalIdentity,
+    at: u64,
+    epoch: u64,
+) -> Result<CredentialId, AccessError> {
+    let admission = Admission {
+        epoch,
+        source: MembershipSource::Roster,
+        at,
+    };
+    match ready(store.admit(who, &AudienceId::new("gateway-1").unwrap(), &admission))? {
+        Admitted::Credential(credential) => Ok(credential),
+        Admitted::Unlisted => panic!("only a listing answers unlisted"),
+    }
+}
+
+fn membership(store: &LocalCredentialStore, credential: &CredentialId) -> Membership {
+    ready(AccessReader::read(store, credential))
+        .unwrap()
+        .membership
+}
+
+fn name(store: &LocalCredentialStore, credential: &CredentialId) -> Option<String> {
+    let member = membership(store, credential);
+    ready(store.names(
+        member.organization_id(),
+        std::slice::from_ref(member.principal_id()),
+    ))
+    .unwrap()
+    .remove(member.principal_id())
+    .map(|name| name.as_str().to_owned())
+}
+
+fn external(store: &LocalCredentialStore) -> ExternalState {
+    store.registry().unwrap().as_ref().unwrap().external.clone()
+}
+
+fn waiting(store: &LocalCredentialStore, at: u64) -> Vec<String> {
+    ready(store.list_invites(&act(at)))
+        .unwrap()
+        .into_iter()
+        .map(|invite| invite.email.as_str().to_owned())
+        .collect()
+}
+
+#[test]
+fn an_invite_lets_one_subject_in_once_with_the_invites_role_and_name() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    assert_eq!(
+        sign_in(&store, &token("sub_1", Some("ada@example.com"), None), 1_000),
+        Err(AccessError::InactiveMembership),
+        "a token alone makes nobody a member"
+    );
+    invite(
+        &store,
+        " Ada@Example.com",
+        ExternalRole::Member,
+        Some("Ada Lovelace"),
+        1_000,
+    )
+    .unwrap();
+    assert_eq!(
+        sign_in(&store, &token("sub_2", Some("eve@example.com"), None), 1_001),
+        Err(AccessError::InactiveMembership)
+    );
+    assert_eq!(
+        sign_in(&store, &token("sub_2", None, None), 1_001),
+        Err(AccessError::InactiveMembership),
+        "an email the rule did not accept matches no invite"
+    );
+    let ada = token("sub_1", Some("ada@example.com"), Some("Token Name"));
+    let credential = sign_in(&store, &ada, 1_002).unwrap();
+    let member = membership(&store, &credential);
+    assert!(member.is_active());
+    assert_eq!(
+        member.role(),
+        MembershipRole::Member,
+        "the invite's role, never the token's"
+    );
+    assert_eq!(name(&store, &credential).as_deref(), Some("Ada Lovelace"));
+    assert!(waiting(&store, 1_003).is_empty(), "the invite is used up");
+    assert_eq!(
+        sign_in(&store, &token("sub_3", Some("ada@example.com"), None), 1_004),
+        Err(AccessError::InactiveMembership),
+        "one invite lets one subject in"
+    );
+    assert_eq!(
+        sign_in(&store, &token("sub_1", None, None), 1_005),
+        Ok(credential),
+        "afterwards the person is found by subject; their email no longer matters"
+    );
+    let change = external(&store).transitions.pop().unwrap();
+    assert_eq!(change.before, None);
+    assert_eq!(change.after, Standing::Member);
+    assert_eq!(
+        change.cause,
+        ExternalCause::Invite {
+            email: "ada@example.com".into()
+        }
+    );
+    assert_eq!(
+        change.initiator,
+        ExternalInitiator::Principal { id: "owner".into() }
+    );
+    assert_eq!(change.at, 1_002);
+}
+
+#[test]
+fn an_invite_lapses_after_fourteen_days_and_a_new_one_replaces_the_old() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    invite(&store, "ada@example.com", ExternalRole::Member, None, 1_000).unwrap();
+    let ada = token("sub_1", Some("ada@example.com"), None);
+    assert_eq!(waiting(&store, 1_000 + 14 * DAY - 1).len(), 1);
+    assert!(waiting(&store, 1_000 + 14 * DAY).is_empty());
+    assert_eq!(
+        sign_in(&store, &ada, 1_000 + 14 * DAY),
+        Err(AccessError::InactiveMembership)
+    );
+    invite(&store, "ada@example.com", ExternalRole::Member, None, 2_000).unwrap();
+    invite(&store, "ADA@example.com", ExternalRole::Admin, None, 3_000).unwrap();
+    let invites = ready(store.list_invites(&act(3_000))).unwrap();
+    assert_eq!(invites.len(), 1, "unique per normalised email");
+    assert_eq!(invites[0].role, ExternalRole::Admin);
+    assert_eq!(invites[0].expires_at, 3_000 + INVITE_LIFETIME_SECONDS);
+    assert_eq!(
+        invites[0].invited_by,
+        InvitedBy::Principal(PrincipalId::new("owner").unwrap())
+    );
+    let credential = sign_in(&store, &ada, 3_000 + 14 * DAY - 1).unwrap();
+    assert_eq!(membership(&store, &credential).role(), MembershipRole::Admin);
+}
+
+#[test]
+fn a_withdrawn_invite_lets_nobody_in() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    invite(&store, "ada@example.com", ExternalRole::Member, None, 1_000).unwrap();
+    assert_eq!(
+        ready(store.withdraw(&email("eve@example.com"), &act(1_001))),
+        Err(HostedPeopleError::NotFound)
+    );
+    ready(store.withdraw(&email("Ada@example.com"), &act(1_001))).unwrap();
+    assert_eq!(
+        sign_in(&store, &token("sub_1", Some("ada@example.com"), None), 1_002),
+        Err(AccessError::InactiveMembership)
+    );
+}
+
+#[test]
+fn an_admin_removes_restores_and_changes_roles_with_evidence() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    invite(&store, "ada@example.com", ExternalRole::Member, None, 1_000).unwrap();
+    let ada = token("sub_1", Some("ada@example.com"), None);
+    let credential = sign_in(&store, &ada, 1_001).unwrap();
+    let person = membership(&store, &credential).principal_id().clone();
+    let stranger = PrincipalId::new("ext_principal_nobody").unwrap();
+    assert_eq!(
+        ready(store.remove(&stranger, &act(1_002))),
+        Err(HostedPeopleError::NotFound)
+    );
+    assert_eq!(
+        ready(store.restore(&person, ExternalRole::Member, &act(1_002))),
+        Err(HostedPeopleError::Conflict),
+        "only a removed person is restored"
+    );
+    ready(store.set_role(&person, ExternalRole::Admin, &act(1_003))).unwrap();
+    assert_eq!(membership(&store, &credential).role(), MembershipRole::Admin);
+    ready(store.remove(&person, &act(1_004))).unwrap();
+    assert!(!membership(&store, &credential).is_active());
+    assert_eq!(
+        sign_in(&store, &ada, 1_005),
+        Err(AccessError::InactiveMembership),
+        "a token alone never brings a removed person back"
+    );
+    assert_eq!(
+        ready(store.set_role(&person, ExternalRole::Admin, &act(1_005))),
+        Err(HostedPeopleError::Conflict)
+    );
+    ready(store.restore(&person, ExternalRole::Member, &act(1_006))).unwrap();
+    let member = membership(&store, &credential);
+    assert!(member.is_active());
+    assert_eq!(member.role(), MembershipRole::Member);
+    assert_eq!(sign_in(&store, &ada, 1_007), Ok(credential));
+    let recorded: Vec<_> = external(&store)
+        .transitions
+        .into_iter()
+        .skip(1)
+        .map(|change| {
+            (
+                change.before,
+                change.after,
+                change.cause,
+                change.initiator,
+                change.at,
+            )
+        })
+        .collect();
+    let owner = || ExternalInitiator::Principal { id: "owner".into() };
+    assert_eq!(
+        recorded,
+        vec![
+            (
+                Some(Standing::Member),
+                Standing::Admin,
+                ExternalCause::AdminAction,
+                owner(),
+                1_003
+            ),
+            (
+                Some(Standing::Admin),
+                Standing::Removed,
+                ExternalCause::AdminAction,
+                owner(),
+                1_004
+            ),
+            (
+                Some(Standing::Removed),
+                Standing::Member,
+                ExternalCause::AdminAction,
+                owner(),
+                1_006
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_removed_person_invited_again_keeps_their_principal_and_another_subject_is_a_new_person() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    invite(&store, "ada@example.com", ExternalRole::Admin, None, 1_000).unwrap();
+    let ada = token("sub_1", Some("ada@example.com"), None);
+    let credential = sign_in(&store, &ada, 1_001).unwrap();
+    let person = membership(&store, &credential).principal_id().clone();
+    ready(store.remove(&person, &act(1_002))).unwrap();
+    invite(&store, "ada@example.com", ExternalRole::Member, None, 1_003).unwrap();
+    assert_eq!(sign_in(&store, &ada, 1_004), Ok(credential.clone()));
+    let back = membership(&store, &credential);
+    assert!(back.is_active());
+    assert_eq!(back.role(), MembershipRole::Member, "the new invite's role");
+    assert_eq!(back.principal_id(), &person);
+    assert!(waiting(&store, 1_005).is_empty());
+
+    ready(store.remove(&person, &act(1_006))).unwrap();
+    invite(&store, "ada@example.com", ExternalRole::Member, None, 1_007).unwrap();
+    let other = sign_in(&store, &token("sub_2", Some("ada@example.com"), None), 1_008).unwrap();
+    assert_ne!(other, credential);
+    assert_ne!(membership(&store, &other).principal_id(), &person);
+    assert!(
+        !membership(&store, &credential).is_active(),
+        "an invite never hands one person's standing to another"
+    );
+}
+
+#[test]
+fn a_first_name_is_written_only_while_the_person_has_none() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    invite(&store, "ada@example.com", ExternalRole::Member, None, 1_000).unwrap();
+    let unnamed = sign_in(
+        &store,
+        &token("sub_1", Some("ada@example.com"), Some("bad\nname")),
+        1_001,
+    )
+    .unwrap();
+    assert_eq!(name(&store, &unnamed), None, "an invalid name is no name");
+    sign_in(&store, &token("sub_1", None, Some(" Ada ")), 1_002).unwrap();
+    assert_eq!(name(&store, &unnamed).as_deref(), Some("Ada"));
+    let before = store.registry().unwrap().as_ref().unwrap().revision;
+    sign_in(&store, &token("sub_1", None, Some("Eve")), 1_003).unwrap();
+    assert_eq!(name(&store, &unnamed).as_deref(), Some("Ada"));
+    assert_eq!(
+        store.registry().unwrap().as_ref().unwrap().revision,
+        before,
+        "a sign-in that changes nothing writes nothing"
+    );
+    let rename = store
+        .registry()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .person_renames
+        .last()
+        .cloned()
+        .unwrap();
+    let serialized = serde_json::to_value(&rename).unwrap();
+    assert_eq!(serialized["before"], serde_json::Value::Null);
+    assert_eq!(serialized["after"], "Ada");
+    assert_eq!(serialized["at"], 1_002);
+
+    invite(&store, "bob@example.com", ExternalRole::Member, None, 1_004).unwrap();
+    let provider_named = sign_in(
+        &store,
+        &token("sub_2", Some("bob@example.com"), Some("Bob Provider")),
+        1_005,
+    )
+    .unwrap();
+    assert_eq!(name(&store, &provider_named).as_deref(), Some("Bob Provider"));
+}
+
+#[test]
+fn roster_operations_are_refused_for_another_source_and_below_the_fence() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    let request = || InviteRequest {
+        email: email("ada@example.com"),
+        role: ExternalRole::Member,
+        display_name: None,
+    };
+    for source in [
+        MembershipSource::Feed,
+        MembershipSource::Listing,
+        MembershipSource::Token,
+    ] {
+        let other = act_of(1_000, 1, source);
+        let person = PrincipalId::new("owner").unwrap();
+        assert_eq!(
+            ready(HostedPeople::invite(&store, request(), &other)),
+            Err(HostedPeopleError::NotRoster)
+        );
+        assert_eq!(
+            ready(store.withdraw(&email("ada@example.com"), &other)),
+            Err(HostedPeopleError::NotRoster)
+        );
+        assert_eq!(
+            ready(store.remove(&person, &other)),
+            Err(HostedPeopleError::NotRoster)
+        );
+        assert_eq!(
+            ready(store.restore(&person, ExternalRole::Member, &other)),
+            Err(HostedPeopleError::NotRoster)
+        );
+        assert_eq!(
+            ready(store.set_role(&person, ExternalRole::Member, &other)),
+            Err(HostedPeopleError::NotRoster)
+        );
+        assert_eq!(
+            ready(store.list_invites(&other)),
+            Err(HostedPeopleError::NotRoster)
+        );
+    }
+    assert!(external(&store).is_empty());
+    let newer = act_of(1_000, 2, MembershipSource::Roster);
+    ready(HostedPeople::invite(&store, request(), &newer)).unwrap();
+    assert_eq!(
+        ready(HostedPeople::invite(&store, request(), &act(1_001))),
+        Err(HostedPeopleError::Deposed)
+    );
+    assert_eq!(
+        ready(store.withdraw(&email("ada@example.com"), &act(1_001))),
+        Err(HostedPeopleError::Deposed)
+    );
+    assert_eq!(
+        sign_in_as(
+            &store,
+            &token("sub_1", Some("ada@example.com"), None),
+            1_002,
+            1
+        ),
+        Err(AccessError::Unavailable),
+        "a deposed leader binds nobody"
+    );
+    assert_eq!(waiting(&store, 1_003).len(), 1, "the invite still waits");
+    assert!(sign_in_as(
+        &store,
+        &token("sub_1", Some("ada@example.com"), None),
+        1_004,
+        2
+    )
+    .is_ok());
+}
+
+#[test]
+fn the_first_admin_is_seeded_only_into_an_empty_roster() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    let first = email("first@example.com");
+    assert_eq!(ready(store.seed_first_admin(&first, 1_000, 1)), Ok(true));
+    assert_eq!(
+        ready(store.seed_first_admin(&email("second@example.com"), 1_001, 1)),
+        Ok(false),
+        "an invite already waits"
+    );
+    let invites = ready(store.list_invites(&act(1_002))).unwrap();
+    assert_eq!(invites.len(), 1);
+    assert_eq!(invites[0].email, first);
+    assert_eq!(invites[0].role, ExternalRole::Admin);
+    assert_eq!(invites[0].invited_by, InvitedBy::Deployment);
+    assert_eq!(
+        ready(store.seed_first_admin(&first, 1_000 + 14 * DAY, 1)),
+        Ok(true),
+        "a lapsed seed is stored again at the next start"
+    );
+    let credential = sign_in(
+        &store,
+        &token("sub_1", Some("first@example.com"), None),
+        1_001 + 14 * DAY,
+    )
+    .unwrap();
+    assert_eq!(membership(&store, &credential).role(), MembershipRole::Admin);
+    assert_eq!(
+        external(&store).transitions[0].initiator,
+        ExternalInitiator::Deployment
+    );
+    assert_eq!(
+        ready(store.seed_first_admin(&first, 2_000 + 14 * DAY, 1)),
+        Ok(false),
+        "a hosted person exists"
+    );
+    assert_eq!(
+        ready(store.seed_first_admin(&first, 2_000 + 14 * DAY, 0)),
+        Err(HostedPeopleError::Deposed)
+    );
+    drop(store);
+    let reopened = open_store(directory.path().join("auth/credentials.v1.json")).unwrap();
+    assert!(membership(&reopened, &credential).is_active());
+}

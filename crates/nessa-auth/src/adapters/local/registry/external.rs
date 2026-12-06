@@ -886,6 +886,9 @@ impl ExternalMembers for LocalCredentialStore {
     }
 }
 
+#[path = "roster.rs"]
+mod roster;
+
 #[cfg(test)]
 #[path = "external_tests.rs"]
 mod tests;
