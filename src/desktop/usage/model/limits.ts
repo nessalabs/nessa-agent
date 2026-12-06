@@ -58,7 +58,7 @@ export function fullestOf(
 }
 
 export function shareText(limit: CostLimit): string {
-  return reached(limit) ? "Reached" : `${Math.floor(spentShare(limit) * 100)}%`
+  return `${Math.floor(spentShare(limit) * 100)}%`
 }
 
 export const periodWords: Readonly<Record<LimitPeriod, string>> = {

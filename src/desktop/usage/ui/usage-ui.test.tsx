@@ -158,10 +158,11 @@ async function type(input: HTMLInputElement, value: string) {
   })
 }
 
-it("[USAGE-003|test|quiet-limit-cell] a limit cell says only its share or Reached", async () => {
+it("[USAGE-003|test|quiet-limit-cell] a limit cell says only its share", async () => {
   await show()
   expect(cell("design").textContent).toBe("90%")
-  expect(cell("growth").textContent).toBe("Reached")
+  expect(cell("growth").textContent).toBe("100%")
+  expect(host.querySelector('[data-usage-row] [role="meter"]')).toBeNull()
   expect(cell("platform").textContent).toBe("Set limit")
   expect(host.querySelector("[data-usage]")?.textContent).not.toContain("$400")
 })

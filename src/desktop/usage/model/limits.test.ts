@@ -38,11 +38,11 @@ describe("cost limits", () => {
     expect(limitOf(limits, { kind: "person", id: "design" }, "month")).toBeUndefined()
   })
 
-  it("[USAGE-003|test|quiet-limit-cell] says a share rounded down, or Reached", () => {
+  it("[USAGE-003|test|quiet-limit-cell] says only a share, rounded down", () => {
     expect(shareText(limit({}))).toBe("53%")
     expect(shareText(limit({ spentMicros: 399_990_000 }))).toBe("99%")
-    expect(shareText(limit({ spentMicros: 400_000_000 }))).toBe("Reached")
-    expect(shareText(limit({ limitMicros: 0, spentMicros: 0 }))).toBe("Reached")
+    expect(shareText(limit({ spentMicros: 400_000_000 }))).toBe("100%")
+    expect(shareText(limit({ limitMicros: 0, spentMicros: 0 }))).toBe("100%")
     expect(spentShare(limit({ spentMicros: 900_000_000 }))).toBe(1)
     expect(reached(limit({}))).toBe(false)
   })

@@ -1,5 +1,4 @@
-import { Meter } from "@nessa-ui/react/meter"
-import { shareText, spentShare, type CostLimit } from "../model/limits"
+import { shareText, type CostLimit } from "../model/limits"
 import "./usage.css"
 
 export function LimitCell({
@@ -26,19 +25,7 @@ export function LimitCell({
       disabled={disabled}
       onClick={(event) => onOpen(event.currentTarget)}
     >
-      {limit ? (
-        <>
-          <Meter
-            className="cost-limit-meter"
-            value={spentShare(limit)}
-            label="Spent of the limit"
-            aria-hidden="true"
-          />
-          <span>{shareText(limit)}</span>
-        </>
-      ) : (
-        <span>Set limit</span>
-      )}
+      {limit ? shareText(limit) : "Set limit"}
     </button>
   )
 }

@@ -360,7 +360,6 @@ export const screens = [
     sources: [
       "src/desktop/usage/ui/usage-view.tsx",
       "src/desktop/usage/ui/limit-cell.tsx",
-      "src/desktop/usage/ui/limit-editor.tsx",
       "src/desktop/usage/ui/usage.css",
       "src/desktop/settings/ui/usage-tab.tsx",
       "src/desktop/settings/ui/settings.css",
@@ -369,6 +368,31 @@ export const screens = [
       "src/desktop/ui/choice-menu.tsx",
       "src/desktop/main.tsx",
     ],
+  },
+  {
+    name: "cost-limit-editor",
+    page: `/${costLimits.page}`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.tab)
+      await page.locator(`${costLimits.row} ${costLimits.cell}`).first().click()
+      await page.locator(costLimits.editor).getByRole("textbox").waitFor()
+    },
+    sources: ["src/desktop/usage/ui/limit-editor.tsx"],
+  },
+  {
+    name: "organization-cost-limit-editor",
+    page: `/${costLimits.page}`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.tab)
+      await page.locator(costLimits.row).first().waitFor()
+      await page.locator(costLimits.cap).click()
+      await page.locator(costLimits.editor).getByRole("textbox").waitFor()
+    },
+    sources: ["src/desktop/usage/ui/limit-editor.tsx"],
   },
   {
     name: "team-cost-limit",

@@ -1,10 +1,8 @@
-import { Meter } from "@nessa-ui/react/meter"
 import { limitDollars } from "../model/cost"
 import {
   fullestOf,
   periodWords,
   shareText,
-  spentShare,
   type CostLimit,
   type LimitScope,
 } from "../model/limits"
@@ -40,19 +38,11 @@ export function CostLimitSection({
             </span>
           </span>
           <span className="teams-row-side">
-            {limit ? (
-              <>
-                <Meter
-                  className="cost-limit-meter"
-                  value={spentShare(limit)}
-                  label={`Spent of the cost limit for ${name}`}
-                />
-                <span>{shareText(limit)}</span>
-              </>
-            ) : null}
+            {limit ? <span>{shareText(limit)}</span> : null}
             <button
               type="button"
               className="teams-text-button"
+              aria-label={`${limit ? "Change" : "Set"} the cost limit for ${name}`}
               disabled={busy}
               onClick={(event) => onLimit(scope, event.currentTarget)}
             >

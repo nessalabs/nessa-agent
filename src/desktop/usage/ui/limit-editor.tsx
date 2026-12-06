@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useReducer, useRef, type ReactNode } from "react"
 import { budgetRefusal } from "@nessa/client"
 import { Button } from "@nessa-ui/react/button"
+import { Input } from "@nessa-ui/react/input"
 import { PopoverSurface } from "@nessa-ui/react/popover-surface"
 import {
   SegmentedControl,
@@ -64,9 +65,12 @@ export function useLimitEditor({
       { width: window.innerWidth, height: window.innerHeight },
       { prefer: "below", align: "end" },
     )
-    target.style.left = `${position.x}px`
+    const from = anchor.current.getBoundingClientRect()
+    const start = from.left + from.width / 2 < window.innerWidth / 2
+    target.style.left = `${start ? from.left : position.x}px`
     target.style.top = `${position.y}px`
     target.dataset.side = position.side
+    target.dataset.align = start ? "start" : "end"
   }, [])
 
   const shown = state.kind !== "closed"
@@ -80,8 +84,12 @@ export function useLimitEditor({
     if (shown && !isOpen) {
       surface.showPopover()
       place()
-      field.current?.focus({ preventScroll: true })
-      field.current?.select()
+      const focus = () => {
+        field.current?.focus({ preventScroll: true })
+        field.current?.select()
+      }
+      focus()
+      requestAnimationFrame(focus)
     }
     if (shown && isOpen) place()
     if (!shown && isOpen) surface.hidePopover()
@@ -160,7 +168,7 @@ export function useLimitEditor({
           ) : null}
           <label className="usage-editor-amount">
             <span aria-hidden="true">$</span>
-            <input
+            <Input
               ref={field}
               inputMode="decimal"
               autoComplete="off"
@@ -172,7 +180,6 @@ export function useLimitEditor({
             />
           </label>
           <SegmentedControl
-            variant="glass"
             className="usage-editor-period"
             aria-label="Resets"
             value={state.period}
@@ -204,6 +211,7 @@ export function useLimitEditor({
                 type="button"
                 variant="plain"
                 size="sm"
+                className="usage-editor-remove"
                 disabled={sending}
                 onClick={() => dispatch({ type: "remove" })}
               >

@@ -102,7 +102,7 @@ function Usage({ usage, teams }: { usage: UsageGateway; teams: TeamsGateway }) {
   )
   if (refused?.kind === "failed")
     return (
-      <p className="settings-empty-line" role="status" data-usage-refused="">
+      <p className="settings-nothing" role="status" data-usage-refused="">
         {usageRefusalText(refused.error)}
       </p>
     )

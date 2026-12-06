@@ -6,7 +6,7 @@ import { tooltip } from "../../ui/tooltip"
 import { dollars, limitDollars } from "../model/cost"
 import {
   fullestOf,
-  reached,
+  shareText,
   spentShare,
   type CostLimit,
   type LimitScope,
@@ -126,9 +126,7 @@ export function UsageView({
           disabled={busy}
           onClick={(event) => onLimit(scope, event.currentTarget)}
         >
-          {cap
-            ? `${reached(cap) ? "Reached" : `${Math.floor(spentShare(cap) * 100)}%`} of ${limitDollars(cap.limitMicros)}`
-            : "Set limit"}
+          {cap ? `${shareText(cap)} of ${limitDollars(cap.limitMicros)}` : "Set limit"}
         </button>
       </div>
       {windowId === "today" ? null : (

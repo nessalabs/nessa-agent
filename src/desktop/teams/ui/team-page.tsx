@@ -62,6 +62,7 @@ function PersonActions({
   onClosed: () => void
 }) {
   const renaming = useRef(false)
+  const limiting = useRef(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const { revision, membershipId } = person
   const canRemove = removable && membershipId !== undefined
@@ -83,6 +84,11 @@ function PersonActions({
       <DropdownMenuContent
         align="end"
         onCloseAutoFocus={(event) => {
+          if (limiting.current) {
+            limiting.current = false
+            event.preventDefault()
+            return
+          }
           if (!renaming.current) return
           renaming.current = false
           event.preventDefault()
@@ -104,6 +110,7 @@ function PersonActions({
           <MenuItem
             data-close-immediately
             onSelect={() => {
+              limiting.current = true
               if (trigger.current) onLimit(trigger.current)
             }}
           >
