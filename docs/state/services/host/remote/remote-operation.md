@@ -9,7 +9,7 @@ summary: One nessa host add or update run over ssh probes, waits for a call
   reply, and registers the gateway under its id. A dropped connection ends the
   run; running it again starts over and converges.
 parent: host-remote
-sourceRevision: "ab964204686557dd3df41676e1fe45e08c6927dd"
+sourceRevision: "2d8b1c962c7a20b906d1f298e0478d1391344859"
 sources:
   - crates/nessa-host-core/src/client/operation.rs
   - crates/nessa-gateway/src/host_client/application/run.rs
@@ -71,7 +71,7 @@ model:
     Mint: nessa service credential, naming the pinned gateway, mints a credential
       for the client's key and revokes the key's earlier one, or refuses
       wrongGateway.
-    Keeps: An update keeps the credential it already holds.
+    Keeps: A run uses its registered or minted credential to check the current build.
     Ready: Through the CLI's forward to the host gateway's socket, the client sends
       its credential, then the gateway's ready reply names its id and version;
       the client checks both.
@@ -82,19 +82,18 @@ model:
       under the flock.
     ReadDrop: The connection drops during the probe, the upload, the status check or
       the ready check.
-    Finish: A call that lost its connection finishes, with its effect, and releases
-      the flock.
-    Other: Someone reinstalls the host with a new identity, or another client rolls
+    Finish: A dropped call, reinstall, or rebuild takes effect and releases the flock.
+    Other: Another actor takes the flock to reinstall or rebuild the host, or rolls
       it back to v1.
     OtherAlias: This laptop adds the same host under another ssh name, while this
       run does not hold the claim.
 modelCheck:
-  sourceRevision: "fd9499461240f7ab3282027fa209dec0275f3b58"
+  sourceRevision: "2d8b1c962c7a20b906d1f298e0478d1391344859"
   checker: tlc-1.7.4
-  date: 2026-12-03T06:11:02.162Z
+  date: 2026-12-06T09:06:59.809Z
   config: tla/services/host/remote/RemoteOperation.cfg
-  modelDigest: 8427d6e9f140afb40c71f82f09eb7d3f499955d846e1ccba4861b9dee64e75e1
-  states: 1662
+  modelDigest: 351ed973ae901ccc53a3359c423771aea4878aa478be65617e408de9c0e54586
+  states: 1541
   held:
     - TypeOK
     - CallsNeverCollide
@@ -129,6 +128,7 @@ stateDiagram-v2
     Claiming --> Refused: id already added under another name / alreadyAdded
     StatusChecking --> Claiming: a fresh host's id, first seen here
     Probing --> Waiting: a call holds the flock
+    Registering --> Waiting: flock held / locked
     Waiting --> Probing: flock free
     Waiting --> Refused: wait ran out / locked
     Probing --> Repairing: service not at committed current
@@ -293,9 +293,7 @@ live inside that gateway's pin, and the ready reply inside the build it
 confirmed, so a probe that pins another gateway, or a status read that names
 another build, drops them. Without that, a host reinstalled while the run waited on
 its flock to register got the old gateway's credential registered under the
-new id. The model cannot reach that sequence, since only this run's own lost
-call holds the flock there; the exhaustive check of one step from every
-consistent state does
+new id. Both the model and the exhaustive reducer check now cover that sequence
 ([design/features/host/update-run.md](../../../../../design/features/host/update-run.md)).
 
 - The probe is one `sh -s` script: it prints the host's `uname` and glibc, then
@@ -405,19 +403,22 @@ still at that version now: another client can roll it back a moment later.
 models the host as an abstraction of
 [HostInstall](../../../tla/services/host/remote/HostInstall.tla): one effect
 per call under the flock, a dropped call that may finish later, a version
-that may run uncommitted after a reboot, and a repair. It allows three runs,
-two faults (drops or wait timeouts), and one act by someone else: a reinstall,
+that may run uncommitted after a reboot, and a repair. The catalog check allows two runs,
+one fault (a drop or wait timeout), and one act by someone else: a reinstall,
+a same-gateway rebuild,
 another client's rollback, or this laptop adding the same host under another
 ssh name. Fetch and upload refusals that never touch the
 host, `shared_home`, registering a desktop-managed gateway already on the
 host (`desktop_gateway_present`), and the prerequisite refusals at add
 (`forwarding_disabled`, which also covers `AllowStreamLocalForwarding no`
 since the forward targets a unix socket, and `linger_disabled`, which come
-before any change) are left out.
+before any change) are left out. The catalog bounds keep the model below the
+checker’s 2,000-state limit. TLC can also run the same rules directly with
+`MaxRuns = 3` and `Faults = 2` to check two successive interruptions.
 
 | Rule | What it means |
 | --- | --- |
-| `CallsNeverCollide` | A call is sent only when no earlier call holds the flock. |
+| `CallsNeverCollide` | A client call never overlaps a call that survived that client's dropped connection. |
 | `RegisterAfterHealth` | A registration for the target follows a ready reply that answered exactly the target. |
 | `CredentialOfIdentity` | The pinned id is the gateway whose ready reply was confirmed, and that gateway minted the registered credential. |
 | `MintOnPinned` | The client never holds a credential minted by a gateway other than the one it pinned. |
@@ -429,7 +430,7 @@ before any change) are left out.
 | `OtherRegistrationLive` | A run never revokes the credential the laptop holds for the same host under another name. |
 | `OneRegistrationPerGateway` | The laptop holds at most one registration for a gateway id. |
 | `ChangesOnlyRegistered` | A registered host is changed only after this run's probe saw the registered gateway on it. |
-| `DoneAfterCommit` | Done follows a committed current at the target and a ready reply from it. |
+| `DoneAfterCommit` | Done follows a committed current at the target and a ready reply for the build named by the last status check. |
 | `Converges` | The operation ends registered, rolled back, or refused for a cause the host or person owns. |
 
 `Converges` holds with fewer faults than runs, when the client keeps going
@@ -451,7 +452,9 @@ endpoint. Each has a control that removes it, except two, said below:
 | `OncePerRun` | register ends the run | none: no other step registers |
 | `IdentityKept` | the ready reply authenticates with the held credential | none: with the pin taken from status instead of the registry, a reinstalled gateway still rejects the update's credential, so this check alone holds it |
 
-Twelve negative controls each remove one guard and break their rule: a probe
+Two controls preserve a stale ready reply across a changed identity or build.
+The first breaks `CredentialOfIdentity` and the second breaks `DoneAfterCommit`.
+Twelve further controls break their rules: a probe
 that goes on while a call holds the flock, accepting a ready reply of any
 version, minting on the status check alone (a reinstall between status and
 the mint), checking the gateway id neither at the mint nor in the ready reply,
