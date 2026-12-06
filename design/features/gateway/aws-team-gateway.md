@@ -29,15 +29,26 @@ The app deploys its synthesized template as a change set.
   Required scenarios: outputs
 - **AWSDEP-008**: The defaults are the smallest sizes that work, nothing bills by the hour that an instance can do, and old versions, unfinished uploads and old logs expire.
   Required scenarios: small-by-default, old-data-expires
+- **AWSDEP-009** [model]: The app applies only the change set the admin approved, by executing that change set, and asks again for the same one when the answer is lost. A change set that no longer fits the stack is planned again and shown again. An answer for an earlier run of the flow changes nothing.
+  Model rules: gateway-aws-team-gateway-setup#AppliedIsShown, gateway-aws-team-gateway-setup#OneExecute, gateway-aws-team-gateway-setup#ShownMatchesForm
+  Required scenarios: only-the-approved-change-set-is-executed, a-lost-execute-asks-for-the-same-change-set-again, a-change-set-that-no-longer-fits-is-planned-again, an-answer-for-another-run-changes-nothing, going-back-discards-the-shown-change-set
+- **AWSDEP-010** [model]: The app removes only a stack whose first creation failed, and plans nothing against a stack named Nessa that lacks the deployment tag.
+  Model rules: gateway-aws-team-gateway-setup#NeverDeleteHeld, gateway-aws-team-gateway-setup#ForeignUntouched
+  Required scenarios: only-a-stack-whose-first-creation-failed-is-removed, a-foreign-stack-ends-the-flow
+- **AWSDEP-011** [model]: The flow answers ready only after termination protection is on and the gateway itself says it serves the release. A stack found without protection is repaired first.
+  Model rules: gateway-aws-team-gateway-setup#ReadyIsReal
+  Required scenarios: ready-follows-protection-and-the-gateways-own-answer, a-stack-found-without-protection-is-repaired-first
 
 ## Plan
 
 - [x] `stack` The CDK app, its template, cdk-nag and the checks in CI, and the template in each release.
 - [x] `setup-model` Model finding, creating and updating the stack from the app as a state machine and check it: [the setup flow](../../../docs/state/services/gateway/aws-team-gateway-setup.md), 972 states, six rules, fourteen negative controls.
-- [ ] `setup` AWS setup in the app: profiles, find the stack, change set, progress.
+- [x] `setup-flow` The flow's rules in code (`crates/nessa-aws-setup`), walked through every transition.
+- [ ] `setup` AWS setup in the app: profiles, find the stack, change set, progress, against a stand-in CloudFormation.
 - [ ] `desktop` The desktop flow: Add a cloud, AWS, changes first, invite page.
 - [ ] `live-run` A run against a real account.
 
 ## Verification
 
 - AWSDEP-001 to AWSDEP-008: `deploy/aws/cdk/test/stack.test.ts`, run by the `gateway-contract` job of the pull request gate with cdk-nag, cfn-lint and shellcheck. No check needs an AWS account.
+- AWSDEP-009 to AWSDEP-011: `crates/nessa-aws-setup/src/domain/setup.rs` (`spec_awsdep_NNN_scenario`), and the model's fourteen negative controls.

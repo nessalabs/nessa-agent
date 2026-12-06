@@ -1,0 +1,12 @@
+[package]
+name = "nessa-aws-setup"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Setting up a team gateway in a team's own AWS account: the flow that finds the stack named Nessa, shows a change set, applies what was shown and answers ready (design/features/gateway/aws-team-gateway.md)."
+
+[dependencies]
+
+[lints]
+workspace = true
