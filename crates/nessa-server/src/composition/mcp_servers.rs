@@ -369,6 +369,7 @@ impl McpServerSource for StandIns {
             match answer {
                 TeamSession::Personal => self.servers(),
                 TeamSession::Team(stand_ins) => self.team_stand_ins(&stand_ins),
+                TeamSession::Unknown => Vec::new(),
             }
         })
     }

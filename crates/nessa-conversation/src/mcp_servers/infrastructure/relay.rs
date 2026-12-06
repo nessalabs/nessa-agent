@@ -58,6 +58,7 @@ const NOW_TEAM: &str = "this chat belongs to a team now; start a new session";
 /// What a team connector's session is told once the chat's profile no longer has it.
 const DETACHED: &str = "connector_use_denied";
 /// What a team chat's stand-in is told before the team's connectors are wired.
+const REACH_UNKNOWN: &str = "this chat's reach could not be read; try again";
 const TEAM_UNREADY: &str = "team connectors are not ready yet; start a new session";
 /// What a stand-in of a server since edited is told.
 const CHANGED: &str = "the MCP server is configured differently now; start a new session";
@@ -116,6 +117,7 @@ impl CallGate for ChatGate {
             return match self.team.session(&self.session).await {
                 TeamSession::Personal => Ok(()),
                 TeamSession::Team(_) => Err(NOW_TEAM.to_owned()),
+                TeamSession::Unknown => Err(REACH_UNKNOWN.to_owned()),
             };
         };
         if reaches_server(method) {
@@ -129,6 +131,7 @@ impl CallGate for ChatGate {
             {
                 Ok(())
             }
+            TeamSession::Unknown => Err(REACH_UNKNOWN.to_owned()),
             _ => Err(DETACHED.to_owned()),
         }
     }
@@ -283,6 +286,7 @@ impl Relay {
         match team.session(session).await {
             TeamSession::Personal => Ok(None),
             TeamSession::Team(stand_ins) => Ok(Some((team, stand_ins))),
+            TeamSession::Unknown => Err(REACH_UNKNOWN.to_owned()),
         }
     }
 

@@ -404,6 +404,12 @@ impl Connection {
         self.http.as_ref().map(|session| session.finished())
     }
 
+    /// Ask `gate` before every request but `ping` from now on. The first
+    /// gate set holds.
+    pub(crate) fn guard(&self, gate: Arc<dyn super::CallGate>) {
+        let _ = self.gate.set(gate);
+    }
+
     /// Send `method` and wait for the answer, with no deadline of its own.
     /// Dropping the returned future before the answer cancels the request
     /// upstream (`notifications/cancelled`), when it had been sent.
@@ -413,10 +419,6 @@ impl Connection {
     /// [`McpError::Busy`] with [`MAX_IN_FLIGHT`] calls already waiting,
     /// [`McpError::TooLarge`] for a request past the frame bound, and the
     /// connection's end cause once it has ended.
-    pub(crate) fn guard(&self, gate: Arc<dyn super::CallGate>) {
-        let _ = self.gate.set(gate);
-    }
-
     pub(crate) async fn call(
         &self,
         method: &str,

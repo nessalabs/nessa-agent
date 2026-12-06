@@ -271,3 +271,16 @@ async fn spec_conn_008_call_gate_rereads_the_chat() {
         "a detached connector lists nothing"
     );
 }
+
+#[tokio::test]
+async fn spec_conn_008_unknown_reach_refused() {
+    let opened = opened(Some(TeamSession::Unknown));
+    let digest = built_in_digest(&key(), &tools(SHARED, false));
+    let answer = opened.hello(SHARED, &digest).await;
+    assert_eq!(refusal(&answer), Some(Refusal::Unavailable));
+    let answer = opened
+        .hello("linear", &team_digest(&key(), &linear()))
+        .await;
+    assert_eq!(refusal(&answer), Some(Refusal::Unavailable));
+    assert!(opened.opened().is_empty());
+}

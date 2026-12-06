@@ -23,4 +23,7 @@ pub struct TeamStandIn {
 pub enum TeamSession {
     Personal,
     Team(Vec<TeamStandIn>),
+    /// Not known now: the chat or its profile could not be read. It reaches
+    /// nothing, and a session it holds is refused until it is known again.
+    Unknown,
 }

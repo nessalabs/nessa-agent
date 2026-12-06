@@ -10,7 +10,7 @@ use nessa_mcp_authorization::application::team_connectors::{
     ConnectorId, ConnectorKind, TeamConnector,
 };
 use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::agent_execution::executions::Initiator;
+use nessa_sdk::domain::agent_execution::executions::{ExecutionId, Initiator};
 
 fn stand_in(organization: &OrganizationId, connector: &TeamConnector) -> Option<TeamStandIn> {
     match &connector.kind {
@@ -29,15 +29,15 @@ impl ConversationService {
     /// was offered.
     pub async fn team_session_opened(&self, id: &ConversationId) -> TeamSession {
         let offered = self.team_session(id).await;
-        self.inner
-            .opened_reach
-            .lock()
-            .expect("opened reach")
-            .insert(id.clone(), offered.clone());
+        let mut opened = self.inner.opened_reach.lock().expect("opened reach");
+        match &offered {
+            TeamSession::Unknown => opened.remove(id),
+            known => opened.insert(id.clone(), known.clone()),
+        };
         offered
     }
 
-    /// Whether `live`, idle, was opened offered other servers than `id`'s
+    /// Whether `live`, idle and not already holding `execution`, was opened offered other servers than `id`'s
     /// chat may reach now: its owner, its profile or the profile's
     /// connectors moved since. Such an agent is opened again before a new
     /// message, so the turn is offered what the chat reaches now.
@@ -45,6 +45,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         live: &super::LiveConversation,
+        execution: &ExecutionId,
     ) -> bool {
         let offered = self
             .inner
@@ -56,11 +57,19 @@ impl ConversationService {
         let Some(offered) = offered else {
             return false;
         };
-        if offered == self.team_session(id).await {
-            return false;
+        match self.team_session(id).await {
+            TeamSession::Unknown => return false,
+            now if now == offered => return false,
+            _ => {}
         }
         let idle = match live.agent.session_manager().snapshot().await {
-            Some(snapshot) => running_invocation(&snapshot).is_none(),
+            Some(snapshot) => {
+                running_invocation(&snapshot).is_none()
+                    && !snapshot
+                        .invocations
+                        .iter()
+                        .any(|record| &record.request.execution_id == execution)
+            }
             None => true,
         };
         idle && live.agent.owed_turns().await.is_empty()
@@ -76,9 +85,9 @@ impl ConversationService {
             Err(error) => {
                 tracing::warn!(
                     ?error,
-                    "a chat's team connectors could not be read; it gets none"
+                    "a chat's team connectors could not be read; it reaches nothing until they can"
                 );
-                TeamSession::Team(Vec::new())
+                TeamSession::Unknown
             }
         }
     }
