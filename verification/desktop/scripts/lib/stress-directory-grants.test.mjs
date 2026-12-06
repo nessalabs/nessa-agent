@@ -24,5 +24,8 @@ test("a repeated grant cursor refuses the lookup", async () => {
   const wire = {
     request: async () => ({ grants: [{ receiverId: "a" }], next: "r:a" }),
   }
-  await assert.rejects(findDirectoryGrant(wire, () => false), /invalid continuation/)
+  await assert.rejects(
+    findDirectoryGrant(wire, () => false),
+    /invalid continuation/,
+  )
 })
