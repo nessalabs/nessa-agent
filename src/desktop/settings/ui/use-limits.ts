@@ -14,6 +14,7 @@ const none: readonly CostLimit[] = []
 export interface LimitsRead {
   readonly read: Shown<Limits>
   readonly limits: readonly CostLimit[]
+  readonly known: boolean
   readonly failure: UsageReadFailure | undefined
   readonly change: (change: LimitChange) => Promise<void>
 }
@@ -37,9 +38,11 @@ export function useLimits(gateway: UsageGateway | undefined): LimitsRead {
     },
     [gateway, revision, reread],
   )
+  const known = read.kind === "read" && !read.stale
   return {
     read,
-    limits: read.kind === "read" ? read.value.limits : none,
+    limits: known ? read.value.limits : none,
+    known,
     failure: recoverable([["limits", read]]),
     change,
   }
@@ -48,15 +51,17 @@ export function useLimits(gateway: UsageGateway | undefined): LimitsRead {
 export function recoverable(
   reads: readonly (readonly [UsageReadFailure["what"], Shown<unknown>])[],
 ): UsageReadFailure | undefined {
-  const failed = reads.flatMap(([what, read]) =>
-    read.kind === "failed" && !forbidden(read.error) ? [{ what, read }] : [],
-  )
+  const failed = reads.flatMap(([what, read]) => {
+    const failure =
+      read.kind === "failed" ? read : read.kind === "read" ? read.stale : undefined
+    return failure && !forbidden(failure.error) ? [{ what, failure }] : []
+  })
   const [first] = failed
   return first
     ? {
         what: first.what,
-        error: first.read.error,
-        retry: () => failed.forEach(({ read }) => read.retry()),
+        error: first.failure.error,
+        retry: () => failed.forEach(({ failure }) => failure.retry()),
       }
     : undefined
 }

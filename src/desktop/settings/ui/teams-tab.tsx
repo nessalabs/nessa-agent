@@ -140,7 +140,7 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
     nameOf: limitNameOf,
     onChange: limits.change,
   })
-  const limitsShown = limits.read.kind === "read"
+  const limitsShown = limits.known
   const changed = (revision?: number) => {
     if (revision !== undefined) setLearned((was) => Math.max(was, revision))
     reread()

@@ -246,3 +246,44 @@ it("[USAGE-008|test|team-limit-read-retried] a team page whose limits read fails
   await act(async () => {})
   expect(section()?.textContent).toContain("None")
 })
+
+it("[USAGE-008|test|limits-reread-retried] limits that cannot be read again after a change are not shown as they were, and Try again reads them", async () => {
+  let reads = 0
+  const held: Limits = {
+    revision: 4,
+    limits: [
+      {
+        scope: { kind: "team", id: "design" },
+        period: "month",
+        limitMicros: dollars(400),
+        spentMicros: dollars(200),
+        periodEndMs: now(),
+      },
+    ],
+  }
+  await show(
+    gateway({
+      limits: async () => {
+        reads += 1
+        if (reads === 2) throw new Error("store unavailable")
+        return reads === 1 ? held : { revision: 5, limits: [] }
+      },
+    }),
+  )
+  const cell = () =>
+    host.querySelector<HTMLButtonElement>('[data-usage-row="design"] [data-cost-limit]')
+  expect(cell()?.textContent).toBe("50%")
+  await act(async () => cell()?.click())
+  const remove = [
+    ...(document.querySelector("[data-usage-editor]")?.querySelectorAll("button") ?? []),
+  ].find((each) => each.textContent === "Remove limit")
+  await act(async () => remove?.click())
+  await act(async () => {})
+  expect(reads).toBe(2)
+  expect(cell()).toBeNull()
+  expect(host.textContent).toContain("Limits couldn’t be read.")
+  await act(async () => again()?.click())
+  await act(async () => {})
+  expect(again()).toBeUndefined()
+  expect(cell()?.textContent).toBe("Set limit")
+})

@@ -33,8 +33,8 @@ window's own chart is
   Required scenarios: member-sees-no-amounts
 - **USAGE-007**: A turn the gateway ended as `budgetExhausted` shows one line naming whose limit it was, with Change limit only where the window may open Usage & limits.
   Required scenarios: chat-line
-- **USAGE-008**: A read the tab or the team page's cost limit section depends on that fails for any reason but forbidden shows one line with Try again, which asks again for every read that failed; limits cannot be changed until the limits read answers.
-  Required scenarios: limits-read-retried, team-limit-read-retried
+- **USAGE-008**: A read the tab or the team page's cost limit section depends on that fails for any reason but forbidden shows one line with Try again, which asks again for every read that failed; limits cannot be changed until the limits read answers. Limits that could not be read again after a change are treated as unread, not shown as they were.
+  Required scenarios: limits-read-retried, team-limit-read-retried, limits-reread-retried
 
 ## Plan
 
