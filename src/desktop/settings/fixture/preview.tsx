@@ -8,7 +8,6 @@ import type { McpServersGateway } from "../adapters/mcp-servers-gateway"
 import SettingsSurface from "../ui/settings-surface"
 import { McpServersProvider } from "../ui/settings-wiring"
 
-// Hold the gateway's list in flight for the Settings loading screen.
 const pending = () => new Promise<never>(() => {})
 const gateway: McpServersGateway = {
   limits: { inspectDeadlineMs: mcpServerInspect.deadlineMs },
