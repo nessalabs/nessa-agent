@@ -1,4 +1,4 @@
-use nessa_deployment::application::{TenancyRefusal, TenancyState};
+use nessa_deployment::application::{TenancyApplied, TenancyRefusal, TenancyState};
 use serde_json::{json, Value};
 
 const SCHEMA: &str = include_str!("../../../protocol/cell/v1.json");
@@ -23,9 +23,16 @@ fn the_wire_names_every_state_and_refusal_the_store_has() {
         texts(&schema, "TenancyState"),
         TenancyState::ALL.map(|state| state.as_str().to_owned())
     );
-    let mut refusals = vec!["conflict".to_owned()];
-    refusals.extend(TenancyRefusal::ALL.map(|refusal| refusal.as_str().to_owned()));
+    let refusals = [TenancyApplied::Conflict]
+        .into_iter()
+        .chain(TenancyRefusal::ALL.map(TenancyApplied::Refused))
+        .map(|applied| applied.refusal().unwrap().to_owned())
+        .collect::<Vec<_>>();
     assert_eq!(texts(&schema, "TenancyRefusal"), refusals);
+    assert_eq!(
+        schema["$defs"]["Counter"]["maximum"],
+        nessa_deployment::application::MAX_COUNTER
+    );
 }
 
 #[test]

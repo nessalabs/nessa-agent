@@ -55,13 +55,13 @@ mod tests {
     use crate::application::contract_tests::{tenancy_contract, tenancy_replay};
 
     #[tokio::test]
-    async fn the_memory_tenancy_keeps_the_contract() {
+    async fn spec_tenancy_003_contract_memory() {
         let store = MemoryTenancy::new();
         tenancy_contract(&store, &store.clone()).await;
     }
 
     #[tokio::test]
-    async fn the_memory_tenancy_agrees_with_the_rule_on_random_puts() {
+    async fn spec_tenancy_003_replay_memory() {
         for seed in 1..=64 {
             let store = MemoryTenancy::new();
             tenancy_replay(&store, &store.clone(), seed, 200).await;

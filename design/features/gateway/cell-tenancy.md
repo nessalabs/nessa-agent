@@ -1,0 +1,53 @@
+# Cell tenancy rows and deployment roles
+
+## User intent
+
+A hosted cell runs many organizations' deployments in one process and one
+database. The control plane tells the cell which deployments it serves, and
+can suspend or retire one. An older control plane, a retried request or a
+restored backup must not undo a newer decision, and one organization's stores
+must not reach another's tables through a mistake in our own code.
+
+This feature is the stores under that (P3-1a): the tenancy row and its one
+rule, the Postgres role and connection quota of each deployment, and the
+shape of the cell admin wire. The cell host that reads the row on every
+request, and the admin API server, come with the next slice of P3-1. The
+contract is `docs/design/logical-gateway/enterprise-contracts.md` §1.7 and
+§2.9; the state page is `docs/state/services/cells/tenancy-row.md`.
+
+## Requirements
+
+- **TENANCY-001** [model]: A put commits only against the revision its writer read; the placement epoch never goes down; a Gone row never changes; a deployment's row never moves to another organization.
+  Model rules: cells-tenancy-row#NoLostUpdate, cells-tenancy-row#EpochNeverLowered, cells-tenancy-row#GoneIsTerminal, cells-tenancy-row#OneOrganization
+- **TENANCY-002** [property]: `decide` answers by the stated order (conflict, terminal, stale epoch, organization, range, committed) from every reachable row and for every put over a small domain of states, epochs, organizations and revisions.
+- **TENANCY-003**: Every adapter of `TenancyStore` (memory, SQLite, Postgres) answers as `decide` does, reads on one handle what another put, lists every row in deployment order, and commits exactly one of several puts racing on one revision.
+  Required scenarios: contract-memory, replay-memory, contract-sqlite, replay-sqlite, racing-puts-sqlite, contract-postgres, replay-postgres, racing-puts-postgres
+- **TENANCY-004**: A deployment's Postgres role reaches only schemas named for that deployment, which the cell's login role creates for it; a connection is handed out only under the role its pool names; a role that can do more than a deployment role may is refused; a deployment at its connection quota waits without holding others back.
+  Required scenarios: own-schemas-only, role-not-set-not-handed-out, role-with-more-rights-refused, quota-waits
+
+## Plan
+
+- [x] `model` TenancyRow model, page and negative controls.
+- [x] `rule` `decide`, the port and the memory adapter.
+- [x] `adapters` SQLite and Postgres adapters on the contract suite.
+- [x] `roles` Deployment roles, the role set at checkout, the quota.
+- [x] `wire` `protocol/cell/v1.json`, checked against the Rust texts.
+- [ ] `host` `DeploymentHost`, the admin API server and the stores wired through the role pool (next slice, after the hosted gateway).
+
+## Adversarial review
+
+Round 1, two independent local reviews, no blocker. Most findings had one
+cause: the deployment role was given `CREATE` on the database and trusted to
+use only its own schema names. The cell's login role is now the only creator
+of schemas, creates only names that belong to the deployment, and checks the
+owner; `ensure` checks the role it finds. The smaller findings were bounds and
+texts with more than one owner: the counter range, the stored-row decoder and
+the wire's refusal texts now each have one, in the port.
+
+## Verification
+
+- `prop_tenancy_002` in `crates/nessa-deployment/src/application/tenancy.rs`.
+- `spec_tenancy_003_*` in `crates/nessa-deployment/src/infrastructure/memory_tenancy.rs`, `crates/nessa-sql/tests/tenancy.rs` and `crates/nessa-postgres/tests/tenancy.rs`.
+- `spec_tenancy_004_*` in `crates/nessa-postgres/tests/tenancy.rs`. The Postgres tests need `NESSA_POSTGRES_URL`; the `store-contract` workflow sets it.
+- `crates/nessa-deployment/tests/cell_protocol.rs` for the wire.
+- No conversation stress step: nothing in the running gateway reaches these stores until the cell host slice, whose steps (`orgRetire`, `twoOrg*`) are already named in the P3-1 phase row.

@@ -1,24 +1,18 @@
-use crate::{schema::valid_identifier, DeploymentSchemas, Pool, PostgresError};
+use crate::{DeploymentSchemas, Pool, PostgresError};
 use nessa_deployment::DeploymentId;
 
 const ROLES_LOCK: &str = "nessa-roles";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DeploymentRole {
+    deployment: DeploymentId,
     name: String,
 }
 
 impl DeploymentRole {
     pub async fn ensure(cell: &Pool, deployment: &DeploymentId) -> Result<Self, PostgresError> {
-        if let Some(role) = cell.role() {
-            return Err(PostgresError::Invalid(format!(
-                "a deployment role is made by the cell's login role, not by {role}"
-            )));
-        }
+        cell.require_cell("making a deployment role")?;
         let name = DeploymentSchemas::role(deployment);
-        if !valid_identifier(&name) {
-            return Err(PostgresError::Invalid(format!("role name {name:?}")));
-        }
         let mut client = cell.get().await?;
         let transaction = client.transaction().await?;
         transaction
@@ -41,40 +35,38 @@ impl DeploymentRole {
                 "GRANT \"{name}\" TO CURRENT_USER WITH INHERIT FALSE, SET TRUE"
             ))
             .await?;
-        let row = transaction
+        let plain: bool = transaction
             .query_one(
-                "SELECT quote_ident(current_database()),
-                        has_database_privilege($1, current_database(), 'CREATE')",
+                "SELECT NOT (rolcanlogin OR rolsuper OR rolcreaterole OR rolcreatedb
+                             OR rolreplication OR rolbypassrls)
+                        AND NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE member = oid)
+                        AND NOT has_database_privilege(oid, current_database(), 'CREATE')
+                 FROM pg_roles WHERE rolname=$1",
                 &[&name],
             )
-            .await?;
-        let (database, creates): (String, bool) = (row.get(0), row.get(1));
-        if !creates {
-            transaction
-                .batch_execute(&format!(
-                    "GRANT CREATE ON DATABASE {database} TO \"{name}\""
-                ))
-                .await?;
+            .await?
+            .get(0);
+        if !plain {
+            return Err(PostgresError::Invalid(format!(
+                "role {name} exists and can do more than a deployment role may"
+            )));
         }
         transaction.commit().await?;
-        Ok(Self { name })
+        Ok(Self {
+            deployment: deployment.clone(),
+            name,
+        })
     }
 
     pub fn name(&self) -> &str {
         &self.name
     }
 
+    pub fn deployment(&self) -> &DeploymentId {
+        &self.deployment
+    }
+
     pub fn pool(&self, cell: &Pool, quota: usize) -> Result<Pool, PostgresError> {
-        if quota == 0 {
-            return Err(PostgresError::Invalid(
-                "a deployment's connection quota must be at least 1".into(),
-            ));
-        }
-        if let Some(role) = cell.role() {
-            return Err(PostgresError::Invalid(format!(
-                "a deployment's pool is cut from the cell's pool, not from {role}'s"
-            )));
-        }
-        cell.as_role(&self.name, quota)
+        cell.as_role(self, Some(quota))
     }
 }

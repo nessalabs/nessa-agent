@@ -1,4 +1,4 @@
-use crate::{Pool, PostgresError};
+use crate::{DeploymentRole, Pool, PostgresError};
 use nessa_deployment::{CellId, DeploymentId};
 use sha2::{Digest, Sha256};
 
@@ -35,6 +35,22 @@ impl DeploymentSchemas {
         name("c", id.as_str())
     }
 
+    pub fn belongs(id: &DeploymentId, schema: &str) -> bool {
+        let Some((prefix, _)) = schema.split_once('_') else {
+            return false;
+        };
+        let kind = |prefix: &str| {
+            matches!(prefix, "d" | "r" | "u")
+                || prefix
+                    .strip_prefix('s')
+                    .is_some_and(|store| Self::store(id, store).is_ok())
+        };
+        [Some(prefix), prefix.strip_suffix('h')]
+            .into_iter()
+            .flatten()
+            .any(|prefix| kind(prefix) && schema == name(prefix, id.as_str()))
+    }
+
     pub fn store(id: &DeploymentId, store: &str) -> Result<String, PostgresError> {
         let plain = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
         if store.is_empty() || !store.bytes().all(plain) || store.len() > 24 {
@@ -67,17 +83,21 @@ pub async fn ensure_schema(
     if !valid_identifier(schema) {
         return Err(PostgresError::Invalid(format!("schema name {schema:?}")));
     }
+    let lock = format!("nessa-schema:{schema}");
+    let locked = "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))";
+    let create = match pool.role() {
+        None => format!("CREATE SCHEMA IF NOT EXISTS \"{schema}\";"),
+        Some(role) => {
+            assign_schema(pool, role, schema, locked, &lock).await?;
+            String::new()
+        }
+    };
     let mut client = pool.get().await?;
     let transaction = client.transaction().await?;
-    transaction
-        .execute(
-            "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-            &[&format!("nessa-schema:{schema}")],
-        )
-        .await?;
+    transaction.execute(locked, &[&lock]).await?;
     transaction
         .batch_execute(&format!(
-            "CREATE SCHEMA IF NOT EXISTS \"{schema}\";
+            "{create}
              CREATE TABLE IF NOT EXISTS \"{schema}\".nessa_schema_versions(
                component text PRIMARY KEY, version integer NOT NULL);"
         ))
@@ -119,6 +139,45 @@ pub async fn ensure_schema(
                 )
                 .await?;
         }
+    }
+    transaction.commit().await?;
+    Ok(())
+}
+
+async fn assign_schema(
+    pool: &Pool,
+    role: &DeploymentRole,
+    schema: &str,
+    locked: &str,
+    lock: &str,
+) -> Result<(), PostgresError> {
+    if !DeploymentSchemas::belongs(role.deployment(), schema) {
+        return Err(PostgresError::Invalid(format!(
+            "schema {schema} is not one of {}'s",
+            role.deployment().as_str()
+        )));
+    }
+    let mut client = pool.cell().get().await?;
+    let transaction = client.transaction().await?;
+    transaction.execute(locked, &[&lock]).await?;
+    transaction
+        .batch_execute(&format!(
+            "CREATE SCHEMA IF NOT EXISTS \"{schema}\" AUTHORIZATION \"{}\"",
+            role.name()
+        ))
+        .await?;
+    let owner: String = transaction
+        .query_one(
+            "SELECT pg_get_userbyid(nspowner)::text FROM pg_namespace WHERE nspname=$1",
+            &[&schema],
+        )
+        .await?
+        .get(0);
+    if owner != role.name() {
+        return Err(PostgresError::Invalid(format!(
+            "schema {schema} belongs to {owner}, not to {}",
+            role.name()
+        )));
     }
     transaction.commit().await?;
     Ok(())
@@ -194,6 +253,49 @@ mod tests {
             DeploymentSchemas::cell(&CellId::new("eu-1").unwrap()),
             "c_eu_1"
         );
+    }
+
+    #[test]
+    fn a_schema_belongs_to_the_deployment_it_is_named_for() {
+        let long = DeploymentId::new("a".repeat(63)).unwrap();
+        let near = DeploymentId::new(format!("{}b", "a".repeat(62))).unwrap();
+        let short = DeploymentId::new("acme").unwrap();
+        let other = DeploymentId::new("acme-eu").unwrap();
+        for id in [&long, &near, &short, &other] {
+            let schemas = DeploymentSchemas::for_deployment(id);
+            let own = [
+                schemas.deployment,
+                schemas.records,
+                DeploymentSchemas::usage(id),
+                DeploymentSchemas::store(id, "webhooks").unwrap(),
+            ];
+            for schema in &own {
+                assert!(DeploymentSchemas::belongs(id, schema), "{schema}");
+                for stranger in [&long, &near, &short, &other] {
+                    assert_eq!(
+                        DeploymentSchemas::belongs(stranger, schema),
+                        stranger == id,
+                        "{schema} for {}",
+                        stranger.as_str()
+                    );
+                }
+            }
+            assert!(!DeploymentSchemas::belongs(
+                id,
+                &DeploymentSchemas::role(id)
+            ));
+        }
+        for foreign in [
+            "public",
+            "c_acme",
+            "x_acme",
+            "acme",
+            "d_",
+            "s_acme",
+            "sBad_acme",
+        ] {
+            assert!(!DeploymentSchemas::belongs(&short, foreign), "{foreign}");
+        }
     }
 
     #[test]

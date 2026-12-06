@@ -1,12 +1,9 @@
-use crate::{
-    ensure_schema, schema::valid_identifier, DeploymentSchemas, Pool, PostgresError,
-    SchemaComponent,
-};
+use crate::{ensure_schema, DeploymentSchemas, Pool, PostgresError, SchemaComponent};
 use async_trait::async_trait;
 use nessa_deployment::application::{
-    decide, OrgTenancy, Revision, TenancyApplied, TenancyError, TenancyState, TenancyStore,
+    decide, OrgTenancy, Revision, TenancyApplied, TenancyError, TenancyStore,
 };
-use nessa_deployment::{CellId, DeploymentId, Epoch};
+use nessa_deployment::{CellId, DeploymentId};
 use tokio_postgres::Row;
 
 const TENANCY: SchemaComponent = SchemaComponent {
@@ -37,15 +34,8 @@ const COLUMNS: &str = "deployment, organization, state, placement_epoch, revisio
 
 impl PostgresTenancy {
     pub async fn open(pool: Pool, cell: &CellId) -> Result<Self, PostgresError> {
-        if let Some(role) = pool.role() {
-            return Err(PostgresError::Invalid(format!(
-                "the tenancy table belongs to the cell, not to {role}"
-            )));
-        }
+        pool.require_cell("the tenancy table")?;
         let schema = DeploymentSchemas::cell(cell);
-        if !valid_identifier(&schema) {
-            return Err(PostgresError::Invalid(format!("schema name {schema:?}")));
-        }
         ensure_schema(&pool, &schema, TENANCY).await?;
         let table = format!("\"{schema}\".org_tenancy");
         Ok(Self {
@@ -67,33 +57,13 @@ impl PostgresTenancy {
     }
 }
 
-fn unavailable(error: impl std::fmt::Display) -> TenancyError {
-    TenancyError::Unavailable(error.to_string())
+fn unavailable(error: impl Into<PostgresError>) -> TenancyError {
+    TenancyError::Unavailable(error.into().to_string())
 }
 
 fn stored(row: &Row) -> Result<OrgTenancy, TenancyError> {
-    let deployment: String = row.get(0);
     let state: String = row.get(2);
-    let epoch: i64 = row.get(3);
-    let revision: i64 = row.get(4);
-    let corrupt = |what: &str| TenancyError::Corrupt(format!("{deployment}: {what}"));
-    Ok(OrgTenancy {
-        deployment: DeploymentId::new(deployment.clone())
-            .map_err(|_| corrupt("not a deployment id"))?,
-        organization: row.get(1),
-        state: TenancyState::parse(&state).ok_or_else(|| corrupt("unknown state"))?,
-        placement_epoch: u64::try_from(epoch)
-            .ok()
-            .and_then(|epoch| Epoch::new(epoch).ok())
-            .ok_or_else(|| corrupt("placement epoch out of range"))?,
-        revision: u64::try_from(revision)
-            .map(Revision::new)
-            .map_err(|_| corrupt("revision out of range"))?,
-    })
-}
-
-fn column(value: u64, what: &str) -> Result<i64, TenancyError> {
-    i64::try_from(value).map_err(|_| unavailable(format!("{what} {value} does not fit the store")))
+    OrgTenancy::from_columns(row.get(0), row.get(1), &state, row.get(3), row.get(4))
 }
 
 #[async_trait]
@@ -125,7 +95,6 @@ impl TenancyStore for PostgresTenancy {
         expected: Option<Revision>,
         next: OrgTenancy,
     ) -> Result<TenancyApplied, TenancyError> {
-        let epoch = column(next.placement_epoch.get(), "placement epoch")?;
         let mut client = self.pool.get().await.map_err(unavailable)?;
         let transaction = client.transaction().await.map_err(unavailable)?;
         let held = transaction
@@ -139,6 +108,7 @@ impl TenancyStore for PostgresTenancy {
         let TenancyApplied::Committed(revision) = applied else {
             return Ok(applied);
         };
+        let (epoch, revision) = next.counter_columns(revision);
         let written = match held {
             None => transaction
                 .execute(
@@ -160,7 +130,7 @@ impl TenancyStore for PostgresTenancy {
                         &next.organization,
                         &next.state.as_str(),
                         &epoch,
-                        &column(revision.get(), "revision")?,
+                        &revision,
                     ],
                 )
                 .await

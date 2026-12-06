@@ -1,9 +1,9 @@
-use crate::PostgresError;
+use crate::{DeploymentRole, PostgresError};
 use async_trait::async_trait;
 use std::{
     collections::HashMap,
     ops::{Deref, DerefMut},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, Weak},
     time::Duration,
 };
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
@@ -40,6 +40,11 @@ impl LeaseConnections {
         .map(Self)
     }
 
+    pub fn open_as(url: &str, role: &DeploymentRole) -> Result<Self, PostgresError> {
+        let Self(pool) = Self::open(url)?;
+        Ok(Self(pool.as_role(role, None)?))
+    }
+
     pub(crate) fn into_pool(self) -> Pool {
         self.0
     }
@@ -53,15 +58,17 @@ pub struct Pool {
 
 #[derive(Clone)]
 struct Tenant {
-    role: Arc<str>,
-    quota: Arc<Semaphore>,
+    role: DeploymentRole,
+    name: Arc<str>,
+    quota: Option<Arc<Quota>>,
 }
 
 struct Inner {
     config: Config,
     idle: Mutex<Vec<Idle>>,
     permits: Arc<Semaphore>,
-    quotas: Mutex<HashMap<Arc<str>, Quota>>,
+    size: usize,
+    quotas: Mutex<HashMap<String, Weak<Quota>>>,
 }
 
 struct Quota {
@@ -90,49 +97,88 @@ impl Pool {
                 config,
                 idle: Mutex::new(Vec::new()),
                 permits: Arc::new(Semaphore::new(options.size)),
+                size: options.size,
                 quotas: Mutex::default(),
             }),
             tenant: None,
         })
     }
 
-    pub(crate) fn as_role(&self, role: &str, quota: usize) -> Result<Self, PostgresError> {
-        let mut quotas = self.inner.quotas.lock().unwrap_or_else(|p| p.into_inner());
-        let (role, held) = match quotas.get_key_value(role) {
-            Some((role, held)) => (Arc::clone(role), held),
-            None => {
-                let role: Arc<str> = role.into();
-                let held = quotas.entry(Arc::clone(&role)).or_insert(Quota {
-                    size: quota,
-                    permits: Arc::new(Semaphore::new(quota)),
-                });
-                (role, &*held)
-            }
-        };
-        if held.size != quota {
-            return Err(PostgresError::Invalid(format!(
-                "{role} already has a connection quota of {}, not {quota}",
-                held.size
-            )));
-        }
+    pub(crate) fn as_role(
+        &self,
+        role: &DeploymentRole,
+        quota: Option<usize>,
+    ) -> Result<Self, PostgresError> {
+        self.require_cell("a deployment's pool")?;
+        let quota = quota
+            .map(|size| self.quota(role.name(), size))
+            .transpose()?;
         Ok(Self {
             inner: Arc::clone(&self.inner),
             tenant: Some(Tenant {
-                quota: Arc::clone(&held.permits),
-                role,
+                role: role.clone(),
+                name: role.name().into(),
+                quota,
             }),
         })
     }
 
-    pub(crate) fn role(&self) -> Option<&str> {
-        self.tenant.as_ref().map(|tenant| &*tenant.role)
+    fn quota(&self, role: &str, size: usize) -> Result<Arc<Quota>, PostgresError> {
+        if size == 0 || size >= self.inner.size {
+            return Err(PostgresError::Invalid(format!(
+                "{role}'s connection quota is {size}; it must be at least 1 and below the pool's {}",
+                self.inner.size
+            )));
+        }
+        let mut quotas = self.inner.quotas.lock().unwrap_or_else(|p| p.into_inner());
+        quotas.retain(|_, quota| quota.strong_count() > 0);
+        if let Some(held) = quotas.get(role).and_then(Weak::upgrade) {
+            if held.size != size {
+                return Err(PostgresError::Invalid(format!(
+                    "{role} holds a connection quota of {}, not {size}",
+                    held.size
+                )));
+            }
+            return Ok(held);
+        }
+        let quota = Arc::new(Quota {
+            size,
+            permits: Arc::new(Semaphore::new(size)),
+        });
+        quotas.insert(role.to_owned(), Arc::downgrade(&quota));
+        Ok(quota)
+    }
+
+    pub(crate) fn cell(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+            tenant: None,
+        }
+    }
+
+    pub(crate) fn role(&self) -> Option<&DeploymentRole> {
+        self.tenant.as_ref().map(|tenant| &tenant.role)
+    }
+
+    pub(crate) fn require_cell(&self, what: &str) -> Result<(), PostgresError> {
+        match self.role() {
+            Some(role) => Err(PostgresError::Invalid(format!(
+                "{what} belongs to the cell's login role, not to {}",
+                role.name()
+            ))),
+            None => Ok(()),
+        }
     }
 
     pub async fn get(&self) -> Result<PooledClient, PostgresError> {
         let closed = |_| PostgresError::Unavailable("pool closed".into());
-        let quota = match &self.tenant {
-            Some(tenant) => Some(
-                Arc::clone(&tenant.quota)
+        let quota = match self
+            .tenant
+            .as_ref()
+            .and_then(|tenant| tenant.quota.as_ref())
+        {
+            Some(quota) => Some(
+                Arc::clone(&quota.permits)
                     .acquire_owned()
                     .await
                     .map_err(closed)?,
@@ -143,7 +189,7 @@ impl Pool {
             .acquire_owned()
             .await
             .map_err(closed)?;
-        let wanted = self.tenant.as_ref().map(|tenant| Arc::clone(&tenant.role));
+        let wanted = self.tenant.as_ref().map(|tenant| Arc::clone(&tenant.name));
         let reused = {
             let mut idle = self.inner.idle.lock().unwrap_or_else(|p| p.into_inner());
             idle.retain(|idle| !idle.client.is_closed());

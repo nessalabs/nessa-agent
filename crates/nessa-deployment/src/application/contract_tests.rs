@@ -343,6 +343,17 @@ pub async fn tenancy_contract(store: &dyn super::TenancyStore, other: &dyn super
         "a Gone row is still a row"
     );
 
+    let huge = tenancy_row(
+        "zeta",
+        "org-zeta",
+        TenancyState::Serving,
+        super::MAX_COUNTER + 1,
+    );
+    assert_eq!(
+        store.put(None, huge).await.unwrap(),
+        TenancyApplied::Refused(TenancyRefusal::Range),
+        "every adapter refuses a counter the wire cannot carry"
+    );
     let tombstone = tenancy_row("zeta", "org-zeta", TenancyState::Gone, 1);
     assert_eq!(store.put(None, tombstone).await.unwrap(), committed(1));
     let beta = tenancy_row("beta", "org-beta", TenancyState::Serving, 1);

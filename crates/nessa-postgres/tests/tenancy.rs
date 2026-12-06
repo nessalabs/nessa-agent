@@ -4,8 +4,8 @@ use nessa_deployment::application::{
 };
 use nessa_deployment::{CellId, DeploymentId, Epoch};
 use nessa_postgres::{
-    ensure_schema, DeploymentRole, DeploymentSchemas, Pool, PoolOptions, PostgresError,
-    PostgresTenancy, SchemaComponent,
+    ensure_schema, DeploymentRole, DeploymentSchemas, LeaseConnections, Pool, PoolOptions,
+    PostgresError, PostgresLease, PostgresTenancy, SchemaComponent,
 };
 use std::{sync::Arc, time::Duration};
 
@@ -35,24 +35,72 @@ fn unique(label: &str) -> String {
     )
 }
 
-async fn login(admin_url: &str) -> String {
-    let admin = sized(admin_url, 1);
-    let name = unique("cell").replace('-', "_");
-    let client = admin.get().await.unwrap();
-    client
+struct Cell {
+    admin: Pool,
+    name: String,
+    url: String,
+    roles: Vec<String>,
+}
+
+impl Cell {
+    async fn open(admin_url: &str) -> Self {
+        let admin = sized(admin_url, 1);
+        let name = unique("cell").replace('-', "_");
+        let client = admin.get().await.unwrap();
+        client
+            .batch_execute(&format!(
+                "CREATE ROLE \"{name}\" LOGIN CREATEROLE PASSWORD 'cell'"
+            ))
+            .await
+            .unwrap();
+        client
+            .batch_execute(&format!("CREATE DATABASE \"{name}\" OWNER \"{name}\""))
+            .await
+            .unwrap();
+        let (_, rest) = admin_url.split_once("://").unwrap();
+        let host = rest.rsplit_once('@').map_or(rest, |(_, host)| host);
+        let host = host.split_once('/').map_or(host, |(host, _)| host);
+        Self {
+            url: format!("postgres://{name}:cell@{host}/{name}"),
+            admin,
+            name,
+            roles: Vec::new(),
+        }
+    }
+
+    async fn role(&mut self, pool: &Pool, label: &str) -> DeploymentRole {
+        let deployment = DeploymentId::new(unique(label)).unwrap();
+        let role = DeploymentRole::ensure(pool, &deployment).await.unwrap();
+        self.roles.push(role.name().to_owned());
+        role
+    }
+
+    async fn close(self) {
+        let client = self.admin.get().await.unwrap();
+        client
+            .batch_execute(&format!("DROP DATABASE \"{}\" WITH (FORCE)", self.name))
+            .await
+            .unwrap();
+        for role in self.roles.iter().chain([&self.name]) {
+            client
+                .batch_execute(&format!("DROP ROLE IF EXISTS \"{role}\""))
+                .await
+                .unwrap();
+        }
+    }
+}
+
+async fn drop_cell_schema(url: &str, cell: &CellId) {
+    sized(url, 1)
+        .get()
+        .await
+        .unwrap()
         .batch_execute(&format!(
-            "CREATE ROLE \"{name}\" LOGIN CREATEROLE PASSWORD 'cell'"
+            "DROP SCHEMA \"{}\" CASCADE",
+            DeploymentSchemas::cell(cell)
         ))
         .await
         .unwrap();
-    client
-        .batch_execute(&format!("CREATE DATABASE \"{name}\" OWNER \"{name}\""))
-        .await
-        .unwrap();
-    let (_, rest) = admin_url.split_once("://").unwrap();
-    let host = rest.rsplit_once('@').map_or(rest, |(_, host)| host);
-    let host = host.split_once('/').map_or(host, |(host, _)| host);
-    format!("postgres://{name}:cell@{host}/{name}")
 }
 
 const NOTES: SchemaComponent = SchemaComponent {
@@ -61,32 +109,44 @@ const NOTES: SchemaComponent = SchemaComponent {
     create: "CREATE TABLE {schema}.notes(body text NOT NULL);",
 };
 
-fn denied(error: PostgresError) -> bool {
-    matches!(&error, PostgresError::Unavailable(detail) if detail.contains("permission denied"))
+async fn user(pool: &Pool) -> String {
+    let client = pool.get().await.unwrap();
+    client
+        .query_one("SELECT current_user::text", &[])
+        .await
+        .unwrap()
+        .get(0)
+}
+
+async fn run(pool: &Pool, statement: &str) -> Result<(), PostgresError> {
+    let client = pool.get().await?;
+    Ok(client.batch_execute(statement).await?)
 }
 
 #[tokio::test]
-async fn the_postgres_tenancy_keeps_the_contract() {
+async fn spec_tenancy_003_contract_postgres() {
     let Some(url) = url() else { return };
     let cell = CellId::new(unique("contract")).unwrap();
     let store = PostgresTenancy::open(sized(&url, 2), &cell).await.unwrap();
     let other = PostgresTenancy::open(sized(&url, 2), &cell).await.unwrap();
     tenancy_contract(&store, &other).await;
+    drop_cell_schema(&url, &cell).await;
 }
 
 #[tokio::test]
-async fn the_postgres_tenancy_agrees_with_the_rule_on_random_puts() {
+async fn spec_tenancy_003_replay_postgres() {
     let Some(url) = url() else { return };
     for seed in [3, 17] {
         let cell = CellId::new(unique("replay")).unwrap();
         let store = PostgresTenancy::open(sized(&url, 2), &cell).await.unwrap();
         let other = PostgresTenancy::open(sized(&url, 2), &cell).await.unwrap();
         tenancy_replay(&store, &other, seed, 120).await;
+        drop_cell_schema(&url, &cell).await;
     }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn racing_puts_commit_once_per_revision() {
+async fn spec_tenancy_003_racing_puts_postgres() {
     let Some(url) = url() else { return };
     let cell = CellId::new(unique("race")).unwrap();
     let store = Arc::new(PostgresTenancy::open(sized(&url, 8), &cell).await.unwrap());
@@ -116,33 +176,44 @@ async fn racing_puts_commit_once_per_revision() {
         }
         assert_eq!(committed, 1, "round {round}");
     }
+    drop(store);
+    drop_cell_schema(&url, &cell).await;
 }
 
 #[tokio::test]
-async fn a_deployment_role_reads_only_its_own_schemas() {
+async fn spec_tenancy_004_own_schemas_only() {
     let Some(admin) = url() else { return };
-    let url = login(&admin).await;
-    let cell_pool = sized(&url, 1);
-    let acme = DeploymentId::new(unique("acme")).unwrap();
-    let beta = DeploymentId::new(unique("beta")).unwrap();
-    let acme_role = DeploymentRole::ensure(&cell_pool, &acme).await.unwrap();
-    let beta_role = DeploymentRole::ensure(&cell_pool, &beta).await.unwrap();
+    let mut cell = Cell::open(&admin).await;
+    let cell_pool = sized(&cell.url, 2);
+    let acme_role = cell.role(&cell_pool, "acme").await;
+    let beta_role = cell.role(&cell_pool, "beta").await;
     assert_eq!(
-        DeploymentRole::ensure(&cell_pool, &acme).await.unwrap(),
+        DeploymentRole::ensure(&cell_pool, acme_role.deployment())
+            .await
+            .unwrap(),
         acme_role,
         "ensuring a role again changes nothing"
     );
     let acme_pool = acme_role.pool(&cell_pool, 1).unwrap();
     let beta_pool = beta_role.pool(&cell_pool, 1).unwrap();
     assert!(matches!(
-        DeploymentRole::ensure(&acme_pool, &beta).await,
+        DeploymentRole::ensure(&acme_pool, beta_role.deployment()).await,
         Err(PostgresError::Invalid(_))
     ));
-    assert!(acme_role.pool(&cell_pool, 0).is_err());
     assert!(beta_role.pool(&acme_pool, 1).is_err());
 
-    let acme_schema = DeploymentSchemas::for_deployment(&acme).deployment;
-    let beta_schema = DeploymentSchemas::for_deployment(&beta).deployment;
+    let acme_schema = DeploymentSchemas::for_deployment(acme_role.deployment()).deployment;
+    let beta_schema = DeploymentSchemas::for_deployment(beta_role.deployment()).deployment;
+    assert!(
+        matches!(
+            ensure_schema(&acme_pool, &beta_schema, NOTES).await,
+            Err(PostgresError::Invalid(_))
+        ),
+        "a deployment handed another deployment's schema name is refused"
+    );
+    ensure_schema(&acme_pool, &acme_schema, NOTES)
+        .await
+        .unwrap();
     ensure_schema(&acme_pool, &acme_schema, NOTES)
         .await
         .unwrap();
@@ -156,105 +227,175 @@ async fn a_deployment_role_reads_only_its_own_schemas() {
         (&acme_pool, &acme_schema, &beta_schema, &acme_role),
         (&beta_pool, &beta_schema, &acme_schema, &beta_role),
     ] {
-        let client = pool.get().await.unwrap();
-        let user: String = client
-            .query_one("SELECT current_user::text", &[])
-            .await
-            .unwrap()
-            .get(0);
-        assert_eq!(user, role.name());
-        client.batch_execute(&insert(own)).await.unwrap();
-        assert_eq!(client.query(&select(own), &[]).await.unwrap().len(), 1);
-        for statement in [select(foreign), insert(foreign)] {
-            let error = client.batch_execute(&statement).await.unwrap_err();
-            let error = PostgresError::from(error);
-            assert!(denied(error.clone()), "{statement}: {error}");
+        assert_eq!(user(pool).await, role.name());
+        run(pool, &insert(own)).await.unwrap();
+        run(pool, &select(own)).await.unwrap();
+        for statement in [
+            select(foreign),
+            insert(foreign),
+            "CREATE SCHEMA d_made_by_a_deployment".to_owned(),
+        ] {
+            let refused = run(pool, &statement).await;
+            assert!(
+                matches!(refused, Err(PostgresError::Denied(_))),
+                "{statement}: {refused:?}"
+            );
         }
     }
 
-    let cell = CellId::new(unique("roles")).unwrap();
-    let tenancy = PostgresTenancy::open(cell_pool.clone(), &cell)
+    let tenancy_cell = CellId::new(unique("roles")).unwrap();
+    let tenancy = PostgresTenancy::open(cell_pool.clone(), &tenancy_cell)
         .await
         .unwrap();
     assert!(matches!(
-        PostgresTenancy::open(acme_pool.clone(), &cell).await,
+        PostgresTenancy::open(acme_pool.clone(), &tenancy_cell).await,
         Err(PostgresError::Invalid(_))
     ));
     assert_eq!(tenancy.list().await.unwrap(), vec![]);
     let tenancy_table = format!(
         "SELECT deployment FROM \"{}\".org_tenancy",
-        DeploymentSchemas::cell(&cell)
+        DeploymentSchemas::cell(&tenancy_cell)
     );
-    let client = acme_pool.get().await.unwrap();
-    let error = client.batch_execute(&tenancy_table).await.unwrap_err();
     assert!(
-        denied(error.into()),
+        matches!(
+            run(&acme_pool, &tenancy_table).await,
+            Err(PostgresError::Denied(_))
+        ),
         "a deployment cannot read the cell's tenancy"
     );
-    drop(client);
 
-    let client = cell_pool.get().await.unwrap();
-    let user: String = client
-        .query_one("SELECT current_user::text", &[])
-        .await
-        .unwrap()
-        .get(0);
-    assert!(
-        user.starts_with("cell_"),
-        "the one connection is the login role again: {user}"
+    assert_eq!(
+        user(&cell_pool).await,
+        cell.name,
+        "the cell's handle is the login role"
     );
-    client.batch_execute(&tenancy_table).await.unwrap();
+    run(&cell_pool, &tenancy_table).await.unwrap();
     for schema in [&acme_schema, &beta_schema] {
-        let error = client.batch_execute(&select(schema)).await.unwrap_err();
         assert!(
-            denied(error.into()),
+            matches!(
+                run(&cell_pool, &select(schema)).await,
+                Err(PostgresError::Denied(_))
+            ),
             "the login role has no table rights of its own"
         );
     }
+
+    let lease = PostgresLease::open(
+        LeaseConnections::open_as(&cell.url, &acme_role).unwrap(),
+        &acme_schema,
+        Duration::from_secs(30),
+    )
+    .await
+    .unwrap();
+    drop(lease);
+    assert!(
+        matches!(
+            PostgresLease::open(
+                LeaseConnections::open_as(&cell.url, &beta_role).unwrap(),
+                &acme_schema,
+                Duration::from_secs(30),
+            )
+            .await,
+            Err(PostgresError::Invalid(_))
+        ),
+        "a lease under one role cannot sit in another deployment's schema"
+    );
+    drop((tenancy, acme_pool, beta_pool, cell_pool));
+    cell.close().await;
 }
 
 #[tokio::test]
-async fn a_deployment_at_its_quota_waits_without_holding_others_back() {
-    let Some(url) = url() else { return };
-    let cell_pool = sized(&url, 4);
-    let acme = DeploymentId::new(unique("quota-a")).unwrap();
-    let beta = DeploymentId::new(unique("quota-b")).unwrap();
-    let acme_pool = DeploymentRole::ensure(&cell_pool, &acme)
+async fn spec_tenancy_004_role_not_set_not_handed_out() {
+    let Some(admin) = url() else { return };
+    let mut cell = Cell::open(&admin).await;
+    let cell_pool = sized(&cell.url, 2);
+    let role = cell.role(&cell_pool, "dropped").await;
+    let pool = role.pool(&cell_pool, 1).unwrap();
+    assert_eq!(user(&pool).await, role.name());
+    run(&cell_pool, &format!("DROP ROLE \"{}\"", role.name()))
         .await
-        .unwrap()
-        .pool(&cell_pool, 2)
         .unwrap();
-    let beta_pool = DeploymentRole::ensure(&cell_pool, &beta)
-        .await
-        .unwrap()
-        .pool(&cell_pool, 2)
-        .unwrap();
-    let first = acme_pool.get().await.unwrap();
-    let second = acme_pool.clone().get().await.unwrap();
-    let wait = Duration::from_millis(200);
-    assert!(
-        tokio::time::timeout(wait, acme_pool.get()).await.is_err(),
-        "a third checkout waits for the deployment's quota"
-    );
-    let other = beta_pool.get().await.unwrap();
-    let cell = cell_pool.get().await.unwrap();
-    drop(first);
-    let third = tokio::time::timeout(Duration::from_secs(5), acme_pool.get())
-        .await
-        .expect("a returned connection frees the quota")
-        .unwrap();
-    drop((second, third, other, cell));
+    for _ in 0..3 {
+        assert!(
+            pool.get().await.is_err(),
+            "no connection is handed out under a role that cannot be set"
+        );
+    }
+    for _ in 0..3 {
+        assert_eq!(user(&cell_pool).await, cell.name);
+    }
+    drop((pool, cell_pool));
+    cell.close().await;
+}
 
-    let again = DeploymentRole::ensure(&cell_pool, &acme).await.unwrap();
+#[tokio::test]
+async fn spec_tenancy_004_role_with_more_rights_refused() {
+    let Some(admin) = url() else { return };
+    let mut cell = Cell::open(&admin).await;
+    let cell_pool = sized(&cell.url, 2);
+    let deployment = DeploymentId::new(unique("strong")).unwrap();
+    let name = DeploymentSchemas::role(&deployment);
+    run(&cell_pool, &format!("CREATE ROLE \"{name}\" LOGIN"))
+        .await
+        .unwrap();
+    cell.roles.push(name);
+    assert!(matches!(
+        DeploymentRole::ensure(&cell_pool, &deployment).await,
+        Err(PostgresError::Invalid(_))
+    ));
+    drop(cell_pool);
+    cell.close().await;
+}
+
+#[tokio::test]
+async fn spec_tenancy_004_quota_waits() {
+    let Some(admin) = url() else { return };
+    let mut cell = Cell::open(&admin).await;
+    let cell_pool = sized(&cell.url, 8);
+    let acme = cell.role(&cell_pool, "quota-a").await;
+    let beta = cell.role(&cell_pool, "quota-b").await;
+    assert!(acme.pool(&cell_pool, 0).is_err());
     assert!(
-        matches!(again.pool(&cell_pool, 3), Err(PostgresError::Invalid(_))),
+        acme.pool(&cell_pool, 8).is_err(),
+        "a quota leaves room for others"
+    );
+    let acme_pool = acme.pool(&cell_pool, 2).unwrap();
+    let beta_pool = beta.pool(&cell_pool, 2).unwrap();
+    assert!(
+        matches!(acme.pool(&cell_pool, 3), Err(PostgresError::Invalid(_))),
         "one deployment has one quota on a pool"
     );
-    let shared = again.pool(&cell_pool, 2).unwrap();
-    let held = (shared.get().await.unwrap(), acme_pool.get().await.unwrap());
-    assert!(
-        tokio::time::timeout(wait, shared.get()).await.is_err(),
-        "a second handle for the deployment draws on the same quota"
+    let shared = acme.pool(&cell_pool, 2).unwrap();
+
+    let first = acme_pool.get().await.unwrap();
+    let second = shared.get().await.unwrap();
+    let waiting = acme_pool.clone();
+    let third = async move { waiting.get().await };
+    tokio::pin!(third);
+    for _ in 0..25 {
+        tokio::select! {
+            biased;
+            _ = &mut third => panic!("a third checkout was handed out past the quota"),
+            other = user(&beta_pool) => assert_eq!(other, beta.name()),
+        }
+        tokio::select! {
+            biased;
+            _ = &mut third => panic!("a third checkout was handed out past the quota"),
+            login = user(&cell_pool) => assert_eq!(login, cell.name),
+        }
+    }
+    drop(first);
+    let third = third.await.unwrap();
+    drop((second, third));
+
+    drop((acme_pool, shared));
+    let resized = acme.pool(&cell_pool, 3).unwrap();
+    let held = (
+        resized.get().await.unwrap(),
+        resized.get().await.unwrap(),
+        resized.get().await.unwrap(),
     );
     drop(held);
+    drop((resized, beta_pool, cell_pool));
+    cell.close().await;
 }

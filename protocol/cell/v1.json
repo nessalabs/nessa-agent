@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "nessa:cell/v1",
   "title": "Cell admin API: control plane <-> cell",
-  "$comment": "File protocol/cell/v1.json (P3-1). The control plane is the only caller: the cell accepts a connection only over mutual TLS from a WorkloadIdentity of kind control-plane (enterprise-contracts.md sections 2.9 and 11). One Request is answered by one Response with the same id. Rust authority for the tenancy texts: crates/nessa-deployment/src/application/tenancy.rs (TenancyState::as_str, TenancyRefusal::as_str); crates/nessa-deployment/tests/cell_protocol.rs checks them against this file. tenancy.put is TenancyStore::put: the store assigns the revision, and the answer is the committed revision or one refusal. The transport and the server land with the cell host slice of P3-1. P3-5 appends tenancy.freeze, tenancy.import and tenancy.release when it is triggered.",
+  "$comment": "File protocol/cell/v1.json (P3-1). The control plane is the only caller: the cell accepts a connection only over mutual TLS from a WorkloadIdentity of kind control-plane (enterprise-contracts.md sections 2.9 and 11). One Request is answered by one Response with the same id. Rust authority for the tenancy texts: crates/nessa-deployment/src/application/tenancy.rs (TenancyState::as_str, TenancyApplied::refusal); crates/nessa-deployment/tests/cell_protocol.rs checks them against this file. tenancy.put is TenancyStore::put: the store assigns the revision, and the answer is the committed revision or one refusal. The transport and the server land with the cell host slice of P3-1. P3-5 appends tenancy.freeze, tenancy.import and tenancy.release when it is triggered.",
   "$defs": {
     "Label": {
       "type": "string",
@@ -128,14 +128,14 @@
       }
     },
     "TenancyRefusal": {
-      "$comment": "Why tenancy.put changed nothing. conflict: expectedRevision is not the stored revision, read again. terminal: the stored row is gone. stale_epoch: placementEpoch is below the stored one. organization: the stored row belongs to another organization.",
-      "enum": ["conflict", "terminal", "stale_epoch", "organization"]
+      "$comment": "Why tenancy.put changed nothing. conflict: expectedRevision is not the stored revision, read again. terminal: the stored row is gone. stale_epoch: placementEpoch is below the stored one. organization: the stored row belongs to another organization. range: a counter would pass 9007199254740991; a request that matches this schema never gets it for placementEpoch.",
+      "enum": ["conflict", "terminal", "stale_epoch", "organization", "range"]
     },
     "ErrorCode": {
-      "$comment": "wrong_replica: replica.drain named a replica that is not the one answering. invalid: the request does not match this schema. unavailable: the cell's store could not answer, try again.",
+      "$comment": "wrong_replica: replica.drain named a replica that is not the one answering. invalid: the request does not match this schema. unavailable: the cell's store could not answer, try again. corrupt: the cell's store holds a row it cannot read; trying again does not help.",
       "anyOf": [
         { "$ref": "#/$defs/TenancyRefusal" },
-        { "enum": ["wrong_replica", "invalid", "unavailable"] }
+        { "enum": ["wrong_replica", "invalid", "unavailable", "corrupt"] }
       ]
     },
     "Error": {

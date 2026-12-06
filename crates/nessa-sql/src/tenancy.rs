@@ -1,8 +1,8 @@
 use async_trait::async_trait;
 use nessa_deployment::application::{
-    decide, OrgTenancy, Revision, TenancyApplied, TenancyError, TenancyState, TenancyStore,
+    decide, OrgTenancy, Revision, TenancyApplied, TenancyError, TenancyStore,
 };
-use nessa_deployment::{DeploymentId, Epoch};
+use nessa_deployment::DeploymentId;
 use nessa_local_database::rusqlite::{
     self, params, Connection, OptionalExtension, TransactionBehavior,
 };
@@ -36,10 +36,10 @@ impl SqliteTenancy {
         })
     }
 
-    fn connection(&self) -> Result<MutexGuard<'_, Connection>, TenancyError> {
+    fn connection(&self) -> MutexGuard<'_, Connection> {
         self.connection
             .lock()
-            .map_err(|_| TenancyError::Unavailable("a tenancy write panicked".into()))
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
@@ -60,25 +60,7 @@ fn columns(row: &rusqlite::Row<'_>) -> rusqlite::Result<Stored> {
 fn stored(
     (deployment, organization, state, epoch, revision): Stored,
 ) -> Result<OrgTenancy, TenancyError> {
-    let corrupt = |what: &str| TenancyError::Corrupt(format!("{deployment}: {what}"));
-    Ok(OrgTenancy {
-        deployment: DeploymentId::new(deployment.clone())
-            .map_err(|_| corrupt("not a deployment id"))?,
-        state: TenancyState::parse(&state).ok_or_else(|| corrupt("unknown state"))?,
-        placement_epoch: u64::try_from(epoch)
-            .ok()
-            .and_then(|epoch| Epoch::new(epoch).ok())
-            .ok_or_else(|| corrupt("placement epoch out of range"))?,
-        revision: u64::try_from(revision)
-            .map(Revision::new)
-            .map_err(|_| corrupt("revision out of range"))?,
-        organization,
-    })
-}
-
-fn column(value: u64, what: &str) -> Result<i64, TenancyError> {
-    i64::try_from(value)
-        .map_err(|_| TenancyError::Unavailable(format!("{what} {value} does not fit the store")))
+    OrgTenancy::from_columns(deployment, organization, &state, epoch, revision)
 }
 
 fn read_row(
@@ -100,11 +82,11 @@ fn read_row(
 #[async_trait]
 impl TenancyStore for SqliteTenancy {
     async fn read(&self, deployment: &DeploymentId) -> Result<Option<OrgTenancy>, TenancyError> {
-        read_row(&*self.connection()?, deployment)
+        read_row(&self.connection(), deployment)
     }
 
     async fn list(&self) -> Result<Vec<OrgTenancy>, TenancyError> {
-        let connection = self.connection()?;
+        let connection = self.connection();
         let mut statement = connection
             .prepare(&format!(
                 "SELECT {COLUMNS} FROM org_tenancy ORDER BY deployment"
@@ -123,8 +105,7 @@ impl TenancyStore for SqliteTenancy {
         expected: Option<Revision>,
         next: OrgTenancy,
     ) -> Result<TenancyApplied, TenancyError> {
-        let epoch = column(next.placement_epoch.get(), "placement epoch")?;
-        let mut connection = self.connection()?;
+        let mut connection = self.connection();
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(unavailable)?;
@@ -133,6 +114,7 @@ impl TenancyStore for SqliteTenancy {
         let TenancyApplied::Committed(revision) = applied else {
             return Ok(applied);
         };
+        let (epoch, revision) = next.counter_columns(revision);
         transaction
             .execute(
                 &format!(
@@ -148,7 +130,7 @@ impl TenancyStore for SqliteTenancy {
                     next.organization,
                     next.state.as_str(),
                     epoch,
-                    column(revision.get(), "revision")?
+                    revision
                 ],
             )
             .map_err(unavailable)?;

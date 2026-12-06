@@ -19,4 +19,5 @@ pub use route::{admit, relay_target, Admission, LeaderRoute, Published, RelayTar
 pub use scheduler::{Job, Scheduler};
 pub use tenancy::{
     decide, OrgTenancy, TenancyApplied, TenancyError, TenancyRefusal, TenancyState, TenancyStore,
+    MAX_COUNTER,
 };
