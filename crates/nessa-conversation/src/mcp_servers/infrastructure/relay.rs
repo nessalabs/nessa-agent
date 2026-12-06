@@ -14,7 +14,8 @@
 //! JSON line of at most [`MAX_HELLO_BYTES`] within [`HELLO_TIMEOUT`] is closed
 //! without an answer.
 use super::grants::ConversationGrants;
-use crate::mcp_servers::application::{BuiltInServer, TeamRelay, TeamSession, TeamStandIn};
+use super::TeamRelay;
+use crate::mcp_servers::application::{BuiltInServer, TeamSession, TeamStandIn};
 use crate::mcp_servers::domain::{
     admit, configuration_digest, remote_configuration_digest, team_configuration_digest,
     ConfigurationKey, StandInRefusal,

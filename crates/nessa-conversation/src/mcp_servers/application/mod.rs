@@ -26,7 +26,7 @@ pub use settings::{
     drain_bound, EditProblem, Edited, ListFits, ListedServer, McpServerSettings,
     McpServerSettingsError, ServerList, Unfinished, DRAIN_GRACE, INSPECT_BOUNDS,
 };
-pub use team::{TeamRelay, TeamSession, TeamStandIn};
+pub use team::{TeamSession, TeamStandIn};
 
 #[cfg(all(test, unix))]
 #[path = "../../../tests/mcp_servers/settings.rs"]

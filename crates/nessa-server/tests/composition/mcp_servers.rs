@@ -488,7 +488,7 @@ async fn servers_that_cannot_be_launched_as_configured_are_an_agent_error_naming
 struct EveryChatPersonal;
 
 #[async_trait::async_trait]
-impl crate::mcp_servers::application::TeamRelay for EveryChatPersonal {
+impl crate::mcp_servers::infrastructure::TeamRelay for EveryChatPersonal {
     async fn session(
         &self,
         _: &nessa_sdk::domain::agent_execution::sessions::SessionId,
@@ -516,7 +516,7 @@ impl crate::mcp_servers::application::TeamRelay for EveryChatPersonal {
 /// The composed relay, told every chat is a person's, as composition tells
 /// it once the conversation service is up.
 fn wired(composed: &super::McpComposition) {
-    let relay: Arc<dyn crate::mcp_servers::application::TeamRelay> = Arc::new(EveryChatPersonal);
+    let relay: Arc<dyn crate::mcp_servers::infrastructure::TeamRelay> = Arc::new(EveryChatPersonal);
     assert!(composed.team.set(relay).is_ok());
 }
 

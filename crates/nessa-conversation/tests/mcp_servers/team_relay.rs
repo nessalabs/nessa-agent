@@ -5,11 +5,10 @@ use super::{
     built_in_digest, read_line, team_digest, write_line, Answer, ConversationGrants, Hello,
     Refusal, Relay, TeamSlot,
 };
-use crate::mcp_servers::application::{
-    BuiltInFuture, BuiltInServer, TeamRelay, TeamSession, TeamStandIn,
-};
+use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer, TeamSession, TeamStandIn};
 use crate::mcp_servers::domain::ConfigurationKey;
 use crate::mcp_servers::infrastructure::OsTokens;
+use crate::mcp_servers::infrastructure::TeamRelay;
 use nessa_auth::domain::OrganizationId;
 use nessa_mcp_authorization::application::team_connectors::ConnectorId;
 use nessa_sdk::domain::agent_execution::sessions::SessionId;

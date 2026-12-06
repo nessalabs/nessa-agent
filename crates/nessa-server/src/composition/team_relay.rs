@@ -1,5 +1,6 @@
 use crate::conversation::application::ConversationService;
-use crate::mcp_servers::application::{TeamRelay, TeamSession, TeamStandIn};
+use crate::mcp_servers::application::{TeamSession, TeamStandIn};
+use crate::mcp_servers::infrastructure::TeamRelay;
 use crate::mcp_servers::infrastructure::TeamSlot;
 use nessa_mcp_authorization::application::team_connectors::ConnectorId;
 use nessa_mcp_authorization::application::team_owner::TeamConnectorOwner;

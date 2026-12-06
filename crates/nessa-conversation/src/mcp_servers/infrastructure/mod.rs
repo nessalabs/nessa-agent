@@ -19,6 +19,7 @@ mod relay_command;
 mod resource_tickets;
 mod settings_audit;
 mod stored_servers;
+mod team_relay;
 mod tool_uis;
 
 #[cfg(all(any(test, feature = "test-support"), unix))]
@@ -55,4 +56,5 @@ pub use resource_tickets::{
 };
 pub use settings_audit::DurableMcpServerAudit;
 pub use stored_servers::stored_servers;
+pub use team_relay::TeamRelay;
 pub use tool_uis::ListedToolUis;
