@@ -4,7 +4,7 @@ import { consentInBrowser } from "../lib/team-consent.mjs"
 export const plan = {
   knob: "connectorRefresh",
   default: 1,
-  needs: ["teamOAuth"],
+  needs: ["modelProvider", "teamOAuth"],
   what: "a team connector's consent is kept only after the admin who opened its one-time link confirms the account in that browser: a callback from another browser ends the attempt before any code is exchanged, a foreign account shown on the confirm page is cancelled and stores nothing, a link preview of the start page binds nothing, a Continue posted from another site is refused, the start link opens once on Continue, every consent URL asks for a prompt and carries PKCE, the good path runs in a real browser (Origin and referrer policy as Chromium sends them), the confirmed connector lists ready at generation 1, and revoke deletes it and tells the provider",
   after: 310,
 }

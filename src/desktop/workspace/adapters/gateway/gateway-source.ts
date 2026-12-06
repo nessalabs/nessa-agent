@@ -2866,6 +2866,7 @@ function reasonFor(
     case ConversationErrorCode.Revoked:
     case ConversationErrorCode.ProfileRequired:
     case ConversationErrorCode.ProfileNotUsable:
+    case ConversationErrorCode.ModelAccountMissing:
     case ConversationErrorCode.OwnerRequired:
     case ConversationErrorCode.SandboxResetDenied:
       return uncertain ? "unavailable" : "not-supported"

@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from "node:fs"
 import { spawnSync } from "node:child_process"
+import { connect, createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
@@ -30,7 +31,7 @@ import { freePort, repoRoot } from "./server.mjs"
 export const SANDBOX_AGENT = "claude"
 const NOBODY = 65534
 
-const quote = (word) => `'${String(word).replaceAll("'", "'\\''")}'`
+export const quote = (word) => `'${String(word).replaceAll("'", "'\\''")}'`
 
 function runnerBinary(name) {
   const runner =
@@ -46,14 +47,59 @@ function wrappers(scratch, runner, argv, before) {
   writeFileSync(agent, `#!/bin/sh\nexec ${argv.map(quote).join(" ")}\n`)
   chmodSync(agent, 0o755)
   const wrapper = join(scratch, "runner")
-  const drop =
-    process.getuid?.() === 0
-      ? `if [ -n "$out" ]; then chown ${NOBODY}:${NOBODY} "$(dirname "$out")"; fi\nchown -R ${NOBODY}:${NOBODY} "$(dirname "$root")"\nd="$root"\nwhile [ "$d" != "/" ]; do chmod o+x "$d"; d="$(dirname "$d")"; done\nexec setpriv --reuid=${NOBODY} --regid=${NOBODY} --clear-groups -- ${quote(runner)} "$@"`
-      : `exec ${quote(runner)} "$@"`
+  const root = process.getuid?.() === 0
+  const enter = root
+    ? [
+        'if [ -z "$NESSA_STRESS_ENTERED" ]; then',
+        '  NESSA_STRESS_ENTERED=1 exec unshare -m --propagation private "$0" "$@"',
+        "fi",
+        "unset NESSA_STRESS_ENTERED",
+      ]
+    : []
+  const drop = root
+    ? [
+        'shown="$(dirname "$root")"',
+        `chown -R ${NOBODY}:${NOBODY} "$shown"`,
+        'if [ -n "$out" ]; then',
+        `  chown ${NOBODY}:${NOBODY} "$(dirname "$out")"`,
+        '  shown="$shown\n$(dirname "$out")"',
+        "fi",
+        'case "$NESSA_RESTORE_URL" in',
+        '  file://*) shown="$shown\n$(dirname "${NESSA_RESTORE_URL#file://}")" ;;',
+        "esac",
+        'closed=""',
+        'd="$(dirname "$root")"',
+        'while [ "$d" != "/" ]; do',
+        '  case "$(stat -c %A "$d")" in *[xt]) ;; *) closed="$d" ;; esac',
+        '  d="$(dirname "$d")"',
+        "done",
+        'if [ -n "$closed" ]; then',
+        `  held="$(mktemp -d ${quote(join(scratch, "held.XXXXXX"))})"`,
+        "  n=0",
+        '  printf "%s\n" "$shown" | while IFS= read -r folder; do',
+        '    case "$folder" in "$closed"/*) ;; *) continue ;; esac',
+        "    n=$((n + 1))",
+        '    mkdir "$held/$n"',
+        '    mount --bind "$folder" "$held/$n"',
+        "  done",
+        '  mount -t tmpfs -o mode=755 tmpfs "$closed"',
+        "  n=0",
+        '  printf "%s\n" "$shown" | while IFS= read -r folder; do',
+        '    case "$folder" in "$closed"/*) ;; *) continue ;; esac',
+        "    n=$((n + 1))",
+        '    mkdir -p "$folder"',
+        '    mount --move "$held/$n" "$folder"',
+        "  done",
+        '  rmdir "$held"/* "$held"',
+        "fi",
+        `exec setpriv --reuid=${NOBODY} --regid=${NOBODY} --clear-groups -- ${quote(runner)} "$@"`,
+      ].join("\n")
+    : `exec ${quote(runner)} "$@"`
   writeFileSync(
     wrapper,
     [
       "#!/bin/sh",
+      ...enter,
       'root=""',
       'out=""',
       'previous=""',
@@ -73,6 +119,81 @@ function wrappers(scratch, runner, argv, before) {
   )
   chmodSync(wrapper, 0o755)
   return wrapper
+}
+
+/**
+ * The sandbox measures a gateway logged, oldest first: each
+ * `{ measure, provider, phase, value }`, with `phase` null when it has none.
+ */
+export function sandboxMeasures(logText) {
+  return logText
+    .split("\n")
+    .filter((line) => line.includes("sandbox measure"))
+    .map((line) => {
+      const field = (name) =>
+        new RegExp(`\\b${name}=(?:"([^"]*)"|(\\S+))`).exec(line)?.slice(1).find(Boolean)
+      return {
+        measure: field("measure") ?? null,
+        provider: field("provider") ?? null,
+        phase: field("phase") ?? null,
+        value: Number(field("value")),
+      }
+    })
+}
+
+/**
+ * A local address that hands each new connection to the replica that leads
+ * when it arrives: what a runner dials to follow the leader of a pair.
+ */
+export function leaderFront(replicas) {
+  const open = new Set()
+  const server = createServer((socket) => {
+    open.add(socket)
+    const to = replicas().find((each) => each.running() && each.leads())
+    if (!to) {
+      socket.destroy()
+      open.delete(socket)
+      return
+    }
+    const up = connect(to.port, "127.0.0.1")
+    up.on("error", () => socket.destroy())
+    up.on("close", () => socket.destroy())
+    socket.on("error", () => up.destroy())
+    socket.on("close", () => {
+      open.delete(socket)
+      up.destroy()
+    })
+    socket.pipe(up).pipe(socket)
+  })
+  return new Promise((resolve) =>
+    server.listen(0, "127.0.0.1", () =>
+      resolve({
+        url: `ws://127.0.0.1:${server.address().port}/v1/sandbox-runner`,
+        close: () =>
+          new Promise((done) => {
+            server.close(done)
+            for (const socket of open) socket.destroy()
+          }),
+      }),
+    ),
+  )
+}
+
+/** The runner pids the local-process provider recorded under `directory`. */
+export function recordedRunners(directory) {
+  if (!existsSync(directory)) return []
+  return readdirSync(directory, { recursive: true })
+    .map(String)
+    .filter((path) => path.endsWith("runner.pid"))
+    .map((path) => {
+      try {
+        return Number(readFileSync(join(directory, path), "utf8").split(" ")[0])
+      } catch (error) {
+        if (error.code === "ENOENT") return 0
+        throw error
+      }
+    })
+    .filter((pid) => Number.isInteger(pid) && pid > 0)
 }
 
 /** The pids of the processes whose working directory is inside `folder`. */
@@ -109,6 +230,25 @@ function cwdOf(pid) {
   )
 }
 
+export function runnerWrapper(scratch, name, scenario, before) {
+  chmodSync(scratch, 0o755)
+  const launch = scriptedLaunch(SANDBOX_AGENT, { scenario })
+  const copied = join(scratch, "scenario.json")
+  if (existsSync(scenario)) {
+    copyFileSync(scenario, copied)
+    chmodSync(copied, 0o644)
+  }
+  return {
+    launch,
+    wrapper: wrappers(
+      scratch,
+      runnerBinary(name),
+      launch.command.argv.map((word) => (word === scenario ? copied : word)),
+      before,
+    ),
+  }
+}
+
 export function processesUnder(folder) {
   const found = []
   for (const entry of readdirSync("/proc")) {
@@ -135,21 +275,8 @@ export function alive(pid) {
  * `$root` set to the instance's root; `environment` adds gateway variables.
  */
 export async function startSandboxGateway(run, { name, instance, before, environment }) {
-  const runner = runnerBinary(name)
   const scratch = mkdtempSync(join(tmpdir(), `nessa-${instance}-`))
-  chmodSync(scratch, 0o755)
-  const launch = scriptedLaunch(SANDBOX_AGENT, { scenario: run.stack.scenario })
-  const scenario = join(scratch, "scenario.json")
-  if (existsSync(run.stack.scenario)) {
-    copyFileSync(run.stack.scenario, scenario)
-    chmodSync(scenario, 0o644)
-  }
-  const wrapper = wrappers(
-    scratch,
-    runner,
-    launch.command.argv.map((word) => (word === run.stack.scenario ? scenario : word)),
-    before,
-  )
+  const { launch, wrapper } = runnerWrapper(scratch, name, run.stack.scenario, before)
   let gateway
   try {
     gateway = await startLocalGateway({
@@ -281,6 +408,7 @@ export async function startSandboxGateway(run, { name, instance, before, environ
     pidFiles,
     runnerPids,
     liveRunners: () => runnerPids().filter(alive),
+    measures: () => sandboxMeasures(gateway.log()),
     async sandbox(conversationId, wanted, ms = 30_000) {
       let last
       await waitFor(async () => {

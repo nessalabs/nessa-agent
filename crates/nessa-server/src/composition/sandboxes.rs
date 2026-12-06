@@ -29,8 +29,9 @@ use nessa_gateway::{
 use nessa_sandbox::{
     application::{
         sandbox_root_ca, wall_clock, AdoptionConfig, Budgets, ControllerParts, ControllerTerm,
-        EgressAllowSet, EgressError, NativeSnapshots, NoProfileConnectors, RunnerAdmission,
-        RunnerTokens, SandboxController, SandboxSecrets, SpecTemplate,
+        EgressAllowSet, EgressError, MeteredAudit, MeteredProvider, NativeSnapshots,
+        NoProfileConnectors, RunnerAdmission, RunnerTokens, SandboxController, SandboxMeter,
+        SandboxProvider, SandboxSecrets, SpecTemplate,
     },
     infrastructure::{
         local_process::{ChildRunners, LocalProcessConfig, LocalProcessProvider},
@@ -41,6 +42,7 @@ use nessa_sandbox::{
 };
 
 use super::leader::{Leader, SANDBOXES};
+use super::sandbox_meter::SandboxTelemetry;
 use super::stores::secrets::DeploymentSecrets;
 use crate::core::RunError;
 
@@ -102,9 +104,13 @@ impl LeaderSandboxes {
         leader: &Leader,
         organization: OrganizationId,
         deployment_secrets: Option<&DeploymentSecrets>,
+        telemetry: nessa_telemetry::Telemetry,
     ) -> Result<Option<Arc<Self>>, RunError> {
-        let Some(SandboxProviderConfig::LocalProcess { runner, timing }) =
-            config.sandbox_provider()
+        let Some(SandboxProviderConfig::LocalProcess {
+            runner,
+            runner_address,
+            timing,
+        }) = config.sandbox_provider()
         else {
             return Ok(None);
         };
@@ -113,6 +119,14 @@ impl LeaderSandboxes {
                 "a local-process sandbox needs a fixed NESSA_PORT".to_owned(),
             ));
         }
+        let (runner_url, leader_host, leader_port) = match runner_address {
+            Some(address) => (address.url.clone(), address.host.clone(), address.port),
+            None => (
+                format!("ws://{}{SANDBOX_RUNNER_PATH}", config.listen_addr()),
+                config.bind_host.clone(),
+                config.port,
+            ),
+        };
         let namespace = config
             .namespace()
             .ok_or_else(|| failed("data root")("no namespace".to_owned()))?;
@@ -130,7 +144,12 @@ impl LeaderSandboxes {
             .ok_or_else(|| failed("secrets")("the secrets store is not open".to_owned()))?;
         let secrets = deployment_secrets.sandbox_secrets();
         ensure_root(secrets.as_ref()).map_err(failed("workload root"))?;
-        let provider = local_provider(&namespace.join("sandboxes"), runner, secrets.clone())?;
+        let meter: Arc<dyn SandboxMeter> = Arc::new(SandboxTelemetry::new(telemetry));
+        let provider: Arc<dyn SandboxProvider> = Arc::new(local_provider(
+            &namespace.join("sandboxes"),
+            runner,
+            secrets.clone(),
+        )?);
         let audit = MemorySandboxAudit::new();
         let conversations = Arc::new(LateConversations::default());
         let policy = CedarConversationAccessPolicy::new().map_err(failed("egress policy"))?;
@@ -143,7 +162,11 @@ impl LeaderSandboxes {
                 cell: cell.clone(),
             },
             store: Arc::new(SqlSandboxStore::new(store.store)),
-            provider: Arc::new(provider),
+            provider: Arc::new(MeteredProvider::new(
+                provider.clone(),
+                meter.clone(),
+                wall_clock(),
+            )),
             secrets: secrets.clone(),
             tokens: RunnerTokens::new(deployment_secrets.runner_tokens(), deployment, cell),
             egress: EgressAllowSet::new(
@@ -166,11 +189,11 @@ impl LeaderSandboxes {
                     memory_mib: 1024,
                     disk_gib: 1,
                 },
-                runner_url: format!("ws://{}{SANDBOX_RUNNER_PATH}", config.listen_addr()),
+                runner_url,
                 outside: vec![EgressRule::Allow {
-                    host: HostName::new(&config.bind_host)
+                    host: HostName::new(&leader_host)
                         .map_err(|error| failed("leader host")(error.to_string()))?,
-                    port: config.port,
+                    port: leader_port,
                 }],
             },
             budgets: Budgets {
@@ -178,7 +201,12 @@ impl LeaderSandboxes {
                 lost_runner: timing.lost_runner.unwrap_or(defaults.lost_runner),
             },
             clock: wall_clock(),
-            audit: Arc::new(audit.clone()),
+            audit: Arc::new(MeteredAudit::new(
+                audit.clone(),
+                meter,
+                provider.capabilities().kind,
+                wall_clock(),
+            )),
         }));
         controller
             .acquire()
@@ -272,6 +300,26 @@ impl LeaderSandboxes {
             );
         }
     }
+}
+
+pub(crate) fn provider(
+    config: &Environment,
+    deployment_secrets: Option<&DeploymentSecrets>,
+) -> Result<Option<Arc<dyn nessa_sandbox::application::SandboxProvider>>, RunError> {
+    let Some(SandboxProviderConfig::LocalProcess { runner, .. }) = config.sandbox_provider() else {
+        return Ok(None);
+    };
+    let namespace = config
+        .namespace()
+        .ok_or_else(|| failed("data root")("no namespace".to_owned()))?;
+    let secrets = deployment_secrets
+        .ok_or_else(|| failed("secrets")("the secrets store is not open".to_owned()))?
+        .sandbox_secrets();
+    Ok(Some(Arc::new(local_provider(
+        &namespace.join("sandboxes"),
+        runner,
+        secrets,
+    )?)))
 }
 
 fn local_provider(

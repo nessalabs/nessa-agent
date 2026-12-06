@@ -1,5 +1,5 @@
-use crate::application::{Release, Releases, StackError};
-use async_trait::async_trait;
+use super::gateway_release::RELEASE_HEADER;
+use super::host_image::HOST_IMAGE_PARAMETER;
 use axum::{
     body::Bytes,
     extract::State,
@@ -90,6 +90,7 @@ pub struct Cloud {
     pub slow_deletes: u32,
     pub denied: Vec<String>,
     pub serving: Option<String>,
+    pub host_image: Option<String>,
     made: u64,
 }
 
@@ -184,7 +185,7 @@ fn params(body: &[u8]) -> Option<Params> {
         .collect()
 }
 
-fn signed(headers: &HeaderMap, body: &[u8]) -> bool {
+fn signed(headers: &HeaderMap, body: &[u8], service: &str) -> bool {
     let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
     let Some(authorization) = header("authorization") else {
         return false;
@@ -217,7 +218,7 @@ fn signed(headers: &HeaderMap, body: &[u8]) -> bool {
             access_key: ACCESS_KEY,
             secret_key: SECRET_KEY,
             region: REGION,
-            service: "cloudformation",
+            service,
             amz_date,
         },
         &Request {
@@ -760,6 +761,58 @@ impl Cloud {
     }
 }
 
+fn json(status: StatusCode, body: serde_json::Value) -> Response {
+    (
+        status,
+        [("content-type", "application/x-amz-json-1.1")],
+        body.to_string(),
+    )
+        .into_response()
+}
+
+fn parameter(cloud: &Cloud, target: &str, body: &[u8]) -> Response {
+    let refused = |kind: &str| {
+        json(
+            StatusCode::BAD_REQUEST,
+            serde_json::json!({ "__type": kind, "message": kind }),
+        )
+    };
+    if cloud.denied.iter().any(|denied| denied == target) {
+        return refused("AccessDeniedException");
+    }
+    if target != "AmazonSSM.GetParameter" {
+        return refused("UnknownOperationException");
+    }
+    let name = serde_json::from_slice::<serde_json::Value>(body)
+        .ok()
+        .and_then(|asked| asked.get("Name")?.as_str().map(str::to_owned));
+    match (name.as_deref(), &cloud.host_image) {
+        (Some(HOST_IMAGE_PARAMETER), Some(image)) => json(
+            StatusCode::OK,
+            serde_json::json!({ "Parameter": {
+                "Name": HOST_IMAGE_PARAMETER,
+                "Type": "String",
+                "Value": image,
+                "DataType": "aws:ec2:image",
+            }}),
+        ),
+        (Some(_), _) => refused("ParameterNotFound"),
+        (None, _) => refused("ValidationException"),
+    }
+}
+
+async fn health(State(shared): State<Arc<Mutex<Cloud>>>) -> Response {
+    let serving = shared
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .serving
+        .clone();
+    match serving {
+        Some(version) => (StatusCode::OK, [(RELEASE_HEADER, version)]).into_response(),
+        None => StatusCode::BAD_GATEWAY.into_response(),
+    }
+}
+
 async fn handle(
     State(shared): State<Arc<Mutex<Cloud>>>,
     headers: HeaderMap,
@@ -768,13 +821,26 @@ async fn handle(
     let mut cloud = shared
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if !signed(&headers, &body) {
+    let target = headers
+        .get("x-amz-target")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    let service = if target.is_some() {
+        "ssm"
+    } else {
+        "cloudformation"
+    };
+    if !signed(&headers, &body, service) {
         cloud.refused_signatures += 1;
         return failure(
             StatusCode::FORBIDDEN,
             "SignatureDoesNotMatch",
             "the request signature does not match",
         );
+    }
+    if let Some(target) = target {
+        cloud.requests.push(target.clone());
+        return parameter(&cloud, &target, &body);
     }
     let Some(params) = params(&body) else {
         return failure(
@@ -817,7 +883,10 @@ pub struct FakeCloudFormation {
 impl FakeCloudFormation {
     pub async fn serve() -> std::io::Result<Self> {
         let shared = Arc::new(Mutex::new(Cloud::default()));
-        let routes = Router::new().fallback(handle).with_state(shared.clone());
+        let routes = Router::new()
+            .route("/health", axum::routing::get(health))
+            .fallback(handle)
+            .with_state(shared.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
         let address = listener.local_addr()?;
         tokio::spawn(async move {
@@ -921,12 +990,5 @@ impl FakeCloudFormation {
             }
         }
         true
-    }
-}
-
-#[async_trait]
-impl Releases for FakeCloudFormation {
-    async fn serves(&self, release: &Release) -> Result<bool, StackError> {
-        Ok(self.lock().serving.as_deref() == Some(&release.version))
     }
 }

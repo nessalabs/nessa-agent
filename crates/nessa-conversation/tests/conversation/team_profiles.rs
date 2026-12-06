@@ -55,6 +55,7 @@ fn team(policy: crate::infrastructure::CedarConversationAccessPolicy) -> Team {
         bindings: store.clone(),
         connectors: store.clone(),
         roots: Arc::new(Groups),
+        accounts: store.clone(),
     });
     Team {
         stored,

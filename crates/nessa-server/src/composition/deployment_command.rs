@@ -110,11 +110,91 @@ impl AuditSink for SharedAudit<'_> {
     }
 }
 
+struct StoredSessions(super::leader::OpenedStore);
+
+#[async_trait::async_trait]
+impl super::deployment_restore::RestoredSessions for StoredSessions {
+    async fn end_all(&self) -> Result<usize, String> {
+        use nessa_auth::application::ports::Clock;
+        use nessa_gateway::browser_session::adapters::PersistentSessions;
+        use nessa_gateway::browser_session::domain::value_objects::RemovalReason;
+        let now = super::local_auth::SystemClock.unix_seconds();
+        let sessions = PersistentSessions::open(self.0.store.clone(), now)
+            .map_err(|error| format!("{}: {error:?}", self.0.place.display()))?;
+        sessions
+            .remove_all(now, RemovalReason::Restored)
+            .await
+            .map_err(|error| format!("{error:?}"))
+    }
+}
+
+async fn restore(source_url: String, confirm: &str, out: &mut dyn Write) -> Result<(), RunError> {
+    let config = crate::env::Environment::from_system()?;
+    let shared = config.shared_deployment().ok_or_else(|| {
+        refused(&"this gateway has no shared deployment (NESSA_DEPLOYMENT_DATABASE_URL is not set)")
+    })?;
+    let database = DeploymentDatabase {
+        database_url: shared.database_url.clone(),
+        deployment: shared.deployment.clone(),
+    };
+    let initiator = super::account_name::login().and_then(|login| Initiator::operator(&login));
+    let initiator = Some(super::deployment_restore::admitted(
+        &shared.deployment,
+        confirm,
+        initiator,
+    )?);
+    let administration = super::leader::administration(&database)?;
+    let leader = super::leader::lead_now(&config).await?;
+    let leading = leader.leading();
+    let done = async {
+        let secrets = super::stores::secrets::DeploymentSecrets::compose(&config, &leader).await?;
+        let sandboxes = super::sandboxes::provider(&config, secrets.as_ref())?;
+        let sessions = leader
+            .sql(&super::leader::BROWSER_SESSIONS)
+            .map(StoredSessions)
+            .ok_or_else(|| refused(&"the browser session store is not open"))?;
+        super::deployment_restore::run(
+            super::deployment_restore::Restore {
+                deployment: &shared.deployment,
+                confirm,
+                grant: leader.grant(),
+                source: nessa_deployment::application::RestoreSource {
+                    database_url: source_url,
+                },
+                sandboxes: sandboxes.as_deref(),
+                administration: &administration,
+                sessions: &sessions,
+                audit: &SharedAudit(&database),
+                initiator,
+                timing: super::deployment_restore::DestroyTiming::default(),
+                leading: &leading,
+            },
+            out,
+        )
+        .await
+    }
+    .await;
+    let released = leader.release().await;
+    match (done, released) {
+        (Ok(()), Err(error)) => Err(refused(&format!(
+            "the deployment WAS restored, but its lease was not released: {error}. Wait for the lease to run out before you start its replicas"
+        ))),
+        (done, _) => done,
+    }
+}
+
 pub(super) async fn execute(command: DeploymentCommand) -> Result<(), RunError> {
     let mut out = std::io::stdout();
     if command == DeploymentCommand::Help {
         let _ = out.write_all(DEPLOYMENT_HELP.as_bytes());
         return Ok(());
+    }
+    if let DeploymentCommand::AdoptRestore {
+        source_url,
+        confirm,
+    } = command
+    {
+        return restore(source_url, &confirm, &mut out).await;
     }
     let shared = DeploymentDatabase::from_system()?.ok_or_else(|| {
         refused(&"this gateway has no shared deployment (NESSA_DEPLOYMENT_DATABASE_URL is not set)")
@@ -122,7 +202,7 @@ pub(super) async fn execute(command: DeploymentCommand) -> Result<(), RunError> 
     let shared = &shared;
     let administration = super::leader::administration(shared)?;
     match command {
-        DeploymentCommand::Help => Ok(()),
+        DeploymentCommand::Help | DeploymentCommand::AdoptRestore { .. } => Ok(()),
         DeploymentCommand::Check => check(&shared.deployment, &administration, &mut out).await,
         DeploymentCommand::Recreate { confirm } => {
             recreate(

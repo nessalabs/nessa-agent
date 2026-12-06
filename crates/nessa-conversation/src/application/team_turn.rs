@@ -1,12 +1,16 @@
-use nessa_agent_launch::protocol::{OriginKind, Payer, TurnAccounts};
+use nessa_agent_launch::protocol::{
+    OriginKind, Payer, TurnAccounts, TurnFactsRecord, TURN_FACTS_VERSION,
+};
 use nessa_auth::domain::{GroupId, OrganizationId, PrincipalId};
 use nessa_deployment::application::Revision;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationModelId;
 use nessa_sdk::domain::agent_execution::executions::HostTurnFacts;
-use serde::{Deserialize, Serialize};
 
+use crate::application::agent_profiles::AgentProfile;
+use crate::application::model_accounts::{payer, ModelAccounts, PayerMissing};
 use crate::domain::ProfileId;
+use nessa_agent_launch::spec::LaunchAgent;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TeamTurnFacts {
@@ -19,6 +23,57 @@ pub struct TeamTurnFacts {
     pub profile_revision: Revision,
     pub agent: AgentId,
     pub model: ConversationModelId,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TeamTurnStart {
+    pub profile: AgentProfile,
+    pub revision: Revision,
+    pub owner: GroupId,
+    pub root: GroupId,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StartRefusal {
+    AgentUnsupported,
+    ModelAccountMissing,
+}
+
+impl TeamTurnStart {
+    pub fn runs(&self, agent: Option<AgentId>, model: &ConversationModelId) -> bool {
+        agent == Some(self.profile.agent) && model == &self.profile.model
+    }
+
+    pub fn facts(
+        &self,
+        agent: AgentId,
+        model: &ConversationModelId,
+        accounts: &ModelAccounts,
+        organization: &OrganizationId,
+        initiator: &PrincipalId,
+        origin_kind: OriginKind,
+    ) -> Result<TeamTurnFacts, StartRefusal> {
+        let provider = LaunchAgent::named(agent.name())
+            .ok_or(StartRefusal::AgentUnsupported)?
+            .provider();
+        let payer = payer(accounts, &self.owner, &self.root, provider)
+            .map_err(|PayerMissing| StartRefusal::ModelAccountMissing)?;
+        Ok(TeamTurnFacts {
+            owning_team: self.owner.clone(),
+            payer,
+            accounts: TurnAccounts {
+                organization: organization.as_str().to_owned(),
+                team: (self.owner != self.root).then(|| self.owner.as_str().to_owned()),
+                person: initiator.as_str().to_owned(),
+            },
+            initiator: initiator.clone(),
+            origin_kind,
+            profile: self.profile.id.clone(),
+            profile_revision: self.revision,
+            agent,
+            model: model.clone(),
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -40,28 +95,11 @@ impl std::fmt::Display for FactsError {
 
 impl std::error::Error for FactsError {}
 
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Encoded {
-    v: u8,
-    owning_team: String,
-    payer: Payer,
-    accounts: TurnAccounts,
-    initiator: String,
-    origin_kind: OriginKind,
-    profile: String,
-    profile_revision: u64,
-    agent: String,
-    model: String,
-}
-
-const VERSION: u8 = 1;
-
 impl TeamTurnFacts {
     pub fn encode(&self) -> Result<HostTurnFacts, FactsError> {
         check_accounts(&self.payer, &self.accounts)?;
-        let encoded = Encoded {
-            v: VERSION,
+        let encoded = TurnFactsRecord {
+            v: TURN_FACTS_VERSION,
             owning_team: self.owning_team.as_str().to_owned(),
             payer: self.payer.clone(),
             accounts: self.accounts.clone(),
@@ -72,16 +110,12 @@ impl TeamTurnFacts {
             agent: self.agent.name().to_owned(),
             model: self.model.as_str().to_owned(),
         };
-        let bytes = serde_json::to_vec(&encoded).map_err(|_| FactsError::Unreadable)?;
+        let bytes = encoded.encode().ok_or(FactsError::Unreadable)?;
         HostTurnFacts::new(bytes).ok_or(FactsError::TooLarge)
     }
 
     pub fn decode(facts: &HostTurnFacts) -> Result<Self, FactsError> {
-        let encoded: Encoded =
-            serde_json::from_slice(facts.as_bytes()).map_err(|_| FactsError::Unreadable)?;
-        if encoded.v != VERSION {
-            return Err(FactsError::Unreadable);
-        }
+        let encoded = TurnFactsRecord::decode(facts.as_bytes()).ok_or(FactsError::Unreadable)?;
         check_accounts(&encoded.payer, &encoded.accounts)?;
         Ok(Self {
             owning_team: GroupId::new(encoded.owning_team)

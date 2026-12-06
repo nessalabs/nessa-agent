@@ -39,7 +39,6 @@ mod sign_in;
 mod team_connector_use;
 mod team_profiles;
 mod team_registry;
-pub use team_profiles::TurnProfile;
 pub use team_registry::{
     ConversationProfiles, ListedConnector, ListedProfile, ProfileTarget, RegistryApplied,
     RegistryCaller, TeamRegistryError,
@@ -4570,6 +4569,11 @@ impl ConversationService {
         // Who answers for the turn's span between offers.
         let hand_off = SpanHandOff::default();
         let (asked, outcome) = loop {
+            if selection.is_none() && !writer.is_app() {
+                if let Ok(execution) = ExecutionId::new(execution_id.as_str()) {
+                    self.align_to_profile(&id, &caller, &execution, held).await;
+                }
+            }
             let (asked, submission) = self.submission_future_permitted(
                 id.clone(),
                 caller.clone(),
@@ -4694,15 +4698,20 @@ impl ConversationService {
             // opens an agent. A missing source refuses the send, and does not
             // start a fresh session over the history that was not fetched.
             service.prepare_restored_history(&id).await?;
-            if service.team_profiles().is_some() {
-                if let Some(record) = service.inner.metadata.load(&id).await? {
-                    if let Err(refused) = service.turn_profile(&record).await {
-                        if !service.has_submission(&id, &execution).await? {
-                            return Err(refused.into());
+            let team_turn = match service.inner.metadata.load(&id).await? {
+                Some(record) if service.profile_governs(&record) => {
+                    match service.turn_profile(&record).await {
+                        Ok(turn) => turn,
+                        Err(refused) => {
+                            if !service.has_submission(&id, &execution).await? {
+                                return Err(refused.into());
+                            }
+                            None
                         }
                     }
                 }
-            }
+                _ => None,
+            };
             // An app's message is for a live opening, and opens none: one
             // ended by the desktop stopping the agent is refused below, not
             // opened again for it.
@@ -4721,7 +4730,7 @@ impl ConversationService {
             // Opened again at most once for this message: by the stuck agent
             // it found, or by one that failed while it was being checked.
             let mut reopened = false;
-            let (original, saved_initiation, known, non_default_mode) = {
+            let (original, saved_initiation, saved_facts, known, non_default_mode) = {
                 // An agent that stopped itself and waits for its owner's
                 // close takes nothing more (`Agent::awaits_close`): the
                 // conversation is stopped, not gone, so a person's message
@@ -4779,9 +4788,15 @@ impl ConversationService {
                             .invocations
                             .iter()
                             .find(|record| record.request.execution_id == execution)
-                            .map(|record| (record.request.clone(), record.initiation.clone()))
+                            .map(|record| {
+                                (
+                                    record.request.clone(),
+                                    (record.initiation.clone(), record.host_facts.clone()),
+                                )
+                            })
                     });
-                let (original, saved_initiation) = original.unzip();
+                let (original, saved) = original.unzip();
+                let (saved_initiation, saved_facts) = saved.unzip();
                 let known = original.is_some();
                 // A submission the agent already has shares the span its
                 // first offer opened, and that turn is running: an earlier
@@ -4834,7 +4849,13 @@ impl ConversationService {
                     }
                     return Err(ConversationError::ApprovalModeNotApplied.into());
                 }
-                (original, saved_initiation, known, non_default_mode)
+                (
+                    original,
+                    saved_initiation,
+                    saved_facts,
+                    known,
+                    non_default_mode,
+                )
             };
             // New work of a governed principal (an installed app) is admitted
             // under its gate, held until this future ends, past the enqueue:
@@ -5087,6 +5108,52 @@ impl ConversationService {
                     hand_off.clone(),
                 )
             });
+            let steady = match service.team_profiles() {
+                Some(_) if !known => Some(service.inner.owner_moves.steady().await),
+                _ => None,
+            };
+            let team_turn = match &steady {
+                Some(_) => {
+                    let record = load_conversation(service.inner.metadata.as_ref(), &id)
+                        .await?
+                        .ok_or(ConversationError::NotFound)?;
+                    service
+                        .access()
+                        .admit(&record, &caller)
+                        .map_err(ConversationError::from)?;
+                    match service.profile_governs(&record) {
+                        true => match service.turn_profile(&record).await {
+                            Ok(turn) => turn,
+                            Err(_) if service.has_submission(&id, &execution).await? => None,
+                            Err(refused) => return Err(refused.into()),
+                        },
+                        false => None,
+                    }
+                }
+                None => team_turn,
+            };
+            let host_facts = match (&team_turn, known) {
+                (_, true) => saved_facts.flatten(),
+                (None, false) => None,
+                (Some(turn), false) => {
+                    let initiator = match initiation.initiator() {
+                        Initiator::Shared(person) => PrincipalId::new(person.person())
+                            .map_err(|_| ConversationError::InvalidInput)?,
+                        _ => caller.principal_id.clone(),
+                    };
+                    Some(
+                        service
+                            .team_turn_facts(
+                                turn,
+                                &id,
+                                &caller.organization_id,
+                                &initiator,
+                                origin.as_ref().and_then(Option::as_ref),
+                            )
+                            .await?,
+                    )
+                }
+            };
             // A saved request owns its admission budget after model changes.
             // The incoming message is replaced below so SDK recovery still
             // checks content, actor, initiation and operation conflicts.
@@ -5244,7 +5311,7 @@ impl ConversationService {
                 _ => caller.clone(),
             };
             let shared_turn = matches!(initiation.initiator(), Initiator::Shared(_));
-            let mut submitter = Submitter::new(actor, initiation);
+            let mut submitter = Submitter::new(actor, initiation).with_host_facts(host_facts);
             if let Some(notice) = on_admission {
                 submitter = submitter.when_admitted(notice);
             }
@@ -5325,6 +5392,7 @@ impl ConversationService {
             // operation started, before the response wait. A revoke of this
             // grant applies from here, not across the turn itself.
             drop(revision_hold);
+            drop(steady);
             // Saved: a share that moved between admission and the save is
             // asked again now, and the turn stopped if nothing lets it run.
             if shared_turn {

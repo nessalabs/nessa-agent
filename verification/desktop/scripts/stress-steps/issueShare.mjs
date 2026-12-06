@@ -6,6 +6,7 @@ import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
   knob: "issueShares",
+  needs: ["modelProvider"],
   default: 1,
   what: "a person shares one issue, then its whole project: the person it is shared with finds the issue's board in share.received, reads it only while shared, comments only with a comment share, never edits it or reads the rest of the board, lists the project's issues through a project share until its end time passes, and loses each read when the share stops",
   after: 310,

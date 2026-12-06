@@ -150,6 +150,10 @@
             "type": "String",
             "required": false
           },
+          "teamProfiles": {
+            "type": "Boolean",
+            "required": false
+          },
           "profile": {
             "type": "Record",
             "required": false,
@@ -951,6 +955,15 @@
         }
       },
       "conversation.steer": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "conversation.choose_runtime": {
         "appliesTo": {
           "principalTypes": ["Person"],
           "resourceTypes": ["Conversation"],

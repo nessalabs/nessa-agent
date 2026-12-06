@@ -9,6 +9,23 @@ pub enum LaunchAgent {
     Codex,
 }
 
+impl LaunchAgent {
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "claude" => Some(Self::Claude),
+            "codex" => Some(Self::Codex),
+            _ => None,
+        }
+    }
+
+    pub fn provider(self) -> EgressProvider {
+        match self {
+            Self::Claude => EgressProvider::Anthropic,
+            Self::Codex => EgressProvider::Openai,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum EgressProvider {
@@ -148,7 +165,7 @@ fn claude() -> AgentLaunchSpec {
         version: CLAUDE_ACP_VERSION.to_owned(),
         executable: "/opt/nessa/agents/claude/claude-agent-acp".to_owned(),
         arguments: Vec::new(),
-        provider: EgressProvider::Anthropic,
+        provider: LaunchAgent::Claude.provider(),
         identity_environment: BTreeMap::from([
             (
                 "ANTHROPIC_BASE_URL".to_owned(),
@@ -194,7 +211,7 @@ fn codex() -> AgentLaunchSpec {
         version: CODEX_ACP_VERSION.to_owned(),
         executable: "/opt/nessa/agents/codex/codex-acp".to_owned(),
         arguments: Vec::new(),
-        provider: EgressProvider::Openai,
+        provider: LaunchAgent::Codex.provider(),
         identity_environment: BTreeMap::from([(
             native_home.variable.clone(),
             plain(&native_home.path),

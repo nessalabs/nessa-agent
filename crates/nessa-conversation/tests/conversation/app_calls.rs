@@ -1633,6 +1633,7 @@ async fn overfull(fixture: &Fixture) -> ConversationView {
             uploads: Vec::new(),
             authentication_required: None,
             usage_limit: None,
+            turn_facts: None,
             user_text: "y".repeat(8_000),
             retried: None,
             resumed_from: None,

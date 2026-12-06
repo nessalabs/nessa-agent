@@ -15,6 +15,7 @@ sources:
   - crates/nessa-sandbox/src/domain/lifecycle.rs
   - crates/nessa-sandbox/src/application/controller.rs
   - crates/nessa-gateway/src/sandbox_runner/hub.rs
+  - crates/nessa-sandbox/src/application/metering.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SandboxController.tla
@@ -133,3 +134,13 @@ lands at once except a create. A reset deletes the old snapshot after its
 record write commits; a leader that dies between the two leaves the snapshot
 behind, which costs storage and never brings its work back (the record no
 longer names it).
+
+## Measures
+
+Wakes, lost wakes, awake time, snapshot sizes and swept instances are read
+off the record writes this page describes, as the audit records them
+(`MeteredAudit` in `metering.rs`), and the provider's start and snapshot
+calls are timed around the port (`MeteredProvider`). The controller keeps no
+state for them, and a write the audit refuses is not measured. The names and
+the numbers measured with them are on
+[What a team chat's sandbox costs](../../../design/logical-gateway/sandbox-costs.md).

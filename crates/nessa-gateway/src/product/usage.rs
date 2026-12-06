@@ -277,6 +277,7 @@ pub(super) async fn dispatch(
         organization: organization.as_str().to_owned(),
         from_ms,
         to_ms,
+        payers: Vec::new(),
     };
     let unavailable = |what: &str, error: &dyn std::fmt::Debug| {
         tracing::warn!(what, ?error, "a usage summary source could not be read");
@@ -303,6 +304,11 @@ pub(super) async fn dispatch(
         Err(error) => return unavailable("conversations", &error),
     };
     let as_of_ms = totals.as_of_ms;
+    let reconciled_through = totals.reconciled_through.map(|day| day.to_string());
+    let unattributed = match &asked.by {
+        UsageGrouping::Person { team: Some(_) } => None,
+        _ => u64::try_from(totals.unattributed.get()).ok(),
+    };
     let root = view.as_ref().and_then(root_of);
     let summary = summarize(
         organization.as_str(),
@@ -332,15 +338,16 @@ pub(super) async fn dispatch(
         UsageGrouping::Person { team: Some(team) } => subject("team", Some(team)),
         _ => subject("organization", None),
     };
+    let unattributed_fits = unattributed.is_none_or(|micros| micros <= MAX_WIRE_INTEGER);
     match (rows, wire(whole, &summary.total)) {
-        (Some(rows), Some(total)) if as_of_ms <= MAX_WIRE_INTEGER => success(
+        (Some(rows), Some(total)) if as_of_ms <= MAX_WIRE_INTEGER && unattributed_fits => success(
             id,
             &UsageSummaryResult {
                 from: asked.from.to_string(),
                 to: asked.to.to_string(),
                 as_of_ms,
-                reconciled_through: None,
-                unattributed_micros: None,
+                reconciled_through,
+                unattributed_micros: unattributed,
                 rows,
                 total,
                 next,

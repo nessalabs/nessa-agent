@@ -5,6 +5,9 @@
  * client, and puts both in it. The owner is never in it: an admin cannot put
  * themselves in a group.
  *
+ * The organization holds a model key for the stack's agent, so the group's
+ * chats have a payer (`organizationPays`).
+ *
  * `close()` gives every channel the group still owns to the first person, so
  * the group owns nothing, removes its profile, deletes the group and closes
  * every client.
@@ -47,7 +50,9 @@ export async function groupWithPeople(run, step, tag) {
     const base = `stress-${tag}${step.index}-s${run.knobs.seed}`
     const { organizationId, gatewayId } = await admin.auth.session()
     const listed = await admin.groups.list()
-    const root = listed.groups[0]
+    const root = listed.groups.find((each) => each.parentId == null)
+    if (!root) throw new CannotRun("the registry lists no root group")
+    await organizationPays(run, admin, root.id)
     const made = await admin.groups.create(listed.revision, root.id, `${base} team`)
     groupId = made.groupId
     for (const name of ["a", "b"]) {
@@ -133,6 +138,37 @@ export async function groupWithPeople(run, step, tag) {
     await close()
     throw error
   }
+}
+
+const PROVIDERS = { claude: "anthropic", codex: "openai" }
+
+/**
+ * Give the organization a key for the stack agent's provider, unless it holds
+ * one: a team turn with no payer is refused model_account_missing.
+ */
+export async function organizationPays(run, admin, rootId) {
+  const provider = PROVIDERS[run.stack.agent]
+  if (!provider) return
+  const fake = run.stack.fixtures?.modelProvider
+  if (!fake)
+    throw new CannotRun("a team chat needs the modelProvider fixture for its payer")
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const account = await admin.modelAccounts.get(rootId)
+    if (account.keys.includes(provider)) return
+    const answer = await refusal(
+      admin.modelAccounts.setKey(
+        `stress-org-key-${provider}-${account.revision}`,
+        account.revision,
+        rootId,
+        provider,
+        fake.key(`stress-org-${provider}`),
+      ),
+    )
+    if (answer === "allowed") return
+    if (answer !== "revision_conflict")
+      throw new Error(`the organization's model key was refused: ${answer}`)
+  }
+  throw new CannotRun("the organization's model key kept moving")
 }
 
 /** The run, read and written through `person`'s own client. */

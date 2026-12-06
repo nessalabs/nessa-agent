@@ -1,5 +1,13 @@
 import { seededSearch } from "./seeded-load.mjs"
-import { css, keys, selectorFor, sharesPreview, teamsPreview } from "./selectors.mjs"
+import {
+  costLimits,
+  css,
+  keys,
+  names,
+  selectorFor,
+  sharesPreview,
+  teamsPreview,
+} from "./selectors.mjs"
 
 const longChatSpec = {
   seed: 1795,
@@ -340,4 +348,129 @@ export const screens = [
   },
   teams("access", ["project-access.tsx"]),
   teams("owner", ["owner-choices.tsx", "radio-list.tsx"]),
+  {
+    name: "usage-and-limits",
+    page: `/${costLimits.page}`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.tab)
+      await page.locator(costLimits.row).first().waitFor()
+    },
+    check: capMeterSpansThePage,
+    sources: [
+      "src/desktop/usage/ui/usage-view.tsx",
+      "src/desktop/usage/ui/limit-cell.tsx",
+      "src/desktop/usage/ui/usage.css",
+      "src/desktop/settings/ui/usage-tab.tsx",
+      "src/desktop/settings/ui/settings.css",
+      "src/desktop/settings/ui/settings-tabs.tsx",
+      "src/desktop/settings/ui/teams-context.tsx",
+      "src/desktop/ui/choice-menu.tsx",
+      "src/desktop/main.tsx",
+    ],
+  },
+  {
+    name: "cost-limit-editor",
+    page: `/${costLimits.page}`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.tab)
+      await page.locator(`${costLimits.row} ${costLimits.cell}`).first().click()
+      await page.locator(costLimits.editor).getByRole("textbox").waitFor()
+    },
+    sources: ["src/desktop/usage/ui/limit-editor.tsx"],
+  },
+  {
+    name: "organization-cost-limit-editor",
+    page: `/${costLimits.page}`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.tab)
+      await page.locator(costLimits.row).first().waitFor()
+      await page.locator(costLimits.cap).click()
+      await page.locator(costLimits.editor).getByRole("textbox").waitFor()
+    },
+    sources: ["src/desktop/usage/ui/limit-editor.tsx"],
+  },
+  {
+    name: "team-cost-limit",
+    page: `/${costLimits.page}`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.allTeams)
+      await page
+        .locator(".settings-teams .teams-list")
+        .getByText("Design", { exact: true })
+        .click()
+      await page.locator(costLimits.section).waitFor()
+    },
+    sources: [
+      "src/desktop/usage/ui/cost-limit-section.tsx",
+      "src/desktop/teams/ui/team-page.tsx",
+      "src/desktop/settings/ui/teams-tab.tsx",
+    ],
+  },
+  {
+    name: "usage-limits-unread",
+    page: `/${costLimits.page}?state=limits-down`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.tab)
+      await page.locator(costLimits.row).first().waitFor()
+      await page.locator(costLimits.usage).getByText("Try again").waitFor()
+    },
+    sources: ["src/desktop/usage/ui/usage-view.tsx"],
+  },
+  {
+    name: "team-cost-limit-unread",
+    page: `/${costLimits.page}?state=limits-down`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.allTeams)
+      await page
+        .locator(".settings-teams .teams-list")
+        .getByText("Design", { exact: true })
+        .click()
+      await page.locator(costLimits.section).getByText("Try again").waitFor()
+    },
+    sources: ["src/desktop/usage/ui/cost-limit-section.tsx"],
+  },
+  {
+    name: "chat-cost-limit-line",
+    page: `/${costLimits.page}?state=chat`,
+    ready: costLimits.stop,
+    size: { width: 760, height: 300 },
+    sources: ["src/desktop/usage/ui/cost-limit-line.tsx"],
+  },
 ]
+
+async function capMeterSpansThePage(page) {
+  const edges = await page.evaluate(
+    ([meter, table]) =>
+      [meter, table].map((selector) => {
+        const box = document.querySelector(selector)?.getBoundingClientRect()
+        return box ? [box.left, box.right] : null
+      }),
+    [costLimits.capMeter, costLimits.table],
+  )
+  const [meter, table] = edges
+  if (!meter || !table)
+    return ["the organization limit meter or the usage table is not shown"]
+  return Math.abs(meter[0] - table[0]) > 0.5 || Math.abs(meter[1] - table[1]) > 0.5
+    ? [
+        `the organization limit meter runs ${meter[0]} to ${meter[1]} px and the table below it ${table[0]} to ${table[1]} px: the meter spans the page as the table does`,
+      ]
+    : []
+}
+
+async function openTeamsTab(page, tab) {
+  await page.keyboard.press(keys.settings)
+  await page.locator(css.settingsCategory, { hasText: names.teams }).click()
+  await page.locator(css.settingsTab, { hasText: tab }).click()
+}

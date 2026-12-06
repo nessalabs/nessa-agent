@@ -298,6 +298,31 @@ fn spec_tprof_003_bind_policy() {
 }
 
 #[test]
+fn spec_tturn_001_a_person_chooses_no_runtime_in_a_team_chat() {
+    let policy = grouped();
+    let org = organization("org");
+    let who = principal("owner");
+    let chat = Owner::new(org.clone(), group("team"));
+    let personal = Owner::person(org.clone(), who.clone());
+    let choose = |owner, team_profiles| {
+        allowed(&policy.evaluate(&as_person(
+            &org,
+            &who,
+            AccessAction::ChooseRuntime,
+            chat_resource(owner, false),
+            RequestShape {
+                team_profiles,
+                ..RequestShape::default()
+            },
+        )))
+    };
+    assert!(!choose(&chat, true));
+    assert!(choose(&chat, false));
+    assert!(choose(&personal, true));
+    assert!(choose(&personal, false));
+}
+
+#[test]
 fn spec_tprof_007_use_policy() {
     let org = organization("org");
     let who = principal("owner");

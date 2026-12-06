@@ -17,9 +17,11 @@ import {
   settled,
 } from "../lib/stress-shared.mjs"
 import { openTeams } from "./teams.mjs"
+import { organizationPays } from "../lib/stress-groups.mjs"
 
 export const plan = {
   knob: "teamChatProfiles",
+  needs: ["modelProvider"],
   default: 1,
   what: "team chats pick a profile in the window: a profile added from the team's page in Settings › Teams (Add profile, its sheet's name, agent and model) is listed by the gateway for the team; in a project the team owns, a new chat with that one profile shows it on the composer and its first message runs bound to it; with a second profile a new chat shows none, Send opens the profile menu instead of sending, and the profile picked there sends the message bound to it",
   after: 322,
@@ -46,6 +48,7 @@ export default async function teamChatProfileStep(run, step, failures) {
     }
     const listed = await admin.groups.list()
     const root = listed.groups.find((each) => each.parentId == null)
+    await organizationPays(run, admin, root.id)
     const teamName = `${base} team`
     const team = await admin.groups.create(listed.revision, root.id, teamName)
     made.teamId = team.groupId
