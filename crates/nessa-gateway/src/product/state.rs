@@ -272,6 +272,7 @@ pub struct MachineRoutes {
     pub workspaces: Option<Arc<crate::workspaces::application::Workspaces>>,
     #[cfg(unix)]
     pub cloud_boxes: Option<Arc<crate::workspaces::application::CloudBoxes>>,
+    pub cloud_aws: Option<Arc<nessa_aws_setup::application::Desk>>,
     pub remote_gateways: Option<Arc<crate::remote_gateways::application::RemoteGateways>>,
 }
 
@@ -773,6 +774,10 @@ impl ProductRouteState {
         cloud_boxes: Arc<crate::workspaces::application::CloudBoxes>,
     ) -> Self {
         self.machines.cloud_boxes = Some(cloud_boxes);
+        self
+    }
+    pub fn with_cloud_aws(mut self, desk: Arc<nessa_aws_setup::application::Desk>) -> Self {
+        self.machines.cloud_aws = Some(desk);
         self
     }
     pub fn with_remote_gateways(

@@ -100,6 +100,7 @@ nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-secrets = { path = "../nessa-secrets" }
 nessa-kms-aws = { path = "../nessa-kms-aws" }
 nessa-aws = { path = "../nessa-aws" }
+nessa-aws-setup = { path = "../nessa-aws-setup" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-sandbox = { path = "../nessa-sandbox" }
 

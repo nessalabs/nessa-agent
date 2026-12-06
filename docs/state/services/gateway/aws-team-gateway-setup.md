@@ -16,6 +16,7 @@ sources:
   - deploy/aws/cdk/README.md
   - deploy/aws/cdk/lib/nessa-stack.ts
   - crates/nessa-aws-setup/src/domain/setup.rs
+  - crates/nessa-aws-setup/src/domain/desk.rs
   - crates/nessa-aws-setup/src/infrastructure/cloudformation.rs
   - crates/nessa-aws-setup/src/infrastructure/gateway_release.rs
   - deploy/aws/cdk/lib/boot/gateway-boot.sh
@@ -111,6 +112,24 @@ stateDiagram-v2
 | Stale answers | Every answer carries the run that asked. An answer for another run changes nothing. |
 | Lost answers | A lost plan answer is asked again under the same run and names the same change set. A lost execute answer is asked again; CloudFormation refuses the second one, and the app then follows the stack. |
 | After a restart | The app remembers nothing. It looks again. A stack that is changing is followed until it settles and then looked at again, since the app cannot tell the change was its own. |
+
+## The open setup
+
+The gateway on the admin's computer holds at most one flow at a time, and the
+window drives it through `cloud.aws.*`. That holder is its own small machine
+(`crates/nessa-aws-setup/src/domain/desk.rs`), outside the model above:
+
+| Event | What happens |
+| --- | --- |
+| Begin | A new setup gets the next name. The earlier one, if any, is left: it takes no more presses and starts no more calls. |
+| Press | Taken only when it names the open setup and that setup's current run. Otherwise it is refused and nothing is called. The answer is the setup as it stands right after the press; the calls run behind it. |
+| Close | Leaves the setup it names, when that is the open one. |
+
+AWS keeps doing whatever a left setup had started. The next setup looks
+again and follows the stack, as after a restart. An exhaustive walk of
+Begin and Close six deep checks that a name is never used twice, that every
+setup that is over was left exactly once, and that a left setup never takes
+a press.
 
 ## Why each step is there
 

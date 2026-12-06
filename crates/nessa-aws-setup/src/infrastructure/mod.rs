@@ -1,3 +1,4 @@
+mod accounts;
 mod aws_cli;
 mod cloudformation;
 #[cfg(feature = "fake")]
@@ -7,6 +8,7 @@ mod host_image;
 mod memory;
 mod profile_keys;
 
+pub use accounts::{ProfileAccounts, Reach, Timing};
 pub use aws_cli::AwsCli;
 pub use cloudformation::{
     Capability, CloudFormationStacks, Template, API_VERSION, CELL_TAG, DEPLOYMENT_TAG,

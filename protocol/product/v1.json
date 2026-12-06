@@ -607,7 +607,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 255,
+          "maxItems": 264,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -12770,6 +12770,309 @@
       },
       "required": ["cloud"],
       "description": "The cloud new thread VMs are made on."
+    },
+    "AwsSetupErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "aws_setup_unavailable",
+        "aws_setup_not_open",
+        "aws_setup_moved_on",
+        "aws_profile_unknown",
+        "aws_region_needed",
+        "aws_denied",
+        "aws_unavailable",
+        "aws_stack_stuck"
+      ],
+      "description": "Typed refusals of the AWS setup methods. Unavailable: this gateway does not offer the setup. Not open: no setup is open. Moved on: the press named a setup or an attempt that is over. The last three say why opening the profile's AWS clients or reading the release failed."
+    },
+    "AwsProfileKind": {
+      "type": "string",
+      "enum": ["keys", "singleSignOn", "assumedRole", "process", "other"],
+      "description": "How an AWS profile gets its keys."
+    },
+    "AwsProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Profile name as the AWS files spell it."
+        },
+        "region": {
+          "type": "string",
+          "description": "Region the profile names, when it names one."
+        },
+        "kind": {
+          "$ref": "#/$defs/AwsProfileKind",
+          "description": "How the profile gets its keys."
+        }
+      },
+      "required": ["name", "kind"],
+      "description": "One AWS profile found on this computer."
+    },
+    "AwsProfilesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profiles": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AwsProfile" },
+          "maxItems": 64,
+          "description": "Profiles in the AWS config and credentials files, in file order. At most 64."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "True when the files hold more profiles than are listed."
+        }
+      },
+      "required": ["profiles", "truncated"],
+      "description": "The AWS profiles this computer has."
+    },
+    "AwsSetupStep": {
+      "type": "string",
+      "enum": [
+        "looking",
+        "foreign",
+        "offering",
+        "planning",
+        "shown",
+        "executing",
+        "following",
+        "protecting",
+        "verifying",
+        "removable",
+        "removing",
+        "ready",
+        "undone",
+        "notServing"
+      ],
+      "description": "Where the AWS team gateway setup stands."
+    },
+    "AwsSetupOffer": {
+      "type": "string",
+      "enum": ["create", "update"],
+      "description": "What the setup offers to do to the stack."
+    },
+    "AwsChangeAction": {
+      "type": "string",
+      "enum": ["add", "modify", "remove"],
+      "description": "What a change set does to one resource."
+    },
+    "AwsChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/AwsChangeAction",
+          "description": "What happens to the resource."
+        },
+        "logicalId": {
+          "type": "string",
+          "description": "The resource's name in the template."
+        },
+        "kind": {
+          "type": "string",
+          "description": "The resource's CloudFormation type."
+        },
+        "replaces": {
+          "type": "boolean",
+          "description": "True when the change replaces the resource instead of changing it in place."
+        }
+      },
+      "required": ["action", "logicalId", "kind", "replaces"],
+      "description": "One resource a change set would change."
+    },
+    "AwsSetupTrouble": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Stable code for the kind of trouble."
+        },
+        "message": { "type": "string", "description": "What AWS or this computer said." }
+      },
+      "required": ["code", "message"],
+      "description": "Why the setup's last step did not finish."
+    },
+    "AwsSetupView": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Names this setup; a press must carry it."
+        },
+        "run": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Names this attempt within the setup; a press must carry it."
+        },
+        "profile": { "type": "string", "description": "The AWS profile the setup uses." },
+        "region": {
+          "type": "string",
+          "description": "The AWS region the setup works in."
+        },
+        "release": {
+          "type": "string",
+          "description": "The Nessa release the setup installs."
+        },
+        "step": {
+          "$ref": "#/$defs/AwsSetupStep",
+          "description": "Where the setup stands."
+        },
+        "offer": {
+          "$ref": "#/$defs/AwsSetupOffer",
+          "description": "What is offered, planned or shown, when the step has one."
+        },
+        "changes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AwsChange" },
+          "maxItems": 256,
+          "description": "The changes of the change set being shown or applied. At most 256."
+        },
+        "truncated": {
+          "x-continues": "changes",
+          "type": "boolean",
+          "description": "True when the change set holds more changes than are listed."
+        },
+        "trouble": {
+          "$ref": "#/$defs/AwsSetupTrouble",
+          "description": "Why the last step did not finish, when it did not."
+        }
+      },
+      "required": [
+        "setup",
+        "run",
+        "profile",
+        "region",
+        "release",
+        "step",
+        "changes",
+        "truncated"
+      ],
+      "description": "The AWS team gateway setup as the gateway holds it."
+    },
+    "AwsSetupResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": {
+          "$ref": "#/$defs/AwsSetupView",
+          "description": "The setup after the request was taken."
+        }
+      },
+      "required": ["setup"],
+      "description": "The setup after a request."
+    },
+    "AwsSetupReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": {
+          "$ref": "#/$defs/AwsSetupView",
+          "description": "The open setup, absent when none is open."
+        }
+      },
+      "required": [],
+      "description": "The open AWS setup, when there is one."
+    },
+    "AwsSetupBeginParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "type": "string",
+          "description": "The AWS profile to use.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "region": {
+          "type": "string",
+          "description": "The region to work in when the profile names none or another is wanted.",
+          "minLength": 1,
+          "maxLength": 32
+        }
+      },
+      "required": ["profile"],
+      "description": "Open a setup for one AWS profile, leaving any earlier one."
+    },
+    "AwsSetupForm": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gatewayAddress": {
+          "type": "string",
+          "description": "The name the gateway will answer at.",
+          "minLength": 1,
+          "maxLength": 253
+        },
+        "hostedZoneId": {
+          "type": "string",
+          "description": "The Route 53 zone that holds the name, when AWS should make the record.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "adminEmail": {
+          "type": "string",
+          "description": "The first admin's email address.",
+          "minLength": 3,
+          "maxLength": 254
+        }
+      },
+      "required": ["gatewayAddress", "adminEmail"],
+      "description": "What the admin fills in for a first setup."
+    },
+    "AwsSetupPlanParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The setup the window saw."
+        },
+        "run": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The attempt the window saw."
+        },
+        "form": {
+          "$ref": "#/$defs/AwsSetupForm",
+          "description": "The form, for a first setup."
+        }
+      },
+      "required": ["setup", "run"],
+      "description": "Ask AWS for the change set of what is offered."
+    },
+    "AwsSetupPressParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The setup the window saw."
+        },
+        "run": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The attempt the window saw."
+        }
+      },
+      "required": ["setup", "run"],
+      "description": "A press on the setup the window saw."
+    },
+    "AwsSetupCloseParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": { "type": "integer", "minimum": 0, "description": "The setup to close." }
+      },
+      "required": ["setup"],
+      "description": "Close a setup; AWS keeps whatever it was doing."
     },
     "CloudBoxState": {
       "type": "string",

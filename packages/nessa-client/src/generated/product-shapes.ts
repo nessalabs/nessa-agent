@@ -60,6 +60,23 @@ export type ProductShapeName =
   | "AttachmentWriteParams"
   | "AttachmentWriteResult"
   | "AuthorizeParameter"
+  | "AwsChange"
+  | "AwsChangeAction"
+  | "AwsProfile"
+  | "AwsProfileKind"
+  | "AwsProfilesResult"
+  | "AwsSetupBeginParams"
+  | "AwsSetupCloseParams"
+  | "AwsSetupErrorCode"
+  | "AwsSetupForm"
+  | "AwsSetupOffer"
+  | "AwsSetupPlanParams"
+  | "AwsSetupPressParams"
+  | "AwsSetupReadResult"
+  | "AwsSetupResult"
+  | "AwsSetupStep"
+  | "AwsSetupTrouble"
+  | "AwsSetupView"
   | "BoatErrorCode"
   | "BoatRuntimeSelection"
   | "BoatSaveParams"
@@ -918,6 +935,15 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "cloud.read": ["CloudChoice"],
   "cloud.choose": ["CloudChoice"],
   "preview.open": null,
+  "cloud.aws.profiles": ["AwsProfilesResult"],
+  "cloud.aws.begin": ["AwsSetupResult"],
+  "cloud.aws.read": ["AwsSetupReadResult"],
+  "cloud.aws.plan": ["AwsSetupResult"],
+  "cloud.aws.back": ["AwsSetupResult"],
+  "cloud.aws.approve": ["AwsSetupResult"],
+  "cloud.aws.remove": ["AwsSetupResult"],
+  "cloud.aws.again": ["AwsSetupResult"],
+  "cloud.aws.close": null,
   "cloud.boxes.list": ["CloudBoxesListResult"],
   "cloud.boxes.create": ["CloudBoxCreateResult"],
   "cloud.boxes.ensure": ["CloudBoxCreateResult"],
@@ -1143,6 +1169,38 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"received":{"type":["integer"],"minimum":0},"digest":{"type":["string","null"],"minLength":71,"maxLength":71,"pattern":"^sha256:[0-9a-f]{64}$"},"mimeType":{"type":["string","null"],"minLength":3,"maxLength":127},"size":{"type":["integer","null"],"minimum":1}},"required":["received","digest","mimeType","size"]}',
   AuthorizeParameter:
     '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":64},"value":{"type":["string"],"minLength":1,"maxLength":256}},"required":["name","value"]}',
+  AwsChange:
+    '{"type":["object"],"additionalProperties":false,"properties":{"action":{"$ref":"AwsChangeAction"},"logicalId":{"type":["string"]},"kind":{"type":["string"]},"replaces":{"type":["boolean"]}},"required":["action","logicalId","kind","replaces"]}',
+  AwsChangeAction: '{"type":["string"],"enum":["add","modify","remove"]}',
+  AwsProfile:
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"]},"region":{"type":["string"]},"kind":{"$ref":"AwsProfileKind"}},"required":["name","kind"]}',
+  AwsProfileKind:
+    '{"type":["string"],"enum":["keys","singleSignOn","assumedRole","process","other"]}',
+  AwsProfilesResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"profiles":{"type":["array"],"items":{"$ref":"AwsProfile"},"maxItems":64},"truncated":{"type":["boolean"]}},"required":["profiles","truncated"]}',
+  AwsSetupBeginParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"profile":{"type":["string"],"minLength":1,"maxLength":64},"region":{"type":["string"],"minLength":1,"maxLength":32}},"required":["profile"]}',
+  AwsSetupCloseParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"type":["integer"],"minimum":0}},"required":["setup"]}',
+  AwsSetupErrorCode:
+    '{"type":["string"],"enum":["invalid_request","aws_setup_unavailable","aws_setup_not_open","aws_setup_moved_on","aws_profile_unknown","aws_region_needed","aws_denied","aws_unavailable","aws_stack_stuck"]}',
+  AwsSetupForm:
+    '{"type":["object"],"additionalProperties":false,"properties":{"gatewayAddress":{"type":["string"],"minLength":1,"maxLength":253},"hostedZoneId":{"type":["string"],"minLength":1,"maxLength":64},"adminEmail":{"type":["string"],"minLength":3,"maxLength":254}},"required":["gatewayAddress","adminEmail"]}',
+  AwsSetupOffer: '{"type":["string"],"enum":["create","update"]}',
+  AwsSetupPlanParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"type":["integer"],"minimum":0},"run":{"type":["integer"],"minimum":0},"form":{"$ref":"AwsSetupForm"}},"required":["setup","run"]}',
+  AwsSetupPressParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"type":["integer"],"minimum":0},"run":{"type":["integer"],"minimum":0}},"required":["setup","run"]}',
+  AwsSetupReadResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"$ref":"AwsSetupView"}},"required":[]}',
+  AwsSetupResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"$ref":"AwsSetupView"}},"required":["setup"]}',
+  AwsSetupStep:
+    '{"type":["string"],"enum":["looking","foreign","offering","planning","shown","executing","following","protecting","verifying","removable","removing","ready","undone","notServing"]}',
+  AwsSetupTrouble:
+    '{"type":["object"],"additionalProperties":false,"properties":{"code":{"type":["string"]},"message":{"type":["string"]}},"required":["code","message"]}',
+  AwsSetupView:
+    '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"type":["integer"],"minimum":0},"run":{"type":["integer"],"minimum":0},"profile":{"type":["string"]},"region":{"type":["string"]},"release":{"type":["string"]},"step":{"$ref":"AwsSetupStep"},"offer":{"$ref":"AwsSetupOffer"},"changes":{"type":["array"],"items":{"$ref":"AwsChange"},"maxItems":256},"truncated":{"type":["boolean"]},"trouble":{"$ref":"AwsSetupTrouble"}},"required":["setup","run","profile","region","release","step","changes","truncated"]}',
   BoatErrorCode:
     '{"type":["string"],"enum":["vault_locked","boat_not_configured","invalid_request","boat_storage_unavailable","boat_resource_missing","boat_unreachable","boat_worker_unavailable","boat_environment_blocks_credentials","boat_provisioning_uncertain","boat_cleanup_uncertain","boat_sign_in_unavailable"]}',
   BoatRuntimeSelection: '{"type":["string"],"enum":["default","never","after"]}',
@@ -2165,7 +2223,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ProductResource:
     '{"type":["object"],"additionalProperties":false,"properties":{"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"id":{"type":["string"],"minLength":1,"maxLength":256}},"required":["organizationId","id"]}',
   ProductSessionReady:
-    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":16},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":255}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","grants","methods"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":16},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":264}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","grants","methods"]}',
   ProductSurface:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ProductSurfaceKind"},"instance":{"type":["string"],"minLength":1,"maxLength":256}},"required":["kind","instance"]}',
   ProductSurfaceKind: '{"type":["string"],"enum":["panel","web","desktop","cli"]}',

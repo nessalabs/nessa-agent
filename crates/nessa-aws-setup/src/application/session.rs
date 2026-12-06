@@ -14,6 +14,17 @@ pub struct View {
     pub trouble: Option<StackError>,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Press {
+    Plan(Option<Form>),
+    Back,
+    Approve,
+    Remove,
+    Again,
+}
+
+pub struct Work(VecDeque<(Run, Effect)>);
+
 enum Carried {
     Nothing,
     Form(Option<Form>),
@@ -26,6 +37,7 @@ struct Held {
     plan: Option<Plan>,
     trouble: Option<StackError>,
     lost_executes: u32,
+    left: bool,
 }
 
 pub struct SetupSession<S, R> {
@@ -50,6 +62,7 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
                 plan: None,
                 trouble: None,
                 lost_executes: 0,
+                left: false,
             }),
         }
     }
@@ -76,39 +89,59 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
         }
     }
 
-    pub async fn begin(&self) {
+    pub fn look(&self) -> Work {
         let run = self.held().setup.run();
-        self.perform(VecDeque::from([(run, Effect::Look)])).await;
+        Work(VecDeque::from([(run, Effect::Look)]))
+    }
+
+    pub fn take(&self, press: Press) -> Work {
+        let (event, carried) = match press {
+            Press::Plan(form) => (Event::PlanPressed, Carried::Form(form)),
+            Press::Back => (Event::BackPressed, Carried::Nothing),
+            Press::Approve => (Event::ApprovePressed, Carried::Nothing),
+            Press::Remove => (Event::RemovePressed, Carried::Nothing),
+            Press::Again => (Event::AgainPressed, Carried::Nothing),
+        };
+        Work(self.feed(event, carried))
+    }
+
+    pub async fn finish(&self, work: Work) {
+        self.perform(work.0).await;
+    }
+
+    pub fn leave(&self) {
+        self.held().left = true;
+    }
+
+    pub async fn begin(&self) {
+        self.finish(self.look()).await;
     }
 
     pub async fn plan(&self, form: Option<Form>) {
-        let effects = self.feed(Event::PlanPressed, Carried::Form(form));
-        self.perform(effects).await;
+        self.finish(self.take(Press::Plan(form))).await;
     }
 
     pub async fn back(&self) {
-        self.press(Event::BackPressed).await;
+        self.finish(self.take(Press::Back)).await;
     }
 
     pub async fn approve(&self) {
-        self.press(Event::ApprovePressed).await;
+        self.finish(self.take(Press::Approve)).await;
     }
 
     pub async fn remove(&self) {
-        self.press(Event::RemovePressed).await;
+        self.finish(self.take(Press::Remove)).await;
     }
 
     pub async fn again(&self) {
-        self.press(Event::AgainPressed).await;
-    }
-
-    async fn press(&self, event: Event) {
-        let effects = self.feed(event, Carried::Nothing);
-        self.perform(effects).await;
+        self.finish(self.take(Press::Again)).await;
     }
 
     fn feed(&self, event: Event, carried: Carried) -> VecDeque<(Run, Effect)> {
         let mut held = self.held();
+        if held.left {
+            return VecDeque::new();
+        }
         let (setup, effects) = held.setup.apply(event);
         if setup != held.setup {
             held.trouble = None;
@@ -126,7 +159,7 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
 
     fn owns(&self, run: Run, effect: &Effect) -> bool {
         let held = self.held();
-        if held.setup.run() != run {
+        if held.left || held.setup.run() != run {
             return false;
         }
         match (effect, held.setup.step()) {
@@ -211,8 +244,11 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
                 }
             },
             Effect::Follow => loop {
-                if self.held().setup.run() != run {
-                    return Ok(None);
+                {
+                    let held = self.held();
+                    if held.left || held.setup.run() != run {
+                        return Ok(None);
+                    }
                 }
                 if let Some(settled) = self.stacks.settled().await? {
                     return plain(Event::Settled { run, settled });

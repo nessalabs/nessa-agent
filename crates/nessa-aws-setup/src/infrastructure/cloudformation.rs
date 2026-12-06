@@ -15,6 +15,8 @@ pub const DEPLOYMENT_TAG: &str = "nessa_deployment";
 pub const CELL_TAG: &str = "nessa_cell";
 pub const API_VERSION: &str = "2010-05-15";
 pub const MAX_TEMPLATE_BYTES: usize = 51_200;
+const SHIPPED_TEMPLATE: &str =
+    include_str!("../../../../deploy/aws/cdk/template/nessa.template.json");
 const SERVICE: &str = "cloudformation";
 const MAX_PAGES: usize = 20;
 const WAITS: u32 = 150;
@@ -100,6 +102,10 @@ pub struct Template {
 }
 
 impl Template {
+    pub fn shipped() -> Result<Self, String> {
+        Self::read(SHIPPED_TEMPLATE)
+    }
+
     pub fn read(body: &str) -> Result<Self, String> {
         if body.len() > MAX_TEMPLATE_BYTES {
             return Err(format!(

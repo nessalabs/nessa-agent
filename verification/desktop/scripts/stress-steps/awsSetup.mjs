@@ -1,0 +1,141 @@
+import { waitFor } from "../lib/gateway-stack.mjs"
+import { AWS_PROFILE, AWS_RELEASE } from "../stress-fixtures/awsAccount.mjs"
+
+export const plan = {
+  knob: "awsSetups",
+  default: 1,
+  what: "a team gateway set up in an AWS account through the gateway's own methods against a stand-in CloudFormation: the profile found, a first change set shown and applied, a creation AWS rolled back removed and tried again, a press from an earlier view refused with nothing called, the stack protected and the gateway asked which release it serves before ready, the same stack found ready by a second setup, and a setup that is closed",
+  after: 356,
+  needs: ["awsAccount"],
+  make: (knobs) =>
+    Array.from({ length: knobs.awsSetups }, (_, slot) => ({
+      kind: "awsSetup",
+      slot,
+    })),
+}
+
+const FORM = {
+  gatewayAddress: "team.stress.example.com",
+  adminEmail: "admin@stress.example.com",
+}
+
+export default async function awsSetupStep(run, step, failures) {
+  const say = (message) => failures.push(`awsSetup: ${message}`)
+  const account = run.stack.fixtures.awsAccount
+  if (!account) {
+    say("the awsAccount fixture did not start")
+    return
+  }
+  const wire = run.client.wire
+  const ask = (method, params = {}) => wire.request(`cloud.aws.${method}`, params)
+  const refusal = async (method, params) => {
+    try {
+      await ask(method, params)
+      return "answered"
+    } catch (error) {
+      return error?.code ?? String(error)
+    }
+  }
+  const reaches = async (steps, what) => {
+    let last
+    const reached = await waitFor(async () => {
+      last = (await ask("read")).setup
+      return steps.includes(last?.step)
+    }, 20_000)
+    if (!reached) throw new Error(`never reached ${what}: ${JSON.stringify(last)}`)
+    return last
+  }
+  const cloud = async (settled, what) => {
+    let last
+    const reached = await waitFor(async () => {
+      last = await account.state()
+      return settled(last)
+    }, 20_000)
+    if (!reached)
+      throw new Error(`the stand-in never showed ${what}: ${JSON.stringify(last)}`)
+    return last
+  }
+  const at = (view) => ({ setup: view.setup, run: view.run })
+
+  try {
+    await account.reset()
+    const { profiles } = await ask("profiles")
+    const found = profiles.find((profile) => profile.name === AWS_PROFILE)
+    if (found?.region !== account.region || found?.kind !== "keys")
+      say(`the profile was not listed as it is filed: ${JSON.stringify(profiles)}`)
+    if ((await refusal("begin", { profile: "nobody" })) !== "aws_profile_unknown")
+      say("a profile that is not filed was not refused")
+    if ((await refusal("begin", { profile: "no-region" })) !== "aws_region_needed")
+      say("a profile without a region was opened without one")
+
+    const begun = (await ask("begin", { profile: AWS_PROFILE })).setup
+    if (begun.release !== AWS_RELEASE || begun.region !== account.region)
+      say(`the setup does not name its release and region: ${JSON.stringify(begun)}`)
+    const offered = await reaches(["offering"], "the offer to create")
+    if (offered?.offer !== "create") say(`an empty account was not offered a create`)
+
+    const planned = (await ask("plan", { ...at(offered), form: FORM })).setup
+    if (planned.step !== "planning")
+      say(`the plan press did not answer at once: ${planned.step}`)
+    const shown = await reaches(["shown"], "the change set")
+    if (!shown?.changes?.length || shown.changes.some((each) => each.action !== "add"))
+      say(`a first change set does not show additions: ${JSON.stringify(shown?.changes)}`)
+    if (
+      (await refusal("approve", { setup: shown.setup + 1, run: shown.run })) !==
+      "aws_setup_moved_on"
+    )
+      say("a press naming another setup was taken")
+    if ((await account.state()).executions !== 0)
+      say("a refused press reached CloudFormation")
+
+    await ask("approve", at(shown))
+    await cloud((state) => state.executions === 1, "the execution")
+    if (!(await account.settle("undone"))) say("the stand-in had nothing to roll back")
+    const undone = await reaches(["undone"], "the creation AWS rolled back")
+    await ask("again", at(undone))
+    const failed = await reaches(["removable"], "the failed first creation")
+    if (failed.run === undone.run) say("trying again did not start a new attempt")
+    await ask("remove", at(failed))
+    const again = await reaches(["offering"], "the offer after the removal")
+    if (
+      (await account.state()).stacks.some((stack) => stack.status !== "DELETE_COMPLETE")
+    )
+      say("the rolled back stack was not removed")
+    if ((await refusal("approve", at(shown))) !== "aws_setup_moved_on")
+      say("a press from the earlier attempt was taken")
+
+    await ask("plan", { ...at(again), form: FORM })
+    const second = await reaches(["shown"], "the second change set")
+    await ask("approve", at(second))
+    await cloud((state) => state.executions === 2, "the second execution")
+    if (!(await account.settle("done"))) say("the stand-in had nothing to finish")
+    const ready = await reaches(["ready"], "ready")
+    const made = (await account.state()).stacks.find(
+      (stack) => stack.name === "Nessa" && stack.status === "CREATE_COMPLETE",
+    )
+    if (!made?.protected) say("ready was answered before termination protection")
+    if (!made?.tags?.nessa_deployment) say("the stack does not carry the deployment tag")
+    if (made?.parameters?.NessaVersion !== AWS_RELEASE)
+      say(`the stack was not given the release: ${JSON.stringify(made?.parameters)}`)
+    if (made?.parameters?.GatewayAddress !== FORM.gatewayAddress)
+      say("the stack was not given the form")
+    if (ready?.trouble) say(`ready carries trouble: ${JSON.stringify(ready.trouble)}`)
+
+    const next = (await ask("begin", { profile: AWS_PROFILE })).setup
+    if (next.setup === ready?.setup) say("a second setup kept the first one's name")
+    if ((await refusal("again", at(ready))) !== "aws_setup_moved_on")
+      say("the setup that was left still took a press")
+    await reaches(["ready"], "ready for the stack that is already there")
+    const after = await account.state()
+    if (after.executions !== 2 || after.plans !== 2)
+      say(`finding a ready stack changed it: ${JSON.stringify(after)}`)
+
+    const open = (await ask("read")).setup
+    await ask("close", { setup: open.setup })
+    if ((await ask("read")).setup) say("a closed setup is still open")
+    if ((await refusal("again", at(open))) !== "aws_setup_not_open")
+      say("a closed setup took a press")
+  } catch (error) {
+    say(error?.message ?? String(error))
+  }
+}

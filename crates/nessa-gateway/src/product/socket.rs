@@ -2855,6 +2855,15 @@ async fn dispatch_authorized(
         ProductMethod::CloudRead | ProductMethod::CloudChoose => {
             super::cloud::dispatch(state, session, frame).await
         }
+        ProductMethod::CloudAwsProfiles
+        | ProductMethod::CloudAwsBegin
+        | ProductMethod::CloudAwsRead
+        | ProductMethod::CloudAwsPlan
+        | ProductMethod::CloudAwsBack
+        | ProductMethod::CloudAwsApprove
+        | ProductMethod::CloudAwsRemove
+        | ProductMethod::CloudAwsAgain
+        | ProductMethod::CloudAwsClose => super::cloud_aws::dispatch(state, frame).await,
         ProductMethod::CloudBoxesList
         | ProductMethod::CloudBoxesCreate
         | ProductMethod::CloudBoxesEnsure

@@ -5595,6 +5595,239 @@ pub struct CloudChoice {
     pub cloud: Cloud,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AwsSetupErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "aws_setup_unavailable")]
+    AwsSetupUnavailable,
+    #[serde(rename = "aws_setup_not_open")]
+    AwsSetupNotOpen,
+    #[serde(rename = "aws_setup_moved_on")]
+    AwsSetupMovedOn,
+    #[serde(rename = "aws_profile_unknown")]
+    AwsProfileUnknown,
+    #[serde(rename = "aws_region_needed")]
+    AwsRegionNeeded,
+    #[serde(rename = "aws_denied")]
+    AwsDenied,
+    #[serde(rename = "aws_unavailable")]
+    AwsUnavailable,
+    #[serde(rename = "aws_stack_stuck")]
+    AwsStackStuck,
+}
+impl AwsSetupErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+            Self::AwsSetupNotOpen => "aws_setup_not_open",
+            Self::AwsSetupMovedOn => "aws_setup_moved_on",
+            Self::AwsProfileUnknown => "aws_profile_unknown",
+            Self::AwsRegionNeeded => "aws_region_needed",
+            Self::AwsDenied => "aws_denied",
+            Self::AwsUnavailable => "aws_unavailable",
+            Self::AwsStackStuck => "aws_stack_stuck",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AwsProfileKind {
+    #[serde(rename = "keys")]
+    Keys,
+    #[serde(rename = "singleSignOn")]
+    SingleSignOn,
+    #[serde(rename = "assumedRole")]
+    AssumedRole,
+    #[serde(rename = "process")]
+    Process,
+    #[serde(rename = "other")]
+    Other,
+}
+impl AwsProfileKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Keys => "keys",
+            Self::SingleSignOn => "singleSignOn",
+            Self::AssumedRole => "assumedRole",
+            Self::Process => "process",
+            Self::Other => "other",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsProfile {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+    pub kind: AwsProfileKind,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsProfilesResult {
+    pub profiles: Vec<AwsProfile>,
+    pub truncated: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AwsSetupStep {
+    #[serde(rename = "looking")]
+    Looking,
+    #[serde(rename = "foreign")]
+    Foreign,
+    #[serde(rename = "offering")]
+    Offering,
+    #[serde(rename = "planning")]
+    Planning,
+    #[serde(rename = "shown")]
+    Shown,
+    #[serde(rename = "executing")]
+    Executing,
+    #[serde(rename = "following")]
+    Following,
+    #[serde(rename = "protecting")]
+    Protecting,
+    #[serde(rename = "verifying")]
+    Verifying,
+    #[serde(rename = "removable")]
+    Removable,
+    #[serde(rename = "removing")]
+    Removing,
+    #[serde(rename = "ready")]
+    Ready,
+    #[serde(rename = "undone")]
+    Undone,
+    #[serde(rename = "notServing")]
+    NotServing,
+}
+impl AwsSetupStep {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Looking => "looking",
+            Self::Foreign => "foreign",
+            Self::Offering => "offering",
+            Self::Planning => "planning",
+            Self::Shown => "shown",
+            Self::Executing => "executing",
+            Self::Following => "following",
+            Self::Protecting => "protecting",
+            Self::Verifying => "verifying",
+            Self::Removable => "removable",
+            Self::Removing => "removing",
+            Self::Ready => "ready",
+            Self::Undone => "undone",
+            Self::NotServing => "notServing",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AwsSetupOffer {
+    #[serde(rename = "create")]
+    Create,
+    #[serde(rename = "update")]
+    Update,
+}
+impl AwsSetupOffer {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Create => "create",
+            Self::Update => "update",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AwsChangeAction {
+    #[serde(rename = "add")]
+    Add,
+    #[serde(rename = "modify")]
+    Modify,
+    #[serde(rename = "remove")]
+    Remove,
+}
+impl AwsChangeAction {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Add => "add",
+            Self::Modify => "modify",
+            Self::Remove => "remove",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsChange {
+    pub action: AwsChangeAction,
+    pub logical_id: String,
+    pub kind: String,
+    pub replaces: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSetupTrouble {
+    pub code: String,
+    pub message: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSetupView {
+    pub setup: u64,
+    pub run: u64,
+    pub profile: String,
+    pub region: String,
+    pub release: String,
+    pub step: AwsSetupStep,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offer: Option<AwsSetupOffer>,
+    pub changes: Vec<AwsChange>,
+    pub truncated: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trouble: Option<AwsSetupTrouble>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSetupResult {
+    pub setup: AwsSetupView,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSetupReadResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<AwsSetupView>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSetupBeginParams {
+    pub profile: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSetupForm {
+    pub gateway_address: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hosted_zone_id: Option<String>,
+    pub admin_email: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSetupPlanParams {
+    pub setup: u64,
+    pub run: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<AwsSetupForm>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSetupPressParams {
+    pub setup: u64,
+    pub run: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSetupCloseParams {
+    pub setup: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum CloudBoxState {
     #[serde(rename = "provisioning")]
     Provisioning,
@@ -8268,6 +8501,15 @@ pub mod product_method {
     pub const CLOUD_READ: &str = "cloud.read";
     pub const CLOUD_CHOOSE: &str = "cloud.choose";
     pub const PREVIEW_OPEN: &str = "preview.open";
+    pub const CLOUD_AWS_PROFILES: &str = "cloud.aws.profiles";
+    pub const CLOUD_AWS_BEGIN: &str = "cloud.aws.begin";
+    pub const CLOUD_AWS_READ: &str = "cloud.aws.read";
+    pub const CLOUD_AWS_PLAN: &str = "cloud.aws.plan";
+    pub const CLOUD_AWS_BACK: &str = "cloud.aws.back";
+    pub const CLOUD_AWS_APPROVE: &str = "cloud.aws.approve";
+    pub const CLOUD_AWS_REMOVE: &str = "cloud.aws.remove";
+    pub const CLOUD_AWS_AGAIN: &str = "cloud.aws.again";
+    pub const CLOUD_AWS_CLOSE: &str = "cloud.aws.close";
     pub const CLOUD_BOXES_LIST: &str = "cloud.boxes.list";
     pub const CLOUD_BOXES_CREATE: &str = "cloud.boxes.create";
     pub const CLOUD_BOXES_ENSURE: &str = "cloud.boxes.ensure";
@@ -8560,7 +8802,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 255
+                items.len() <= 264
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -8754,6 +8996,15 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "cloud.read",
     "cloud.choose",
     "preview.open",
+    "cloud.aws.profiles",
+    "cloud.aws.begin",
+    "cloud.aws.read",
+    "cloud.aws.plan",
+    "cloud.aws.back",
+    "cloud.aws.approve",
+    "cloud.aws.remove",
+    "cloud.aws.again",
+    "cloud.aws.close",
     "cloud.boxes.list",
     "cloud.boxes.create",
     "cloud.boxes.ensure",
@@ -9246,6 +9497,24 @@ pub enum ProductMethod {
     CloudChoose,
     /// `preview.open`
     PreviewOpen,
+    /// `cloud.aws.profiles`
+    CloudAwsProfiles,
+    /// `cloud.aws.begin`
+    CloudAwsBegin,
+    /// `cloud.aws.read`
+    CloudAwsRead,
+    /// `cloud.aws.plan`
+    CloudAwsPlan,
+    /// `cloud.aws.back`
+    CloudAwsBack,
+    /// `cloud.aws.approve`
+    CloudAwsApprove,
+    /// `cloud.aws.remove`
+    CloudAwsRemove,
+    /// `cloud.aws.again`
+    CloudAwsAgain,
+    /// `cloud.aws.close`
+    CloudAwsClose,
     /// `cloud.boxes.list`
     CloudBoxesList,
     /// `cloud.boxes.create`
@@ -9594,6 +9863,15 @@ impl ProductMethod {
         ProductMethod::CloudRead,
         ProductMethod::CloudChoose,
         ProductMethod::PreviewOpen,
+        ProductMethod::CloudAwsProfiles,
+        ProductMethod::CloudAwsBegin,
+        ProductMethod::CloudAwsRead,
+        ProductMethod::CloudAwsPlan,
+        ProductMethod::CloudAwsBack,
+        ProductMethod::CloudAwsApprove,
+        ProductMethod::CloudAwsRemove,
+        ProductMethod::CloudAwsAgain,
+        ProductMethod::CloudAwsClose,
         ProductMethod::CloudBoxesList,
         ProductMethod::CloudBoxesCreate,
         ProductMethod::CloudBoxesEnsure,
@@ -9862,6 +10140,15 @@ impl ProductMethod {
             "cloud.read" => Some(ProductMethod::CloudRead),
             "cloud.choose" => Some(ProductMethod::CloudChoose),
             "preview.open" => Some(ProductMethod::PreviewOpen),
+            "cloud.aws.profiles" => Some(ProductMethod::CloudAwsProfiles),
+            "cloud.aws.begin" => Some(ProductMethod::CloudAwsBegin),
+            "cloud.aws.read" => Some(ProductMethod::CloudAwsRead),
+            "cloud.aws.plan" => Some(ProductMethod::CloudAwsPlan),
+            "cloud.aws.back" => Some(ProductMethod::CloudAwsBack),
+            "cloud.aws.approve" => Some(ProductMethod::CloudAwsApprove),
+            "cloud.aws.remove" => Some(ProductMethod::CloudAwsRemove),
+            "cloud.aws.again" => Some(ProductMethod::CloudAwsAgain),
+            "cloud.aws.close" => Some(ProductMethod::CloudAwsClose),
             "cloud.boxes.list" => Some(ProductMethod::CloudBoxesList),
             "cloud.boxes.create" => Some(ProductMethod::CloudBoxesCreate),
             "cloud.boxes.ensure" => Some(ProductMethod::CloudBoxesEnsure),
@@ -10127,6 +10414,15 @@ impl ProductMethod {
             ProductMethod::CloudRead => "cloud.read",
             ProductMethod::CloudChoose => "cloud.choose",
             ProductMethod::PreviewOpen => "preview.open",
+            ProductMethod::CloudAwsProfiles => "cloud.aws.profiles",
+            ProductMethod::CloudAwsBegin => "cloud.aws.begin",
+            ProductMethod::CloudAwsRead => "cloud.aws.read",
+            ProductMethod::CloudAwsPlan => "cloud.aws.plan",
+            ProductMethod::CloudAwsBack => "cloud.aws.back",
+            ProductMethod::CloudAwsApprove => "cloud.aws.approve",
+            ProductMethod::CloudAwsRemove => "cloud.aws.remove",
+            ProductMethod::CloudAwsAgain => "cloud.aws.again",
+            ProductMethod::CloudAwsClose => "cloud.aws.close",
             ProductMethod::CloudBoxesList => "cloud.boxes.list",
             ProductMethod::CloudBoxesCreate => "cloud.boxes.create",
             ProductMethod::CloudBoxesEnsure => "cloud.boxes.ensure",
@@ -10390,6 +10686,15 @@ impl ProductMethod {
             ProductMethod::CloudRead => Some("credential.manage"),
             ProductMethod::CloudChoose => Some("credential.manage"),
             ProductMethod::PreviewOpen => Some("credential.manage"),
+            ProductMethod::CloudAwsProfiles => Some("credential.manage"),
+            ProductMethod::CloudAwsBegin => Some("credential.manage"),
+            ProductMethod::CloudAwsRead => Some("credential.manage"),
+            ProductMethod::CloudAwsPlan => Some("credential.manage"),
+            ProductMethod::CloudAwsBack => Some("credential.manage"),
+            ProductMethod::CloudAwsApprove => Some("credential.manage"),
+            ProductMethod::CloudAwsRemove => Some("credential.manage"),
+            ProductMethod::CloudAwsAgain => Some("credential.manage"),
+            ProductMethod::CloudAwsClose => Some("credential.manage"),
             ProductMethod::CloudBoxesList => Some("credential.manage"),
             ProductMethod::CloudBoxesCreate => Some("credential.manage"),
             ProductMethod::CloudBoxesEnsure => Some("credential.manage"),
@@ -10654,6 +10959,15 @@ impl ProductMethod {
             ProductMethod::CloudRead => false,
             ProductMethod::CloudChoose => false,
             ProductMethod::PreviewOpen => false,
+            ProductMethod::CloudAwsProfiles => false,
+            ProductMethod::CloudAwsBegin => false,
+            ProductMethod::CloudAwsRead => false,
+            ProductMethod::CloudAwsPlan => false,
+            ProductMethod::CloudAwsBack => false,
+            ProductMethod::CloudAwsApprove => false,
+            ProductMethod::CloudAwsRemove => false,
+            ProductMethod::CloudAwsAgain => false,
+            ProductMethod::CloudAwsClose => false,
             ProductMethod::CloudBoxesList => false,
             ProductMethod::CloudBoxesCreate => false,
             ProductMethod::CloudBoxesEnsure => false,
@@ -10916,6 +11230,15 @@ impl ProductMethod {
             ProductMethod::CloudRead => ProductLane::Requests,
             ProductMethod::CloudChoose => ProductLane::Requests,
             ProductMethod::PreviewOpen => ProductLane::Requests,
+            ProductMethod::CloudAwsProfiles => ProductLane::Requests,
+            ProductMethod::CloudAwsBegin => ProductLane::Requests,
+            ProductMethod::CloudAwsRead => ProductLane::Requests,
+            ProductMethod::CloudAwsPlan => ProductLane::Requests,
+            ProductMethod::CloudAwsBack => ProductLane::Requests,
+            ProductMethod::CloudAwsApprove => ProductLane::Requests,
+            ProductMethod::CloudAwsRemove => ProductLane::Requests,
+            ProductMethod::CloudAwsAgain => ProductLane::Requests,
+            ProductMethod::CloudAwsClose => ProductLane::Requests,
             ProductMethod::CloudBoxesList => ProductLane::Requests,
             ProductMethod::CloudBoxesCreate => ProductLane::Requests,
             ProductMethod::CloudBoxesEnsure => ProductLane::Requests,
@@ -11197,6 +11520,15 @@ impl ProductMethod {
             ProductMethod::CloudRead => Some(&["CloudChoice"]),
             ProductMethod::CloudChoose => Some(&["CloudChoice"]),
             ProductMethod::PreviewOpen => None,
+            ProductMethod::CloudAwsProfiles => Some(&["AwsProfilesResult"]),
+            ProductMethod::CloudAwsBegin => Some(&["AwsSetupResult"]),
+            ProductMethod::CloudAwsRead => Some(&["AwsSetupReadResult"]),
+            ProductMethod::CloudAwsPlan => Some(&["AwsSetupResult"]),
+            ProductMethod::CloudAwsBack => Some(&["AwsSetupResult"]),
+            ProductMethod::CloudAwsApprove => Some(&["AwsSetupResult"]),
+            ProductMethod::CloudAwsRemove => Some(&["AwsSetupResult"]),
+            ProductMethod::CloudAwsAgain => Some(&["AwsSetupResult"]),
+            ProductMethod::CloudAwsClose => None,
             ProductMethod::CloudBoxesList => Some(&["CloudBoxesListResult"]),
             ProductMethod::CloudBoxesCreate => Some(&["CloudBoxCreateResult"]),
             ProductMethod::CloudBoxesEnsure => Some(&["CloudBoxCreateResult"]),
@@ -11854,6 +12186,35 @@ impl ProductMethod {
             ProductMethod::PreviewOpen => ProductParams::PreviewOpen(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::CloudAwsProfiles => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::CloudAwsProfiles,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::CloudAwsBegin => ProductParams::CloudAwsBegin(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::CloudAwsRead => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::CloudAwsRead,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::CloudAwsPlan => ProductParams::CloudAwsPlan(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::CloudAwsBack => ProductParams::CloudAwsBack(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::CloudAwsApprove => ProductParams::CloudAwsApprove(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::CloudAwsRemove => ProductParams::CloudAwsRemove(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::CloudAwsAgain => ProductParams::CloudAwsAgain(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::CloudAwsClose => ProductParams::CloudAwsClose(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::CloudBoxesList => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::CloudBoxesList,
                 _ => return Err(ParamsRefused),
@@ -12304,6 +12665,15 @@ pub enum ProductParams {
     CloudRead,
     CloudChoose(CloudChooseParams),
     PreviewOpen(PreviewOpenParams),
+    CloudAwsProfiles,
+    CloudAwsBegin(AwsSetupBeginParams),
+    CloudAwsRead,
+    CloudAwsPlan(AwsSetupPlanParams),
+    CloudAwsBack(AwsSetupPressParams),
+    CloudAwsApprove(AwsSetupPressParams),
+    CloudAwsRemove(AwsSetupPressParams),
+    CloudAwsAgain(AwsSetupPressParams),
+    CloudAwsClose(AwsSetupCloseParams),
     CloudBoxesList,
     CloudBoxesCreate(CloudBoxCreateParams),
     CloudBoxesEnsure(CloudBoxEnsureParams),
@@ -12590,6 +12960,15 @@ impl ProductParams {
             ProductParams::CloudRead => ProductMethod::CloudRead,
             ProductParams::CloudChoose(_) => ProductMethod::CloudChoose,
             ProductParams::PreviewOpen(_) => ProductMethod::PreviewOpen,
+            ProductParams::CloudAwsProfiles => ProductMethod::CloudAwsProfiles,
+            ProductParams::CloudAwsBegin(_) => ProductMethod::CloudAwsBegin,
+            ProductParams::CloudAwsRead => ProductMethod::CloudAwsRead,
+            ProductParams::CloudAwsPlan(_) => ProductMethod::CloudAwsPlan,
+            ProductParams::CloudAwsBack(_) => ProductMethod::CloudAwsBack,
+            ProductParams::CloudAwsApprove(_) => ProductMethod::CloudAwsApprove,
+            ProductParams::CloudAwsRemove(_) => ProductMethod::CloudAwsRemove,
+            ProductParams::CloudAwsAgain(_) => ProductMethod::CloudAwsAgain,
+            ProductParams::CloudAwsClose(_) => ProductMethod::CloudAwsClose,
             ProductParams::CloudBoxesList => ProductMethod::CloudBoxesList,
             ProductParams::CloudBoxesCreate(_) => ProductMethod::CloudBoxesCreate,
             ProductParams::CloudBoxesEnsure(_) => ProductMethod::CloudBoxesEnsure,

@@ -417,6 +417,8 @@ jobs:
           cargo build -p nessa-sandbox-runner --bins
           # The key service a replica pair seals its secrets with (stress fixture enterpriseOrg).
           cargo build -p nessa-kms-aws --features fake --bins
+          # The CloudFormation stand-in (stress fixture awsAccount).
+          cargo build -p nessa-aws-setup --features fake --bins
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       # nessa service against this gateway in a temp HOME with a fake
@@ -539,6 +541,8 @@ jobs:
           cargo build -p nessa-sandbox-runner --bins
           # The key service a replica pair seals its secrets with (stress fixture enterpriseOrg).
           cargo build -p nessa-kms-aws --features fake --bins
+          # The CloudFormation stand-in (stress fixture awsAccount).
+          cargo build -p nessa-aws-setup --features fake --bins
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       # The peer step enrolls through this example. It is not the gateway

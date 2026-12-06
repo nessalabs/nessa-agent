@@ -46,6 +46,8 @@ The app deploys its synthesized template as a change set.
   Required scenarios: a-first-setup-takes-the-regions-current-amazon-linux-image
 - **AWSDEP-012**: The profiles the admin picks from are the ones in the AWS config and credentials files, each with its region and how it gets credentials. Listing them reads no secret.
   Required scenarios: profiles-come-from-both-files-with-their-region-and-kind, no-secret-is-read-into-a-profile, missing-files-list-no-profiles
+- **AWSDEP-016**: The gateway on the admin's computer holds one open setup, and the window drives it. Opening a setup for a profile leaves any earlier one, which then does no more work. Every press names the setup and the attempt the window saw; a press that names another is refused and calls nothing in AWS. A press answers at once with the setup as it now stands, and the work goes on behind it, so the window reads the setup again to follow it. A setup needs a profile that is filed and a region.
+  Required scenarios: every-walk-keeps-one-open-setup-and-refuses-presses-for-any-other, a-press-answers-at-once-and-the-work-goes-on, a-press-from-an-earlier-view-is-refused-and-calls-nothing, picking-a-profile-again-leaves-the-earlier-setup, a-setup-needs-a-known-profile-and-a-region, closing-ends-the-setup-and-only-its-own
 
 ## Plan
 
@@ -54,7 +56,7 @@ The app deploys its synthesized template as a change set.
 - [x] `setup-flow` The flow's rules in code (`crates/nessa-aws-setup`), walked through every transition.
 - [x] `setup-calls` The CloudFormation calls behind the flow (`crates/nessa-aws-setup/src/infrastructure/cloudformation.rs`) on the signed call every AWS client shares, and an HTTP stand-in that refuses what CloudFormation refuses.
 - [x] `setup-adapters` Credentials for the picked profile, the host image, and the gateway's own answer.
-- [ ] `setup` AWS setup in the app: the gateway methods the window calls, and a stress step.
+- [x] `setup` AWS setup in the app: the gateway methods the window calls (`cloud.aws.*`), and the stress step `awsSetup`.
 - [ ] `desktop` The desktop flow: Add a cloud, AWS, changes first, invite page.
 - [ ] `live-run` A run against a real account.
 
@@ -62,6 +64,7 @@ The app deploys its synthesized template as a change set.
 
 - AWSDEP-001 to AWSDEP-008: `deploy/aws/cdk/test/stack.test.ts`, run by the `gateway-contract` job of the pull request gate with cdk-nag, cfn-lint and shellcheck. No check needs an AWS account.
 - AWSDEP-009 to AWSDEP-011: `crates/nessa-aws-setup/src/domain/setup.rs` walks every transition, and `crates/nessa-aws-setup/tests/session.rs` runs every whole setup twice (`spec_awsdep_NNN_scenario`): against an in-memory CloudFormation, and through the real client against an HTTP stand-in that checks each request's signature, reads the committed template, and refuses what CloudFormation refuses. The model has fourteen negative controls.
+- AWSDEP-016: `crates/nessa-aws-setup/src/domain/desk.rs` walks every sequence of opening and closing six deep, and `crates/nessa-aws-setup/tests/desk.rs` runs the holder of the open setup against the in-memory CloudFormation. The stress step `awsSetup` drives the same methods through a running gateway against the HTTP stand-in: a rolled back creation removed and tried again, a stale press refused, ready only after protection and the gateway's answer.
 - AWSDEP-013 to AWSDEP-015, and the asking half of AWSDEP-011: the same file, the real adapters against the stand-in (which also answers the parameter store and the gateway's `/health`), and a small program standing in for the AWS CLI.
 
 ## What a run against a real account still has to show
