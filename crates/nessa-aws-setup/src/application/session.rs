@@ -46,6 +46,7 @@ pub struct SetupSession<S, R> {
     release: Release,
     poll: Duration,
     held: Mutex<Held>,
+    gone: tokio::sync::Notify,
 }
 
 impl<S: Stacks, R: Releases> SetupSession<S, R> {
@@ -64,6 +65,7 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
                 lost_executes: 0,
                 left: false,
             }),
+            gone: tokio::sync::Notify::new(),
         }
     }
 
@@ -94,23 +96,42 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
         Work(VecDeque::from([(run, Effect::Look)]))
     }
 
-    pub fn take(&self, press: Press) -> Work {
-        let (event, carried) = match press {
+    pub fn take(&self, run: u64, press: Press) -> Option<Work> {
+        let (event, carried) = Self::event(press);
+        self.feed_at(Some(run), event, carried).map(Work)
+    }
+
+    fn event(press: Press) -> (Event, Carried) {
+        match press {
             Press::Plan(form) => (Event::PlanPressed, Carried::Form(form)),
             Press::Back => (Event::BackPressed, Carried::Nothing),
             Press::Approve => (Event::ApprovePressed, Carried::Nothing),
             Press::Remove => (Event::RemovePressed, Carried::Nothing),
             Press::Again => (Event::AgainPressed, Carried::Nothing),
-        };
+        }
+    }
+
+    fn pressed(&self, press: Press) -> Work {
+        let (event, carried) = Self::event(press);
         Work(self.feed(event, carried))
     }
 
     pub async fn finish(&self, work: Work) {
-        self.perform(work.0).await;
+        let gone = self.gone.notified();
+        tokio::pin!(gone);
+        gone.as_mut().enable();
+        if self.held().left {
+            return;
+        }
+        tokio::select! {
+            () = gone => {}
+            () = self.perform(work.0) => {}
+        }
     }
 
     pub fn leave(&self) {
         self.held().left = true;
+        self.gone.notify_waiters();
     }
 
     pub async fn begin(&self) {
@@ -118,29 +139,38 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
     }
 
     pub async fn plan(&self, form: Option<Form>) {
-        self.finish(self.take(Press::Plan(form))).await;
+        self.finish(self.pressed(Press::Plan(form))).await;
     }
 
     pub async fn back(&self) {
-        self.finish(self.take(Press::Back)).await;
+        self.finish(self.pressed(Press::Back)).await;
     }
 
     pub async fn approve(&self) {
-        self.finish(self.take(Press::Approve)).await;
+        self.finish(self.pressed(Press::Approve)).await;
     }
 
     pub async fn remove(&self) {
-        self.finish(self.take(Press::Remove)).await;
+        self.finish(self.pressed(Press::Remove)).await;
     }
 
     pub async fn again(&self) {
-        self.finish(self.take(Press::Again)).await;
+        self.finish(self.pressed(Press::Again)).await;
     }
 
     fn feed(&self, event: Event, carried: Carried) -> VecDeque<(Run, Effect)> {
+        self.feed_at(None, event, carried).unwrap_or_default()
+    }
+
+    fn feed_at(
+        &self,
+        seen: Option<u64>,
+        event: Event,
+        carried: Carried,
+    ) -> Option<VecDeque<(Run, Effect)>> {
         let mut held = self.held();
-        if held.left {
-            return VecDeque::new();
+        if held.left || seen.is_some_and(|seen| seen != held.setup.run().get()) {
+            return None;
         }
         let (setup, effects) = held.setup.apply(event);
         if setup != held.setup {
@@ -154,7 +184,7 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
         }
         held.setup = setup;
         let run = held.setup.run();
-        effects.into_iter().map(|effect| (run, effect)).collect()
+        Some(effects.into_iter().map(|effect| (run, effect)).collect())
     }
 
     fn owns(&self, run: Run, effect: &Effect) -> bool {

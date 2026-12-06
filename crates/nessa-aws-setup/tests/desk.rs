@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use nessa_aws_setup::application::{
-    Accounts, Desk, DeskError, DeskView, Form, Opened, Press, Release, ReleaseSource, StackError,
+    Accounts, Desk, DeskError, DeskView, Form, Opened, Press, Release, ReleaseSource, Releases,
+    StackError,
 };
 use nessa_aws_setup::domain::{Offer, Profile, ProfileKind, Step};
 use nessa_aws_setup::infrastructure::{MemoryCloud, Outcome};
@@ -29,6 +30,41 @@ impl Accounts for Clouds {
             stacks: Arc::new(cloud.clone()),
             releases: Arc::new(cloud.clone()),
         })
+    }
+}
+
+struct Asked {
+    cloud: MemoryCloud,
+    asks: Arc<std::sync::atomic::AtomicU32>,
+}
+
+#[async_trait]
+impl Accounts for Asked {
+    async fn profiles(&self) -> Vec<Profile> {
+        vec![Profile {
+            name: "team".to_owned(),
+            region: Some("eu-west-1".to_owned()),
+            kind: ProfileKind::Keys,
+        }]
+    }
+
+    async fn open(&self, _profile: &Profile, _region: &str) -> Result<Opened, StackError> {
+        Ok(Opened {
+            stacks: Arc::new(self.cloud.clone()),
+            releases: Arc::new(NeverServing(self.asks.clone())),
+        })
+    }
+}
+
+struct NeverServing(Arc<std::sync::atomic::AtomicU32>);
+
+#[async_trait]
+impl Releases for NeverServing {
+    async fn serves(&self, _release: &Release) -> Result<bool, StackError> {
+        loop {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
     }
 }
 
@@ -248,5 +284,33 @@ async fn spec_awsdep_016_closing_ends_the_setup_and_only_its_own() {
     assert_eq!(
         desk.press(begun.setup, begun.view.run.get(), Press::Again),
         Err(DeskError::NoSetup)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_016_a_setup_that_is_left_stops_asking_at_once() {
+    use std::sync::atomic::Ordering;
+    let asks = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let desk = Desk::new(
+        Arc::new(Asked {
+            cloud: MemoryCloud::created("1.1.0", true),
+            asks: asks.clone(),
+        }),
+        Arc::new(Shipped),
+        Duration::from_millis(2),
+    );
+    let begun = desk.begin("team", None).await.expect("a setup");
+    until(&desk, "the gateway being asked", |view| {
+        view.view.step == Step::Verifying && asks.load(Ordering::SeqCst) > 2
+    })
+    .await;
+    desk.close(begun.setup);
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let after = asks.load(Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    assert_eq!(
+        asks.load(Ordering::SeqCst),
+        after,
+        "a call that was under way when the setup was left is dropped"
     );
 }

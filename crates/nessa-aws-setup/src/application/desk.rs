@@ -165,18 +165,14 @@ impl Desk {
     pub fn press(&self, setup: u64, run: u64, press: Press) -> Result<DeskView, DeskError> {
         let (view, session, work) = {
             let held = self.held();
-            let current = held
-                .open
-                .as_ref()
-                .map_or(0, |open| open.session.view().run.get());
-            let open = match (held.desk.admits(setup, run, current), &held.open) {
+            let open = match (held.desk.admits(setup), &held.open) {
                 (Admission::Taken, Some(open)) => open,
                 (Admission::MovedOn, _) => return Err(DeskError::Stale),
                 (Admission::NotOpen, _) | (Admission::Taken, None) => {
                     return Err(DeskError::NoSetup)
                 }
             };
-            let work = open.session.take(press);
+            let work = open.session.take(run, press).ok_or(DeskError::Stale)?;
             (open.view(), Arc::clone(&open.session), work)
         };
         tokio::spawn(async move { session.finish(work).await });

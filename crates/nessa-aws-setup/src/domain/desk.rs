@@ -36,10 +36,10 @@ impl OpenSetup {
         )
     }
 
-    pub fn admits(&self, setup: u64, run: u64, current_run: u64) -> Admission {
+    pub fn admits(&self, setup: u64) -> Admission {
         match self.open {
             None => Admission::NotOpen,
-            Some(open) if open == setup && run == current_run => Admission::Taken,
+            Some(open) if open == setup => Admission::Taken,
             Some(_) => Admission::MovedOn,
         }
     }
@@ -75,16 +75,14 @@ mod tests {
         let over: BTreeSet<u64> = walk.ever.difference(&open).copied().collect();
         assert_eq!(over, walk.left, "every setup that is over was left once");
         for setup in 0..=walk.ever.len() as u64 + 1 {
-            for (run, current) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
-                let wanted = match walk.desk.open() {
-                    None => Admission::NotOpen,
-                    Some(open) if open == setup && run == current => Admission::Taken,
-                    Some(_) => Admission::MovedOn,
-                };
-                assert_eq!(walk.desk.admits(setup, run, current), wanted, "{walk:?}");
-                if walk.left.contains(&setup) {
-                    assert_ne!(wanted, Admission::Taken, "a left setup took a press");
-                }
+            let wanted = match walk.desk.open() {
+                None => Admission::NotOpen,
+                Some(open) if open == setup => Admission::Taken,
+                Some(_) => Admission::MovedOn,
+            };
+            assert_eq!(walk.desk.admits(setup), wanted, "{walk:?}");
+            if walk.left.contains(&setup) {
+                assert_ne!(wanted, Admission::Taken, "a left setup took a press");
             }
         }
     }

@@ -350,7 +350,10 @@ pub(super) async fn product_state(
                 Arc::new(GitHubBoxReleases::default()),
             ),
         };
-        let cloud_aws = super::cloud_aws::compose(box_releases.clone());
+        let cloud_aws = (config.hosted_identity().is_none()
+            && config.served_origin() == crate::core::served_origin::ServedOrigin::Loopback)
+            .then(|| super::cloud_aws::compose(box_releases.clone()))
+            .flatten();
         let cloud_boxes = Arc::new(CloudBoxes::new(
             vec![
                 CloudBoxBackend {

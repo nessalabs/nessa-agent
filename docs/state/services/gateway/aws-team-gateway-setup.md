@@ -121,12 +121,15 @@ window drives it through `cloud.aws.*`. That holder is its own small machine
 
 | Event | What happens |
 | --- | --- |
-| Begin | A new setup gets the next name. The earlier one, if any, is left: it takes no more presses and starts no more calls. |
+| Begin | A new setup gets the next name. The earlier one, if any, is left: it takes no more presses, and its calls stop, including one that is under way. |
 | Press | Taken only when it names the open setup and that setup's current run. Otherwise it is refused and nothing is called. The answer is the setup as it stands right after the press; the calls run behind it. |
 | Close | Leaves the setup it names, when that is the open one. |
 
-AWS keeps doing whatever a left setup had started. The next setup looks
-again and follows the stack, as after a restart. An exhaustive walk of
+AWS keeps doing whatever a left setup had started, and a change set it was
+about to delete stays. The next setup looks again and follows the stack, as
+after a restart. The run a press names is compared inside the flow, under
+the same lock that takes the press. A gateway that is hosted or serves a
+public origin does not offer these methods. An exhaustive walk of
 Begin and Close six deep checks that a name is never used twice, that every
 setup that is over was left exactly once, and that a left setup never takes
 a press.
