@@ -114,6 +114,10 @@ struct Resume {
     /// takes the writing lock, so a test can forget or disable in that gap.
     #[cfg(test)]
     resume_window: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// Runs once after a restore has re-read a record and before that
+    /// record's command is launched, while the admission still holds its locks.
+    #[cfg(test)]
+    admission_window: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 /// A test pause inside `set_resume_settings`, after the settings lock is
@@ -632,6 +636,8 @@ impl TerminalHub {
                 settings_hold: Mutex::new(None),
                 #[cfg(test)]
                 resume_window: Mutex::new(None),
+                #[cfg(test)]
+                admission_window: Mutex::new(None),
             }
         });
         let hooked = engine.clone();

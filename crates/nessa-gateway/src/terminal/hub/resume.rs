@@ -866,15 +866,34 @@ impl TerminalHub {
         {
             window();
         }
-        let mut resumed = 0;
-        for id in ids {
-            let Some((request, shell, marked)) = self.restore_current(host, &id) else {
-                continue;
+        ids.into_iter()
+            .map(|id| self.admit_restored(host, &id))
+            .sum()
+    }
+
+    /// Re-read one saved record and launch it without letting a forget or a
+    /// settings change commit between those two steps.
+    fn admit_restored(&self, host: &dyn TerminalHost, id: &str) -> usize {
+        let Some(resume) = &self.resume else {
+            return 0;
+        };
+        self.with_terminal_tx(id, || {
+            let _retention = resume.syncing();
+            let Some((request, shell, marked)) = self.restore_current(host, id) else {
+                return 0;
             };
+            #[cfg(test)]
+            if let Some(window) = resume
+                .admission_window
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .take()
+            {
+                window();
+            }
             match self.open(request, shell) {
-                Err(TerminalError::Unavailable) => continue,
+                Err(TerminalError::Unavailable) => 0,
                 Ok(entry) => {
-                    resumed += 1;
                     tracing::info!(
                         target: "nessa::terminal",
                         terminal = %entry.id,
@@ -882,26 +901,27 @@ impl TerminalHub {
                         program = %marked.record.argv.first().map(String::as_str).unwrap_or(""),
                         "terminal program resumed after restart"
                     );
+                    1
                 }
                 Err(error) => {
                     tracing::warn!(target: "nessa::terminal", terminal = %id, ?error, "kept terminal program did not start");
                     let _writing = resume.writing();
                     let _ = resume.forget(
-                        &id,
+                        id,
                         evidence(
                             self.clock.now_ms(),
                             ResumeFact::Forget,
-                            &id,
+                            id,
                             "saved",
                             "gone",
                             ResumeCause::Reconnect,
                             "gateway",
                         ),
                     );
+                    0
                 }
             }
-        }
-        resumed
+        })
     }
 
     /// For a test: run `window` after the saved ids are listed and before
@@ -911,6 +931,18 @@ impl TerminalHub {
         let resume = self.resume.as_ref().expect("resume is set");
         *resume
             .resume_window
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Box::new(window));
+    }
+
+    /// For a test: run `window` after one record is re-read and before its
+    /// command is launched. The admission still holds the terminal
+    /// transaction and the retention lock.
+    #[cfg(test)]
+    pub(crate) fn arm_admission_window(&self, window: impl FnOnce() + Send + 'static) {
+        let resume = self.resume.as_ref().expect("resume is set");
+        *resume
+            .admission_window
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Box::new(window));
     }

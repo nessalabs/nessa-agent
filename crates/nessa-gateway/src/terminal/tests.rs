@@ -929,6 +929,123 @@ fn a_deferred_restore_does_not_bring_back_a_forget_or_a_disable() {
 }
 
 #[test]
+fn a_forget_or_a_disable_after_revalidation_waits_for_admission() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    let waiting = Arc::clone(&hub);
+    let started = Arc::clone(&engine);
+    let still_kept = Arc::clone(&store);
+    let arrived = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let finished = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let starts_at_forget = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let forget_outcome = Arc::new(std::sync::Mutex::new(None));
+    let arrived_in_window = Arc::clone(&arrived);
+    let finished_in_window = Arc::clone(&finished);
+    let starts_for_forget = Arc::clone(&starts_at_forget);
+    let forget_outcome_in_window = Arc::clone(&forget_outcome);
+    hub.arm_admission_window(move || {
+        let arrived = Arc::clone(&arrived_in_window);
+        let finished = Arc::clone(&finished_in_window);
+        let starts_for_forget = Arc::clone(&starts_for_forget);
+        let forget_outcome = Arc::clone(&forget_outcome_in_window);
+        std::thread::spawn(move || {
+            arrived.store(true, std::sync::atomic::Ordering::SeqCst);
+            let outcome = waiting.forget_saved(&owner("ana"), "t_kept");
+            starts_for_forget.store(
+                started.starts.load(std::sync::atomic::Ordering::SeqCst),
+                std::sync::atomic::Ordering::SeqCst,
+            );
+            *forget_outcome.lock().unwrap() = Some(outcome);
+            finished.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+        while !arrived_in_window.load(std::sync::atomic::Ordering::SeqCst) {
+            std::thread::yield_now();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(!finished_in_window.load(std::sync::atomic::Ordering::SeqCst));
+        assert_eq!(still_kept.saved().len(), 1);
+    });
+    assert_eq!(hub.resume_saved(&Here), 1);
+    while !finished.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::yield_now();
+    }
+    assert_eq!(
+        starts_at_forget.load(std::sync::atomic::Ordering::SeqCst),
+        1
+    );
+    assert!(forget_outcome.lock().unwrap().take().unwrap().is_ok());
+    assert!(store.saved().is_empty());
+    assert_eq!(
+        engine.forgotten.lock().unwrap().as_slice(),
+        ["t_kept".to_owned()]
+    );
+
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    let waiting = Arc::clone(&hub);
+    let started = Arc::clone(&engine);
+    let still_kept = Arc::clone(&store);
+    let arrived = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let finished = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let starts_at_disable = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let disable_outcome = Arc::new(std::sync::Mutex::new(None));
+    let arrived_in_window = Arc::clone(&arrived);
+    let finished_in_window = Arc::clone(&finished);
+    let starts_for_disable = Arc::clone(&starts_at_disable);
+    let disable_outcome_in_window = Arc::clone(&disable_outcome);
+    hub.arm_admission_window(move || {
+        let arrived = Arc::clone(&arrived_in_window);
+        let finished = Arc::clone(&finished_in_window);
+        let starts_for_disable = Arc::clone(&starts_for_disable);
+        let disable_outcome = Arc::clone(&disable_outcome_in_window);
+        let during = Arc::clone(&waiting);
+        std::thread::spawn(move || {
+            arrived.store(true, std::sync::atomic::Ordering::SeqCst);
+            let outcome = during.set_resume_settings(
+                &owner("ana"),
+                ResumeSettings {
+                    enabled: false,
+                    rules: vec![ResumeRule {
+                        program: "nvim".into(),
+                        folder: None,
+                        args: Vec::new(),
+                        action: RuleAction::Allow,
+                    }],
+                },
+            );
+            starts_for_disable.store(
+                started.starts.load(std::sync::atomic::Ordering::SeqCst),
+                std::sync::atomic::Ordering::SeqCst,
+            );
+            *disable_outcome.lock().unwrap() = Some(outcome);
+            finished.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+        while !arrived_in_window.load(std::sync::atomic::Ordering::SeqCst) {
+            std::thread::yield_now();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(!finished_in_window.load(std::sync::atomic::Ordering::SeqCst));
+        assert_eq!(still_kept.saved().len(), 1);
+        assert!(waiting.resume_settings().unwrap().enabled);
+    });
+    assert_eq!(hub.resume_saved(&Here), 1);
+    while !finished.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::yield_now();
+    }
+    assert_eq!(
+        starts_at_disable.load(std::sync::atomic::Ordering::SeqCst),
+        1
+    );
+    assert!(disable_outcome.lock().unwrap().take().unwrap().is_ok());
+    assert!(store.saved().is_empty());
+    assert!(!hub.resume_settings().unwrap().enabled);
+    assert_eq!(
+        engine.forgotten.lock().unwrap().as_slice(),
+        ["t_kept".to_owned()]
+    );
+}
+
+#[test]
 fn a_report_made_as_a_resumed_program_starts_is_kept_over_the_old_record() {
     let store = Arc::new(MemoryResumeStore::default());
     let (hub, engine) = resuming(store.clone());
