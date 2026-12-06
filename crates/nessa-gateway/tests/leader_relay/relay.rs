@@ -5,7 +5,10 @@ use nessa_deployment::application::{
     IdentityUnavailable, LeaderRoute, Leadership, WorkloadCredentials, WorkloadIdentity,
 };
 use nessa_deployment::infrastructure::MemoryLease;
-use nessa_deployment::{RelayAddress, SlotId};
+use nessa_deployment::{DeploymentId, RelayAddress, SlotId, StoreIncarnation};
+use nessa_sandbox::application::WorkloadIssuer;
+use nessa_sandbox::domain::{Generation, InstanceKey, SandboxId};
+use nessa_sandbox::infrastructure::MemoryWorkloadIssuer;
 use rcgen::{BasicConstraints, CertificateParams, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair};
 use std::sync::Arc;
 use std::time::Duration;
@@ -45,6 +48,22 @@ impl Authority {
             root_pem: pem("CERTIFICATE", root.der()),
             issuer: Issuer::new(params, key),
         }
+    }
+
+    fn trusting(&self, roots: &[&str]) -> Arc<dyn WorkloadIdentity> {
+        let mut params = CertificateParams::new(vec![NAME.to_owned()]).unwrap();
+        params.extended_key_usages = vec![
+            ExtendedKeyUsagePurpose::ServerAuth,
+            ExtendedKeyUsagePurpose::ClientAuth,
+        ];
+        let key = KeyPair::generate().unwrap();
+        let leaf = params.signed_by(&key, &self.issuer).unwrap();
+        Arc::new(Fixed(WorkloadCredentials {
+            certificate_chain_pem: pem("CERTIFICATE", leaf.der()).into_bytes(),
+            private_key_pem: pem("PRIVATE KEY", &key.serialize_der()).into_bytes(),
+            trust_roots_pem: roots.concat().into_bytes(),
+            peer_name: NAME.to_owned(),
+        }))
     }
 
     fn identity(&self, name: &str, trusted: &Authority) -> Arc<dyn WorkloadIdentity> {
@@ -230,6 +249,80 @@ async fn only_a_replica_of_this_deployment_may_relay() {
         });
         assert_eq!(ask(pair.standby_address).await, "");
     }
+}
+
+async fn sandbox_identity(
+    issuer: &MemoryWorkloadIssuer,
+    trusted: &Authority,
+) -> Arc<dyn WorkloadIdentity> {
+    let key = InstanceKey {
+        sandbox: SandboxId::for_conversation("0b7c2f4e-1a2b-4c3d-8e9f-a0b1c2d3e4f5").unwrap(),
+        store: StoreIncarnation::from_bytes([1; 16]),
+        generation: Generation::FIRST,
+    };
+    let deployment = DeploymentId::new("acme").unwrap();
+    let certificate = issuer.issue(&key, &deployment, TTL).await.unwrap();
+    assert!(certificate
+        .chain_pem
+        .contains("-----BEGIN CERTIFICATE-----"));
+    assert!(key
+        .workload_name(&deployment)
+        .ends_with(".sandboxes.acme.nessa.internal"));
+    Arc::new(Fixed(WorkloadCredentials {
+        certificate_chain_pem: certificate.chain_pem.clone().into_bytes(),
+        private_key_pem: certificate.key_pem.as_bytes().to_vec(),
+        trust_roots_pem: trusted.root_pem.clone().into_bytes(),
+        peer_name: NAME.to_owned(),
+    }))
+}
+
+async fn relayed(leader: Arc<dyn WorkloadIdentity>, standby: Arc<dyn WorkloadIdentity>) -> String {
+    let pair = pair(leader, standby).await;
+    let term = lead(&pair, true).await;
+    pair.serving.send_replace(Serving::Leading {
+        standing: term.standing(),
+        router: router(),
+    });
+    ask(pair.standby_address).await
+}
+
+#[tokio::test]
+async fn a_sandbox_certificate_is_refused_by_the_relay_roots() {
+    let authority = Authority::new();
+    let sandboxes = MemoryWorkloadIssuer::generate().unwrap();
+    let answer = relayed(
+        authority.identity(NAME, &authority),
+        sandbox_identity(&sandboxes, &authority).await,
+    )
+    .await;
+    assert_eq!(answer, "", "the sandbox root is not a relay trust root");
+}
+
+#[tokio::test]
+async fn a_sandbox_certificate_is_refused_by_name_even_under_a_trusted_root() {
+    let authority = Authority::new();
+    let second = Authority::new();
+    let sandboxes = MemoryWorkloadIssuer::generate().unwrap();
+    let roots = [
+        authority.root_pem.as_str(),
+        second.root_pem.as_str(),
+        sandboxes.root_pem(),
+    ];
+    let served = relayed(
+        authority.trusting(&roots),
+        second.identity(NAME, &authority),
+    )
+    .await;
+    assert!(
+        served.ends_with("leader"),
+        "a replica under any trusted root is served: {served}"
+    );
+    let answer = relayed(
+        authority.trusting(&roots),
+        sandbox_identity(&sandboxes, &authority).await,
+    )
+    .await;
+    assert_eq!(answer, "", "a sandbox name is not the replica name");
 }
 
 struct Stalled;
