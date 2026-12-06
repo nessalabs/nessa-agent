@@ -1068,6 +1068,16 @@ values; entities and aggregates own mutable state and identity checks. Keep
 sparse update inputs distinct from accumulated snapshots so omitted fields
 cannot be mistaken for unknown state.
 
+Decoding hex from text never slices a `&str` by byte offsets unless the same
+function has already rejected non-ASCII text: `text.len()` counts bytes, and
+`&text[0..2]` panics when a character spans that range. `str::get` returns
+`None` for the same range. `scripts/architecture/radix-index.mjs`, run by
+`node scripts/check-architecture.mjs`, refuses `from_str_radix(&name[a..b])`
+unless an earlier `if !name.is_ascii()`, `assert!(name.is_ascii())`, or
+`name.bytes().all(…)` ASCII check in that function still applies to `name`,
+or the range comes from `name.get`. It reads only that call shape, so a slice
+bound to a variable first is held by review.
+
 ## Rich content
 
 - Exercise representation boundaries, not only round trips: punctuation and
