@@ -56,11 +56,6 @@ function made(command, args, options) {
     throw new Error(`${command} ${args.join(" ")}: ${ran.stderr || ran.error?.message}`)
 }
 
-/**
- * The files a runner in its own network namespace needs: a certificate
- * authority and a certificate for the registry and the outside host, a hosts
- * file that names them at an address inside the namespace, and one package.
- */
 function isolatedFiles(scratch) {
   const folder = join(scratch, "isolated")
   mkdirSync(folder)
@@ -150,7 +145,6 @@ function isolatedFiles(scratch) {
 
 const FIRST_TURN_USER = 20_000
 
-/** A turn's own user must be able to start the scripted agent from here. */
 function turnUserCanRun(name, paths) {
   for (const tool of ["ip", "nft", "unshare", "openssl", "tar"])
     if (spawnSync("sh", ["-c", `command -v ${tool}`]).status !== 0)
@@ -281,7 +275,6 @@ function wrappers(scratch, runner, argv, before, isolated) {
   return wrapper
 }
 
-/** The egress connections a gateway recorded: each `{ host, port, allowed }`. */
 export function sandboxEgressConnections(logText) {
   return logText
     .split("\n")

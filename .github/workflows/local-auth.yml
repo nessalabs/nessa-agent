@@ -468,10 +468,6 @@ jobs:
             pnpm test:e2e:stress -- --agent "$agent" --accessScenario ask-only --only providerConversation --channel bundled "${zero[@]}" --evidence "$evidence" --out "$evidence/result.json" 2>&1 | tee "$evidence.log"
           done
         timeout-minutes: 10
-      # A sandbox runner gives each turn its own user and puts up its firewall
-      # only as root, and it does that to the network namespace it runs in. So
-      # these steps run as root, and the stress helper starts each runner in a
-      # network namespace of its own (lib/sandbox-gateway.mjs, `isolated`).
       - name: Run the sandbox isolation stress steps as root
         shell: bash
         run: |

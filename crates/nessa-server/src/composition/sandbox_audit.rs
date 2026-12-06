@@ -1,5 +1,3 @@
-//! The local gateway's sandbox audit: kept in memory, with one log line for
-//! each egress connection a runner reported.
 use nessa_sandbox::{
     application::{
         EgressConnectionEvent, EgressDecisionEvent, SandboxAudit, SandboxAuditError,
