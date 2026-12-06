@@ -55,11 +55,14 @@ test("lifetimes, text and test items are not statics", () => {
 })
 
 test("a static is reported with its line", () => {
-  assert.deepEqual(processStatics("\n\nstatic A: u8 = 0;\n"), [{ name: "A", line: 3 }])
+  assert.deepEqual(processStatics("\n\nstatic A: u8 = 0;\n"), [
+    { name: "A", type: "u8", line: 3 },
+  ])
 })
 
 const roots = ["crates/cell/src"]
-const entry = { shares: "nothing", why: "compiled in" }
+const entry = { shares: "nothing", type: "u8", why: "compiled in" }
+const gate = { ...entry, type: "Mutex<u8>" }
 
 test("a listed static passes and a new one fails", () => {
   const sources = new Map([
@@ -68,7 +71,7 @@ test("a listed static passes and a new one fails", () => {
   assert.deepEqual(
     tenantGlobalFailures(sources, {
       roots,
-      allowed: { "crates/cell/src/lib.rs": { A: entry, B: entry } },
+      allowed: { "crates/cell/src/lib.rs": { A: entry, B: gate } },
     }),
     [],
   )
@@ -93,6 +96,60 @@ test("a static of the same name in another file is not covered", () => {
   assert.match(failures[0], /^crates\/cell\/src\/b\.rs:1/)
 })
 
+test("a static's type is read whole", () => {
+  const types = (source) => processStatics(source).map((each) => each.type)
+  assert.deepEqual(
+    types(`
+      static A: OnceLock<Mutex<HashMap<String, Validator>>> = OnceLock::new();
+      static B: LazyLock<Result<(Schema, PolicySet), ()>> = LazyLock::new(|| load());
+      static C: fn(u8) -> Option<u8> = pick;
+      static D: [Upgrade; 3] = [one(), two(), three()];
+      static E: std::sync::OnceLock<
+          Catalog,
+      > = std::sync::OnceLock::new();
+      extern "C" { static F: CFStringRef; }
+      thread_local! { static G: Cell<usize> = const { Cell::new(0) }; }
+    `),
+    [
+      "OnceLock<Mutex<HashMap<String, Validator>>>",
+      "LazyLock<Result<(Schema, PolicySet), ()>>",
+      "fn(u8) -> Option<u8>",
+      "[Upgrade; 3]",
+      "std::sync::OnceLock< Catalog, >",
+      "CFStringRef",
+      "Cell<usize>",
+    ],
+  )
+})
+
+test("a second static of a listed name in the same file fails", () => {
+  const failures = tenantGlobalFailures(
+    new Map([
+      [
+        "crates/cell/src/lib.rs",
+        "fn a() { static P: u8 = 0; }\nfn b() { static P: Mutex<Option<String>> = Mutex::new(None); }",
+      ],
+    ]),
+    { roots, allowed: { "crates/cell/src/lib.rs": { P: entry } } },
+  )
+  assert.equal(failures.length, 1)
+  assert.match(failures[0], /^crates\/cell\/src\/lib\.rs:2: a second static P /)
+})
+
+test("a listed static that became something else fails", () => {
+  const failures = tenantGlobalFailures(
+    new Map([
+      [
+        "crates/cell/src/lib.rs",
+        "static A: Mutex<Vec<String>> = Mutex::new(Vec::new());",
+      ],
+    ]),
+    { roots, allowed: { "crates/cell/src/lib.rs": { A: entry } } },
+  )
+  assert.equal(failures.length, 1)
+  assert.match(failures[0], /is a Mutex<Vec<String>>, and .* lists it as a u8/)
+})
+
 test("an entry for a static that is gone fails", () => {
   const failures = tenantGlobalFailures(
     new Map([["crates/cell/src/lib.rs", "const A: u8 = 0;"]]),
@@ -105,10 +162,9 @@ test("an entry for a static that is gone fails", () => {
 test("an entry needs a known share and a reason", () => {
   const sources = new Map([["crates/cell/src/lib.rs", "static A: u8 = 0;"]])
   for (const broken of [
-    { shares: "nothing", why: " " },
-    { shares: "everything", why: "compiled in" },
-    { why: "compiled in" },
-    null,
+    { shares: "nothing", type: "u8", why: " " },
+    { shares: "everything", type: "u8", why: "compiled in" },
+    { type: "u8", why: "compiled in" },
   ]) {
     const failures = tenantGlobalFailures(sources, {
       roots,

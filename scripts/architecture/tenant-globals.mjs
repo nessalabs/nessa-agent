@@ -5,167 +5,248 @@ export const CELL_PACKAGE = "nessa-server"
 
 export const SHARES = ["nothing", "numbers", "capacity", "cache"]
 
-const fixed = (why) => ({ shares: "nothing", why })
-const numbers = (why) => ({ shares: "numbers", why })
-const capacity = (why) => ({ shares: "capacity", why })
-const cache = (why) => ({ shares: "cache", why })
-
-const TRACE_CALLSITE = fixed("a tracing callsite: the log line's fixed name and level")
-const SKILL_CATALOG = fixed("the tool server's skill text, compiled in")
+const entry = (shares) => (type, why) => ({ shares, type, why })
+const fixed = entry("nothing")
+const numbers = entry("numbers")
+const capacity = entry("capacity")
+const cache = entry("cache")
 
 export const TENANT_GLOBALS = {
   "crates/nessa-auth/src/adapters/offer_policy/cedar/mod.rs": {
-    POLICY: fixed("the offer policy and schema, compiled in"),
+    POLICY: fixed(
+      "LazyLock<Option<(Schema, PolicySet)>>",
+      "the offer policy and schema, compiled in",
+    ),
   },
   "crates/nessa-backup/src/infrastructure/bundle.rs": {
-    ATTEMPT: numbers("names this process's staging directories apart"),
+    ATTEMPT: numbers("AtomicU64", "names this process's staging directories apart"),
   },
   "crates/nessa-backup/src/infrastructure/quarantine.rs": {
-    ATTEMPT: numbers("names this process's partial directories apart"),
+    ATTEMPT: numbers("AtomicU64", "names this process's partial directories apart"),
     PARTIAL_GATE: capacity(
+      "Mutex<()>",
       "one partial directory is made at a time; a restore of one deployment can wait behind another's",
     ),
   },
   "crates/nessa-backup/src/infrastructure/snapshot_file.rs": {
-    METHODS: fixed("the SQLite file method table"),
-    NEXT_VFS: numbers("names this process's SQLite file systems apart"),
+    METHODS: fixed("ffi::sqlite3_io_methods", "the SQLite file method table"),
+    NEXT_VFS: numbers("AtomicU64", "names this process's SQLite file systems apart"),
   },
   "crates/nessa-client-core/src/hosted/kept.rs": {
     HELD: capacity(
+      "Mutex<Option<HashSet<String>>>",
       "which sign-in origins have a writer in this process, keyed by origin; holds no token",
     ),
-    RELEASED: capacity("wakes the waiters of HELD"),
+    RELEASED: capacity("Condvar", "wakes the waiters of HELD"),
   },
   "crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/session.rs": {
-    PATTERN: fixed("the subscription id pattern, compiled in"),
+    PATTERN: fixed(
+      "std::sync::OnceLock<regex::Regex>",
+      "the subscription id pattern, compiled in",
+    ),
   },
   "crates/nessa-client-core/src/retained.rs": {
     INSTALLED_TUNNEL_SECRET: cache(
+      "Mutex<Option<TunnelSecret>>",
       "an environment process's own tunnel secret; nothing in a gateway or a cell calls install_tunnel_secret",
     ),
   },
   "crates/nessa-conversation/src/application/service/handoffs.rs": {
-    NEXT_SEED: numbers("tells one fork seeding from another of the same request"),
+    NEXT_SEED: numbers(
+      "AtomicU64",
+      "tells one fork seeding from another of the same request",
+    ),
   },
   "crates/nessa-conversation/src/domain/background_task/values.rs": {
-    PATTERN: fixed("the background task id pattern, compiled in"),
+    PATTERN: fixed("OnceLock<Regex>", "the background task id pattern, compiled in"),
   },
   "crates/nessa-conversation/src/infrastructure/directory_policy/cedar/mod.rs": {
-    BASE: fixed("the directory policy and schema, compiled in"),
+    BASE: fixed(
+      "LazyLock<Result<(Schema, PolicySet), ()>>",
+      "the directory policy and schema, compiled in",
+    ),
     RULE_SETS: cache(
+      "LazyLock<RuleSets>",
       "the last validated rule set, handed back only for rules equal to the ones it was built from; deployments with different rules rebuild it in turn",
     ),
   },
   "crates/nessa-conversation/src/infrastructure/permission_rules/cedar/evaluator.rs": {
-    BUNDLE: fixed("the permission policy bundle, compiled in"),
+    BUNDLE: fixed(
+      "LazyLock<Result<Bundle, PermissionRuleUnavailable>>",
+      "the permission policy bundle, compiled in",
+    ),
     RULE_SETS: cache(
+      "LazyLock<RuleSets>",
       "the last validated rule set, handed back only for rules equal to the ones it was built from; deployments with different rules rebuild it in turn",
     ),
   },
   "crates/nessa-conversation/src/infrastructure/store/grant_database.rs": {
-    UPGRADES: fixed("the grant file's upgrade steps, compiled in"),
+    UPGRADES: fixed("[Upgrade; 3]", "the grant file's upgrade steps, compiled in"),
   },
   "crates/nessa-conversation/src/infrastructure/store/share_grants.rs": {
     RELEASE_PAUSE: fixed(
+      "std::cell::Cell<Option<Arc<std::sync::Barrier>>>",
       "built only with the test-support feature: per thread, where a test pauses a release",
     ),
   },
   "crates/nessa-conversation/src/limit_log.rs": {
-    CALLSITE: TRACE_CALLSITE,
-    META: TRACE_CALLSITE,
+    CALLSITE: fixed(
+      "tracing::callsite::DefaultCallsite",
+      "a tracing callsite: the log line's fixed name and level",
+    ),
+    META: fixed(
+      "tracing::Metadata<'static>",
+      "a tracing callsite: the log line's fixed name and level",
+    ),
   },
   "crates/nessa-conversation/src/mcp_servers/conversation_tools.rs": {
-    SKILLS: SKILL_CATALOG,
+    SKILLS: fixed(
+      "OnceLock<nessa_sdk::domain::mcp_skills::SkillCatalog>",
+      "the tool server's skill text, compiled in",
+    ),
   },
   "crates/nessa-gateway/src/agents/infrastructure/agent_credentials.rs": {
-    ITEMS: fixed("the agents' keychain item names, compiled in"),
+    ITEMS: fixed(
+      "LazyLock<CredentialItems>",
+      "the agents' keychain item names, compiled in",
+    ),
   },
   "crates/nessa-gateway/src/cli/application/skills.rs": {
-    CATALOG: fixed("the CLI's skill text, compiled in"),
+    CATALOG: fixed("OnceLock<SkillCatalog>", "the CLI's skill text, compiled in"),
   },
   "crates/nessa-gateway/src/cli/application/surface.rs": {
-    CATALOG: fixed("the product surface catalog, compiled in"),
+    CATALOG: fixed("OnceLock<Catalog>", "the product surface catalog, compiled in"),
     VALIDATORS: fixed(
+      "OnceLock<Mutex<HashMap<String, jsonschema::Validator>>>",
       "validators compiled from the surface catalog, keyed by method name; no request is kept",
     ),
   },
   "crates/nessa-gateway/src/core/exit_code.rs": {
-    CODES: fixed("the exit code table, compiled in"),
+    CODES: fixed("LazyLock<GatewayExitCodes>", "the exit code table, compiled in"),
   },
   "crates/nessa-gateway/src/core/local_timings.rs": {
-    TEMPORARIES: numbers("names this process's temporary timing files apart"),
+    TEMPORARIES: numbers(
+      "AtomicU64",
+      "names this process's temporary timing files apart",
+    ),
   },
   "crates/nessa-gateway/src/env/stage_port.rs": {
-    PORTS: fixed("the stage port table, compiled in"),
+    PORTS: fixed("LazyLock<GatewayPorts>", "the stage port table, compiled in"),
   },
   "crates/nessa-gateway/src/product/passive_read/grants.rs": {
-    PUBLISHED_PASSIVE_READ_GRANTS: fixed("a unit value: the mapping is in the code"),
+    PUBLISHED_PASSIVE_READ_GRANTS: fixed(
+      "PublishedPassiveReadGrants",
+      "a unit value: the mapping is in the code",
+    ),
   },
   "crates/nessa-gateway/src/product/socket.rs": {
-    CALLSITE: TRACE_CALLSITE,
-    META: TRACE_CALLSITE,
+    CALLSITE: fixed(
+      "tracing::callsite::DefaultCallsite",
+      "a tracing callsite: the log line's fixed name and level",
+    ),
+    META: fixed(
+      "tracing::Metadata<'static>",
+      "a tracing callsite: the log line's fixed name and level",
+    ),
   },
   "crates/nessa-gateway/src/product/subscription/target.rs": {
-    BYTES: fixed("the largest event envelope's size, computed from the event names"),
+    BYTES: fixed(
+      "std::sync::OnceLock<usize>",
+      "the largest event envelope's size, computed from the event names",
+    ),
   },
   "crates/nessa-gateway/src/secrets/macos.rs": {
-    kSecUseAuthenticationUIFail: fixed("a constant of the macOS Security framework"),
+    kSecUseAuthenticationUIFail: fixed(
+      "CFStringRef",
+      "a constant of the macOS Security framework",
+    ),
   },
   "crates/nessa-gateway/src/terminal/runtime.rs": {
     PREPARED: capacity(
+      "std::sync::OnceLock<Arc<pty_runtime::Runtime>>",
       "the process's one pty runtime, staged before any thread starts; terminals of every deployment would run on it",
     ),
-    UNPREPARED: fixed("why this process has no pty runtime, said once at start"),
+    UNPREPARED: fixed(
+      "std::sync::OnceLock<String>",
+      "why this process has no pty runtime, said once at start",
+    ),
   },
   "crates/nessa-sdk/src/application/agent_execution/hooks/invocation.rs": {
     PERMISSION_HOOK_THREADS: capacity(
+      "AtomicUsize",
       "the process's cap on permission hook threads; one deployment's stuck hooks take from every deployment's",
     ),
   },
   "crates/nessa-sdk/src/application/agent_execution/traces/store.rs": {
     EXPORTING: fixed(
+      "RefCell<Vec<usize>>",
       "per thread, the trace stores exporting right now, by address; empty between exports",
     ),
   },
   "crates/nessa-sdk/src/domain/agent_execution/permissions/value_objects/review_content.rs":
     {
-      OPENED: numbers("orders reviews and questions by when they were opened"),
+      OPENED: numbers(
+        "AtomicU64",
+        "orders reviews and questions by when they were opened",
+      ),
     },
   "crates/nessa-sdk/src/infrastructure/acp/permissions/workspace.rs": {
     RESOLVER_THREADS: capacity(
+      "Semaphore",
       "the process's cap on threads held by stuck file reads; one deployment's hung mount takes from every deployment's",
     ),
   },
   "crates/nessa-sdk/src/infrastructure/acp/sessions/binding.rs": {
-    NEXT_LAUNCH_ID: numbers("numbers launches in diagnostics only"),
+    NEXT_LAUNCH_ID: numbers("AtomicU64", "numbers launches in diagnostics only"),
   },
   "crates/nessa-sdk/src/infrastructure/clock.rs": {
-    ANCHOR: fixed("the process's start on both clocks"),
+    ANCHOR: fixed(
+      "OnceLock<(std::time::Instant, u64)>",
+      "the process's start on both clocks",
+    ),
   },
   "crates/nessa-sdk/src/infrastructure/mcp/http.rs": {
-    NEXT_LOCAL: numbers("names this process's MCP sessions apart locally"),
+    NEXT_LOCAL: numbers("AtomicU64", "names this process's MCP sessions apart locally"),
   },
   "crates/nessa-server/src/composition/agent_budgets.rs": {
-    BUDGETS: fixed("the agent startup budgets, compiled in"),
+    BUDGETS: fixed("LazyLock<Budgets>", "the agent startup budgets, compiled in"),
   },
-  "crates/nessa-server/src/composition/background_tools.rs": { SKILLS: SKILL_CATALOG },
-  "crates/nessa-server/src/composition/github_tools.rs": { SKILLS: SKILL_CATALOG },
-  "crates/nessa-server/src/composition/issue_tools.rs": { SKILLS: SKILL_CATALOG },
+  "crates/nessa-server/src/composition/background_tools.rs": {
+    SKILLS: fixed(
+      "std::sync::OnceLock<nessa_sdk::domain::mcp_skills::SkillCatalog>",
+      "the tool server's skill text, compiled in",
+    ),
+  },
+  "crates/nessa-server/src/composition/github_tools.rs": {
+    SKILLS: fixed(
+      "std::sync::OnceLock<nessa_sdk::domain::mcp_skills::SkillCatalog>",
+      "the tool server's skill text, compiled in",
+    ),
+  },
+  "crates/nessa-server/src/composition/issue_tools.rs": {
+    SKILLS: fixed(
+      "OnceLock<nessa_sdk::domain::mcp_skills::SkillCatalog>",
+      "the tool server's skill text, compiled in",
+    ),
+  },
   "crates/nessa-server/src/composition/serving_restore.rs": {
     GATE: capacity(
+      "Mutex<()>",
       "one first fetch of a serving file at a time; one deployment's can wait behind another's",
     ),
   },
   "crates/nessa-server/src/composition/telemetry.rs": {
     STARTED: fixed(
+      "OnceLock<Telemetry>",
       "the process's telemetry dispatcher; every span carries its own deployment",
     ),
   },
   "crates/nessa-ssh-forward/src/infrastructure/forward.rs": {
-    NEXT_FORWARD: numbers("names this process's SSH forwards apart"),
+    NEXT_FORWARD: numbers("AtomicU64", "names this process's SSH forwards apart"),
   },
   "crates/nessa-telemetry/src/infrastructure/otel.rs": {
     NAMED: fixed(
+      "Cell<Option<(TraceId, SpanId)>>",
       "per thread, the ids of the span being started; set and taken inside one call",
     ),
   },
@@ -186,12 +267,25 @@ export function linkedPackages(packages, from = CELL_PACKAGE) {
   return linked
 }
 
+function declaredType(code, from) {
+  let depth = 0
+  let at = from
+  for (; at < code.length; at += 1) {
+    const char = code[at]
+    if ("([{<".includes(char)) depth += 1
+    else if (")]}".includes(char) || (char === ">" && code[at - 1] !== "-")) depth -= 1
+    else if (depth === 0 && (char === "=" || char === ";")) break
+  }
+  return code.slice(from, at).replace(/\s+/g, " ").trim()
+}
+
 export function processStatics(source) {
   const code = withoutTestItems(maskRustNonCode(source))
   const found = []
   for (const match of code.matchAll(/(?<!['\w])static\s+(?:mut\s+)?([A-Za-z_]\w*)\s*:/g))
     found.push({
       name: match[1],
+      type: declaredType(code, match.index + match[0].length),
       line: code.slice(0, match.index).split("\n").length,
     })
   return found
@@ -210,11 +304,21 @@ export function tenantGlobalFailures(
   for (const [path, source] of rustSources) {
     if (!inCell(path) || tests.has(path)) continue
     const listed = allowed[path] ?? {}
-    for (const { name, line } of processStatics(source)) {
-      if (!seen.has(path)) seen.set(path, new Set())
-      seen.get(path).add(name)
-      if (!Object.hasOwn(listed, name))
+    const here = new Set()
+    seen.set(path, here)
+    for (const { name, type, line } of processStatics(source)) {
+      const entry = Object.hasOwn(listed, name) ? listed[name] : undefined
+      if (here.has(name))
+        failures.push(
+          `${path}:${line}: a second static ${name} in this file: one entry cannot speak for two statics, so give this one a name of its own`,
+        )
+      else if (entry === undefined)
         failures.push(`${path}:${line}: static ${name} lives for the process, and ${HOW}`)
+      else if (entry?.type !== type)
+        failures.push(
+          `${path}:${line}: static ${name} is a ${type}, and scripts/architecture/tenant-globals.mjs lists it as a ${entry?.type}: look at what deployments share through it now, then bring the entry up to date`,
+        )
+      here.add(name)
     }
   }
   for (const [path, names] of Object.entries(allowed))
