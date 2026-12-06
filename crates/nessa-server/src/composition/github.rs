@@ -36,23 +36,7 @@ pub(super) async fn compose(
         tracing::error!("a plaintext GitHub sign-in could not be removed");
         return None;
     }
-    let app = match std::env::var_os("NESSA_GITHUB_APP") {
-        None => GithubApp::released(),
-        Some(path) => match std::fs::read(&path).map(|bytes| GithubApp::parse(&bytes)) {
-            Ok(Ok(app)) => app,
-            Ok(Err(problem)) => {
-                tracing::error!(
-                    ?problem,
-                    "GitHub sign-in is off this run: NESSA_GITHUB_APP does not describe an app"
-                );
-                return None;
-            }
-            Err(error) => {
-                tracing::error!(%error, "GitHub sign-in is off this run: NESSA_GITHUB_APP could not be read");
-                return None;
-            }
-        },
-    };
+    let app = configured_app()?;
     let install_url = app.install_url();
     let Some(api) = GithubHttps::new(app.clone()) else {
         tracing::error!("GitHub sign-in is off this run: no HTTPS client could be built");
@@ -113,4 +97,24 @@ pub(super) async fn compose(
         }),
         connections,
     })
+}
+
+pub(super) fn configured_app() -> Option<GithubApp> {
+    match std::env::var_os("NESSA_GITHUB_APP") {
+        None => Some(GithubApp::released()),
+        Some(path) => match std::fs::read(&path).map(|bytes| GithubApp::parse(&bytes)) {
+            Ok(Ok(app)) => Some(app),
+            Ok(Err(problem)) => {
+                tracing::error!(
+                    ?problem,
+                    "GitHub sign-in is off this run: NESSA_GITHUB_APP does not describe an app"
+                );
+                None
+            }
+            Err(error) => {
+                tracing::error!(%error, "GitHub sign-in is off this run: NESSA_GITHUB_APP could not be read");
+                None
+            }
+        },
+    }
 }

@@ -1071,6 +1071,8 @@ export function fakeGateway(
       removeConnector: noProfiles,
       authorizeConnector: noProfiles,
       revokeConnector: noProfiles,
+      githubApp: noProfiles,
+      registerGithubApp: noProfiles,
       profilesFor: (target) =>
         answer("profilesFor", [target], () => ({
           revision: 1,

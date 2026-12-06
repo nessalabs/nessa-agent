@@ -309,6 +309,7 @@ impl CompositionRoot {
             restart,
             sandboxes,
             deployment_secrets,
+            github_app,
         } = composed;
         let conversations = product.conversation.service.clone();
         // Shared with the retirement below, which asks whether any of them may
@@ -377,6 +378,7 @@ impl CompositionRoot {
             &config,
             bound_address,
             deployment_secrets.as_ref(),
+            github_app.as_ref(),
         )
         .await?;
         #[cfg(unix)]

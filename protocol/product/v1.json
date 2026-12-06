@@ -607,7 +607,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 271,
+          "maxItems": 273,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -17634,6 +17634,92 @@
         "limitMicros": { "$ref": "#/$defs/CostMicros" }
       }
     },
+    "GithubAppReadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "No parameters.",
+      "properties": {}
+    },
+    "GithubAppReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The organization's own GitHub App, which every GitHub App connector is an installation of. Its private key never leaves the gateway.",
+      "properties": {
+        "registered": {
+          "type": "boolean",
+          "description": "Whether the organization registered its App."
+        },
+        "appId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Present when registered."
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Present when registered."
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The GitHub account or organization that owns the App. Present when registered."
+        },
+        "installUrl": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "Where an admin installs the App on repositories. Present when registered."
+        }
+      },
+      "required": ["registered"]
+    },
+    "GithubAppRegisterParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Start registering the organization's GitHub App through GitHub's manifest flow.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "githubOrganization": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$",
+          "description": "The GitHub organization to create the App in. Absent: the admin's own GitHub account."
+        }
+      },
+      "required": ["requestId"]
+    },
+    "GithubAppRegisterResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of githubApp.register. pending carries a start link on this gateway's own origin: the browser that opens it first is the attempt's session, creates the App on GitHub, and confirms the App GitHub names before it is kept. Starting again supersedes an open attempt.",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["pending", "registered"],
+          "description": "registered: the organization already has its App."
+        },
+        "startUrl": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "Present for pending."
+        },
+        "deadlineMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the attempt expires. Present for pending."
+        }
+      },
+      "required": ["status"]
+    },
     "ConnectorAuthorizeResult": {
       "type": "object",
       "additionalProperties": false,
@@ -17761,9 +17847,12 @@
         "connector_capacity",
         "connector_store_unavailable",
         "audit_unavailable",
-        "connector_forbidden"
+        "connector_forbidden",
+        "github_app_not_registered",
+        "github_app_unavailable",
+        "github_installation_unknown"
       ],
-      "description": "Why the gateway refused a connector method; nothing changed. connector_in_use: a profile still attaches it (remove). connector_busy: a refresh or revoke of it is in flight. Others as their mcpServers counterparts. revision_conflict: the connector.list revision moved (details: ConnectorRevisionConflictDetails). connector_forbidden: the caller may see the connector or its owner but may not change it (an organization-owned connector is changed only by an admin)."
+      "description": "Why the gateway refused a connector method; nothing changed. github_app_not_registered: a github_app connector needs the organization's GitHub App (githubApp.register). github_installation_unknown: GitHub has no installation of the organization's App with that id. github_app_unavailable: the App's key or GitHub could not be reached. connector_in_use: a profile still attaches it (remove). connector_busy: a refresh or revoke of it is in flight. Others as their mcpServers counterparts. revision_conflict: the connector.list revision moved (details: ConnectorRevisionConflictDetails). connector_forbidden: the caller may see the connector or its owner but may not change it (an organization-owned connector is changed only by an admin)."
     },
     "ConnectorKind": {
       "type": "string",

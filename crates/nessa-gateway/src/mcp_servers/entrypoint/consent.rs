@@ -279,7 +279,7 @@ fn same_origin(team: &TeamConnectorOwner, headers: &HeaderMap) -> bool {
     )
 }
 
-fn cross_site() -> Response {
+pub(super) fn cross_site() -> Response {
     page(
         StatusCode::FORBIDDEN,
         "Open this from Nessa",
@@ -288,7 +288,7 @@ fn cross_site() -> Response {
     )
 }
 
-fn unavailable() -> Response {
+pub(super) fn unavailable() -> Response {
     page(
         StatusCode::SERVICE_UNAVAILABLE,
         "Try again",
@@ -382,7 +382,7 @@ fn ended(nonce: &AttemptNonce, mut response: Response) -> Response {
     response
 }
 
-fn redirected(headers: &mut HeaderMap) {
+pub(super) fn redirected(headers: &mut HeaderMap) {
     guarded(headers);
     headers.insert(
         header::REFERRER_POLICY,
@@ -390,7 +390,7 @@ fn redirected(headers: &mut HeaderMap) {
     );
 }
 
-fn guarded(headers: &mut HeaderMap) {
+pub(super) fn guarded(headers: &mut HeaderMap) {
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(
         header::REFERRER_POLICY,
@@ -403,7 +403,7 @@ fn guarded(headers: &mut HeaderMap) {
     );
 }
 
-fn page(status: StatusCode, title: &str, text: &str, body: Option<&str>) -> Response {
+pub(super) fn page(status: StatusCode, title: &str, text: &str, body: Option<&str>) -> Response {
     let paragraph = if text.is_empty() {
         String::new()
     } else {
@@ -424,7 +424,7 @@ fn page(status: StatusCode, title: &str, text: &str, body: Option<&str>) -> Resp
     response
 }
 
-fn escape(text: &str) -> String {
+pub(super) fn escape(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for character in text.chars() {
         match character {

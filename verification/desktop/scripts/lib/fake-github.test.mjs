@@ -121,3 +121,81 @@ test("answers carry GitHub's clock and rate limit, and an unchanged answer is a 
   const stamped = Date.parse(edited.updated_at) / 1000
   assert.ok(Date.now() / 1000 - stamped >= 599, "an edit is stamped on GitHub's clock")
 })
+
+test("an App made from a manifest reads its installations only with a JWT signed by its own key", async (t) => {
+  const { createPrivateKey, generateKeyPairSync, sign } = await import("node:crypto")
+  const github = await startFakeGithub()
+  t.after(() => github.close())
+  const base = new URL(github.installUrl).origin
+  const form = (path, fields) =>
+    fetch(`${base}${path}`, {
+      method: "POST",
+      body: new URLSearchParams(fields),
+      redirect: "manual",
+    })
+  const manifest = {
+    name: "Nessa team",
+    redirect_url: "http://gateway.test/cb",
+    public: false,
+  }
+  const page = await (
+    await form("/organizations/acme/settings/apps/new?state=n1", {
+      manifest: JSON.stringify(manifest),
+    })
+  ).text()
+  const code = /name=code value="([^"]+)"/.exec(page)[1]
+  assert.equal(
+    (await fetch(`${base}/app-manifests/${code}/conversions`, { method: "POST" })).status,
+    404,
+  )
+  const back = new URL(
+    (await form("/settings/apps/create", { code })).headers.get("location"),
+  )
+  assert.equal(back.searchParams.get("state"), "n1")
+  assert.equal(back.searchParams.get("code"), code)
+  const converted = await fetch(`${base}/app-manifests/${code}/conversions`, {
+    method: "POST",
+  })
+  assert.equal(converted.status, 201)
+  const app = await converted.json()
+  assert.equal(app.owner.login, "acme")
+  assert.match(app.pem, /^-----BEGIN RSA PRIVATE KEY-----/)
+  assert.equal(
+    (await fetch(`${base}/app-manifests/${code}/conversions`, { method: "POST" })).status,
+    404,
+  )
+  const installation = github.install("acme")
+  const jwt = (key, iss = String(app.id)) => {
+    const now = Math.floor(Date.now() / 1000)
+    const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url")
+    const signed = `${part({ alg: "RS256", typ: "JWT" })}.${part({ iat: now - 60, exp: now + 540, iss })}`
+    return `${signed}.${sign("sha256", Buffer.from(signed), key).toString("base64url")}`
+  }
+  const call = (token, path, method = "GET") =>
+    fetch(`${base}/app/installations/${path}`, {
+      method,
+      headers: { authorization: `Bearer ${token}` },
+    })
+  const own = createPrivateKey(app.pem)
+  const read = await call(jwt(own), installation)
+  assert.equal(read.status, 200)
+  assert.deepEqual(await read.json(), {
+    id: installation,
+    app_id: app.id,
+    account: { login: "acme" },
+  })
+  assert.equal((await call(jwt(own), 1)).status, 404)
+  const other = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey
+  assert.equal((await call(jwt(other), installation)).status, 401)
+  const minted = await call(jwt(own), `${installation}/access_tokens`, "POST")
+  assert.equal(minted.status, 201)
+  assert.match((await minted.json()).token, /^ghs_/)
+  github.appOutage(true)
+  assert.equal((await call(jwt(own), installation)).status, 503)
+  assert.deepEqual(github.appCalls, {
+    conversions: 3,
+    installation: 1,
+    tokens: 1,
+    refused: 1,
+  })
+})
