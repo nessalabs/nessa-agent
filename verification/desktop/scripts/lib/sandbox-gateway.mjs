@@ -2,6 +2,7 @@ import {
   chmodSync,
   copyFileSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -10,10 +11,15 @@ import {
   writeFileSync,
 } from "node:fs"
 import { spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { connect, createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import {
+  EGRESS,
+  SAYS,
+  STRESS,
+} from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { turnEnded } from "../../../../scripts/mcp-test-server/evidence.mjs"
 import { startLocalGateway } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 import { CannotRun, log } from "./cli.mjs"
@@ -42,7 +48,124 @@ function runnerBinary(name) {
   return runner
 }
 
-function wrappers(scratch, runner, argv, before) {
+const INSIDE_ADDRESS = "10.99.0.1"
+
+function made(command, args, options) {
+  const ran = spawnSync(command, args, { encoding: "utf8", ...options })
+  if (ran.status !== 0)
+    throw new Error(`${command} ${args.join(" ")}: ${ran.stderr || ran.error?.message}`)
+}
+
+function isolatedFiles(scratch) {
+  const folder = join(scratch, "isolated")
+  mkdirSync(folder)
+  const at = (name) => join(folder, name)
+  const key = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes"]
+  made("openssl", [
+    "req",
+    "-x509",
+    ...key,
+    "-keyout",
+    at("ca.key"),
+    "-out",
+    at("ca.pem"),
+    "-subj",
+    "/CN=nessa stress egress",
+    "-days",
+    "2",
+    "-addext",
+    "basicConstraints=critical,CA:TRUE",
+  ])
+  made("openssl", [
+    "req",
+    ...key,
+    "-keyout",
+    at("key.pem"),
+    "-out",
+    at("request.pem"),
+    "-subj",
+    `/CN=${EGRESS.registry}`,
+  ])
+  writeFileSync(
+    at("names"),
+    `subjectAltName=DNS:${EGRESS.registry},DNS:${EGRESS.outside}
+`,
+  )
+  made("openssl", [
+    "x509",
+    "-req",
+    "-in",
+    at("request.pem"),
+    "-CA",
+    at("ca.pem"),
+    "-CAkey",
+    at("ca.key"),
+    "-CAcreateserial",
+    "-out",
+    at("cert.pem"),
+    "-days",
+    "2",
+    "-extfile",
+    at("names"),
+  ])
+  writeFileSync(
+    at("hosts"),
+    `127.0.0.1 localhost\n${INSIDE_ADDRESS} ${EGRESS.registry} ${EGRESS.outside}\n`,
+  )
+  mkdirSync(at("package"))
+  writeFileSync(
+    join(at("package"), "package.json"),
+    JSON.stringify({ name: EGRESS.package, version: "1.0.0" }),
+  )
+  writeFileSync(join(at("package"), "marker"), `${EGRESS.marker}\n`)
+  made("tar", ["czf", at("probe.tgz"), "-C", folder, "package"])
+  const tarball = readFileSync(at("probe.tgz"))
+  writeFileSync(
+    at("packument.json"),
+    JSON.stringify({
+      name: EGRESS.package,
+      "dist-tags": { latest: "1.0.0" },
+      versions: {
+        "1.0.0": {
+          name: EGRESS.package,
+          version: "1.0.0",
+          dist: {
+            tarball: `https://${EGRESS.registry}/${EGRESS.package}/-/${EGRESS.package}-1.0.0.tgz`,
+            integrity: `sha512-${createHash("sha512").update(tarball).digest("base64")}`,
+          },
+        },
+      },
+    }),
+  )
+  for (const name of ["ca.pem", "cert.pem", "key.pem", "hosts", "probe.tgz"])
+    chmodSync(at(name), 0o644)
+  chmodSync(folder, 0o755)
+  return folder
+}
+
+const FIRST_TURN_USER = 20_000
+
+function turnUserCanRun(name, paths) {
+  for (const tool of ["ip", "nft", "unshare", "openssl", "tar"])
+    if (spawnSync("sh", ["-c", `command -v ${tool}`]).status !== 0)
+      throw new CannotRun(`${name}: an isolated runner needs ${tool}`)
+  for (const path of paths) {
+    const seen = spawnSync("setpriv", [
+      `--reuid=${FIRST_TURN_USER}`,
+      `--regid=${FIRST_TURN_USER}`,
+      "--clear-groups",
+      "test",
+      "-r",
+      path,
+    ])
+    if (seen.status !== 0)
+      throw new CannotRun(
+        `${name}: a turn's own user cannot read ${path}; every folder above it must let others in`,
+      )
+  }
+}
+
+function wrappers(scratch, runner, argv, before, isolated) {
   const agent = join(scratch, "claude-agent-acp")
   writeFileSync(agent, `#!/bin/sh\nexec ${argv.map(quote).join(" ")}\n`)
   chmodSync(agent, 0o755)
@@ -56,12 +179,43 @@ function wrappers(scratch, runner, argv, before) {
         "unset NESSA_STRESS_ENTERED",
       ]
     : []
-  const drop = root
+  const inside = join(
+    repoRoot,
+    "verification/desktop/scripts/lib/sandbox-netns-inside.mjs",
+  )
+  const last = isolated
     ? [
-        'shown="$(dirname "$root")"',
+        "mkdir -p /run/nessa-stress",
+        "mount -t tmpfs -o mode=755 tmpfs /run/nessa-stress",
+        `cp ${quote(join(isolated.folder, "ca.pem"))} ${EGRESS.ca}`,
+        `mount --bind ${quote(join(isolated.folder, "hosts"))} /etc/hosts`,
+        `exec unshare -n sh -c ${quote(
+          [
+            "ip link set lo up",
+            `ip addr add ${INSIDE_ADDRESS}/24 dev lo`,
+            `${quote(process.execPath)} ${quote(inside)} ${isolated.port} ${quote(isolated.socket)} ${quote(isolated.folder)} /run/nessa-stress/ready &`,
+            "tries=0",
+            'while [ ! -e /run/nessa-stress/ready ] && [ "$tries" -lt 200 ]; do sleep 0.05; tries=$((tries + 1)); done',
+            'exec "$@"',
+          ].join("\n"),
+        )} sh ${quote(runner)} "$@"`,
+      ]
+    : [
+        `exec setpriv --reuid=${NOBODY} --regid=${NOBODY} --clear-groups -- ${quote(runner)} "$@"`,
+      ]
+  const owned = isolated
+    ? []
+    : [
         `chown -R ${NOBODY}:${NOBODY} "$shown"`,
         'if [ -n "$out" ]; then',
         `  chown ${NOBODY}:${NOBODY} "$(dirname "$out")"`,
+        "fi",
+      ]
+  const drop = root
+    ? [
+        'shown="$(dirname "$root")"',
+        ...owned,
+        'if [ -n "$out" ]; then',
         '  shown="$shown\n$(dirname "$out")"',
         "fi",
         'case "$NESSA_RESTORE_URL" in',
@@ -92,7 +246,7 @@ function wrappers(scratch, runner, argv, before) {
         "  done",
         '  rmdir "$held"/* "$held"',
         "fi",
-        `exec setpriv --reuid=${NOBODY} --regid=${NOBODY} --clear-groups -- ${quote(runner)} "$@"`,
+        ...last,
       ].join("\n")
     : `exec ${quote(runner)} "$@"`
   writeFileSync(
@@ -119,6 +273,21 @@ function wrappers(scratch, runner, argv, before) {
   )
   chmodSync(wrapper, 0o755)
   return wrapper
+}
+
+export function sandboxEgressConnections(logText) {
+  return logText
+    .split("\n")
+    .filter((line) => line.includes("sandbox egress connection"))
+    .map((line) => {
+      const field = (name) =>
+        new RegExp(`\\b${name}=(?:"([^"]*)"|(\\S+))`).exec(line)?.slice(1).find(Boolean)
+      return {
+        host: field("host"),
+        port: Number(field("port")),
+        allowed: field("allowed") === "true",
+      }
+    })
 }
 
 /**
@@ -230,7 +399,7 @@ function cwdOf(pid) {
   )
 }
 
-export function runnerWrapper(scratch, name, scenario, before) {
+export function runnerWrapper(scratch, name, scenario, before, isolated) {
   chmodSync(scratch, 0o755)
   const launch = scriptedLaunch(SANDBOX_AGENT, { scenario })
   const copied = join(scratch, "scenario.json")
@@ -245,6 +414,7 @@ export function runnerWrapper(scratch, name, scenario, before) {
       runnerBinary(name),
       launch.command.argv.map((word) => (word === scenario ? copied : word)),
       before,
+      isolated,
     ),
   }
 }
@@ -275,15 +445,49 @@ export function alive(pid) {
  * `$root` set to the instance's root; `environment` adds gateway variables,
  * or is a function of `{ scratch, wrapper }` that answers them.
  */
-export async function startSandboxGateway(run, { name, instance, before, environment }) {
+export async function startSandboxGateway(
+  run,
+  { name, instance, before, environment, isolated = false },
+) {
+  if (isolated && process.getuid?.() !== 0)
+    throw new CannotRun(
+      `${name}: a runner in its own network namespace with a user per turn needs root`,
+    )
+  if (isolated) turnUserCanRun(name, [process.execPath, repoRoot])
   const scratch = mkdtempSync(join(tmpdir(), `nessa-${instance}-`))
-  const { launch, wrapper } = runnerWrapper(scratch, name, run.stack.scenario, before)
+  const port = await freePort()
+  let bridge
+  let inside
+  if (isolated) {
+    inside = {
+      folder: isolatedFiles(scratch),
+      port,
+      socket: join(scratch, "leader.sock"),
+    }
+    bridge = createServer((from) => {
+      const to = connect(port, "127.0.0.1")
+      from.pipe(to).pipe(from)
+      from.on("error", () => to.destroy())
+      to.on("error", () => from.destroy())
+    })
+    await new Promise((resolve, reject) => {
+      bridge.once("error", reject)
+      bridge.listen(inside.socket, resolve)
+    })
+  }
+  const { launch, wrapper } = runnerWrapper(
+    scratch,
+    name,
+    run.stack.scenario,
+    before,
+    inside,
+  )
   let gateway
   try {
     gateway = await startLocalGateway({
       stage: "ci",
       agent: SANDBOX_AGENT,
-      port: await freePort(),
+      port,
       instance,
       agentArgv: launch.command.argv,
       stagedRuntime: launch.command.stagedRuntime,
@@ -299,6 +503,7 @@ export async function startSandboxGateway(run, { name, instance, before, environ
       },
     })
   } catch (error) {
+    bridge?.close()
     rmSync(scratch, { recursive: true, force: true })
     throw error
   }
@@ -310,6 +515,7 @@ export async function startSandboxGateway(run, { name, instance, before, environ
     other = await run.windowOn(gateway)
   } catch (error) {
     client?.close()
+    bridge?.close()
     await gateway.stop().catch(() => {})
     rmSync(scratch, { recursive: true, force: true })
     throw error
@@ -435,6 +641,13 @@ export async function startSandboxGateway(run, { name, instance, before, environ
     runnerPids,
     liveRunners: () => runnerPids().filter(alive),
     measures: () => sandboxMeasures(gateway.log()),
+    egressConnections: () => sandboxEgressConnections(gateway.log()),
+    registryRequests() {
+      const seen = inside && join(inside.folder, "requests.log")
+      return seen && existsSync(seen)
+        ? readFileSync(seen, "utf8").split("\n").filter(Boolean)
+        : []
+    },
     async sandbox(conversationId, wanted, ms = 30_000) {
       let last
       await waitFor(async () => {
@@ -468,6 +681,7 @@ export async function startSandboxGateway(run, { name, instance, before, environ
         if (run.evidence)
           writeFileSync(join(run.evidence, `${instance}.gateway.log`), gateway.log())
       } finally {
+        bridge?.close()
         await gateway.stop().catch(() => {})
         const left = [
           ...new Set([...pids, ...processesUnder(join(sandboxes, "instances"))]),
