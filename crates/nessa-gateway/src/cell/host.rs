@@ -5,6 +5,7 @@ use nessa_deployment::application::{
 };
 use nessa_deployment::{DeploymentId, Epoch};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::watch;
 
@@ -31,11 +32,24 @@ pub enum Refusal {
     Unavailable,
 }
 
+#[derive(Default)]
+struct Outcome(AtomicBool);
+
+impl Outcome {
+    fn fail(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+
+    fn failed(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
 struct Entry<R> {
     slot: Slot,
     seen: Option<Revision>,
     runtime: Option<Arc<R>>,
-    failed: Option<Generation>,
+    start: Option<(Generation, Arc<Outcome>)>,
     turn: watch::Sender<u64>,
 }
 
@@ -66,8 +80,13 @@ enum Read<R> {
     Hand(Arc<R>),
     Refuse(Refusal),
     Stale,
-    Start(Generation, watch::Receiver<u64>, OrgTenancy),
-    Wait(Generation, watch::Receiver<u64>),
+    Start(Generation, Waiting, OrgTenancy),
+    Wait(Waiting),
+}
+
+struct Waiting {
+    turn: watch::Receiver<u64>,
+    outcome: Option<Arc<Outcome>>,
 }
 
 struct Leaving<R> {
@@ -179,7 +198,7 @@ impl<R: Runtime> Inner<R> {
                 slot: Slot::Idle,
                 seen: None,
                 runtime: None,
-                failed: None,
+                start: None,
                 turn: watch::channel(0).0,
             });
         let revision = row.map(|row| row.revision);
@@ -203,11 +222,23 @@ impl<R: Runtime> Inner<R> {
                 None => Read::Refuse(Refusal::Unavailable),
             },
             Effect::Start(generation) => {
-                let waiting = entry.turn.subscribe();
+                let outcome = Arc::new(Outcome::default());
+                entry.start = Some((generation, outcome.clone()));
+                let waiting = Waiting {
+                    turn: entry.turn.subscribe(),
+                    outcome: Some(outcome),
+                };
                 table.next = generation.next();
                 Read::Start(generation, waiting, row.clone())
             }
-            Effect::Wait(generation) => Read::Wait(generation, entry.turn.subscribe()),
+            Effect::Wait(generation) => Read::Wait(Waiting {
+                turn: entry.turn.subscribe(),
+                outcome: entry
+                    .start
+                    .as_ref()
+                    .filter(|(start, _)| *start == generation && slot == Slot::Starting(generation))
+                    .map(|(_, outcome)| outcome.clone()),
+            }),
             Effect::Nothing | Effect::Keep(_) | Effect::Close(_) | Effect::Failed(_) => {
                 Read::Refuse(Refusal::Unavailable)
             }
@@ -235,14 +266,17 @@ impl<R: Runtime> Inner<R> {
                 };
                 let (slot, effect) = step(entry.slot, event);
                 entry.slot = slot;
+                let outcome = entry
+                    .start
+                    .take_if(|(start, _)| *start == generation)
+                    .map(|(_, outcome)| outcome);
+                if let (Effect::Failed(_), Some(outcome)) = (effect, outcome) {
+                    outcome.fail();
+                }
                 entry.turn.send_modify(|turn| *turn += 1);
                 match (effect, started) {
                     (Effect::Keep(_), Some(runtime)) => {
                         entry.runtime = Some(runtime);
-                        None
-                    }
-                    (Effect::Failed(failed), _) => {
-                        entry.failed = Some(failed);
                         None
                     }
                     (Effect::Close(closing), Some(runtime)) => Some(leaving(closing, runtime)),
@@ -275,13 +309,6 @@ impl<R: Runtime> Inner<R> {
             self.close(leaving);
         }
     }
-
-    fn failed(&self, deployment: &DeploymentId, generation: Generation) -> bool {
-        self.table()
-            .entries
-            .get(deployment)
-            .is_some_and(|entry| entry.failed == Some(generation))
-    }
 }
 
 impl<R: Runtime> DeploymentHost<R> {
@@ -307,7 +334,7 @@ impl<R: Runtime> DeploymentHost<R> {
                 .read(deployment)
                 .await
                 .map_err(|_| Refusal::Unavailable)?;
-            let (generation, mut waiting) = match self.inner.read(deployment, row.as_ref()) {
+            let mut waiting = match self.inner.read(deployment, row.as_ref()) {
                 Read::Hand(runtime) => return Ok(runtime),
                 Read::Refuse(refusal) => return Err(refusal),
                 Read::Stale if stale < STALE_READS => {
@@ -317,11 +344,13 @@ impl<R: Runtime> DeploymentHost<R> {
                 Read::Stale => return Err(Refusal::Unavailable),
                 Read::Start(generation, waiting, row) => {
                     self.inner.fly(deployment, generation, row);
-                    (generation, waiting)
+                    waiting
                 }
-                Read::Wait(generation, waiting) => (generation, waiting),
+                Read::Wait(waiting) => waiting,
             };
-            if waiting.changed().await.is_err() || self.inner.failed(deployment, generation) {
+            let failed =
+                |outcome: &Option<Arc<Outcome>>| outcome.as_ref().is_some_and(|o| o.failed());
+            if waiting.turn.changed().await.is_err() || failed(&waiting.outcome) {
                 return Err(Refusal::Unavailable);
             }
         }
@@ -355,7 +384,7 @@ mod tests {
     use nessa_deployment::application::TenancyApplied;
     use nessa_deployment::infrastructure::MemoryTenancy;
     use std::collections::VecDeque;
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::atomic::AtomicUsize;
     use tokio::sync::Notify;
 
     struct Fake {
@@ -630,6 +659,41 @@ mod tests {
         factory.gated.store(false, Ordering::SeqCst);
         factory.fail.store(false, Ordering::SeqCst);
         assert_eq!(host.admit(&acme()).await.unwrap().number, 2);
+    }
+
+    async fn poll_once<T>(future: &mut std::pin::Pin<Box<impl std::future::Future<Output = T>>>) {
+        std::future::poll_fn(|context| {
+            let _ = future.as_mut().poll(context);
+            std::task::Poll::Ready(())
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn spec_cellhost_001_a_waiter_learns_its_own_start_failed_after_a_later_start_failed() {
+        let store = MemoryTenancy::new();
+        let factory = Arc::new(Factory::default());
+        factory.gated.store(true, Ordering::SeqCst);
+        factory.fail.store(true, Ordering::SeqCst);
+        put(&store, TenancyState::Serving, 1).await;
+        let host = host(&store, &factory);
+        let acme = acme();
+        let mut first = Box::pin(host.admit(&acme));
+        poll_once(&mut first).await;
+        settled().await;
+        factory.gate.notify_one();
+        settled().await;
+        assert_eq!(host.slot(&acme), Some(Slot::Idle));
+        let mut second = Box::pin(host.admit(&acme));
+        poll_once(&mut second).await;
+        settled().await;
+        factory.gate.notify_one();
+        settled().await;
+        assert_eq!(host.slot(&acme), Some(Slot::Idle));
+        factory.gated.store(false, Ordering::SeqCst);
+        assert_eq!(first.await.err(), Some(Refusal::Unavailable));
+        assert_eq!(second.await.err(), Some(Refusal::Unavailable));
+        assert_eq!(factory.starts.load(Ordering::SeqCst), 2);
     }
 
     #[tokio::test]
