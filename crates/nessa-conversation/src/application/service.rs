@@ -8459,8 +8459,12 @@ impl ConversationService {
             return;
         };
         match reason {
-            Reopen::Ended => tracing::warn!(conversation_id = %id, "the agent stopped itself; closing it to open the conversation again"),
-            Reopen::ReachMoved => tracing::info!(conversation_id = %id, "the chat's MCP reach moved since its agent opened; closing it to open the conversation again"),
+            Reopen::Ended => {
+                tracing::warn!(conversation_id = %id, "the agent stopped itself; closing it to open the conversation again")
+            }
+            Reopen::ReachMoved => {
+                tracing::info!(conversation_id = %id, "the chat's MCP reach moved since its agent opened; closing it to open the conversation again")
+            }
         }
         // What it owed stays owed: the agent opened next resumes it.
         if let Err(stop) = self
