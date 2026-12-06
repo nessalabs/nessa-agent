@@ -8,7 +8,7 @@ summary: The transcript lays out every turn of a chat from the first read,
   screen reaches in any order, and keeps the reader's place as stand-ins turn
   into turns.
 parent: desktop-workspace
-sourceRevision: "bd7a8da80c9c7081d8c5a292f85d3fd8e6420409"
+sourceRevision: "a17341916f938bc88630b5657b01f841d7c814c1"
 sources:
   - src/desktop/workspace/ui/transcript/transcript.tsx
   - src/desktop/workspace/adapters/gateway/earlier-turns.ts
