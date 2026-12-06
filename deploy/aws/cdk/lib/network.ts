@@ -37,7 +37,7 @@ export class Network extends Construct {
     const natUserData = ec2.UserData.forLinux()
     natUserData.addCommands(...NAT_COMMANDS)
     const nat = ec2.NatProvider.instanceV2({
-      instanceType: ec2.InstanceType.of(ec2.InstanceClass.T3, ec2.InstanceSize.NANO),
+      instanceType: ec2.InstanceType.of(ec2.InstanceClass.T3, ec2.InstanceSize.MICRO),
       machineImage: hostImage(props.hostImageId),
       defaultAllowedTraffic: ec2.NatTrafficDirection.OUTBOUND_ONLY,
       associatePublicIpAddress: true,
@@ -76,7 +76,6 @@ export class Network extends Construct {
     for (const instance of nat.gatewayInstances) {
       const resource = instance.instance
       resource.addPropertyOverride("MetadataOptions", IMDS_V2_ONLY)
-      resource.addPropertyOverride("DisableApiTermination", true)
       resource.addPropertyOverride("BlockDeviceMappings", [
         {
           DeviceName: "/dev/xvda",
@@ -91,7 +90,7 @@ export class Network extends Construct {
       acknowledge.acknowledge({
         id: "AwsSolutions-EC29",
         reason:
-          "Termination protection is set by the DisableApiTermination override above.",
+          "The stack has termination protection. On the instance it would stop CloudFormation rolling back or replacing it.",
       })
       acknowledge.acknowledge({
         id: "AwsSolutions-EC28",

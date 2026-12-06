@@ -86,7 +86,12 @@ export function gatewayStatements(props: GatewayPolicyProps): iam.PolicyStatemen
     }),
     new iam.PolicyStatement({
       sid: "ReadAndWriteThisDeploymentsBlobs",
-      actions: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+      actions: [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject",
+        "s3:AbortMultipartUpload",
+      ],
       resources: [`${props.blobBucketArn}/${blobPrefix}`],
     }),
     new iam.PolicyStatement({
@@ -104,6 +109,17 @@ export function gatewayStatements(props: GatewayPolicyProps): iam.PolicyStatemen
       sid: "ReadTheDatabasePassword",
       actions: ["secretsmanager:GetSecretValue"],
       resources: [props.databaseSecretArn],
+    }),
+    new iam.PolicyStatement({
+      sid: "LetAnAdminOpenASession",
+      actions: [
+        "ssm:UpdateInstanceInformation",
+        "ssmmessages:CreateControlChannel",
+        "ssmmessages:CreateDataChannel",
+        "ssmmessages:OpenControlChannel",
+        "ssmmessages:OpenDataChannel",
+      ],
+      resources: ["*"],
     }),
     new iam.PolicyStatement({
       sid: "InviteAndRemovePeople",

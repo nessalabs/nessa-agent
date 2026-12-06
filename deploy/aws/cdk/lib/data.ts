@@ -3,6 +3,7 @@ import {
   aws_kms as kms,
   aws_rds as rds,
   aws_s3 as s3,
+  aws_secretsmanager as secretsmanager,
   type CfnCondition,
   Duration,
   Fn,
@@ -76,8 +77,9 @@ export class Data extends Construct {
       securityGroups: [this.databaseSecurityGroup],
       parameterGroup: parameters,
       databaseName: "nessa",
-      credentials: rds.Credentials.fromUsername("nessa"),
-      manageMasterUserPassword: true,
+      credentials: rds.Credentials.fromGeneratedSecret("nessa", {
+        excludeCharacters: "/@\" '%:?#&=+",
+      }),
       allocatedStorage: 20,
       storageType: rds.StorageType.GP3,
       storageEncrypted: true,
@@ -94,8 +96,18 @@ export class Data extends Construct {
       "MultiAZ",
       Fn.conditionIf(props.isMultiAz.logicalId, true, false),
     )
-    this.databaseSecretArn = resource.attrMasterUserSecretSecretArn
+    const secret = this.database.secret!
+    for (const child of this.database.node.findAll()) {
+      if (child instanceof secretsmanager.CfnSecret)
+        child.applyRemovalPolicy(RemovalPolicy.RETAIN)
+    }
+    this.databaseSecretArn = secret.secretArn
     const database = Validations.of(this.database)
+    database.acknowledge({
+      id: "AwsSolutions-SMG4",
+      reason:
+        "The gateway reads the password once at start. Rotation waits for a gateway that reads it again when a login fails.",
+    })
     database.acknowledge({
       id: "AwsSolutions-RDS3",
       reason:

@@ -65,9 +65,6 @@ export class Gateway extends Construct {
     this.role = new iam.Role(this, "Role", {
       assumedBy: new iam.ServicePrincipal("ec2.amazonaws.com"),
       description: "What the Nessa gateway instance may do. Sandboxes get no role.",
-      managedPolicies: [
-        iam.ManagedPolicy.fromAwsManagedPolicyName("AmazonSSMManagedInstanceCore"),
-      ],
       inlinePolicies: {
         gateway: new iam.PolicyDocument({ statements: props.statements }),
       },
@@ -110,7 +107,6 @@ export class Gateway extends Construct {
       userData,
       userDataCausesReplacement: false,
       requireImdsv2: true,
-      disableApiTermination: true,
       detailedMonitoring: false,
       blockDevices: [
         {
@@ -133,14 +129,15 @@ export class Gateway extends Construct {
       reason:
         "The gateway reports its own health. One-minute EC2 metrics are a cost the admin can add.",
     })
-    const role = Validations.of(this.role)
-    role.acknowledge({
-      id: "AwsSolutions-IAM4",
+    Validations.of(this.instance).acknowledge({
+      id: "AwsSolutions-EC29",
       reason:
-        "AmazonSSMManagedInstanceCore lets an admin open a session without an SSH key or an open port.",
+        "The stack has termination protection. On the instance it would stop CloudFormation rolling back or replacing it.",
     })
+    const role = Validations.of(this.role)
     const wildcards: Record<string, string> = {
-      "Resource::*": "ec2:DescribeInstances and ec2:DescribeImages take no resource.",
+      "Resource::*":
+        "ec2:DescribeInstances, ec2:DescribeImages and the Session Manager channel actions take no resource.",
       "Resource::arn:<AWS::Partition>:ec2:<AWS::Region>:<AWS::AccountId>:instance/*":
         "A sandbox instance has no id before it is launched. The statements are held to this deployment by tag, launch template and instance type.",
       "Resource::arn:<AWS::Partition>:ec2:<AWS::Region>:<AWS::AccountId>:volume/*":
@@ -159,6 +156,7 @@ export class Gateway extends Construct {
     }
 
     const address = new ec2.CfnEIP(this, "Address", { domain: "vpc" })
+    address.node.addDependency(props.vpc.internetConnectivityEstablished)
     new ec2.CfnEIPAssociation(this, "AddressOfInstance", {
       allocationId: address.attrAllocationId,
       instanceId: this.instance.instanceId,

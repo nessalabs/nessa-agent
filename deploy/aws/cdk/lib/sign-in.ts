@@ -97,6 +97,9 @@ export class SignIn extends Construct {
       refreshTokenValidity: Duration.days(30),
     })
 
+    const client = this.client.node.defaultChild as cognito.CfnUserPoolClient
+    client.explicitAuthFlows = ["ALLOW_REFRESH_TOKEN_AUTH"]
+
     const admins = new cognito.CfnUserPoolGroup(this, "Admins", {
       userPoolId: this.pool.userPoolId,
       groupName: ADMIN_GROUP,

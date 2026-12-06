@@ -40,8 +40,8 @@ The Nessa app deploys this stack for an admin: Add device, Add a cloud, AWS.
 It reads `template/nessa.template.json`, which is built into the app, and
 sends it to CloudFormation as a change set with the AWS profile the admin
 picked, so the admin sees every change before it is applied and needs no Node
-or CDK. Each release also publishes the same file as
-`nessa-aws.template.json`.
+or CDK. Each release also publishes the same template as
+`nessa-aws.template.json`, written without spaces so it fits in one request.
 
 That works because the template stands alone. It has no assets, no Lambda, no
 custom resources and needs no CDK bootstrap, and it is small enough to send in
@@ -103,15 +103,26 @@ A stack whose first creation fails is rolled back, and what is kept stays
 behind then too. Delete those leftovers by hand before trying again if you do
 not want to pay for them.
 
+Deleting the stack ends in `DELETE_FAILED`. The kept database still stands in
+the private subnets with its security group, so CloudFormation cannot remove
+those or the VPC. Everything else is gone by then. To finish, delete the
+database by hand (take a final snapshot) and delete the stack again.
+
+The gateway instance is not kept, and neither instance refuses termination,
+so CloudFormation can roll an update back or replace an instance. What the
+gateway keeps on its own disk goes with it: the Caddy certificate, which
+Caddy asks for again, and the workload certificate, which the boot script
+makes again. What a team cares about is in the database and the bucket.
+
 ## The gateway role
 
 Only the gateway instance's role acts for Nessa. Sandboxes have no role, and
 the role has no `iam:PassRole`, so it cannot give them one. Its statements are
 listed in `lib/gateway-policy.ts`, one per row of resource and condition, and
 `test/stack.test.ts` holds the exact list, so widening it shows in review.
-The role also carries `AmazonSSMManagedInstanceCore`, so an admin opens a
-session on the gateway with Session Manager. There is no SSH key and no open
-admin port.
+One statement lets an admin open a session on the gateway with Session
+Manager, and no more of Systems Manager than that. There is no SSH key and no
+open admin port.
 
 `cdk-nag` (the AWS Solutions rules) runs on every synth and fails it on a
 finding. Each finding we accept is acknowledged beside the construct it is
@@ -125,8 +136,14 @@ certificate for `GatewayAddress`. A private hosted zone gives the same name
 the gateway's private address inside the VPC, so sandboxes reach the gateway
 without leaving the network.
 
-The database password is managed and rotated by RDS. The gateway's unit reads
-it from Secrets Manager each time it starts, and it restarts when it stops.
+The database password is made by the stack as a Secrets Manager secret that
+only the gateway role reads. Nothing rotates it. The gateway's unit reads it
+each time it starts, so after changing it by hand, restart the gateway.
+
+CloudFormation does not see the boot script fail. An update is complete for
+CloudFormation once the instance has restarted, so the app then asks the
+gateway which version it serves and reports an update that did not take.
+`/var/log/cloud-init-output.log` on the instance says why.
 
 The outputs name what the hosted gateway and the EC2 sandbox provider read:
 `Region`, `SandboxLaunchTemplateId`, `SandboxLaunchTemplateVersion`,

@@ -430,7 +430,7 @@ jobs:
       # `nessa host add` checks them: the signature against the key the app
       # trusts, then every archive's size and sha256.
       - name: Add the AWS stack template
-        run: cp deploy/aws/cdk/template/nessa.template.json release-assets/nessa-aws.template.json
+        run: jq --compact-output . deploy/aws/cdk/template/nessa.template.json > release-assets/nessa-aws.template.json
       - name: Check the host bundle the way a client will
         env:
           VERSION: ${{ needs.version.outputs.version }}

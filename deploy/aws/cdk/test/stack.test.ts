@@ -47,6 +47,7 @@ test("[AWSDEP-002|test|kept-on-delete] what holds a team's data is kept when the
     "AWS::KMS::Key",
     "AWS::Cognito::UserPool",
     "AWS::Cognito::UserPoolUser",
+    "AWS::SecretsManager::Secret",
   ]
   for (const type of kept) {
     const found = ofType(type)
@@ -62,50 +63,14 @@ test("[AWSDEP-002|test|kept-on-delete] what holds a team's data is kept when the
 
 test("[AWSDEP-003|test|exact-statements] the gateway role holds exactly these statements", () => {
   assert.deepEqual(
-    statements().map((statement) => [statement.Sid, [statement.Action].flat()]),
-    [
-      ["ReadInstancesAndImages", ["ec2:DescribeInstances", "ec2:DescribeImages"]],
-      ["LaunchTaggedSandboxesFromTheTemplate", ["ec2:RunInstances"]],
-      ["LaunchTaggedSandboxDisks", ["ec2:RunInstances"]],
-      ["LaunchOnlyWithTheSandboxNetwork", ["ec2:RunInstances"]],
-      ["LaunchOnlyThisDeploymentsImages", ["ec2:RunInstances"]],
-      ["TagOnlyWhatALaunchMakes", ["ec2:CreateTags"]],
-      [
-        "ChangeOnlyThisDeploymentsSandboxes",
-        ["ec2:StartInstances", "ec2:StopInstances", "ec2:TerminateInstances"],
-      ],
-      [
-        "ReadAndWriteThisDeploymentsBlobs",
-        ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
-      ],
-      ["ListThisDeploymentsBlobs", ["s3:ListBucket"]],
-      [
-        "UseTheCellKey",
-        ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey", "kms:DescribeKey"],
-      ],
-      ["ReadTheDatabasePassword", ["secretsmanager:GetSecretValue"]],
-      [
-        "InviteAndRemovePeople",
-        [
-          "cognito-idp:AdminCreateUser",
-          "cognito-idp:AdminDeleteUser",
-          "cognito-idp:AdminDisableUser",
-          "cognito-idp:AdminEnableUser",
-          "cognito-idp:AdminGetUser",
-          "cognito-idp:AdminUpdateUserAttributes",
-          "cognito-idp:AdminUserGlobalSignOut",
-          "cognito-idp:AdminAddUserToGroup",
-          "cognito-idp:AdminRemoveUserFromGroup",
-          "cognito-idp:ListUsers",
-          "cognito-idp:ListUsersInGroup",
-        ],
-      ],
-    ],
+    gatewayRole().Properties.Policies[0].PolicyDocument,
+    JSON.parse(readFileSync(new URL("./gateway-policy.json", import.meta.url), "utf8")),
   )
-  assert.deepEqual(gatewayRole().Properties.ManagedPolicyArns.length, 1)
+  assert.equal(gatewayRole().Properties.Policies.length, 1)
+  assert.equal(gatewayRole().Properties.ManagedPolicyArns, undefined)
 })
 
-test("[AWSDEP-003|test|no-wildcard-actions] no statement allows an action by wildcard, and only the two reads take every resource", () => {
+test("[AWSDEP-003|test|no-wildcard-actions] no statement allows an action by wildcard, and only reads and session channels take every resource", () => {
   for (const statement of statements()) {
     assert.equal(statement.Effect, "Allow")
     for (const action of [statement.Action].flat()) {
@@ -113,7 +78,9 @@ test("[AWSDEP-003|test|no-wildcard-actions] no statement allows an action by wil
       assert.notEqual(action, "iam:PassRole")
     }
     if ([statement.Resource].flat().includes("*")) {
-      assert.equal(statement.Sid, "ReadInstancesAndImages")
+      assert.ok(
+        ["ReadInstancesAndImages", "LetAnAdminOpenASession"].includes(statement.Sid),
+      )
     }
   }
 })
@@ -216,7 +183,7 @@ test("[AWSDEP-005|test|invite-only] only invited people can sign in", () => {
   assert.equal(client.GenerateSecret, false)
   assert.deepEqual(client.AllowedOAuthFlows, ["code"])
   assert.deepEqual(client.AllowedOAuthScopes, ["openid", "email", "profile"])
-  assert.equal(client.ExplicitAuthFlows, undefined)
+  assert.deepEqual(client.ExplicitAuthFlows, ["ALLOW_REFRESH_TOKEN_AUTH"])
   assert.deepEqual(client.SupportedIdentityProviders, ["COGNITO"])
   assert.equal(client.CallbackURLs[0], "http://127.0.0.1/callback")
   assert.equal(only("AWS::Cognito::UserPoolGroup").Properties.GroupName, "admins")
@@ -230,7 +197,7 @@ test("[AWSDEP-006|test|image-kept] the gateway and the NAT instance are hardened
   assert.equal(instances.length, 2)
   for (const [id, instance] of instances) {
     assert.deepEqual(instance.Properties.ImageId, { Ref: "HostImageId" }, id)
-    assert.equal(instance.Properties.DisableApiTermination, true, id)
+    assert.equal(instance.Properties.DisableApiTermination, undefined, id)
     assert.equal(instance.Properties.BlockDeviceMappings[0].Ebs.Encrypted, true, id)
     assert.equal(instance.Properties.KeyName, undefined, id)
   }
@@ -249,7 +216,7 @@ test("[AWSDEP-006|test|boots-the-named-release] the gateway's boot script fits i
   }
   collect(gateway.Properties.UserData)
   const literal = leaves.join("")
-  assert.ok(literal.length < 12_000, `${literal.length} bytes before values`)
+  assert.ok(literal.length < 10_500, `${literal.length} bytes before values`)
   assert.ok(literal.includes("[scripts-user, always]"))
   assert.ok(literal.includes("sha256sum --check"))
 })
@@ -258,7 +225,9 @@ test("[AWSDEP-002|test|private-and-encrypted] the database and the blobs are pri
   const database = only("AWS::RDS::DBInstance").Properties
   assert.equal(database.PubliclyAccessible, false)
   assert.equal(database.StorageEncrypted, true)
-  assert.equal(database.ManageMasterUserPassword, true)
+  assert.ok(
+    JSON.stringify(database.MasterUserPassword).includes("resolve:secretsmanager"),
+  )
   assert.equal(
     only("AWS::RDS::DBParameterGroup").Properties.Parameters["rds.force_ssl"],
     "1",

@@ -62,6 +62,7 @@ export function declareParameters(stack: Stack) {
   const sandboxInstanceTypes = new CfnParameter(stack, "SandboxInstanceTypes", {
     type: "CommaDelimitedList",
     default: "c7g.medium,m7g.medium,t4g.small,t4g.medium,t4g.large,t4g.xlarge",
+    allowedPattern: "^[a-z0-9.,]+$",
     description: "The instance types the gateway may launch sandboxes on.",
   })
   const databaseInstanceClass = text("DatabaseInstanceClass", {
