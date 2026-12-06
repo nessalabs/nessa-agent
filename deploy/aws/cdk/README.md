@@ -183,6 +183,11 @@ each time it starts, so after changing it by hand, restart the gateway.
 CloudFormation does not see the boot script fail. An update is complete for
 CloudFormation once the instance has restarted, so the app then asks the
 gateway which version it serves and reports an update that did not take.
+The answer is the header `x-nessa-release` on `https://<gateway>/health`. The
+TLS front adds it, and the boot script writes that into its configuration
+only after the bundle of that release is installed, so a 200 with the right
+header means the bundle is in place, the name resolves with a certificate,
+and a gateway answers behind it.
 `/var/log/cloud-init-output.log` on the instance says why.
 
 The outputs name what the hosted gateway and the EC2 sandbox provider read:

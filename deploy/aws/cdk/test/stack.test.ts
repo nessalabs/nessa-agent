@@ -222,6 +222,17 @@ test("[AWSDEP-006|test|boots-the-named-release] the gateway's boot script fits i
   assert.ok(literal.includes("sha256sum --check"))
 })
 
+test("[AWSDEP-011|test|the-health-answer-names-the-installed-release] the gateway's health answer names the release the boot installed", () => {
+  const [, gateway] = ofType("AWS::EC2::Instance").find(([id]) =>
+    id.startsWith("Gateway"),
+  )!
+  const script = JSON.stringify(gateway.Properties.UserData)
+  const install = script.indexOf("sha256sum --check")
+  const header = script.indexOf('header @health X-Nessa-Release \\"$NESSA_VERSION\\"')
+  assert.ok(install > 0 && header > install, "the header is written after the install")
+  assert.ok(script.includes("@health path /health"))
+})
+
 test("[AWSDEP-002|test|private-and-encrypted] the database and the blobs are private, encrypted and reached over TLS", () => {
   const database = only("AWS::RDS::DBInstance").Properties
   assert.equal(database.PubliclyAccessible, false)

@@ -43,6 +43,8 @@ cat > /etc/caddy/Caddyfile <<CADDY
   email $NESSA_ADMIN_EMAIL
 }
 $NESSA_GATEWAY_ADDRESS {
+  @health path /health
+  header @health X-Nessa-Release "$NESSA_VERSION"
   reverse_proxy 127.0.0.1:$GATEWAY_PORT
 }
 CADDY

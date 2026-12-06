@@ -3958,6 +3958,7 @@ dependencies = [
  "nessa-aws",
  "nessa-aws-setup",
  "nessa-timer",
+ "reqwest 0.13.4",
  "serde_json",
  "tokio",
 ]

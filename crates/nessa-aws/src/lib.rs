@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 
 pub mod credentials;
+pub mod json;
 pub mod query;
 pub mod sigv4;
 pub mod xml;

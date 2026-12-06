@@ -43,14 +43,14 @@ pub fn plain(text: &str, what: &str) -> Result<(), CallError> {
     }
 }
 
-fn host_of(endpoint: &str) -> Option<&str> {
+pub(crate) fn host_of(endpoint: &str) -> Option<&str> {
     let rest = endpoint
         .strip_prefix("https://")
         .or_else(|| endpoint.strip_prefix("http://"))?;
     (!rest.is_empty() && !rest.contains(['/', '@', '?', '#'])).then_some(rest)
 }
 
-fn error_kind(error: &reqwest::Error) -> String {
+pub(crate) fn error_kind(error: &reqwest::Error) -> String {
     let kind = if error.is_timeout() {
         "timed out"
     } else if error.is_connect() {
