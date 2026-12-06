@@ -249,7 +249,11 @@ impl World {
                     assert!(self.connected.is_some());
                     self.send_to_runner(frame);
                 }
-                Effect::Deliver { seq, data, .. } => {
+                Effect::Opened { .. } => unreachable!("this runner opens no channel"),
+                Effect::Deliver {
+                    channel, seq, data, ..
+                } => {
+                    assert_eq!(channel, ACP_CHANNEL);
                     assert!(self.ended.is_none(), "EndAbsorbs: delivered after the end");
                     self.delivered.extend_from_slice(&data);
                     self.delivered_seqs.push(seq);
@@ -338,7 +342,11 @@ impl World {
             Step::Write => {
                 if self.writes < INPUT.len() {
                     let data = INPUT[self.writes];
-                    if self.table.write(RUN, data, &mut effects).is_ok() {
+                    if self
+                        .table
+                        .write(RUN, ACP_CHANNEL, data, &mut effects)
+                        .is_ok()
+                    {
                         self.writes += 1;
                         self.written.extend_from_slice(data);
                     }
@@ -440,7 +448,7 @@ impl World {
             Step::Read => {
                 if let Some(seq) = self.delivered_seqs.get(self.read_through).copied() {
                     self.read_through += 1;
-                    self.table.read(RUN, seq, &mut effects);
+                    self.table.read(RUN, ACP_CHANNEL, seq, &mut effects);
                     self.apply(effects);
                 }
             }

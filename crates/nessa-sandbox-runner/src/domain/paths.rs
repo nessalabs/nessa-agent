@@ -12,7 +12,7 @@ pub const MCP_SOCKET: &str = "/run/nessa/mcp.sock";
 pub const CONTROL_SOCKET: &str = "/run/nessa/runner-control.sock";
 pub const TOKEN_HELPER: &str = "/opt/nessa/bin/nessa-token-helper";
 pub const GIT_CREDENTIAL_HELPER: &str = "/opt/nessa/bin/nessa-git-credential";
-pub const MCP_STAND_IN: &str = "/opt/nessa/bin/nessa-mcp-stand-in";
+pub const MCP_STAND_IN: &str = nessa_protocol::mcp_stand_in::IMAGE_PATH;
 pub const ARCHIVE_WORKSPACE: &str = "workspace";
 pub const ARCHIVE_NATIVE: &str = "native";
 pub const REBASED_SOCKETS: &str = "/tmp";
@@ -149,6 +149,11 @@ mod cwd_tests {
         assert_eq!(
             helper.git_credential_socket(),
             runner.git_credential_socket()
+        );
+        assert_eq!(runner.mcp_socket(), helper.mcp_socket());
+        assert_eq!(
+            runner.mcp_socket(),
+            RunnerPaths::under("/a/long/rebased/root/").mcp_socket()
         );
         let rebased = RunnerPaths::under("/a/long/rebased/root").mcp_socket();
         assert!(rebased.starts_with(REBASED_SOCKETS));

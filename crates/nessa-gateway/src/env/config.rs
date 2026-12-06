@@ -58,6 +58,7 @@ pub mod key {
     pub const SANDBOX_PROVIDER: &str = "NESSA_SANDBOX_PROVIDER";
     /// The runner executable a `local-process` sandbox starts; required with it.
     pub const SANDBOX_RUNNER: &str = "NESSA_SANDBOX_RUNNER";
+    pub const SANDBOX_MCP_STAND_IN: &str = "NESSA_SANDBOX_MCP_STAND_IN";
     /// Where a sandbox's runner reaches the model egress's workload listener:
     /// `https://host:port`. The egress answers there as
     /// `egress.<deployment>.nessa.internal`, whatever the host. Unset, a
