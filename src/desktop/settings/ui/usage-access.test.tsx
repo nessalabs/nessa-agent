@@ -149,3 +149,27 @@ it("[USAGE-006|test|asked-again-on-open] Settings asks again each time it opens,
   await openTeams(gateway)
   expect(tabNames()).toEqual([])
 })
+
+it("[USAGE-006|test|one-limits-read] a Try again on the page that the gateway then refuses takes the tab away at once", async () => {
+  let answer: "down" | "refused" = "down"
+  await openTeams(
+    usage(async () => {
+      if (answer === "down") throw new Error("store unavailable")
+      throw new NessaRpcError("forbidden", "admins only")
+    }),
+  )
+  expect(tabNames()).toEqual(["All teams", "Usage & limits"])
+  const tab = [
+    ...document.querySelectorAll<HTMLElement>('.settings-tabs [role="tab"]'),
+  ].find((each) => each.textContent?.trim() === "Usage & limits")
+  await act(async () => tab?.click())
+  await act(async () => {})
+  answer = "refused"
+  const again = [
+    ...document.querySelectorAll<HTMLButtonElement>("#settings-panel button"),
+  ].find((each) => each.textContent === "Try again")
+  expect(again).toBeDefined()
+  await act(async () => again?.click())
+  await act(async () => {})
+  expect(tabNames()).toEqual([])
+})

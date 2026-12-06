@@ -120,8 +120,11 @@ stateDiagram-v2
 The gateway owns who may see usage and limits (`budget.manage`,
 `usage.read`); the window has no fact of its own about who is an admin.
 The window asks the limits when it connects and again each time Settings
-opens (`use-usage-access.ts`, held by `TeamsProvider`), showing the last answer
-while it asks so the tab strip is settled before a person reaches Teams. The
+opens, showing the last answer while it asks so the tab strip is settled
+before a person reaches Teams. That read is the one limits read of the window
+(`useLimits`, held by `TeamsProvider`): the tab strip, the Usage & limits tab
+and the team page all show it, so a Try again on a page and the tab's gate
+cannot disagree. The
 tab strip and Settings search list Usage & limits only while the answer is
 Open (`usageAccess` in `src/desktop/usage/model/usage-access.ts`). Unknown
 hides the tab, so a member never sees it appear and go. The tab itself still
