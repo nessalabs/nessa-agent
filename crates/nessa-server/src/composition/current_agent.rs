@@ -116,6 +116,7 @@ pub(super) struct CurrentAgentResolverInput {
     pub(super) telemetry: nessa_telemetry::Telemetry,
     /// The clock every agent binding measures on (`ProviderDependencies`).
     pub(super) agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
+    pub(super) team_homes: Option<std::path::PathBuf>,
 }
 
 struct Observation {
@@ -146,6 +147,7 @@ impl CurrentAgentResolver {
                 review_notices: input.permission_memory,
                 telemetry: input.telemetry,
                 agent_clock: input.agent_clock,
+                team_homes: input.team_homes,
             },
             warm_up: input.warm_up,
             warm_up_resolving: Arc::new(AtomicUsize::new(0)),

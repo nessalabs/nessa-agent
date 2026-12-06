@@ -31,6 +31,7 @@ const HELPER_FILE: &str = "nessa-token-helper";
 pub(crate) struct LocalTeamTurns {
     hosts: Arc<LocalTeamHosts>,
     conversations: Arc<TeamChats>,
+    team_homes: PathBuf,
 }
 
 #[derive(Default)]
@@ -111,6 +112,7 @@ impl LocalTeamTurns {
             &std::env::current_exe().map_err(failed("executable"))?,
         )
         .map_err(failed("token helper"))?;
+        let team_homes = agents.join("team");
         let conversations = Arc::new(TeamChats::default());
         let hosts = Arc::new(LocalTeamHosts::new(LocalTeamParts {
             conversations: conversations.clone(),
@@ -121,14 +123,19 @@ impl LocalTeamTurns {
             workspace: workspace.to_path_buf(),
             model_base_url: egress.base_url,
             token_helper,
-            agent_homes: agents.join("team"),
+            agent_homes: team_homes.clone(),
             sockets: sockets(namespace),
             token_ttl: DEFAULT_LEASE_TTL,
         }));
         Ok(Some(Arc::new(Self {
             hosts,
             conversations,
+            team_homes,
         })))
+    }
+
+    pub(crate) fn team_homes(&self) -> PathBuf {
+        self.team_homes.clone()
     }
 
     pub(crate) fn environments(&self, environments: Environments) -> Environments {

@@ -649,6 +649,7 @@ impl AcpConfig {
     /// credentials (open credentials included) are always left behind: the
     /// host supplies the model credential. A host that runs the harness on
     /// this machine ([`HarnessHost::paths_here`]) keeps everything else,
+    /// the chat's own resolved workspace included,
     /// its MCP servers read per session as for any open here, and adds its
     /// [`HarnessHost::context_environment`] to the identity environment; any
     /// other host gets [`Self::on_host`].
@@ -665,9 +666,17 @@ impl AcpConfig {
             environment,
             credential_environment: BTreeMap::new(),
             open_credentials: OpenCredentials::none(),
-            workspace: host.workspace().to_path_buf(),
             ..self.clone()
         }
+    }
+
+    /// This configuration with `environment` choosing the agent's native
+    /// context, as [`HarnessHost::context_environment`] chose it for a host
+    /// that ran the agent here.
+    pub(crate) fn in_context(&self, environment: Vec<(OsString, OsString)>) -> Self {
+        let mut config = self.clone();
+        config.environment.extend(environment);
+        config
     }
 
     /// The [`HarnessLaunch`] for one start on `host`, with the binding's own
@@ -686,6 +695,7 @@ impl AcpConfig {
                 executable: self.executable.clone(),
                 arguments: self.command_arguments().map(OsStr::to_owned).collect(),
                 environment,
+                workspace: self.workspace.clone(),
             }
         });
         crate::application::agent_execution::providers::HarnessLaunch {
