@@ -428,46 +428,22 @@ fn a_stand_in_that_leaves_has_everything_it_sent_acknowledged() {
 }
 
 #[test]
-fn a_close_owed_while_the_runner_reconnects_goes_out_once_it_is_adopted() {
-    let mut world = World::live();
-    world.connection += 1;
-    let mut effects = Vec::new();
-    world.table.hello(
-        world.connection,
-        &key(),
-        &[nessa_protocol::sandbox_runner::HelloRun {
-            run: RUN.to_owned(),
-            cmd_epoch: EPOCH,
-            kind: nessa_protocol::sandbox_runner::RunKind::Turn,
-        }],
-        0,
-        &mut effects,
-    );
-    let replayed = world.output("mcp:0", 0);
-    assert_eq!(closes(&replayed, "mcp:0"), 0);
-    let again = world.output("mcp:0", 1);
-    assert_eq!(closes(&again, "mcp:0"), 0);
-    for extra in 0..=MAX_MCP_CHANNELS {
-        world.opened(&format!("mcp:{}", extra + 1));
-    }
-    let over = format!("mcp:{}", MAX_MCP_CHANNELS + 1);
-    world.output("mcp:1", 0);
-    let left = world.frame(RunnerFrame::OutputClosed(OutputClosed {
-        run: RUN.to_owned(),
-        cmd_epoch: EPOCH,
-        channel: "mcp:1".to_owned(),
-    }));
-    assert!(!left
-        .iter()
-        .any(|effect| matches!(effect, Effect::Send(_, LeaderFrame::Ack(_)))));
-
-    let mut adopted = Vec::new();
-    world
-        .table
-        .adopted(world.connection, &Vec::<Killed>::new(), &mut adopted);
-    assert_eq!(closes(&adopted, "mcp:0"), 1);
-    assert_eq!(closes(&adopted, &over), 1);
-    assert_eq!(closes(&adopted, "mcp:1"), 0);
+fn what_the_leader_could_not_send_while_the_runner_reconnects() {
+    let hello = |world: &mut World| {
+        world.connection += 1;
+        let mut effects = Vec::new();
+        world.table.hello(
+            world.connection,
+            &key(),
+            &[nessa_protocol::sandbox_runner::HelloRun {
+                run: RUN.to_owned(),
+                cmd_epoch: EPOCH,
+                kind: nessa_protocol::sandbox_runner::RunKind::Turn,
+            }],
+            0,
+            &mut effects,
+        );
+    };
     let acks = |effects: &[Effect]| {
         effects
             .iter()
@@ -477,26 +453,30 @@ fn a_close_owed_while_the_runner_reconnects_goes_out_once_it_is_adopted() {
             })
             .count()
     };
-    assert_eq!(acks(&adopted), 1);
+    let mut world = World::live();
+    world.opened("mcp:1");
+    hello(&mut world);
+    let unheld = world.output("mcp:0", 0);
+    assert_eq!(closes(&unheld, "mcp:0"), 0);
+    world.output("mcp:1", 0);
+    let left = world.frame(RunnerFrame::OutputClosed(OutputClosed {
+        run: RUN.to_owned(),
+        cmd_epoch: EPOCH,
+        channel: "mcp:1".to_owned(),
+    }));
+    assert_eq!(acks(&left), 0);
 
-    world.connection += 1;
-    let mut effects = Vec::new();
-    world.table.hello(
-        world.connection,
-        &key(),
-        &[nessa_protocol::sandbox_runner::HelloRun {
-            run: RUN.to_owned(),
-            cmd_epoch: EPOCH,
-            kind: nessa_protocol::sandbox_runner::RunKind::Turn,
-        }],
-        0,
-        &mut effects,
-    );
+    let mut adopted = Vec::new();
+    world
+        .table
+        .adopted(world.connection, &Vec::<Killed>::new(), &mut adopted);
+    assert_eq!(acks(&adopted), 1);
+    assert_eq!(closes(&adopted, "mcp:0"), 0);
+
+    hello(&mut world);
     let mut second = Vec::new();
     world
         .table
         .adopted(world.connection, &Vec::<Killed>::new(), &mut second);
-    assert_eq!(closes(&second, "mcp:0"), 0);
-    assert_eq!(closes(&second, &over), 0);
     assert_eq!(acks(&second), 0);
 }

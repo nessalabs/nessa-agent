@@ -28,8 +28,9 @@ model:
     Drop: "The runner's connection drops: what was on its way either way is lost.
       The runner dials again and replays the bytes of every stand-in the leader
       does not serve. It does not say opened again."
-    Adopt: "The runner is adopted again: the leader may send, and sends the closes
-      it owes."
+    Adopt: "The runner is adopted again. It closes every stand-in the leader never
+      answered, and the leader sends the closes of channels it closed while it
+      could not send."
     Opened: "The opened frame reaches the leader: an admitted channel is held by the
       run table and served by the relay under a grant of the run's chat;
       anything else is told to close."
@@ -41,10 +42,10 @@ model:
     RunEnds: "The run ends in the leader's table: its channels end with it."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-06T16:34:45.263Z
+  date: 2026-12-06T16:43:13.336Z
   config: tla/services/gateway/SandboxMcpChannels.cfg
-  modelDigest: 8971eb8fcca3f86ba4944e4817a3fd7fb5282abe36fbbb140e9f47e9a6a34d70
-  states: 1544
+  modelDigest: 30e3b16f48a33d7dd9637b87880f16297b4acb59307490ff56d09b2f74da6e3d
+  states: 922
   held:
     - TypeOK
     - ServedOnlyInLiveRun
@@ -109,11 +110,12 @@ Rules the model checks:
   own chat. A grant that leaked from another chat is useless in this sandbox.
 - `ChannelsBounded`: a run holds at most the cap. One more is told to close.
 - `NoStrandedStandIn`: a connected stand-in the leader does not serve always
-  has a frame on its way that ends it. The runner sends the opened frame
-  once, so a dropped connection can lose it while the stand-in's bytes are
-  replayed; the leader answers bytes on a channel it does not hold with a
-  close, the runner closes the stand-in's socket, and the stand-in exits. The
-  harness then reports the server as closed instead of waiting for ever.
+  has a frame on its way that ends it, or the runner is reconnecting and
+  will end it when it is adopted again. The runner sends the opened frame
+  once, so a dropped connection can lose it. The runner is the one that knows
+  which stand-ins exist, so it settles this itself: when it is adopted again
+  it closes every stand-in the leader never answered. The stand-in exits and
+  the harness reports the server as closed instead of waiting for ever.
 
 ## Checked in code
 
@@ -138,16 +140,23 @@ channel's end, the stand-in leaving and the run's end wake it too, and it
 then finds the channel gone and stops. This holds for the agent's own stream
 as well.
 
-## A close the leader cannot send yet
+## A stand-in the leader never answered
 
 A runner that dials again replays its unacknowledged bytes before it says it
-is adopted, and until then the leader may not send it run frames. A close
-for a channel the table does not hold has no stream to remember it, so the
-run's entry keeps it (`owed_closes`, at most `MAX_OWED_CLOSES`) and sends it
-in the step that follows adoption, once. A close for a channel the table
-does hold is remembered by that channel's stream and sent in the same step.
-The same holds for the last acknowledgement of a stand-in that left while
-the runner was reconnecting (`owed_acks`).
+is adopted, and until then the leader may not send it run frames. The leader
+keeps no memory of channels it does not hold, so it cannot owe them a close.
+The runner can: it marks a stand-in channel as answered at the first input,
+acknowledgement or close the leader sends for it. When it is adopted again
+at the same epoch, it closes every open stand-in channel that was never
+answered, drops the bytes it kept for it, and replays nothing for it. The
+cost is that a stand-in that connected in the instant before the drop is
+closed even if the leader did hear of it: the leader then sees the channel
+close and ends its session, and the agent sees that server as closed.
+
+A channel the leader does hold remembers its own close in its stream and the
+leader sends it again after adoption. The last acknowledgement of a held
+stand-in that left during the replay is kept on the run's entry
+(`owed_acks`, at most one per held channel) and sent in the same step.
 
 ## What a channel's end settles
 
@@ -185,8 +194,7 @@ same root.
 | Hold a channel whose opened frame arrives after its run ended | `ServedOnlyInLiveRun` |
 | Leave a run's channels served when the run ends | `ServedOnlyInLiveRun` |
 | Hold every channel a turn opens | `ChannelsBounded` |
-| Drop bytes on a channel the run table does not hold | `NoStrandedStandIn` |
-| Forget a close the leader could not send while the runner reconnects | `NoStrandedStandIn` |
+| Keep a stand-in the leader never answered when the runner is adopted again | `NoStrandedStandIn` |
 | Serve a stand-in under any live grant, whatever chat it belongs to | `OnlyOwnChatServed` |
 | Witness: a stand-in is served | `Witness` |
 | Witness: a second stand-in is served after the first one left | `Witness` |
@@ -204,8 +212,7 @@ defence is in the model and that the control removes the defence.
 | `Opened`: an opened frame reaches the leader after its run ended | `OpenOnlyLiveRun` | Hold a channel whose opened frame arrives after its run ended | `ServedOnlyInLiveRun` |
 | `RunEnds`: the run ends with stand-ins still connected | `CloseWithRun` | Leave a run's channels served when the run ends | `ServedOnlyInLiveRun` |
 | `Connect`: a turn starts stand-in after stand-in | `CapChannels` | Hold every channel a turn opens | `ChannelsBounded` |
-| `Drop`: the connection drops with the opened frame on it | `AnswerUnknown` | Drop bytes on a channel the run table does not hold | `NoStrandedStandIn` |
-| `Drop` then `Bytes`: the replayed bytes arrive before the runner is adopted again, when the leader may not send | `KeepOwedCloses` | Forget a close the leader could not send while the runner reconnects | `NoStrandedStandIn` |
+| `Drop`: the connection drops with the opened frame on it, and the replayed bytes arrive when the leader may not send | `SettleUnanswered` | Keep a stand-in the leader never answered when the runner is adopted again | `NoStrandedStandIn` |
 | `Connect`: a process in the sandbox presents another chat's grant | `BoundToChat` | Serve a stand-in under any live grant, whatever chat it belongs to | `OnlyOwnChatServed` |
 
 ## What the model leaves out

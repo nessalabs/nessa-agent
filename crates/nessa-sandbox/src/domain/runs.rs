@@ -9,7 +9,6 @@ use nessa_protocol::sandbox_runner::{
 use super::InstanceKey;
 
 pub const MAX_UNACKED_INPUT_BYTES: u64 = 4 * 1024 * 1024;
-pub const MAX_OWED_CLOSES: usize = 64;
 pub const MAX_KEPT_REPORTS: usize = 256;
 pub const MAX_ABANDONED: usize = 64;
 pub const MAX_MCP_CHANNELS: usize = 16;
@@ -95,31 +94,11 @@ pub struct Entry {
     output: Outputs,
     input: Inputs,
     channels: BTreeMap<String, Stream>,
-    owed_closes: BTreeSet<String>,
     owed_acks: BTreeMap<String, u64>,
     reports: Vec<EgressConnection>,
 }
 
 impl Entry {
-    fn close_unheld(
-        &mut self,
-        run: &str,
-        channel: &str,
-        to: Option<u64>,
-        effects: &mut Vec<Effect>,
-    ) {
-        match to {
-            Some(to) => effects.push(Effect::Send(
-                to,
-                input_closed_frame(run, self.cmd_epoch, channel),
-            )),
-            None if self.owed_closes.len() < MAX_OWED_CLOSES => {
-                self.owed_closes.insert(channel.to_owned());
-            }
-            None => {}
-        }
-    }
-
     pub fn kind(&self) -> EntryKind {
         self.kind
     }
@@ -396,7 +375,6 @@ impl RunTable {
                 output: Outputs::default(),
                 input: Inputs::default(),
                 channels: BTreeMap::new(),
-                owed_closes: BTreeSet::new(),
                 owed_acks: BTreeMap::new(),
                 reports: Vec::new(),
             },
@@ -781,12 +759,6 @@ impl RunTable {
         if let Some(ask) = entry.stop {
             effects.push(Effect::Send(to, stop_frame(run, entry.cmd_epoch, ask)));
         }
-        for channel in std::mem::take(&mut entry.owed_closes) {
-            effects.push(Effect::Send(
-                to,
-                input_closed_frame(run, entry.cmd_epoch, &channel),
-            ));
-        }
         for (channel, seq) in std::mem::take(&mut entry.owed_acks) {
             effects.push(Effect::Send(
                 to,
@@ -995,7 +967,7 @@ impl RunTable {
                             to,
                             ack_frame(&run, cmd_epoch, &closed.channel, seq),
                         )),
-                        Some(seq) if entry.owed_acks.len() < MAX_OWED_CLOSES => {
+                        Some(seq) => {
                             entry.owed_acks.insert(closed.channel.clone(), seq);
                         }
                         _ => {}
@@ -1114,8 +1086,11 @@ impl RunTable {
             && entry.channels.len() < MAX_MCP_CHANNELS;
         if !admitted {
             effects.push(Effect::Dropped(Dropped::Channel));
-            if stand_in {
-                entry.close_unheld(run, &opened.channel, sendable.then_some(to), effects);
+            if sendable && stand_in {
+                effects.push(Effect::Send(
+                    to,
+                    input_closed_frame(run, entry.cmd_epoch, &opened.channel),
+                ));
             }
             return;
         }
@@ -1148,8 +1123,11 @@ impl RunTable {
         let agent = channel == ACP_CHANNEL;
         let Some(stream) = entry.output_mut(channel) else {
             effects.push(Effect::Dropped(Dropped::Channel));
-            if channel.starts_with(MCP_CHANNEL_PREFIX) {
-                entry.close_unheld(run, channel, sendable.then_some(to), effects);
+            if sendable && channel.starts_with(MCP_CHANNEL_PREFIX) {
+                effects.push(Effect::Send(
+                    to,
+                    input_closed_frame(run, cmd_epoch, channel),
+                ));
             }
             return;
         };

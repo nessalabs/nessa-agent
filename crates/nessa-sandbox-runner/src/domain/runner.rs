@@ -238,6 +238,7 @@ struct OutStream {
     unacked: VecDeque<(u64, Data)>,
     closed: bool,
     unread: bool,
+    answered: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -620,6 +621,10 @@ impl Runner {
                 if input.seq > *next {
                     return;
                 }
+                run.outputs
+                    .entry(input.channel.clone())
+                    .or_default()
+                    .answered = true;
                 if input.seq == *next {
                     *next += 1;
                     effects.push(Effect::WriteInput {
@@ -644,6 +649,7 @@ impl Runner {
                 {
                     if closed.channel.starts_with(MCP_CHANNEL_PREFIX) {
                         let stream = run.outputs.entry(closed.channel.clone()).or_default();
+                        stream.answered = true;
                         stream.unread = true;
                         let freed: u64 = stream
                             .unacked
@@ -673,6 +679,7 @@ impl Runner {
                         return;
                     }
                     if let Some(stream) = run.outputs.get_mut(&ack.channel) {
+                        stream.answered = true;
                         while stream
                             .unacked
                             .front()
@@ -847,6 +854,7 @@ impl Runner {
         if rose {
             self.owed.clear();
         } else {
+            self.settle_unanswered(effects);
             self.resume_streams(effects);
         }
         for frame in std::mem::take(&mut self.kept) {
@@ -871,6 +879,36 @@ impl Runner {
                 }),
                 effects,
             );
+        }
+    }
+
+    fn settle_unanswered(&mut self, effects: &mut Vec<Effect>) {
+        let adopted = self.adopted;
+        for (name, run) in &mut self.runs {
+            if run.cmd_epoch != adopted || !matches!(run.phase, Phase::Live | Phase::Stopping) {
+                continue;
+            }
+            let mut freed = 0u64;
+            for (channel, stream) in &mut run.outputs {
+                if !channel.starts_with(MCP_CHANNEL_PREFIX)
+                    || stream.answered
+                    || stream.closed
+                    || stream.unread
+                {
+                    continue;
+                }
+                stream.unread = true;
+                freed += stream
+                    .unacked
+                    .drain(..)
+                    .map(|(_, data)| data.0.len() as u64)
+                    .sum::<u64>();
+                effects.push(Effect::CloseInput {
+                    run: name.clone(),
+                    channel: channel.clone(),
+                });
+            }
+            run.unacked_bytes = run.unacked_bytes.saturating_sub(freed);
         }
     }
 

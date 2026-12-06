@@ -29,15 +29,9 @@ export const probes = [
   },
   {
     document,
-    name: "Drop bytes on a channel the run table does not hold",
+    name: "Keep a stand-in the leader never answered when the runner is adopted again",
     expectedRules: ["NoStrandedStandIn"],
-    mutate: off("AnswerUnknown"),
-  },
-  {
-    document,
-    name: "Forget a close the leader could not send while the runner reconnects",
-    expectedRules: ["NoStrandedStandIn"],
-    mutate: off("KeepOwedCloses"),
+    mutate: off("SettleUnanswered"),
   },
   {
     document,

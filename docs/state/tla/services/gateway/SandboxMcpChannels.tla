@@ -13,9 +13,8 @@ EXTENDS Naturals, FiniteSets
 OpenOnlyLiveRun == TRUE
 CloseWithRun == TRUE
 CapChannels == TRUE
-AnswerUnknown == TRUE
 BoundToChat == TRUE
-KeepOwedCloses == TRUE
+SettleUnanswered == TRUE
 
 ControlScope == TRUE
 
@@ -33,14 +32,12 @@ VARIABLES
   opened, \* channels whose opened frame is on its way to the leader
   bytes,  \* channels with stand-in bytes on their way to the leader
   closes, \* channels the leader told the runner to close, on their way
-  link,   \* the runner's connection: "up" | "down" (reconnecting: the leader
+  link    \* the runner's connection: "up" | "down" (reconnecting: the leader
           \* reads what the runner replays but may not send yet)
-  owed    \* closes the leader owes the runner once it is adopted again
 
-vars == <<run, lead, stand, tok, opened, bytes, closes, link, owed>>
+vars == <<run, lead, stand, tok, opened, bytes, closes, link>>
 
 Told(c) == IF link # "down" THEN closes \cup {c} ELSE closes
-Kept(c) == IF link = "down" /\ KeepOwedCloses THEN owed \cup {c} ELSE owed
 
 TypeOK ==
   /\ run \in {"live", "ended"}
@@ -51,7 +48,6 @@ TypeOK ==
   /\ bytes \subseteq Chans
   /\ closes \subseteq Chans
   /\ link \in {"up", "down"}
-  /\ owed \subseteq Chans
 
 Init ==
   /\ run = "live"
@@ -62,7 +58,6 @@ Init ==
   /\ bytes = {}
   /\ closes = {}
   /\ link = "up"
-  /\ owed = {}
 
 Open == {c \in Chans : lead[c] = "open"}
 
@@ -75,7 +70,7 @@ Connect(c, t) ==
   /\ tok' = [tok EXCEPT ![c] = t]
   /\ opened' = opened \cup {c}
   /\ bytes' = bytes \cup {c}
-  /\ UNCHANGED <<run, lead, closes, link, owed>>
+  /\ UNCHANGED <<run, lead, closes, link>>
 
 Admitted(c) ==
   /\ OpenOnlyLiveRun => run = "live"
@@ -92,13 +87,11 @@ Opened(c) ==
   /\ IF Admitted(c)
        THEN IF BoundToChat => tok[c] = "own"
               THEN /\ lead' = [lead EXCEPT ![c] = "open"]
-                   /\ UNCHANGED <<closes, owed>>
+                   /\ closes' = closes
               ELSE /\ lead' = [lead EXCEPT ![c] = "closed"]
                    /\ closes' = Told(c)
-                   /\ owed' = Kept(c)
        ELSE /\ lead' = [lead EXCEPT ![c] = IF @ = "none" THEN "closed" ELSE @]
             /\ closes' = Told(c)
-            /\ owed' = Kept(c)
   /\ UNCHANGED <<run, stand, tok, bytes, link>>
 
 \* Stand-in bytes reach the leader: they go to the server of a served
@@ -107,9 +100,9 @@ Bytes(c) ==
   /\ c \in bytes
   /\ c \notin opened
   /\ bytes' = bytes \ {c}
-  /\ IF lead[c] # "open" /\ AnswerUnknown /\ run = "live"
-       THEN closes' = Told(c) /\ owed' = Kept(c)
-       ELSE UNCHANGED <<closes, owed>>
+  /\ IF lead[c] # "open" /\ run = "live"
+       THEN closes' = Told(c)
+       ELSE closes' = closes
   /\ UNCHANGED <<run, lead, stand, tok, opened, link>>
 
 \* The relay's session ends: refused later, or its server ended.
@@ -117,7 +110,6 @@ RelayEnds(c) ==
   /\ lead[c] = "open"
   /\ lead' = [lead EXCEPT ![c] = "closed"]
   /\ closes' = Told(c)
-  /\ owed' = Kept(c)
   /\ UNCHANGED <<run, stand, tok, opened, bytes, link>>
 
 \* The close reaches the runner, which closes the stand-in's socket; the
@@ -126,7 +118,7 @@ Close(c) ==
   /\ c \in closes
   /\ closes' = closes \ {c}
   /\ stand' = [stand EXCEPT ![c] = IF @ = "open" THEN "closed" ELSE @]
-  /\ UNCHANGED <<run, lead, tok, opened, bytes, link, owed>>
+  /\ UNCHANGED <<run, lead, tok, opened, bytes, link>>
 
 \* The stand-in leaves by itself and the runner says its channel closed.
 Leave(c) ==
@@ -134,7 +126,7 @@ Leave(c) ==
   /\ c \notin opened
   /\ stand' = [stand EXCEPT ![c] = "closed"]
   /\ lead' = [lead EXCEPT ![c] = IF @ = "open" THEN "closed" ELSE @]
-  /\ UNCHANGED <<run, tok, opened, bytes, closes, link, owed>>
+  /\ UNCHANGED <<run, tok, opened, bytes, closes, link>>
 
 \* The run ends in the leader's table: its channels end with it.
 RunEnds ==
@@ -143,7 +135,7 @@ RunEnds ==
   /\ IF CloseWithRun
        THEN lead' = [c \in Chans |-> IF lead[c] = "open" THEN "closed" ELSE lead[c]]
        ELSE UNCHANGED lead
-  /\ UNCHANGED <<stand, tok, opened, bytes, closes, link, owed>>
+  /\ UNCHANGED <<stand, tok, opened, bytes, closes, link>>
 
 \* The runner's connection drops. What was on its way either way is lost.
 \* The runner dials again and replays the bytes nobody acknowledged: those of
@@ -154,15 +146,19 @@ Drop ==
   /\ opened' = {}
   /\ closes' = {}
   /\ bytes' = {c \in Chans : stand[c] = "open" /\ lead[c] # "open"}
-  /\ UNCHANGED <<run, lead, stand, tok, owed>>
+  /\ UNCHANGED <<run, lead, stand, tok>>
 
-\* The runner is adopted again: the leader may send, and sends what it owes.
+\* The runner is adopted again. It closes every stand-in the leader never
+\* answered: its opened frame may be lost and is not said again. A channel
+\* the leader closed while it could not send is closed by the leader now.
 Adopt ==
   /\ link = "down"
   /\ link' = "up"
-  /\ closes' = closes \cup owed
-  /\ owed' = {}
-  /\ UNCHANGED <<run, lead, stand, tok, opened, bytes>>
+  /\ stand' = [c \in Chans |->
+       IF stand[c] = "open" /\ lead[c] = "none" /\ SettleUnanswered
+         THEN "closed" ELSE stand[c]]
+  /\ closes' = closes \cup {c \in Chans : stand[c] = "open" /\ lead[c] = "closed"}
+  /\ UNCHANGED <<run, lead, tok, opened, bytes>>
 
 Next ==
   \/ RunEnds
@@ -194,6 +190,6 @@ ChannelsBounded == Cardinality(Open) <= MaxOpen
 NoStrandedStandIn ==
   \A c \in Chans :
     (run = "live" /\ stand[c] = "open" /\ lead[c] # "open")
-      => (c \in opened \/ c \in bytes \/ c \in closes \/ c \in owed)
+      => (c \in opened \/ c \in bytes \/ c \in closes \/ link = "down")
 
 =============================================================================

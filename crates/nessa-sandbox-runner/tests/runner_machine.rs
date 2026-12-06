@@ -970,3 +970,73 @@ fn a_stand_in_channel_the_leader_closed_no_longer_counts_against_the_run() {
     }
     assert_eq!(walk.runner.runs()["r1"].phase, Phase::Live);
 }
+
+#[test]
+fn a_stand_in_the_leader_never_answered_is_closed_when_the_runner_is_adopted_again() {
+    use nessa_sandbox_runner::domain::runner::Ticket;
+    let mut walk = fresh();
+    live_turn(&mut walk);
+    let uid = walk.runner.runs()["r1"].uid;
+    for ticket in 1..=2 {
+        walk.runner.handle(
+            10,
+            Event::McpConnected {
+                ticket: Ticket(ticket),
+                uid,
+                server: "s".to_owned(),
+            },
+        );
+    }
+    for channel in ["mcp:0", "mcp:1"] {
+        walk.runner.handle(
+            11,
+            Event::ProcessOutput {
+                run: "r1".to_owned(),
+                channel: channel.to_owned(),
+                data: b"hello".to_vec(),
+            },
+        );
+    }
+    walk.runner.handle(
+        12,
+        Event::Frame(
+            A,
+            LeaderFrame::Ack(Ack {
+                run: "r1".to_owned(),
+                cmd_epoch: 1,
+                channel: "mcp:0".to_owned(),
+                seq: 0,
+            }),
+        ),
+    );
+    walk.runner.handle(13, Event::Disconnected(A));
+    walk.runner.handle(14, Event::Connected(B));
+    let adopted = walk.runner.handle(15, Event::Frame(B, adopt(1, BOOT)));
+    let closed: Vec<&str> = adopted
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::CloseInput { channel, .. } => Some(channel.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(closed, ["mcp:1"]);
+    assert!(!frames(&adopted)
+        .iter()
+        .any(|frame| matches!(frame, RunnerFrame::Output(output) if output.channel == "mcp:1")));
+    assert_eq!(walk.runner.runs()["r1"].unacked_bytes, 0);
+    let left = walk.runner.handle(
+        16,
+        Event::ChannelClosed {
+            run: "r1".to_owned(),
+            channel: "mcp:1".to_owned(),
+        },
+    );
+    assert!(frames(&left).iter().any(
+        |frame| matches!(frame, RunnerFrame::OutputClosed(closed) if closed.channel == "mcp:1")
+    ));
+    let again = walk.runner.handle(17, Event::Frame(B, adopt(1, BOOT)));
+    assert!(!again
+        .iter()
+        .any(|effect| matches!(effect, Effect::CloseInput { .. })));
+    assert_eq!(walk.runner.runs()["r1"].phase, Phase::Live);
+}
