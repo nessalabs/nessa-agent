@@ -24,7 +24,7 @@ nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-types = { path = "../nessa-types" }
 nessa-local-database = { path = "../nessa-local-database" }
 tracing = "0.1"
-event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "aa8eeb5b6b6f8a4bb6d6c3a1b8026b99d4d697bc", default-features = false, features = ["codec", "sqlite"] }
+event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "6fd3752517f5ddb7492fa897bf0e415ff20cf6b1", default-features = false, features = ["codec", "sqlite"] }
 nessa-sync.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -43,7 +43,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 [dev-dependencies]
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 # Terminal discovery tests move a stream's retention floor.
-event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "aa8eeb5b6b6f8a4bb6d6c3a1b8026b99d4d697bc", default-features = false, features = ["codec", "sqlite", "retention"] }
+event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "6fd3752517f5ddb7492fa897bf0e415ff20cf6b1", default-features = false, features = ["codec", "sqlite", "retention"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 markdown = "1.0"

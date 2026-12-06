@@ -337,6 +337,52 @@ impl PostgresAdministration {
         })
     }
 
+    async fn owner(
+        &self,
+        transaction: &Transaction<'_>,
+    ) -> Result<Option<String>, tokio_postgres::Error> {
+        let role = DeploymentSchemas::role(&self.deployment);
+        let made = transaction
+            .query_opt("SELECT 1 FROM pg_roles WHERE rolname=$1", &[&role])
+            .await?
+            .is_some();
+        if made {
+            Self::act_as(transaction, Some(&role)).await?;
+        }
+        Ok(made.then_some(role))
+    }
+
+    async fn act_as(
+        transaction: &Transaction<'_>,
+        role: Option<&str>,
+    ) -> Result<(), tokio_postgres::Error> {
+        let role = role.map_or_else(|| "NONE".to_owned(), name);
+        transaction
+            .batch_execute(&format!("SET LOCAL ROLE {role}"))
+            .await
+    }
+
+    async fn make_schema(
+        transaction: &Transaction<'_>,
+        owner: Option<&str>,
+        schema: &str,
+    ) -> Result<(), tokio_postgres::Error> {
+        let schema = name(schema);
+        let Some(owner) = owner else {
+            return transaction
+                .batch_execute(&format!("CREATE SCHEMA IF NOT EXISTS {schema}"))
+                .await;
+        };
+        Self::act_as(transaction, None).await?;
+        transaction
+            .batch_execute(&format!(
+                "CREATE SCHEMA IF NOT EXISTS {schema} AUTHORIZATION {}",
+                name(owner)
+            ))
+            .await?;
+        Self::act_as(transaction, Some(owner)).await
+    }
+
     async fn begin(&self, transaction: &Transaction<'_>) -> Result<(), tokio_postgres::Error> {
         transaction.batch_execute(LOCK_WAIT).await?;
         let names: BTreeSet<&str> = self.layouts.iter().map(SchemaLayout::schema).collect();
@@ -594,6 +640,7 @@ impl DeploymentAdministration for PostgresAdministration {
             .start()
             .await
             .map_err(unavailable)?;
+        self.owner(&transaction).await.map_err(unavailable)?;
         let mut versions = Vec::new();
         for layout in &self.layouts {
             let found = found(&transaction, layout).await.map_err(unavailable)?;
@@ -609,6 +656,8 @@ impl DeploymentAdministration for PostgresAdministration {
         let mut client = self.pool.get().await.map_err(unavailable)?;
         let transaction = client.transaction().await.map_err(unavailable)?;
         self.begin(&transaction).await.map_err(unavailable)?;
+        let owner = self.owner(&transaction).await.map_err(unavailable)?;
+        let owner = owner.as_deref();
         let mut floor = 0;
         let mut before = None;
         if has_table(&transaction, &self.home, lease::LEASE_TABLE)
@@ -661,6 +710,9 @@ impl DeploymentAdministration for PostgresAdministration {
             .ok_or_else(|| corrupt("the deployment's epoch cannot go further"))?;
         for layout in &self.layouts {
             if layout.stamp.is_some() {
+                Self::make_schema(&transaction, owner, &layout.schema)
+                    .await
+                    .map_err(unavailable)?;
                 records::recreate_at(&transaction, &layout.schema, next)
                     .await
                     .map_err(unavailable)?;
@@ -675,8 +727,13 @@ impl DeploymentAdministration for PostgresAdministration {
                 .map_err(unavailable)?;
         }
         for layout in &self.layouts {
+            if !layout.components.is_empty() {
+                Self::make_schema(&transaction, owner, &layout.schema)
+                    .await
+                    .map_err(unavailable)?;
+            }
             for component in &layout.components {
-                ensure_in(&transaction, &layout.schema, *component, true)
+                ensure_in(&transaction, &layout.schema, *component, false)
                     .await
                     .map_err(unavailable)?;
             }
@@ -712,6 +769,7 @@ impl DeploymentAdministration for PostgresAdministration {
     ) -> Result<LeaseTerm, AdminError> {
         let mut cell = self.pool.get().await.map_err(unavailable)?;
         let cell = cell.transaction().await.map_err(unavailable)?;
+        self.owner(&cell).await.map_err(unavailable)?;
         if let Some(term) = self.adopted(&cell, grant).await? {
             return Ok(term);
         }

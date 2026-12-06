@@ -633,3 +633,127 @@ async fn spec_dadm_003_a_recreate_waits_for_a_write_in_flight_instead_of_deadloc
     recreating.await.unwrap().unwrap();
     assert!(cell.rows("records").await.is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_dadm_003_a_deployment_under_its_own_role_is_reported_recreated_and_reopened() {
+    use nessa_postgres::DeploymentRole;
+    let Some(url) = url() else { return };
+    let admin = Pool::new(&url, PoolOptions::default()).unwrap();
+    let login = unique("cell");
+    let client = admin.get().await.unwrap();
+    client
+        .batch_execute(&format!(
+            "CREATE ROLE \"{login}\" LOGIN CREATEROLE PASSWORD 'cell'"
+        ))
+        .await
+        .unwrap();
+    client
+        .batch_execute(&format!("CREATE DATABASE \"{login}\" OWNER \"{login}\""))
+        .await
+        .unwrap();
+    drop(client);
+    let (_, rest) = url.split_once("://").unwrap();
+    let host = rest.rsplit_once('@').map_or(rest, |(_, host)| host);
+    let host = host.split_once('/').map_or(host, |(host, _)| host);
+    let cell = Pool::new(
+        &format!("postgres://{login}:cell@{host}/{login}"),
+        PoolOptions::default(),
+    )
+    .unwrap();
+    let deployment = DeploymentId::new(unique("owned")).unwrap();
+    let role = DeploymentRole::ensure(&cell, &deployment).await.unwrap();
+    let tenant = role.pool(&cell, 2).unwrap();
+    let probe = probe_schema(&deployment);
+    ensure_schema(&tenant, &probe, PROBE).await.unwrap();
+    let insert = format!("INSERT INTO \"{probe}\".probe_parents(body) VALUES('before')");
+    tenant
+        .get()
+        .await
+        .unwrap()
+        .batch_execute(&insert)
+        .await
+        .unwrap();
+    assert!(
+        cell.get()
+            .await
+            .unwrap()
+            .batch_execute(&insert)
+            .await
+            .is_err(),
+        "the cell's login must not reach the deployment's tables as itself"
+    );
+
+    let administration = PostgresAdministration::new(
+        cell.clone(),
+        deployment.clone(),
+        vec![probe_layout(&deployment)],
+    )
+    .unwrap();
+    let report = administration.schema_report().await.unwrap();
+    assert!(report
+        .iter()
+        .any(|part| part.component == "probe" && part.matches()));
+    let recreated = administration.recreate(&deployment).await.unwrap();
+    assert_eq!(recreated.before, None);
+    let report = administration.schema_report().await.unwrap();
+    assert!(report.iter().all(SchemaVersion::matches), "{report:?}");
+
+    let schemas = DeploymentSchemas::for_deployment(&deployment);
+    let client = cell.get().await.unwrap();
+    for schema in [&schemas.deployment, &schemas.records, &probe] {
+        let owner: String = client
+            .query_one(
+                "SELECT pg_get_userbyid(nspowner)::text FROM pg_namespace WHERE nspname=$1",
+                &[schema],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(owner, role.name(), "schema {schema}");
+        let strangers: i64 = client
+            .query_one(
+                "SELECT count(*) FROM pg_tables WHERE schemaname=$1 AND tableowner<>$2",
+                &[schema, &role.name()],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(strangers, 0, "tables of {schema}");
+    }
+    drop(client);
+
+    ensure_schema(&tenant, &probe, PROBE).await.unwrap();
+    let rows: i64 = tenant
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            &format!("SELECT count(*) FROM \"{probe}\".probe_parents"),
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(rows, 0);
+    tenant
+        .get()
+        .await
+        .unwrap()
+        .batch_execute(&insert)
+        .await
+        .unwrap();
+
+    drop((tenant, administration, cell));
+    let client = admin.get().await.unwrap();
+    client
+        .batch_execute(&format!("DROP DATABASE \"{login}\" WITH (FORCE)"))
+        .await
+        .unwrap();
+    client
+        .batch_execute(&format!(
+            "DROP ROLE IF EXISTS \"{}\"; DROP ROLE IF EXISTS \"{login}\"",
+            role.name()
+        ))
+        .await
+        .unwrap();
+}

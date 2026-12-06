@@ -23,8 +23,8 @@ The restore order is the HostedRestore model
   Required scenarios: memory-contract, postgres-contract, a-source-that-is-the-cell-or-another-line-is-refused, the-grant-outlives-a-copy-longer-than-its-ttl, a-real-sql-store-is-restored-and-refuses-the-older-epoch
 - **DADM-002**: `schema_report` names every registered part of the deployment's database with the version found and the version this build needs, and writes nothing, not even for a deployment that never started. A part from another version is reported as a conflict, fails `nessa deployment check`, and refuses a restore as `Mismatch`. The commands need only `NESSA_DEPLOYMENT_DATABASE_URL` and `NESSA_DEPLOYMENT_ID`, never a replica's slot or identity.
   Required scenarios: a-new-deployment-reports-nothing-and-creates-nothing, another-version-is-reported-and-refuses-a-restore, check-lists-every-part-and-writes-nothing, administration-needs-only-the-database-and-the-deployment-id
-- **DADM-003**: `recreate` is refused unless it is confirmed with this deployment's id and no replica holds the lease. It then drops every schema of the deployment and makes the registered parts again in one transaction, on a new store incarnation. The epoch never goes back: the new lease starts above the old lease epoch and every fence, and the new fences start there too, so a process of the old deployment is refused by the new stores.
-  Required scenarios: recreate-needs-this-deployments-id-and-a-free-lease, the-old-epoch-cannot-open-or-write-any-store-before-the-new-leader-does, a-recreate-waits-for-a-write-in-flight-instead-of-deadlocking
+- **DADM-003**: `recreate` is refused unless it is confirmed with this deployment's id and no replica holds the lease. It then drops every schema of the deployment and makes the registered parts again in one transaction, on a new store incarnation. The epoch never goes back: the new lease starts above the old lease epoch and every fence, and the new fences start there too, so a process of the old deployment is refused by the new stores. When the deployment has its own database role, every call acts as that role and a recreate leaves every schema and table owned by it.
+  Required scenarios: recreate-needs-this-deployments-id-and-a-free-lease, the-old-epoch-cannot-open-or-write-any-store-before-the-new-leader-does, a-recreate-waits-for-a-write-in-flight-instead-of-deadlocking, a-deployment-under-its-own-role-is-reported-recreated-and-reopened
 
 - **DADM-004**: A restore ends every browser session of the deployment in one journal record with the reason `Restored`. Replay refuses a `Restored` record that leaves any session standing, and `remove_all` takes no other reason.
   Required scenarios: a-restore-ends-every-session-in-one-journal-record, a-restored-record-that-keeps-a-session-is-refused-on-replay
@@ -106,6 +106,18 @@ the one statement of what administration needs, and the replica's settings are
 built from the same parse. The `schemaRefusal` step now runs every
 `nessa deployment` command with only those two settings and `PATH` in its
 environment.
+
+Codex round 6 came after main gained a database role per deployment
+(`nd_<D>`): the cell's login may switch to that role but has no rights on the
+deployment's tables as itself, and may not hand the role a schema it did not
+create for it. Administration ran as the login, so every call was refused, and
+a recreate would have left schemas the deployment could not reopen. The
+ownership of a deployment's database parts is one more fact with one
+authority: `owner` asks whether the deployment's role exists and, if so, the
+whole transaction acts as it. `make_schema` is the only place a schema is made:
+the login creates it for the role, then the role makes the tables. The record
+store keeps its schema and drops only its tables (event-stream), so its owner
+never changes. The test runs under a real login that is not a superuser.
 
 Known limits, recorded in the tracking issue: a store absent from both sides of
 a restore has no fence until its first open; a scratch copy that stalls holds the cell's locks until
