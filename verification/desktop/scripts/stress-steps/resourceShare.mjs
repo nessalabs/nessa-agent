@@ -5,6 +5,7 @@ import { groupWithPeople, refusal } from "../lib/stress-groups.mjs"
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
   knob: "resourceShares",
+  needs: ["modelProvider"],
   default: 1,
   what: "a person shares their own chat: the person it is shared with reads it and nothing more, sees it in what is shared with them, and loses it when the share is stopped; a team share reaches its members until its end time passes; a team a share names is not deleted (group_has_shares); and only the owner shares",
   after: 310,

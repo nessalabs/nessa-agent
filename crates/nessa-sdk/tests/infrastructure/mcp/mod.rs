@@ -18,6 +18,7 @@ mod apps;
 mod caller_wakes;
 mod fixture;
 mod forwarded;
+mod gate;
 mod http;
 mod http_progress;
 mod http_task_panic;

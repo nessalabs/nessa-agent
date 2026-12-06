@@ -274,6 +274,12 @@ impl TeamTurnFacts { pub fn encode(&self) -> Result<HostTurnFacts, FactsError>; 
 
 `Payer`, `TurnAccounts` and `OriginKind` are the `nessa_agent_launch::protocol` types (§1.2). `ProfileId` is a domain value (`domain::ProfileId`, `domain/profile_id.rs`) that `agent_profiles` (5b) uses. The codec sits in `application` because the domain layer may not name serde or `nessa_deployment::application`; `Revision` is `nessa_deployment::application::Revision`. The encoding is versioned camelCase JSON with unknown fields refused; it checks the shape of each id (including the payer group and the three accounts) on encode and on decode, and refuses facts over `HostTurnFacts::MAX_BYTES` as `FactsError::TooLarge` and decides nothing about who pays (that is `model_accounts::payer`, §2.2). A successor turn keeps its predecessor's `origin_kind` (m4). When the ledger or audit needs "this turn was resumed", it derives it from the turn's `Resumption` link, never from the facts.
 
+As built (P2-5a PR 2c-1, `design/features/gateway/team-turns.md`):
+- The encoding is `nessa_agent_launch::protocol::TurnFactsRecord` (`v` 1, camelCase, unknown fields refused), the one codec: `TeamTurnFacts` adds the typed id checks, and the projection reads the same record for `ConversationMessage.turnFacts`. `ConversationTurnFacts` has no `runEpoch`: no turn record holds the epoch a turn ran under.
+- Admission (`service/team_profiles.rs`): before the submission takes the chat's mode lock, the leader moves a team chat to its profile's agent (`switchAgent`) or model (`setModel`), as the sender, inside the caller's admission, only while the chat holds no work and no change is pending (checked again under the lock, after a restored chat's history is prepared), best effort (a failure is logged and the turn runs on what the chat runs), under a request id derived from the turn and the chat's and profile's agent and model (TeamProfile `Align`). The record names the agent and model the chat runs (`FactsFromSession`): a turn admitted while the chat is busy, or by a scheduled send, runs on those. `TeamTurnStart::facts` picks the payer for that agent's `LaunchAgent::provider`, before the chat is marked as owing work, and the submitter saves the facts (`Submitter::with_host_facts`). A retry the agent already has carries its live record's facts. A person's `setModel` or `switchAgent` in a team chat is refused `profile_not_usable` (Cedar `conversation.choose_runtime`, §14.2). The facts are taken from the owner and profile read again under `OwnerMoves::steady`, held until the turn record is saved.
+- `TurnAccounts.team` is the owning group unless the organization's root owns the chat.
+- The turn-origin audit record does not carry the facts yet.
+
 ### 1.5 Sandbox ids and spec (P2-6; `nessa-sandbox::domain::{ids, spec}`)
 
 ```rust
@@ -704,7 +710,9 @@ Contract suites:
 - `ConsentCallbackHost`: an unknown or expired nonce is refused; a state for deployment B is never delivered to A; a delivered callback reaches only the leader; a confirm from another browser session is refused; nothing is stored before the confirm; a second callback with a delivered nonce finds `NoSuchAttempt`; **a callback refused for its session ends the attempt**, so the same nonce later presented from the starting session, with any code, finds `NoSuchAttempt`; every authorize URL of a provider that supports it carries `prompt=consent`.
 - `GithubInstallationTokens`: one mint for N concurrent callers; expiry is respected.
 
-**As built (5b, consent half).** `ConnectorCredentials::load` answers `(SecretRevision, Option<ConnectorRow>)`, so a deleted row keeps its revision, and `apply(org, id, expected, Option<row>)` takes its epoch from the store. Until P2-3's `SecretStore`, the row is in its own fenced SQL store, `connector_credentials`, sealed with a key that is itself a row of the deployment secrets store (org scope `connector-credentials-key`, made once, `DeploymentSecrets::connector_row_key`), so every leader opens the same rows; shared deployments do not compose the consent site yet. `connector.authorize` answers, as `consentUrl`, a one-time start link on the gateway's own origin; the browser that opens it first is the attempt's session (the desktop app has no browser cookie to bind instead). `ConsentCallbackHost` is `RoutedCallbackHost` over `ConsentLeaders`; locally one deployment, `local`, served on the gateway's own origin (`/oauth/start/{token}`, `/oauth/callback`, `/oauth/confirm`). The account shown at the confirm page is the provider's `id_token` claim, or a warning that none was named. `CallbackQuery` is named `ConsentCallbackQuery`, beside the personal owner's `CallbackQuery`. Relay admission, `connector.use` and `GithubInstallationTokens` come with the relay PR.
+**As built (5b, consent half).** `ConnectorCredentials::load` answers `(SecretRevision, Option<ConnectorRow>)`, so a deleted row keeps its revision, and `apply(org, id, expected, Option<row>)` takes its epoch from the store. Until P2-3's `SecretStore`, the row is in its own fenced SQL store, `connector_credentials`, sealed with a key that is itself a row of the deployment secrets store (org scope `connector-credentials-key`, made once, `DeploymentSecrets::connector_row_key`), so every leader opens the same rows; shared deployments do not compose the consent site yet. `connector.authorize` answers, as `consentUrl`, a one-time start link on the gateway's own origin; the browser that opens it first is the attempt's session (the desktop app has no browser cookie to bind instead). `ConsentCallbackHost` is `RoutedCallbackHost` over `ConsentLeaders`; locally one deployment, `local`, served on the gateway's own origin (`/oauth/start/{token}`, `/oauth/callback`, `/oauth/confirm`). The account shown at the confirm page is the provider's `id_token` claim, or a warning that none was named. `CallbackQuery` is named `ConsentCallbackQuery`, beside the personal owner's `CallbackQuery`. `GithubInstallationTokens` comes with the next PR.
+
+**As built (5b, relay half).** A team chat's MCP stand-ins are chosen per provider open: `McpServerSource::servers_for(session)` asks `ConversationService::team_session`, which answers `Personal` for a person's chat (the configured servers, as before) or the stand-ins for its profile's remote connectors now (an unbound or unusable profile gets none), beside the built-in servers whose `person_credentials()` is false. The relay holds the same `TeamRelay` (a `TeamSlot` filled once the conversation service and the team owner are composed, before the relay listens; unfilled, every hello is refused `unavailable`) and admits a team chat's hello only against that list, keyed `team_digest(org, connector, url)`. The remote is opened with `McpServers::open_remote_authorized`, whose authorization is `TeamConnectorOwner::bearer(org, connector)` for that session alone; a 401 passes the last generation back as `rejected`, so a refresh runs through real turns. Every request that reaches what the server holds asks the owner's `CallGate`, here `ConversationService::connector_use`: the turn running now (its initiator as the `AgentTurn` principal), the profile read now, the chat's owner as context `chat`, and Cedar `connector.use`; a refusal answers JSON-RPC -32001 (`connector_use_denied`) and is not sent. Each decision goes to `ConnectorUseAudit` (locally `DurableConnectorUseAudit`, one synced record a decision under `audit/connector-use`) before it is answered, and a decision that cannot be recorded is refused (`connector_use_unavailable`). A GitHub App connector is not offered as a stand-in; its tokens are minted by `gitCredential.mint`.
 
 ### 2.5 `SandboxProvider` (P2-6; `nessa-sandbox::application::provider`)
 
@@ -1384,11 +1392,12 @@ Schema additions:
   - `actorRole: String` (`"admin"` or `"member"`, copied from the membership);
   - `profile: { owner: Entity Owner, ownerIsRoot: Bool, connectors: Set<String> }`, the profile as read now;
   - `connector: { connectorId: String, ownerKind: String, owner: Entity Owner, ownerIsRoot: Bool }`;
-  - `hosted: Bool`.
+  - `hosted: Bool`;
+  - `teamProfiles: Bool` (the gateway binds team chats to profiles).
 - Actions:
   - `profile.read`, `profile.manage` and `connector.attach`: Person -> Profile;
   - `connector.read` and `connector.manage`: Person -> Connector;
-  - `conversation.set_profile` and `conversation.steer`: Person -> Conversation;
+  - `conversation.set_profile`, `conversation.steer` and `conversation.choose_runtime`: Person -> Conversation;
   - `connector.use`: AgentTurn -> Connector;
   - `sandbox.reset`: Person -> Conversation;
   - `sandbox.egress`: Conversation -> EgressHost.
@@ -1449,6 +1458,16 @@ when { resource.ownerKind == "person" };
 @id("conversation.steer")
 permit (principal is NessaConversation::Person, action == NessaConversation::Action::"conversation.steer", resource is NessaConversation::Conversation)
 when { principal.organization == resource.organization && principal in resource.owner && resource.ownerKind == "group" && !resource.deleted };
+
+// The owner picks a chat's agent and model (setModel, switchAgent), except in
+// a team chat, which runs its profile's (P2-5a PR 2c-1; answered profile_not_usable).
+@id("conversation.choose_runtime")
+permit (principal is NessaConversation::Person, action == NessaConversation::Action::"conversation.choose_runtime", resource is NessaConversation::Conversation)
+when { principal in resource.owner && principal.organization == resource.organization && !resource.deleted };
+
+@id("team_chat.runtime_from_profile")
+forbid (principal, action == NessaConversation::Action::"conversation.choose_runtime", resource is NessaConversation::Conversation)
+when { resource.ownerKind == "group" && context has teamProfiles && context.teamProfiles };
 
 // A hosted organization gateway keeps no person-owned work (answered owner_required).
 @id("hosted.no_person_owner")

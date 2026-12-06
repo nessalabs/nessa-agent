@@ -30,6 +30,7 @@ pub(crate) fn compose(
             bindings: store.clone(),
             connectors: store.clone(),
             roots: Arc::new(RegistryGroups(groups)),
+            accounts: store.clone(),
         },
         accounts: store.clone(),
         work: WorkStore::Open(store),
