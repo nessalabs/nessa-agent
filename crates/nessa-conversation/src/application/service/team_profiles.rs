@@ -218,6 +218,41 @@ impl ConversationService {
         }
     }
 
+    pub(super) fn may_choose_runtime(
+        &self,
+        caller: &ConversationCaller,
+        record: &Conversation,
+    ) -> Result<(), ConversationError> {
+        let decision = self.inner.access_policy.evaluate(&AccessAsk {
+            subject: AccessSubject::Person {
+                organization: &caller.organization_id,
+                principal: &caller.principal_id,
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+            action: AccessAction::ChooseRuntime,
+            resource: AccessResource::Conversation {
+                id: None,
+                owner: record.owner(),
+                app_namespace: record.app_namespace(),
+                deleted: record.deletion().is_some(),
+                created_by: None,
+                asked_of: None,
+                agent: None,
+            },
+            held: None,
+            request: RequestShape {
+                team_profiles: self.team_profiles().is_some(),
+                ..RequestShape::default()
+            },
+            target: None,
+        });
+        match decision {
+            AccessDecision::Allow { .. } => Ok(()),
+            AccessDecision::Deny(AccessDenial::Unavailable) => Err(ConversationError::Unavailable),
+            AccessDecision::Deny(_) => Err(ConversationError::ProfileNotUsable),
+        }
+    }
+
     pub(super) fn profile_governs(&self, record: &Conversation) -> bool {
         self.team_profiles().is_some() && matches!(record.owner().subject(), OwnerRef::Group(_))
     }

@@ -133,4 +133,16 @@ export const probes = [
         'scenario = "model"',
       ),
   },
+  {
+    document: "gateway-team-profile",
+    name: "Save the turn's facts with the owner read before the agent opened",
+    expectedRules: ["FactsNameOwnerAtSave"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nOwnersHeldToSave == TRUE",
+        "\nOwnersHeldToSave == FALSE",
+        'scenario = "connectors"',
+      ),
+  },
 ]

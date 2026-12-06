@@ -276,7 +276,7 @@ impl TeamTurnFacts { pub fn encode(&self) -> Result<HostTurnFacts, FactsError>; 
 
 As built (P2-5a PR 2c-1, `design/features/gateway/team-turns.md`):
 - The encoding is `nessa_agent_launch::protocol::TurnFactsRecord` (`v` 1, camelCase, unknown fields refused), the one codec: `TeamTurnFacts` adds the typed id checks, and the projection reads the same record for `ConversationMessage.turnFacts`. `ConversationTurnFacts` has no `runEpoch`: no turn record holds the epoch a turn ran under.
-- Admission (`service/team_profiles.rs`): before the submission takes the chat's mode lock, the leader moves a team chat to its profile's agent (`switchAgent`) or model (`setModel`), as the sender, inside the caller's admission, only while the chat holds no work and no change is pending (checked again under the lock, after a restored chat's history is prepared), best effort (a failure is logged and the turn runs on what the chat runs), under a request id derived from the turn and the chat's and profile's agent and model (TeamProfile `Align`). The record names the agent and model the chat runs (`FactsFromSession`): a turn admitted while the chat is busy, or by a scheduled send, runs on those. `TeamTurnStart::facts` picks the payer for that agent's `LaunchAgent::provider`, before the chat is marked as owing work, and the submitter saves the facts (`Submitter::with_host_facts`). A retry the agent already has carries its live record's facts. A person's `setModel` or `switchAgent` in a team chat is refused `profile_not_usable`.
+- Admission (`service/team_profiles.rs`): before the submission takes the chat's mode lock, the leader moves a team chat to its profile's agent (`switchAgent`) or model (`setModel`), as the sender, inside the caller's admission, only while the chat holds no work and no change is pending (checked again under the lock, after a restored chat's history is prepared), best effort (a failure is logged and the turn runs on what the chat runs), under a request id derived from the turn and the chat's and profile's agent and model (TeamProfile `Align`). The record names the agent and model the chat runs (`FactsFromSession`): a turn admitted while the chat is busy, or by a scheduled send, runs on those. `TeamTurnStart::facts` picks the payer for that agent's `LaunchAgent::provider`, before the chat is marked as owing work, and the submitter saves the facts (`Submitter::with_host_facts`). A retry the agent already has carries its live record's facts. A person's `setModel` or `switchAgent` in a team chat is refused `profile_not_usable` (Cedar `conversation.choose_runtime`, §14.2). The facts are taken from the owner and profile read again under `OwnerMoves::steady`, held until the turn record is saved.
 - `TurnAccounts.team` is the owning group unless the organization's root owns the chat.
 - The turn-origin audit record does not carry the facts yet.
 
@@ -1348,11 +1348,12 @@ Schema additions:
   - `actorRole: String` (`"admin"` or `"member"`, copied from the membership);
   - `profile: { owner: Entity Owner, ownerIsRoot: Bool, connectors: Set<String> }`, the profile as read now;
   - `connector: { connectorId: String, ownerKind: String, owner: Entity Owner, ownerIsRoot: Bool }`;
-  - `hosted: Bool`.
+  - `hosted: Bool`;
+  - `teamProfiles: Bool` (the gateway binds team chats to profiles).
 - Actions:
   - `profile.read`, `profile.manage` and `connector.attach`: Person -> Profile;
   - `connector.read` and `connector.manage`: Person -> Connector;
-  - `conversation.set_profile` and `conversation.steer`: Person -> Conversation;
+  - `conversation.set_profile`, `conversation.steer` and `conversation.choose_runtime`: Person -> Conversation;
   - `connector.use`: AgentTurn -> Connector;
   - `sandbox.reset`: Person -> Conversation;
   - `sandbox.egress`: Conversation -> EgressHost.
@@ -1413,6 +1414,16 @@ when { resource.ownerKind == "person" };
 @id("conversation.steer")
 permit (principal is NessaConversation::Person, action == NessaConversation::Action::"conversation.steer", resource is NessaConversation::Conversation)
 when { principal.organization == resource.organization && principal in resource.owner && resource.ownerKind == "group" && !resource.deleted };
+
+// The owner picks a chat's agent and model (setModel, switchAgent), except in
+// a team chat, which runs its profile's (P2-5a PR 2c-1; answered profile_not_usable).
+@id("conversation.choose_runtime")
+permit (principal is NessaConversation::Person, action == NessaConversation::Action::"conversation.choose_runtime", resource is NessaConversation::Conversation)
+when { principal in resource.owner && principal.organization == resource.organization && !resource.deleted };
+
+@id("team_chat.runtime_from_profile")
+forbid (principal, action == NessaConversation::Action::"conversation.choose_runtime", resource is NessaConversation::Conversation)
+when { resource.ownerKind == "group" && context has teamProfiles && context.teamProfiles };
 
 // A hosted organization gateway keeps no person-owned work (answered owner_required).
 @id("hosted.no_person_owner")

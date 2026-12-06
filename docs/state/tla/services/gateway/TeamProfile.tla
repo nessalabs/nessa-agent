@@ -27,6 +27,7 @@ StartChecksProfile == TRUE    \* a turn starts only on a profile the chat's owni
 FactsFromSession == TRUE      \* the turn record names the agent and model the session runs (FALSE: the profile's)
 AlignOnlyIdle == TRUE         \* the chat is moved to the profile's agent and model only with no turn live
 PeopleKeepOffSession == TRUE  \* FALSE: a person's setModel or switchAgent changes a team chat's session
+OwnersHeldToSave == TRUE      \* the owner is read again, with owner moves held, until the turn record is saved
 
 Teams == {"T1", "T2"}
 Org == "org"
@@ -42,11 +43,12 @@ VARIABLES
   attached,    \* connectors attached to the profile now
   model,       \* the profile's agent and model now
   session,     \* the agent and model the chat's open session runs
-  turn,        \* [Turns -> [st, owner, model, conns]]: the turn records
+  turn,        \* [Turns -> [st, owner, model, conns, savedUnder]]: the turn records
+  resolved,    \* the owning team the submission read before it opened the agent, or None
   calls,       \* effect log
   reqs         \* effect log
 
-vars == <<scenario, chatOwner, profOwner, attached, model, session, turn, calls, reqs>>
+vars == <<scenario, chatOwner, profOwner, attached, model, session, turn, resolved, calls, reqs>>
 
 Usable(owner, team) == owner \in {team, Org}
 
@@ -59,7 +61,9 @@ Init ==
   /\ chatOwner = "T1" /\ profOwner \in {"T1", Org}
   /\ attached = {} /\ model = "m1"
   /\ session \in IF scenario = "model" THEN Models ELSE {"m1"}
-  /\ turn = [t \in Turns |-> [st |-> "none", owner |-> None, model |-> None, conns |-> {}]]
+  /\ turn = [t \in Turns |-> [st |-> "none", owner |-> None, model |-> None, conns |-> {},
+                               savedUnder |-> None]]
+  /\ resolved = None
   /\ calls = {} /\ reqs = {}
 
 Live == {t \in Turns : turn[t].st = "live"}
@@ -80,43 +84,55 @@ Attach(c) ==
   /\ c \notin attached
   /\ AttachTeamOrOrgOnly => Usable(ConnOwner(c), profOwner)
   /\ attached' = attached \cup {c}
-  /\ UNCHANGED <<chatOwner, profOwner, model, session, turn, calls, reqs>>
+  /\ UNCHANGED <<chatOwner, profOwner, model, session, turn, calls, reqs, resolved>>
 
 Detach(c) ==
   /\ Conn /\ Open
   /\ c \in attached
   /\ attached' = attached \ {c}
-  /\ UNCHANGED <<chatOwner, profOwner, model, session, turn, calls, reqs>>
+  /\ UNCHANGED <<chatOwner, profOwner, model, session, turn, calls, reqs, resolved>>
 
 SetModel(m) ==
   /\ Mod /\ Open
   /\ m # model /\ model' = m
-  /\ UNCHANGED <<chatOwner, profOwner, attached, session, turn, calls, reqs>>
+  /\ UNCHANGED <<chatOwner, profOwner, attached, session, turn, calls, reqs, resolved>>
 
 Transfer(t2) ==
   /\ Conn /\ Open
   /\ t2 # chatOwner
   /\ TransferChecksProfile => Usable(profOwner, t2)
   /\ chatOwner' = t2
-  /\ UNCHANGED <<profOwner, attached, model, session, turn, calls, reqs>>
+  /\ UNCHANGED <<profOwner, attached, model, session, turn, calls, reqs, resolved>>
 
 \* The leader starts a turn and writes its record: owning team, model, and
 \* the connectors attached now (the snapshot the agent's server list is
 \* built from).
+\* A submission reads the chat's owning team before it opens the agent; an
+\* owner move may land between that read and the save.
+Resolve ==
+  /\ Conn /\ Open
+  /\ resolved = None /\ Live = {} /\ \E t \in Turns : turn[t].st = "none"
+  /\ resolved' = chatOwner
+  /\ UNCHANGED <<chatOwner, profOwner, attached, model, session, turn, calls, reqs>>
+
+Facts == IF OwnersHeldToSave \/ resolved = None THEN chatOwner ELSE resolved
+
 StartTurn(t) ==
   /\ Open
   /\ turn[t].st = "none" /\ Live = {} /\ (t = 1 \/ turn[1].st # "none")
-  /\ StartChecksProfile => Usable(profOwner, chatOwner)
-  /\ turn' = [turn EXCEPT ![t] = [st |-> "live", owner |-> chatOwner,
+  /\ Conn => resolved # None
+  /\ StartChecksProfile => Usable(profOwner, Facts)
+  /\ turn' = [turn EXCEPT ![t] = [st |-> "live", owner |-> Facts,
                                     model |-> IF FactsFromSession THEN session ELSE model,
-                                    conns |-> attached]]
+                                    conns |-> attached, savedUnder |-> chatOwner]]
+  /\ resolved' = None
   /\ UNCHANGED <<chatOwner, profOwner, attached, model, session, calls, reqs>>
 
 EndTurn(t) ==
   /\ Open
   /\ turn[t].st = "live"
   /\ turn' = [turn EXCEPT ![t].st = "ended"]
-  /\ UNCHANGED <<chatOwner, profOwner, attached, model, session, calls, reqs>>
+  /\ UNCHANGED <<chatOwner, profOwner, attached, model, session, calls, reqs, resolved>>
 
 \* Before a person's turn is admitted, the leader moves the chat's session to
 \* the profile's agent and model (switchAgent, or setModel on the same
@@ -128,14 +144,14 @@ Align ==
   /\ session # model
   /\ AlignOnlyIdle => Live = {}
   /\ session' = model
-  /\ UNCHANGED <<chatOwner, profOwner, attached, model, turn, calls, reqs>>
+  /\ UNCHANGED <<chatOwner, profOwner, attached, model, turn, calls, reqs, resolved>>
 
 \* A person asks for another agent or model in the team chat.
 PersonSets(m) ==
   /\ Mod /\ Open
   /\ ~PeopleKeepOffSession
   /\ m # session /\ session' = m
-  /\ UNCHANGED <<chatOwner, profOwner, attached, model, turn, calls, reqs>>
+  /\ UNCHANGED <<chatOwner, profOwner, attached, model, turn, calls, reqs, resolved>>
 
 \* The agent sends a model request; it runs on its session, or, with the
 \* control, on the profile read per request.
@@ -144,7 +160,7 @@ Request(t) ==
   /\ t \in Live /\ Cardinality(reqs) < 1
   /\ reqs' = reqs \cup {[t |-> t, used |-> IF ModelFixedAtStart THEN session ELSE model,
                          fixed |-> turn[t].model]}
-  /\ UNCHANGED <<chatOwner, profOwner, attached, model, session, turn, calls>>
+  /\ UNCHANGED <<chatOwner, profOwner, attached, model, session, turn, calls, resolved>>
 
 CallSet(t) == IF ResolveAtCall THEN attached ELSE turn[t].conns
 
@@ -158,12 +174,13 @@ Call(t, c) ==
   /\ c \in CallSet(t)
   /\ calls' = calls \cup {[t |-> t, c |-> c, owner |-> ConnOwner(c),
                            turnOwner |-> turn[t].owner, attachedNow |-> c \in attached]}
-  /\ UNCHANGED <<chatOwner, profOwner, attached, model, session, turn, reqs>>
+  /\ UNCHANGED <<chatOwner, profOwner, attached, model, session, turn, reqs, resolved>>
 
 NextStep ==
   \/ \E c \in Conns : Attach(c) \/ Detach(c)
   \/ \E m \in Models : SetModel(m) \/ PersonSets(m)
   \/ Align
+  \/ Resolve
   \/ \E t2 \in Teams : Transfer(t2)
   \/ \E t \in Turns : StartTurn(t) \/ EndTurn(t) \/ Request(t)
   \/ \E t \in Turns, c \in Conns : Call(t, c)
@@ -188,6 +205,11 @@ AttachedAtCall == \A x \in calls : x.attachedNow
 \* runs the profile's model when the turn starts, and nothing moves it
 \* while the turn runs.
 ModelFixedPerTurn == \A r \in reqs : r.used = r.fixed
+
+\* A turn's record names the team that owned the chat when the record was
+\* saved: an owner move between the submission's first read and its save
+\* never leaves the turn attributed to, and paid by, the team it left.
+FactsNameOwnerAtSave == \A t \in Turns : turn[t].st # "none" => turn[t].owner = turn[t].savedUnder
 
 \* Witnesses.
 NoOrgConnectorCall == \A x \in calls : x.owner # Org

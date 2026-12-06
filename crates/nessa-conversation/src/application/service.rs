@@ -5092,6 +5092,30 @@ impl ConversationService {
                     hand_off.clone(),
                 )
             });
+            let steady = match service.team_profiles() {
+                Some(_) if !known => Some(service.inner.owner_moves.steady().await),
+                _ => None,
+            };
+            let team_turn = match &steady {
+                Some(_) => {
+                    let record = load_conversation(service.inner.metadata.as_ref(), &id)
+                        .await?
+                        .ok_or(ConversationError::NotFound)?;
+                    service
+                        .access()
+                        .admit(&record, &caller)
+                        .map_err(ConversationError::from)?;
+                    match service.profile_governs(&record) {
+                        true => match service.turn_profile(&record).await {
+                            Ok(turn) => turn,
+                            Err(_) if service.has_submission(&id, &execution).await? => None,
+                            Err(refused) => return Err(refused.into()),
+                        },
+                        false => None,
+                    }
+                }
+                None => team_turn,
+            };
             let host_facts = match (&team_turn, known) {
                 (_, true) => saved_facts.flatten(),
                 (None, false) => None,
@@ -5352,6 +5376,7 @@ impl ConversationService {
             // operation started, before the response wait. A revoke of this
             // grant applies from here, not across the turn itself.
             drop(revision_hold);
+            drop(steady);
             // Saved: a share that moved between admission and the save is
             // asked again now, and the turn stopped if nothing lets it run.
             if shared_turn {

@@ -34,23 +34,26 @@ model:
     Align: "Before a person's team turn, the leader moves the chat to the profile's
       agent and model, only while no turn runs."
     PersonSets: "Control only: a person changes a team chat's agent or model."
-    StartTurn: "The leader writes the turn record: owning team, the agent and model
-      the session runs, attachments now."
+    Resolve: "A submission reads the chat's owning team before it opens the agent."
+    StartTurn: "The leader writes the turn record: owning team (read again with
+      owner moves held until the save), the agent and model the session runs,
+      attachments now."
     EndTurn: "The turn ends."
     Request: "The agent sends a model request."
     Call: "The leader sends a connector call the agent asked for."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-06T10:57:13.955Z
+  date: 2026-12-06T12:24:02.849Z
   config: tla/services/gateway/TeamProfile.cfg
-  modelDigest: ba8f714ac23083de4af56a73491aa3641e0ca2f36ec36faa3a2c16c041b16397
-  states: 492
+  modelDigest: 83f5b5127b7e4a8fffe1858546b946222ed49469906e817ba7121b6f47229f18
+  states: 552
   held:
     - TypeOK
     - NoPersonCredential
     - CallOwnedByTurnTeamOrOrg
     - AttachedAtCall
     - ModelFixedPerTurn
+    - FactsNameOwnerAtSave
     - Witness
   broke: []
   unchecked: []

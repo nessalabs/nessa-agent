@@ -9,7 +9,7 @@
  * chats have a payer (`organizationPays`).
  *
  * `close()` gives every channel the group still owns to the first person, so
- * the group owns nothing, removes its profiles, deletes the group and closes
+ * the group owns nothing, removes its profile, deletes the group and closes
  * every client.
  */
 import { CannotRun } from "./cli.mjs"
@@ -23,7 +23,6 @@ export async function groupWithPeople(run, step, tag) {
   const channels = []
   let groupId
   let profileId
-  const profiles = []
   const close = async () => {
     try {
       if (groupId) {
@@ -35,9 +34,9 @@ export async function groupWithPeople(run, step, tag) {
               to: { kind: "person", id: people[0].principalId },
             })
             .catch(() => {})
-        for (const each of [profileId, ...profiles].filter(Boolean)) {
+        if (profileId) {
           const { revision } = await admin.team.profiles(groupId)
-          await admin.team.removeProfile(revision, each).catch(() => {})
+          await admin.team.removeProfile(revision, profileId).catch(() => {})
         }
         const { revision } = await admin.groups.list()
         await admin.groups.delete(revision, groupId).catch(() => {})
@@ -129,10 +128,6 @@ export async function groupWithPeople(run, step, tag) {
         return made
       },
       profile,
-      /** Remove `id`, a profile the step saved for the group, on close. */
-      removesOnClose(id) {
-        profiles.push(id)
-      },
       async bind(person, conversationId) {
         await person.client.team.setProfile(conversationId, await profile())
       },

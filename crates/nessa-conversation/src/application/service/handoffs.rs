@@ -112,8 +112,8 @@ impl ConversationService {
             .await?
             .ok_or(ConversationError::NotFound)?;
         self.access().admit(&record, caller)?;
-        if by == ChangedBy::Person && self.profile_governs(&record) {
-            return Err(ConversationError::ProfileNotUsable);
+        if by == ChangedBy::Person {
+            self.may_choose_runtime(caller, &record)?;
         }
         let request = ConversationAgentSwitch {
             conversation_id: id.clone(),
