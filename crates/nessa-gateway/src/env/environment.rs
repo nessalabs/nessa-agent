@@ -371,9 +371,11 @@ fn load_sandbox_provider(
                         .transpose()?,
                     model_egress: read_optional(source, key::MODEL_EGRESS_URL)?
                         .map(|url| {
-                            model_egress_url(&url).ok_or(EnvironmentError::Backend(
-                                "NESSA_MODEL_EGRESS_URL must be https://host:port",
-                            ))
+                            nessa_deployment::EgressEndpoint::parse(&url)
+                                .map(|endpoint| endpoint.to_string())
+                                .ok_or(EnvironmentError::Backend(
+                                    "NESSA_MODEL_EGRESS_URL must be https://host[:port]",
+                                ))
                         })
                         .transpose()?,
                     timing: load_sandbox_timing(source)?,
@@ -390,18 +392,6 @@ fn load_sandbox_provider(
             "NESSA_SANDBOX_PROVIDER must be ec2 or local-process",
         )),
     }
-}
-
-fn model_egress_url(url: &str) -> Option<String> {
-    let rest = url.strip_prefix("https://")?;
-    let authority = rest.strip_suffix('/').unwrap_or(rest);
-    let (host, port) = authority.rsplit_once(':')?;
-    let valid = !host.is_empty()
-        && host
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
-        && port.parse::<u16>().is_ok_and(|port| port > 0);
-    valid.then(|| format!("https://{authority}"))
 }
 
 fn load_ec2(source: &impl EnvSource, stage: Stage) -> Result<Ec2Settings, EnvironmentError> {
@@ -840,7 +830,7 @@ mod tests {
                 .set(key::MODEL_EGRESS_URL, "http://10.99.0.1:7481"),
             local
                 .clone()
-                .set(key::MODEL_EGRESS_URL, "https://10.99.0.1"),
+                .set(key::MODEL_EGRESS_URL, "https://10.99.0.1:0"),
             local
                 .clone()
                 .set(key::MODEL_EGRESS_URL, "https://user@10.99.0.1:7481"),

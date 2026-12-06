@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use nessa_deployment::DeploymentId;
+use nessa_deployment::{DeploymentId, EgressEndpoint};
 use rustls::{
     pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer, ServerName},
     ClientConfig, RootCertStore,
@@ -52,25 +52,6 @@ fn workload_roots(chain_pem: &str) -> io::Result<RootCertStore> {
     Ok(roots)
 }
 
-pub fn egress_authority(url: &str) -> io::Result<(String, u16)> {
-    let rest = url
-        .strip_prefix("https://")
-        .ok_or_else(|| invalid("egress url", "not https"))?;
-    let authority = rest.split('/').next().unwrap_or_default();
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, port)) => (
-            host,
-            port.parse()
-                .map_err(|error| invalid("egress port", error))?,
-        ),
-        None => (authority, 443),
-    };
-    if host.is_empty() || authority.contains('@') {
-        return Err(invalid("egress url", "no host"));
-    }
-    Ok((host.to_ascii_lowercase(), port))
-}
-
 impl ModelForwarder {
     pub fn new(dialer: Dialer) -> Self {
         Self {
@@ -80,7 +61,9 @@ impl ModelForwarder {
     }
 
     pub fn configure(&self, adoption: &Adoption) -> io::Result<()> {
-        let (host, port) = egress_authority(&adoption.proxy)?;
+        let endpoint = EgressEndpoint::parse(&adoption.proxy)
+            .ok_or_else(|| invalid("egress url", "not https://host[:port]"))?;
+        let (host, port) = (endpoint.host().to_owned(), endpoint.port());
         let certificate = &adoption.certificate;
         let mut chain = CertificateDer::pem_slice_iter(certificate.cert_pem.as_bytes())
             .collect::<Result<Vec<_>, _>>()
@@ -149,23 +132,4 @@ pub fn serve(listener: TcpListener, forwarder: Arc<ModelForwarder>) {
             });
         }
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn egress_url_authority() {
-        assert_eq!(
-            egress_authority("https://egress.a.example").unwrap(),
-            ("egress.a.example".to_owned(), 443)
-        );
-        assert_eq!(
-            egress_authority("https://Egress.A:8443/x").unwrap(),
-            ("egress.a".to_owned(), 8443)
-        );
-        assert!(egress_authority("http://egress.a").is_err());
-        assert!(egress_authority("https://u@egress.a").is_err());
-    }
 }
