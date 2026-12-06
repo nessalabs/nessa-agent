@@ -535,13 +535,13 @@ Where the crate differs from the sketch above, the crate is the authority:
 - Each `cost_limits` row keeps the limits revision that last set it (`CostLimit.revision`, the wire's `BudgetLimitView.revision`), stamped by the store like `set_at_ms`.
 - A limit change's `requestId` names one command: `limit_requests` keeps the command's fingerprint (set: scope, period, amount and who set it; remove: scope, period and who removed it). A retry of the same command answers its first result; the same id with another command is `LimitApplied::Reused`, answered `invalid_request`. `CostLimitStore::replayed` lets `budget.set` answer a retry before it checks the subject again.
 - One ledger holds one deployment's rows, which is one organization's. `modelUsage.list` still filters rows by the session's organization (`RowQuery.organization`); `cost_limits` has no organization column.
-- Where the ledger lives has one owner, `Place` in `composition/egress.rs`, which both `nessa egress serve` and the leader's `budget_routes` go through: locally it is always `<namespace>/egress/ledger.sqlite`, so the two never read different ledgers. `NESSA_LEDGER_DATABASE_URL` (the Postgres ledger, §3) is read only by the shared deployment's `Place`, which arrives with the egress's mTLS listener.
+- Where the ledger lives has one owner, `Place` in `composition/egress.rs`, which both `nessa egress serve` and the leader's `ledger_routes` go through: locally it is always `<namespace>/egress/ledger.sqlite`, so the two never read different ledgers. `NESSA_LEDGER_DATABASE_URL` (the Postgres ledger, §3) is read only by the shared deployment's `Place`, which arrives with the egress's mTLS listener.
 - Removing a limit that does not exist changes no limit and moves no revision; it is remembered under its request id at that revision, so its retry answers the same and the id cannot name another command.
 - `modelUsage.list`'s `groupId` names the rows' direct owner (`owning_group_id`), except the root group, which names every row of the organization. `budget_store_unavailable` also answers when the group registry a subject check reads is unavailable.
 - Every answer the handlers' tests read is checked against its `v1.json` result definition, so a hand-written wire mapping cannot drift from the schema (the generated Rust types carry wire enums such as `unsplitCeiling` as plain strings).
 - The ledger schema changed after #1781 without a version bump: no release carried the egress yet, so no ledger outside a development machine has the earlier shape. A development ledger from #1781's or #1789's build is removed by hand (later changes: per-limit `revision`, `limit_requests.command`, `budget_permits.seq`).
 - Locally the gateway and `nessa egress serve` are two processes on one SQLite file until the egress runs in-process (the next PR, as the P2-5a brief says), which leaves one process on the ledger. A set `NESSA_LEDGER_DATABASE_URL` is refused locally rather than ignored.
-- The leader's `budget.*` and `modelUsage.list` handlers (`nessa-gateway/src/product/budgets.rs`) reach the ledger through `BudgetRoutes { limits: CostLimitStore, usage: UsageRead }`, which `composition/egress.rs` (`budget_routes`) opens at gateway start over the same local file. A shared deployment gets none until the egress's mTLS listener exists, and the methods answer `budget_store_unavailable`. `budget.set` names a live team (not the root group, which is the organization scope) or a person with an active membership; `budget.remove` names any limit. `modelUsage.list` with the root group's id lists every row.
+- The leader's `budget.*` and `modelUsage.list` handlers (`nessa-gateway/src/product/budgets.rs`) reach the ledger through `BudgetRoutes { limits: CostLimitStore, usage: UsageRead }`, which `composition/egress.rs` (`ledger_routes`) opens at gateway start over the same local file. A shared deployment gets none until the egress's mTLS listener exists, and the methods answer `budget_store_unavailable`. `budget.set` names a live team (not the root group, which is the organization scope) or a person with an active membership; `budget.remove` names any limit. `modelUsage.list` with the root group's id lists every row.
 - `EpochView::refresh()` reads the lease row now. The proxy calls it once when a token's epoch is above the cached one, so a new leader's first token is not refused for up to a TTL.
 - `model_usage` has a `seq` column (the page cursor) and keeps ids as text. Organization limits are stored with scope id `''`. The `seq` is taken when a request is admitted (kept on its `budget_permits` row) or, for a row written without a permit, when the row is written, so pages are in admission order. A page never passes an open permit: a row whose `seq` is above any open permit's waits until that permit ends, so a cursor never skips a row that settles late. A page that returned rows and was cut short by an open permit still carries a cursor; a page that returned no rows carries none, so a reader keeps the cursor it read with and a paging loop always moves forward. A permit stuck open under a live holder (a settle and its forfeit both failed) holds back later rows until the next holder reconciles it. A provider request id outside 1 to 256 bytes is not recorded.
 - The SQLite and Postgres stores are opened only in `crates/nessa-server/src/composition/egress.rs` (`Ledger::over(SqlStore)`; `scripts/architecture/store-owners.mjs` names it). There is no `infrastructure/sqlite.rs` or `postgres.rs`.
@@ -949,17 +949,14 @@ Drain (`drain(replica, window_ms)`, through the cell admin API):
 
 ```rust
 // crates/nessa-model-egress/src/application/usage_query.rs: reads u_<D> only
-pub struct UsageWindow { pub from_ms: u64, pub to_ms: u64 }
+pub struct UsageWindow { pub organization: String, pub from_ms: u64, pub to_ms: u64 }
 pub enum UsageGrouping { Organization, Team, Person { team: Option<String> } }
-pub struct UsageTotal { pub key: String, pub cost: CostMicros, pub requests: u64, pub turns: u64, pub conversations: u64, pub usage: TokenUsage }
-pub struct UsageTotals { pub rows: Vec<UsageTotal>, pub next: Option<String>, pub as_of_ms: u64, pub unattributed: CostMicros }
-pub struct AccountStatus { pub settled: CostMicros, pub reserved: CostMicros, pub period_end_ms: u64 }
+pub struct UsageTotal { pub key: String, pub cost: CostMicros, pub requests: u64, pub turns: u64, pub conversations: u64 }
+pub struct UsageTotals { pub rows: Vec<UsageTotal>, pub total: UsageTotal, pub as_of_ms: u64 }  // every group, ordered by key; the whole under the same filter; the store clock at the read
 #[async_trait]
 pub trait UsageQuery: Send + Sync + 'static {
-    async fn summary(&self, window: &UsageWindow, by: &UsageGrouping, cursor: Option<&str>) -> Result<UsageTotals, EgressStoreError>;
-    async fn account_status(&self, scope: &BudgetScope, period: LimitPeriod) -> Result<AccountStatus, EgressStoreError>;
-    async fn watermark(&self) -> Result<u64, EgressStoreError>;         // max settled_at_ms
-    async fn reconciled_through(&self) -> Result<Option<UtcDay>, EgressStoreError>;
+    async fn summary(&self, window: &UsageWindow, by: &UsageGrouping) -> Result<UsageTotals, EgressStoreError>;
+    // P3-3c adds reconciled_through() and the unattributed total with their table
 }
 // crates/nessa-model-egress/src/application/reconcile.rs
 #[async_trait]
@@ -970,12 +967,20 @@ pub struct ProviderDay { pub cost: CostMicros, pub requests: u64 }
 // nessa-issues::application::ports::IssueStore gains:
 fn activity(&self, organization: OrganizationId, from_ms: i64, to_ms: i64) -> IssueFuture<'_, Vec<IssueActivity>>;
 pub struct IssueActivity { pub owner: Owner, pub actor: Actor, pub created: u32, pub closed: u32 }  // closed = StatusChanged to done|canceled in the window
-// nessa-conversation::application::ports::ConversationStore gains:
+// nessa-conversation::application::ports::ConversationCreations (a port of its own until ConversationStore exists), on LocalConversationStore:
 fn creations(&self, organization: &OrganizationId, from_ms: u64, to_ms: u64) -> ConversationFuture<'_, Vec<CreationCount>>;
 pub struct CreationCount { pub owner: Owner, pub creator: PrincipalId, pub count: u32 }
 ```
 
-`usage.summary` is put together in the gateway handler `crates/nessa-gateway/src/product/usage.rs` (P3-3) from three sources: `UsageQuery`, `IssueStore::activity` and `ConversationStore::creations`. `nessa-model-egress` reads none of the conversation or issue stores (m6).
+`usage.summary` is put together in the gateway handler `crates/nessa-gateway/src/product/usage.rs` (P3-3) from three sources: `UsageQuery`, `IssueStore::activity` and `ConversationCreations::creations`. `nessa-model-egress` reads none of the conversation or issue stores (m6).
+
+**Rules (P3-3a).**
+- The ledger answers groups and whole in one statement, so one snapshot, with the store clock at the read as `as_of_ms`.
+- The root group is the organization, as in `budget.*`: with `by=team` what it owns directly has no row (it is in the total), and it is not a team filter (`budget_subject_not_found`). Each page is its own read: rows and total of one page agree, pages of a changing ledger need not. Only charged rows count (`LedgerOutcome::charged`: `settled` and `forfeit`). A `provider_refused` row is written for refusals the egress makes itself as well as the provider's, costs 0, and is not counted.
+- The handler joins the three sources by subject and pages the joined rows by subject key, 1000 a page; the cursor is the last key. A subject with work and no spend has a row, so the ledger cannot page.
+- `activity` counts a close as a `statusChanged` entry from an open status to a closed one, and leaves out what a tracker did. `creations` counts by the owner a conversation was made for, in the default app namespace.
+- Refusals: `invalid_request`, `usage_window_too_long`, `budget_subject_not_found` (the team filter), `budget_store_unavailable` (any of the three sources).
+- Feature file: `design/features/gateway/usage-summary.md`.
 
 **Reconciliation.** A `Scheduler` job runs on the leader of each deployment, daily, after the provider's day is final. For each payer and UTC day, it compares `ProviderUsageReport::day` with the ledger's `SUM(cost_micros)`.
 - It writes `provider_days(payer_kind, payer_id, provider, day, provider_micros, ledger_micros, unattributed_micros, checked_at_ms)`. The reconciler is the only writer.
@@ -1518,7 +1523,7 @@ These contracts change ports and files of phases that are being built now. Each 
 | 8 | P2-3 | `AuditSink` takes the events `deployment.restored`, `deployment.recreated`, the connector call record `(conversation, turn, run_epoch, connector, initiator, payer)`, the reconcile drift event and P2-6's `SandboxAuditEvent` and `EgressDecisionEvent` (through the `SandboxAudit` port, §2.6.1) | 5b, H-B, P3-3 | §1.4, §2.8, §2.11, §13.1 |
 | 9 | P2-3 | `BackupCut` leaves `<namespace>/egress/` out of a local backup, and the serving install never writes there | 5a | §3, §13 |
 | 10 | P2-3 | 5.0 edited `restore_command.rs` before P2-3's restore PR (the accept step had not moved): under the namespace lock the accept step writes `<namespace>/deployment.incarnation`, then `backup/accepted-restore.txt`. P2-3 keeps one accept step that writes that pointer, or moves both writes together | 5.0 | §0, §13, decision 10 |
-| 11 | P2-3 | P3-3 adds `IssueStore::activity` and `ConversationStore::creations`, with every adapter, under consumes. P2-3 leaves the port shape open to them | P3-3 | §2.11 |
+| 11 | P2-3 | P3-3 adds `IssueStore::activity` and `ConversationCreations::creations`, with every adapter, under consumes. P2-3 leaves the port shape open to them | P3-3 | §2.11 |
 | 12 | P2-4 | `DirectoryFeed` keeps its cursor in `d_<D>`, so a restore rolls it back to T, and tells the leader when it has caught up; the leader admits nobody before that | H-B (`NoRemovedMember`) | §13.1 step 5 |
 
 As built for asks 1, 2 and 7 (`crates/nessa-secrets`; model `docs/state/services/gateway/deployment-secrets.md`):

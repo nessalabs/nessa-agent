@@ -9,7 +9,8 @@ use nessa_gateway::conversation::application::model_accounts::ModelAccountStore;
 use nessa_gateway::env::{self as gateway_env, Environment};
 use nessa_gateway::product::{BudgetRoutes, ModelAccountRoutes};
 use nessa_model_egress::application::{
-    AccountsAt, CostLimitStore, EgressStoreError, LimitApplied, RowPage, RowQuery, UsageRead,
+    AccountsAt, CostLimitStore, EgressStoreError, LimitApplied, RowPage, RowQuery, UsageGrouping,
+    UsageQuery, UsageRead, UsageTotals, UsageWindow,
 };
 use nessa_model_egress::application::{
     Egress, EgressParts, EgressStore, EpochView, Held, ModelGateway, TokenVerifier,
@@ -310,7 +311,12 @@ pub(super) fn model_account_routes(
     )))
 }
 
-pub(super) fn budget_routes(config: &Environment) -> Option<Arc<BudgetRoutes>> {
+pub(super) struct LedgerRoutes {
+    pub(super) budgets: Arc<BudgetRoutes>,
+    pub(super) usage: Arc<dyn UsageQuery>,
+}
+
+pub(super) fn ledger_routes(config: &Environment) -> Option<LedgerRoutes> {
     if config.shared_deployment().is_some() {
         return None;
     }
@@ -325,10 +331,13 @@ pub(super) fn budget_routes(config: &Environment) -> Option<Arc<BudgetRoutes>> {
         place,
         opened: tokio::sync::Mutex::new(None),
     });
-    Some(Arc::new(BudgetRoutes {
-        limits: ledger.clone(),
+    Some(LedgerRoutes {
+        budgets: Arc::new(BudgetRoutes {
+            limits: ledger.clone(),
+            usage: ledger.clone(),
+        }),
         usage: ledger,
-    }))
+    })
 }
 
 struct LedgerOnUse {
@@ -388,6 +397,17 @@ impl CostLimitStore for LedgerOnUse {
         fingerprint: &str,
     ) -> Result<Option<LimitApplied>, EgressStoreError> {
         self.ledger().await?.replayed(request, fingerprint).await
+    }
+}
+
+#[async_trait::async_trait]
+impl UsageQuery for LedgerOnUse {
+    async fn summary(
+        &self,
+        window: &UsageWindow,
+        by: &UsageGrouping,
+    ) -> Result<UsageTotals, EgressStoreError> {
+        self.ledger().await?.summary(window, by).await
     }
 }
 
