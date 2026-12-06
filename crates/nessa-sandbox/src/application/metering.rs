@@ -7,6 +7,7 @@ use super::{
     Asked, Clock, Created, Destroyed, EffectOutcome, EgressConnectionEvent, EgressDecisionEvent,
     InstanceState, Listed, ProviderCapabilities, ProviderKind, SandboxAction, SandboxAudit,
     SandboxAuditError, SandboxAuditEvent, SandboxError, SandboxProvider, SnapshotRequest,
+    UploadEndedEvent,
 };
 use crate::domain::{InstanceKey, SandboxId, SandboxSpec, SandboxState, SnapshotRef};
 
@@ -152,6 +153,10 @@ impl<A: SandboxAudit> SandboxAudit for MeteredAudit<A> {
             self.meter.measure(measure);
         }
         Ok(())
+    }
+
+    fn upload_ended(&self, event: UploadEndedEvent) -> Result<(), SandboxAuditError> {
+        self.inner.upload_ended(event)
     }
 
     fn egress(&self, event: EgressDecisionEvent) -> Result<(), SandboxAuditError> {

@@ -186,6 +186,16 @@ pub fn commit_snapshot(
     })
 }
 
+pub fn give_up(lost: &SandboxRecord, at: Decide) -> Option<SandboxRecord> {
+    let serving = matches!(lost.state, SandboxState::Awake { .. }) && lost.store == at.store;
+    serving.then(|| SandboxRecord {
+        state: SandboxState::Stopping {
+            asked_at_ms: at.now_ms,
+        },
+        ..lost.clone()
+    })
+}
+
 pub fn settle(record: &SandboxRecord, state: InstanceState) -> Option<SandboxRecord> {
     let disk_gone = state == InstanceState::Gone;
     let serving_lost = matches!(record.state, SandboxState::Awake { .. }) && disk_gone;

@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     net::SocketAddr,
     sync::{Arc, Mutex, MutexGuard},
     time::Duration,
@@ -69,6 +69,7 @@ pub struct Ec2 {
     pub forgets_tokens: bool,
     pub settles_slowly: bool,
     pub unknown_to_changes: bool,
+    pub lost_runners: BTreeSet<String>,
 }
 
 #[derive(Clone)]
@@ -596,6 +597,11 @@ impl RunnerArchives for FakeEc2 {
         upload: &PresignedUpload,
         max_bytes: u64,
     ) -> Result<RunnerSnapshot, SandboxError> {
+        if self.lock().lost_runners.contains(&key.name()) {
+            return Err(SandboxError::Unavailable(format!(
+                "{key} has no runner connected"
+            )));
+        }
         let bytes = self
             .with_running(key, |instance| serde_json::to_vec(&instance.workspace))
             .ok_or_else(|| SandboxError::Unavailable(format!("{key} has no runner connected")))?
