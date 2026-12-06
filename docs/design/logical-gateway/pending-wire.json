@@ -2,30 +2,8 @@
   "$comment": "Wire that waits for its handler. Owned by P2-0. The pull request that builds a method's handler moves that method's entries, and the edits its handler needs, into protocol/product/manifest.json (methods), protocol/product/surface-hints.json (surfaceHints) and protocol/product/v1.json (edits), together with the dispatch arm, and deletes them here in the same pull request (enterprise-contracts.md section 15). Nobody adds to this file after P2-0 PR B. The file is deleted when it is empty.",
   "phases": {
     "P2-5": {
-      "methods": {
-        "connector.authorize": {
-          "params": "ConnectorRefParams",
-          "grant": "conversation.write",
-          "lane": "requests",
-          "result": "ConnectorAuthorizeResult"
-        },
-        "connector.revoke": {
-          "params": "ConnectorRefParams",
-          "grant": "conversation.write",
-          "lane": "requests",
-          "result": "ConnectorChangeResult"
-        }
-      },
-      "surfaceHints": {
-        "connector.authorize": {
-          "readOnly": false,
-          "destructive": false
-        },
-        "connector.revoke": {
-          "readOnly": false,
-          "destructive": true
-        }
-      },
+      "methods": {},
+      "surfaceHints": {},
       "edits": [
         {
           "def": "ConversationMessage",
@@ -48,7 +26,9 @@
         {
           "def": "ConversationErrorCode",
           "op": "appendEnum",
-          "values": ["model_account_missing"],
+          "values": [
+            "model_account_missing"
+          ],
           "descriptionAppend": "model_account_missing: neither the owning group nor the organization has a key for the profile's provider."
         }
       ]

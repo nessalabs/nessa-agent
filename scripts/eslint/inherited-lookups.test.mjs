@@ -87,6 +87,18 @@ test("`for (const key in table)` is iteration, not a lookup", () => {
   })
 })
 
+test("step in SPECIAL_STEPS, as scripts/architecture/phase-table.mjs stood in 701c8d48, is refused", () => {
+  run({
+    valid: [],
+    invalid: [
+      {
+        code: "if (step in SPECIAL_STEPS) continue",
+        errors: [{ messageId: "inherited" }],
+      },
+    ],
+  })
+})
+
 test("Object.hasOwn is the shape the rule is asking for", () => {
   run({
     valid: [

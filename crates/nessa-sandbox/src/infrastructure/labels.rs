@@ -5,10 +5,10 @@ use nessa_deployment::{CellId, DeploymentId, StoreIncarnation};
 use crate::domain::{Generation, InstanceKey, SandboxId, SandboxSpec, SecretRef};
 
 pub(crate) const KEY: &str = "nessa_key";
-const SANDBOX: &str = "nessa_sandbox";
+pub(crate) const SANDBOX: &str = "nessa_sandbox";
 const STORE: &str = "nessa_store";
 const GENERATION: &str = "nessa_generation";
-const DEPLOYMENT: &str = "nessa_deployment";
+pub(crate) const DEPLOYMENT: &str = "nessa_deployment";
 const CELL: &str = "nessa_cell";
 const SPEC: &str = "nessa_spec";
 
