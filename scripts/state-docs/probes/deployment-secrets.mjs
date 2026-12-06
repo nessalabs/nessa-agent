@@ -59,19 +59,12 @@ export const probes = [
     name: "Witness: a deposed caller is refused after its successor wrote",
     expectedRules: ["Witness"],
     mutate: (spec) =>
-      witness(
-        spec,
-        '~(\\E o \\in Old, n \\in New : pc[o] = "out" /\\ row = n)',
-      ),
+      witness(spec, '~(\\E o \\in Old, n \\in New : pc[o] = "out" /\\ row = n)'),
   },
   {
     document,
     name: "Witness: a replace is refused as stale",
     expectedRules: ["Witness"],
-    mutate: (spec) =>
-      witness(
-        spec,
-        "~(staleReplace /\\ changes > 0)",
-      ),
+    mutate: (spec) => witness(spec, "~(staleReplace /\\ changes > 0)"),
   },
 ]
