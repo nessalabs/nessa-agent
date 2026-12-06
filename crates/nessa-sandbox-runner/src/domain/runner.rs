@@ -237,6 +237,7 @@ struct OutStream {
     next_seq: u64,
     unacked: VecDeque<(u64, Data)>,
     closed: bool,
+    unread: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -636,11 +637,21 @@ impl Runner {
                 self.send(RunnerFrame::Ack(ack), effects);
             }
             LeaderFrame::InputClosed(closed) => {
-                if self
+                if let Some(run) = self
                     .runs
-                    .get(&closed.run)
-                    .is_some_and(|run| run.cmd_epoch == closed.cmd_epoch)
+                    .get_mut(&closed.run)
+                    .filter(|run| run.cmd_epoch == closed.cmd_epoch)
                 {
+                    if closed.channel.starts_with(MCP_CHANNEL_PREFIX) {
+                        let stream = run.outputs.entry(closed.channel.clone()).or_default();
+                        stream.unread = true;
+                        let freed: u64 = stream
+                            .unacked
+                            .drain(..)
+                            .map(|(_, data)| data.0.len() as u64)
+                            .sum();
+                        run.unacked_bytes = run.unacked_bytes.saturating_sub(freed);
+                    }
                     effects.push(Effect::CloseInput {
                         run: closed.run,
                         channel: closed.channel,
@@ -1146,7 +1157,7 @@ impl Runner {
             return;
         }
         let stream = run.outputs.entry(channel.to_owned()).or_default();
-        if stream.closed {
+        if stream.closed || stream.unread {
             return;
         }
         let mut frames = Vec::new();

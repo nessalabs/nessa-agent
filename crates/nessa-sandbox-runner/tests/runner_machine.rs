@@ -915,3 +915,58 @@ fn reports_while_the_leader_is_away_wait_for_it_and_mcp_waits_for_a_leader() {
     assert!(report < done);
     assert_eq!(walk.runner.kept(), 0);
 }
+
+#[test]
+fn a_stand_in_channel_the_leader_closed_no_longer_counts_against_the_run() {
+    use nessa_protocol::sandbox_runner::InputClosed;
+    use nessa_sandbox_runner::domain::runner::Ticket;
+    let mut walk = fresh();
+    live_turn(&mut walk);
+    let uid = walk.runner.runs()["r1"].uid;
+    let said = |channel: &str| Event::ProcessOutput {
+        run: "r1".to_owned(),
+        channel: channel.to_owned(),
+        data: vec![7; BIG],
+    };
+    for (index, at) in [(0u64, 10u64), (1, 20), (2, 30)] {
+        let channel = format!("mcp:{index}");
+        walk.runner.handle(
+            at,
+            Event::McpConnected {
+                ticket: Ticket(index + 1),
+                uid,
+                server: "s".to_owned(),
+            },
+        );
+        let sent = walk.runner.handle(at + 1, said(&channel));
+        assert_eq!(frames(&sent).len(), BIG.div_ceil(65536));
+        let closed = walk.runner.handle(
+            at + 2,
+            Event::Frame(
+                A,
+                LeaderFrame::InputClosed(InputClosed {
+                    run: "r1".to_owned(),
+                    cmd_epoch: 1,
+                    channel: channel.clone(),
+                }),
+            ),
+        );
+        assert!(closed.contains(&Effect::CloseInput {
+            run: "r1".to_owned(),
+            channel: channel.clone(),
+        }));
+        assert_eq!(walk.runner.runs()["r1"].unacked_bytes, 0);
+        assert!(walk.runner.handle(at + 3, said(&channel)).is_empty());
+        let left = walk.runner.handle(
+            at + 4,
+            Event::ChannelClosed {
+                run: "r1".to_owned(),
+                channel: channel.clone(),
+            },
+        );
+        assert!(frames(&left).iter().any(
+            |frame| matches!(frame, RunnerFrame::OutputClosed(closed) if closed.channel == channel)
+        ));
+    }
+    assert_eq!(walk.runner.runs()["r1"].phase, Phase::Live);
+}

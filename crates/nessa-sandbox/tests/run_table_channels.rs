@@ -390,3 +390,39 @@ fn the_runs_end_ends_every_channel_it_held() {
         Err(Refused::Closed)
     );
 }
+
+#[test]
+fn a_stand_in_that_leaves_has_everything_it_sent_acknowledged() {
+    let mut world = World::live();
+    world.opened("mcp:0");
+    world.output("mcp:0", 0);
+    world.output("mcp:0", 1);
+    let mut effects = Vec::new();
+    world.table.read(RUN, "mcp:0", 0, &mut effects);
+    let left = world.frame(RunnerFrame::OutputClosed(OutputClosed {
+        run: RUN.to_owned(),
+        cmd_epoch: EPOCH,
+        channel: "mcp:0".to_owned(),
+    }));
+    let acked: Vec<u64> = left
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Send(_, LeaderFrame::Ack(ack)) if ack.channel == "mcp:0" => Some(ack.seq),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(acked, [1]);
+
+    world.opened("mcp:1");
+    world.output("mcp:1", 0);
+    let mut effects = Vec::new();
+    world.table.read(RUN, "mcp:1", 0, &mut effects);
+    let left = world.frame(RunnerFrame::OutputClosed(OutputClosed {
+        run: RUN.to_owned(),
+        cmd_epoch: EPOCH,
+        channel: "mcp:1".to_owned(),
+    }));
+    assert!(!left
+        .iter()
+        .any(|effect| matches!(effect, Effect::Send(_, LeaderFrame::Ack(_)))));
+}

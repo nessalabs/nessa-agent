@@ -135,6 +135,21 @@ channel's end, the stand-in leaving and the run's end wake it too, and it
 then finds the channel gone and stops. This holds for the agent's own stream
 as well.
 
+## What a channel's end settles
+
+A channel carries two counts besides its bytes: the gateway's writer that
+may be waiting for room, and the runner's count of bytes the leader has not
+acknowledged, which is shared by the whole run and kills the run past 4 MiB.
+Both must be settled when the channel ends, whichever side ends it:
+
+- The stand-in leaves: the leader acknowledges everything it received on the
+  channel in the step that removes it, so the runner frees those bytes.
+- The leader closes the channel, or answers bytes on a channel it does not
+  hold: the runner drops what it kept for that channel when the close
+  arrives, and keeps nothing more for it.
+
+So stand-ins that come and go cannot use up the run's budget.
+
 ## Where the stand-in program is
 
 The agent protocol takes only an absolute command for an MCP server, and the

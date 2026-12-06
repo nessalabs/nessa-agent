@@ -933,6 +933,8 @@ impl RunTable {
             RunnerFrame::McpOpened(opened) => self.opened(&run, opened, effects),
             RunnerFrame::Output(output) => self.output(&run, output, effects),
             RunnerFrame::OutputClosed(closed) => {
+                let to = self.connection();
+                let sendable = self.sendable(entry);
                 let Some(entry) = self.entries.get_mut(&run) else {
                     return;
                 };
@@ -940,14 +942,25 @@ impl RunTable {
                     effects.push(Effect::Dropped(Dropped::Channel));
                     return;
                 };
+                let taken = output
+                    .next
+                    .checked_sub(1)
+                    .filter(|_| output.next > output.read);
                 if !output.closed {
                     output.closed = true;
                     effects.push(Effect::EndOfOutput {
-                        run,
+                        run: run.clone(),
                         channel: closed.channel.clone(),
                     });
                 }
-                entry.channels.remove(&closed.channel);
+                if entry.channels.remove(&closed.channel).is_some() {
+                    if let Some(seq) = taken.filter(|_| sendable) {
+                        effects.push(Effect::Send(
+                            to,
+                            ack_frame(&run, cmd_epoch, &closed.channel, seq),
+                        ));
+                    }
+                }
             }
             RunnerFrame::Ack(ack) => {
                 let Some(input) = self
