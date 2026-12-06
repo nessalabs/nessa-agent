@@ -247,6 +247,9 @@ pub(super) async fn dispatch(
         }
     }
     let (from_ms, to_ms) = (asked.from.start_ms(), asked.to.start_ms());
+    let (Ok(from_at), Ok(to_at)) = (i64::try_from(from_ms), i64::try_from(to_ms)) else {
+        return failure(id, "invalid_request");
+    };
     let window = UsageWindow {
         organization: organization.as_str().to_owned(),
         from_ms,
@@ -259,9 +262,6 @@ pub(super) async fn dispatch(
     let totals = match routes.usage.summary(&window, &asked.by).await {
         Ok(totals) => totals,
         Err(_) => return unavailable("ledger"),
-    };
-    let (Ok(from_at), Ok(to_at)) = (i64::try_from(from_ms), i64::try_from(to_ms)) else {
-        return failure(id, "invalid_request");
     };
     let activity = match routes
         .issues

@@ -1285,7 +1285,7 @@ async fn usage_leaves_out_refusals_other_windows_and_other_organizations(ledger:
         .unwrap();
     assert_eq!(first.rows, vec![total("user_alice", 5, 1, 1, 1)]);
     assert_eq!(first.total, total("", 5, 1, 1, 1));
-    assert_eq!(first.as_of_ms, NOW + DAY);
+    assert_eq!(first.as_of_ms, NOW);
     let edge = ledger
         .usage
         .summary(&window(NOW + 1, NOW + DAY), &UsageGrouping::Organization)
@@ -1298,4 +1298,29 @@ async fn usage_leaves_out_refusals_other_windows_and_other_organizations(ledger:
         .await
         .unwrap();
     assert_eq!(second.rows, vec![total(ORG, 14, 2, 2, 1)]);
+    assert_eq!(second.as_of_ms, NOW + DAY);
+    for (n, outcome) in LedgerOutcome::ALL.into_iter().enumerate() {
+        let n = 10 + n as u64;
+        let run = run(1, &format!("turn_{n}"), 1);
+        ledger
+            .store
+            .admit(&admit_request(n, &run, 2))
+            .await
+            .unwrap();
+        let mut row = settled_row(n, &run, 1, 2);
+        row.outcome = outcome;
+        ledger.store.settle(&row).await.unwrap();
+    }
+    let sent = LedgerOutcome::ALL
+        .into_iter()
+        .filter(|outcome| outcome.reached_provider())
+        .count() as u64;
+    assert_eq!(sent, 3);
+    let every = ledger
+        .usage
+        .summary(&window(NOW + DAY, NOW + DAY + 1), &UsageGrouping::Team)
+        .await
+        .unwrap();
+    assert_eq!(every.total.requests, 1 + sent);
+    assert_eq!(every.total.turns, 1 + sent);
 }

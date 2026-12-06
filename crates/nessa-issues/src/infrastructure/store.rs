@@ -1586,25 +1586,38 @@ impl IssueStore for LocalIssueStore {
         self.run(move |connection| {
             let transaction = connection.transaction().map_err(failed)?;
             let mut counts = std::collections::BTreeMap::<[String; 4], (u32, u32)>::new();
+            let closed_statuses = Status::ALL
+                .into_iter()
+                .filter(|status| status.is_closed())
+                .map(|status| format!("'{}'", status.as_str()))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let tracker = actor_parts(&Actor::Tracker(ExternalSource::Github)).0;
             for (closed, sql) in [
                 (
                     false,
-                    "SELECT owner_kind, owner_id, created_by_kind, created_by, COUNT(*) FROM issues \
-                     WHERE organization_id = ?1 AND created_at >= ?2 AND created_at < ?3 \
-                     GROUP BY owner_kind, owner_id, created_by_kind, created_by",
+                    format!(
+                        "SELECT owner_kind, owner_id, created_by_kind, created_by, COUNT(*) FROM issues \
+                         WHERE organization_id = ?1 AND created_at >= ?2 AND created_at < ?3 \
+                         AND created_by_kind <> '{tracker}' \
+                         GROUP BY owner_kind, owner_id, created_by_kind, created_by"
+                    ),
                 ),
                 (
                     true,
-                    "SELECT i.owner_kind, i.owner_id, e.author_kind, e.author, COUNT(*) \
-                     FROM issues i JOIN entries e ON e.issue = i.id \
-                     WHERE i.organization_id = ?1 AND e.kind = 'event' AND e.at >= ?2 AND e.at < ?3 \
-                     AND json_extract(e.body, '$.type') = 'statusChanged' \
-                     AND json_extract(e.body, '$.to') IN ('done', 'canceled') \
-                     AND json_extract(e.body, '$.from') NOT IN ('done', 'canceled') \
-                     GROUP BY i.owner_kind, i.owner_id, e.author_kind, e.author",
+                    format!(
+                        "SELECT i.owner_kind, i.owner_id, e.author_kind, e.author, COUNT(*) \
+                         FROM issues i JOIN entries e ON e.issue = i.id \
+                         WHERE i.organization_id = ?1 AND e.kind = 'event' AND e.at >= ?2 AND e.at < ?3 \
+                         AND e.author_kind <> '{tracker}' \
+                         AND json_extract(e.body, '$.type') = 'statusChanged' \
+                         AND json_extract(e.body, '$.to') IN ({closed_statuses}) \
+                         AND json_extract(e.body, '$.from') NOT IN ({closed_statuses}) \
+                         GROUP BY i.owner_kind, i.owner_id, e.author_kind, e.author"
+                    ),
                 ),
             ] {
-                let mut statement = transaction.prepare(sql).map_err(failed)?;
+                let mut statement = transaction.prepare(&sql).map_err(failed)?;
                 let found = statement
                     .query_map(params![organization.as_str(), from_ms, to_ms], |row| {
                         Ok((

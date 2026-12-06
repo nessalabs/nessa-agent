@@ -276,7 +276,7 @@ async fn spec_usage_001_rows_join_spend_and_work_by_subject() {
     .unwrap();
     assert_eq!(later["rows"], json!([]));
     assert_eq!(later["total"], row(json!({"kind": "organization"}), [0; 7]));
-    assert_eq!(later["asOfMs"], NOW);
+    assert_eq!(later["asOfMs"], 0);
 
     let paged = summary(
         &fixture,

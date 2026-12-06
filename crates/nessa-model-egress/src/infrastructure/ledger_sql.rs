@@ -736,9 +736,17 @@ impl SqlLedger {
         const SUMS: &str = "CAST(COALESCE(SUM(cost_micros), 0) AS BIGINT), COUNT(*),
             COUNT(DISTINCT store_incarnation || '/' || conversation_id || '/' || turn_id),
             COUNT(DISTINCT conversation_id)";
-        const SENT: &str = "organization_id = ?1 AND admitted_at_ms >= ?2 AND admitted_at_ms < ?3
-            AND (CAST(?4 AS TEXT) IS NULL OR owning_group_id = CAST(?4 AS TEXT))
-            AND outcome NOT IN ('refused_budget', 'refused_key_removed')";
+        let sent = format!(
+            "organization_id = ?1 AND admitted_at_ms >= ?2 AND admitted_at_ms < ?3
+             AND (CAST(?4 AS TEXT) IS NULL OR owning_group_id = CAST(?4 AS TEXT))
+             AND outcome IN ({})",
+            LedgerOutcome::ALL
+                .into_iter()
+                .filter(|outcome| outcome.reached_provider())
+                .map(|outcome| format!("'{}'", outcome.as_str()))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
         let total = |found: &Row, key: String| -> Result<UsageTotal, EgressStoreError> {
             let count = |at: usize| -> Result<u64, EgressStoreError> {
                 u64::try_from(found.get::<i64>(at)?).map_err(|_| corrupt("a usage count"))
@@ -754,11 +762,10 @@ impl SqlLedger {
         self.store.read(|tx| {
             let found = tx.query(
                 &format!(
-                    "SELECT 0, {key}, {SUMS}, CAST(0 AS BIGINT) FROM model_usage WHERE {SENT} GROUP BY {key}
+                    "SELECT 0, {key}, {SUMS}, CAST(0 AS BIGINT) FROM model_usage WHERE {sent} GROUP BY {key}
                      UNION ALL
-                     SELECT 1, '', {SUMS},
-                       CAST(COALESCE((SELECT MAX(settled_at_ms) FROM model_usage WHERE organization_id = ?1), 0) AS BIGINT)
-                     FROM model_usage WHERE {SENT}"
+                     SELECT 1, '', {SUMS}, CAST(COALESCE(MAX(settled_at_ms), 0) AS BIGINT)
+                     FROM model_usage WHERE {sent}"
                 ),
                 params![
                     window.organization.clone(),

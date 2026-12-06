@@ -48,9 +48,7 @@
         {
           "def": "ConversationErrorCode",
           "op": "appendEnum",
-          "values": [
-            "model_account_missing"
-          ],
+          "values": ["model_account_missing"],
           "descriptionAppend": "model_account_missing: neither the owning group nor the organization has a key for the profile's provider."
         }
       ]

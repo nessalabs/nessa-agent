@@ -942,17 +942,14 @@ Drain (`drain(replica, window_ms)`, through the cell admin API):
 
 ```rust
 // crates/nessa-model-egress/src/application/usage_query.rs: reads u_<D> only
-pub struct UsageWindow { pub from_ms: u64, pub to_ms: u64 }
+pub struct UsageWindow { pub organization: String, pub from_ms: u64, pub to_ms: u64 }
 pub enum UsageGrouping { Organization, Team, Person { team: Option<String> } }
-pub struct UsageTotal { pub key: String, pub cost: CostMicros, pub requests: u64, pub turns: u64, pub conversations: u64, pub usage: TokenUsage }
-pub struct UsageTotals { pub rows: Vec<UsageTotal>, pub next: Option<String>, pub as_of_ms: u64, pub unattributed: CostMicros }
-pub struct AccountStatus { pub settled: CostMicros, pub reserved: CostMicros, pub period_end_ms: u64 }
+pub struct UsageTotal { pub key: String, pub cost: CostMicros, pub requests: u64, pub turns: u64, pub conversations: u64 }
+pub struct UsageTotals { pub rows: Vec<UsageTotal>, pub total: UsageTotal, pub as_of_ms: u64 }  // every group, ordered by key; the whole under the same filter; newest settled_at_ms counted
 #[async_trait]
 pub trait UsageQuery: Send + Sync + 'static {
-    async fn summary(&self, window: &UsageWindow, by: &UsageGrouping, cursor: Option<&str>) -> Result<UsageTotals, EgressStoreError>;
-    async fn account_status(&self, scope: &BudgetScope, period: LimitPeriod) -> Result<AccountStatus, EgressStoreError>;
-    async fn watermark(&self) -> Result<u64, EgressStoreError>;         // max settled_at_ms
-    async fn reconciled_through(&self) -> Result<Option<UtcDay>, EgressStoreError>;
+    async fn summary(&self, window: &UsageWindow, by: &UsageGrouping) -> Result<UsageTotals, EgressStoreError>;
+    // P3-3c adds reconciled_through() and the unattributed total with their table
 }
 // crates/nessa-model-egress/src/application/reconcile.rs
 #[async_trait]
@@ -963,19 +960,17 @@ pub struct ProviderDay { pub cost: CostMicros, pub requests: u64 }
 // nessa-issues::application::ports::IssueStore gains:
 fn activity(&self, organization: OrganizationId, from_ms: i64, to_ms: i64) -> IssueFuture<'_, Vec<IssueActivity>>;
 pub struct IssueActivity { pub owner: Owner, pub actor: Actor, pub created: u32, pub closed: u32 }  // closed = StatusChanged to done|canceled in the window
-// nessa-conversation::application::ports::ConversationStore gains:
+// nessa-conversation::application::ports::ConversationCreations (a port of its own until ConversationStore exists), on LocalConversationStore:
 fn creations(&self, organization: &OrganizationId, from_ms: u64, to_ms: u64) -> ConversationFuture<'_, Vec<CreationCount>>;
 pub struct CreationCount { pub owner: Owner, pub creator: PrincipalId, pub count: u32 }
 ```
 
 `usage.summary` is put together in the gateway handler `crates/nessa-gateway/src/product/usage.rs` (P3-3) from three sources: `UsageQuery`, `IssueStore::activity` and `ConversationStore::creations`. `nessa-model-egress` reads none of the conversation or issue stores (m6).
 
-**As built (P3-3a).**
-- `UsageQuery` has one method so far, `summary(&UsageWindow, &UsageGrouping) -> UsageTotals`. `UsageWindow` carries the organization. `UsageTotals` is `{rows, total, as_of_ms}`: every group of the window (unpaged, ordered by key), the whole window under the same filter, and the newest `settled_at_ms` of the organization's ledger (0 when it has none), all read in one statement. `UsageTotal` is `{key, cost, requests, turns, conversations}`. Rows that never reached a provider (`refused_*`) are not counted. `account_status`, `reconciled_through` and `unattributed` arrive with their first reader (P3-3b reads spend through `budget.list`; P3-3c adds the other two).
+**Rules (P3-3a).**
+- The ledger answers groups, whole and settle time in one statement, so one snapshot. Only rows that reached a provider count (`LedgerOutcome::reached_provider`).
 - The handler joins the three sources by subject and pages the joined rows by subject key, 1000 a page; the cursor is the last key. A subject with work and no spend has a row, so the ledger cannot page.
-- `IssueStore::activity` counts a close as a `statusChanged` entry from an open status to `done` or `canceled`.
-- There is no `ConversationStore` trait yet, so `creations` is a port of its own, `ConversationCreations`, on `LocalConversationStore`. It counts by the owner a conversation was made for (`creation_owner_*`), in the default app namespace.
-- `UtcDay` is in `nessa-model-egress::domain`.
+- `activity` counts a close as a `statusChanged` entry from an open status to a closed one, and leaves out what a tracker did. `creations` counts by the owner a conversation was made for, in the default app namespace.
 - Refusals: `invalid_request`, `usage_window_too_long`, `budget_subject_not_found` (the team filter), `budget_store_unavailable` (any of the three sources).
 - Feature file: `design/features/gateway/usage-summary.md`.
 

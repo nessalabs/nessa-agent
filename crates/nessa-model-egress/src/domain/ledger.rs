@@ -77,6 +77,13 @@ impl LedgerOutcome {
     pub fn parse(text: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|each| each.as_str() == text)
     }
+
+    pub fn reached_provider(self) -> bool {
+        match self {
+            Self::Settled | Self::Forfeit | Self::ProviderRefused => true,
+            Self::RefusedBudget | Self::RefusedKeyRemoved => false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

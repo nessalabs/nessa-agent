@@ -1562,6 +1562,36 @@ async fn activity_counts_what_each_actor_opened_and_closed_in_the_window() {
     )
     .await;
 
+    let tracker = Actor::Tracker(ExternalSource::Github);
+    let mirrored = store
+        .create(team.clone(), at("Mirrored", 140, &tracker))
+        .await
+        .unwrap()
+        .unwrap();
+    moved(&store, &team, &mirrored.id, PersonMove::Close, tracker, 141).await;
+    let by_hand = store
+        .create(team.clone(), at("Closed here", 99, &person))
+        .await
+        .unwrap()
+        .unwrap();
+    for status in Status::ALL.into_iter().filter(|status| status.is_closed()) {
+        let to = if status == Status::Done {
+            PersonMove::Close
+        } else {
+            PersonMove::Cancel
+        };
+        moved(&store, &team, &by_hand.id, to, agent.clone(), 150).await;
+        moved(
+            &store,
+            &team,
+            &by_hand.id,
+            PersonMove::Reopen,
+            agent.clone(),
+            151,
+        )
+        .await;
+    }
+
     let activity = store
         .activity(organization.clone(), 100, 200)
         .await
@@ -1575,7 +1605,7 @@ async fn activity_counts_what_each_actor_opened_and_closed_in_the_window() {
     assert_eq!(activity.len(), 3);
     for expected in [
         row(&team, &person, 1, 2),
-        row(&team, &agent, 1, 1),
+        row(&team, &agent, 1, 3),
         row(&owner("p"), &person, 1, 0),
     ] {
         assert!(activity.contains(&expected), "{expected:?} in {activity:?}");
