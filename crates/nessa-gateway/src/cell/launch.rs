@@ -1,5 +1,7 @@
 use super::child::{Launch, Launches};
 use super::front::Hosts;
+use crate::core::served_origin::PublicOrigin;
+use crate::env::{CELL_PREFIX, DEPLOYMENT_ID, HOST, PORT, PUBLIC_ORIGIN};
 use nessa_deployment::application::OrgTenancy;
 use nessa_deployment::DeploymentId;
 use std::collections::HashMap;
@@ -8,11 +10,6 @@ use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
 pub const SETTINGS_SUFFIX: &str = ".env";
-const DEPLOYMENT_ID: &str = "NESSA_DEPLOYMENT_ID";
-const PUBLIC_ORIGIN: &str = "NESSA_PUBLIC_ORIGIN";
-const HOST: &str = "NESSA_HOST";
-const PORT: &str = "NESSA_PORT";
-const CELL_PREFIX: &str = "NESSA_CELL_";
 
 pub fn parse(text: &str) -> Result<Vec<(String, String)>, String> {
     let mut settings: Vec<(String, String)> = Vec::new();
@@ -38,14 +35,9 @@ pub fn parse(text: &str) -> Result<Vec<(String, String)>, String> {
 }
 
 pub fn authority(origin: &str) -> Option<String> {
-    let rest = origin
-        .strip_prefix("https://")
-        .or_else(|| origin.strip_prefix("http://"))?;
-    let usable = !rest.is_empty()
-        && rest
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']'));
-    usable.then(|| rest.to_ascii_lowercase())
+    PublicOrigin::parse(origin)
+        .ok()
+        .map(|origin| origin.authority().to_owned())
 }
 
 fn setting<'a>(settings: &'a [(String, String)], name: &str) -> Option<&'a str> {
@@ -279,7 +271,10 @@ mod tests {
             )
             .unwrap();
         };
-        write("acme.env", "https://Acme.Example.com");
+        write("acme.env", "https://acme.example.com");
+        write("fern.env", "https://Fern.Example.com");
+        write("gale.env", "http://acme.example.com");
+        write("hale.env", "https://acme.example.com/");
         write("bolt.env", "https://bolt.example.com:8443");
         write("core.env", "https://shared.example.com");
         write("dune.env", "https://shared.example.com");
@@ -293,6 +288,7 @@ mod tests {
         assert_eq!(files.deployment("bolt.example.com:8443"), Some(id("bolt")));
         for host in [
             "bolt.example.com",
+            "fern.example.com",
             "shared.example.com",
             "edge.example.com",
             "label.example.com",

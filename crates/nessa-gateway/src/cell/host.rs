@@ -273,6 +273,9 @@ impl<R: Runtime> Inner<R> {
         if !held {
             return;
         }
+        if let Some((_, outcome)) = entry.start.take_if(|(start, _)| *start == generation) {
+            outcome.fail();
+        }
         let (slot, effect) = step(entry.slot, Event::Lost(generation));
         entry.slot = slot;
         entry.turn.send_modify(|turn| *turn += 1);
@@ -323,6 +326,7 @@ impl<R: Runtime> Inner<R> {
             generation,
             runtime,
         };
+        let mut kept = None;
         let mut table = self.table();
         let closing = match table.entries.get_mut(deployment) {
             None => started.map(|runtime| leaving(generation, runtime)),
@@ -337,12 +341,14 @@ impl<R: Runtime> Inner<R> {
                     .start
                     .take_if(|(start, _)| *start == generation)
                     .map(|(_, outcome)| outcome);
-                if let (None, Some(outcome)) = (&started, outcome) {
+                if let (None, Some(outcome)) = (&started, &outcome) {
                     outcome.fail();
                 }
                 entry.turn.send_modify(|turn| *turn += 1);
                 match (effect, started) {
                     (Effect::Keep(_), Some(runtime)) => {
+                        kept = Some(runtime.clone());
+                        entry.start = outcome.map(|outcome| (generation, outcome));
                         entry.runtime = Some(runtime);
                         None
                     }
@@ -355,6 +361,19 @@ impl<R: Runtime> Inner<R> {
         if let Some(closing) = closing {
             self.close(closing);
         }
+        if let Some(runtime) = kept {
+            self.watch(deployment.clone(), runtime);
+        }
+    }
+
+    fn watch(self: &Arc<Self>, deployment: DeploymentId, runtime: Arc<R>) {
+        let inner = Arc::downgrade(self);
+        tokio::spawn(async move {
+            runtime.stopped().await;
+            if let Some(inner) = inner.upgrade() {
+                inner.lost(&deployment, &runtime);
+            }
+        });
     }
 
     fn observed(self: &Arc<Self>, rows: &HashMap<DeploymentId, OrgTenancy>) {
@@ -446,10 +465,6 @@ impl<R: Runtime> DeploymentHost<R> {
         }
     }
 
-    pub fn lost(&self, deployment: &DeploymentId, runtime: &Arc<R>) {
-        self.inner.lost(deployment, runtime);
-    }
-
     pub fn slot(&self, deployment: &DeploymentId) -> Option<Slot> {
         self.inner
             .table()
@@ -473,8 +488,25 @@ mod tests {
         number: usize,
         closed: AtomicBool,
         broken: AtomicBool,
-        release: Notify,
+        release: Release,
+        counted: AtomicBool,
         live: Arc<AtomicUsize>,
+    }
+
+    struct Release(watch::Sender<bool>);
+
+    impl Release {
+        fn new(released: bool) -> Self {
+            Self(watch::channel(released).0)
+        }
+
+        fn notify_one(&self) {
+            self.0.send_replace(true);
+        }
+
+        async fn notified(&self) {
+            let _ = self.0.subscribe().wait_for(|released| *released).await;
+        }
     }
 
     #[async_trait]
@@ -488,11 +520,12 @@ mod tests {
 
         async fn stopped(&self) {
             self.release.notified().await;
-            if self.broken.load(Ordering::SeqCst) {
+            if !self.counted.swap(true, Ordering::SeqCst) {
                 self.live.fetch_sub(1, Ordering::SeqCst);
+            }
+            if self.broken.load(Ordering::SeqCst) {
                 panic!("stopping");
             }
-            self.live.fetch_sub(1, Ordering::SeqCst);
         }
     }
 
@@ -505,6 +538,7 @@ mod tests {
         gated: AtomicBool,
         fail: AtomicBool,
         panic: AtomicBool,
+        dead: AtomicBool,
         made: Mutex<Vec<Arc<Fake>>>,
     }
 
@@ -527,7 +561,8 @@ mod tests {
                 number,
                 closed: AtomicBool::new(false),
                 broken: AtomicBool::new(false),
-                release: Notify::new(),
+                release: Release::new(self.dead.load(Ordering::SeqCst)),
+                counted: AtomicBool::new(false),
                 live: self.live.clone(),
             });
             self.made.lock().unwrap().push(fake.clone());
@@ -962,29 +997,36 @@ mod tests {
         put(&store, TenancyState::Serving, 1).await;
         let host = host(&store, &factory);
         let first = host.admit(&acme()).await.unwrap();
-        host.lost(&acme(), &first);
-        assert!(first.closed.load(Ordering::SeqCst));
-        assert!(matches!(
-            host.slot(&acme()),
-            Some(Slot::Closing {
-                flight: false,
-                runtime: true,
-                ..
-            })
-        ));
-        host.lost(&acme(), &first);
-        let again = {
-            let host = host.clone();
-            tokio::spawn(async move { host.admit(&acme()).await })
-        };
         settled().await;
-        assert_eq!(factory.starts.load(Ordering::SeqCst), 1);
+        assert!(matches!(host.slot(&acme()), Some(Slot::Running(_))));
         first.release.notify_one();
-        let second = again.await.unwrap().unwrap();
+        settled().await;
+        assert!(first.closed.load(Ordering::SeqCst));
+        assert_eq!(host.slot(&acme()), Some(Slot::Idle));
+        let second = host.admit(&acme()).await.unwrap();
         assert_eq!(second.number, 2);
         assert_eq!(factory.most.load(Ordering::SeqCst), 1);
-        host.lost(&acme(), &first);
+        settled().await;
         assert!(!second.closed.load(Ordering::SeqCst));
+        assert!(matches!(host.slot(&acme()), Some(Slot::Running(_))));
+    }
+
+    #[tokio::test]
+    async fn spec_cellhost_004_a_runtime_that_ended_before_it_was_kept_is_replaced() {
+        let store = MemoryTenancy::new();
+        let factory = Arc::new(Factory::default());
+        put(&store, TenancyState::Serving, 1).await;
+        let host = host(&store, &factory);
+        factory.dead.store(true, Ordering::SeqCst);
+        let _ = host.admit(&acme()).await;
+        settled().await;
+        assert_eq!(factory.starts.load(Ordering::SeqCst), 1);
+        assert!(factory.made(0).closed.load(Ordering::SeqCst));
+        assert_eq!(host.slot(&acme()), Some(Slot::Idle));
+        factory.dead.store(false, Ordering::SeqCst);
+        let second = host.admit(&acme()).await.unwrap();
+        assert_eq!(second.number, 2);
+        settled().await;
         assert!(matches!(host.slot(&acme()), Some(Slot::Running(_))));
     }
 

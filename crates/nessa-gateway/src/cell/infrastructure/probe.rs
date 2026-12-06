@@ -1,4 +1,5 @@
 use crate::cell::child::Probe;
+use crate::server::entrypoint::origin::HEALTH;
 use async_trait::async_trait;
 use nessa_timer::clock;
 use std::net::SocketAddr;
@@ -7,7 +8,6 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 const ANSWER_WITHIN: Duration = Duration::from_secs(2);
-const REQUEST: &[u8] = b"GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
 
 pub struct HttpProbe;
 
@@ -17,7 +17,8 @@ pub fn is_ok(answer: &[u8]) -> bool {
 
 async fn ask(address: SocketAddr) -> std::io::Result<bool> {
     let mut stream = TcpStream::connect(address).await?;
-    stream.write_all(REQUEST).await?;
+    let request = format!("GET {HEALTH} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).await?;
     let mut answer = [0u8; 13];
     stream.read_exact(&mut answer).await?;
     Ok(is_ok(&answer))

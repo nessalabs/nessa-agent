@@ -6,7 +6,7 @@ use nessa_timer::clock;
 use std::collections::HashSet;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::{oneshot, watch};
 
@@ -100,8 +100,6 @@ pub trait Launches: Send + Sync + 'static {
     fn launch(&self, tenancy: &OrgTenancy) -> Result<Launch, String>;
 }
 
-pub type Lost = Arc<dyn Fn(&DeploymentId, &Arc<ChildGateway>) + Send + Sync>;
-
 pub struct ChildGateway {
     deployment: DeploymentId,
     address: SocketAddr,
@@ -148,7 +146,6 @@ pub struct ChildFactory {
     probe: Arc<dyn Probe>,
     launches: Arc<dyn Launches>,
     timing: Timing,
-    lost: Arc<OnceLock<Lost>>,
     addresses: Arc<Mutex<HashSet<SocketAddr>>>,
 }
 
@@ -180,7 +177,6 @@ impl ChildFactory {
             probe,
             launches,
             timing,
-            lost: Arc::new(OnceLock::new()),
             addresses: Arc::default(),
         }
     }
@@ -206,13 +202,10 @@ impl ChildFactory {
             tenancy.deployment.as_str()
         )))
     }
-
-    pub fn on_lost(&self, lost: Lost) {
-        let _ = self.lost.set(lost);
-    }
 }
 
 struct Drive {
+    deployment: DeploymentId,
     process: Box<dyn Process>,
     probe: Arc<dyn Probe>,
     address: SocketAddr,
@@ -277,7 +270,13 @@ impl Drive {
                         let _ = started.send(false);
                     }
                 }
-                Act::Nothing | Act::Lost | Act::Stopped => {}
+                Act::Lost => {
+                    tracing::warn!(
+                        nessa.deployment = %self.deployment.as_str(),
+                        "a gateway process ended by itself"
+                    );
+                }
+                Act::Nothing | Act::Stopped => {}
             }
         }
         drop(self.process);
@@ -296,6 +295,7 @@ impl RuntimeFactory<ChildGateway> for ChildFactory {
         let (started, starting) = oneshot::channel();
         tokio::spawn(
             Drive {
+                deployment: tenancy.deployment.clone(),
                 process,
                 probe: self.probe.clone(),
                 address: launch.address,
@@ -318,14 +318,6 @@ impl RuntimeFactory<ChildGateway> for ChildFactory {
             address: launch.address,
             close,
             ended: ending,
-        });
-        let lost = self.lost.clone();
-        let watched = runtime.clone();
-        tokio::spawn(async move {
-            watched.ended().await;
-            if let Some(lost) = lost.get() {
-                lost(&watched.deployment, &watched);
-            }
         });
         Ok(runtime)
     }
@@ -533,10 +525,6 @@ mod tests {
             },
         ));
         let host = DeploymentHost::new(Arc::new(store.clone()), factory.clone());
-        let losing = host.clone();
-        factory.on_lost(Arc::new(move |deployment, runtime| {
-            losing.lost(deployment, runtime);
-        }));
         (host, factory)
     }
 

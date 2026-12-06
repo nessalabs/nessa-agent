@@ -167,11 +167,6 @@ async fn serve() -> Result<(), RunError> {
         Timing::default(),
     ));
     let host = DeploymentHost::new(store, factory.clone());
-    let losing = host.clone();
-    factory.on_lost(Arc::new(move |deployment, runtime| {
-        tracing::warn!(nessa.deployment = %deployment.as_str(), "a gateway process ended by itself");
-        losing.lost(deployment, runtime);
-    }));
     let listener = tokio::net::TcpListener::bind(settings.listen)
         .await
         .map_err(|source| RunError::Bind {

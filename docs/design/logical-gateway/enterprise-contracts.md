@@ -396,7 +396,7 @@ pub fn step(slot: Slot, event: Event) -> (Slot, Effect);    // the one rule for 
 #[async_trait]
 pub trait Runtime: Send + Sync + 'static {
     fn close(&self);                                         // tells the runtime to stop; cheap; called after the host released its lock
-    async fn stopped(&self);                                 // resolves once the runtime has let go of every store of the deployment
+    async fn stopped(&self);                                 // resolves once the runtime has let go of every store of the deployment; may be awaited by several callers, before or after it happened
 }
 #[async_trait]
 pub trait RuntimeFactory<R: Runtime>: Send + Sync + 'static {   // implemented in nessa-server composition (cell.rs)
@@ -407,7 +407,6 @@ pub struct DeploymentHost<R: Runtime> { /* tenancy: Arc<dyn TenancyStore>, facto
 impl<R: Runtime> DeploymentHost<R> {
     pub async fn admit(&self, deployment: &DeploymentId) -> Result<Arc<R>, Refusal>;  // reads the row; Serving -> the runtime (started if idle); else Misdirected with the row's placement epoch (1 for no row)
     pub async fn observe(&self) -> Result<(), TenancyError>;                          // lists the rows and closes the runtime of each deployment that left Serving
-    pub fn lost(&self, deployment: &DeploymentId, runtime: &Arc<R>);                  // the running runtime ended by itself: treated as told to stop
     pub async fn drain(&self);                                                        // closes every runtime, refuses every request, resolves when every slot is Idle
 }
 // R = ChildGateway (nessa-gateway::cell::child): one gateway process per deployment, on the ports Spawner, Probe and Launches
@@ -947,7 +946,7 @@ Runtime rules (recorded decision 26: one gateway process per organization; featu
 - A deployment's runtime is a process: the same `nessa server` a single-organization hosted deployment runs, started by the cell with that deployment's settings. It is the only holder of its deployment's stores, and no process holds another deployment's handle, because each process is given one deployment's settings only.
 - The cell starts a deployment's gateway at the first request for it on a Serving row, on a loopback address the cell chose, and hands it to requests once `GET /health` answered 200. A gateway that exits first, or is not healthy within the start time (120 s), is killed and its requests are refused `Unavailable`.
 - When the row leaves Serving the cell sends the gateway SIGTERM, and SIGKILL after the grace time (30 s). The slot is free only when the process has exited, so a resumed deployment never has two gateways. The process lifecycle is one pure function (`cell::child::step`), walked in every order of its signals: one start report, one stop signal and one kill at most, none after exit.
-- A gateway that exits by itself is reported to the host (`lost`), which treats it as told to stop; the next request on a Serving row starts another. The cell does not restart a gateway that nobody asks for.
+- The host watches `stopped` of every runtime it keeps, from the moment it keeps it, so no one outside reports an exit and an exit cannot arrive before the host knows the runtime. A gateway that exits by itself is treated as told to stop; a request that joined its start and was not yet handed it is refused `Unavailable`; the next request on a Serving row starts another. The cell does not restart a gateway that nobody asks for.
 - A deployment's settings are the file `<NESSA_CELL_DEPLOYMENTS>/<deployment>.env`, `NAME=value` lines of the gateway's own settings (§12.2). The gateway's environment is the cell's own environment without every `NESSA_` variable, then the file, then `NESSA_HOST` and `NESSA_PORT` set by the cell. A file that names another `NESSA_DEPLOYMENT_ID`, `NESSA_HOST`, `NESSA_PORT` or any `NESSA_CELL_` setting is refused, and so is a deployment without a file.
 - The front (`cell::front`) listens on `NESSA_CELL_LISTEN` behind the TLS front. It reads one HTTP/1 request head (32 KiB and 10 s at most), takes its one Host, and maps it to the deployment whose settings file names that host as `NESSA_PUBLIC_ORIGIN` (a host two files name maps to neither; the files are read again every 2 s). It then asks the host to admit, and forwards the connection to that gateway byte for byte, the head included, so the gateway's own Host and Origin rules (§12.1) still decide. A head with no Host, two Hosts, an absolute target or another protocol is answered 400; a host no file names, or a row that is not Serving, 421 with `Nessa-Placement-Epoch` (1 for no row); a deployment that cannot be reached now, 503 with `Retry-After`. `GET /health` on a host no file names is the cell's own health.
 - The cell calls `observe` every 2 s. When it is told to stop it drains: every gateway is asked to stop and waited for.

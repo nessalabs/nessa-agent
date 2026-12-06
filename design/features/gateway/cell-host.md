@@ -26,8 +26,8 @@ state page is `docs/state/services/cells/deployment-host.md`.
 - **CELLHOST-003**: A read older than the last one applied to a slot, and a read that failed, change nothing.
   Required scenarios: an-older-read-is-not-fresh, an-older-read-and-a-failed-read-change-nothing
 
-- **CELLHOST-004**: A running runtime that ended by itself is treated as told to stop: its slot waits until it has let go of its stores, and the next request on a Serving row starts another. A report about a runtime the slot no longer holds changes nothing.
-  Required scenarios: a-lost-runtime-is-waited-for-and-the-next-request-starts-another
+- **CELLHOST-004**: The host itself watches every runtime it keeps, from the moment it keeps it, for `stopped`; nobody outside tells it. A runtime that ended by itself is treated as told to stop, and the next request on a Serving row starts another. A request that joined the start of a runtime that ended before the request was handed it is refused `Unavailable` and starts nothing more. An end of a runtime the slot no longer holds changes nothing.
+  Required scenarios: a-lost-runtime-is-waited-for-and-the-next-request-starts-another, a-runtime-that-ended-before-it-was-kept-is-replaced
 - **CELLHOST-005**: A draining host closes every runtime, refuses every request `Unavailable`, starts nothing, and is done when every slot is Idle.
   Required scenarios: a-draining-host-closes-every-runtime-and-starts-no-other
 

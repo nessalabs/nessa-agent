@@ -12,6 +12,7 @@ pub const CELL_DATABASE_URL: &str = "NESSA_CELL_DATABASE_URL";
 pub const CELL_TENANCY_FILE: &str = "NESSA_CELL_TENANCY_FILE";
 pub const CELL_GATEWAY: &str = "NESSA_CELL_GATEWAY";
 pub const CELL_GATEWAY_ARGUMENTS: &str = "NESSA_CELL_GATEWAY_ARGUMENTS";
+pub const CELL_PREFIX: &str = "NESSA_CELL_";
 const SERVER: &str = "server";
 const NESSA_PREFIX: &str = "NESSA_";
 

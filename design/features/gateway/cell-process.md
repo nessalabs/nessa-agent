@@ -27,7 +27,7 @@ writes rows with `nessa cell tenancy put` and the cell polls. The contract is
   Required scenarios: a-gateway-is-handed-out-once-it-is-healthy, a-gateway-that-never-gets-healthy-is-killed-and-refused, a-gateway-that-exits-before-it-is-healthy-is-refused, a-program-that-cannot-be-started-is-refused
 - **CELLCHILD-003**: When the row leaves Serving the gateway is asked to stop (SIGTERM) and killed after the grace time; the slot is free only when the process has exited.
   Required scenarios: a-suspended-gateway-is-asked-to-stop-and-the-slot-waits-for-exit
-- **CELLCHILD-004**: A gateway that exits by itself is reported lost; the next request on a Serving row starts another.
+- **CELLCHILD-004**: A gateway that exits by itself is seen by the host through `stopped`; the next request on a Serving row starts another.
   Required scenarios: a-gateway-that-exits-by-itself-is-replaced-on-the-next-request
 - **CELLCHILD-005**: Healthy means an HTTP 200 on `/health` within two seconds, and nothing else.
   Required scenarios: only-a-200-on-health-is-healthy
@@ -43,7 +43,7 @@ writes rows with `nessa cell tenancy put` and the cell polls. The contract is
   Required scenarios: a-settings-file-is-names-and-values, a-file-may-not-name-another-deployment-or-the-cells-settings
 - **CELLLAUNCH-002**: A gateway is launched with the cell's environment that is not Nessa's, then its file, then a loopback address the cell chose.
   Required scenarios: a-launch-is-the-cells-environment-then-the-file-then-the-address
-- **CELLLAUNCH-003**: A host is routed to the one deployment whose file names it as `NESSA_PUBLIC_ORIGIN`; a host two files claim is routed to neither.
+- **CELLLAUNCH-003**: A host is routed to the one deployment whose file names it as `NESSA_PUBLIC_ORIGIN`; a host two files claim is routed to neither. The origin is read by the gateway's own `PublicOrigin`, so a value the gateway would refuse claims no host. The cell names a gateway setting, the health path and the origin only through their owners in `env` and `server`.
   Required scenarios: a-host-names-the-one-deployment-whose-file-claims-it
 - **CELLSETTINGS-001**: A cell starts only with its id, its listen address, its settings directory and exactly one tenancy store.
   Required scenarios: a-cell-names-its-id-listener-files-and-one-tenancy-store, a-cell-with-a-setting-missing-or-wrong-does-not-start
@@ -70,3 +70,9 @@ writes rows with `nessa cell tenancy put` and the cell polls. The contract is
 - `spec_cellfront_*` in `cell/front.rs`, over real sockets.
 - `spec_celllaunch_*` in `cell/launch.rs`; `spec_cellsettings_*` in `env/cell.rs`, `tests/cli/arguments.rs` and `nessa-server/src/composition/cell.rs`.
 - Stress, pair steps in `verification/desktop/scripts/stress-steps/`: `twoOrgIsolation` starts a cell with two organizations, checks that each gateway starts at its first request, that each owner credential signs in at its own host and is refused 401 at the other, that an unknown host is answered 421, that a killed gateway is replaced while the other keeps its process, and that stopping the cell leaves no gateway process. `orgRetire` suspends, resumes and retires one organization and checks the process, the 421 epoch and the other organization each time.
+
+## Review decisions
+
+- Round 1 (Codex, 2 findings). Both came from the cell re-deciding something that already had an owner.
+  - The child factory reported an exit to the host through a callback, so the report could arrive before the host kept the runtime and was dropped. Structural fix: the host owns the watch (CELLHOST-004); `on_lost` and the public `lost` are gone, and a request whose gateway ended before it was handed over is refused instead of starting more.
+  - `launch.rs` read `NESSA_PUBLIC_ORIGIN` with its own parser that disagreed with the gateway's. Structural fix: the cell names no gateway fact itself. The origin goes through `PublicOrigin`, setting names come from `env`, the health path from `server::entrypoint::origin` (CELLLAUNCH-003).

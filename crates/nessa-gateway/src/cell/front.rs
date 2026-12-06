@@ -1,5 +1,6 @@
 use super::child::ChildGateway;
 use super::host::{DeploymentHost, Refusal};
+use crate::server::entrypoint::origin::HEALTH;
 use nessa_deployment::DeploymentId;
 use nessa_timer::clock;
 use std::sync::Arc;
@@ -10,7 +11,6 @@ use tokio::sync::Semaphore;
 
 pub const PLACEMENT_EPOCH_HEADER: &str = "Nessa-Placement-Epoch";
 pub const MAX_HEAD_BYTES: usize = 32 * 1024;
-const HEALTH_PATH: &str = "/health";
 const ACCEPT_PAUSE: Duration = Duration::from_millis(50);
 
 pub trait Hosts: Send + Sync + 'static {
@@ -199,7 +199,7 @@ impl Front {
 
     async fn route(&self, head: &Head) -> Route {
         let Some(deployment) = self.hosts.deployment(&head.host) else {
-            return Route::Answer(if head.path == HEALTH_PATH {
+            return Route::Answer(if head.path == HEALTH {
                 Answer::Healthy
             } else {
                 Answer::Misdirected(1)
