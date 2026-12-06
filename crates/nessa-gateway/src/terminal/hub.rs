@@ -448,21 +448,6 @@ impl TerminalGate {
     }
 }
 
-struct CloseNote<'a> {
-    hub: &'a TerminalHub,
-    id: &'a str,
-}
-
-enum CloseClaim {
-    Calling,
-}
-
-impl Drop for CloseNote<'_> {
-    fn drop(&mut self) {
-        self.hub.end_close_call(self.id);
-    }
-}
-
 struct GateLease {
     id: String,
     gate: Arc<TerminalGate>,
@@ -534,9 +519,8 @@ pub struct TerminalHub {
     adopt_tx: Mutex<()>,
     /// One transaction at a time for each terminal's helper-facing changes.
     terminal_gates: Mutex<HashMap<String, Arc<TerminalGate>>>,
-    /// A close that has started and not yet committed its file delete.
-    /// The pump can end the row first; that cleanup leaves the file to this close.
-    closing: Mutex<HashMap<String, CloseClaim>>,
+    /// Inputs for the one writer. The helper reader only enqueues.
+    lane_tx: std::sync::mpsc::Sender<super::lane::Job>,
     /// A test pause before a dirty title is read inside its transaction.
     #[cfg(test)]
     before_title_reconcile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -547,27 +531,35 @@ struct HubEvents(std::sync::Weak<TerminalHub>);
 
 impl EngineEvents for HubEvents {
     fn exited(&self, terminal: &str, status: Option<i32>, program_status: Option<ProgramStatus>) {
-        if let Some(hub) = self.0.upgrade() {
-            hub.ended(terminal, status, program_status);
-        }
+        let Some(hub) = self.0.upgrade() else {
+            return;
+        };
+        let terminal = terminal.to_owned();
+        hub.post(move |hub| hub.ended(&terminal, status, program_status));
     }
 
     fn thread_ended(&self, terminal: &str) {
-        if let Some(hub) = self.0.upgrade() {
-            hub.thread_ended(terminal);
-        }
+        let Some(hub) = self.0.upgrade() else {
+            return;
+        };
+        let terminal = terminal.to_owned();
+        hub.post(move |hub| hub.thread_ended(&terminal));
     }
 
     fn program_status(&self, terminal: &str, status: Option<ProgramStatus>) {
-        if let Some(hub) = self.0.upgrade() {
-            hub.program_status_changed(terminal, status);
-        }
+        let Some(hub) = self.0.upgrade() else {
+            return;
+        };
+        let terminal = terminal.to_owned();
+        hub.post(move |hub| hub.program_status_changed(&terminal, status));
     }
 
     fn resume(&self, terminal: &str, change: ResumeChange, revision: u64) {
-        if let Some(hub) = self.0.upgrade() {
-            hub.resume_changed(terminal, change, revision);
-        }
+        let Some(hub) = self.0.upgrade() else {
+            return;
+        };
+        let terminal = terminal.to_owned();
+        hub.post(move |hub| hub.resume_changed(&terminal, change, revision));
     }
 
     fn processes(&self) -> Arc<dyn Processes> {
@@ -648,6 +640,7 @@ impl TerminalHub {
             }
         });
         let hooked = engine.clone();
+        let (lane_tx, lane_rx) = std::sync::mpsc::channel();
         let hub = Arc::new_cyclic(|me| Self {
             engine,
             clock,
@@ -658,20 +651,75 @@ impl TerminalHub {
             snapshot_applied: AtomicBool::new(false),
             adopt_tx: Mutex::new(()),
             terminal_gates: Mutex::new(HashMap::new()),
-            closing: Mutex::new(HashMap::new()),
+            lane_tx,
             #[cfg(test)]
             before_title_reconcile: Mutex::new(None),
             me: me.clone(),
         });
+        let lane_hub = Arc::downgrade(&hub);
+        std::thread::Builder::new()
+            .name("terminal-lane".into())
+            .spawn(move || super::lane::run(lane_hub, lane_rx))
+            .expect("terminal lane");
         if let Some(engine) = hooked {
             let weak = Arc::downgrade(&hub);
             engine.on_inventory(Arc::new(move |sessions, omitted| {
-                if let Some(hub) = weak.upgrade() {
-                    hub.sync_retention_after_inventory(sessions, omitted);
-                }
+                let Some(hub) = weak.upgrade() else {
+                    return;
+                };
+                hub.post(move |hub| hub.finish_inventory(sessions, omitted));
             }));
         }
         hub
+    }
+
+    /// Run `job` on the lane and wait until it, and anything it deferred, has
+    /// finished. A call from the lane itself runs inline, as part of the
+    /// current input.
+    fn on_lane<T: Send + 'static>(&self, job: impl FnOnce(&Self) -> T + Send + 'static) -> T {
+        if super::lane::on_this_thread() {
+            return job(self);
+        }
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        self.lane_tx
+            .send(Box::new(move |hub| {
+                let value = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job(hub)));
+                super::lane::drain(hub);
+                let _ = tx.send(value);
+            }))
+            .expect("terminal lane stopped");
+        match rx
+            .recv()
+            .unwrap_or_else(|_| panic!("terminal lane stopped"))
+        {
+            Ok(value) => value,
+            Err(payload) => std::panic::resume_unwind(payload),
+        }
+    }
+
+    /// One input. The reader enqueues it and keeps reading. The lane defers it
+    /// until the current input returns. Any other caller waits for it.
+    fn post(&self, job: impl FnOnce(&Self) + Send + 'static) {
+        if super::lane::on_this_thread() {
+            super::lane::defer(Box::new(job));
+        } else if super::lane::reader_thread() {
+            self.lane_tx
+                .send(Box::new(job))
+                .expect("terminal lane stopped");
+        } else {
+            self.on_lane(job);
+        }
+    }
+
+    fn finish_inventory(
+        &self,
+        sessions: Vec<crate::terminal::ipc::InventorySession>,
+        omitted: Vec<String>,
+    ) {
+        self.sync_retention_after_inventory(sessions, omitted);
+        if let Some(engine) = &self.engine {
+            engine.note_inventory_applied();
+        }
     }
 
     /// Whether this build can start a terminal at all.
@@ -941,6 +989,9 @@ impl TerminalHub {
         request: OpenRequest,
         shell: PathBuf,
     ) -> Result<TerminalEntry, TerminalError> {
+        if !super::lane::on_this_thread() {
+            return self.on_lane(move |hub| hub.open(request, shell));
+        }
         let id = match &request.reopen {
             Some(reopen) => reopen.id.clone(),
             None => format!("t_{}", uuid::Uuid::new_v4().simple()),
@@ -995,6 +1046,9 @@ impl TerminalHub {
     /// not answered yet: that is not an empty list. A snapshot the inventory
     /// hook already applied is not read again.
     pub fn restore(&self) -> bool {
+        if !super::lane::on_this_thread() {
+            return self.on_lane(|hub| hub.restore());
+        }
         if self.snapshot_applied.load(Ordering::Acquire) {
             return true;
         }
@@ -1156,6 +1210,14 @@ impl TerminalHub {
     }
 
     fn apply_recorded_fit(&self, session: &ipc::InventorySession) {
+        let committed = self.resume.as_ref().and_then(|resume| {
+            resume
+                .store
+                .saved()
+                .into_iter()
+                .find(|saved| saved.id == session.id)
+                .map(|saved| saved.title)
+        });
         let lease = self.terminal_gate(&session.id);
         let Ok(_held) = lease.gate.try_lock() else {
             return;
@@ -1179,6 +1241,9 @@ impl TerminalHub {
             )
         });
         if dirty || live.entry.title == identity.title {
+            return;
+        }
+        if committed.as_ref() == Some(&live.entry.title) {
             return;
         }
         live.entry.title = identity.title.clone();
@@ -1507,6 +1572,11 @@ impl TerminalHub {
 
     /// End `id` and take it off the list.
     pub fn close(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
+        if !super::lane::on_this_thread() {
+            let owner = owner.clone();
+            let id = id.to_owned();
+            return self.on_lane(move |hub| hub.close(&owner, &id));
+        }
         self.with_terminal_tx(id, || self.close_in(owner, id))
     }
 
@@ -1520,8 +1590,6 @@ impl TerminalHub {
             return Err(TerminalError::NotFound);
         }
         let initiator = resume::actor(owner);
-        self.begin_close(id);
-        let _note = CloseNote { hub: self, id };
         let _resume = self.resume.as_ref().map(|resume| resume.hold());
         let confirmed = if let Some(engine) = &self.engine {
             match engine.close_session(id) {
@@ -1554,37 +1622,7 @@ impl TerminalHub {
         Ok(())
     }
 
-    fn begin_close(&self, id: &str) {
-        self.closing
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(id.to_owned(), CloseClaim::Calling);
-    }
-
-    fn end_close_call(&self, id: &str) {
-        let mut closing = self
-            .closing
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if matches!(closing.get(id), Some(CloseClaim::Calling)) {
-            closing.remove(id);
-        }
-    }
-
-    fn close_owns(&self, id: &str) -> bool {
-        matches!(
-            self.closing
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .get(id),
-            Some(CloseClaim::Calling)
-        )
-    }
-
     fn forget_ended(&self, id: &str) {
-        if self.close_owns(id) {
-            return;
-        }
         let Some(resume) = &self.resume else {
             return;
         };
@@ -1759,6 +1797,11 @@ impl TerminalHub {
         id: &str,
         title: String,
     ) -> Result<(), TerminalError> {
+        if !super::lane::on_this_thread() {
+            let owner = owner.clone();
+            let id = id.to_owned();
+            return self.on_lane(move |hub| hub.rename(&owner, &id, title));
+        }
         self.with_terminal_tx(id, || self.rename_in(owner, id, title))
     }
 

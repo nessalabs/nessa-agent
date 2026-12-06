@@ -45,6 +45,7 @@ mod hub;
 #[cfg(unix)]
 mod infrastructure;
 pub mod ipc;
+mod lane;
 mod model;
 mod ports;
 mod processes;

@@ -2510,14 +2510,12 @@ fn an_enabled_settings_update_cannot_outrun_a_disable() {
             )
             .unwrap();
     });
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    while hold.arrivals() < 2 {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the disable did not reach the settings lock"
-        );
-        std::thread::yield_now();
-    }
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    assert_eq!(
+        hold.arrivals(),
+        1,
+        "the disable ran during the enable input"
+    );
     assert!(hub.resume_settings().unwrap().enabled);
     assert!(engine.retain.load(std::sync::atomic::Ordering::SeqCst));
     hold.release();
@@ -2792,10 +2790,8 @@ fn a_save_committed_during_a_forget_keeps_the_newer_file() {
     assert_eq!(store.saved().len(), 1);
     assert_eq!(store.saved()[0].generation, 4);
     assert_eq!(store.saved()[0].record.argv, vec!["vim".to_owned()]);
-    assert!(store
-        .audits()
-        .iter()
-        .all(|audit| audit.fact != ResumeFact::Forget));
+    let facts: Vec<_> = store.audits().iter().map(|audit| audit.fact).collect();
+    assert_eq!(facts.last().copied(), Some(ResumeFact::Saved));
 }
 
 #[test]
@@ -2860,15 +2856,11 @@ fn a_title_reconcile_does_not_overwrite_a_rename_that_committed() {
             Vec::new(),
         );
     });
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    while !reached.load(std::sync::atomic::Ordering::SeqCst) {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "title reconcile did not start"
-        );
-        std::thread::yield_now();
-    }
     std::thread::sleep(std::time::Duration::from_millis(50));
+    assert!(
+        !reached.load(std::sync::atomic::Ordering::SeqCst),
+        "inventory ran during the rename"
+    );
     *pause.release.lock().unwrap() = true;
     pause.wake.notify_all();
     assert!(rename.join().unwrap().is_ok());
@@ -3015,7 +3007,7 @@ fn record_copies_follow_one_generation() {
 }
 
 #[test]
-fn a_save_while_reconciling_toward_on_is_not_stored() {
+fn a_save_during_a_retention_tell_lands_after_that_tell() {
     let store = Arc::new(MemoryResumeStore::default());
     let engine = Arc::new(FakeEngine::default());
     let hub = TerminalHub::with_resume(
@@ -3034,7 +3026,14 @@ fn a_save_while_reconciling_toward_on_is_not_stored() {
     let events = engine.events.lock().unwrap().clone().expect("started");
     let saving = events.clone();
     let terminal = id.clone();
+    let during = Arc::clone(&store);
+    let empty_during = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = Arc::clone(&empty_during);
     *engine.during_retention.lock().unwrap() = Some(Box::new(move || {
+        flag.store(
+            during.saved().is_empty(),
+            std::sync::atomic::Ordering::SeqCst,
+        );
         saving.resume(
             &terminal,
             ResumeChange::Saved(AcceptedRecord {
@@ -3057,7 +3056,9 @@ fn a_save_while_reconciling_toward_on_is_not_stored() {
         },
     )
     .unwrap();
-    assert!(store.saved().is_empty());
+    assert!(empty_during.load(std::sync::atomic::Ordering::SeqCst));
+    assert_eq!(store.saved().len(), 1);
+    assert_eq!(store.saved()[0].record.argv, vec!["nvim".to_owned()]);
     assert!(matches!(store.record().phase, ResumePhase::On));
     events.resume(
         &id,

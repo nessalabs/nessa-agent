@@ -315,6 +315,10 @@ impl TerminalHub {
         initiator: &TerminalOwner,
         settings: ResumeSettings,
     ) -> Result<ResumeSettings, ResumeSettingsError> {
+        if !super::super::lane::on_this_thread() {
+            let initiator = initiator.clone();
+            return self.on_lane(move |hub| hub.set_resume_settings(&initiator, settings));
+        }
         let resume = self
             .resume
             .as_ref()
@@ -566,39 +570,29 @@ impl TerminalHub {
         }
     }
 
-    /// Rows are bound on the caller before this returns. That caller is the
-    /// helper reader, so a later exit finds the row. Retention asks the
-    /// helper, and the reader is who delivers the answer, so that ask and the
-    /// resume apply after it move off the reader. The apply does not mark a
-    /// bound row running again when an exit already landed.
+    /// One inventory input. Rows are bound before retention is asked, and
+    /// before a later exit input runs. The apply does not mark a bound row
+    /// running again when an exit already landed.
     pub(super) fn sync_retention_after_inventory(
-        self: &Arc<Self>,
+        &self,
         sessions: Vec<crate::terminal::ipc::InventorySession>,
         omitted: Vec<String>,
     ) {
         self.bind_inventory_rows(&sessions, &omitted);
         self.snapshot_applied
             .store(true, std::sync::atomic::Ordering::Release);
-        let hub = Arc::clone(self);
-        let run = move || {
-            hub.reconcile_retention();
-            for session in &sessions {
-                let bound = hub
-                    .lock()
-                    .terminals
-                    .iter()
-                    .any(|live| live.entry.id == session.id);
-                if bound {
-                    hub.reconcile_session(session);
-                }
+        self.reconcile_retention();
+        for session in &sessions {
+            let bound = self
+                .lock()
+                .terminals
+                .iter()
+                .any(|live| live.entry.id == session.id);
+            if bound {
+                self.reconcile_session(session);
             }
-            hub.reconcile_records();
-        };
-        if std::thread::current().name() == Some("terminal-helper-read") {
-            std::thread::spawn(run);
-        } else {
-            run();
         }
+        self.reconcile_records();
     }
 
     fn reconcile_records(&self) {
@@ -980,6 +974,11 @@ impl TerminalHub {
 
     /// Forget one of `owner`'s kept programs; it does not come back.
     pub fn forget_saved(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
+        if !super::super::lane::on_this_thread() {
+            let owner = owner.clone();
+            let id = id.to_owned();
+            return self.on_lane(move |hub| hub.forget_saved(&owner, &id));
+        }
         self.with_terminal_tx(id, || self.forget_saved_in(owner, id))
     }
 
@@ -1040,6 +1039,10 @@ impl TerminalHub {
     /// name, running its command; forget the rest. Called once, as the
     /// gateway starts. Answers how many came back.
     pub fn resume_saved(&self, host: &dyn TerminalHost) -> usize {
+        if !super::super::lane::on_this_thread() {
+            let host = super::super::lane::Paused::new(host);
+            return self.on_lane(move |hub| hub.resume_saved(host.get()));
+        }
         let Some(resume) = &self.resume else {
             return 0;
         };

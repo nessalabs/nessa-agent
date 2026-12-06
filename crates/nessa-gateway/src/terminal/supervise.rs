@@ -560,6 +560,17 @@ impl TerminalEngine for SupervisedEngine {
         self.supervisor.set_retention(enabled)
     }
 
+    fn note_inventory_applied(&self) {
+        {
+            let mut state = self.supervisor.lock();
+            if state.phase == Phase::Starting && state.pinned && state.inventory_complete {
+                state.phase = Phase::Ready;
+                state.reached_ready = true;
+            }
+        }
+        self.supervisor.changed.notify_all();
+    }
+
     fn rename_session(
         &self,
         id: &str,
@@ -1425,6 +1436,7 @@ impl Supervisor {
         std::thread::Builder::new()
             .name("terminal-helper-read".into())
             .spawn(move || {
+                super::lane::enter_reader();
                 let mut reader = BufReader::new(SocketClose(reader));
                 while let Ok(envelope) = ipc::read_frame(&mut reader) {
                     if !supervisor.accept_frame(link, &envelope) {
@@ -1562,14 +1574,17 @@ impl Supervisor {
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner())
                         .clone();
+                    let hooked = hook.is_some();
                     if let Some(hook) = hook {
                         hook(described.clone(), held.clone());
                     }
                     self.settle_closing(&described, &held);
-                    let mut state = self.lock();
-                    if state.link == link && state.phase == Phase::Starting && state.pinned {
-                        state.phase = Phase::Ready;
-                        state.reached_ready = true;
+                    if !hooked {
+                        let mut state = self.lock();
+                        if state.link == link && state.phase == Phase::Starting && state.pinned {
+                            state.phase = Phase::Ready;
+                            state.reached_ready = true;
+                        }
                     }
                 }
                 self.changed.notify_all();

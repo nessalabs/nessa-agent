@@ -64,10 +64,13 @@ pub trait TerminalEngine: Send + Sync {
         Vec::new()
     }
 
-    /// Called with each completed inventory before the engine reports ready.
-    /// The hook runs on the reader thread and returns before the next frame
-    /// is read.
+    /// Called with each completed inventory. On the helper reader this only
+    /// enqueues. The lane applies that input, then calls
+    /// [`TerminalEngine::note_inventory_applied`] before it reads the next one.
     fn on_inventory(&self, _hook: super::ipc::InventoryHook) {}
+
+    /// The lane has finished the inventory input. Publish ready.
+    fn note_inventory_applied(&self) {}
 
     /// Block until the helper has answered, or until `limit`.
     fn wait_ready(&self, limit: std::time::Duration) -> bool {

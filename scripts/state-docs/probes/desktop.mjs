@@ -731,6 +731,22 @@ export const probes = [
       ),
   },
   {
+    document: "desktop-terminal-record",
+    name: "Apply an exit before the inventory binds the row",
+    expectedRules: ["NoDroppedExit"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ step = 2\n  /\\ noted = "queued"\n  /\\ bound\n  /\\ noted\' = "applied"\n  /\\ life\' = "ended"',
+        '/\\ step = 1\n  /\\ noted = "queued"\n  /\\ noted\' = "applied"\n  /\\ life\' = life',
+      ),
+  },
+  {
+    document: "desktop-terminal-record",
+    name: "Audit a person's close as the helper",
+    expectedRules: ["PersonSettled"],
+    mutate: (spec) => spec.replace('/\\ audit\' = "person"', '/\\ audit\' = "helper"'),
+  },
+  {
     document: "desktop-terminal-helper",
     name: "Adopting the helper rebuilds its Ghostty model",
     expectedRules: ["KeptMeansAlive"],
