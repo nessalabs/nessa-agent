@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from "node:fs"
+import { join } from "node:path"
 import { CannotRun } from "../lib/cli.mjs"
 import { FormBrowser } from "../lib/form-browser.mjs"
 import { groupWithPeople, refusal } from "../lib/stress-groups.mjs"
@@ -37,6 +39,19 @@ const formOf = (html) => {
   ))
     fields.set(name, unescaped(value))
   return action ? { action: unescaped(action), fields } : null
+}
+
+const registrationAudit = (run) => {
+  const root = run.stack.gateway.directory
+  const file = readdirSync(root, { recursive: true }).find((name) =>
+    String(name).endsWith("connector-audit.jsonl"),
+  )
+  if (!file) return []
+  return readFileSync(join(root, String(file)), "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .filter((record) => record.action === "github_app.register")
 }
 
 /** Through GitHub's pages as `browser`, up to the callback GitHub sends back. */
@@ -189,6 +204,24 @@ export default async function teamGithubAppStep(run, step, failures) {
         await context.close()
       }
       const registered = github.lastApp()
+      const audited = registrationAudit(run)
+        .filter((record) => record.generation === registered.id)
+        .map((record) => `${record.intent ? "intent" : "outcome"}:${record.outcome}`)
+      expect(
+        failures,
+        audited.join(","),
+        "intent:register,outcome:registered",
+        "the registration's audit records",
+      )
+      if (
+        !registrationAudit(run).some(
+          (record) =>
+            record.outcome === "cancelled" && record.initiator.startsWith("principal:"),
+        )
+      )
+        failures.push(
+          "teamGithubApp: the cancelled registration was not audited with its admin",
+        )
       expect(
         failures,
         new URL(registered.manifest.redirect_url).pathname,

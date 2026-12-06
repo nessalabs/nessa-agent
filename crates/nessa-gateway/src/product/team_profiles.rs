@@ -724,7 +724,15 @@ async fn github_app(
         }));
     }
     let begun = registrations
-        .begin(params.github_organization, state.clock.unix_milliseconds())
+        .begin(
+            crate::github::application::Initiated {
+                organization_id: who.caller.organization_id.as_str().to_owned(),
+                initiator: initiator(who),
+                request: params.request_id,
+            },
+            params.github_organization,
+            state.clock.unix_milliseconds(),
+        )
         .ok_or(Refusal::Invalid)?;
     Ok(Answer::GithubAppRegister(GithubAppRegisterResult {
         status: "pending".to_owned(),

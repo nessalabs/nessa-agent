@@ -35,7 +35,11 @@ impl TeamGithubApp {
         })
     }
 
-    pub(crate) fn registrations(&self, origin: Url) -> Arc<AppRegistrations> {
+    pub(crate) fn registrations(
+        &self,
+        origin: Url,
+        audit: Arc<dyn nessa_mcp_authorization::application::team_credentials::TeamCredentialAudit>,
+    ) -> Arc<AppRegistrations> {
         Arc::new(AppRegistrations::new(
             RegistrationSite {
                 origin,
@@ -43,6 +47,7 @@ impl TeamGithubApp {
             },
             self.api.clone(),
             self.registry.clone(),
+            audit,
         ))
     }
 }

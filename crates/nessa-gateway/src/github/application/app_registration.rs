@@ -4,9 +4,16 @@ use std::time::Duration;
 use tokio::time::Instant;
 use url::Url;
 
+use nessa_mcp_authorization::application::team_credentials::{
+    TeamAuditRecord, TeamCredentialAudit,
+};
+
 use super::team_app::{
     ConvertedApp, GithubAppApi, GithubAppRegistration, GithubAppRegistry, Registered,
 };
+
+const AUDIT_SUBJECT: &str = "github-app";
+const AUDIT_ACTION: &str = "github_app.register";
 
 pub const REGISTRATION_TTL: Duration = Duration::from_secs(60 * 60);
 
@@ -49,6 +56,10 @@ enum Step {
 }
 
 struct Attempt {
+    request: String,
+    begun: Begun,
+    organization_id: String,
+    initiator: String,
     nonce: String,
     start: Option<String>,
     binder: Option<String>,
@@ -58,9 +69,16 @@ struct Attempt {
     step: Step,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Begun {
     pub start_url: String,
     pub deadline_ms: u64,
+}
+
+pub struct Initiated {
+    pub organization_id: String,
+    pub initiator: String,
+    pub request: String,
 }
 
 pub struct ManifestForm {
@@ -95,6 +113,7 @@ pub struct AppRegistrations {
     site: RegistrationSite,
     api: Arc<dyn GithubAppApi>,
     registry: Arc<dyn GithubAppRegistry>,
+    audit: Arc<dyn TeamCredentialAudit>,
     attempt: Mutex<Option<Attempt>>,
 }
 
@@ -158,11 +177,13 @@ impl AppRegistrations {
         site: RegistrationSite,
         api: Arc<dyn GithubAppApi>,
         registry: Arc<dyn GithubAppRegistry>,
+        audit: Arc<dyn TeamCredentialAudit>,
     ) -> Self {
         Self {
             site,
             api,
             registry,
+            audit,
             attempt: Mutex::new(None),
         }
     }
@@ -175,16 +196,37 @@ impl AppRegistrations {
         &self.registry
     }
 
-    pub fn begin(&self, organization: Option<String>, wall_ms: u64) -> Option<Begun> {
+    pub fn begin(
+        &self,
+        initiated: Initiated,
+        organization: Option<String>,
+        wall_ms: u64,
+    ) -> Option<Begun> {
         if !organization.as_deref().is_none_or(github_login) {
             return None;
         }
+        let mut held = self.attempt.lock().expect("registration attempt");
+        if let Some(kept) = held.as_ref().filter(|kept| {
+            kept.request == initiated.request
+                && kept.initiator == initiated.initiator
+                && kept.organization_id == initiated.organization_id
+        }) {
+            return Some(kept.begun.clone());
+        }
         let start = secret();
-        let start_url = self
-            .site
-            .at(&format!("github-app/start/{start}"))
-            .to_string();
-        *self.attempt.lock().expect("registration attempt") = Some(Attempt {
+        let begun = Begun {
+            start_url: self
+                .site
+                .at(&format!("github-app/start/{start}"))
+                .to_string(),
+            deadline_ms: wall_ms
+                .saturating_add(u64::try_from(REGISTRATION_TTL.as_millis()).unwrap_or(u64::MAX)),
+        };
+        *held = Some(Attempt {
+            request: initiated.request,
+            begun: begun.clone(),
+            organization_id: initiated.organization_id,
+            initiator: initiated.initiator,
             nonce: secret(),
             start: Some(start),
             binder: None,
@@ -193,11 +235,7 @@ impl AppRegistrations {
             deadline: nessa_timer::clock::now() + REGISTRATION_TTL,
             step: Step::Open,
         });
-        Some(Begun {
-            start_url,
-            deadline_ms: wall_ms
-                .saturating_add(u64::try_from(REGISTRATION_TTL.as_millis()).unwrap_or(u64::MAX)),
-        })
+        Some(begun)
     }
 
     pub fn open_start(&self, start: &str) -> Option<ManifestForm> {
@@ -306,7 +344,7 @@ impl AppRegistrations {
         confirm: &str,
         accept: bool,
     ) -> Result<Settled, RegistrationRefusal> {
-        let app = {
+        let attempt = {
             let mut held = self.attempt.lock().expect("registration attempt");
             let attempt = live(&mut held, nonce, binder)?;
             if !equal(&attempt.confirm, confirm) {
@@ -316,27 +354,54 @@ impl AppRegistrations {
             if !matches!(attempt.step, Step::Pending(_)) {
                 return Err(RegistrationRefusal::NoSuchAttempt);
             }
-            match held.take().map(|attempt| attempt.step) {
-                Some(Step::Pending(app)) => app,
-                _ => return Err(RegistrationRefusal::NoSuchAttempt),
-            }
+            held.take().ok_or(RegistrationRefusal::NoSuchAttempt)?
+        };
+        let Step::Pending(app) = attempt.step else {
+            return Err(RegistrationRefusal::NoSuchAttempt);
+        };
+        let record = |intent: bool, outcome: &'static str| TeamAuditRecord {
+            organization: attempt.organization_id.clone(),
+            connector: AUDIT_SUBJECT.to_owned(),
+            initiator: attempt.initiator.clone(),
+            action: AUDIT_ACTION,
+            intent,
+            generation: app.app_id,
+            outcome,
         };
         if !accept {
+            self.audit
+                .record_team(&record(false, "cancelled"))
+                .await
+                .map_err(|_| RegistrationRefusal::Unavailable)?;
             return Ok(Settled::Cancelled);
         }
+        self.audit
+            .record_team(&record(true, "register"))
+            .await
+            .map_err(|_| RegistrationRefusal::Unavailable)?;
         let registration = GithubAppRegistration {
             app_id: app.app_id,
             slug: app.slug.clone(),
-            owner: app.owner,
-            key: app.key,
+            owner: app.owner.clone(),
+            key: app.key.clone(),
         };
-        match self.registry.create(&registration).await {
-            Ok(Registered::Created) => Ok(Settled::Registered {
-                install_url: self.site.install_url(&app.slug),
-                slug: app.slug,
-            }),
-            Ok(Registered::AlreadyRegistered) => Ok(Settled::AlreadyRegistered),
-            Err(_) => Err(RegistrationRefusal::Unavailable),
-        }
+        let (outcome, settled) = match self.registry.create(&registration).await {
+            Ok(Registered::Created) => (
+                "registered",
+                Ok(Settled::Registered {
+                    install_url: self.site.install_url(&app.slug),
+                    slug: app.slug.clone(),
+                }),
+            ),
+            Ok(Registered::AlreadyRegistered) => {
+                ("already_registered", Ok(Settled::AlreadyRegistered))
+            }
+            Err(_) => ("unavailable", Err(RegistrationRefusal::Unavailable)),
+        };
+        self.audit
+            .record_team(&record(false, outcome))
+            .await
+            .map_err(|_| RegistrationRefusal::Unavailable)?;
+        settled
     }
 }

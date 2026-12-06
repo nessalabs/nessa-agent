@@ -7,12 +7,16 @@ use tokio::sync::Notify;
 
 use crate::github::application::{
     AppApiFailure, AppPrivateKey, AppRegistrations, ConvertedApp, GithubAppApi,
-    GithubAppRegistration, GithubAppRegistry, GithubInstallationTokens, InstallationFacts,
-    InstallationFailure, IssuedInstallationToken, MintedToken, Registered, RegistrationRefusal,
-    RegistrationSite, RegistryFailure, Settled,
+    GithubAppRegistration, GithubAppRegistry, GithubInstallationTokens, Initiated,
+    InstallationFacts, InstallationFailure, IssuedInstallationToken, MintedToken, Registered,
+    RegistrationRefusal, RegistrationSite, RegistryFailure, Settled,
 };
 use crate::github::domain::AccessToken;
 use crate::github::infrastructure::{AppInstallationTokens, AppJwtSigner};
+use nessa_mcp_authorization::application::team_credentials::{
+    TeamAuditRecord, TeamCredentialAudit,
+};
+use nessa_mcp_authorization::application::AuditFailure;
 
 struct FakeJwt;
 
@@ -292,6 +296,33 @@ async fn spec_conn_009_unregistered_and_foreign_installations_are_refused() {
     assert_eq!(ours.installation(42).await.unwrap().app_id, 7);
 }
 
+#[derive(Default)]
+struct Audit {
+    records: Mutex<Vec<TeamAuditRecord>>,
+    broken: std::sync::atomic::AtomicBool,
+}
+
+#[async_trait]
+impl TeamCredentialAudit for Audit {
+    async fn record_team(&self, record: &TeamAuditRecord) -> Result<(), AuditFailure> {
+        if self.broken.load(Ordering::SeqCst) {
+            return Err(AuditFailure);
+        }
+        self.records.lock().unwrap().push(record.clone());
+        Ok(())
+    }
+}
+
+static REQUESTS: AtomicUsize = AtomicUsize::new(0);
+
+fn initiated() -> Initiated {
+    Initiated {
+        organization_id: "org_1".into(),
+        initiator: "principal:admin".into(),
+        request: format!("req-{}", REQUESTS.fetch_add(1, Ordering::SeqCst)),
+    }
+}
+
 fn site() -> RegistrationSite {
     RegistrationSite {
         origin: "http://127.0.0.1:7000/".parse().unwrap(),
@@ -323,8 +354,11 @@ async fn spec_conn_010_the_starting_browser_confirms_the_app() {
     let api = Arc::new(Api::new(HOUR));
     *api.converted.lock().unwrap() = Some(converted("nessa-team"));
     let registry = Arc::new(Registry::default());
-    let registrations = AppRegistrations::new(site(), api, registry.clone());
-    let begun = registrations.begin(Some("acme".into()), 1_000).unwrap();
+    let registrations =
+        AppRegistrations::new(site(), api, registry.clone(), Arc::new(Audit::default()));
+    let begun = registrations
+        .begin(initiated(), Some("acme".into()), 1_000)
+        .unwrap();
     assert_eq!(begun.deadline_ms, 1_000 + 3_600_000);
     let start = begun.start_url.rsplit('/').next().unwrap().to_owned();
     let form = registrations.open_start(&start).unwrap();
@@ -379,8 +413,13 @@ async fn spec_conn_010_another_browser_ends_the_attempt() {
     let api = Arc::new(Api::new(HOUR));
     *api.converted.lock().unwrap() = Some(converted("nessa-team"));
     let registry = Arc::new(Registry::default());
-    let registrations = AppRegistrations::new(site(), api.clone(), registry.clone());
-    let begun = registrations.begin(None, 0).unwrap();
+    let registrations = AppRegistrations::new(
+        site(),
+        api.clone(),
+        registry.clone(),
+        Arc::new(Audit::default()),
+    );
+    let begun = registrations.begin(initiated(), None, 0).unwrap();
     let start = begun.start_url.rsplit('/').next().unwrap().to_owned();
     let form = registrations.open_start(&start).unwrap();
     assert!(form
@@ -406,10 +445,15 @@ async fn spec_conn_010_another_browser_ends_the_attempt() {
 async fn spec_conn_010_cancel_and_second_registration_keep_the_first() {
     let api = Arc::new(Api::new(HOUR));
     let registry = registered(7);
-    let registrations = AppRegistrations::new(site(), api.clone(), registry.clone());
+    let registrations = AppRegistrations::new(
+        site(),
+        api.clone(),
+        registry.clone(),
+        Arc::new(Audit::default()),
+    );
     for (accept, expected) in [(false, "cancelled"), (true, "already")] {
         *api.converted.lock().unwrap() = Some(converted("second"));
-        let begun = registrations.begin(None, 0).unwrap();
+        let begun = registrations.begin(initiated(), None, 0).unwrap();
         let start = begun.start_url.rsplit('/').next().unwrap().to_owned();
         let form = registrations.open_start(&start).unwrap();
         let nonce = nonce_of(&form.action);
@@ -439,11 +483,16 @@ async fn spec_conn_010_cancel_and_second_registration_keep_the_first() {
 async fn spec_conn_010_a_new_start_supersedes_the_open_attempt() {
     let api = Arc::new(Api::new(HOUR));
     *api.converted.lock().unwrap() = Some(converted("nessa-team"));
-    let registrations = AppRegistrations::new(site(), api, Arc::new(Registry::default()));
-    let first = registrations.begin(None, 0).unwrap();
+    let registrations = AppRegistrations::new(
+        site(),
+        api,
+        Arc::new(Registry::default()),
+        Arc::new(Audit::default()),
+    );
+    let first = registrations.begin(initiated(), None, 0).unwrap();
     let start = first.start_url.rsplit('/').next().unwrap().to_owned();
     let form = registrations.open_start(&start).unwrap();
-    registrations.begin(None, 0).unwrap();
+    registrations.begin(initiated(), None, 0).unwrap();
     assert_eq!(
         registrations
             .deliver(&nonce_of(&form.action), Some(&form.binder), "good")
@@ -455,7 +504,7 @@ async fn spec_conn_010_a_new_start_supersedes_the_open_attempt() {
 
 async fn pending_attempt(registrations: &AppRegistrations, api: &Api) -> (String, String, String) {
     *api.converted.lock().unwrap() = Some(converted("nessa-team"));
-    let begun = registrations.begin(None, 0).unwrap();
+    let begun = registrations.begin(initiated(), None, 0).unwrap();
     let start = begun.start_url.rsplit('/').next().unwrap().to_owned();
     let form = registrations.open_start(&start).unwrap();
     let nonce = nonce_of(&form.action);
@@ -474,7 +523,12 @@ async fn pending_attempt(registrations: &AppRegistrations, api: &Api) -> (String
 async fn spec_conn_010_every_step_holds_the_deadline_and_the_browser() {
     let api = Arc::new(Api::new(HOUR));
     let registry = Arc::new(Registry::default());
-    let registrations = AppRegistrations::new(site(), api.clone(), registry.clone());
+    let registrations = AppRegistrations::new(
+        site(),
+        api.clone(),
+        registry.clone(),
+        Arc::new(Audit::default()),
+    );
 
     let (nonce, binder, confirm) = pending_attempt(&registrations, &api).await;
     tokio::time::advance(Duration::from_secs(61 * 60)).await;
@@ -518,11 +572,104 @@ async fn spec_conn_010_every_step_holds_the_deadline_and_the_browser() {
         &"a".repeat(40),
     ] {
         assert!(
-            registrations.begin(Some(name.into()), 0).is_none(),
+            registrations
+                .begin(initiated(), Some(name.into()), 0)
+                .is_none(),
             "{name}"
         );
     }
-    assert!(registrations.begin(Some("acme-2".into()), 0).is_some());
+    assert!(registrations
+        .begin(initiated(), Some("acme-2".into()), 0)
+        .is_some());
+}
+
+#[tokio::test]
+async fn spec_conn_010_a_registration_is_audited_before_it_counts() {
+    let api = Arc::new(Api::new(HOUR));
+    let registry = Arc::new(Registry::default());
+    let audit = Arc::new(Audit::default());
+    let registrations = AppRegistrations::new(site(), api.clone(), registry.clone(), audit.clone());
+    audit.broken.store(true, Ordering::SeqCst);
+    let (nonce, binder, confirm) = pending_attempt(&registrations, &api).await;
+    assert_eq!(
+        registrations
+            .settle(&nonce, Some(&binder), &confirm, true)
+            .await
+            .err(),
+        Some(RegistrationRefusal::Unavailable)
+    );
+    assert!(registry.0.lock().unwrap().is_none());
+    audit.broken.store(false, Ordering::SeqCst);
+    let (nonce, binder, confirm) = pending_attempt(&registrations, &api).await;
+    registrations
+        .settle(&nonce, Some(&binder), &confirm, true)
+        .await
+        .unwrap();
+    let records = audit.records.lock().unwrap().clone();
+    let seen: Vec<_> = records
+        .iter()
+        .map(|record| {
+            (
+                record.organization.as_str(),
+                record.initiator.as_str(),
+                record.action,
+                record.intent,
+                record.generation,
+                record.outcome,
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            (
+                "org_1",
+                "principal:admin",
+                "github_app.register",
+                true,
+                9,
+                "register"
+            ),
+            (
+                "org_1",
+                "principal:admin",
+                "github_app.register",
+                false,
+                9,
+                "registered"
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_conn_010_a_retried_request_keeps_its_attempt() {
+    let api = Arc::new(Api::new(HOUR));
+    *api.converted.lock().unwrap() = Some(converted("nessa-team"));
+    let registrations = AppRegistrations::new(
+        site(),
+        api,
+        Arc::new(Registry::default()),
+        Arc::new(Audit::default()),
+    );
+    let request = || Initiated {
+        organization_id: "org_1".into(),
+        initiator: "principal:admin".into(),
+        request: "same".into(),
+    };
+    let first = registrations.begin(request(), None, 0).unwrap();
+    let start = first.start_url.rsplit('/').next().unwrap().to_owned();
+    let form = registrations.open_start(&start).unwrap();
+    assert_eq!(registrations.begin(request(), None, 5).unwrap(), first);
+    registrations
+        .deliver(&nonce_of(&form.action), Some(&form.binder), "good")
+        .await
+        .unwrap();
+    let other = Initiated {
+        initiator: "principal:other".into(),
+        ..request()
+    };
+    assert_ne!(registrations.begin(other, None, 0).unwrap(), first);
 }
 
 mod git_credentials {

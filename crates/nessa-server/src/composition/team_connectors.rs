@@ -74,7 +74,7 @@ pub(crate) async fn compose(
         Arc::new(http),
         Arc::new(SystemAuthClock),
         Arc::new(OsEntropy),
-        audit,
+        audit.clone(),
         site.clone(),
     ));
     if let Some(service) = product.conversation.service.clone() {
@@ -95,9 +95,10 @@ pub(crate) async fn compose(
     ));
     let product = product.with_team_connectors(owner, host);
     Ok(match github_app {
-        Some(app) => {
-            product.with_github_app(app.registrations(site.origin.clone()), app.tokens.clone())
-        }
+        Some(app) => product.with_github_app(
+            app.registrations(site.origin.clone(), audit),
+            app.tokens.clone(),
+        ),
         None => product,
     })
 }

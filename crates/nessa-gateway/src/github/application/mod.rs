@@ -6,8 +6,8 @@ mod ports;
 mod team_app;
 
 pub use app_registration::{
-    AppRegistrations, Begun, ManifestForm, PendingApp, RegistrationRefusal, RegistrationSite,
-    Settled, REGISTRATION_TTL,
+    AppRegistrations, Begun, Initiated, ManifestForm, PendingApp, RegistrationRefusal,
+    RegistrationSite, Settled, REGISTRATION_TTL,
 };
 pub use budget::GithubRead;
 pub use connections::{GithubConnections, GithubError, GithubReadError};
