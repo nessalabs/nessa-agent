@@ -84,7 +84,7 @@ export default async function sharedChatStep(run, step, failures) {
       )
     const synced = await waitFor(async () => {
       const peer = (await run.client.peer.list()).items.find((item) =>
-        samePeerKey(item.peerKey, enrolled.peerKey),
+        Buffer.from(item.peerKey).equals(Buffer.from(enrolled.peerKey)),
       )
       return peer?.sync?.state === "synced" && peer.sync.conversations === 1
     }, 15_000)
