@@ -567,6 +567,8 @@
         "crates/nessa-deployment/src/application/administration.rs",
         "crates/nessa-postgres/src/administration.rs",
         "crates/nessa-kms-aws/",
+        "crates/nessa-aws/",
+        "verification/desktop/scripts/stress-steps/secretsFailover.mjs",
         "verification/desktop/scripts/lib/oci-launcher.mjs",
         "verification/desktop/scripts/stress-fixtures/publicOrigin.mjs",
         "verification/desktop/scripts/stress-steps/publicOrigin.mjs",

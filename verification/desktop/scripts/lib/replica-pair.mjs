@@ -1,8 +1,9 @@
 import { execFileSync, spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { createInterface } from "node:readline"
 import { setTimeout as sleep } from "node:timers/promises"
 import {
   exited,
@@ -10,7 +11,7 @@ import {
   startLocalGateway,
 } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 import { connectClient, scriptedLaunch } from "./gateway-stack.mjs"
-import { freePort } from "./server.mjs"
+import { freePort, repoRoot } from "./server.mjs"
 
 export const TERM_ENDED_EXIT = 75
 
@@ -25,10 +26,12 @@ export async function startReplicaPair({
   if (!postgres) throw new Error("the two-replica check needs a Postgres URL")
   const deployment = `stress-${randomBytes(6).toString("hex")}`
   const identity = workloadIdentity(deployment)
+  const kms = await startFakeKms()
   const shared = {
     NESSA_DEPLOYMENT_DATABASE_URL: postgres,
     NESSA_DEPLOYMENT_ID: deployment,
     NESSA_LEASE_TTL_MS: String(ttlMs),
+    ...kms.environment,
     ...environment,
     NESSA_WORKLOAD_IDENTITY_DIR: identity,
     NESSA_RELAY_LISTEN: "127.0.0.1:0",
@@ -56,10 +59,14 @@ export async function startReplicaPair({
     ttlMs,
     directory: first.directory,
     replicas,
-    async start(slot) {
+    kms,
+    async start(slot, changed = {}) {
       const port = await freePort()
+      const environment = { ...first.environment, ...changed }
+      for (const [name, value] of Object.entries(changed))
+        if (value === undefined) delete environment[name]
       const child = spawn(first.executable, ["server"], {
-        env: { ...first.environment, NESSA_PORT: String(port), NESSA_REPLICA_SLOT: slot },
+        env: { ...environment, NESSA_PORT: String(port), NESSA_REPLICA_SLOT: slot },
         stdio: ["ignore", "pipe", "pipe"],
       })
       const replica = wrap(slot, port, child)
@@ -87,6 +94,7 @@ export async function startReplicaPair({
     async close() {
       for (const replica of replicas.slice(1)) await replica.stop()
       await first.stop()
+      kms.close()
       rmSync(identity, { recursive: true, force: true })
     },
   }
@@ -96,6 +104,48 @@ export async function startReplicaPair({
     }),
   )
   return pair
+}
+
+const ORG_KEY = "alias/nessa-stress-org"
+const CELL_KEY = "alias/nessa-stress-cell"
+
+export async function startFakeKms() {
+  const binary = join(repoRoot, "target/debug/nessa-fake-kms")
+  if (!existsSync(binary))
+    throw new Error(
+      "nessa-fake-kms is not built: cargo build -p nessa-kms-aws --features fake --bins",
+    )
+  const child = spawn(binary, ["--key", ORG_KEY, "--key", CELL_KEY], {
+    stdio: ["pipe", "pipe", "inherit"],
+  })
+  const started = await new Promise((resolve, reject) => {
+    createInterface({ input: child.stdout }).once("line", (line) =>
+      resolve(JSON.parse(line)),
+    )
+    child.once("exit", (code) => reject(new Error(`nessa-fake-kms exited ${code}`)))
+  })
+  const switched = async (to) => {
+    const answer = await fetch(`${started.endpoint}/__fake/switch`, {
+      method: "POST",
+      body: to,
+    })
+    if (!answer.ok) throw new Error(`the fake KMS answered ${answer.status} to ${to}`)
+    return Number(await answer.text())
+  }
+  return {
+    environment: {
+      NESSA_KMS_KEY_ID: ORG_KEY,
+      NESSA_CELL_KMS_KEY_ID: CELL_KEY,
+      NESSA_KMS_REGION: started.region,
+      NESSA_KMS_ENDPOINT: started.endpoint,
+      AWS_ACCESS_KEY_ID: started.accessKey,
+      AWS_SECRET_ACCESS_KEY: started.secretKey,
+    },
+    down: () => switched("down"),
+    up: () => switched("up"),
+    calls: () => switched("calls"),
+    close: () => child.stdin.end(),
+  }
 }
 
 function workloadIdentity(deployment) {

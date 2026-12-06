@@ -11,7 +11,7 @@ use nessa_sandbox::{
     infrastructure::{
         ec2::{
             fake::{self, FakeEc2},
-            image_tag, AwsKeys, Ec2Config, Ec2SandboxProvider, Ec2Size, StaticKeys,
+            image_tag, AwsKeys, AwsSecret, Ec2Config, Ec2SandboxProvider, Ec2Size, StaticKeys,
         },
         labels::{hex, unhex32},
         local_process::{ChildRunners, LocalProcessConfig, LocalProcessProvider},
@@ -221,7 +221,7 @@ async fn ec2_provider(
     config.mismatch_retries = 20;
     let keys = StaticKeys(AwsKeys {
         access_key: fake::ACCESS_KEY.to_owned(),
-        secret_key: SecretValue::new(fake::SECRET_KEY),
+        secret_key: AwsSecret::new(fake::SECRET_KEY),
         session_token: None,
         expires_at_ms: None,
     });

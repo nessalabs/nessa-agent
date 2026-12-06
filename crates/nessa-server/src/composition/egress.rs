@@ -13,11 +13,10 @@ use nessa_model_egress::application::{
     UsageQuery, UsageRead, UsageTotals, UsageWindow,
 };
 use nessa_model_egress::application::{
-    Egress, EgressParts, EgressStore, EpochView, Held, ModelGateway, TokenVerifier,
+    Egress, EgressParts, EgressStore, EpochView, Held, ModelGateway, ModelKeys, TokenVerifier,
 };
 use nessa_model_egress::domain::{BudgetScope, CostLimit, LimitPeriod, LimitsAt, PriceTable};
 use nessa_model_egress::infrastructure::anthropic::{self, AnthropicGateway};
-use nessa_model_egress::infrastructure::keys_file::FileModelKeys;
 use nessa_model_egress::infrastructure::openai::{self, OpenaiGateway};
 use nessa_model_egress::infrastructure::price_book;
 use nessa_model_egress::infrastructure::route_term::CachedTerm;
@@ -61,9 +60,10 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
     let ledger = place.ledger().await?;
     let store: Arc<dyn EgressStore> = Arc::new(ledger);
     let check = signer_check(place.signer_directory()).await?;
+    let keys = model_keys(config).await?;
     take_hold(store.as_ref()).await?;
     let renewing = tokio::spawn(keep_hold(Arc::clone(&store)));
-    serve_holding(&place, &listen, prices, store, check, renewing).await
+    serve_holding(&place, &listen, prices, store, check, keys, renewing).await
 }
 
 async fn serve_holding(
@@ -72,6 +72,7 @@ async fn serve_holding(
     prices: Arc<PriceTable>,
     store: Arc<dyn EgressStore>,
     check: Ed25519Check,
+    keys: Arc<dyn ModelKeys>,
     mut renewing: tokio::task::JoinHandle<RunError>,
 ) -> Result<(), RunError> {
     let forfeited = store
@@ -85,7 +86,6 @@ async fn serve_holding(
         );
     }
     let term = place.term();
-    let keys = place.model_keys();
     let gateways = upstreams();
     let deployment = place.deployment_name();
     let peer = place.peer();
@@ -94,7 +94,7 @@ async fn serve_holding(
         term,
         verifier: Arc::new(TokenVerifier::new(Arc::new(check), &deployment)),
         store: Arc::clone(&store),
-        keys: Arc::new(FileModelKeys::new(keys)),
+        keys,
         gateways,
         prices,
     }));
@@ -142,6 +142,13 @@ async fn serve_holding(
     }
     renewing.abort();
     ended
+}
+
+async fn model_keys(config: Environment) -> Result<Arc<dyn ModelKeys>, RunError> {
+    let reader = tokio::task::spawn_blocking(move || super::stores::secrets::reader(&config))
+        .await
+        .map_err(|error| failed("model keys")(&error))??;
+    Ok(Arc::new(super::stores::secrets::StoredModelKeys(reader)))
 }
 
 async fn signer_check(directory: PathBuf) -> Result<Ed25519Check, RunError> {
@@ -249,13 +256,6 @@ impl Place {
             .map_or_else(|| gateway_env::turn_signer(&self.namespace), PathBuf::from)
     }
 
-    fn model_keys(&self) -> PathBuf {
-        variable("NESSA_EGRESS_MODEL_KEYS").map_or_else(
-            || gateway_env::egress_model_keys(&self.namespace),
-            PathBuf::from,
-        )
-    }
-
     async fn ledger(&self) -> Result<Ledger, RunError> {
         let path = gateway_env::egress_ledger(&self.namespace);
         tokio::task::spawn_blocking(move || -> Result<Ledger, RunError> {
@@ -291,22 +291,16 @@ fn upstreams() -> Vec<Arc<dyn ModelGateway>> {
 }
 
 pub(super) fn model_account_routes(
-    config: &Environment,
     accounts: Arc<dyn ModelAccountStore>,
+    secrets: Option<&super::stores::secrets::DeploymentSecrets>,
 ) -> Option<Arc<ModelAccountRoutes>> {
-    if config.shared_deployment().is_some() {
+    let Some(secrets) = secrets else {
+        tracing::warn!("no secrets store for model keys; model account methods answer model_account_store_unavailable");
         return None;
-    }
-    let Some(namespace) = config.namespace() else {
-        tracing::warn!("no local namespace for model keys; model account methods answer model_account_store_unavailable");
-        return None;
-    };
-    let place = Place {
-        namespace: namespace.to_path_buf(),
     };
     Some(Arc::new(ModelAccountRoutes::new(
         accounts,
-        Arc::new(FileModelKeys::new(place.model_keys())),
+        Arc::new(secrets.clone()),
         upstreams(),
     )))
 }

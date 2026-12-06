@@ -530,8 +530,14 @@ pub(super) async fn product_state(
     // Work a group owns is reached through the registry's closure, read for
     // every question about it.
     let share_rows = Arc::new(crate::conversation::infrastructure::LateShareRows::default());
-    let sandboxes =
-        super::sandboxes::LeaderSandboxes::compose(config, leader, organization.clone())?;
+    let deployment_secrets =
+        super::stores::secrets::DeploymentSecrets::compose(config, leader).await?;
+    let sandboxes = super::sandboxes::LeaderSandboxes::compose(
+        config,
+        leader,
+        organization.clone(),
+        deployment_secrets.as_ref(),
+    )?;
     let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
         CedarConversationAccessPolicy::new()
             .map_err(RunError::Agent)?
@@ -844,7 +850,9 @@ pub(super) async fn product_state(
             }));
         }
     }
-    if let Some(accounts) = super::egress::model_account_routes(config, profiles.accounts.clone()) {
+    if let Some(accounts) =
+        super::egress::model_account_routes(profiles.accounts.clone(), deployment_secrets.as_ref())
+    {
         product = product.with_model_accounts(accounts);
     }
     if let Some(guests) = guest_routes {
