@@ -1253,6 +1253,8 @@ export const costLimits = {
   row: "[data-usage-row]",
   cell: "[data-cost-limit]",
   cap: "[data-usage-cap]",
+  capMeter: ".usage-cap-meter",
+  table: ".usage-table",
   editor: "[data-usage-editor]",
   tab: "Usage & limits",
   allTeams: "All teams",
