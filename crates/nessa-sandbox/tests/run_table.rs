@@ -284,13 +284,20 @@ impl World {
                     assert_eq!(cmd_epoch, EPOCH);
                     self.revokes_asked.push(execution);
                 }
-                Effect::Refresh { execution, key, .. } => {
+                Effect::Refresh {
+                    execution,
+                    key,
+                    connection,
+                    ..
+                } => {
                     assert_eq!(key, self::key(1));
+                    assert_eq!(Some(connection), self.connected);
                     if self.refreshes_held {
                         self.refreshes_asked.push(execution);
                     } else {
                         let mut released = Vec::new();
-                        self.table.refreshed(RUN, &execution, &mut released);
+                        self.table
+                            .refreshed(RUN, &execution, connection, &mut released);
                         self.apply(released);
                     }
                 }
@@ -748,7 +755,7 @@ fn a_turns_input_waits_until_its_allow_set_was_sent() {
     assert_eq!(world.runner.bound.as_deref(), Some(EXECUTION));
 
     let mut effects = Vec::new();
-    world.table.refresh_failed(RUN, EXECUTION);
+    world.table.refresh_failed(RUN, EXECUTION, world.connection);
     world.refreshes_asked.clear();
     world.step(Step::Write);
     assert!(world.runner.applied.is_empty());
@@ -759,13 +766,58 @@ fn a_turns_input_waits_until_its_allow_set_was_sent() {
 
     world.step(Step::Rebind);
     assert_eq!(world.refreshes_asked, [EXECUTION, NEXT_EXECUTION]);
-    world.table.refreshed(RUN, EXECUTION, &mut effects);
+    world
+        .table
+        .refreshed(RUN, EXECUTION, world.connection, &mut effects);
     world.apply(std::mem::take(&mut effects));
     assert!(world.runner.applied.is_empty());
     world.step(Step::Revoked);
     assert!(world.runner.applied.is_empty());
 
-    world.table.refreshed(RUN, NEXT_EXECUTION, &mut effects);
+    world
+        .table
+        .refreshed(RUN, NEXT_EXECUTION, world.connection, &mut effects);
+    world.apply(effects);
+    assert_eq!(world.runner.applied, INPUT.concat());
+}
+
+#[test]
+fn a_turns_input_waits_for_the_allow_set_of_the_connection_it_goes_out_on() {
+    let mut world = World::new();
+    world.refreshes_held = true;
+    for step in [Step::Launch, Step::Started, Step::Bind, Step::Write] {
+        world.step(step);
+    }
+    let first = world.connection;
+    world.step(Step::Reconnect);
+    world.step(Step::Adopted);
+    let second = world.connection;
+    assert_ne!(first, second);
+    assert_eq!(world.refreshes_asked, [EXECUTION, EXECUTION]);
+
+    let mut effects = Vec::new();
+    world.table.refreshed(RUN, EXECUTION, first, &mut effects);
+    world.apply(std::mem::take(&mut effects));
+    assert!(
+        world.runner.applied.is_empty(),
+        "the replaced connection's refresh releases nothing"
+    );
+    world.table.refreshed(RUN, EXECUTION, second, &mut effects);
+    world.apply(std::mem::take(&mut effects));
+    assert_eq!(world.runner.applied, INPUT[0]);
+
+    world.refreshes_asked.clear();
+    world.step(Step::Reconnect);
+    world.step(Step::Adopted);
+    world.step(Step::Write);
+    assert_eq!(world.refreshes_asked, [EXECUTION]);
+    assert_eq!(
+        world.runner.applied, INPUT[0],
+        "a turn already refreshed waits again on a new connection"
+    );
+    world
+        .table
+        .refreshed(RUN, EXECUTION, world.connection, &mut effects);
     world.apply(effects);
     assert_eq!(world.runner.applied, INPUT.concat());
 }

@@ -35,6 +35,12 @@ export const probes = [
   },
   {
     document,
+    name: "Keep a turn released when its runner is adopted on a new connection",
+    expectedRules: ["InputAfterItsPolicy"],
+    mutate: off("Rearm"),
+  },
+  {
+    document,
     name: "Witness: a second turn's input is sent",
     expectedRules: ["Witness"],
     mutate: witness("sent < 2"),

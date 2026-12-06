@@ -438,6 +438,8 @@ fn a_channel_does_not_wait_for_what_the_agents_input_waits_for() {
     let mut effects = Vec::new();
     world.table.revoked(RUN, "turn-1", &mut effects);
     assert!(!sent(&effects, ACP_CHANNEL));
-    world.table.refreshed(RUN, "turn-2", &mut effects);
+    world
+        .table
+        .refreshed(RUN, "turn-2", world.connection, &mut effects);
     assert!(sent(&effects, ACP_CHANNEL));
 }

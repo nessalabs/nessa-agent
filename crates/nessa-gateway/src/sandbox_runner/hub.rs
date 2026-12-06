@@ -208,19 +208,15 @@ impl RunnerHub {
             .map_err(|_| NotSent::NotConnected)
     }
 
-    pub async fn refresh_moved(&self, key: &InstanceKey) -> Result<(), NotSent> {
-        let (admitted, connection, held) = {
+    pub async fn refresh_moved(&self, key: &InstanceKey, connection: u64) -> Result<(), NotSent> {
+        let (admitted, held) = {
             let links = self.links();
             let live = links
                 .live
                 .get(&key.sandbox)
-                .filter(|live| &live.key == key)
+                .filter(|live| &live.key == key && live.connection == connection)
                 .ok_or(NotSent::NotConnected)?;
-            (
-                live.admitted.clone(),
-                live.connection,
-                live.allow.asked.clone(),
-            )
+            (live.admitted.clone(), live.allow.asked.clone())
         };
         if let Ok(asks) = self.admission.asks(&admitted).await {
             let unmoved = self
@@ -235,18 +231,20 @@ impl RunnerHub {
                 Some(false) => {}
             }
         }
-        self.refresh_egress(key).await
+        self.refresh_on(key, Some(connection)).await
     }
 
     pub async fn refresh_egress(&self, key: &InstanceKey) -> Result<(), NotSent> {
+        self.refresh_on(key, None).await
+    }
+
+    async fn refresh_on(&self, key: &InstanceKey, only: Option<u64>) -> Result<(), NotSent> {
         let (admitted, connection, revision) = {
             let mut links = self.links();
             links.derive(&key.sandbox);
-            if !links
-                .live
-                .get(&key.sandbox)
-                .is_some_and(|live| &live.key == key)
-            {
+            if !links.live.get(&key.sandbox).is_some_and(|live| {
+                &live.key == key && only.is_none_or(|only| live.connection == only)
+            }) {
                 return Err(NotSent::NotConnected);
             }
             let live = links

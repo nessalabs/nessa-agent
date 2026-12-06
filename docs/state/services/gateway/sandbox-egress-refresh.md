@@ -34,14 +34,14 @@ model:
     SendInput: "The turn's input goes to the runner, behind the policy on the same
       connection."
     Drop: "The runner's connection drops."
-    Adopt: "The runner is adopted on a new connection. Admission derives the policy
-      it starts with."
+    Adopt: "The runner is adopted on a new connection that starts with admission's
+      policy or with none; the bound turn's input waits for a refresh on it."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-06T18:23:10.334Z
+  date: 2026-12-06T19:25:59.863Z
   config: tla/services/gateway/SandboxEgressRefresh.cfg
-  modelDigest: b96cfa25a0d9c9784445b638f53c98875c18b649e124d58049891e728b7f7613
-  states: 373
+  modelDigest: c40d233833e789334664d4cb9b213e1b97abd2196b500fa993504d235cb21a97
+  states: 505
   held:
     - TypeOK
     - InputAfterItsPolicy
@@ -93,7 +93,13 @@ Who owns each fact:
   refresh owed for that turn. The input waits until the gateway says that
   refresh was sent, and a refresh that could not be sent is asked again on
   the next tick. Input and policy travel on the same connection in order, so
-  the runner has the policy before the turn's first byte.
+  the runner has the policy before the turn's first byte. The hold belongs
+  to one connection: a refresh is asked for the connection the table is
+  adopted on and releases the input only if the table is still adopted on
+  it. When the runner is adopted again, on any connection, a bound turn owes
+  a refresh there before its input is sent again, because a replacement
+  connection can start with nothing allowed (its admission was overtaken by
+  a newer derivation) and the hub repairs that on its own time.
 
 The hub derives only when the chat's hosts are not the ones the connection's
 policy was derived from. Every derivation records one decision per host, and
@@ -118,10 +124,13 @@ Rules the model checks:
 
 - `crates/nessa-sandbox/tests/run_table.rs`: a bound turn's input waits for
   its refresh, a refresh for an earlier turn does not release a later one, a
-  failed refresh is asked again on the next tick.
+  failed refresh is asked again on the next tick, and a refresh answered
+  for a replaced connection releases nothing while a new adoption makes even
+  a released turn wait again.
 - `crates/nessa-gateway/tests/sandbox_runner/hub.rs`: a chat whose hosts
   moved gets a new policy with a higher revision, one whose hosts did not
-  move is not derived again.
+  move is not derived again, and a refresh that names a replaced connection
+  is not answered by its successor.
 - `crates/nessa-conversation`: a team chat with no bound profile has no git
   hosts.
 - Stress step `sandboxEgress`: a team chat starts in a sandbox, its profile
@@ -136,6 +145,7 @@ Rules the model checks:
 | Let any landed refresh release the turn that waits | `InputAfterItsPolicy` |
 | Send a derivation whatever revision the connection holds | `PolicyNeverGoesBack` |
 | Send a derivation started for an earlier connection | `PolicyNeverGoesBack` |
+| Keep a turn released when its runner is adopted on a new connection | `InputAfterItsPolicy` |
 | Witness: a second turn's input is sent | `Witness` |
 | Witness: a refresh is asked again after a dropped connection | `Witness` |
 
@@ -153,6 +163,7 @@ defence is in the model and that the control removes the defence.
 | `Bind`: a new turn is bound while an earlier turn's refresh is on its way | `ForItsTurn` | Let any landed refresh release the turn that waits | `InputAfterItsPolicy` |
 | `Land`: two derivations land out of order | `DropStale` | Send a derivation whatever revision the connection holds | `PolicyNeverGoesBack` |
 | `Drop`: a derivation lands after its connection was replaced | `OwnConnection` | Send a derivation started for an earlier connection | `PolicyNeverGoesBack` |
+| `Adopt`: a replacement connection starts with nothing allowed while the turn's input is sent again | `Rearm` | Keep a turn released when its runner is adopted on a new connection | `InputAfterItsPolicy` |
 
 ## What the model leaves out
 

@@ -295,7 +295,8 @@ impl SandboxRuns {
                     run,
                     execution,
                     key,
-                } => self.refresh(side, run, execution, key),
+                    connection,
+                } => self.refresh(side, run, execution, key, connection),
                 Effect::Dropped(why) => {
                     tracing::debug!(conversation = %side.conversation, ?why, "a runner frame was dropped");
                 }
@@ -392,7 +393,14 @@ impl SandboxRuns {
         });
     }
 
-    fn refresh(&self, side: &Side, run: String, execution: String, key: InstanceKey) {
+    fn refresh(
+        &self,
+        side: &Side,
+        run: String,
+        execution: String,
+        key: InstanceKey,
+        connection: u64,
+    ) {
         let Some(runs) = self.me.upgrade() else {
             return;
         };
@@ -406,15 +414,15 @@ impl SandboxRuns {
         tokio::spawn(async move {
             let sent = match runs.hub() {
                 None => Ok(()),
-                Some(hub) => hub.refresh_moved(&key).await,
+                Some(hub) => hub.refresh_moved(&key, connection).await,
             };
             runs.with_side(&side, |state, effects| match sent {
                 Ok(()) | Err(super::NotSent::PolicyUnavailable) => {
-                    state.table.refreshed(&run, &execution, effects)
+                    state.table.refreshed(&run, &execution, connection, effects)
                 }
                 Err(why) => {
                     tracing::debug!(?why, conversation = %side.conversation, %run, "a turn's allow set was not sent; the next tick asks again");
-                    state.table.refresh_failed(&run, &execution);
+                    state.table.refresh_failed(&run, &execution, connection);
                 }
             });
         });

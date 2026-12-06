@@ -14,6 +14,7 @@ HoldInput == TRUE
 ForItsTurn == TRUE
 DropStale == TRUE
 OwnConnection == TRUE
+Rearm == TRUE
 
 ControlScope == TRUE
 
@@ -126,7 +127,7 @@ Land(f) ==
                  ELSE UNCHANGED <<policy, published, back>>
             /\ owed' = (owed /\ ~Settles(f))
             /\ UNCHANGED asked
-       ELSE /\ asked' = (asked /\ f.turn # turn)
+       ELSE /\ asked' = (asked /\ ~(f.turn = turn /\ f.conn = conn))
             /\ UNCHANGED <<policy, published, back, owed>>
   /\ UNCHANGED <<source, link, conn, revision, turn, boundAt, sent, early>>
 
@@ -149,17 +150,22 @@ Drop ==
   /\ UNCHANGED <<source, conn, policy, published, revision, flights, turn,
                  boundAt, owed, asked, sent, early, back>>
 
-\* The runner is adopted on a new connection: admission derives the policy
-\* it starts with, and its revisions start again.
+\* The runner is adopted on a new connection and its revisions start again.
+\* Admission derives the policy it starts with, or, when a newer derivation
+\* overtook it, the connection starts with nothing allowed (reading 0). The
+\* bound turn's input goes out again on the new connection, so the run table
+\* owes the turn a derivation on that connection before it does.
 Adopt ==
   /\ link = "down"
   /\ link' = "up"
   /\ conn' = conn + 1
-  /\ policy' = source
+  /\ \E start \in {0, source} : policy' = start
   /\ published' = 0
   /\ revision' = 0
-  /\ UNCHANGED <<source, flights, turn, boundAt, owed, asked, sent, early,
-                 back>>
+  /\ sent' = IF turn > 0 THEN turn - 1 ELSE sent
+  /\ owed' = (owed \/ (Rearm /\ turn > 0))
+  /\ asked' = FALSE
+  /\ UNCHANGED <<source, flights, turn, boundAt, early, back>>
 
 Next ==
   \/ Change \/ Bind \/ Ask \/ SendInput \/ Drop \/ Adopt
