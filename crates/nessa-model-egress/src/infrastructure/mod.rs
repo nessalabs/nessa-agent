@@ -9,5 +9,6 @@ pub mod route_term;
 pub mod signer;
 mod sse;
 mod upstream;
+pub mod usage_reports;
 
 pub use ledger_sql::{Ledger, SCHEMA};
