@@ -230,6 +230,13 @@ async function scrollWatchStart(page) {
           Math.round(el.scrollTop),
           Math.round(el.scrollHeight),
           Math.round(el.clientHeight),
+          (() => {
+            const floor = el.querySelector("[data-virtual-floor]")
+            const stack = el.querySelector('[data-slot="virtual-stack"]')
+            return floor && stack
+              ? `fl${floor.style.top}/st${Math.round(stack.getBoundingClientRect().height)}`
+              : "nofloor"
+          })(),
         ]
         watch.log.push(entry.join(","))
         if (watch.log.length > 400) watch.log.splice(0, watch.log.length - 400)
