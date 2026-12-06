@@ -167,7 +167,7 @@ pub(crate) fn ensure_root(secrets: &dyn SandboxSecrets, source: RootSource) -> R
         nessa_sandbox::infrastructure::stored_root(secrets).map_err(|error| error.to_string())?;
     match (rooted, source) {
         (StoredRoot::Unrecorded(owed), RootSource::Imported) => Err(format!(
-            "the sandbox root CA {} is stored but its import has no audit record yet; run `nessa deployment import-sandbox-ca --if-absent --cert FILE --key FILE` to write it",
+            "the sandbox root CA {} is stored but its import has no audit record yet; run `nessa deployment import-sandbox-ca --cert FILE --key FILE --if-absent` to write it",
             owed.fingerprint
         )),
         (StoredRoot::Absent, RootSource::MadeHere) => write_test_root(secrets)

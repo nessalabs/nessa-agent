@@ -146,7 +146,7 @@ async fn record_import(
 ) -> Result<(), RunError> {
     let unwritten = |error: &dyn std::fmt::Display| {
         refused(&format!(
-            "the sandbox root CA {} WAS imported, but its audit record was not written: {error}. Run the command again with --if-absent to write the record; the root stays as it is",
+            "the sandbox root CA {} WAS imported, but its audit record was not written: {error}. Run the command again with --if-absent at its end to write the record; the root stays as it is",
             imported.fingerprint
         ))
     };
@@ -168,7 +168,7 @@ async fn record_import(
     }
     nessa_sandbox::infrastructure::import_recorded(secrets, &imported.fingerprint).map_err(|error| {
         refused(&format!(
-            "the sandbox root CA {} is imported and its audit record is written, but the root was not marked as recorded: {error}. Run the command again with --if-absent; it writes the record once more",
+            "the sandbox root CA {} is imported and its audit record is written, but the root was not marked as recorded: {error}. Run the command again with --if-absent at its end; it writes the record once more",
             imported.fingerprint
         ))
     })

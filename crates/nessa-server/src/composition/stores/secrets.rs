@@ -727,6 +727,10 @@ mod tests {
         .unwrap();
         let refused = ensure_root(secrets.as_ref(), RootSource::Imported).unwrap_err();
         assert!(refused.contains("no audit record yet"), "{refused}");
+        assert!(
+            refused.contains("import-sandbox-ca --cert FILE --key FILE --if-absent"),
+            "the command it names is one the command line takes: {refused}"
+        );
         assert!(refused.contains(&imported.fingerprint), "{refused}");
         import_recorded(secrets.as_ref(), &imported.fingerprint).unwrap();
         ensure_root(secrets.as_ref(), RootSource::Imported).unwrap();
