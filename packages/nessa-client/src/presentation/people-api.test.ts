@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { NessaRpcError } from "../application/rpc-error.js"
-import { createPeopleApi, personRefusal } from "./people-api.js"
+import { createPeopleApi, personInviteFault, personRefusal } from "./people-api.js"
 
 describe("people", () => {
   it("renames a person at the revision it was read from", async () => {
@@ -126,5 +126,21 @@ describe("people", () => {
     )
     expect(personRefusal(new NessaRpcError("something_else", "no"))).toBeUndefined()
     expect(personRefusal(new Error("no"))).toBeUndefined()
+  })
+})
+
+describe("an invite against the published limits", () => {
+  it("counts a name by characters and an address by bytes", () => {
+    const astral = "\u{1F600}"
+    expect(personInviteFault({ email: "a@b" })).toBeUndefined()
+    expect(
+      personInviteFault({ email: "a@b", displayName: astral.repeat(64) }),
+    ).toBeUndefined()
+    expect(personInviteFault({ email: "a@b", displayName: astral.repeat(65) })).toBe(
+      "displayName",
+    )
+    expect(personInviteFault({ email: "" })).toBe("email")
+    expect(personInviteFault({ email: `${"a".repeat(251)}@b.d` })).toBe("email")
+    expect(personInviteFault({ email: `${"\u00e9".repeat(127)}@b` })).toBe("email")
   })
 })

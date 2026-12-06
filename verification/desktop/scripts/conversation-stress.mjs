@@ -501,7 +501,9 @@ async function startStack(options) {
     stack = await startGatewayStack(options, INSTANCE, {
       vault: true,
       // The `webLogin` step opens the window the gateway itself serves.
-      web: selected.some((step) => ["webLogin", "publicOrigin"].includes(step.kind)),
+      web: selected.some((step) =>
+        ["webLogin", "publicOrigin", "rosterSignIn"].includes(step.kind),
+      ),
       beforeListen:
         knobs.restores > 0
           ? async ({ directory, stage, instance }) => {
