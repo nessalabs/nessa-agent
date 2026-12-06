@@ -3,7 +3,7 @@ id: desktop-workspace-team-chat-profile
 title: Send in a team chat on a profile
 kind: statechart
 status: implemented
-sourceRevision: "dd8c1ab150ca15a0a45db07f909b20c5912d2c42"
+sourceRevision: "8b36856ae81e21a277f16135f792876a20c97b17"
 parent: desktop-workspace
 summary: A team chat runs only on a profile its team may use. The composer shows
   the profile the next message goes with (the person's pick, else the one the
@@ -107,10 +107,12 @@ delivers reads late and loses bind answers, and the controls below break
 `RunsOnShown` when a pick is let go early). A chat the read shows bound is sent as it is: binding it
 again on every send would silently put back the read's profile over one a
 teammate chose since (found in review; the model now checks it as
-`NoSilentRevert`). Each binding reply starts a conversation read even if the
-turn fails. A channel list preserves the binding already read for the chat
-and cannot supersede a pending conversation read. The model abstracts the
-post-bind conversation read as immediate.
+`NoSilentRevert`). Each binding reply clears the prior read and starts a
+conversation read even if the turn fails. If that read fails, the window
+leaves the binding unconfirmed. After a binding reply, even an unpublished
+chat is read by conversation. A channel list preserves the binding already
+read for the chat and cannot supersede a pending conversation read. The
+model abstracts the post-bind conversation read as immediate.
 
 The profile, not the composer, owns a team chat's agent, model and access. A
 new team chat starts on the agent, model and access of the profile it shows,
