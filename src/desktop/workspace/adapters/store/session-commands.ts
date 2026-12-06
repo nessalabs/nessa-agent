@@ -167,6 +167,7 @@ function deliver(
               profileIfUnbound,
               profileRequestId,
               onProfileBindingResult: () => {
+                if (!teamChat(getState().workspace, sessionId)) return
                 dispatch(
                   profileBindingAnswered({ sessionId, requestId: profileRequestId }),
                 )

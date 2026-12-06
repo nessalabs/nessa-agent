@@ -121,6 +121,7 @@ desktop supplies the intent, and the binding transaction decides the effect.
 | An implicit A arrives while the chat is unbound | Bind A. A subsequent explicit choice can replace it. |
 | The caller reuses a recorded request ID with a different profile or binding condition | Refuse the conflicting request. |
 | The desktop retries or sends a new message after the profile binding reply is lost | Reuse the picker action's request ID. A new send can use the same held ID. After each reply, read the binding from the gateway because the reply describes the original outcome. |
+| The conversation refresh fails after a binding reply | Leave the binding unconfirmed in the window. The reply invalidates the previous read, and the next successful conversation read confirms the current binding. Once a bind was acknowledged, later reads target that conversation even before its first turn is published. |
 | A new chat's channel read starts while a conversation binding read is pending | Keep the conversation read in flight. A channel list cannot say which profile the conversation is using. |
 | The person picks a profile again, including the same profile | Send a new explicit binding request. A late reply can only clear its own pick. |
 | A profile write and a chat deletion overlap | The conversation's mode lock orders the write before the tombstone, or the tombstone refuses the write. Chat erasure removes binding receipts. |

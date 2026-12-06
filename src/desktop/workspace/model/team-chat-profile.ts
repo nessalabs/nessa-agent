@@ -20,8 +20,9 @@ export interface ChatProfiles {
   readonly bound?: string
 }
 
-export type ChatProfilesRead =
+export type ChatProfilesRead = (
   { readonly kind: "read"; readonly value: ChatProfiles } | { readonly kind: "failed" }
+) & { readonly bindingAcknowledged?: true }
 
 const refusals: ReadonlySet<string> = new Set(["profile_required", "profile_not_usable"])
 

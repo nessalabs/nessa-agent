@@ -139,7 +139,9 @@ export function readChatProfiles(
     if (!workspace.profiles || !teamChat(state, sessionId)) return Promise.resolve()
     const session = sessionOf(state, sessionId)
     const channelId =
-      byConversation || (session && knownToSource(session))
+      byConversation ||
+      entry(state.chatProfiles, sessionId)?.bindingAcknowledged ||
+      (session && knownToSource(session))
         ? undefined
         : startsIn(state, channelIdOf(state, sessionId) ?? "", sessionId)
     const reads = inFlight(workspace)

@@ -429,7 +429,9 @@ const workspaceSlice = createSlice({
               ),
             }
           : payload.read
-      state.chatProfiles[sessionId] = read
+      state.chatProfiles[sessionId] = prior?.bindingAcknowledged
+        ? { ...read, bindingAcknowledged: true }
+        : read
       if (read.kind !== "read") return
       const kept = pickAfterRead(state.profilePicks[sessionId]?.profileId, read.value)
       if (kept === undefined) delete state.profilePicks[sessionId]
@@ -439,6 +441,7 @@ const workspaceSlice = createSlice({
       { payload }: PayloadAction<{ sessionId: string; requestId: string }>,
     ) => {
       const { sessionId, requestId } = payload
+      state.chatProfiles[sessionId] = { kind: "failed", bindingAcknowledged: true }
       if (state.profilePicks[sessionId]?.requestId === requestId)
         delete state.profilePicks[sessionId]
     },

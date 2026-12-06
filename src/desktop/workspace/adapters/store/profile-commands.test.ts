@@ -359,6 +359,43 @@ describe("team chat profiles in the store", () => {
     })
   })
 
+  it("leaves the binding unconfirmed when refresh fails after a reply", async () => {
+    const source = teamSource([
+      async () => ({ profiles: [reviewer, builder], bound: reviewer.id }),
+      async () => {
+        throw new Error("binding refresh failed")
+      },
+    ])
+    const { store } = await ready(source)
+    store.dispatch(openSession({ sessionId: "t" }))
+    await store.dispatch(readChatProfiles("t"))
+    store.dispatch(pickProfile({ sessionId: "t", profileId: builder.id }))
+    await store.dispatch(sendMessage({ initiator: "person", sessionId: "t", text: "Go" }))
+    await settle()
+    expect(store.getState().workspace.profilePicks.t).toBeUndefined()
+    expect(store.getState().workspace.chatProfiles.t).toMatchObject({ kind: "failed" })
+    await store.dispatch(
+      sendMessage({ initiator: "person", sessionId: "t", text: "Again" }),
+    )
+    expect(sentWith(source)).toEqual([builder.id, undefined])
+  })
+
+  it("keeps reading by conversation when an unpublished chat's binding refresh fails", async () => {
+    const source = teamSource([])
+    const { store } = await ready(source)
+    const draftId = store.dispatch(newSession({ channelId: "team" }))
+    if (!draftId) throw new Error("no draft")
+    store.dispatch(
+      workspaceActions.profileBindingAnswered({ sessionId: draftId, requestId: "bind" }),
+    )
+    await store.dispatch(readChatProfiles(draftId, true))
+    await store.dispatch(readChatProfiles(draftId))
+    expect(source.asked.slice(-2)).toEqual([
+      [draftId, undefined],
+      [draftId, undefined],
+    ])
+  })
+
   it("keeps a conversation read in flight when a draft asks by channel", async () => {
     const source = teamSource([])
     const { store } = await ready(source)
