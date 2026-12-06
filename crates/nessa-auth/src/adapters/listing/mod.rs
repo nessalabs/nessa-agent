@@ -60,7 +60,10 @@ fn field(hash: &mut Sha256, value: Option<&str>) {
 pub fn digest(members: &[ListedMember]) -> Result<String, AccessError> {
     let mut sorted: Vec<&ListedMember> = members.iter().collect();
     sorted.sort_by(|left, right| left.subject.cmp(&right.subject));
-    let subjects: HashSet<&str> = sorted.iter().map(|member| member.subject.as_str()).collect();
+    let subjects: HashSet<&str> = sorted
+        .iter()
+        .map(|member| member.subject.as_str())
+        .collect();
     if subjects.len() != sorted.len() {
         return Err(AccessError::Unavailable);
     }

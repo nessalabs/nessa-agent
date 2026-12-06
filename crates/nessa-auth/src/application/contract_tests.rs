@@ -373,7 +373,9 @@ async fn removal_ends_access_and_return_keeps_the_person(world: &World<'_>, memb
     let (_, _, principal) = world.standing(member).await;
     match world.source {
         MembershipSource::Feed | MembershipSource::Listing => {
-            world.harness.change(MEMBER.subject, ProviderChange::Removed);
+            world
+                .harness
+                .change(MEMBER.subject, ProviderChange::Removed);
             assert_eq!(world.poll(1).await, None);
         }
         MembershipSource::Roster => {
@@ -425,7 +427,10 @@ async fn a_deposed_leader_writes_nothing(world: &World<'_>) {
         Ok(ApplyOutcome::Applied),
         "a new leader claims the registry"
     );
-    assert_eq!(world.store.members.claim(1).await, Ok(ApplyOutcome::Deposed));
+    assert_eq!(
+        world.store.members.claim(1).await,
+        Ok(ApplyOutcome::Deposed)
+    );
     match world.source {
         MembershipSource::Feed | MembershipSource::Listing => {
             world.harness.change(ADMIN.subject, ProviderChange::Removed);
@@ -437,10 +442,7 @@ async fn a_deposed_leader_writes_nothing(world: &World<'_>) {
                 world
                     .store
                     .people
-                    .withdraw(
-                        &NormalizedEmail::parse(LATE.email).unwrap(),
-                        &world.act(1)
-                    )
+                    .withdraw(&NormalizedEmail::parse(LATE.email).unwrap(), &world.act(1))
                     .await,
                 Err(HostedPeopleError::Deposed)
             );

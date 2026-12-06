@@ -610,8 +610,13 @@ fn under_a_listing_a_sign_in_never_creates_standing_and_a_listed_row_admits_with
         ready(store.resync(None, &list, 1)).unwrap(),
         ApplyOutcome::Applied
     );
-    let credential = admit_as(&store, &identity("user_1", ExternalRole::Admin, 100), 1, source)
-        .expect("the resync time does not gate a listing");
+    let credential = admit_as(
+        &store,
+        &identity("user_1", ExternalRole::Admin, 100),
+        1,
+        source,
+    )
+    .expect("the resync time does not gate a listing");
     let member = membership(&store, &credential);
     assert!(member.is_active());
     assert_eq!(
@@ -625,18 +630,35 @@ fn under_a_listing_a_sign_in_never_creates_standing_and_a_listed_row_admits_with
         "the listed name is kept on the row for the principal made later"
     );
     assert_eq!(
-        admit_as(&store, &identity("user_1", ExternalRole::Admin, 9_000), 1, source),
+        admit_as(
+            &store,
+            &identity("user_1", ExternalRole::Admin, 9_000),
+            1,
+            source
+        ),
         Ok(credential.clone())
     );
-    assert_eq!(membership(&store, &credential).role(), MembershipRole::Member);
+    assert_eq!(
+        membership(&store, &credential).role(),
+        MembershipRole::Member
+    );
     let expected = FeedCursor::listing("aa").unwrap();
-    let shorter = listing(vec![listed("user_2", ExternalRole::Admin, None)], "bb", 6_500);
+    let shorter = listing(
+        vec![listed("user_2", ExternalRole::Admin, None)],
+        "bb",
+        6_500,
+    );
     assert_eq!(
         ready(store.resync(Some(&expected), &shorter, 1)).unwrap(),
         ApplyOutcome::Applied
     );
     assert_eq!(
-        admit_as(&store, &identity("user_1", ExternalRole::Admin, 9_500), 1, source),
+        admit_as(
+            &store,
+            &identity("user_1", ExternalRole::Admin, 9_500),
+            1,
+            source
+        ),
         Err(AccessError::InactiveMembership)
     );
     assert_eq!(
@@ -674,7 +696,11 @@ fn under_a_listing_a_sign_in_never_creates_standing_and_a_listed_row_admits_with
 fn a_claim_raises_the_fence_so_a_deposed_write_is_refused_though_the_cursor_is_unchanged() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(&directory);
-    let list = listing(vec![listed("user_1", ExternalRole::Member, None)], "aa", 1_000);
+    let list = listing(
+        vec![listed("user_1", ExternalRole::Member, None)],
+        "aa",
+        1_000,
+    );
     assert_eq!(ready(store.claim(1)).unwrap(), ApplyOutcome::Applied);
     assert_eq!(
         ready(store.resync(None, &list, 1)).unwrap(),
@@ -724,8 +750,17 @@ fn a_first_name_comes_from_the_profile_and_is_never_overwritten() {
     let store = store(&directory);
     let credential = admit(&store, &named("user_1", None, 100), 1).unwrap();
     assert_eq!(display_name(&store, &credential), None);
-    admit(&store, &named("user_1", Some("x".repeat(65).as_str()), 200), 1).unwrap();
-    assert_eq!(display_name(&store, &credential), None, "an invalid name is no name");
+    admit(
+        &store,
+        &named("user_1", Some("x".repeat(65).as_str()), 200),
+        1,
+    )
+    .unwrap();
+    assert_eq!(
+        display_name(&store, &credential),
+        None,
+        "an invalid name is no name"
+    );
     admit(&store, &named("user_1", Some("Ada"), 300), 1).unwrap();
     assert_eq!(display_name(&store, &credential).as_deref(), Some("Ada"));
     admit(&store, &named("user_1", Some("Eve"), 400), 1).unwrap();

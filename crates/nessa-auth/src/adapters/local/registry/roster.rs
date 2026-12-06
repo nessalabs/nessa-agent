@@ -39,9 +39,7 @@ fn store_invite(
     external.invites.push(Invite {
         email: request.email.as_str().to_owned(),
         role: InvitedRole::of(request.role),
-        display_name: request
-            .display_name
-            .map(|name| name.as_str().to_owned()),
+        display_name: request.display_name.map(|name| name.as_str().to_owned()),
         invited_by,
         at,
         expires_at: at.saturating_add(INVITE_LIFETIME_SECONDS),

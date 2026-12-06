@@ -5,8 +5,8 @@ use super::oidc::test_support::{Provider, Signer, ISSUER};
 use super::oidc::{default_name_claims, EmailTrust, OidcSettings, OidcVerifier, Tenancy};
 use super::workos::{ApiAnswer, WorkosApi, WorkosDirectory, WorkosSettings};
 use crate::application::contract_tests::{
-    identity_provider_contract, HostedStore, ProviderChange, ProviderHarness, ProviderRole,
-    Tenant, TokenRequest, CONTRACT_NOW,
+    identity_provider_contract, HostedStore, ProviderChange, ProviderHarness, ProviderRole, Tenant,
+    TokenRequest, CONTRACT_NOW,
 };
 use crate::application::directory_feed::DirectoryFeed;
 use crate::application::identity_verifier::{
@@ -305,7 +305,9 @@ impl ProviderHarness for Workos {
             }
         };
         let id = format!("evt_{}", state.events.len() + 1);
-        state.events.push(json!({"object": "event", "id": id, "event": kind,
+        state
+            .events
+            .push(json!({"object": "event", "id": id, "event": kind,
             "data": membership(subject, role)}));
     }
     fn store(&self) -> HostedStore {

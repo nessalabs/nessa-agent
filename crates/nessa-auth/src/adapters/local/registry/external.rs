@@ -115,13 +115,23 @@ pub(super) enum ExternalCause {
     /// Their first sign-in created the membership with the token's role.
     SignIn,
     /// No directory feed: a newer token carried another role.
-    Token { issued_at: u64 },
+    Token {
+        issued_at: u64,
+    },
     /// A directory fact, at this feed position.
-    Directory { cursor: String },
+    Directory {
+        cursor: String,
+    },
     /// The cursor was lost and the member list was read again.
-    Resync { cursor: Option<String> },
-    Listing { cursor: Option<String> },
-    Invite { email: String },
+    Resync {
+        cursor: Option<String>,
+    },
+    Listing {
+        cursor: Option<String>,
+    },
+    Invite {
+        email: String,
+    },
     AdminAction,
 }
 
@@ -452,7 +462,11 @@ fn next_of(current: &Registry) -> Result<Registry, LocalStoreError> {
     Ok(next)
 }
 
-fn waiting_invite(external: &ExternalState, identity: &ExternalIdentity, at: u64) -> Option<Invite> {
+fn waiting_invite(
+    external: &ExternalState,
+    identity: &ExternalIdentity,
+    at: u64,
+) -> Option<Invite> {
     let email = NormalizedEmail::parse(identity.profile.email.as_deref()?).ok()?;
     external
         .invites
@@ -635,8 +649,9 @@ impl LocalCredentialStore {
         let name = first_name(&entry, identity, person);
         let moves = person.is_some_and(|person| token_moves(admission.source, person, identity));
         let unnamed = name.is_some() && people::name_of(current, &principal_id).is_none();
-        let admitted =
-            Admitted::Credential(CredentialId::new(credential_id.clone()).map_err(|_| AccessError::Unavailable)?);
+        let admitted = Admitted::Credential(
+            CredentialId::new(credential_id.clone()).map_err(|_| AccessError::Unavailable)?,
+        );
         if held && matches!(entry, Entry::Row(_)) && !moves && !unnamed {
             return Ok(admitted);
         }
@@ -696,14 +711,13 @@ impl LocalCredentialStore {
     fn claim_fence(&self, epoch: u64) -> Result<ApplyOutcome, LocalStoreError> {
         let mut slot = self.slot()?;
         let current = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
-        if deposed(epoch, current.external.fence) {
+        let mut next = next_of(current)?;
+        if !fenced(&mut next, epoch) {
             return Ok(ApplyOutcome::Deposed);
         }
-        if current.external.fence == epoch {
+        if next.external == current.external {
             return Ok(ApplyOutcome::Applied);
         }
-        let mut next = next_of(current)?;
-        fenced(&mut next, epoch);
         self.commit_external(&mut slot, next)?;
         Ok(ApplyOutcome::Applied)
     }
@@ -742,7 +756,13 @@ impl LocalCredentialStore {
                     at,
                 ),
             );
-            note_listed_name(&mut next, &index, &fact.issuer, &fact.subject, &fact.profile);
+            note_listed_name(
+                &mut next,
+                &index,
+                &fact.issuer,
+                &fact.subject,
+                &fact.profile,
+            );
         }
         next.external.cursor = Some(fact.cursor.as_str().to_owned());
         self.commit_external(&mut slot, next)?;

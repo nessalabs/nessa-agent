@@ -13,8 +13,8 @@ use crate::application::identity_verifier::{
     ExternalIdentity, ExternalProfile, ExternalRole, IdentityVerifier, PresentedToken,
     SignInDescriptor,
 };
-use crate::domain::NormalizedEmail;
 use crate::application::ports::{AccessError, CredentialEvidence, PortFuture};
+use crate::domain::NormalizedEmail;
 use jwt::Jwk;
 use serde_json::{Map, Value};
 use std::sync::Arc;
@@ -58,9 +58,7 @@ pub fn default_name_claims() -> Vec<String> {
 fn role_of(claim: Option<&Value>, admin_role: &str) -> ExternalRole {
     let admin = match claim {
         Some(Value::String(one)) => one == admin_role,
-        Some(Value::Array(many)) => many
-            .iter()
-            .any(|each| each.as_str() == Some(admin_role)),
+        Some(Value::Array(many)) => many.iter().any(|each| each.as_str() == Some(admin_role)),
         _ => false,
     };
     if admin {

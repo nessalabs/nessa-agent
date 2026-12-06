@@ -107,7 +107,9 @@ async fn a_changed_list_is_read_twice_the_same_and_written_whole() {
     assert!(world.active("b", 1).await);
     let before = world.cursor().await;
     world.list.remove("a");
-    world.list.set(listed("b", ExternalRole::Admin, Some("Bea")));
+    world
+        .list
+        .set(listed("b", ExternalRole::Admin, Some("Bea")));
     world.list.set(listed("c", ExternalRole::Member, None));
     let report = world.poll(1).await;
     assert!(report.resynced);
@@ -125,9 +127,11 @@ async fn a_member_missing_from_only_one_read_is_not_removed() {
     assert!(world.active("b", 1).await);
     let before = world.cursor().await;
     let revision = world.fresh.store.identity().unwrap().revision;
-    world
-        .list
-        .script(vec![Scripted::Torn(vec![listed("a", ExternalRole::Member, None)])]);
+    world.list.script(vec![Scripted::Torn(vec![listed(
+        "a",
+        ExternalRole::Member,
+        None,
+    )])]);
     let report = world.poll(1).await;
     assert!(report.resynced, "the torn read asked for the list again");
     assert_eq!(world.cursor().await, before);

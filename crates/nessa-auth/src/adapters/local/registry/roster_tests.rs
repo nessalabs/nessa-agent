@@ -122,7 +122,11 @@ fn an_invite_lets_one_subject_in_once_with_the_invites_role_and_name() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(&directory);
     assert_eq!(
-        sign_in(&store, &token("sub_1", Some("ada@example.com"), None), 1_000),
+        sign_in(
+            &store,
+            &token("sub_1", Some("ada@example.com"), None),
+            1_000
+        ),
         Err(AccessError::InactiveMembership),
         "a token alone makes nobody a member"
     );
@@ -135,7 +139,11 @@ fn an_invite_lets_one_subject_in_once_with_the_invites_role_and_name() {
     )
     .unwrap();
     assert_eq!(
-        sign_in(&store, &token("sub_2", Some("eve@example.com"), None), 1_001),
+        sign_in(
+            &store,
+            &token("sub_2", Some("eve@example.com"), None),
+            1_001
+        ),
         Err(AccessError::InactiveMembership)
     );
     assert_eq!(
@@ -155,7 +163,11 @@ fn an_invite_lets_one_subject_in_once_with_the_invites_role_and_name() {
     assert_eq!(name(&store, &credential).as_deref(), Some("Ada Lovelace"));
     assert!(waiting(&store, 1_003).is_empty(), "the invite is used up");
     assert_eq!(
-        sign_in(&store, &token("sub_3", Some("ada@example.com"), None), 1_004),
+        sign_in(
+            &store,
+            &token("sub_3", Some("ada@example.com"), None),
+            1_004
+        ),
         Err(AccessError::InactiveMembership),
         "one invite lets one subject in"
     );
@@ -203,7 +215,10 @@ fn an_invite_lapses_after_fourteen_days_and_a_new_one_replaces_the_old() {
         InvitedBy::Principal(PrincipalId::new("owner").unwrap())
     );
     let credential = sign_in(&store, &ada, 3_000 + 14 * DAY - 1).unwrap();
-    assert_eq!(membership(&store, &credential).role(), MembershipRole::Admin);
+    assert_eq!(
+        membership(&store, &credential).role(),
+        MembershipRole::Admin
+    );
 }
 
 #[test]
@@ -217,7 +232,11 @@ fn a_withdrawn_invite_lets_nobody_in() {
     );
     ready(store.withdraw(&email("Ada@example.com"), &act(1_001))).unwrap();
     assert_eq!(
-        sign_in(&store, &token("sub_1", Some("ada@example.com"), None), 1_002),
+        sign_in(
+            &store,
+            &token("sub_1", Some("ada@example.com"), None),
+            1_002
+        ),
         Err(AccessError::InactiveMembership)
     );
 }
@@ -241,7 +260,10 @@ fn an_admin_removes_restores_and_changes_roles_with_evidence() {
         "only a removed person is restored"
     );
     ready(store.set_role(&person, ExternalRole::Admin, &act(1_003))).unwrap();
-    assert_eq!(membership(&store, &credential).role(), MembershipRole::Admin);
+    assert_eq!(
+        membership(&store, &credential).role(),
+        MembershipRole::Admin
+    );
     ready(store.remove(&person, &act(1_004))).unwrap();
     assert!(!membership(&store, &credential).is_active());
     assert_eq!(
@@ -320,7 +342,12 @@ fn a_removed_person_invited_again_keeps_their_principal_and_another_subject_is_a
 
     ready(store.remove(&person, &act(1_006))).unwrap();
     invite(&store, "ada@example.com", ExternalRole::Member, None, 1_007).unwrap();
-    let other = sign_in(&store, &token("sub_2", Some("ada@example.com"), None), 1_008).unwrap();
+    let other = sign_in(
+        &store,
+        &token("sub_2", Some("ada@example.com"), None),
+        1_008,
+    )
+    .unwrap();
     assert_ne!(other, credential);
     assert_ne!(membership(&store, &other).principal_id(), &person);
     assert!(
@@ -372,7 +399,10 @@ fn a_first_name_is_written_only_while_the_person_has_none() {
         1_005,
     )
     .unwrap();
-    assert_eq!(name(&store, &provider_named).as_deref(), Some("Bob Provider"));
+    assert_eq!(
+        name(&store, &provider_named).as_deref(),
+        Some("Bob Provider")
+    );
 }
 
 #[test]
@@ -474,7 +504,10 @@ fn the_first_admin_is_seeded_only_into_an_empty_roster() {
         1_001 + 14 * DAY,
     )
     .unwrap();
-    assert_eq!(membership(&store, &credential).role(), MembershipRole::Admin);
+    assert_eq!(
+        membership(&store, &credential).role(),
+        MembershipRole::Admin
+    );
     assert_eq!(
         external(&store).transitions[0].initiator,
         ExternalInitiator::Deployment

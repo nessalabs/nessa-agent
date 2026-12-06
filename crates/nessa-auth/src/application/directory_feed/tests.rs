@@ -139,9 +139,10 @@ impl ExternalMembers for Registry {
                 *change = MembershipChange::Removed;
             }
             for member in &snapshot.members {
-                state
-                    .1
-                    .insert(member.subject.clone(), MembershipChange::Active(member.role));
+                state.1.insert(
+                    member.subject.clone(),
+                    MembershipChange::Active(member.role),
+                );
             }
             state.0 = FeedState {
                 cursor: snapshot.cursor.clone(),
@@ -298,5 +299,8 @@ async fn a_deposed_leaders_write_is_refused_after_a_claim_though_the_cursor_neve
     let report = follow(&expired, &registry, 1).poll(11).await.unwrap();
     assert_eq!(report.refused, Some(ApplyOutcome::Deposed));
     assert!(registry.state.lock().unwrap().1.is_empty());
-    assert_eq!(follow(&feed, &registry, 2).poll(12).await.unwrap().applied, 1);
+    assert_eq!(
+        follow(&feed, &registry, 2).poll(12).await.unwrap().applied,
+        1
+    );
 }
