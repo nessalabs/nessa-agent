@@ -339,3 +339,113 @@ async fn a_keep_alive_never_waits_for_a_data_connection() {
     }
     drop(busy);
 }
+
+fn routing_domain() -> nessa_placement::HostName {
+    nessa_placement::HostName::new(nessa_placement::application::contract_tests::CONTRACT_DOMAIN)
+        .unwrap()
+}
+
+#[tokio::test]
+async fn the_postgres_placement_keeps_the_contract() {
+    let Some(pool) = pool() else { return };
+    let schema = fresh("cp").deployment;
+    let placement = nessa_postgres::PostgresPlacement::open(
+        pool,
+        &schema,
+        routing_domain(),
+        Duration::from_millis(20),
+    )
+    .await
+    .unwrap();
+    let last =
+        nessa_placement::application::contract_tests::placement_contract(&placement, &placement)
+            .await;
+    let wire = nessa_placement::infrastructure::wire::WireSnapshot::from(&last);
+    assert_eq!(
+        nessa_placement::PlacementSnapshot::try_from(&wire).unwrap(),
+        last
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_placement_writers_take_distinct_epochs_and_one_wins_each_race() {
+    use nessa_placement::application::{PlacementError, PlacementFeed, PlacementStore};
+    use nessa_placement::{HostName, PlacementSnapshot, RouteAddress, RouteKey};
+    let Some(pool) = pool() else { return };
+    let schema = fresh("cp-race").deployment;
+    let open = || {
+        nessa_postgres::PostgresPlacement::open(
+            pool.clone(),
+            &schema,
+            routing_domain(),
+            Duration::from_millis(20),
+        )
+    };
+    let placement = std::sync::Arc::new(open().await.unwrap());
+    let other = std::sync::Arc::new(open().await.unwrap());
+    let cell = nessa_deployment::CellId::new("eu1").unwrap();
+    let slot = nessa_deployment::SlotId::new("a").unwrap();
+    let address = RouteAddress::new("10.0.0.1:7443").unwrap();
+    let registered = placement
+        .replica(&cell, &slot, &address, None)
+        .await
+        .unwrap();
+    let chat = HostName::new("chat.acme.com").unwrap();
+    let mut writers = Vec::new();
+    for index in 0..24u32 {
+        let store = if index % 2 == 0 {
+            placement.clone()
+        } else {
+            other.clone()
+        };
+        let (cell, slot, chat) = (cell.clone(), slot.clone(), chat.clone());
+        writers.push(tokio::spawn(async move {
+            let own = DeploymentId::new(format!("d{index}")).unwrap();
+            let shared = DeploymentId::new("shared").unwrap();
+            let placed = store.place(&own, &cell, None).await.unwrap();
+            let raced = store.place(&shared, &cell, None).await;
+            let bound = store.alias(&chat, &own).await;
+            let keyed = store.register_key(&own, [9; 32]).await;
+            let weighed = store.set_weight(&cell, &slot, 7, registered).await;
+            (placed, raced, bound, keyed, weighed)
+        }));
+    }
+    let mut epochs = vec![registered];
+    let (mut placed_shared, mut bound, mut keyed, mut weighed) = (0, 0, 0, 0);
+    let won = |outcome: Result<(), PlacementError>, expected: PlacementError| match outcome {
+        Ok(()) => 1,
+        Err(error) => {
+            assert_eq!(error, expected);
+            0
+        }
+    };
+    for writer in writers {
+        let (own, raced, alias, key, weight) = writer.await.unwrap();
+        epochs.push(own);
+        match raced {
+            Ok(epoch) => {
+                placed_shared += 1;
+                epochs.push(epoch);
+            }
+            Err(PlacementError::Stale { .. }) => {}
+            Err(other) => panic!("{other}"),
+        }
+        bound += won(alias, PlacementError::Taken);
+        keyed += won(key, PlacementError::Taken);
+        match weight {
+            Ok(epoch) => {
+                weighed += 1;
+                epochs.push(epoch);
+            }
+            Err(PlacementError::Stale { .. }) => {}
+            Err(other) => panic!("{other}"),
+        }
+    }
+    assert_eq!([placed_shared, bound, keyed, weighed], [1, 1, 1, 1]);
+    let distinct: std::collections::BTreeSet<_> = epochs.iter().copied().collect();
+    assert_eq!(distinct.len(), epochs.len());
+    let snapshot: PlacementSnapshot = other.snapshot().await.unwrap();
+    assert_eq!(snapshot.deployments.len(), 25);
+    assert_eq!(snapshot.keys.len(), 2);
+    assert!(snapshot.keys.contains_key(&RouteKey::Host(chat)));
+}
