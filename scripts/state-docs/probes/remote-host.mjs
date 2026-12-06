@@ -231,6 +231,23 @@ export const probes = [
   },
   {
     document: operation,
+    name: "Keep the old gateway's confirmation when a probe pins the reinstalled host",
+    expectedRules: ["CredentialOfIdentity"],
+    mutate: (spec) =>
+      spec.replace("conf' = IF pin = hgid THEN conf ELSE NoConf", "conf' = conf"),
+  },
+  {
+    document: operation,
+    name: "Keep the old build's confirmation after a rebuild under the flock",
+    expectedRules: ["DoneAfterCommit"],
+    mutate: (spec) =>
+      spec.replace(
+        "conf' = IF conf.build = hbuild THEN conf ELSE NoConf",
+        "conf' = conf",
+      ),
+  },
+  {
+    document: operation,
     name: "Accept a ready reply of any version",
     expectedRules: ["RegisterAfterHealth", "DoneAfterCommit"],
     mutate: (spec) =>

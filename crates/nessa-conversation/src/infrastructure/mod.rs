@@ -112,9 +112,11 @@ pub use change_watch::NessaRecordWatches;
 #[cfg(any(unix, test, feature = "test-support"))]
 mod environment;
 mod sandbox_environment;
+mod team_environment;
 #[cfg(any(unix, test, feature = "test-support"))]
 pub use environment::in_process as in_process_environment;
 pub use sandbox_environment::{OrgSandboxEnvironment, OrgSandboxEnvironments, SandboxHold};
+pub use team_environment::{LocalTeamEnvironment, LocalTeamEnvironments};
 mod folder_files;
 #[cfg(any(unix, test, feature = "test-support"))]
 mod placements;

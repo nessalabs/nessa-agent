@@ -32,8 +32,8 @@ pub use store::{
 };
 pub use term::{EpochError, EpochView};
 pub use token::{
-    claims_term, MintError, SignatureCheck, TokenMint, TokenSigner, TokenVerifier, TurnTokenMint,
-    TurnTokenVerifier,
+    claims_term, local_workload, MintError, SignatureCheck, TokenMint, TokenSigner, TokenVerifier,
+    TurnTokenMint, TurnTokenVerifier,
 };
 pub use usage_query::{UsageGrouping, UsageQuery, UsageTotal, UsageTotals, UsageWindow};
 pub use work::{Work, Working};

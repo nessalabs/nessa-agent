@@ -58,6 +58,16 @@ afterEach(async () => {
   host.remove()
 })
 
+function rowsScrollWithTheScroller() {
+  return vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: HTMLElement) {
+      const scroller = this.parentElement?.closest(".workspace-transcript")
+      const top = scroller instanceof HTMLElement ? -scroller.scrollTop : 0
+      return new DOMRect(0, top, 0, 0)
+    })
+}
+
 const placeQuestion = {
   key: "k-place",
   executionId: "e1",
@@ -1832,6 +1842,7 @@ it("offers the way back when the last reply grows past half a screen with no scr
       return this.classList.contains("workspace-transcript") ? height : 0
     })
   const source = fakeSource()
+  const rects = rowsScrollWithTheScroller()
   try {
     const { store } = await shown(source)
     store.dispatch(followWorkspace())
@@ -1869,6 +1880,7 @@ it("offers the way back when the last reply grows past half a screen with no scr
     expect(scroller.scrollTop).toBe(700)
     expect(jump.hasAttribute("data-hidden")).toBe(false)
   } finally {
+    rects.mockRestore()
     geometry.mockRestore()
     Object.assign(globalThis, { ResizeObserver: previous })
   }
@@ -1898,6 +1910,7 @@ it("pins after observed layout, respects scrolling away, and rejects late delive
       return 0
     })
   let removed = false
+  const rects = rowsScrollWithTheScroller()
   try {
     await shown()
     expect(geometry).not.toHaveBeenCalled()
@@ -1937,6 +1950,7 @@ it("pins after observed layout, respects scrolling away, and rejects late delive
     await act(deliver)
     expect(scroller.scrollTop).toBe(10)
   } finally {
+    rects.mockRestore()
     if (!removed) await act(async () => root.unmount())
     geometry.mockRestore()
     Object.assign(globalThis, { ResizeObserver: previous })
@@ -1962,6 +1976,7 @@ it("brings the chat back to its newest turn when the person sends, and only then
     })
   const source = fakeSource()
   source.hold("send")
+  const rects = rowsScrollWithTheScroller()
   try {
     const { store } = await shown(source)
     const scroller = host.querySelector<HTMLElement>(".workspace-transcript")
@@ -1998,6 +2013,7 @@ it("brings the chat back to its newest turn when the person sends, and only then
     await act(deliver)
     expect(scroller.scrollTop).toBe(100)
   } finally {
+    rects.mockRestore()
     geometry.mockRestore()
     Object.assign(globalThis, { ResizeObserver: previous })
   }
