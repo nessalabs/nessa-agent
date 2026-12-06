@@ -1247,6 +1247,16 @@ export const teamsPreview = {
   refusal: ".teams-refusal",
 }
 
+export const costLimits = {
+  page: "verification/desktop/fixtures/cost-limits/index.html",
+  usage: "[data-usage]",
+  row: "[data-usage-row]",
+  tab: "Usage & limits",
+  allTeams: "All teams",
+  section: "[data-usage-cost-limit]",
+  stop: "[data-usage-stop]",
+}
+
 /** The dev-only shares preview (src/desktop/shares/fixture/preview.tsx): Shared with you and a shared project. */
 export const sharesPreview = {
   page: "/shares-preview.html",

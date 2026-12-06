@@ -34,7 +34,9 @@ import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import { moveRefusal } from "../../workspace/ui/move-refusal"
 import { groupRefusal } from "@nessa/client"
 import { DesktopIcon } from "../../ui/icons"
-import { TeamsContext } from "./teams-context"
+import { CostLimitSection, useLimitEditor, type LimitScope } from "../../usage"
+import { TeamsContext, UsageContext } from "./teams-context"
+import { useLimits } from "./use-limits"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 
 /** What a just-made team is called until it is renamed. */
@@ -121,6 +123,24 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
     },
     [gateway, open, profilesRevision, rereadProfiles],
   )
+  const limits = useLimits(useContext(UsageContext))
+  const limitNameOf = useCallback(
+    (scope: LimitScope): string => {
+      if (scope.kind === "organization") return tree?.root.name ?? ""
+      if (scope.kind === "team") return tree?.byId.get(scope.id)?.name ?? scope.id
+      const listed = [people, everyone].flatMap((read) =>
+        read.kind === "read" ? read.value : [],
+      )
+      return listed.find((each) => each.principalId === scope.id)?.name ?? scope.id
+    },
+    [tree, people, everyone],
+  )
+  const limitEditor = useLimitEditor({
+    limits: limits.limits,
+    nameOf: limitNameOf,
+    onChange: limits.change,
+  })
+  const limitsShown = limits.read.kind === "read"
   const changed = (revision?: number) => {
     if (revision !== undefined) setLearned((was) => Math.max(was, revision))
     reread()
@@ -147,6 +167,25 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
           owned={owned.get(team.id) ?? []}
           startRenaming={open.made}
           profiles={<ProfilesSection profiles={profiles} onChange={changeProfile} />}
+          {...(limitsShown
+            ? {
+                onPersonLimit: (person, anchor) =>
+                  limitEditor.open({ kind: "person", id: person.principalId }, anchor),
+              }
+            : {})}
+          {...(limitsShown && team.parentId !== null
+            ? {
+                costLimit: (
+                  <CostLimitSection
+                    scope={{ kind: "team", id: team.id }}
+                    name={team.name}
+                    limits={limits.limits}
+                    busy={limitEditor.sending}
+                    onLimit={limitEditor.open}
+                  />
+                ),
+              }
+            : {})}
           onOpenTeam={(id) => setOpen(id === undefined ? undefined : { id })}
           onMoveWork={setMoving}
           onChange={async (change) => {
@@ -182,6 +221,7 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
           }}
         />
       )}
+      {limitEditor.element}
       {movingWork ? (
         <MoveWork
           channelId={movingWork.id}

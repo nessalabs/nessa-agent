@@ -1,0 +1,199 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { Provider } from "react-redux"
+import { configureStore } from "@reduxjs/toolkit"
+import { afterEach, beforeEach, expect, it } from "vitest"
+import { NessaRpcError } from "@nessa/client"
+import { ClockProvider } from "../../../clock"
+import type { LimitChange, Limits, UsageSummary } from "../../usage"
+import { stubPopover } from "../../usage/ui/popover-stub"
+import type { TeamsGateway } from "../adapters/teams-gateway"
+import type { UsageGateway } from "../adapters/usage-gateway"
+import { TeamsProvider } from "./teams-context"
+import { TeamsTab } from "./teams-tab"
+import { UsageTab } from "./usage-tab"
+
+let root: Root
+let host: HTMLDivElement
+let restore: () => void
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  restore = stubPopover()
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+})
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+  restore()
+})
+
+const now = () => Date.UTC(2026, 11, 6, 9)
+const elapsed = () => 0
+const dollars = (amount: number) => amount * 1_000_000
+
+const teams = {
+  list: async () => ({
+    revision: 1,
+    teams: [
+      { id: "org", parentId: null, name: "Nessa Labs", memberCount: 2 },
+      { id: "design", parentId: "org", name: "Design", memberCount: 1 },
+    ],
+  }),
+  people: async () => [
+    { principalId: "mira", membershipId: "m-mira", name: "Mira", revision: 1 },
+  ],
+  profiles: async () => ({ revision: 1, profiles: [] }),
+} as unknown as TeamsGateway
+
+function summaryOf(cost: number): UsageSummary {
+  return {
+    total: { costMicros: dollars(cost), chats: 1, created: 1, closed: 0 },
+    rows: [
+      {
+        subject: { kind: "team", id: "design" },
+        costMicros: dollars(cost),
+        chats: 1,
+        created: 1,
+        closed: 0,
+      },
+    ],
+    complete: true,
+  }
+}
+
+function gateway(over: Partial<UsageGateway> = {}): UsageGateway {
+  return {
+    limits: async () => ({ revision: 4, limits: [] }),
+    change: async (revision) => revision + 1,
+    summary: async () => summaryOf(10),
+    days: async (days) => days.map((day) => ({ day, costMicros: 0 })),
+    ...over,
+  }
+}
+
+const store = configureStore({
+  reducer: () => ({ workspace: { channels: [], sessions: {} } }),
+})
+
+async function show(usage: UsageGateway, Tab = UsageTab) {
+  await act(async () =>
+    root.render(
+      <Provider store={store}>
+        <ClockProvider now={now} elapsed={elapsed}>
+          <TeamsProvider gateway={teams} usage={usage}>
+            <Tab />
+          </TeamsProvider>
+        </ClockProvider>
+      </Provider>,
+    ),
+  )
+  await act(async () => {})
+}
+
+async function pick(trigger: string, label: string) {
+  const button = host.querySelector<HTMLButtonElement>(trigger)
+  if (!button) throw new Error(`missing ${trigger}`)
+  await act(async () => {
+    button.focus()
+    button.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    )
+  })
+  const option = [
+    ...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
+  ].find((each) => each.textContent === label)
+  if (!option) throw new Error(`missing choice ${label}`)
+  await act(async () => option.click())
+}
+
+const total = () => host.querySelector("[data-usage-total]")?.textContent
+
+it("[USAGE-004|test|older-read-dropped] an answer to an older period is not shown", async () => {
+  const answers = new Map<string, (summary: UsageSummary) => void>()
+  await show(
+    gateway({
+      summary: (window) =>
+        new Promise((resolve) => {
+          answers.set(window.from, resolve)
+        }),
+    }),
+  )
+  await pick("[data-usage-window]", "Last month")
+  await act(async () => answers.get("2026-11-01")?.(summaryOf(30)))
+  expect(total()).toBe("$30.00")
+  await act(async () => answers.get("2026-12-01")?.(summaryOf(10)))
+  expect(total()).toBe("$30.00")
+  expect(host.querySelector("[data-usage-window]")?.textContent).toBe("Last month")
+})
+
+it("[USAGE-002|test|rereads-after-refusal] a refused change shows the reason and reads the limits again", async () => {
+  let reads = 0
+  const sent: [number, LimitChange][] = []
+  const first: Limits = { revision: 4, limits: [] }
+  const second: Limits = { revision: 9, limits: [] }
+  await show(
+    gateway({
+      limits: async () => (reads++ === 0 ? first : second),
+      change: async (revision, change) => {
+        sent.push([revision, change])
+        if (sent.length === 1) throw new NessaRpcError("revision_conflict", "moved")
+        return revision + 1
+      },
+    }),
+  )
+  const cell = host.querySelector<HTMLButtonElement>(
+    '[data-usage-row="design"] [data-cost-limit]',
+  )
+  await act(async () => cell?.click())
+  const editor = document.querySelector("[data-usage-editor]")
+  const input = editor?.querySelector<HTMLInputElement>("input")
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+  await act(async () => {
+    setter?.call(input, "25")
+    input?.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  const save = () =>
+    [...(editor?.querySelectorAll("button") ?? [])].find(
+      (each) => each.textContent === "Save",
+    )
+  await act(async () => save()?.click())
+  await act(async () => {})
+  expect(editor?.textContent).toContain("Limits changed just now. Try again.")
+  expect(input?.value).toBe("25")
+  expect(reads).toBe(2)
+  await act(async () => save()?.click())
+  await act(async () => {})
+  expect(sent.map(([revision]) => revision)).toEqual([4, 9])
+})
+
+it("[USAGE-006|test|member-sees-no-amounts] a member is told only an admin sees usage, and a team page has no cost limit", async () => {
+  const refuse = async (): Promise<never> => {
+    throw new NessaRpcError("forbidden", "admins only")
+  }
+  const member = gateway({ limits: refuse, summary: refuse, days: refuse })
+  await show(member)
+  expect(host.textContent).toBe("Only an admin of this organization sees usage.")
+  await act(async () => root.render(null))
+  await show(member, TeamsTab)
+  const design = [...host.querySelectorAll<HTMLElement>(".teams-row-main, button")].find(
+    (each) => each.textContent?.includes("Design"),
+  )
+  await act(async () => design?.click())
+  await act(async () => {})
+  expect(host.querySelector(".teams-title")?.textContent).toBe("Design")
+  expect(host.querySelector("[data-usage-cost-limit]")).toBeNull()
+  expect(host.textContent).not.toContain("Cost limit")
+})
+
+it("an admin's team page has the cost limit section", async () => {
+  await show(gateway(), TeamsTab)
+  const design = [...host.querySelectorAll<HTMLElement>(".teams-row-main, button")].find(
+    (each) => each.textContent?.includes("Design"),
+  )
+  await act(async () => design?.click())
+  await act(async () => {})
+  expect(host.querySelector("[data-usage-cost-limit]")?.textContent).toContain("None")
+})

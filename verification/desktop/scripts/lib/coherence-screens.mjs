@@ -1,5 +1,13 @@
 import { seededSearch } from "./seeded-load.mjs"
-import { css, keys, selectorFor, sharesPreview, teamsPreview } from "./selectors.mjs"
+import {
+  costLimits,
+  css,
+  keys,
+  names,
+  selectorFor,
+  sharesPreview,
+  teamsPreview,
+} from "./selectors.mjs"
 
 const longChatSpec = {
   seed: 1795,
@@ -340,4 +348,58 @@ export const screens = [
   },
   teams("access", ["project-access.tsx"]),
   teams("owner", ["owner-choices.tsx", "radio-list.tsx"]),
+  {
+    name: "usage-and-limits",
+    page: `/${costLimits.page}`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.tab)
+      await page.locator(costLimits.row).first().waitFor()
+    },
+    sources: [
+      "src/desktop/usage/ui/usage-view.tsx",
+      "src/desktop/usage/ui/limit-cell.tsx",
+      "src/desktop/usage/ui/limit-editor.tsx",
+      "src/desktop/usage/ui/usage.css",
+      "src/desktop/settings/ui/usage-tab.tsx",
+      "src/desktop/settings/ui/settings.css",
+      "src/desktop/settings/ui/settings-tabs.tsx",
+      "src/desktop/settings/ui/teams-context.tsx",
+      "src/desktop/ui/choice-menu.tsx",
+      "src/desktop/main.tsx",
+    ],
+  },
+  {
+    name: "team-cost-limit",
+    page: `/${costLimits.page}`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.allTeams)
+      await page
+        .locator(".settings-teams .teams-list")
+        .getByText("Design", { exact: true })
+        .click()
+      await page.locator(costLimits.section).waitFor()
+    },
+    sources: [
+      "src/desktop/usage/ui/cost-limit-section.tsx",
+      "src/desktop/teams/ui/team-page.tsx",
+      "src/desktop/settings/ui/teams-tab.tsx",
+    ],
+  },
+  {
+    name: "chat-cost-limit-line",
+    page: `/${costLimits.page}?state=chat`,
+    ready: costLimits.stop,
+    size: { width: 760, height: 300 },
+    sources: ["src/desktop/usage/ui/cost-limit-line.tsx"],
+  },
 ]
+
+async function openTeamsTab(page, tab) {
+  await page.keyboard.press(keys.settings)
+  await page.locator(css.settingsCategory, { hasText: names.teams }).click()
+  await page.locator(css.settingsTab, { hasText: tab }).click()
+}
