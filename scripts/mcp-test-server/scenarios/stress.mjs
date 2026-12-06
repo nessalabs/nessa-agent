@@ -50,6 +50,7 @@ export const STRESS = {
   fail: "stress fail",
   /** Fails its first try for a passing reason; the gateway's retry of it completes. */
   retryOnce: "stress retry once",
+  retrySpent: "stress retry spent",
   limit: "stress usage limit",
   signIn: "stress sign in",
   /** The harness's own frame for a login that expired mid-turn (not ACP's -32000). */
@@ -1130,6 +1131,10 @@ export function stressScenario({
       },
       {
         when: STRESS.retryOnce,
+        steps: [{ do: "fail", message: SAYS.overloaded }],
+      },
+      {
+        when: STRESS.retrySpent,
         steps: [{ do: "fail", message: SAYS.overloaded }],
       },
       {
