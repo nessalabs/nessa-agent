@@ -566,6 +566,8 @@ impl ConversationService {
         let snapshot = live.agent.session_manager().snapshot().await?;
         let record = super::running::running_invocation(&snapshot)
             .filter(|record| record.request.execution_id.as_str() == execution)?;
-        nessa_agent_launch::protocol::TurnFactsRecord::decode(record.host_facts.as_ref()?.as_bytes())
+        nessa_agent_launch::protocol::TurnFactsRecord::decode(
+            record.host_facts.as_ref()?.as_bytes(),
+        )
     }
 }

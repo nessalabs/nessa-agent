@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use nessa_protocol::sandbox_runner::{
     Ack, Cleanup, Data, EgressConnection, HelloRun, Input, InputClosed, Killed, LaunchRefusal,
-    LeaderFrame, RunnerFrame, Stop, TaskEnded, ACP_CHANNEL, MAX_DATA_BYTES,
+    LeaderFrame, RunBound, RunnerFrame, Stop, TaskEnded, ACP_CHANNEL, MAX_DATA_BYTES,
 };
 
 use super::InstanceKey;
@@ -81,6 +81,8 @@ pub struct Entry {
     stop: Option<StopAsk>,
     stop_by_ms: Option<u64>,
     launch: Option<LeaderFrame>,
+    execution: Option<String>,
+    bind_owed: bool,
     queued_since_ms: Option<u64>,
     let_go: bool,
     output: Outputs,
@@ -118,6 +120,10 @@ impl Entry {
 
     pub fn let_go(&self) -> bool {
         self.let_go
+    }
+
+    pub fn execution(&self) -> Option<&str> {
+        self.execution.as_deref()
     }
 
     fn launched(&self) -> bool {
@@ -321,6 +327,8 @@ impl RunTable {
                 stop: None,
                 stop_by_ms: None,
                 launch: None,
+                execution: None,
+                bind_owed: false,
                 queued_since_ms: None,
                 let_go: false,
                 output: Outputs::default(),
@@ -388,6 +396,10 @@ impl RunTable {
             if sendable {
                 entry.phase = Phase::Launching;
                 effects.push(Effect::Send(to, frame.clone()));
+                entry.bind_owed = false;
+                if let Some(bound) = bound_frame(run, entry) {
+                    effects.push(Effect::Send(to, bound));
+                }
             } else {
                 entry.phase = Phase::Queued;
                 entry.queued_since_ms.get_or_insert(now_ms);
@@ -395,6 +407,39 @@ impl RunTable {
             entry.launch = Some(frame);
         }
         Ok(())
+    }
+
+    pub fn bind(
+        &mut self,
+        run: &str,
+        execution: &str,
+        effects: &mut Vec<Effect>,
+    ) -> Result<(), Refused> {
+        let to = self.connection();
+        let entry = self.entries.get(run).ok_or(Refused::Unknown)?;
+        if entry.kind != EntryKind::Turn {
+            return Err(Refused::NotOpen);
+        }
+        if entry.ended().is_some() {
+            return Err(Refused::Closed);
+        }
+        if entry.execution.as_deref() == Some(execution) {
+            return Ok(());
+        }
+        let sendable = self.sendable(entry) && entry.launched();
+        let entry = self.entries.get_mut(run).ok_or(Refused::Unknown)?;
+        entry.execution = Some(execution.to_owned());
+        entry.bind_owed = false;
+        if let Some(frame) = bound_frame(run, entry).filter(|_| sendable) {
+            effects.push(Effect::Send(to, frame));
+        }
+        Ok(())
+    }
+
+    pub fn bind_not_sent(&mut self, run: &str) {
+        if let Some(entry) = self.entries.get_mut(run) {
+            entry.bind_owed = entry.execution.is_some() && entry.ended().is_none();
+        }
     }
 
     pub fn not_sent(&mut self, run: &str, now_ms: u64) {
@@ -412,11 +457,15 @@ impl RunTable {
             return;
         };
         let to = self.connection();
-        for entry in self.entries.values_mut() {
+        for (run, entry) in &mut self.entries {
             if entry.key == key && entry.phase == Phase::Queued {
                 if let Some(frame) = entry.launch.clone() {
                     entry.phase = Phase::Launching;
                     effects.push(Effect::Send(to, frame));
+                    entry.bind_owed = false;
+                    if let Some(frame) = bound_frame(run, entry) {
+                        effects.push(Effect::Send(to, frame));
+                    }
                 }
             }
         }
@@ -614,6 +663,9 @@ impl RunTable {
                 self.end(&run, Ended::Lost(Lost::NotHeld), effects);
                 continue;
             }
+            if let Some(entry) = self.entries.get_mut(&run) {
+                entry.bind_owed = false;
+            }
             self.resend(&run, effects);
         }
         for gone in killed {
@@ -659,6 +711,9 @@ impl RunTable {
         let Some(entry) = self.entries.get(run) else {
             return;
         };
+        if let Some(frame) = bound_frame(run, entry) {
+            effects.push(Effect::Send(to, frame));
+        }
         if let Some(ask) = entry.stop {
             effects.push(Effect::Send(to, stop_frame(run, entry.cmd_epoch, ask)));
         }
@@ -694,6 +749,16 @@ impl RunTable {
     }
 
     pub fn tick(&mut self, now_ms: u64, effects: &mut Vec<Effect>) {
+        let to = self.connection();
+        let adopted = self.adopted_key().cloned();
+        for (run, entry) in &mut self.entries {
+            if entry.bind_owed && entry.launched() && adopted.as_ref() == Some(&entry.key) {
+                entry.bind_owed = false;
+                if let Some(frame) = bound_frame(run, entry) {
+                    effects.push(Effect::Send(to, frame));
+                }
+            }
+        }
         let unanswered: Vec<String> = self
             .entries
             .iter()
@@ -1073,6 +1138,16 @@ fn ack_frame(run: &str, cmd_epoch: u64, seq: u64) -> LeaderFrame {
         cmd_epoch,
         channel: ACP_CHANNEL.to_owned(),
         seq,
+    })
+}
+
+fn bound_frame(run: &str, entry: &Entry) -> Option<LeaderFrame> {
+    entry.execution.as_ref().map(|execution| {
+        LeaderFrame::RunBound(RunBound {
+            run: run.to_owned(),
+            cmd_epoch: entry.cmd_epoch,
+            execution_id: execution.clone(),
+        })
     })
 }
 

@@ -47,6 +47,7 @@ pub struct SandboxOpen<'a> {
 
 pub trait SandboxRun: Send + Sync {
     fn host(&self) -> Arc<dyn HarnessHost>;
+    fn turn_starting(&self, _execution: &str) {}
     fn ends(&self) -> SandboxFuture<'static, LeaseEndCause>;
     fn end(&self, cause: LeaseEndCause) -> SandboxFuture<'_, LeaseRelease>;
     /// Resolves once the sandbox can say what the run's cleanup took: an

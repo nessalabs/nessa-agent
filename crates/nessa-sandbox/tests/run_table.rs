@@ -56,9 +56,11 @@ enum Step {
     LetGo,
     Gate,
     LaunchRefused,
+    Bind,
+    BindRefused,
 }
 
-const STEPS: [Step; 21] = [
+const STEPS: [Step; 23] = [
     Step::Launch,
     Step::Write,
     Step::CloseInput,
@@ -80,7 +82,11 @@ const STEPS: [Step; 21] = [
     Step::LetGo,
     Step::Gate,
     Step::LaunchRefused,
+    Step::Bind,
+    Step::BindRefused,
 ];
+
+const EXECUTION: &str = "turn-1";
 
 #[derive(Clone, Debug, Default)]
 struct Runner {
@@ -94,6 +100,7 @@ struct Runner {
     applied: Vec<u8>,
     acks_owed: Vec<u64>,
     stop_seen: bool,
+    bound: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -280,12 +287,19 @@ impl World {
                 self.runner.out_unacked_from = self.runner.out_unacked_from.max(ack.seq + 1);
             }
             LeaderFrame::Stop(_) => self.runner.stop_seen = true,
+            LeaderFrame::RunBound(bound) => {
+                assert_eq!(bound.cmd_epoch, EPOCH);
+                if self.runner.holds && self.runner.received_launch {
+                    self.runner.bound = Some(bound.execution_id);
+                }
+            }
             _ => {}
         }
     }
 
     fn step(&mut self, step: Step) {
         self.trace.push(step);
+        let adopted_before = self.table.adopted_key().is_some();
         let mut effects = Vec::new();
         match step {
             Step::Launch => {
@@ -487,6 +501,19 @@ impl World {
                     self.table.not_sent(RUN, self.now);
                 }
             }
+            Step::Bind => {
+                let before = self.table.clone();
+                let bound = self.table.bind(RUN, EXECUTION, &mut effects);
+                if bound.is_err() {
+                    assert_eq!(before, self.table, "a refused bind changes nothing");
+                }
+                self.apply(effects);
+            }
+            Step::BindRefused => {
+                if self.runner.bound.take().is_some() {
+                    self.table.bind_not_sent(RUN);
+                }
+            }
             Step::Gap => {
                 if self.runner.holds && self.runner.started && self.generation == 1 {
                     let seq = self.runner.out_next + 1;
@@ -500,7 +527,7 @@ impl World {
                 }
             }
         }
-        self.check(step);
+        self.check(step, adopted_before);
     }
 
     fn check_end(&self) {
@@ -528,7 +555,7 @@ impl World {
         }
     }
 
-    fn check(&self, step: Step) {
+    fn check(&self, step: Step, adopted_before: bool) {
         let output: Vec<u8> = OUTPUT.concat();
         assert!(
             output.starts_with(&self.delivered),
@@ -549,6 +576,21 @@ impl World {
             entry.unacked_input_bytes() <= nessa_sandbox::domain::runs::MAX_UNACKED_INPUT_BYTES
         );
         assert_eq!(self.ended.as_ref(), entry.ended());
+        let settled = step == Step::Tick || (step == Step::Adopted && !adopted_before);
+        let linked = self.table.adopted_key() == Some(&key(1)) && self.generation == 1;
+        if settled
+            && linked
+            && self.runner.holds
+            && self.runner.received_launch
+            && entry.ended().is_none()
+        {
+            assert_eq!(
+                self.runner.bound.as_deref(),
+                entry.execution(),
+                "BoundReachesRunner after {step:?}: {:?}",
+                self.trace
+            );
+        }
         if entry.let_go() {
             assert!(
                 matches!(entry.phase(), Phase::Stopping),

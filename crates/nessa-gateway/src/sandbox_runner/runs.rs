@@ -186,10 +186,15 @@ impl SandboxRuns {
                         continue;
                     };
                     let launched = launched_run(&frame);
+                    let bound = bound_run(&frame);
                     let sent = match self.hub() {
                         Some(hub) => hub.send_to(&key, connection, frame),
                         None => Err(super::NotSent::NotConnected),
                     };
+                    if let (Err(why), Some(run)) = (&sent, bound) {
+                        tracing::debug!(sandbox = %key, %run, ?why, "a run's execution was not sent; the next tick sends it again");
+                        state.table.bind_not_sent(&run);
+                    }
                     if let (Err(why), Some(run)) = (sent, launched) {
                         if matches!(why, super::NotSent::Snapshotting) {
                             tracing::debug!(sandbox = %key, %run, "a launch waits for a snapshot");
@@ -690,6 +695,13 @@ struct Opened {
     output: Mutex<Option<mpsc::UnboundedReceiver<Chunk>>>,
 }
 
+fn bound_run(frame: &LeaderFrame) -> Option<String> {
+    match frame {
+        LeaderFrame::RunBound(bound) => Some(bound.run.clone()),
+        _ => None,
+    }
+}
+
 fn launched_run(frame: &LeaderFrame) -> Option<String> {
     match frame {
         LeaderFrame::Launch(launch) => Some(launch.run.clone()),
@@ -820,6 +832,16 @@ impl RunLease {
 struct SandboxLease(Arc<RunLease>);
 
 impl SandboxRun for SandboxLease {
+    fn turn_starting(&self, execution: &str) {
+        let lease = &self.0;
+        let bound = lease.runs.with_side(&lease.opened.side, |state, effects| {
+            state.table.bind(&lease.run, execution, effects)
+        });
+        if let Err(refused) = bound {
+            tracing::info!(conversation = %lease.conversation, run = %lease.run, ?refused, "a turn's execution was not bound to its run");
+        }
+    }
+
     fn host(&self) -> Arc<dyn HarnessHost> {
         Arc::new(SandboxHarnessHost {
             lease: self.0.clone(),
