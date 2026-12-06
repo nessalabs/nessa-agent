@@ -1,10 +1,8 @@
-use super::ports::{
-    Answer, Change, Evidence, Form, Plan, Release, Releases, SetupAudit, StackError, Stacks, Stage,
-    Subject, Write,
-};
+use super::ledger::{Audited, Ledger};
+use super::ports::{Answer, Change, Form, Plan, Release, Releases, StackError, Stacks, Write};
 use crate::domain::{Effect, Event, ExecuteAnswer, Run, Setup, Step};
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::Duration;
 
 const LOST_EXECUTE_ASKS: u32 = 5;
@@ -15,6 +13,7 @@ pub struct View {
     pub step: Step,
     pub changes: Vec<Change>,
     pub trouble: Option<StackError>,
+    pub unrecorded: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -41,15 +40,7 @@ struct Held {
     trouble: Option<StackError>,
     lost_executes: u32,
     left: bool,
-    by: String,
-    pending: Option<(Run, Write)>,
-    unrecorded: Option<String>,
-}
-
-pub struct Audited {
-    pub audit: Arc<dyn SetupAudit>,
-    pub subject: Subject,
-    pub by: String,
+    ledger: Ledger,
 }
 
 pub struct SetupSession<S, R> {
@@ -57,8 +48,6 @@ pub struct SetupSession<S, R> {
     releases: R,
     release: Release,
     poll: Duration,
-    audit: Arc<dyn SetupAudit>,
-    subject: Subject,
     held: Mutex<Held>,
     gone: tokio::sync::Notify,
 }
@@ -94,8 +83,6 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
             releases,
             release,
             poll,
-            audit: audited.audit,
-            subject: audited.subject,
             held: Mutex::new(Held {
                 setup,
                 form: None,
@@ -103,36 +90,9 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
                 trouble: None,
                 lost_executes: 0,
                 left: false,
-                by: audited.by,
-                pending: None,
-                unrecorded: None,
+                ledger: Ledger::new(audited),
             }),
             gone: tokio::sync::Notify::new(),
-        }
-    }
-
-    fn note(&self, run: Run, write: &Write, stage: Stage) -> bool {
-        let mut held = self.held();
-        let evidence = Evidence {
-            subject: self.subject.clone(),
-            run: run.get(),
-            by: held.by.clone(),
-            write: write.clone(),
-            stage,
-        };
-        held.pending = match &evidence.stage {
-            Stage::Asked => Some((run, write.clone())),
-            Stage::Answered(Ok(Answer::Executed(
-                ExecuteAnswer::Started | ExecuteAnswer::AlreadyRan | ExecuteAnswer::Lost,
-            ))) => held.pending.take(),
-            Stage::Answered(_) | Stage::Settled(_) | Stage::Left => None,
-        };
-        match self.audit.record(&evidence) {
-            Ok(()) => true,
-            Err(problem) => {
-                held.unrecorded.get_or_insert(problem);
-                false
-            }
         }
     }
 
@@ -154,11 +114,8 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
             run: held.setup.run(),
             step: held.setup.step().clone(),
             changes,
-            trouble: held
-                .unrecorded
-                .clone()
-                .map(StackError::Unrecorded)
-                .or_else(|| held.trouble.clone()),
+            trouble: held.trouble.clone(),
+            unrecorded: held.ledger.unrecorded().cloned(),
         }
     }
 
@@ -201,22 +158,16 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
     }
 
     pub fn leave(&self, by: &str) -> Result<(), String> {
-        let pending = {
+        let left = {
             let mut held = self.held();
             if held.left {
                 return Ok(());
             }
             held.left = true;
-            by.clone_into(&mut held.by);
-            held.pending.clone()
+            held.ledger.left(by)
         };
         self.gone.notify_waiters();
-        match pending {
-            Some((run, write)) if !self.note(run, &write, Stage::Left) => {
-                Err(self.held().unrecorded.clone().unwrap_or_default())
-            }
-            _ => Ok(()),
-        }
+        left
     }
 
     pub async fn begin(&self) {
@@ -262,7 +213,7 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
             held.trouble = None;
             held.lost_executes = 0;
             if let Some((_, by)) = seen {
-                by.clone_into(&mut held.by);
+                held.ledger.pressed_by(by);
             }
             match carried {
                 Carried::Nothing => {}
@@ -271,6 +222,12 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
             }
         }
         held.setup = setup;
+        if !matches!(
+            held.setup.step(),
+            Step::Looking | Step::Executing { .. } | Step::Following { .. }
+        ) {
+            held.ledger.rested();
+        }
         let run = held.setup.run();
         Some(effects.into_iter().map(|effect| (run, effect)).collect())
     }
@@ -293,6 +250,11 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
         }
     }
 
+    fn asks(&self, run: Run, write: Write) -> bool {
+        let mut held = self.held();
+        !held.left && held.ledger.ask(run, write)
+    }
+
     fn trouble(&self, run: Run, error: StackError) {
         let mut held = self.held();
         if held.setup.run() == run {
@@ -306,20 +268,18 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
                 continue;
             }
             let write = write_of(&effect);
-            if write
-                .as_ref()
-                .is_some_and(|write| !self.note(run, write, Stage::Asked))
-            {
+            if write.is_some_and(|write| !self.asks(run, write)) {
                 continue;
             }
+            let wrote = write_of(&effect).is_some();
             let answered = self.answer(run, effect).await;
-            if let Some(write) = &write {
-                self.note(run, write, Stage::Answered(answer_of(&answered)));
-            }
-            if let Ok(Some((Event::Settled { settled, .. }, _))) = &answered {
-                let pending = self.held().pending.clone();
-                if let Some((asked, write)) = pending {
-                    self.note(asked, &write, Stage::Settled(settled.clone()));
+            {
+                let mut held = self.held();
+                if wrote {
+                    held.ledger.answered(answer_of(&answered));
+                }
+                if let Ok(Some((Event::Settled { settled, .. }, _))) = &answered {
+                    held.ledger.settled(settled);
                 }
             }
             match answered {
@@ -361,11 +321,7 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
             }
             Effect::Execute { set } => match self.stacks.execute(&set).await {
                 Ok(answer) => plain(Event::Executed { run, answer }),
-                Err(
-                    error @ (StackError::Denied(_)
-                    | StackError::Stuck(_)
-                    | StackError::Unrecorded(_)),
-                ) => Err(error),
+                Err(error @ (StackError::Denied(_) | StackError::Stuck(_))) => Err(error),
                 Err(StackError::Unavailable(reason)) => {
                     let asks = {
                         let mut held = self.held();

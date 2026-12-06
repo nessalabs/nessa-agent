@@ -25,7 +25,7 @@ fn code(error: &DeskError) -> AwsSetupErrorCode {
         DeskError::Trouble(StackError::Denied(_)) => AwsSetupErrorCode::AwsDenied,
         DeskError::Trouble(StackError::Unavailable(_)) => AwsSetupErrorCode::AwsUnavailable,
         DeskError::Trouble(StackError::Stuck(_)) => AwsSetupErrorCode::AwsStackStuck,
-        DeskError::Trouble(StackError::Unrecorded(_)) => AwsSetupErrorCode::AwsAuditUnavailable,
+        DeskError::Unrecorded(_) => AwsSetupErrorCode::AwsAuditUnavailable,
     }
 }
 
@@ -34,7 +34,6 @@ fn trouble(error: &StackError) -> AwsSetupTrouble {
         StackError::Denied(message) => (AwsSetupErrorCode::AwsDenied, message),
         StackError::Unavailable(message) => (AwsSetupErrorCode::AwsUnavailable, message),
         StackError::Stuck(message) => (AwsSetupErrorCode::AwsStackStuck, message),
-        StackError::Unrecorded(message) => (AwsSetupErrorCode::AwsAuditUnavailable, message),
     };
     AwsSetupTrouble {
         code: code.as_str().to_owned(),
@@ -99,7 +98,14 @@ fn view(desk: DeskView) -> AwsSetupView {
             .take(LISTED_CHANGES)
             .map(change)
             .collect(),
-        trouble: desk.view.trouble.as_ref().map(trouble),
+        trouble: desk
+            .view
+            .unrecorded
+            .map(|message| AwsSetupTrouble {
+                code: AwsSetupErrorCode::AwsAuditUnavailable.as_str().to_owned(),
+                message,
+            })
+            .or_else(|| desk.view.trouble.as_ref().map(trouble)),
     }
 }
 
@@ -219,7 +225,7 @@ mod tests {
             DeskError::Trouble(StackError::Denied(because())),
             DeskError::Trouble(StackError::Unavailable(because())),
             DeskError::Trouble(StackError::Stuck(because())),
-            DeskError::Trouble(StackError::Unrecorded(because())),
+            DeskError::Unrecorded(because()),
         ] {
             assert_eq!(code(&error).as_str(), error.code(), "{error:?}");
             if let DeskError::Trouble(stack) = &error {

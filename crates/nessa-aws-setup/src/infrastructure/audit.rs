@@ -1,5 +1,5 @@
 use crate::application::{Answer, Evidence, SetupAudit, StackError, Stage, Write};
-use crate::domain::{ExecuteAnswer, Offer, Settled};
+use crate::domain::{ChangeSetId, ExecuteAnswer, Offer, Settled};
 use nessa_local_storage::{create_directory, OpenMode, PrivateDirectory};
 use std::ffi::OsStr;
 use std::io::{Seek, SeekFrom, Write as _};
@@ -51,22 +51,36 @@ fn stage_words(stage: &Stage) -> (&'static str, serde_json::Value) {
             }),
         ),
         Stage::Answered(Err(error)) => {
-            let (StackError::Denied(why)
-            | StackError::Unavailable(why)
-            | StackError::Stuck(why)
-            | StackError::Unrecorded(why)) = error;
+            let (StackError::Denied(why) | StackError::Unavailable(why) | StackError::Stuck(why)) =
+                error;
             (
                 "failed",
                 serde_json::json!({ "code": error.code(), "message": why }),
             )
         }
-        Stage::Settled(Settled::Applied(_)) => ("settled", text("applied")),
-        Stage::Settled(Settled::Undone(_)) => ("settled", text("undone")),
+        Stage::Settled(Settled::Applied(by)) => (
+            "settled",
+            serde_json::json!({ "outcome": "applied", "change_set": by.as_ref().map(ChangeSetId::as_str) }),
+        ),
+        Stage::Settled(Settled::Undone(by)) => (
+            "settled",
+            serde_json::json!({ "outcome": "undone", "change_set": by.as_ref().map(ChangeSetId::as_str) }),
+        ),
+        Stage::Unfollowed => (
+            "unfollowed",
+            text("the setup stopped following the change before it saw how it ended"),
+        ),
         Stage::Left => (
             "left",
             text("the setup was left before the outcome was known"),
         ),
     }
+}
+
+fn record_id() -> Result<String, String> {
+    let mut bytes = [0u8; 12];
+    getrandom::fill(&mut bytes).map_err(|error| error.to_string())?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 impl SetupAudit for FileSetupAudit {
@@ -79,6 +93,7 @@ impl SetupAudit for FileSetupAudit {
         let (action, change_set) = write_words(&evidence.write);
         let (stage, detail) = stage_words(&evidence.stage);
         let mut line = serde_json::to_vec(&serde_json::json!({
+            "id": record_id()?,
             "at_ms": at_ms,
             "setup": evidence.subject.setup,
             "run": evidence.run,
@@ -112,7 +127,6 @@ impl SetupAudit for FileSetupAudit {
 mod tests {
     use super::*;
     use crate::application::Subject;
-    use crate::domain::ChangeSetId;
 
     #[test]
     fn spec_awsdep_017_evidence_is_kept_on_disk_in_the_order_it_was_given() {
@@ -150,6 +164,7 @@ mod tests {
         assert_eq!(lines[0]["setup"], 3);
         assert_eq!(lines[0]["run"], 2);
         assert_eq!(lines[0]["profile"], "team");
+        assert_ne!(lines[0]["id"], lines[1]["id"]);
         assert_eq!(lines[1]["stage"], "failed");
         assert_eq!(lines[1]["detail"]["code"], "aws_denied");
     }

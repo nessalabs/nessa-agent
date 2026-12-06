@@ -137,10 +137,14 @@ a press.
 Every call that changes something in AWS is recorded around the call itself:
 once before it with who asked, once with what AWS answered, and for an applied
 change set once more when the stack settles. The flow owns when a call is
-made, so the flow writes the records; the person is the one whose press or
-opening led to the call. A call whose asking cannot be recorded is skipped,
-and the setup then shows that trouble until it is opened again. Leaving a
-setup while a change is under way records that its outcome is not known.
+made, so the flow writes the records, through one ledger
+(`crates/nessa-aws-setup/src/application/ledger.rs`) that holds who asked for
+the call under way and for the applied change set that has not settled. A
+record names that person, whoever presses or leaves afterwards. A call whose
+asking cannot be recorded is skipped, and that setup then shows the trouble
+and asks AWS for nothing more. Leaving a setup records, under the flow's own
+lock, that the outcome of each such change is not known; an answer that
+arrives later finds nothing to record over.
 
 ## Why each step is there
 

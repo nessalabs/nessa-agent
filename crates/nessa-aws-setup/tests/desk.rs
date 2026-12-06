@@ -1,9 +1,11 @@
 use async_trait::async_trait;
 use nessa_aws_setup::application::{
-    Accounts, Answer, Desk, DeskError, DeskView, Evidence, Form, Opened, Press, Release,
-    ReleaseSource, Releases, StackError, Stage, Write,
+    Accounts, Answer, Desk, DeskError, DeskView, Evidence, Form, Opened, Plan, Press, Release,
+    ReleaseSource, Releases, StackError, Stacks, Stage, Write,
 };
-use nessa_aws_setup::domain::{ExecuteAnswer, Offer, Profile, ProfileKind, Settled, Step};
+use nessa_aws_setup::domain::{
+    ChangeSetId, ExecuteAnswer, Offer, Profile, ProfileKind, Run, Seen, Settled, Step,
+};
 use nessa_aws_setup::infrastructure::{MemoryAudit, MemoryCloud, Outcome};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -474,11 +476,8 @@ async fn spec_awsdep_017_nothing_is_asked_of_aws_when_the_asking_cannot_be_kept(
     audit.refuse(true);
     desk.press(setup, run, Press::Approve, "admin")
         .expect("the approval is taken");
-    let troubled = until(&desk, "the trouble", |view| view.view.trouble.is_some()).await;
-    assert!(matches!(
-        troubled.view.trouble,
-        Some(StackError::Unrecorded(_))
-    ));
+    let troubled = until(&desk, "the trouble", |view| view.view.unrecorded.is_some()).await;
+    assert!(troubled.view.unrecorded.is_some());
     tokio::time::sleep(Duration::from_millis(30)).await;
     assert!(cloud.executions().is_empty(), "AWS was not asked");
     assert!(!cloud.is_changing());
@@ -497,15 +496,13 @@ async fn spec_awsdep_017_a_lost_record_of_how_a_change_ended_stays_visible_and_n
     until(&desk, "the stack changing", |_| cloud.is_changing()).await;
     audit.refuse(true);
     assert!(cloud.settle(Outcome::Done { boots: true }));
-    let troubled = until(&desk, "the trouble", |view| view.view.trouble.is_some()).await;
-    assert!(matches!(
-        troubled.view.trouble,
-        Some(StackError::Unrecorded(_))
-    ));
+    let troubled = until(&desk, "the trouble", |view| view.view.unrecorded.is_some()).await;
+    audit.refuse(false);
+    assert!(troubled.view.unrecorded.is_some());
     tokio::time::sleep(Duration::from_millis(40)).await;
     let after = desk.read().expect("still open");
     assert!(
-        matches!(after.view.trouble, Some(StackError::Unrecorded(_))),
+        after.view.unrecorded.is_some(),
         "later steps do not hide it"
     );
     assert!(
@@ -563,7 +560,291 @@ async fn spec_awsdep_017_a_leaving_that_cannot_be_kept_is_answered_and_the_setup
     audit.refuse(true);
     assert!(matches!(
         desk.close(setup, "leaver"),
-        Err(DeskError::Trouble(StackError::Unrecorded(_)))
+        Err(DeskError::Unrecorded(_))
     ));
     assert_eq!(desk.read(), None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_017_a_record_names_who_asked_whoever_presses_or_leaves_afterwards() {
+    let cloud = MemoryCloud::empty();
+    let audit = MemoryAudit::default();
+    let desk = audited(&[("team", Some("eu-west-1"), &cloud)], &audit);
+    let view = shown(&desk, "planner").await;
+    let set = shown_set(&view);
+    let (setup, run) = at(&view);
+    desk.press(setup, run, Press::Approve, "approver")
+        .expect("the approval is taken");
+    until(&desk, "the stack changing", |_| cloud.is_changing()).await;
+    let following = until(&desk, "following", |view| {
+        matches!(view.view.step, Step::Following { .. })
+    })
+    .await;
+    desk.press(setup, following.view.run.get(), Press::Again, "onlooker")
+        .expect("again is taken");
+    until(&desk, "following again", |view| {
+        matches!(view.view.step, Step::Following { .. }) && view.view.run != following.view.run
+    })
+    .await;
+    assert!(cloud.settle(Outcome::Done { boots: true }));
+    until(&desk, "ready", |view| view.view.step == Step::Ready).await;
+
+    let told = told(&audit);
+    assert!(told.contains(&(
+        "approver".to_owned(),
+        Write::Execute(set.clone()),
+        Stage::Settled(Settled::Applied(Some(set)))
+    )));
+    assert!(told.contains(&("onlooker".to_owned(), Write::Protect, Stage::Asked)));
+    assert!(told
+        .iter()
+        .all(|(by, write, _)| !matches!(write, Write::Execute(_)) || by == "approver"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_017_a_refused_and_a_lost_apply_and_a_discard_are_kept() {
+    let audit = MemoryAudit::default();
+    let desk = Desk::new(
+        Arc::new(TroubledAccount(MemoryCloud::empty(), Apply::Denied)),
+        Arc::new(Shipped),
+        Arc::new(audit.clone()),
+        Duration::from_millis(2),
+    );
+    let view = shown(&desk, "admin").await;
+    let set = shown_set(&view);
+    let (setup, run) = at(&view);
+    desk.press(setup, run, Press::Approve, "admin")
+        .expect("the approval is taken");
+    until(&desk, "the refusal", |view| view.view.trouble.is_some()).await;
+    let refused = told(&audit);
+    assert!(matches!(
+        refused.last(),
+        Some((by, Write::Execute(asked), Stage::Answered(Err(StackError::Denied(_)))))
+            if by == "admin" && *asked == set
+    ));
+
+    let other = MemoryCloud::empty();
+    let audit = MemoryAudit::default();
+    let desk = audited(&[("team", Some("eu-west-1"), &other)], &audit);
+    let view = shown(&desk, "admin").await;
+    let set = shown_set(&view);
+    let (setup, run) = at(&view);
+    other.lose_execute_answers(1);
+    desk.press(setup, run, Press::Approve, "admin")
+        .expect("the approval is taken");
+    until(&desk, "the stack changing", |_| other.is_changing()).await;
+    until(&desk, "following", |view| {
+        matches!(view.view.step, Step::Following { .. })
+    })
+    .await;
+    let lost: Vec<Stage> = told(&audit)
+        .into_iter()
+        .filter(|(_, write, _)| *write == Write::Execute(set.clone()))
+        .map(|(_, _, stage)| stage)
+        .collect();
+    assert_eq!(lost[0], Stage::Asked);
+    assert_eq!(
+        lost[1],
+        Stage::Answered(Ok(Answer::Executed(ExecuteAnswer::Lost)))
+    );
+    assert_eq!(lost[2], Stage::Asked);
+    assert!(matches!(
+        lost[3],
+        Stage::Answered(Ok(Answer::Executed(
+            ExecuteAnswer::Started | ExecuteAnswer::AlreadyRan
+        )))
+    ));
+
+    let third = MemoryCloud::empty();
+    let audit = MemoryAudit::default();
+    let desk = audited(&[("team", Some("eu-west-1"), &third)], &audit);
+    let view = shown(&desk, "admin").await;
+    let set = shown_set(&view);
+    let (setup, run) = at(&view);
+    desk.press(setup, run, Press::Back, "backer")
+        .expect("back is taken");
+    until(&desk, "the offer again", |view| {
+        view.view.step == Step::Offering(Offer::Create) && view.view.run.get() != run
+    })
+    .await;
+    for _ in 0..200 {
+        if told(&audit).len() >= 4 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    assert_eq!(
+        told(&audit)[2..],
+        [
+            (
+                "backer".to_owned(),
+                Write::Discard(set.clone()),
+                Stage::Asked
+            ),
+            (
+                "backer".to_owned(),
+                Write::Discard(set),
+                Stage::Answered(Ok(Answer::Done))
+            ),
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_017_protection_turned_on_when_a_stack_is_found_names_who_opened_the_setup() {
+    let cloud = MemoryCloud::created("1.1.0", false);
+    let audit = MemoryAudit::default();
+    let desk = audited(&[("team", Some("eu-west-1"), &cloud)], &audit);
+    desk.begin("team", None, "opener").await.expect("a setup");
+    until(&desk, "ready", |view| view.view.step == Step::Ready).await;
+    assert!(cloud.is_protected());
+    assert_eq!(
+        told(&audit),
+        vec![
+            ("opener".to_owned(), Write::Protect, Stage::Asked),
+            (
+                "opener".to_owned(),
+                Write::Protect,
+                Stage::Answered(Ok(Answer::Done))
+            ),
+        ]
+    );
+}
+
+#[derive(Clone, Copy)]
+enum Apply {
+    Hangs,
+    Denied,
+}
+
+struct Troubled(MemoryCloud, Apply);
+
+#[async_trait]
+impl Stacks for Troubled {
+    async fn look(&self, release: &Release) -> Result<Seen, StackError> {
+        self.0.look(release).await
+    }
+    async fn plan(
+        &self,
+        run: Run,
+        offer: Offer,
+        form: Option<&Form>,
+        release: &Release,
+    ) -> Result<Option<Plan>, StackError> {
+        self.0.plan(run, offer, form, release).await
+    }
+    async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError> {
+        self.0.discard(set).await
+    }
+    async fn execute(&self, _set: &ChangeSetId) -> Result<ExecuteAnswer, StackError> {
+        match self.1 {
+            Apply::Hangs => std::future::pending().await,
+            Apply::Denied => Err(StackError::Denied("not allowed".to_owned())),
+        }
+    }
+    async fn settled(&self) -> Result<Option<Settled>, StackError> {
+        self.0.settled().await
+    }
+    async fn protect(&self) -> Result<(), StackError> {
+        self.0.protect().await
+    }
+    async fn remove(&self) -> Result<(), StackError> {
+        self.0.remove().await
+    }
+}
+
+struct TroubledAccount(MemoryCloud, Apply);
+
+#[async_trait]
+impl Accounts for TroubledAccount {
+    async fn profiles(&self) -> Vec<Profile> {
+        vec![Profile {
+            name: "team".to_owned(),
+            region: Some("eu-west-1".to_owned()),
+            kind: ProfileKind::Keys,
+        }]
+    }
+
+    async fn open(&self, _profile: &Profile, _region: &str) -> Result<Opened, StackError> {
+        Ok(Opened {
+            stacks: Arc::new(Troubled(self.0.clone(), self.1)),
+            releases: Arc::new(self.0.clone()),
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_017_leaving_while_aws_is_being_asked_is_kept_once_and_never_relabelled() {
+    let cloud = MemoryCloud::empty();
+    let audit = MemoryAudit::default();
+    let desk = Desk::new(
+        Arc::new(TroubledAccount(cloud.clone(), Apply::Hangs)),
+        Arc::new(Shipped),
+        Arc::new(audit.clone()),
+        Duration::from_millis(2),
+    );
+    let view = shown(&desk, "admin").await;
+    let set = shown_set(&view);
+    let (setup, run) = at(&view);
+    desk.press(setup, run, Press::Approve, "admin")
+        .expect("the approval is taken");
+    for _ in 0..500 {
+        if told(&audit).last()
+            == Some(&(
+                "admin".to_owned(),
+                Write::Execute(set.clone()),
+                Stage::Asked,
+            ))
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    assert_eq!(desk.close(setup, "leaver"), Ok(()));
+    assert_eq!(desk.close(setup, "leaver"), Ok(()));
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    let told = told(&audit);
+    assert_eq!(
+        told[told.len() - 2..],
+        [
+            (
+                "admin".to_owned(),
+                Write::Execute(set.clone()),
+                Stage::Asked
+            ),
+            ("leaver".to_owned(), Write::Execute(set), Stage::Left),
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_017_a_setup_is_not_opened_when_leaving_the_earlier_one_cannot_be_kept() {
+    let cloud = MemoryCloud::empty();
+    let other = MemoryCloud::created("1.1.0", false);
+    let audit = MemoryAudit::default();
+    let desk = audited(
+        &[
+            ("team", Some("eu-west-1"), &cloud),
+            ("other", Some("us-east-1"), &other),
+        ],
+        &audit,
+    );
+    let view = shown(&desk, "admin").await;
+    let (setup, run) = at(&view);
+    desk.press(setup, run, Press::Approve, "admin")
+        .expect("the approval is taken");
+    until(&desk, "the stack changing", |_| cloud.is_changing()).await;
+    audit.refuse(true);
+    assert!(matches!(
+        desk.begin("other", None, "leaver").await,
+        Err(DeskError::Unrecorded(_))
+    ));
+    assert_eq!(
+        desk.read(),
+        None,
+        "the earlier setup is left and no other is open"
+    );
+    audit.refuse(false);
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    assert!(!other.is_protected(), "the other account was not touched");
 }

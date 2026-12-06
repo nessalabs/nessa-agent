@@ -149,7 +149,9 @@ export default async function awsSetupStep(run, step, failures) {
         (line) =>
           line.action === action &&
           line.stage === stage &&
-          (detail === undefined || line.detail === detail),
+          (detail === undefined ||
+            line.detail === detail ||
+            line.detail?.outcome === detail),
       )
     if (kept.length === 0) say("the gateway kept no evidence of what it asked of AWS")
     if (kept.some((line) => !line.initiator || line.profile !== AWS_PROFILE))

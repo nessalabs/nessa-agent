@@ -41,7 +41,6 @@ pub enum StackError {
     Denied(String),
     Unavailable(String),
     Stuck(String),
-    Unrecorded(String),
 }
 
 impl StackError {
@@ -50,7 +49,6 @@ impl StackError {
             Self::Denied(_) => "aws_denied",
             Self::Unavailable(_) => "aws_unavailable",
             Self::Stuck(_) => "aws_stack_stuck",
-            Self::Unrecorded(_) => "aws_audit_unavailable",
         }
     }
 }
@@ -147,6 +145,7 @@ pub enum Stage {
     Asked,
     Answered(Result<Answer, StackError>),
     Settled(Settled),
+    Unfollowed,
     Left,
 }
 

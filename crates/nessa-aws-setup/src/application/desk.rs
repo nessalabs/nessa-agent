@@ -1,5 +1,6 @@
+use super::ledger::Audited;
 use super::ports::{Release, Releases, SetupAudit, StackError, Stacks, Subject};
-use super::session::{Audited, Press, SetupSession, View};
+use super::session::{Press, SetupSession, View};
 use crate::domain::{is_region, Admission, OpenSetup, Profile};
 use async_trait::async_trait;
 use std::sync::{Arc, Mutex};
@@ -37,6 +38,7 @@ pub enum DeskError {
     UnknownProfile,
     NoRegion,
     Trouble(StackError),
+    Unrecorded(String),
 }
 
 impl DeskError {
@@ -47,6 +49,7 @@ impl DeskError {
             Self::UnknownProfile => "aws_profile_unknown",
             Self::NoRegion => "aws_region_needed",
             Self::Trouble(error) => error.code(),
+            Self::Unrecorded(_) => "aws_audit_unavailable",
         }
     }
 }
@@ -138,8 +141,13 @@ impl Desk {
             .await
             .map_err(DeskError::Trouble)?;
         let version = release.version.clone();
-        let (view, session, work, earlier) = {
+        let (view, session, work) = {
             let mut held = self.held();
+            if let Some(earlier) = held.open.take() {
+                let (desk, _) = held.desk.close(earlier.setup);
+                held.desk = desk;
+                earlier.session.leave(by).map_err(DeskError::Unrecorded)?;
+            }
             let (desk, begun) = held.desk.begin();
             held.desk = desk;
             let session = Arc::new(SetupSession::new(
@@ -166,12 +174,10 @@ impl Desk {
             };
             let work = session.look();
             let view = open.view();
-            let earlier = held.open.replace(open);
-            (view, session, work, earlier)
+            held.open = Some(open);
+            (view, session, work)
         };
-        let left = earlier.map_or(Ok(()), |earlier| earlier.session.leave(by));
         tokio::spawn(async move { session.finish(work).await });
-        left.map_err(|problem| DeskError::Trouble(StackError::Unrecorded(problem)))?;
         Ok(view)
     }
 
@@ -211,6 +217,6 @@ impl Desk {
         };
         closed
             .map_or(Ok(()), |open| open.session.leave(by))
-            .map_err(|problem| DeskError::Trouble(StackError::Unrecorded(problem)))
+            .map_err(DeskError::Unrecorded)
     }
 }
