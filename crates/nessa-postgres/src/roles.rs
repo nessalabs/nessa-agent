@@ -57,11 +57,7 @@ impl DeploymentRole {
                              OR role.rolreplication OR role.rolbypassrls)
                         AND NOT EXISTS (SELECT 1 FROM pg_auth_members held
                                         WHERE held.member = role.oid)
-                        AND NOT EXISTS (SELECT 1 FROM pg_auth_members mine
-                                        JOIN pg_roles login ON login.oid = mine.member
-                                        WHERE mine.roleid = role.oid
-                                          AND login.rolname = current_user
-                                          AND mine.inherit_option)
+                        AND NOT pg_has_role(current_user, role.oid, 'USAGE')
                         AND NOT has_database_privilege(role.oid, current_database(), 'CREATE')
                  FROM pg_roles role WHERE role.rolname=$1",
                 &[&name],

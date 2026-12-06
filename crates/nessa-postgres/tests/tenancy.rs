@@ -353,12 +353,20 @@ async fn spec_tenancy_004_role_with_more_rights_refused() {
         vec![
             "CREATE ROLE \"{name}\" NOLOGIN NOINHERIT".to_owned(),
             mark.to_owned(),
+            "CREATE ROLE \"{name}_mid\" NOLOGIN".to_owned(),
+            "GRANT \"{name}\" TO \"{name}_mid\" WITH INHERIT TRUE".to_owned(),
+            "GRANT \"{name}_mid\" TO CURRENT_USER WITH INHERIT TRUE".to_owned(),
+        ],
+        vec![
+            "CREATE ROLE \"{name}\" NOLOGIN NOINHERIT".to_owned(),
+            mark.to_owned(),
             "GRANT CREATE ON DATABASE \"{database}\" TO \"{name}\"".to_owned(),
         ],
     ];
     for (index, statements) in found.iter().enumerate() {
         let deployment = DeploymentId::new(unique(&format!("strong{index}"))).unwrap();
         let name = DeploymentSchemas::role(&deployment);
+        cell.roles.push(format!("{name}_mid"));
         cell.roles.push(name.clone());
         for statement in statements {
             let statement = statement

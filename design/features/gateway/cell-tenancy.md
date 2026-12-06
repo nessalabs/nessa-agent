@@ -52,6 +52,11 @@ attributes of a marked one. A quota is now kept alive by checked-out
 connections too, and a store name may no longer end in `h`, which made one
 schema name readable as two deployments'.
 
+Round 3, the last, no blocker. One predicate looked only at a direct grant to
+the login role; it now asks Postgres whether the login role has the
+deployment role's rights by any path. Two contract sentences were narrowed to
+what the code holds.
+
 ## Verification
 
 - `prop_tenancy_002` in `crates/nessa-deployment/src/application/tenancy.rs`.
