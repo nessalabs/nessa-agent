@@ -105,6 +105,13 @@ stateDiagram-v2
   admission then reads a wrong number (`CountersMatchLedger`).
 - Setting or lowering a limit never cuts a request already in flight; it
   binds every request admitted after the change (`HardCapAtEveryAdmission`).
+- The organization account has one more writer, the daily reconciliation
+  ([usage-reconcile](usage-reconcile.md)). It adds the cost a provider billed
+  that no ledger row explains to the organization's `settled`, in the period it
+  writes the day in. For that account `CountersMatchLedger` reads `settled ==
+  SUM(cost_micros) + SUM(unattributed_micros)`, the second sum over the
+  `provider_days` rows written in the period. This model keeps the first term
+  and `UsageReconcile` checks the second (`ChargedOncePerDay`).
 
 ## Bounded rule model
 

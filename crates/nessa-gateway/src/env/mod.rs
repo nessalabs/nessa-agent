@@ -44,8 +44,8 @@ pub use backend::UptimeBackend;
 
 mod paths;
 pub use paths::{
-    egress_ledger, gateway_lock, gateway_socket, host_data_root, host_install_root, listen_record,
-    turn_signer,
+    egress_ledger, egress_report_accounts, gateway_lock, gateway_socket, host_data_root,
+    host_install_root, listen_record, turn_signer,
 };
 mod namespace_lock;
 pub use namespace_lock::{

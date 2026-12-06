@@ -846,14 +846,18 @@ pub(super) async fn product_state(
     }
     product = product.with_session_journal(session_journal);
     if let Some(ledger) = super::egress::ledger_routes(config) {
-        product = product.with_budgets(ledger.budgets);
+        product = product.with_budgets(ledger.budgets.clone());
         if let (Some(issues), Some(conversations)) = (&issues, creation_counts) {
             product = product.with_usage(Arc::new(nessa_gateway::product::UsageRoutes {
-                usage: ledger.usage,
+                usage: ledger.usage.clone(),
                 issues: issues.store.clone(),
                 conversations,
             }));
         }
+        ledger.reconcile(
+            leader.scheduler().as_ref(),
+            organization.as_str().to_owned(),
+        );
     }
     if let Some(accounts) =
         super::egress::model_account_routes(profiles.accounts.clone(), deployment_secrets.as_ref())
