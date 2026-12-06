@@ -6,7 +6,7 @@ use std::{
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_aws::{
-    sigv4::{self, Request, Signing},
+    transport::{SendError, SignedPost},
     AwsCredentials,
 };
 use nessa_secrets::{
@@ -36,11 +36,7 @@ pub struct Kms {
 }
 
 struct Calls {
-    client: reqwest::Client,
-    endpoint: String,
-    host: String,
-    region: String,
-    credentials: Arc<dyn AwsCredentials>,
+    post: SignedPost,
 }
 
 fn plain(text: &str, allowed: &[u8]) -> bool {
@@ -49,19 +45,6 @@ fn plain(text: &str, allowed: &[u8]) -> bool {
         && text
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || allowed.contains(&byte))
-}
-
-fn host_of(endpoint: &str) -> Option<&str> {
-    let rest = endpoint
-        .strip_prefix("https://")
-        .or_else(|| endpoint.strip_prefix("http://"))?;
-    let default_port = if endpoint.starts_with("https://") {
-        ":443"
-    } else {
-        ":80"
-    };
-    let rest = rest.strip_suffix(default_port).unwrap_or(rest);
-    (!rest.is_empty() && !rest.contains(['/', '@', '?', '#'])).then_some(rest)
 }
 
 fn invalid(what: &str) -> WrapError {
@@ -106,68 +89,21 @@ fn failure(status: u16, body: &[u8]) -> Failed {
 
 impl Calls {
     async fn once(&self, target: &'static str, body: &[u8]) -> Result<Vec<u8>, Failed> {
-        let keys = self
-            .credentials
-            .keys()
+        let answer = self
+            .post
+            .post(target, CONTENT_TYPE, Some(target), body)
             .await
-            .map_err(|error| Failed::Final(WrapError::Unavailable(error.to_string())))?;
-        let seconds = nessa_timer::clock::wall_now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()
-            .and_then(|since| i64::try_from(since.as_secs()).ok())
-            .and_then(sigv4::amz_date)
-            .ok_or_else(|| Failed::Final(WrapError::Unavailable("no wall clock".into())))?;
-        let mut headers = vec![
-            ("content-type", CONTENT_TYPE),
-            ("host", self.host.as_str()),
-            ("x-amz-date", seconds.as_str()),
-            ("x-amz-target", target),
-        ];
-        let token = keys.session_token.clone();
-        if let Some(token) = token.as_ref() {
-            headers.push(("x-amz-security-token", token.expose()));
-        }
-        let authorization = sigv4::authorization(
-            &Signing {
-                access_key: &keys.access_key,
-                secret_key: keys.secret_key.expose(),
-                region: &self.region,
-                service: SERVICE,
-                amz_date: &seconds,
-            },
-            &Request {
-                method: "POST",
-                path: "/",
-                query: "",
-                headers: &headers,
-                payload: body,
-            },
-        );
-        let mut request = self
-            .client
-            .post(format!("{}/", self.endpoint))
-            .header("authorization", authorization)
-            .body(body.to_vec());
-        for (name, value) in headers.iter().filter(|(name, _)| *name != "host") {
-            request = request.header(*name, *value);
-        }
-        let lost = |error: reqwest::Error| {
-            let kind = if error.is_timeout() {
-                "the call timed out"
-            } else if error.is_connect() {
-                "could not connect"
-            } else {
-                "the call failed"
-            };
-            Failed::Retry(WrapError::Unavailable(kind.into()))
-        };
-        let answer = request.send().await.map_err(lost)?;
-        let status = answer.status();
-        let bytes = answer.bytes().await.map_err(lost)?;
-        if status.is_success() {
-            Ok(bytes.to_vec())
+            .map_err(|error| match error {
+                SendError::Credentials(why) => Failed::Final(WrapError::Unavailable(why)),
+                SendError::Clock => Failed::Final(WrapError::Unavailable("no wall clock".into())),
+                SendError::NotConnected(kind) | SendError::Lost(kind) => {
+                    Failed::Retry(WrapError::Unavailable(kind))
+                }
+            })?;
+        if answer.is_success() {
+            Ok(answer.body)
         } else {
-            Err(failure(status.as_u16(), &bytes))
+            Err(failure(answer.status, &answer.body))
         }
     }
 
@@ -199,17 +135,15 @@ impl Kms {
         let endpoint = config
             .endpoint
             .unwrap_or_else(|| format!("https://kms.{}.amazonaws.com", config.region));
-        let endpoint = endpoint.trim_end_matches('/').to_owned();
-        let host = host_of(&endpoint)
-            .ok_or_else(|| invalid("the KMS endpoint"))?
-            .to_owned();
-        nessa_aws::install_tls_backend();
-        let client = reqwest::Client::builder()
-            .connect_timeout(config.call_timeout.min(Duration::from_secs(5)))
-            .timeout(config.call_timeout)
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|error| WrapError::Unavailable(format!("http client: {error}")))?;
+        let post = SignedPost::new(
+            SERVICE,
+            &endpoint,
+            &config.region,
+            credentials,
+            Duration::from_secs(5),
+            config.call_timeout,
+        )
+        .map_err(|_| invalid("the KMS endpoint"))?;
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .thread_name("nessa-kms")
@@ -218,13 +152,7 @@ impl Kms {
             .map_err(|error| WrapError::Unavailable(error.to_string()))?;
         Ok(Arc::new(Self {
             runtime: Some(runtime),
-            calls: Arc::new(Calls {
-                client,
-                endpoint,
-                host,
-                region: config.region,
-                credentials,
-            }),
+            calls: Arc::new(Calls { post }),
         }))
     }
 
@@ -403,13 +331,5 @@ mod tests {
                 "status {status}"
             );
         }
-    }
-
-    #[test]
-    fn the_signed_host_leaves_the_default_port_out() {
-        assert_eq!(host_of("https://kms.example:443"), Some("kms.example"));
-        assert_eq!(host_of("http://127.0.0.1:80"), Some("127.0.0.1"));
-        assert_eq!(host_of("http://127.0.0.1:443"), Some("127.0.0.1:443"));
-        assert_eq!(host_of("https://kms.example/path"), None);
     }
 }
