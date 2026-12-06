@@ -308,4 +308,16 @@ export const probes = [
         'scenario = "claims"',
       ),
   },
+  {
+    document: "gateway-connector-refresh",
+    name: "Keep no record of a revoke that found nothing to retire, so its repeat retires a later sign-in",
+    expectedRules: ["RetryKeepsLaterSignIn"],
+    mutate: (spec) =>
+      scoped(
+        spec,
+        "\nNoopRemembered == TRUE",
+        "\nNoopRemembered == FALSE",
+        'scenario = "claims"',
+      ),
+  },
 ]

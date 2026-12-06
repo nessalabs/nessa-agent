@@ -67,12 +67,14 @@ SweepChecksRow == TRUE       \* FALSE: the sweep revokes a queued token even whe
 RetireOnRemove == TRUE       \* FALSE: removing a connector leaves its row and its open attempt
 ParkKeepsClaim == TRUE       \* FALSE: parking a token again clears the claim of a revocation already in flight
 RetryDeduped == TRUE         \* FALSE: a retried revoke whose answer was lost retires whatever the row holds now
+NoopRemembered == TRUE       \* FALSE: a revoke that found nothing to retire leaves no record of its request
 
 Epochs == {1, 2}
 Gens == 0..MaxPosts
 Deps == {"d1", "d2"}
 Attempts == {1, 2}
 Wrong == 3
+Empty == 4
 Admin(d) == IF d = "d1" THEN "a1" ELSE "a2"
 
 VARIABLES
@@ -107,7 +109,8 @@ VARIABLES
   queue,    \* tokens due for revocation at the provider
   flight,   \* tokens the sweep has claimed: their revocation POST may already be on its way
   retry     \* 0; the token (1..2) a committed revoke retired when its answer was lost
-            \* and its caller will send it again; Wrong once a repeat retired a later sign-in
+            \* and its caller will send it again; Empty when that revoke found nothing
+            \* to retire; Wrong once a repeat retired a later sign-in
 
 vars == <<scenario, epoch, fence, row, prov, pc, lg, lrev, resp, posts, latest, codes, pending, ended, published,
           exists, removal, open, issued, live, shown, held, hand, task, parked, queue,
@@ -131,7 +134,7 @@ TypeOK ==
   /\ removal \in {"none", "committed", "done"} /\ task \in {"idle", "confirm"}
   /\ live \subseteq 1..2 /\ {shown, held, hand} \subseteq 0..2
   /\ parked \subseteq 1..2 /\ queue \subseteq 1..2 /\ flight \subseteq 1..2
-  /\ retry \in 0..Wrong
+  /\ retry \in 0..Empty
 
 Init ==
   /\ scenario \in Scenarios
@@ -365,17 +368,24 @@ Expire ==
 \* Revoke retires the row and queues its token in one write, under the lock.
 \* Its answer may be lost, and the caller then sends the same request again.
 Retire ==
-  /\ Tokens /\ task = "idle" /\ held # 0 /\ retry \notin 1..2
+  /\ Tokens /\ task = "idle" /\ held # 0 /\ retry \notin {1, 2, Empty}
   /\ held' = 0 /\ queue' = queue \cup {held}
   /\ retry' \in IF Claims THEN {retry, IF retry = 0 THEN held ELSE retry} ELSE {retry}
   /\ UNCHANGED <<exists, removal, open, issued, live, shown, hand, task, parked, flight>>
 
+\* A revoke that finds no sign-in still records its request, and its answer
+\* may be lost too.
+RetireEmpty ==
+  /\ Claims /\ task = "idle" /\ held = 0 /\ retry = 0
+  /\ retry' = Empty
+  /\ UNCHANGED <<exists, removal, open, issued, live, shown, held, hand, task, parked, queue, flight>>
+
 \* The caller repeats a revoke whose answer was lost. The store remembers the
-\* request it already applied and answers it again; without that, the
-\* repeat retires whatever the row holds by now.
+\* request and the answer it gave, whether or not it retired anything;
+\* without that, the repeat retires whatever the row holds by now.
 RetryRevoke ==
-  /\ Claims /\ task = "idle" /\ retry \in 1..2
-  /\ IF RetryDeduped \/ held = 0
+  /\ Claims /\ task = "idle" /\ retry \in {1, 2, Empty}
+  /\ IF (IF retry = Empty THEN NoopRemembered ELSE RetryDeduped) \/ held = 0
        THEN /\ retry' = 0 /\ UNCHANGED <<held, queue>>
        ELSE /\ held' = 0 /\ queue' = queue \cup {held}
             /\ retry' = IF held # retry THEN Wrong ELSE 0
@@ -438,7 +448,7 @@ RemovalDone ==
 
 LifecycleStep ==
   \/ Begin \/ Issue \/ ConfirmTake \/ ConfirmStore \/ ConfirmLost \/ Expire \/ Retire \/ RevokeRemote
-  \/ RetryRevoke \/ SweepTake \/ SweepPost
+  \/ RetireEmpty \/ RetryRevoke \/ SweepTake \/ SweepPost
   \/ Crash \/ RemoveCommit \/ SweepRemoved \/ RemovalDone
 
 RefreshStep ==

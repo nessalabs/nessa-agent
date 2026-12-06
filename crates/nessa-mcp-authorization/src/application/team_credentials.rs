@@ -25,7 +25,7 @@ pub enum SecretApplied {
     Applied(SecretRevision),
     Stale(SecretRevision),
     Released,
-    Repeated,
+    Repeated { applied: bool },
     Deposed,
 }
 
@@ -80,7 +80,13 @@ pub struct Outbox {
     pub revoke: Vec<Revocation>,
     pub release: Vec<String>,
     pub now_ms: u64,
-    pub request: Option<String>,
+    pub request: Option<RequestMemo>,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct RequestMemo {
+    pub key: String,
+    pub applied: bool,
 }
 
 #[async_trait]
@@ -137,7 +143,7 @@ pub trait ConnectorCredentials: Send + Sync {
 
     async fn rows(&self) -> Result<Vec<(OrganizationId, ConnectorId)>, RecordFailure>;
 
-    async fn requested(&self, request: &str) -> Result<bool, RecordFailure>;
+    async fn requested(&self, request: &str) -> Result<Option<bool>, RecordFailure>;
 }
 
 #[async_trait]

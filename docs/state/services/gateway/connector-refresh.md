@@ -62,8 +62,9 @@ model:
     Retire: "Revoke retires the row and queues its tokens in one write."
     RevokeRemote: "The sweep takes a queued token and revokes it, unless the row
       holds it; a refusal leaves it queued."
-    RetryRevoke: "A revoke whose answer was lost is sent again; the store answers
-      the request it already applied."
+    RetireEmpty: "A revoke that finds no sign-in still records its request."
+    RetryRevoke: "A revoke whose answer was lost is sent again; the store gives the
+      answer it gave the first time."
     SweepTake: "The sweep claims a queued token, dropping it if the row holds it."
     SweepPost: "The revocation POST of a claimed token lands at the provider."
     Crash: "The process loses its memory; the registry, the row and the queue
@@ -75,10 +76,10 @@ model:
 modelCheck:
   sourceRevision: "1c72a0afe6e0f797d189053b42c5fcf0eae292ad"
   checker: tlc-1.7.4
-  date: 2026-12-05T21:22:51.937Z
+  date: 2026-12-06T05:55:25.029Z
   config: tla/services/gateway/ConnectorRefresh.cfg
-  modelDigest: ad5e26d775ab18d295ee78d590b25608745bfa423e76ba9c5db9249c09a43905
-  states: 1695
+  modelDigest: 4ee6c16287eb50e5ec60786386751029c167f20d210dba70eadd23962b3cbf23
+  states: 1944
   held:
     - TypeOK
     - NoRefreshReuse
@@ -198,7 +199,8 @@ session, one stored token. Scenario `lifecycle`: one connector's tokens
 through consent, confirm, expiry, revoke, removal, the sweep and a crash.
 Scenario `claims`: the sweep's claim and its POST as separate steps, a
 provider that hands back a token being revoked, and a revoke sent again
-after its answer was lost. 1695 distinct states in all.
+after its answer was lost, whether or not it found a sign-in. 1944 distinct
+states in all.
 
 ## Adversary actions
 
@@ -244,6 +246,7 @@ defence is in the model and that the control removes the defence.
 | `consent` | Witness: a consent completes | `Witness` |
 | `claims` | Let parking a token again clear the claim of its revocation in flight | `HeldIsLive` |
 | `claims` | Answer a repeated revoke by retiring whatever the row holds now | `RetryKeepsLaterSignIn` |
+| `claims` | Keep no record of a revoke that found nothing to retire, so its repeat retires a later sign-in | `RetryKeepsLaterSignIn` |
 
 ## As built (P2-5b, consent half)
 
@@ -348,11 +351,22 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   `NothingDroppedStaysLive`, with negative controls for a queue held in
   memory and for tokens kept only in the attempt.
 - **Revoke requests.** `connector.revoke` keeps its request id (scoped to
-  the caller, kept 24 hours) in the same write that retires the row, and a
-  repeat of an applied request is answered as applied without touching the
-  row or the open attempt. Otherwise a revoke whose answer was lost, sent
-  again after someone signed in, would end that newer sign-in (the claims
-  scenario's `RetryDeduped`, guarding `RetryKeepsLaterSignIn`).
+  the caller, kept 24 hours) with the answer it gave, in the same write that
+  retires the row; a revoke that finds nothing to retire records its request
+  in a write fenced to the row it read. A repeat gets the first answer
+  without touching the row or the open attempt. Otherwise a revoke whose
+  answer was lost, sent again after someone signed in, would end that newer
+  sign-in (the claims scenario's `RetryDeduped` and `NoopRemembered`,
+  guarding `RetryKeepsLaterSignIn`).
+- **Outcome records.** A step answers success only once its outcome is
+  audited. When that record fails, the change stays (revoke still retires,
+  consent still stores) and the caller gets a failure; a repeat of the
+  revoke records a `replayed` outcome. The sweep keeps a queue entry whose
+  outcome it could not record and posts again later (a provider answers a
+  second revocation of the same token with success).
+- **Unusable token answers.** A 200 token answer without a non-empty bearer
+  access token is refused, but any token it carries, access or refresh, is
+  queued for revocation first, on exchange and on refresh alike.
 - **Removal.** The registry change commits first; then the removal retires
   with a removal ticket (forgets the attempt, deletes the row, queues its
   tokens), retried with backoff. A removal that could not retire, or a

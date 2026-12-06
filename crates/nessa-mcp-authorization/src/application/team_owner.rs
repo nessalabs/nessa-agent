@@ -16,8 +16,8 @@ use super::ports::{
 };
 use super::team_connectors::{ConnectorId, ConnectorKind, TeamConnector};
 use super::team_credentials::{
-    ConnectorCredentials, ConnectorPresence, Outbox, QueuedRevocation, Revocation, SecretApplied,
-    SecretRevision, TeamAuditRecord, TeamCredentialAudit, TokenHint,
+    ConnectorCredentials, ConnectorPresence, Outbox, QueuedRevocation, RequestMemo, Revocation,
+    SecretApplied, SecretRevision, TeamAuditRecord, TeamCredentialAudit, TokenHint,
 };
 use crate::domain::{
     Arrival, AttemptKey, AttemptNonce, AttemptPlan, CallbackRefusal, Confirmed, ConnectorGrant,
@@ -541,7 +541,7 @@ impl OwnerCore {
             } = *plan;
             let mut exchanged = self
                 .wire
-                .exchange(&code, &verifier, &redirect_uri, &grant)
+                .exchange(&key, &code, &verifier, &redirect_uri, &grant)
                 .await;
             if let Exchanged::Tokens {
                 access_token,
@@ -554,7 +554,7 @@ impl OwnerCore {
                     started_by: SYSTEM.to_owned(),
                     cause: "not_stored",
                     grant: grant.clone(),
-                    access_token: access_token.clone(),
+                    access_token: Some(access_token.clone()),
                     refresh_token: refresh_token.clone(),
                 };
                 if !self.wire.park(&tokens, deadline_ms).await {
@@ -631,7 +631,7 @@ impl OwnerCore {
             started_by: initiator.to_owned(),
             cause: "not_stored",
             grant: confirmed.grant.clone(),
-            access_token: confirmed.access_token.clone(),
+            access_token: Some(confirmed.access_token.clone()),
             refresh_token: confirmed.refresh_token.clone(),
         };
         let release: Vec<String> = revocations(&ours)
@@ -680,7 +680,7 @@ impl OwnerCore {
                 Ok(SecretApplied::Stale(_)) => continue,
                 Ok(SecretApplied::Released) => {
                     self.wire
-                        .audit_outcome(key, initiator, "consent", 0, "expired")
+                        .note_outcome(key, initiator, "consent", 0, "expired")
                         .await;
                     return (
                         ConfirmAnswer::NoSuchAttempt,
@@ -690,7 +690,7 @@ impl OwnerCore {
                         }),
                     );
                 }
-                Ok(SecretApplied::Deposed | SecretApplied::Repeated) => false,
+                Ok(SecretApplied::Deposed | SecretApplied::Repeated { .. }) => false,
                 Err(_) => {
                     if self
                         .wire
@@ -699,7 +699,7 @@ impl OwnerCore {
                         .is_none()
                     {
                         self.wire
-                            .audit_outcome(key, initiator, "consent", 0, "unknown")
+                            .note_outcome(key, initiator, "consent", 0, "unknown")
                             .await;
                         return (ConfirmAnswer::StoreUnavailable, None);
                     }
@@ -709,14 +709,18 @@ impl OwnerCore {
             if !stored {
                 break;
             }
-            self.wire
+            let audited = self
+                .wire
                 .audit_outcome(key, initiator, "consent", generation, "stored")
                 .await;
             self.wire.kick();
+            if audited.is_err() {
+                return (ConfirmAnswer::StoreUnavailable, None);
+            }
             return (ConfirmAnswer::Stored { generation }, None);
         }
         self.wire
-            .audit_outcome(key, initiator, "consent", 0, "store_unavailable")
+            .note_outcome(key, initiator, "consent", 0, "store_unavailable")
             .await;
         (ConfirmAnswer::StoreUnavailable, Some(ours))
     }
@@ -783,10 +787,11 @@ impl OwnerCore {
         let lock = self.flight(&key);
         let held = lock.lock().await;
         if let Some(request) = &request {
-            if self.wire.credentials.requested(request).await? {
+            if let Some(applied) = self.wire.credentials.requested(request).await? {
+                let answer = self.wire.replayed(&key, initiator, applied).await;
                 drop(held);
                 self.prune(&key, &lock);
-                return Ok(TeamRevoke::Removed);
+                return answer;
             }
         }
         self.with_attempts(|attempts| attempts.forget(&key, self.wire.clock.now_ms(), removed));
@@ -895,9 +900,11 @@ impl OwnerCore {
             {
                 Ok(SecretApplied::Applied(_)) => true,
                 Ok(SecretApplied::Stale(_)) => continue,
-                Ok(SecretApplied::Released | SecretApplied::Deposed | SecretApplied::Repeated) => {
-                    false
-                }
+                Ok(
+                    SecretApplied::Released
+                    | SecretApplied::Deposed
+                    | SecretApplied::Repeated { .. },
+                ) => false,
                 Err(_) => self
                     .wire
                     .landed(organization, connector, &row)
@@ -907,10 +914,14 @@ impl OwnerCore {
             if !stored {
                 return Err(TeamAuthorizeRefusal::StoreUnavailable);
             }
-            self.wire
+            let audited = self
+                .wire
                 .audit_outcome(&key, initiator, "authorize", 0, "not_required")
                 .await;
             self.wire.kick();
+            if audited.is_err() {
+                return Err(TeamAuthorizeRefusal::StoreUnavailable);
+            }
             return Ok(None);
         }
         Err(TeamAuthorizeRefusal::StoreUnavailable)
@@ -984,6 +995,7 @@ impl OwnerCore {
 impl Wire {
     async fn exchange(
         &self,
+        key: &AttemptKey,
         code: &str,
         verifier: &str,
         redirect: &str,
@@ -1001,15 +1013,22 @@ impl Wire {
             ("resource", &grant.resource),
         ]);
         match self.http.post_form(&grant.token_endpoint, &body).await {
-            Ok(response) if response.status == 200 => match self.tokens(&response.body) {
-                Some((access_token, refresh_token, expires_at_ms, account)) => Exchanged::Tokens {
-                    access_token,
-                    refresh_token,
-                    expires_at_ms,
-                    account,
-                },
-                None => Exchanged::Failed,
-            },
+            Ok(response) if response.status == 200 => {
+                match self.admitted(key, grant, &response.body).await {
+                    Some(Issued {
+                        access_token,
+                        refresh_token,
+                        expires_at_ms,
+                        account,
+                    }) => Exchanged::Tokens {
+                        access_token,
+                        refresh_token,
+                        expires_at_ms,
+                        account,
+                    },
+                    None => Exchanged::Failed,
+                }
+            }
             _ => Exchanged::Failed,
         }
     }
@@ -1033,11 +1052,13 @@ impl Wire {
                 {
                     Ok(SecretApplied::Applied(_)) => "needs_consent",
                     Ok(
-                        SecretApplied::Stale(_) | SecretApplied::Released | SecretApplied::Repeated,
+                        SecretApplied::Stale(_)
+                        | SecretApplied::Released
+                        | SecretApplied::Repeated { .. },
                     ) => "stale",
                     Ok(SecretApplied::Deposed) | Err(_) => "store_unavailable",
                 };
-                self.audit_outcome(&key, SYSTEM, "takeover", row.issued(), outcome)
+                self.note_outcome(&key, SYSTEM, "takeover", row.issued(), outcome)
                     .await;
             }
             return Err(AdmissionRefusal::Unauthorized);
@@ -1105,11 +1126,13 @@ impl Wire {
                 {
                     Ok(SecretApplied::Applied(_)) => "needs_consent",
                     Ok(
-                        SecretApplied::Stale(_) | SecretApplied::Released | SecretApplied::Repeated,
+                        SecretApplied::Stale(_)
+                        | SecretApplied::Released
+                        | SecretApplied::Repeated { .. },
                     ) => "stale",
                     Ok(SecretApplied::Deposed) | Err(_) => "store_unavailable",
                 };
-                self.audit_outcome(&key, SYSTEM, "unrefreshable", row.issued(), outcome)
+                self.note_outcome(&key, SYSTEM, "unrefreshable", row.issued(), outcome)
                     .await;
             }
             return Err(AdmissionRefusal::Unauthorized);
@@ -1136,7 +1159,7 @@ impl Wire {
             },
             Ok(_) => return Err(AdmissionRefusal::Unreachable),
         };
-        let outcome = self.post_refresh(&grant, &refresh_token).await;
+        let outcome = self.post_refresh(&key, &grant, &refresh_token).await;
         let named = refresh_name(&outcome);
         let rotated = match &outcome {
             RefreshOutcome::Rotated {
@@ -1148,7 +1171,7 @@ impl Wire {
                 started_by: SYSTEM.to_owned(),
                 cause: "not_stored",
                 grant: grant.clone(),
-                access_token: access_token.clone(),
+                access_token: Some(access_token.clone()),
                 refresh_token: refresh_token.clone(),
             }),
             _ => None,
@@ -1177,19 +1200,20 @@ impl Wire {
             }
             break;
         }
-        self.audit_outcome(
-            &key,
-            SYSTEM,
-            "refresh",
-            published.issued(),
-            if stored { named } else { "not_stored" },
-        )
-        .await;
         if !stored {
+            self.note_outcome(&key, SYSTEM, "refresh", published.issued(), "not_stored")
+                .await;
             if let Some(tokens) = rotated {
                 self.drop_tokens(tokens).await;
             }
             return Err(AdmissionRefusal::Unauthorized);
+        }
+        if self
+            .audit_outcome(&key, SYSTEM, "refresh", published.issued(), named)
+            .await
+            .is_err()
+        {
+            return Err(AdmissionRefusal::Unreachable);
         }
         match (&published.state, &published.material) {
             (CredentialState::Ready, Some(material))
@@ -1206,7 +1230,12 @@ impl Wire {
         }
     }
 
-    async fn post_refresh(&self, grant: &ConnectorGrant, refresh_token: &str) -> RefreshOutcome {
+    async fn post_refresh(
+        &self,
+        key: &AttemptKey,
+        grant: &ConnectorGrant,
+        refresh_token: &str,
+    ) -> RefreshOutcome {
         if !discovery::https_url(&grant.token_endpoint) {
             return RefreshOutcome::NotSent;
         }
@@ -1219,14 +1248,16 @@ impl Wire {
         match self.http.post_form(&grant.token_endpoint, &body).await {
             Err(OAuthCallFailure::NotSent) => RefreshOutcome::NotSent,
             Err(OAuthCallFailure::Lost) => RefreshOutcome::Lost,
-            Ok(response) if response.status == 200 => match self.tokens(&response.body) {
-                Some((access_token, refresh_token, expires_at_ms, _)) => RefreshOutcome::Rotated {
-                    access_token,
-                    refresh_token,
-                    expires_at_ms,
-                },
-                None => RefreshOutcome::Lost,
-            },
+            Ok(response) if response.status == 200 => {
+                match self.admitted(key, grant, &response.body).await {
+                    Some(issued) => RefreshOutcome::Rotated {
+                        access_token: issued.access_token,
+                        refresh_token: issued.refresh_token,
+                        expires_at_ms: issued.expires_at_ms,
+                    },
+                    None => RefreshOutcome::Lost,
+                }
+            }
             Ok(response) if response.status == 400 || response.status == 401 => {
                 RefreshOutcome::Refused
             }
@@ -1245,13 +1276,37 @@ impl Wire {
     ) -> Result<TeamRevoke, RecordFailure> {
         let mut audited = false;
         for _ in 0..CAS_ROUNDS {
-            let (revision, Some(row)) = self.credentials.load(organization, connector).await?
-            else {
-                return Ok(TeamRevoke::Absent);
+            let (revision, found) = self.credentials.load(organization, connector).await?;
+            let retirable = found.as_ref().filter(|row| {
+                removed || row.holds_material() || row.state == CredentialState::NotRequired
+            });
+            let Some(row) = retirable.cloned() else {
+                let Some(request) = &request else {
+                    return Ok(TeamRevoke::Absent);
+                };
+                let outbox = Outbox {
+                    now_ms: self.clock.now_ms(),
+                    request: Some(RequestMemo {
+                        key: request.clone(),
+                        applied: false,
+                    }),
+                    ..Outbox::default()
+                };
+                match self
+                    .credentials
+                    .apply_with(organization, connector, revision, found, outbox)
+                    .await?
+                {
+                    SecretApplied::Applied(_) => return Ok(TeamRevoke::Absent),
+                    SecretApplied::Stale(_) => continue,
+                    SecretApplied::Repeated { applied } => {
+                        return self.replayed(key, initiator, applied).await
+                    }
+                    SecretApplied::Released | SecretApplied::Deposed => {
+                        return Err(RecordFailure::Unavailable)
+                    }
+                }
             };
-            if !removed && !row.holds_material() && row.state != CredentialState::NotRequired {
-                return Ok(TeamRevoke::Absent);
-            }
             if !audited {
                 self.audit(key, initiator, "revoke", true, row.issued(), "asked")
                     .await
@@ -1264,7 +1319,9 @@ impl Wire {
                     .unwrap_or_default(),
                 release: Vec::new(),
                 now_ms: self.clock.now_ms(),
-                request: request.clone(),
+                request: request
+                    .clone()
+                    .map(|key| RequestMemo { key, applied: true }),
             };
             let next = (!removed).then(|| row.retired());
             let applied = self
@@ -1287,19 +1344,39 @@ impl Wire {
             };
             match applied {
                 SecretApplied::Applied(_) => {
-                    self.audit_outcome(key, initiator, "revoke", row.issued(), "removed")
+                    let audited = self
+                        .audit_outcome(key, initiator, "revoke", row.issued(), "removed")
                         .await;
                     self.kick();
-                    return Ok(TeamRevoke::Removed);
+                    return audited
+                        .map(|()| TeamRevoke::Removed)
+                        .map_err(|_| RecordFailure::Unavailable);
                 }
                 SecretApplied::Stale(_) => continue,
-                SecretApplied::Repeated => return Ok(TeamRevoke::Removed),
+                SecretApplied::Repeated { applied } => {
+                    return self.replayed(key, initiator, applied).await
+                }
                 SecretApplied::Released | SecretApplied::Deposed => {
                     return Err(RecordFailure::Unavailable)
                 }
             }
         }
         Err(RecordFailure::Unavailable)
+    }
+
+    async fn replayed(
+        &self,
+        key: &AttemptKey,
+        initiator: &str,
+        applied: bool,
+    ) -> Result<TeamRevoke, RecordFailure> {
+        if !applied {
+            return Ok(TeamRevoke::Absent);
+        }
+        self.audit_outcome(key, initiator, "revoke", 0, "replayed")
+            .await
+            .map(|()| TeamRevoke::Removed)
+            .map_err(|_| RecordFailure::Unavailable)
     }
 
     async fn landed(
@@ -1325,7 +1402,7 @@ impl Wire {
     }
 
     async fn drop_tokens(&self, tokens: Dropped) {
-        self.audit_outcome(
+        self.note_outcome(
             &tokens.key,
             &tokens.started_by,
             "consent_ended",
@@ -1424,20 +1501,16 @@ impl Wire {
             ))
         };
         let Some(revocation) = &queued.revocation else {
-            self.audit_outcome(&key, SYSTEM, "provider_revoke", 0, "unreadable")
-                .await;
-            return Some(None);
+            return self.settled_with(&key, 0, "unreadable", retry).await;
         };
         let Some((organization, connector)) = ids(&key) else {
-            self.audit_outcome(&key, SYSTEM, "provider_revoke", 0, "unreadable")
-                .await;
-            return Some(None);
+            return self.settled_with(&key, 0, "unreadable", retry).await;
         };
         match self.credentials.load(&organization, &connector).await {
             Ok((_, Some(row))) if holds(&row, &revocation.token) => {
-                self.audit_outcome(&key, SYSTEM, "provider_revoke", row.issued(), "still_held")
+                return self
+                    .settled_with(&key, row.issued(), "still_held", retry)
                     .await;
-                return Some(None);
             }
             Ok(_) => {}
             Err(_) => return None,
@@ -1448,9 +1521,23 @@ impl Wire {
             Revoked::Failed if queued.tries.saturating_add(1) >= MAX_REVOKE_TRIES => "abandoned",
             Revoked::Failed => return retry(),
         };
-        self.audit_outcome(&key, SYSTEM, "provider_revoke", 0, outcome)
-            .await;
-        Some(None)
+        self.settled_with(&key, 0, outcome, retry).await
+    }
+
+    async fn settled_with(
+        &self,
+        key: &AttemptKey,
+        generation: u64,
+        outcome: &'static str,
+        retry: impl Fn() -> Option<Option<u64>>,
+    ) -> Option<Option<u64>> {
+        match self
+            .audit_outcome(key, SYSTEM, "provider_revoke", generation, outcome)
+            .await
+        {
+            Ok(()) => Some(None),
+            Err(_) => retry(),
+        }
     }
 
     async fn post_revocation(&self, revocation: &Revocation) -> Revoked {
@@ -1475,28 +1562,44 @@ impl Wire {
         }
     }
 
-    #[allow(clippy::type_complexity)]
-    fn tokens(&self, body: &str) -> Option<(String, Option<String>, Option<u64>, Option<String>)> {
-        let value: Value = serde_json::from_str(body).ok()?;
+    async fn admitted(
+        &self,
+        key: &AttemptKey,
+        grant: &ConnectorGrant,
+        body: &str,
+    ) -> Option<Issued> {
+        let Ok(value) = serde_json::from_str::<Value>(body) else {
+            return None;
+        };
+        let token = |name: &str| {
+            value
+                .get(name)
+                .and_then(Value::as_str)
+                .filter(|token| !token.is_empty())
+                .map(str::to_owned)
+        };
+        let (access_token, refresh_token) = (token("access_token"), token("refresh_token"));
         let bearer = match value.get("token_type") {
             None | Some(Value::Null) => true,
             Some(kind) => kind
                 .as_str()
                 .is_some_and(|kind| kind.eq_ignore_ascii_case("bearer")),
         };
-        if !bearer {
+        let usable = access_token.clone().filter(|_| bearer);
+        let Some(access_token) = usable else {
+            if access_token.is_some() || refresh_token.is_some() {
+                self.drop_tokens(Dropped {
+                    key: key.clone(),
+                    started_by: SYSTEM.to_owned(),
+                    cause: "unusable",
+                    grant: grant.clone(),
+                    access_token,
+                    refresh_token,
+                })
+                .await;
+            }
             return None;
-        }
-        let access = value
-            .get("access_token")?
-            .as_str()
-            .filter(|token| !token.is_empty())?
-            .to_owned();
-        let refresh = value
-            .get("refresh_token")
-            .and_then(Value::as_str)
-            .filter(|token| !token.is_empty())
-            .map(str::to_owned);
+        };
         let expires_at_ms = value
             .get("expires_in")
             .filter(|seconds| !seconds.is_null())
@@ -1510,7 +1613,12 @@ impl Wire {
             .get("id_token")
             .and_then(Value::as_str)
             .and_then(account_of);
-        Some((access, refresh, expires_at_ms, account))
+        Some(Issued {
+            access_token,
+            refresh_token,
+            expires_at_ms,
+            account,
+        })
     }
 
     async fn load(
@@ -1547,6 +1655,18 @@ impl Wire {
     }
 
     async fn audit_outcome(
+        &self,
+        key: &AttemptKey,
+        initiator: &str,
+        action: &'static str,
+        generation: u64,
+        outcome: &'static str,
+    ) -> Result<(), AuditFailure> {
+        self.audit(key, initiator, action, false, generation, outcome)
+            .await
+    }
+
+    async fn note_outcome(
         &self,
         key: &AttemptKey,
         initiator: &str,
@@ -1591,6 +1711,13 @@ fn on_attempts<T>(
         }
     }
     answer
+}
+
+struct Issued {
+    access_token: String,
+    refresh_token: Option<String>,
+    expires_at_ms: Option<u64>,
+    account: Option<String>,
 }
 
 enum Revoked {
@@ -1641,7 +1768,9 @@ fn revocations(tokens: &Dropped) -> Vec<Revocation> {
     if let Some(refresh) = &tokens.refresh_token {
         queued.push(revocation(tokens, refresh, TokenHint::Refresh));
     }
-    queued.push(revocation(tokens, &tokens.access_token, TokenHint::Access));
+    if let Some(access) = &tokens.access_token {
+        queued.push(revocation(tokens, access, TokenHint::Access));
+    }
     queued
 }
 
@@ -1742,7 +1871,7 @@ fn row_tokens(key: &AttemptKey, row: &ConnectorRow) -> Option<Dropped> {
         started_by: SYSTEM.to_owned(),
         cause: "replaced",
         grant: grant.clone(),
-        access_token: material.access_token.clone(),
+        access_token: Some(material.access_token.clone()),
         refresh_token: material.refresh_token.clone(),
     })
 }

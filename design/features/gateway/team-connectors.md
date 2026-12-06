@@ -198,6 +198,20 @@ Fixed with them: a probe answered 401 never counts as "no sign-in needed",
 with or without a challenge header; a token response needs a non-empty
 access token and a bearer (or absent) token type, on exchange and refresh.
 
+Review round 10 (Saurav's recheck and Codex): three findings, one structural
+cause: an outcome was written down only on the path that changed something.
+A revoke that found nothing kept no record of its request, so its repeat
+after a later sign-in ended that sign-in; a token answer refused as unusable
+dropped the tokens it carried instead of revoking them; an outcome audit
+that failed was logged and the step still answered success. The model gained
+`RetireEmpty` with the `NoopRemembered` negative control. Fixed: the request
+memo keeps the answer it gave and is written on every outcome of a revoke;
+token parsing reads every issued token before deciding whether the answer is
+usable; success outcomes are audited before the answer and fail it when the
+record fails, while the change itself stays, and the sweep keeps an entry
+whose outcome it could not record. Background outcomes that end in a
+refusal anyway (takeover, unrefreshable, a dropped consent) stay logged.
+
 Accepted, with reason: whoever can manage a connector can hand its start link
 to someone else, who then consents with their own account. The start and
 confirm pages say what the account will be used for and ask the reader to

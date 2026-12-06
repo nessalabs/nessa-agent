@@ -227,7 +227,7 @@ pub struct Dropped {
     pub started_by: String,
     pub cause: &'static str,
     pub grant: ConnectorGrant,
-    pub access_token: String,
+    pub access_token: Option<String>,
     pub refresh_token: Option<String>,
 }
 
@@ -442,7 +442,7 @@ impl ConsentAttempts {
                 started_by: "system".to_owned(),
                 cause: "ended",
                 grant,
-                access_token,
+                access_token: Some(access_token),
                 refresh_token,
             });
         }
@@ -671,7 +671,7 @@ impl ConsentAttempts {
                 started_by: attempt.plan.started_by,
                 cause,
                 grant: attempt.plan.grant,
-                access_token,
+                access_token: Some(access_token),
                 refresh_token,
             });
         }

@@ -20,7 +20,7 @@ use crate::domain::{ConnectorGrant, ConnectorRow, CredentialState, RefreshClaim}
 enum Written {
     Sql(SqlError),
     Released,
-    Repeated,
+    Repeated(bool),
 }
 
 impl From<SqlError> for Written {
@@ -52,6 +52,7 @@ CREATE TABLE revocations(
 CREATE INDEX revocations_due ON revocations(due_ms);
 CREATE TABLE requests(
     key TEXT PRIMARY KEY,
+    applied INTEGER NOT NULL,
     at_ms INTEGER NOT NULL);",
     postgres: "CREATE TABLE credentials(
     organization text NOT NULL,
@@ -71,6 +72,7 @@ CREATE TABLE revocations(
 CREATE INDEX revocations_due ON revocations(due_ms);
 CREATE TABLE requests(
     key text PRIMARY KEY,
+    applied bigint NOT NULL,
     at_ms bigint NOT NULL);",
 };
 
@@ -227,11 +229,16 @@ impl ConnectorCredentials for SqlConnectorCredentials {
                             params![now_ms.saturating_sub(REQUEST_KEPT_MS)],
                         )?;
                         let fresh = tx.execute(
-                            "INSERT INTO requests(key, at_ms) VALUES (?, ?) ON CONFLICT(key) DO NOTHING",
-                            params![request, now_ms],
+                            "INSERT INTO requests(key, applied, at_ms) VALUES (?, ?, ?) ON CONFLICT(key) DO NOTHING",
+                            params![request.key, u64::from(request.applied), now_ms],
                         )?;
                         if fresh != 1 {
-                            return Err(Written::Repeated);
+                            let applied = tx
+                                .query_opt("SELECT applied FROM requests WHERE key = ?", params![request.key])?
+                                .map(|row| row.get::<u64>(0))
+                                .transpose()?
+                                .unwrap_or(1);
+                            return Err(Written::Repeated(applied != 0));
                         }
                     }
                     let next = current + 1;
@@ -268,7 +275,7 @@ impl ConnectorCredentials for SqlConnectorCredentials {
                 match written {
                     Ok(applied) => Ok(applied),
                     Err(Written::Released) => Ok(SecretApplied::Released),
-                    Err(Written::Repeated) => Ok(SecretApplied::Repeated),
+                    Err(Written::Repeated(applied)) => Ok(SecretApplied::Repeated { applied }),
                     Err(Written::Sql(error)) => Err(error),
                 }
             })
@@ -419,14 +426,16 @@ impl ConnectorCredentials for SqlConnectorCredentials {
             .collect())
     }
 
-    async fn requested(&self, request: &str) -> Result<bool, RecordFailure> {
+    async fn requested(&self, request: &str) -> Result<Option<bool>, RecordFailure> {
         let request = request.to_owned();
         self.run(move |store| {
             store.read(|tx| {
-                Ok::<_, SqlError>(
-                    tx.query_opt("SELECT 1 FROM requests WHERE key = ?", params![request])?
-                        .is_some(),
-                )
+                tx.query_opt(
+                    "SELECT applied FROM requests WHERE key = ?",
+                    params![request],
+                )?
+                .map(|row| Ok::<_, SqlError>(row.get::<u64>(0)? != 0))
+                .transpose()
             })
         })
         .await
@@ -473,7 +482,7 @@ struct MemoryRows {
     fence: u64,
     rows: HashMap<(String, String), (u64, Option<ConnectorRow>)>,
     queue: HashMap<String, (QueuedRevocation, u64, bool)>,
-    requests: HashMap<String, u64>,
+    requests: HashMap<String, (bool, u64)>,
     applies: u64,
     failing: bool,
     parking_fails: bool,
@@ -593,11 +602,13 @@ impl ConnectorCredentials for MemoryConnectorCredentials {
         }
         if let Some(request) = &outbox.request {
             let floor = outbox.now_ms.saturating_sub(REQUEST_KEPT_MS);
-            shared.requests.retain(|_, at| *at >= floor);
-            if shared.requests.contains_key(request) {
-                return Ok(SecretApplied::Repeated);
+            shared.requests.retain(|_, (_, at)| *at >= floor);
+            if let Some((applied, _)) = shared.requests.get(&request.key) {
+                return Ok(SecretApplied::Repeated { applied: *applied });
             }
-            shared.requests.insert(request.clone(), outbox.now_ms);
+            shared
+                .requests
+                .insert(request.key.clone(), (request.applied, outbox.now_ms));
         }
         for id in &outbox.release {
             shared.queue.remove(id);
@@ -706,12 +717,12 @@ impl ConnectorCredentials for MemoryConnectorCredentials {
             .collect())
     }
 
-    async fn requested(&self, request: &str) -> Result<bool, RecordFailure> {
+    async fn requested(&self, request: &str) -> Result<Option<bool>, RecordFailure> {
         let shared = self.shared.lock().await;
         if shared.failing {
             return Err(RecordFailure::Unavailable);
         }
-        Ok(shared.requests.contains_key(request))
+        Ok(shared.requests.get(request).map(|(applied, _)| *applied))
     }
 }
 
@@ -928,6 +939,7 @@ fn decode_revocation(
 pub struct MemoryTeamAudit {
     records: Arc<std::sync::Mutex<Vec<TeamAuditRecord>>>,
     failing: Arc<std::sync::atomic::AtomicBool>,
+    failing_outcomes: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl MemoryTeamAudit {
@@ -946,12 +958,22 @@ impl MemoryTeamAudit {
         self.failing
             .store(failing, std::sync::atomic::Ordering::SeqCst);
     }
+
+    pub fn fail_outcomes(&self, failing: bool) {
+        self.failing_outcomes
+            .store(failing, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 #[async_trait]
 impl TeamCredentialAudit for MemoryTeamAudit {
     async fn record_team(&self, record: &TeamAuditRecord) -> Result<(), AuditFailure> {
-        if self.failing.load(std::sync::atomic::Ordering::SeqCst) {
+        if self.failing.load(std::sync::atomic::Ordering::SeqCst)
+            || (!record.intent
+                && self
+                    .failing_outcomes
+                    .load(std::sync::atomic::Ordering::SeqCst))
+        {
             return Err(AuditFailure);
         }
         self.records

@@ -2684,11 +2684,139 @@ async fn spec_conn_006_refresh_with_an_empty_token_keeps_the_sign_in() {
         Some(1),
         "no ready generation is published"
     );
+    settle().await;
+    assert!(
+        revoked(&memory.posts().await, "refresh-2"),
+        "a refresh token in an unusable answer still reaches revocation"
+    );
+    assert!(!revoked(&memory.posts().await, "refresh-1"));
+}
+
+#[tokio::test]
+async fn spec_conn_007_unusable_exchange_revokes_what_it_issued() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    let started = start(&owner, &memory).await;
+    memory
+        .push_route(
+            TOKEN,
+            answer(
+                200,
+                r#"{"access_token":"access-mac","token_type":"mac","refresh_token":"refresh-mac"}"#,
+            ),
+        )
+        .await;
+    owner
+        .deliver(
+            started.nonce,
+            Some(&started.binder),
+            Some("code".into()),
+            None,
+        )
+        .await
+        .unwrap();
+    settle().await;
+    let posts = memory.posts().await;
+    assert!(revoked(&posts, "access-mac"));
+    assert!(revoked(&posts, "refresh-mac"));
+    assert!(credentials
+        .load(&organization(), &connector().id)
+        .await
+        .unwrap()
+        .1
+        .is_none());
+}
+
+#[tokio::test]
+async fn spec_conn_007_repeated_empty_revoke_keeps_a_later_sign_in() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let owner = owner(&memory, &credentials);
+    let (org, id) = (organization(), connector().id);
+    assert_eq!(
+        owner
+            .revoke_once(&org, &id, "principal:admin", "revoke-1")
+            .await,
+        Ok(TeamRevoke::Absent)
+    );
+    ready_row(&owner, &memory).await;
+    assert_eq!(
+        owner
+            .revoke_once(&org, &id, "principal:admin", "revoke-1")
+            .await,
+        Ok(TeamRevoke::Absent),
+        "a repeated request is answered as before: nothing applied"
+    );
+    assert_eq!(
+        owner.status(&org, &connector()).await,
+        TeamConnectorStatus::Ready { generation: 1 },
+        "the sign-in made after the first request stays"
+    );
+}
+
+#[tokio::test]
+async fn spec_conn_007_lost_outcome_audit_fails_the_revoke() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    let credentials = MemoryConnectorCredentials::new();
+    let audit = MemoryTeamAudit::new();
+    let owner = audited_on(
+        Arc::new(credentials.clone()),
+        memory.clone(),
+        memory.clone(),
+        "dep-a",
+        1,
+        audit.clone(),
+    );
+    ready_row(&owner, &memory).await;
+    let (org, id) = (organization(), connector().id);
+    for _ in 0..4 {
+        memory
+            .push_route("https://as.example/revoke", answer(200, ""))
+            .await;
+    }
+    audit.fail_outcomes(true);
+    assert_eq!(
+        owner
+            .revoke_once(&org, &id, "principal:admin", "revoke-1")
+            .await,
+        Err(crate::application::RecordFailure::Unavailable),
+        "no success without its outcome record"
+    );
+    assert_eq!(
+        owner.status(&org, &connector()).await,
+        TeamConnectorStatus::NeedsConsent,
+        "the sign-in is still retired"
+    );
+    settle().await;
+    assert_eq!(
+        credentials.queued().await.len(),
+        2,
+        "the sweep keeps what it could not record"
+    );
+    audit.fail_outcomes(false);
+    assert_eq!(
+        owner
+            .revoke_once(&org, &id, "principal:admin", "revoke-1")
+            .await,
+        Ok(TeamRevoke::Removed)
+    );
+    let outcomes: Vec<(&str, &str)> = audit
+        .records()
+        .iter()
+        .filter(|record| !record.intent)
+        .map(|record| (record.action, record.outcome))
+        .collect();
+    assert!(outcomes.contains(&("revoke", "replayed")));
+    assert!(revoked(&memory.posts().await, "refresh-1"));
+    memory.advance_to(10_000_000).await;
+    assert_eq!(owner.sweep(Arc::new(Presence(true))).await.revoked, 2);
+    assert!(credentials.queued().await.is_empty());
 }
 
 #[tokio::test]
 async fn spec_conn_007_sqlite_remembers_revoke_requests() {
-    use crate::application::team_credentials::Outbox;
+    use crate::application::team_credentials::{Outbox, RequestMemo};
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
@@ -2702,9 +2830,12 @@ async fn spec_conn_007_sqlite_remembers_revoke_requests() {
         revoke: Vec::new(),
         release: Vec::new(),
         now_ms: 1_000,
-        request: Some(request.into()),
+        request: Some(RequestMemo {
+            key: request.into(),
+            applied: true,
+        }),
     };
-    assert!(!store.requested("revoke-1").await.unwrap());
+    assert_eq!(store.requested("revoke-1").await.unwrap(), None);
     assert_eq!(
         store
             .apply_with(
@@ -2718,13 +2849,13 @@ async fn spec_conn_007_sqlite_remembers_revoke_requests() {
             .unwrap(),
         SecretApplied::Applied(SecretRevision::new(1))
     );
-    assert!(store.requested("revoke-1").await.unwrap());
+    assert_eq!(store.requested("revoke-1").await.unwrap(), Some(true));
     assert_eq!(
         store
             .apply_with(&org, &id, SecretRevision::new(1), None, outbox("revoke-1"))
             .await
             .unwrap(),
-        SecretApplied::Repeated
+        SecretApplied::Repeated { applied: true }
     );
     assert!(
         store.load(&org, &id).await.unwrap().1.is_some(),
