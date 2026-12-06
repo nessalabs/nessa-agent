@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { NessaRpcError, type GroupView } from "@nessa/client"
 
@@ -13,11 +13,14 @@ import {
   TeamPage,
   TeamsList,
   teamTree,
+  useInvites,
+  type Invited,
   type OwnedWork,
   type OwnerChoice,
   type TeamOwner,
   type TeamPerson,
   type TeamProfile,
+  type WaitingInvite,
 } from "./index"
 
 const groups: GroupView[] = [
@@ -84,6 +87,32 @@ const profiles: TeamProfile[] = [
 
 const tree = teamTree(groups)
 
+const NOW = 1_800_000_000
+const DAY = 86_400
+
+const waiting: readonly WaitingInvite[] = [
+  { id: "inv_1", email: "kofi@nessalabs.com", role: "member", expiresAt: NOW + 13 * DAY },
+  {
+    id: "inv_2",
+    email: "ines@nessalabs.com",
+    role: "admin",
+    expiresAt: NOW + 2 * DAY,
+  },
+]
+
+function invitedAt(start: string | null, invites: readonly WaitingInvite[]): Invited {
+  if (start === null) return { managed: false }
+  return {
+    managed: true,
+    keeper: start === "provider" ? "provider" : "gateway",
+    whole: true,
+    invites:
+      start === "provider"
+        ? invites.map(({ id, email, role }) => ({ id, email, role }))
+        : invites,
+  }
+}
+
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 600))
 
 function Preview() {
@@ -92,6 +121,42 @@ function Preview() {
     new URLSearchParams(location.search).get("team") ?? "design",
   )
   const [owner, setOwner] = useState<TeamOwner | undefined>(undefined)
+  const start = new URLSearchParams(location.search).get("invites")
+  const invites = useRef(start === "none" ? [] : waiting)
+  const invitesShown = useInvites({
+    now: NOW,
+    read: useCallback(
+      () =>
+        start === "failed"
+          ? Promise.reject(new Error("failed"))
+          : Promise.resolve(invitedAt(start, invites.current)),
+      [start],
+    ),
+    send: useCallback(
+      (sent) =>
+        settle().then(() => {
+          const was = invites.current
+          if (sent.kind === "withdraw") {
+            invites.current = was.filter((invite) => invite.id !== sent.id)
+            return
+          }
+          const { email, role, name } = sent.invite
+          if (email.startsWith("mira@"))
+            throw new NessaRpcError("person_standing_conflict", "already a member")
+          invites.current = [
+            ...was.filter((invite) => invite.email !== email),
+            {
+              id: `inv_${was.length + 3}`,
+              email: email.toLowerCase(),
+              role,
+              ...(name ? { name } : {}),
+              expiresAt: NOW + 14 * DAY,
+            },
+          ]
+        }),
+      [],
+    ),
+  })
   if (!tree) return null
   return (
     <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
@@ -124,6 +189,8 @@ function Preview() {
                   })
                 : settle()
             }
+            inviteAction={invitesShown.action}
+            invites={invitesShown.section}
             profiles={
               <ProfilesSection
                 profiles={{

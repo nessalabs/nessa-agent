@@ -88,6 +88,7 @@ export const settingsCategories = [
         id: "usage",
         label: "Usage & limits",
         keywords: "usage cost spend spent limit limits budget dollars tasks chats",
+        gate: "usage",
       },
     ],
   },
@@ -140,6 +141,16 @@ interface SettingsTabShape {
   id: string
   label: string
   keywords: string
+  gate?: SettingsGate
+}
+
+export type SettingsGate = "usage"
+export type GateOpen = (gate: SettingsGate) => boolean
+
+const everyGateOpen: GateOpen = () => true
+
+function shownTabs(category: Category, open: GateOpen): readonly SettingsTabShape[] {
+  return category.tabs.filter((tab) => !("gate" in tab) || open(tab.gate))
 }
 
 type Category = (typeof settingsCategories)[number]
@@ -462,12 +473,20 @@ export function settingsTab(id: SettingsTabId): SettingsTab {
   return found(tabs.get(id), `tab ${id}`)
 }
 
-export function tabsOf(category: SettingsCategoryId): readonly SettingsTab[] {
-  return settingsCategory(category).tabs.map((tab) => settingsTab(tab.id))
+export function tabsOf(
+  category: SettingsCategoryId,
+  open: GateOpen = everyGateOpen,
+): readonly SettingsTab[] {
+  return shownTabs(settingsCategory(category), open).map((tab) =>
+    settingsTab(tab.id as SettingsTabId),
+  )
 }
 
-export function showsTabs(category: SettingsCategoryId): boolean {
-  return settingsCategory(category).tabs.length > 1
+export function showsTabs(
+  category: SettingsCategoryId,
+  open: GateOpen = everyGateOpen,
+): boolean {
+  return shownTabs(settingsCategory(category), open).length > 1
 }
 
 export function namesItsTab(id: SettingId): boolean {
@@ -526,6 +545,7 @@ function escape(term: string): string {
 export function searchSettings(
   query: string,
   shows: (category: SettingsCategoryId) => boolean = () => true,
+  open: GateOpen = everyGateOpen,
 ): SettingsMatch[] {
   const terms = words(query)
   if (terms.length === 0) return []
@@ -540,10 +560,15 @@ export function searchSettings(
       { category: category.id, tab: first.id, label: category.label, trail: "" },
       rank(terms, category.label, ""),
     )
-    for (const tab of category.tabs) {
+    for (const tab of shownTabs(category, open)) {
       if (tab === first && tab.label === category.label) continue
       add(
-        { category: category.id, tab: tab.id, label: tab.label, trail: category.label },
+        {
+          category: category.id,
+          tab: tab.id as SettingsTabId,
+          label: tab.label,
+          trail: category.label,
+        },
         rank(terms, tab.label, tab.keywords),
       )
     }
@@ -552,13 +577,14 @@ export function searchSettings(
     const tab = settingsTab(entry.tab)
     const category = settingsCategory(tab.category)
     if (!shows(category.id)) continue
+    if (!shownTabs(category, open).some((shown) => shown.id === tab.id)) continue
     add(
       {
         category: category.id,
         tab: tab.id,
         setting: id,
         label: entry.label,
-        trail: showsTabs(category.id)
+        trail: showsTabs(category.id, open)
           ? `${category.label} › ${tab.label}`
           : category.label,
       },

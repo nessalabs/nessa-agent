@@ -8,7 +8,7 @@ import { openTeams } from "./teams.mjs"
 export const plan = {
   knob: "usageTabs",
   default: 1,
-  what: "an admin's Settings › Teams › Usage & limits: the period is one button, the organization's cost limit is set from the tab's editor and the gateway lists it at that amount, the tab then shows its share, and Remove limit takes it off the gateway; a team's page sets that team's daily cost limit from its Cost limit section, the gateway lists it, and the section names it; where the gateway answers usage.summary the tab's total is the gateway's",
+  what: "an admin's Settings › Teams › Usage & limits: the tab shows once the gateway has answered the window's limits read, the period is one button, the organization's cost limit is set from the tab's editor and the gateway lists it at that amount, the tab then shows its share, and Remove limit takes it off the gateway; a team's page sets that team's daily cost limit from its Cost limit section, the gateway lists it, and the section names it; where the gateway answers usage.summary the tab's total is the gateway's",
   after: 355,
 }
 

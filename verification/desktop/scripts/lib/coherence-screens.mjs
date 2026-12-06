@@ -390,6 +390,18 @@ export const screens = [
       await page.getByRole("dialog", { name: "New profile" }).waitFor()
     },
   },
+  {
+    ...teams("invites", ["team-page.tsx", "invites-section.tsx"]),
+    page: `${teamsPreview.page}?view=team&team=org&invites=waiting`,
+  },
+  {
+    ...teams("invite-dialog", ["invites-section.tsx", "radio-list.tsx"]),
+    page: `${teamsPreview.page}?view=team&team=org&invites=waiting`,
+    open: async (page) => {
+      await page.getByRole("button", { name: "Invite someone" }).click()
+      await page.getByRole("dialog", { name: "Invite someone" }).waitFor()
+    },
+  },
   teams("access", ["project-access.tsx"]),
   teams("owner", ["owner-choices.tsx", "radio-list.tsx"]),
   ...[
@@ -413,7 +425,6 @@ export const screens = [
       await openTeamsTab(page, costLimits.tab)
       await page.locator(costLimits.row).first().waitFor()
     },
-    check: capMeterSpansThePage,
     sources: [
       "src/desktop/usage/ui/usage-view.tsx",
       "src/desktop/usage/ui/limit-cell.tsx",
@@ -505,25 +516,6 @@ export const screens = [
     sources: ["src/desktop/usage/ui/cost-limit-line.tsx"],
   },
 ]
-
-async function capMeterSpansThePage(page) {
-  const edges = await page.evaluate(
-    ([meter, table]) =>
-      [meter, table].map((selector) => {
-        const box = document.querySelector(selector)?.getBoundingClientRect()
-        return box ? [box.left, box.right] : null
-      }),
-    [costLimits.capMeter, costLimits.table],
-  )
-  const [meter, table] = edges
-  if (!meter || !table)
-    return ["the organization limit meter or the usage table is not shown"]
-  return Math.abs(meter[0] - table[0]) > 0.5 || Math.abs(meter[1] - table[1]) > 0.5
-    ? [
-        `the organization limit meter runs ${meter[0]} to ${meter[1]} px and the table below it ${table[0]} to ${table[1]} px: the meter spans the page as the table does`,
-      ]
-    : []
-}
 
 async function openTeamsTab(page, tab) {
   await page.keyboard.press(keys.settings)

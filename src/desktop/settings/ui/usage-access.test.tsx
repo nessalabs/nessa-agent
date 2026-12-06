@@ -1,0 +1,175 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { Provider } from "react-redux"
+import { afterEach, beforeEach, expect, it } from "vitest"
+import { NessaRpcError } from "@nessa/client"
+import { changeFeatures } from "../../app-mode"
+import { ClockProvider } from "../../../clock"
+import { testStore } from "../../workspace/testing"
+import type { Limits } from "../../usage"
+import type { TeamsGateway } from "../adapters/teams-gateway"
+import type { UsageGateway } from "../adapters/usage-gateway"
+import { TeamsProvider } from "./teams-context"
+import { SettingsHost } from "./settings-view"
+
+let root: Root
+let host: HTMLDivElement
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  Object.assign(globalThis, {
+    ResizeObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+  })
+  Element.prototype.scrollTo ??= () => {}
+  window.matchMedia ??= ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  })) as unknown as typeof window.matchMedia
+  Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true })
+  localStorage.removeItem("nessa.desktop.app-mode")
+  changeFeatures({ kind: "mode", mode: "advanced" })
+  changeFeatures({ kind: "feature", id: "teams", on: true })
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+})
+
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+  localStorage.removeItem("nessa.desktop.app-mode")
+})
+
+const teams = {
+  list: async () => ({
+    revision: 1,
+    teams: [{ id: "org", parentId: null, name: "Nessa Labs", memberCount: 1 }],
+  }),
+  people: async () => [],
+  profiles: async () => ({ revision: 1, profiles: [] }),
+} as unknown as TeamsGateway
+
+function usage(limits: () => Promise<Limits>): UsageGateway {
+  return {
+    limits,
+    change: async (revision) => revision + 1,
+    summary: async () => ({
+      total: { costMicros: 0, chats: 0, created: 0, closed: 0 },
+      rows: [],
+      complete: true,
+    }),
+    days: async (days) => days.map((day) => ({ day, costMicros: 0 })),
+  }
+}
+
+async function openTeams(gateway: UsageGateway) {
+  await act(async () =>
+    root.render(
+      <Provider store={testStore()}>
+        <ClockProvider now={() => 1000} elapsed={() => 1000}>
+          <TeamsProvider gateway={teams} usage={gateway}>
+            <SettingsHost hostKind="browser" browserSurface open onClose={() => {}} />
+          </TeamsProvider>
+        </ClockProvider>
+      </Provider>,
+    ),
+  )
+  await act(async () => {})
+  const item = [
+    ...document.querySelectorAll<HTMLButtonElement>(".settings-nav-item"),
+  ].find((each) => each.textContent?.trim() === "Teams")
+  await act(async () => item?.click())
+  await act(async () => {})
+}
+
+const tabNames = () =>
+  [...document.querySelectorAll('.settings-tabs [role="tab"]')].map((tab) =>
+    tab.textContent?.trim(),
+  )
+
+async function search(query: string) {
+  const field = document.querySelector<HTMLInputElement>(".settings input")
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+  await act(async () => {
+    setter?.call(field, query)
+    field?.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  return document.querySelector(".settings")?.textContent ?? ""
+}
+
+it("[USAGE-006|test|member-sees-no-tab] a person the gateway refuses sees no Usage & limits tab and cannot search for it", async () => {
+  await openTeams(
+    usage(async () => {
+      throw new NessaRpcError("forbidden", "admins only")
+    }),
+  )
+  expect(tabNames()).toEqual([])
+  expect(await search("usage")).not.toContain("Usage & limits")
+})
+
+it("[USAGE-006|test|admin-sees-tab] an admin sees the tab once the gateway answers, and when the read fails for another reason", async () => {
+  const waiting: ((limits: Limits) => void)[] = []
+  await openTeams(
+    usage(
+      () =>
+        new Promise((resolve) => {
+          waiting.push(resolve)
+        }),
+    ),
+  )
+  expect(tabNames()).toEqual([])
+  await act(async () => waiting.forEach((answer) => answer({ revision: 1, limits: [] })))
+  expect(tabNames()).toEqual(["All teams", "Usage & limits"])
+  expect(await search("usage")).toContain("Usage & limits")
+  await act(async () => root.render(null))
+  await openTeams(
+    usage(async () => {
+      throw new Error("store unavailable")
+    }),
+  )
+  expect(tabNames()).toEqual(["All teams", "Usage & limits"])
+})
+
+it("[USAGE-006|test|asked-again-on-open] Settings asks again each time it opens, so a person who stopped being an admin loses the tab", async () => {
+  let admin = true
+  const gateway = usage(async () => {
+    if (!admin) throw new NessaRpcError("forbidden", "admins only")
+    return { revision: 1, limits: [] }
+  })
+  await openTeams(gateway)
+  expect(tabNames()).toEqual(["All teams", "Usage & limits"])
+  admin = false
+  await act(async () => root.render(null))
+  await openTeams(gateway)
+  expect(tabNames()).toEqual([])
+})
+
+it("[USAGE-006|test|one-limits-read] a Try again on the page that the gateway then refuses takes the tab away at once", async () => {
+  let answer: "down" | "refused" = "down"
+  await openTeams(
+    usage(async () => {
+      if (answer === "down") throw new Error("store unavailable")
+      throw new NessaRpcError("forbidden", "admins only")
+    }),
+  )
+  expect(tabNames()).toEqual(["All teams", "Usage & limits"])
+  const tab = [
+    ...document.querySelectorAll<HTMLElement>('.settings-tabs [role="tab"]'),
+  ].find((each) => each.textContent?.trim() === "Usage & limits")
+  await act(async () => tab?.click())
+  await act(async () => {})
+  answer = "refused"
+  const again = [
+    ...document.querySelectorAll<HTMLButtonElement>("#settings-panel button"),
+  ].find((each) => each.textContent === "Try again")
+  expect(again).toBeDefined()
+  await act(async () => again?.click())
+  await act(async () => {})
+  expect(tabNames()).toEqual([])
+})

@@ -6,6 +6,7 @@
  */
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -28,6 +29,7 @@ import type { DesktopThemeId } from "../../model/theme"
 import { focusInFront, performanceFocusClock } from "../../workspace"
 import { featureOn, useFeatureSettings } from "../../app-mode"
 import { settingsSidebar, settingsSidebarFits } from "../model/settings-sidebar"
+import { LimitsContext } from "./teams-context"
 import {
   categoryFeature,
   firstTabOf,
@@ -36,6 +38,7 @@ import {
   settingsTab,
   showsTabs,
   tabsOf,
+  type GateOpen,
   type SettingId,
   type SettingsCategoryId,
   settingsResultKey,
@@ -172,10 +175,24 @@ export function useSettingsSurface({
   // ⌘F with the sidebar away shows it, then searches once it is there.
   const [searchAsked, setSearchAsked] = useState(false)
 
-  const tabs = tabsOf(category)
-  const tabsShown = showsTabs(category)
-  const tab = chosenTabs[category] ?? firstTabOf(category)
-  const results = useMemo(() => searchSettings(query, shows), [query, shows])
+  const limits = useContext(LimitsContext)
+  const readLimitsAgain = limits.reread
+  useEffect(() => {
+    readLimitsAgain()
+  }, [readLimitsAgain])
+  const usageShown = limits.access === "open"
+  const gateOpen = useCallback<GateOpen>(() => usageShown, [usageShown])
+  const tabs = tabsOf(category, gateOpen)
+  const tabsShown = showsTabs(category, gateOpen)
+  const chosenTab = chosenTabs[category]
+  const tab =
+    chosenTab && tabs.some((each) => each.id === chosenTab)
+      ? chosenTab
+      : firstTabOf(category)
+  const results = useMemo(
+    () => searchSettings(query, shows, gateOpen),
+    [query, shows, gateOpen],
+  )
 
   // Focus comes in on opening and goes back on closing: to what opened
   // Settings, or — gone meanwhile — to what is in front (`focusInFront`).

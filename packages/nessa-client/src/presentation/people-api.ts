@@ -9,7 +9,28 @@ import {
   type PersonMembershipResult,
   type PersonRenameResult,
 } from "../generated/product.js"
+import { mismatch, productShape } from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
+
+export type PersonInviteFault = "email" | "displayName"
+
+const inviteFields: readonly PersonInviteFault[] = ["email", "displayName"]
+
+export function personInviteFault(invite: {
+  readonly email: string
+  readonly displayName?: string
+}): PersonInviteFault | undefined {
+  const fields = productShape("PersonInviteParams")?.properties ?? {}
+  return inviteFields.find((field) => {
+    const value = invite[field]
+    const shape = fields[field]
+    return (
+      value !== undefined &&
+      shape !== undefined &&
+      mismatch(value, shape, field) !== undefined
+    )
+  })
+}
 
 /**
  * The caller's organization's people, for an organization admin.
