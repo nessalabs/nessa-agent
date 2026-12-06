@@ -150,7 +150,7 @@ export function shareStatus(share: Share): string {
 }
 
 export function personSubject(principalId: string): ShareSubject {
-  const qualified = /^org:([^/]+)\/(.+)$/.exec(principalId)
+  const qualified = /^org:([^/]+)\/(.+)$/s.exec(principalId)
   return qualified
     ? { kind: "person", organizationId: qualified[1], id: qualified[2] }
     : { kind: "person", id: principalId }

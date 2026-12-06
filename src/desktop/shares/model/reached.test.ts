@@ -46,7 +46,7 @@ function liveWith(shares: SharesRead): Reached {
 describe("the gateways the window reaches", () => {
   it("names an untitled gateway by any offer's title, else as a teammate's gateway", () => {
     expect(
-      offeredGateways([
+      offeredGateways("studio", [
         { gatewayKey: "k" },
         { gatewayKey: "k", title: "Saurav's Mac" },
         { gatewayKey: "j", title: "  " },
@@ -59,7 +59,7 @@ describe("the gateways the window reaches", () => {
 
   it("names each offered gateway once, under its first title", () => {
     expect(
-      offeredGateways([
+      offeredGateways("studio", [
         { gatewayKey: "k", title: "Saurav's Mac" },
         { gatewayKey: "k", title: "Other" },
         { gatewayKey: "m" },
@@ -93,7 +93,7 @@ describe("the gateways the window reaches", () => {
   it("keeps a gateway's route and chats when the reaches start again, and says it is away", () => {
     const offered = reachedOffers(
       new Map(),
-      offeredGateways([{ gatewayKey: "k", title: "Saurav's Mac" }]),
+      offeredGateways("studio", [{ gatewayKey: "k", title: "Saurav's Mac" }]),
       () => 1,
     )
     const read = reachedAnswered(reachedShown(offered, "k", "live"), "k", 1, 1, {
@@ -114,7 +114,7 @@ describe("the gateways the window reaches", () => {
   it("stops reading once a gateway first shows more than opening", () => {
     const offered = reachedOffers(
       new Map(),
-      offeredGateways([{ gatewayKey: "k", title: "Saurav's Mac" }]),
+      offeredGateways("studio", [{ gatewayKey: "k", title: "Saurav's Mac" }]),
       () => 1,
     )
     const away = reachedShown(offered, "k", "away")
@@ -125,10 +125,16 @@ describe("the gateways the window reaches", () => {
   it("is still reading while a gateway held and not ended has not answered", () => {
     const offered = reachedOffers(
       new Map(),
-      offeredGateways([{ gatewayKey: "k", title: "Saurav's Mac", from: "saurav" }]),
+      offeredGateways("studio", [
+        { gatewayKey: "k", title: "Saurav's Mac", from: "saurav" },
+      ]),
       () => 1,
     )
-    expect(offered.get("k")?.from).toBe("saurav")
+    expect(offered.get("k")?.from).toEqual({
+      kind: "person",
+      id: "saurav",
+      organizationId: "studio",
+    })
     expect(reachedReading(offered)).toBe(true)
     const live = reachedShown(offered, "k", "live")
     expect(reachedReading(live)).toBe(true)

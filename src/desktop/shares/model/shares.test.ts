@@ -80,19 +80,23 @@ describe("shares as the window reads them", () => {
     expect(subjectName({ kind: "group", id: "gone" }, candidates)).toBe("A team")
   })
 
-  it("keeps a qualified principal distinct from a local person with the same id", () => {
+  it("resolves a qualified principal with Unicode separators without matching a local duplicate", () => {
     const organization = { organizationId: "studio", name: "Studio" }
     const candidates = {
       people: [
-        { id: "kai", name: "Local Kai", you: false },
-        { id: "kai", name: "Studio Kai", you: false, organization },
+        { id: "ka\u2028i\u2029", name: "Local Kai", you: false },
+        { id: "ka\u2028i\u2029", name: "Studio Kai", you: false, organization },
       ],
       teams: [],
       complete: true,
     }
-    expect(subjectName(personSubject("org:studio/kai"), candidates)).toBe("Studio Kai")
-    expect(subjectName(personSubject("org:other/kai"), candidates)).toBe("Someone")
-    expect(subjectName(personSubject("kai"), candidates)).toBe("Local Kai")
+    expect(subjectName(personSubject("org:studio/ka\u2028i\u2029"), candidates)).toBe(
+      "Studio Kai",
+    )
+    expect(subjectName(personSubject("org:other/ka\u2028i\u2029"), candidates)).toBe(
+      "Someone",
+    )
+    expect(subjectName(personSubject("ka\u2028i\u2029"), candidates)).toBe("Local Kai")
   })
 
   it("offers end dates after now, each at the end of its day", () => {

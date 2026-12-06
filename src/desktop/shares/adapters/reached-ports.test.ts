@@ -53,7 +53,8 @@ describe("the reaches over the window's clients", () => {
     const organization = await ports.organization()
     if (typeof organization === "string") throw new Error(organization)
     const { offers } = await organization.offers()
-    expect(offers).toMatchObject([{ gatewayKey: "kais", from: "org:acme/kai" }])
+    expect(organization.organizationId).toBe("acme")
+    expect(offers).toMatchObject([{ gatewayKey: "kais", from: "kai" }])
   })
 
   it("asks for offers again only when the organizations the window is connected to change", () => {

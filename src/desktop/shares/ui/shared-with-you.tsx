@@ -5,13 +5,7 @@ import { openSession } from "../../workspace/adapters/store/commands"
 import { LOCAL_GATEWAY_ID, qualifyEntityId } from "../../workspace/model/gateway-id"
 import { reachedGatewayId } from "../application/reached-gateways"
 import { reachedMore, reachedReading, reachedWork } from "../model/reached"
-import {
-  accessLabels,
-  personSubject,
-  receivedWork,
-  subjectName,
-  type Share,
-} from "../model/shares"
+import { accessLabels, receivedWork, subjectName, type Share } from "../model/shares"
 import { SharedIssue } from "./shared-issue"
 import { SharedProject } from "./shared-project"
 import {
@@ -125,9 +119,7 @@ function SharedList({ onOpen }: { onOpen: (target: OpenTarget) => void }) {
           <li key={`${each.gatewayKey}:${each.share.work.kind}:${each.share.work.id}`}>
             <SharedRow
               share={
-                each.from === undefined
-                  ? each.share
-                  : { ...each.share, owner: personSubject(each.from) }
+                each.from === undefined ? each.share : { ...each.share, owner: each.from }
               }
               ownerName={offeredBy(each.from, known)}
               place={{
@@ -169,10 +161,10 @@ const untitled = {
 
 /** Who offered a reached gateway, by the organization's people the window knows. */
 function offeredBy(
-  from: string | undefined,
+  from: Parameters<typeof subjectName>[0] | undefined,
   known: Parameters<typeof subjectName>[1],
 ): string {
-  return from === undefined ? "Someone" : subjectName(personSubject(from), known)
+  return from === undefined ? "Someone" : subjectName(from, known)
 }
 
 function ownerName(share: Share, known: Parameters<typeof subjectName>[1]): string {

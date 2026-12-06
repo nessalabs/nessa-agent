@@ -76,8 +76,8 @@ export function placeNames(
       of: person,
     }
   return {
-    owner: person(from),
-    of: (id) => person(id === owner.id ? from : id),
+    owner: subjectName(from, known),
+    of: (id) => (id === owner.id ? subjectName(from, known) : person(id)),
   }
 }
 

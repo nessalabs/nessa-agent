@@ -131,9 +131,9 @@ const organization = { organizationId: "studio", name: "Studio" }
 const directory = regressions
   ? [
       { id: owner.id, name: "Local Mira", you: false },
-      { id: "person-kai", name: "Local Kai", you: false },
+      { id: "person-\u2028kai", name: "Local Kai", you: false },
       { id: owner.id, name: "Mira", you: false, organization },
-      { id: "person-kai", name: "Kai", you: false, organization },
+      { id: "person-\u2028kai", name: "Kai", you: false, organization },
     ]
   : [{ id: owner.id, name: "Mira", you: false }]
 const reachedOn = regressions || params.get("reached") === "1"
@@ -212,7 +212,7 @@ let reachedNow: Reached = new Map([
     {
       gatewayKey,
       title: "Mira’s Mac",
-      from: regressions ? `org:studio/${owner.id}` : owner.id,
+      from: regressions ? { ...owner, organizationId: "studio" } : owner,
       generation: 1,
       route: 1,
       shown: away ? "away" : "live",
@@ -282,7 +282,7 @@ const theirIssueId = theirIssues.seed({
   title: "Frost dates come out a week early",
   ...(regressions && {
     issueId: "issue-garden",
-    createdBy: { kind: "person", id: "org:studio/person-kai" },
+    createdBy: { kind: "person", id: "org:studio/person-\u2028kai" },
   }),
 }).issueId
 if (regressions)
