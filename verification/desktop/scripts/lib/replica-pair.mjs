@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs"
@@ -115,6 +116,7 @@ export async function startReplicaPair({
         NESSA_REPLICA_SLOT: "sibling",
       }
       const started = []
+      let token = null
       return {
         deployment: name,
         postgres,
@@ -129,11 +131,23 @@ export async function startReplicaPair({
           return replica
         },
         provision() {
-          const token = join(
-            certificates,
-            `owner-${randomBytes(4).toString("hex")}.token`,
-          )
+          token = join(certificates, `owner-${randomBytes(4).toString("hex")}.token`)
           return this.command("auth", "init", "--local", "--owner-token-file", token)
+        },
+        connect(replica) {
+          return connectClient({ url: replica.url, token }, instance)
+        },
+        async signIn(replica) {
+          const answer = await fetch(`${replica.url}/browser/login`, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-nessa-browser": "1",
+              origin: replica.url,
+            },
+            body: JSON.stringify({ token: readFileSync(token, "utf8").trim() }),
+          })
+          return answer.status
         },
         command(...args) {
           const ran = spawnSync(first.executable, args, {

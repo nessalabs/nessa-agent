@@ -305,6 +305,15 @@ pub async fn administration_contract(harness: &dyn AdministrationHarness, ttl: D
         admin.adopt_restore(&grant, &other_version).await,
         Err(AdminError::Source(_))
     ));
+    assert_eq!(
+        admin.restorable(&before, &point).await,
+        Err(AdminError::Deposed)
+    );
+    assert!(matches!(
+        admin.restorable(&grant, &other_version).await,
+        Err(AdminError::Source(_))
+    ));
+    assert_eq!(admin.restorable(&grant, &point).await, Ok(()));
     rows(&["kept", "lost"]).await;
     assert_eq!(harness.term().await, Some(grant.term()));
 

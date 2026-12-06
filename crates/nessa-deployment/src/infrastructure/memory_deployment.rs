@@ -156,10 +156,29 @@ impl DeploymentAdministration for MemoryDeployment {
         Ok(Recreated { before, after })
     }
 
+    async fn restorable(
+        &self,
+        grant: &LeaseGrant,
+        source: &RestoreSource,
+    ) -> Result<(), AdminError> {
+        self.with_source(grant, source, false).map(|_| ())
+    }
+
     async fn adopt_restore(
         &self,
         grant: &LeaseGrant,
         source: &RestoreSource,
+    ) -> Result<LeaseTerm, AdminError> {
+        self.with_source(grant, source, true)
+    }
+}
+
+impl MemoryDeployment {
+    fn with_source(
+        &self,
+        grant: &LeaseGrant,
+        source: &RestoreSource,
+        writing: bool,
     ) -> Result<LeaseTerm, AdminError> {
         let mut state = self.state();
         let mut refusal = None;
@@ -174,13 +193,13 @@ impl DeploymentAdministration for MemoryDeployment {
         };
         let store = self
             .lease
-            .restore_if_live(grant, ready)
+            .restore_if_live(grant, writing, ready)
             .map_err(unavailable)?
             .ok_or(AdminError::Deposed)?;
         if let Some(refusal) = refusal {
             return Err(refusal);
         }
-        if let Some(snapshot) = copy {
+        if let Some(snapshot) = copy.filter(|_| writing) {
             for (name, restored) in snapshot.stores {
                 state.stores.insert(
                     name,
