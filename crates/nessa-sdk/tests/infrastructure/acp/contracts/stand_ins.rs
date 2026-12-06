@@ -189,7 +189,7 @@ impl McpServerSource for NamedBySession {
 }
 
 #[tokio::test]
-async fn spec_ttoken_010_a_host_here_keeps_each_sessions_own_servers_and_leaves_the_credentials_behind(
+async fn spec_ttoken_010_a_host_here_keeps_each_sessions_own_servers_and_folder_and_leaves_the_credentials_behind(
 ) {
     let (root, config, _) = test_acp_configuration("stand-ins", 16);
     let mut config = with_stand_ins(config);
@@ -197,8 +197,9 @@ async fn spec_ttoken_010_a_host_here_keeps_each_sessions_own_servers_and_leaves_
     config
         .credential_environment
         .insert("ANTHROPIC_API_KEY".into(), "the-key".into());
-    let workspace = root.path().join("team");
-    let here = config.for_host(&here_host(workspace.clone(), "/homes/team/claude"));
+    let workspace = root.path().join("gateway-default");
+    let host = here_host(workspace.clone(), "/homes/team/claude");
+    let here = config.for_host(&host);
     let session = SessionId::new("team-chat").unwrap();
     let opened = here.mcp_servers.opened_for(Some(&session)).await.current();
     assert_eq!(opened.len(), 1);
@@ -207,7 +208,16 @@ async fn spec_ttoken_010_a_host_here_keeps_each_sessions_own_servers_and_leaves_
     let (_, held) = here.stand_ins.opened(Some(&session));
     assert!(held.is_some());
     assert!(here.credential_environment.is_empty());
-    assert_eq!(here.workspace, workspace);
+    assert_eq!(
+        here.workspace, config.workspace,
+        "a host here runs the chat in its own resolved folder, not the gateway's default"
+    );
+    assert_ne!(here.workspace, workspace);
+    let launch = here.host_launch(&host, Default::default());
+    assert_eq!(
+        launch.here.map(|launch| launch.workspace),
+        Some(config.workspace.clone())
+    );
     assert_eq!(
         here.environment.get(&OsString::from("CLAUDE_CONFIG_DIR")),
         Some(&OsString::from("/homes/team/claude"))

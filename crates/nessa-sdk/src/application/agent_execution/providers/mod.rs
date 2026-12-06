@@ -68,7 +68,7 @@ mod steering;
 pub use approval::{ApprovalMode, ApprovalModeChoice};
 pub use close::SessionCloseRequest;
 pub use deletion::{
-    ProviderSessionDeleter, ProviderSessionDeletion, ProviderSessionDeletionFuture,
+    ContextFirst, ProviderSessionDeleter, ProviderSessionDeletion, ProviderSessionDeletionFuture,
 };
 pub use executable_use::{
     ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseAdmissionOwner, ExecutableUseError,

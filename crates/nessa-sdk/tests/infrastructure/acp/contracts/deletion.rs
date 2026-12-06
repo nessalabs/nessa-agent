@@ -120,6 +120,28 @@ async fn claude_is_asked_once_and_a_successful_delete_is_reported_deleted() {
 }
 
 #[tokio::test]
+async fn spec_ttoken_011_a_deletion_in_a_context_launches_the_agent_in_that_home() {
+    let _process_slot = process_test_slot().await;
+    let (root, provider, _) = deleting("advertised");
+    let home = root.path().join("team-claude");
+    assert_eq!(
+        provider
+            .delete_session_in(
+                session(),
+                vec![("CLAUDE_CONFIG_DIR".into(), home.clone().into_os_string())]
+            )
+            .await
+            .unwrap(),
+        ProviderSessionDeletion::Deleted
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("claude-config-dir")).unwrap(),
+        home.to_string_lossy()
+    );
+    assert_gone(&root, "pid");
+}
+
+#[tokio::test]
 async fn an_agent_that_does_not_offer_deletion_is_not_asked() {
     let _process_slot = process_test_slot().await;
     let (root, provider, _) = deleting("not-advertised");
