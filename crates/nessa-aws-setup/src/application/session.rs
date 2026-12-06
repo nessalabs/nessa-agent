@@ -25,6 +25,7 @@ struct Held {
     form: Option<Form>,
     plan: Option<Plan>,
     trouble: Option<StackError>,
+    lost_executes: u32,
 }
 
 pub struct SetupSession<S, R> {
@@ -48,6 +49,7 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
                 form: None,
                 plan: None,
                 trouble: None,
+                lost_executes: 0,
             }),
         }
     }
@@ -110,6 +112,7 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
         let (setup, effects) = held.setup.apply(event);
         if setup != held.setup {
             held.trouble = None;
+            held.lost_executes = 0;
             match carried {
                 Carried::Nothing => {}
                 Carried::Form(form) => held.form = form,
@@ -121,6 +124,24 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
         effects.into_iter().map(|effect| (run, effect)).collect()
     }
 
+    fn owns(&self, run: Run, effect: &Effect) -> bool {
+        let held = self.held();
+        if held.setup.run() != run {
+            return false;
+        }
+        match (effect, held.setup.step()) {
+            (Effect::Look, Step::Looking)
+            | (Effect::Plan(_), Step::Planning(_))
+            | (Effect::Follow, Step::Following { .. })
+            | (Effect::Protect, Step::Protecting | Step::Repairing { .. })
+            | (Effect::AskRelease, Step::Verifying)
+            | (Effect::Remove, Step::Removing)
+            | (Effect::Discard { .. }, _) => true,
+            (Effect::Execute { set }, Step::Executing { set: executing }) => set == executing,
+            _ => false,
+        }
+    }
+
     fn trouble(&self, run: Run, error: StackError) {
         let mut held = self.held();
         if held.setup.run() == run {
@@ -130,6 +151,9 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
 
     async fn perform(&self, mut queue: VecDeque<(Run, Effect)>) {
         while let Some((run, effect)) = queue.pop_front() {
+            if !self.owns(run, &effect) {
+                continue;
+            }
             match self.answer(run, effect).await {
                 Ok(Some((event, carried))) => queue.extend(self.feed(event, carried)),
                 Ok(None) => {}
@@ -167,27 +191,25 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
                 self.stacks.discard(&set, offer).await?;
                 Ok(None)
             }
-            Effect::Execute { set } => {
-                let mut asks = 0;
-                loop {
-                    asks += 1;
-                    match self.stacks.execute(&set).await {
-                        Ok(answer) => return plain(Event::Executed { run, answer }),
-                        Err(error) if asks >= LOST_EXECUTE_ASKS => return Err(error),
-                        Err(StackError::Denied(reason)) => return Err(StackError::Denied(reason)),
-                        Err(StackError::Unavailable(_)) => {
-                            let lost = Event::Executed {
-                                run,
-                                answer: ExecuteAnswer::Lost,
-                            };
-                            if self.feed(lost, Carried::Nothing).is_empty() {
-                                return Ok(None);
-                            }
-                            nessa_timer::clock::sleep(self.poll).await;
-                        }
+            Effect::Execute { set } => match self.stacks.execute(&set).await {
+                Ok(answer) => plain(Event::Executed { run, answer }),
+                Err(StackError::Denied(reason)) => Err(StackError::Denied(reason)),
+                Err(StackError::Unavailable(reason)) => {
+                    let asks = {
+                        let mut held = self.held();
+                        held.lost_executes += 1;
+                        held.lost_executes
+                    };
+                    if asks >= LOST_EXECUTE_ASKS {
+                        return Err(StackError::Unavailable(reason));
                     }
+                    nessa_timer::clock::sleep(self.poll).await;
+                    plain(Event::Executed {
+                        run,
+                        answer: ExecuteAnswer::Lost,
+                    })
                 }
-            }
+            },
             Effect::Follow => loop {
                 if self.held().setup.run() != run {
                     return Ok(None);

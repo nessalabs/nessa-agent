@@ -274,3 +274,30 @@ async fn spec_awsdep_009_a_late_plan_from_an_earlier_run_does_not_replace_the_sh
     assert_eq!(after.changes.len(), 1);
     assert!(set.as_str().starts_with("nessa-2-"));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_009_an_execute_is_not_asked_again_once_the_admin_has_started_over() {
+    let cloud = MemoryCloud::empty();
+    let session = Arc::new(SetupSession::new(
+        cloud.clone(),
+        cloud.clone(),
+        release("1.0.0"),
+        Duration::from_millis(200),
+    ));
+    session.begin().await;
+    session.plan(Some(form())).await;
+    cloud.refuse_executes(1);
+    let approving = tokio::spawn({
+        let session = session.clone();
+        async move { session.approve().await }
+    });
+    while cloud.execute_asks() == 0 {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    session.again().await;
+    assert_eq!(session.view().step, Step::Offering(Offer::Create));
+    approving.await.expect("the approve finishes");
+    assert_eq!(cloud.execute_asks(), 1);
+    assert!(cloud.executions().is_empty());
+    assert_eq!(session.view().step, Step::Offering(Offer::Create));
+}

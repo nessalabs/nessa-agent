@@ -45,6 +45,8 @@ struct Cloud {
     sets: HashMap<ChangeSetId, Set>,
     made: u64,
     lose_execute_answers: u32,
+    refuse_executes: u32,
+    execute_asks: u32,
     executions: Vec<ChangeSetId>,
     plans: u32,
 }
@@ -66,6 +68,8 @@ impl MemoryCloud {
             sets: HashMap::new(),
             made: 0,
             lose_execute_answers: 0,
+            refuse_executes: 0,
+            execute_asks: 0,
             executions: Vec::new(),
             plans: 0,
         })))
@@ -99,6 +103,14 @@ impl MemoryCloud {
 
     pub fn lose_execute_answers(&self, count: u32) {
         self.cloud().lose_execute_answers = count;
+    }
+
+    pub fn refuse_executes(&self, count: u32) {
+        self.cloud().refuse_executes = count;
+    }
+
+    pub fn execute_asks(&self) -> u32 {
+        self.cloud().execute_asks
     }
 
     pub fn someone_else_updates(&self) -> bool {
@@ -233,6 +245,11 @@ impl Stacks for MemoryCloud {
 
     async fn execute(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError> {
         let mut cloud = self.cloud();
+        cloud.execute_asks += 1;
+        if cloud.refuse_executes > 0 {
+            cloud.refuse_executes -= 1;
+            return Err(StackError::Unavailable("the call was not sent".to_owned()));
+        }
         let revision = cloud.revision;
         let fits = matches!(cloud.status, Status::InReview | Status::Created);
         let answer = match cloud
