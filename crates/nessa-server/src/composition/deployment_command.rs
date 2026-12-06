@@ -106,6 +106,7 @@ pub(crate) struct RootImport<'a> {
     pub(crate) key: &'a str,
     pub(crate) now: std::time::SystemTime,
     pub(crate) initiator: Option<Initiator>,
+    pub(crate) if_absent: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -144,6 +145,23 @@ pub(crate) async fn import_root(
     audit: &dyn AuditSink,
     out: &mut dyn Write,
 ) -> Result<(), RunError> {
+    if import.if_absent {
+        let stored = secrets
+            .read(&nessa_sandbox::application::sandbox_root_ca())
+            .map_err(|error| {
+                refused(&format!(
+                    "the stored sandbox root CA was not read: {error}; nothing was changed"
+                ))
+            })?;
+        if stored.is_some() {
+            let _ = writeln!(
+                out,
+                "a sandbox root CA is already stored for deployment {}; nothing was changed",
+                import.deployment.as_str()
+            );
+            return Ok(());
+        }
+    }
     let initiator = import.initiator.ok_or_else(|| {
         refused(&"this operating system account has no login name to record as the one who imported the sandbox root CA; nothing was changed")
     })?;
@@ -194,7 +212,12 @@ pub(crate) async fn import_root(
     Ok(())
 }
 
-async fn import(cert: &str, key: &str, out: &mut dyn Write) -> Result<(), RunError> {
+async fn import(
+    cert: &str,
+    key: &str,
+    if_absent: bool,
+    out: &mut dyn Write,
+) -> Result<(), RunError> {
     let config = crate::env::Environment::from_system()?;
     let shared = config.shared_deployment().ok_or_else(|| {
         refused(&"this gateway has no shared deployment (NESSA_DEPLOYMENT_DATABASE_URL is not set)")
@@ -217,6 +240,7 @@ async fn import(cert: &str, key: &str, out: &mut dyn Write) -> Result<(), RunErr
                 now: nessa_timer::clock::wall_now(),
                 initiator: super::account_name::login()
                     .and_then(|login| Initiator::operator(&login)),
+                if_absent,
             },
             &DiskRootFiles,
             secrets.sandbox_secrets().as_ref(),
@@ -334,8 +358,13 @@ pub(super) async fn execute(command: DeploymentCommand) -> Result<(), RunError> 
     {
         return restore(source_url, &confirm, &mut out).await;
     }
-    if let DeploymentCommand::ImportSandboxCa { cert, key } = &command {
-        return import(cert, key, &mut out).await;
+    if let DeploymentCommand::ImportSandboxCa {
+        cert,
+        key,
+        if_absent,
+    } = &command
+    {
+        return import(cert, key, *if_absent, &mut out).await;
     }
     let shared = DeploymentDatabase::from_system()?.ok_or_else(|| {
         refused(&"this gateway has no shared deployment (NESSA_DEPLOYMENT_DATABASE_URL is not set)")
@@ -530,6 +559,7 @@ mod tests {
             key: KEY,
             now: std::time::SystemTime::now(),
             initiator,
+            if_absent: false,
         }
     }
 
@@ -565,6 +595,52 @@ mod tests {
         )
         .unwrap()
         .map(|held| String::from_utf8_lossy(&held).into_owned())
+    }
+
+    #[tokio::test]
+    async fn spec_srca_005_an_import_if_absent_stores_the_first_root_and_keeps_it_afterwards() {
+        let deployment = DeploymentId::new("acme").unwrap();
+        let secrets = nessa_sandbox::infrastructure::MemorySandboxSecrets::new();
+        let audit = MemoryAudit::default();
+        let (first, second) = (root(), root());
+        let mut out = Vec::new();
+        for pair in [&first, &second] {
+            super::import_root(
+                super::RootImport {
+                    if_absent: true,
+                    ..importing(&deployment, operator())
+                },
+                &Held::pair(pair),
+                &secrets,
+                &audit,
+                &mut out,
+            )
+            .await
+            .unwrap();
+        }
+        assert_eq!(audit.events().len(), 1, "the second run recorded nothing");
+        assert!(held(&secrets)
+            .unwrap()
+            .contains(first.1.lines().nth(1).unwrap()));
+        assert!(!held(&secrets)
+            .unwrap()
+            .contains(second.1.lines().nth(1).unwrap()));
+        let said = String::from_utf8(out).unwrap();
+        assert!(said.contains("already stored"), "{said}");
+        let mut out = Vec::new();
+        super::import_root(
+            super::RootImport {
+                if_absent: true,
+                ..importing(&deployment, None)
+            },
+            &Held(Vec::new()),
+            &secrets,
+            &audit,
+            &mut out,
+        )
+        .await
+        .expect("a stored root is kept without an operator or files");
+        assert_eq!(audit.events().len(), 1);
     }
 
     #[tokio::test]

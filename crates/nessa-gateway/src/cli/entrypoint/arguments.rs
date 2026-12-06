@@ -2,15 +2,24 @@ use std::path::PathBuf;
 
 use nessa_agent_install::domain::AgentName;
 
-pub const DEPLOYMENT_HELP: &str = "nessa deployment check\nnessa deployment recreate --confirm DEPLOYMENT\nnessa deployment adopt-restore --source-url URL --confirm DEPLOYMENT\nnessa deployment import-sandbox-ca --cert FILE --key FILE\n\nAdministers the shared deployment this machine's gateway settings name.\ncheck and recreate need only NESSA_DEPLOYMENT_DATABASE_URL and NESSA_DEPLOYMENT_ID.\nadopt-restore and import-sandbox-ca run on a gateway machine with the gateway's whole settings.\n\n  check          lists each part of the deployment's database with the version found\n                 and the version this build needs. It writes nothing. It fails when a\n                 part is from another version.\n  recreate       deletes every record of the deployment except the model usage ledger\n                 and the audit records, and makes its database parts again, empty, for\n                 this build. It is refused while a gateway of the deployment is\n                 running. DEPLOYMENT must be this deployment's id.\n  adopt-restore  replaces the deployment's records with those of a scratch database\n                 restored to an earlier time (URL). Stop the deployment's gateways\n                 and its model egress first. It destroys the deployment's sandboxes,\n                 copies the records, ends every browser session and records who ran\n                 it. The model usage ledger and the audit records are kept.\n  import-sandbox-ca  stores the root certificate authority that signs the deployment's\n                 sandbox certificates: FILE is a PEM file, one for the self-signed root\n                 certificate and one for its PKCS#8 private key. Stop the deployment's\n                 gateways first. The key is sealed with the cell's key, and who ran\n                 it is recorded. Running it again replaces the root.\n";
+pub const DEPLOYMENT_HELP: &str = "nessa deployment check\nnessa deployment recreate --confirm DEPLOYMENT\nnessa deployment adopt-restore --source-url URL --confirm DEPLOYMENT\nnessa deployment import-sandbox-ca --cert FILE --key FILE [--if-absent]\n\nAdministers the shared deployment this machine's gateway settings name.\ncheck and recreate need only NESSA_DEPLOYMENT_DATABASE_URL and NESSA_DEPLOYMENT_ID.\nadopt-restore and import-sandbox-ca run on a gateway machine with the gateway's whole settings.\n\n  check          lists each part of the deployment's database with the version found\n                 and the version this build needs. It writes nothing. It fails when a\n                 part is from another version.\n  recreate       deletes every record of the deployment except the model usage ledger\n                 and the audit records, and makes its database parts again, empty, for\n                 this build. It is refused while a gateway of the deployment is\n                 running. DEPLOYMENT must be this deployment's id.\n  adopt-restore  replaces the deployment's records with those of a scratch database\n                 restored to an earlier time (URL). Stop the deployment's gateways\n                 and its model egress first. It destroys the deployment's sandboxes,\n                 copies the records, ends every browser session and records who ran\n                 it. The model usage ledger and the audit records are kept.\n  import-sandbox-ca  stores the root certificate authority that signs the deployment's\n                 sandbox certificates: FILE is a PEM file, one for the self-signed root\n                 certificate and one for its PKCS#8 private key. Stop the deployment's\n                 gateways first. The key is sealed with the cell's key, and who ran\n                 it is recorded. Running it again replaces the root; with --if-absent a root\n                 that is already stored is kept and nothing is changed.\n";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DeploymentCommand {
     Help,
     Check,
-    Recreate { confirm: String },
-    AdoptRestore { source_url: String, confirm: String },
-    ImportSandboxCa { cert: String, key: String },
+    Recreate {
+        confirm: String,
+    },
+    AdoptRestore {
+        source_url: String,
+        confirm: String,
+    },
+    ImportSandboxCa {
+        cert: String,
+        key: String,
+        if_absent: bool,
+    },
 }
 
 pub const EGRESS_HELP: &str = "nessa egress serve\n\nRuns the model egress until stopped. Agents send their model requests here with a\nturn token; the egress checks the token, admits the request against the cost limits,\nforwards it with the payer's provider key and writes one ledger row for it.\n\n  NESSA_EGRESS_LISTEN          a loopback HOST:PORT to listen on (required)\n  NESSA_EGRESS_PRICE_BOOK      a price book file (default: the prices this build ships)\n  NESSA_EGRESS_ANTHROPIC_URL   the Anthropic API base (default https://api.anthropic.com)\n  NESSA_EGRESS_OPENAI_URL      the OpenAI API base (default https://api.openai.com/v1)\n  NESSA_TURN_SIGNER_DIR        the turn-token signer folder (default: the namespace's turn-signer/)\n\nThe namespace is the one NESSA_DATA_DIR, NESSA_STAGE and NESSA_INSTANCE select.\nProvider keys are read from the deployment's secrets store, where the gateway's\nmodelAccount.setKey saves them. The ledger is the namespace's egress/ledger.sqlite, the file the gateway reads limits\nand usage from. A shared deployment (and its Postgres ledger,\nNESSA_LEDGER_DATABASE_URL) is refused until the sandbox mTLS listener exists.\n";
@@ -252,17 +261,20 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
                         confirm: confirm.clone(),
                     }))
                 }
-                [import, cert_flag, cert, key_flag, key]
+                [import, cert_flag, cert, key_flag, key, rest @ ..]
                     if import == "import-sandbox-ca"
                         && cert_flag == "--cert"
                         && key_flag == "--key"
                         && [cert, key]
                             .iter()
-                            .all(|value| !value.is_empty() && !value.starts_with('-')) =>
+                            .all(|value| !value.is_empty() && !value.starts_with('-'))
+                        && matches!(rest, [] | [_])
+                        && rest.iter().all(|flag| flag == "--if-absent") =>
                 {
                     Ok(Command::Deployment(DeploymentCommand::ImportSandboxCa {
                         cert: cert.clone(),
                         key: key.clone(),
+                        if_absent: !rest.is_empty(),
                     }))
                 }
                 _ => Err(DEPLOYMENT_HELP.into()),

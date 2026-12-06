@@ -1,6 +1,13 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
@@ -268,7 +275,7 @@ test("[AWSDEP-006|test|no-sandboxes-without-an-image] the gateway is told to run
     new URL("../lib/boot/gateway-boot.sh", import.meta.url),
     "utf8",
   )
-  assert.equal(script.match(/NESSA_SANDBOX_PROVIDER/g)?.length, 1)
+  assert.equal(script.match(/NESSA_SANDBOX_PROVIDER=/g)?.length, 1)
   assert.ok(script.includes("\nsandbox_settings >> /etc/nessa/gateway.env\n"))
   assert.ok(/^NESSA_BLOB_PREFIX=d_\$NESSA_DEPLOYMENT_ID\/$/m.test(script))
 })
@@ -282,6 +289,96 @@ test("[AWSDEP-006|test|checks-the-database-before-it-starts] the gateway starts 
   const steps = [
     "ExecStartPre=/opt/nessa/database-env\n",
     "ExecStartPre=/opt/nessa/current/nessa deployment check\n",
+    "ExecStart=/opt/nessa/current/nessa server ",
+  ].map((step) => unit.indexOf(step))
+  assert.ok(
+    steps.every((at) => at >= 0),
+    JSON.stringify(steps),
+  )
+  assert.deepEqual(
+    steps,
+    [...steps].sort((a, b) => a - b),
+  )
+})
+
+function sandboxRoot(provider: string, stored = "") {
+  const script = readFileSync(
+    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
+    "utf8",
+  )
+  const found = script.match(
+    /^cat > \/opt\/nessa\/sandbox-root <<'SCRIPT'\n([\s\S]*?)\nSCRIPT$/m,
+  )
+  assert.ok(found, "the sandbox root step is in the boot script")
+  const run = mkdtempSync(join(tmpdir(), "nessa-root-"))
+  const nessa = join(run, "nessa")
+  writeFileSync(
+    nessa,
+    `#!/bin/bash
+echo "$*" > "${run}/asked"
+openssl x509 -in "$4" -noout -ext basicConstraints,keyUsage > "${run}/root" 2>&1
+openssl pkey -in "$6" -noout && head -1 "$6" > "${run}/key"
+stat -c %a "$6" > "${run}/mode"
+exit ${stored === "fails" ? 1 : 0}
+`,
+    { mode: 0o755 },
+  )
+  const step = spawnSync(
+    "bash",
+    ["-c", found[1].replaceAll("/opt/nessa/current/nessa", nessa)],
+    {
+      env: {
+        PATH: process.env.PATH,
+        RUNTIME_DIRECTORY: run,
+        ...(provider ? { NESSA_SANDBOX_PROVIDER: provider } : {}),
+      },
+      encoding: "utf8",
+    },
+  )
+  const read = (name: string) =>
+    existsSync(join(run, name)) ? readFileSync(join(run, name), "utf8").trim() : undefined
+  return {
+    status: step.status,
+    asked: read("asked"),
+    root: read("root"),
+    key: read("key"),
+    mode: read("mode"),
+    left: readdirSync(run).filter((name) => name.startsWith("sandbox-root.")),
+  }
+}
+
+test("[AWSDEP-006|test|brings-in-a-sandbox-root-before-it-starts] a gateway told to run sandboxes makes a root and imports it, once, before it starts", () => {
+  assert.deepEqual(sandboxRoot(""), {
+    status: 0,
+    asked: undefined,
+    root: undefined,
+    key: undefined,
+    mode: undefined,
+    left: [],
+  })
+  const made = sandboxRoot("ec2")
+  assert.equal(made.status, 0)
+  assert.match(
+    made.asked ?? "",
+    /^deployment import-sandbox-ca --cert \S+\/root\.pem --key \S+\/root\.key --if-absent$/,
+  )
+  assert.match(made.root ?? "", /CA:TRUE, pathlen:0/)
+  assert.match(made.root ?? "", /Certificate Sign/)
+  assert.equal(made.key, "-----BEGIN PRIVATE KEY-----")
+  assert.equal(made.mode, "600")
+  assert.deepEqual(made.left, [], "the key does not outlive the step")
+  const refused = sandboxRoot("ec2", "fails")
+  assert.equal(refused.status, 1, "a refused import stops the start")
+  assert.deepEqual(refused.left, [], "the key does not outlive a refused import")
+
+  const script = readFileSync(
+    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
+    "utf8",
+  )
+  const unit = script.slice(script.indexOf("nessa-gateway.service <<"))
+  const steps = [
+    "ExecStartPre=/opt/nessa/current/nessa deployment check\n",
+    "ExecStartPre=/opt/nessa/sandbox-root\n",
     "ExecStart=/opt/nessa/current/nessa server ",
   ].map((step) => unit.indexOf(step))
   assert.ok(

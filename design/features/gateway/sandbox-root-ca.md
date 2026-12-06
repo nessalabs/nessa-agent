@@ -25,6 +25,8 @@ secrets store's (`docs/state/services/gateway/deployment-secrets.md`).
   Required scenarios: an-import-records-who-ran-it-which-root-and-which-it-replaced, an-import-with-no-one-to-name-an-unread-file-or-a-bad-root-writes-nothing, an-audit-that-fails-or-stalls-fails-the-command-and-says-the-import-happened
 - **SRCA-004**: A shared deployment outside the `ci` stage never makes up a root. With a sandbox provider set and no imported root, its gateway refuses to start and names the command. A laptop gateway, which has no shared deployment, and the `ci` stage keep making their own root when none is stored. A stored root is never overwritten by a start.
   Required scenarios: a-shared-deployment-outside-ci-starts-only-with-an-imported-root
+- **SRCA-005**: With `--if-absent` the command stores the root only when none is stored. When one is, it keeps it, reads neither file, writes no audit record, says so and succeeds, so a machine can run it before every start of its gateway and import exactly once. It still takes the lease, so it is still refused while a gateway of the deployment leads.
+  Required scenarios: an-import-if-absent-stores-the-first-root-and-keeps-it-afterwards
 
 ## Evidence
 

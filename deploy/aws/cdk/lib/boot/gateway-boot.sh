@@ -135,6 +135,21 @@ printf 'NESSA_DEPLOYMENT_DATABASE_URL=%s\n' "$url" > /run/nessa/database.env
 SCRIPT
 chmod 0755 /opt/nessa/database-env
 
+cat > /opt/nessa/sandbox-root <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+[ -n "${NESSA_SANDBOX_PROVIDER:-}" ] || exit 0
+umask 077
+dir=$(mktemp -d "${RUNTIME_DIRECTORY:-/run/nessa}/sandbox-root.XXXXXX")
+trap 'rm -rf "$dir"' EXIT
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
+  -keyout "$dir/root.key" -out "$dir/root.pem" -subj "/CN=Nessa sandbox root" \
+  -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
+  -addext "keyUsage=critical,keyCertSign,cRLSign" 2>/dev/null
+/opt/nessa/current/nessa deployment import-sandbox-ca --cert "$dir/root.pem" --key "$dir/root.key" --if-absent
+SCRIPT
+chmod 0755 /opt/nessa/sandbox-root
+
 cat > /etc/systemd/system/nessa-gateway.service <<'UNIT'
 [Unit]
 Description=Nessa team gateway
@@ -151,6 +166,7 @@ EnvironmentFile=/etc/nessa/gateway.env
 EnvironmentFile=-/run/nessa/database.env
 ExecStartPre=/opt/nessa/database-env
 ExecStartPre=/opt/nessa/current/nessa deployment check
+ExecStartPre=/opt/nessa/sandbox-root
 ExecStart=/opt/nessa/current/nessa server --runtime /opt/nessa/current
 Restart=always
 RestartSec=5s
