@@ -202,8 +202,8 @@ The conversation stress check runs its plan split over `STRESS_SHARDS`
 runners (`scripts/ci-plan.mjs`), each with `--shard i/n`
 (`verification/desktop/scripts/lib/stress-plan.mjs`). The plan is made whole
 and then divided, so the n shards together run every planned step exactly
-once, each in the plan's order. Shard 1 holds every step that changes or
-reads the access mode (switches, raises, permission answers, the steps the
+once, each in the plan's order. Shard 1 holds every step the plan assigns
+or tracks an access mode for (switches, raises, permission answers, the steps the
 plan switches to Ask for, and the reply turns that fill up `rounds`), so the
 modes the plan wrote still hold. Every other shard starts in Ask, and before
 a step whose mode in the whole plan differs from its own it inserts a plain

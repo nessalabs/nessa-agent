@@ -186,7 +186,7 @@ export function describe(steps) {
     .map((step) => {
       const extra =
         step.kind === "switch" || step.kind === "refused-access" || step.kind === "raise"
-          ? ` ${step.from}→${step.to}${step.during ? " during a turn" : ""}`
+          ? ` ${step.from}→${step.to}${step.during ? " during a turn" : ""}${step.setup ? " (shard setup)" : ""}`
           : step.kind === "restart"
             ? ` ${step.signal}`
             : step.kind === "long"
