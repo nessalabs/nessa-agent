@@ -201,6 +201,7 @@ export class Gateway extends Construct {
     clientId: string
     userPoolId: string
     cellKeyArn: string
+    organizationKeyArn: string
     blobBucket: string
     databaseEndpoint: string
     databaseSecretArn: string
@@ -224,6 +225,7 @@ export class Gateway extends Construct {
       NESSA_IDENTITY_USER_POOL_ID: values.userPoolId,
       NESSA_IDENTITY_ADMIN_ROLE: ADMIN_GROUP,
       NESSA_CELL_KEY_ARN: values.cellKeyArn,
+      NESSA_ORGANIZATION_KEY_ARN: values.organizationKeyArn,
       NESSA_BLOB_BUCKET: values.blobBucket,
       NESSA_DATABASE_ENDPOINT: values.databaseEndpoint,
       NESSA_DATABASE_SECRET_ARN: values.databaseSecretArn,

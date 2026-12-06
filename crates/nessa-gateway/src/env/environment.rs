@@ -5,7 +5,7 @@ use super::source::EnvSource;
 use super::stage::Stage;
 use super::stage_port::stage_port;
 use crate::core::served_origin::{PublicOrigin, ServedOrigin};
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
 /// The longest unix socket path this platform binds: `sun_path` less its
 /// closing NUL (108 bytes on Linux, 104 on macOS and the BSDs).
@@ -38,7 +38,18 @@ pub struct Environment {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SandboxProviderConfig {
-    LocalProcess { runner: PathBuf },
+    LocalProcess {
+        runner: PathBuf,
+        timing: SandboxTimingConfig,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SandboxTimingConfig {
+    pub idle_sleep: Option<Duration>,
+    pub wake: Option<Duration>,
+    pub lost_runner: Option<Duration>,
+    pub sweep: Option<Duration>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -248,6 +259,12 @@ fn load_sandbox_provider(
             Some(runner) if std::path::Path::new(&runner).is_absolute() => {
                 Ok(Some(SandboxProviderConfig::LocalProcess {
                     runner: PathBuf::from(runner),
+                    timing: SandboxTimingConfig {
+                        idle_sleep: read_millis(source, key::SANDBOX_IDLE_SLEEP_MS)?,
+                        wake: read_millis(source, key::SANDBOX_WAKE_MS)?,
+                        lost_runner: read_millis(source, key::SANDBOX_LOST_RUNNER_MS)?,
+                        sweep: read_millis(source, key::SANDBOX_SWEEP_MS)?,
+                    },
                 }))
             }
             _ => Err(EnvironmentError::Backend(
@@ -260,6 +277,21 @@ fn load_sandbox_provider(
         Some(_) => Err(EnvironmentError::Backend(
             "NESSA_SANDBOX_PROVIDER must be fly or local-process",
         )),
+    }
+}
+
+fn read_millis(
+    source: &impl EnvSource,
+    name: &'static str,
+) -> Result<Option<Duration>, EnvironmentError> {
+    match read_optional(source, name)? {
+        None => Ok(None),
+        Some(value) => match value.parse::<u64>() {
+            Ok(millis) if millis > 0 => Ok(Some(Duration::from_millis(millis))),
+            _ => Err(EnvironmentError::Backend(
+                "a NESSA_SANDBOX_*_MS value must be a whole number of milliseconds above zero",
+            )),
+        },
     }
 }
 
@@ -295,9 +327,7 @@ fn load_shared_deployment(
     let lease_ttl = match read_optional(source, key::LEASE_TTL_MS)? {
         None => nessa_deployment::application::DEFAULT_LEASE_TTL,
         Some(value) => match value.parse::<u64>() {
-            Ok(millis) if (100..=600_000).contains(&millis) => {
-                std::time::Duration::from_millis(millis)
-            }
+            Ok(millis) if (100..=600_000).contains(&millis) => Duration::from_millis(millis),
             _ => {
                 return Err(EnvironmentError::Backend(
                     "NESSA_LEASE_TTL_MS must be between 100 and 600000",
@@ -502,9 +532,32 @@ mod tests {
             .set(SANDBOX_RUNNER, runner.to_str().unwrap());
         assert_eq!(
             Environment::load(&local).unwrap().sandbox_provider(),
-            Some(&SandboxProviderConfig::LocalProcess { runner })
+            Some(&SandboxProviderConfig::LocalProcess {
+                runner: runner.clone(),
+                timing: SandboxTimingConfig::default(),
+            })
+        );
+        let timed = local
+            .clone()
+            .set(key::SANDBOX_IDLE_SLEEP_MS, "2000")
+            .set(key::SANDBOX_WAKE_MS, "3000")
+            .set(key::SANDBOX_LOST_RUNNER_MS, "4000")
+            .set(key::SANDBOX_SWEEP_MS, "500");
+        assert_eq!(
+            Environment::load(&timed).unwrap().sandbox_provider(),
+            Some(&SandboxProviderConfig::LocalProcess {
+                runner: runner.clone(),
+                timing: SandboxTimingConfig {
+                    idle_sleep: Some(Duration::from_millis(2000)),
+                    wake: Some(Duration::from_millis(3000)),
+                    lost_runner: Some(Duration::from_millis(4000)),
+                    sweep: Some(Duration::from_millis(500)),
+                },
+            })
         );
         for refused in [
+            local.clone().set(key::SANDBOX_IDLE_SLEEP_MS, "0"),
+            local.clone().set(key::SANDBOX_WAKE_MS, "soon"),
             MockEnv::new()
                 .set(STAGE, "alpha")
                 .set(SANDBOX_PROVIDER, "local-process")

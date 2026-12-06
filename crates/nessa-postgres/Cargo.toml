@@ -14,7 +14,9 @@ adapter = true
 [dependencies]
 async-trait = "0.1"
 event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "c7b827c91732d71b64f67127111faba1a764a326", default-features = false, features = ["postgres"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 nessa-deployment = { path = "../nessa-deployment" }
+nessa-placement = { path = "../nessa-placement" }
 nessa-timer = { path = "../nessa-timer" }
 sha2 = "0.10"
 tokio = { version = "1", features = ["sync", "rt", "rt-multi-thread", "time"] }
@@ -23,6 +25,7 @@ tokio-postgres = { version = "=0.7.19", default-features = false, features = ["r
 [dev-dependencies]
 async-trait = "0.1"
 nessa-deployment = { path = "../nessa-deployment", features = ["contract-tests"] }
+nessa-placement = { path = "../nessa-placement", features = ["contract-tests"] }
 nessa-sdk = { path = "../nessa-sdk", features = ["postgres"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

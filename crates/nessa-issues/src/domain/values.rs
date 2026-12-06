@@ -90,6 +90,15 @@ pub enum Status {
 }
 
 impl Status {
+    pub const ALL: [Self; 6] = [
+        Self::Backlog,
+        Self::Todo,
+        Self::Working,
+        Self::Review,
+        Self::Done,
+        Self::Canceled,
+    ];
+
     pub fn is_closed(self) -> bool {
         matches!(self, Self::Done | Self::Canceled)
     }
@@ -106,15 +115,7 @@ impl Status {
     }
 
     pub fn parse(value: &str) -> Option<Self> {
-        Some(match value {
-            "backlog" => Self::Backlog,
-            "todo" => Self::Todo,
-            "working" => Self::Working,
-            "review" => Self::Review,
-            "done" => Self::Done,
-            "canceled" => Self::Canceled,
-            _ => return None,
-        })
+        Self::ALL.into_iter().find(|each| each.as_str() == value)
     }
 }
 

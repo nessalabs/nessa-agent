@@ -69,6 +69,7 @@ import { probes as connectorRefresh } from "./probes/connector-refresh.mjs"
 import { probes as teamProfile } from "./probes/team-profile.mjs"
 import { probes as sandboxController } from "./probes/sandbox-controller.mjs"
 import { probes as sandboxLifecycle } from "./probes/sandbox-lifecycle.mjs"
+import { probes as sandboxLostLease } from "./probes/sandbox-lost-lease.mjs"
 import { probes as sandboxEc2Key } from "./probes/sandbox-ec2-key.mjs"
 import { probes as awsTeamGatewaySetup } from "./probes/aws-team-gateway-setup.mjs"
 import { probes as sandboxProviderKey } from "./probes/sandbox-provider-key.mjs"
@@ -77,6 +78,7 @@ import { probes as sandboxRuns } from "./probes/sandbox-runs.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as cellRouting } from "./probes/cell-routing.mjs"
+import { probes as tenancyRow } from "./probes/tenancy-row.mjs"
 import { probes as listFeed } from "./probes/list-feed.mjs"
 import { probes as listFirstRows } from "./probes/list-first-rows.mjs"
 import { probes as saveTakeover } from "./probes/save-takeover.mjs"
@@ -146,6 +148,7 @@ const probes = [
   ...teamProfile,
   ...sandboxController,
   ...sandboxLifecycle,
+  ...sandboxLostLease,
   ...sandboxEc2Key,
   ...awsTeamGatewaySetup,
   ...sandboxProviderKey,
@@ -154,6 +157,7 @@ const probes = [
   ...hostedRestore,
   ...costLimits,
   ...cellRouting,
+  ...tenancyRow,
   ...listFeed,
   ...listFirstRows,
   ...saveTakeover,

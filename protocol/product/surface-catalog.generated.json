@@ -1625,6 +1625,13 @@
       "destructive": false
     },
     {
+      "name": "usage.summary",
+      "params": "UsageSummaryParams",
+      "grant": "usage.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "modelAccount.get",
       "params": "ModelAccountParams",
       "grant": "credential.manage",

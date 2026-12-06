@@ -138,6 +138,8 @@ jobs:
           # The local sandbox host and runner (stress step sandboxLifecycle).
           cargo build -p nessa-sandbox --features contract-tests --bins
           cargo build -p nessa-sandbox-runner --bins
+          # The key service a replica pair seals its secrets with (stress fixture enterpriseOrg).
+          cargo build -p nessa-kms-aws --features fake --bins
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       # The peer step enrolls through this example.

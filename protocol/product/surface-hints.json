@@ -785,6 +785,7 @@
   "budget.set": { "readOnly": false, "destructive": false },
   "budget.remove": { "readOnly": false, "destructive": true },
   "modelUsage.list": { "readOnly": true, "destructive": false },
+  "usage.summary": { "readOnly": true, "destructive": false },
   "modelAccount.get": { "readOnly": true, "destructive": false },
   "modelAccount.setKey": { "readOnly": false, "destructive": false },
   "modelAccount.clearKey": { "readOnly": false, "destructive": true },

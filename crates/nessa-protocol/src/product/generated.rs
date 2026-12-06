@@ -8447,6 +8447,7 @@ pub mod product_method {
     pub const BUDGET_SET: &str = "budget.set";
     pub const BUDGET_REMOVE: &str = "budget.remove";
     pub const MODEL_USAGE_LIST: &str = "modelUsage.list";
+    pub const USAGE_SUMMARY: &str = "usage.summary";
     pub const MODEL_ACCOUNT_GET: &str = "modelAccount.get";
     pub const MODEL_ACCOUNT_SET_KEY: &str = "modelAccount.setKey";
     pub const MODEL_ACCOUNT_CLEAR_KEY: &str = "modelAccount.clearKey";
@@ -8666,7 +8667,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 261
+                items.len() <= 262
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -8939,6 +8940,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "budget.set",
     "budget.remove",
     "modelUsage.list",
+    "usage.summary",
     "modelAccount.get",
     "modelAccount.setKey",
     "modelAccount.clearKey",
@@ -9516,6 +9518,8 @@ pub enum ProductMethod {
     BudgetRemove,
     /// `modelUsage.list`
     ModelUsageList,
+    /// `usage.summary`
+    UsageSummary,
     /// `modelAccount.get`
     ModelAccountGet,
     /// `modelAccount.setKey`
@@ -9797,6 +9801,7 @@ impl ProductMethod {
         ProductMethod::BudgetSet,
         ProductMethod::BudgetRemove,
         ProductMethod::ModelUsageList,
+        ProductMethod::UsageSummary,
         ProductMethod::ModelAccountGet,
         ProductMethod::ModelAccountSetKey,
         ProductMethod::ModelAccountClearKey,
@@ -10071,6 +10076,7 @@ impl ProductMethod {
             "budget.set" => Some(ProductMethod::BudgetSet),
             "budget.remove" => Some(ProductMethod::BudgetRemove),
             "modelUsage.list" => Some(ProductMethod::ModelUsageList),
+            "usage.summary" => Some(ProductMethod::UsageSummary),
             "modelAccount.get" => Some(ProductMethod::ModelAccountGet),
             "modelAccount.setKey" => Some(ProductMethod::ModelAccountSetKey),
             "modelAccount.clearKey" => Some(ProductMethod::ModelAccountClearKey),
@@ -10342,6 +10348,7 @@ impl ProductMethod {
             ProductMethod::BudgetSet => "budget.set",
             ProductMethod::BudgetRemove => "budget.remove",
             ProductMethod::ModelUsageList => "modelUsage.list",
+            ProductMethod::UsageSummary => "usage.summary",
             ProductMethod::ModelAccountGet => "modelAccount.get",
             ProductMethod::ModelAccountSetKey => "modelAccount.setKey",
             ProductMethod::ModelAccountClearKey => "modelAccount.clearKey",
@@ -10611,6 +10618,7 @@ impl ProductMethod {
             ProductMethod::BudgetSet => Some("budget.manage"),
             ProductMethod::BudgetRemove => Some("budget.manage"),
             ProductMethod::ModelUsageList => Some("usage.read"),
+            ProductMethod::UsageSummary => Some("usage.read"),
             ProductMethod::ModelAccountGet => Some("credential.manage"),
             ProductMethod::ModelAccountSetKey => Some("credential.manage"),
             ProductMethod::ModelAccountClearKey => Some("credential.manage"),
@@ -10881,6 +10889,7 @@ impl ProductMethod {
             ProductMethod::BudgetSet => false,
             ProductMethod::BudgetRemove => false,
             ProductMethod::ModelUsageList => false,
+            ProductMethod::UsageSummary => false,
             ProductMethod::ModelAccountGet => false,
             ProductMethod::ModelAccountSetKey => false,
             ProductMethod::ModelAccountClearKey => false,
@@ -11149,6 +11158,7 @@ impl ProductMethod {
             ProductMethod::BudgetSet => ProductLane::Requests,
             ProductMethod::BudgetRemove => ProductLane::Requests,
             ProductMethod::ModelUsageList => ProductLane::Requests,
+            ProductMethod::UsageSummary => ProductLane::Requests,
             ProductMethod::ModelAccountGet => ProductLane::Requests,
             ProductMethod::ModelAccountSetKey => ProductLane::Requests,
             ProductMethod::ModelAccountClearKey => ProductLane::Requests,
@@ -11436,6 +11446,7 @@ impl ProductMethod {
             ProductMethod::BudgetSet => Some(&["BudgetChangeResult"]),
             ProductMethod::BudgetRemove => Some(&["BudgetChangeResult"]),
             ProductMethod::ModelUsageList => Some(&["ModelUsageListResult"]),
+            ProductMethod::UsageSummary => Some(&["UsageSummaryResult"]),
             ProductMethod::ModelAccountGet => Some(&["ModelAccountView"]),
             ProductMethod::ModelAccountSetKey => Some(&["ModelAccountChangeResult"]),
             ProductMethod::ModelAccountClearKey => Some(&["ModelAccountChangeResult"]),
@@ -12268,6 +12279,9 @@ impl ProductMethod {
             ProductMethod::ModelUsageList => ProductParams::ModelUsageList(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::UsageSummary => ProductParams::UsageSummary(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ModelAccountGet => ProductParams::ModelAccountGet(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -12568,6 +12582,7 @@ pub enum ProductParams {
     BudgetSet(BudgetSetParams),
     BudgetRemove(BudgetRemoveParams),
     ModelUsageList(ModelUsageListParams),
+    UsageSummary(UsageSummaryParams),
     ModelAccountGet(ModelAccountParams),
     ModelAccountSetKey(ModelAccountSetKeyParams),
     ModelAccountClearKey(ModelAccountClearKeyParams),
@@ -12860,6 +12875,7 @@ impl ProductParams {
             ProductParams::BudgetSet(_) => ProductMethod::BudgetSet,
             ProductParams::BudgetRemove(_) => ProductMethod::BudgetRemove,
             ProductParams::ModelUsageList(_) => ProductMethod::ModelUsageList,
+            ProductParams::UsageSummary(_) => ProductMethod::UsageSummary,
             ProductParams::ModelAccountGet(_) => ProductMethod::ModelAccountGet,
             ProductParams::ModelAccountSetKey(_) => ProductMethod::ModelAccountSetKey,
             ProductParams::ModelAccountClearKey(_) => ProductMethod::ModelAccountClearKey,

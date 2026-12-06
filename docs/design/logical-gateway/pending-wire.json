@@ -34,20 +34,8 @@
       ]
     },
     "P3-3": {
-      "methods": {
-        "usage.summary": {
-          "params": "UsageSummaryParams",
-          "grant": "usage.read",
-          "lane": "requests",
-          "result": "UsageSummaryResult"
-        }
-      },
-      "surfaceHints": {
-        "usage.summary": {
-          "readOnly": true,
-          "destructive": false
-        }
-      },
+      "methods": {},
+      "surfaceHints": {},
       "edits": []
     }
   }

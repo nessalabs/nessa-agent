@@ -294,15 +294,16 @@ pub use ports::{
     AttachmentRelease, AttachmentReleaseCause, ChangeCursor, Changed, ChangedConversations,
     ConversationAttachments, ConversationCreation, ConversationCreationAudit,
     ConversationCreationAuditRecord, ConversationCreationCause, ConversationCreationDisposition,
-    ConversationDeletionAudit, ConversationDeletionAuditRecord, ConversationDeletionCause,
-    ConversationFileLinkAudit, ConversationFileLinkAuditRecord, ConversationFileLinkCause,
-    ConversationFileLinkState, ConversationFuture, ConversationListing,
+    ConversationCreations, ConversationDeletionAudit, ConversationDeletionAuditRecord,
+    ConversationDeletionCause, ConversationFileLinkAudit, ConversationFileLinkAuditRecord,
+    ConversationFileLinkCause, ConversationFileLinkState, ConversationFuture, ConversationListing,
     ConversationModeApplication, ConversationModeAudit, ConversationModeAuditPhase,
     ConversationModeRequest, ConversationModeRequestState, ConversationOwnershipState,
-    ConversationRepository, ConversationSummaries, HeldRange, HeldRangeError, ListedConversation,
-    ListedConversations, ObservationCursor, ObservedConversations, OwnerTransfer, RuntimeReadiness,
-    SentFrom, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, TurnUsage,
-    UnfinishedDeletions, UnfinishedMark, UnfinishedTurns, UsageLedger, WaitingAutoPick,
+    ConversationRepository, ConversationSummaries, CreationCount, HeldRange, HeldRangeError,
+    ListedConversation, ListedConversations, ObservationCursor, ObservedConversations,
+    OwnerTransfer, RuntimeReadiness, SentFrom, SubmittedFile, SubmittedImage, SubmittedMessage,
+    SubmittedUpload, TurnUsage, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns, UsageLedger,
+    WaitingAutoPick,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use provider_sessions::{
