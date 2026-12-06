@@ -319,6 +319,7 @@
       ],
       "creates": [
         "crates/nessa-sql/",
+    "crates/nessa-secrets/",
         "crates/nessa-conversation/src/infrastructure/postgres/",
         "crates/nessa-conversation/src/application/ports/",
         "crates/nessa-issues/src/infrastructure/postgres/",

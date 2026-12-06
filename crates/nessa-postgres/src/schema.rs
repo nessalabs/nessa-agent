@@ -184,7 +184,7 @@ async fn assign_schema(
     Ok(())
 }
 
-pub(crate) fn valid_identifier(name: &str) -> bool {
+pub fn valid_identifier(name: &str) -> bool {
     let bytes = name.as_bytes();
     !bytes.is_empty()
         && bytes.len() <= MAX_NAME

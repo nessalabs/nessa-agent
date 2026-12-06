@@ -78,6 +78,34 @@ pub(crate) trait Engine: Send + Sync + 'static {
     fn raise(&self, epoch: Epoch) -> Result<(), SqlError>;
 
     fn dialect(&self) -> Dialect;
+
+    fn reader(&self) -> Arc<dyn Engine>;
+}
+
+#[derive(Clone)]
+pub struct SqlReader {
+    engine: Arc<dyn Engine>,
+}
+
+impl SqlReader {
+    pub fn sqlite(path: &Path, schema: SqlSchema) -> Result<Self, SqlError> {
+        Ok(Self {
+            engine: Arc::new(sqlite::SqliteReader::new(path, schema)?),
+        })
+    }
+
+    pub fn postgres(target: &PostgresTarget, schema: SqlSchema) -> Result<Self, SqlError> {
+        Ok(Self {
+            engine: Arc::new(postgres::PostgresEngine::reader(target, schema)?),
+        })
+    }
+
+    pub fn read<T, E: From<SqlError>>(
+        &self,
+        work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
+    ) -> Result<T, E> {
+        run(self.engine.as_ref(), None, work)
+    }
 }
 
 #[derive(Clone)]
@@ -115,6 +143,12 @@ impl SqlStore {
         self.epoch
     }
 
+    pub fn reader(&self) -> SqlReader {
+        SqlReader {
+            engine: self.engine.reader(),
+        }
+    }
+
     pub fn dialect(&self) -> Dialect {
         self.engine.dialect()
     }
@@ -150,18 +184,41 @@ impl SqlStore {
         fenced: Option<Epoch>,
         work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
     ) -> Result<T, E> {
-        let mut work = Some(work);
-        let mut answer = None;
-        self.engine.transaction(fenced, &mut |tx| {
-            let work = work
-                .take()
-                .ok_or_else(|| SqlError::Invalid("a transaction body ran twice".into()))?;
-            let result = work(tx);
-            let commit = result.is_ok();
-            answer = Some(result);
-            Ok(commit)
-        })?;
-        answer
-            .unwrap_or_else(|| Err(SqlError::Invalid("a transaction body never ran".into()).into()))
+        run(self.engine.as_ref(), fenced, work)
     }
+}
+
+pub(crate) fn selects(sql: &str) -> Result<(), SqlError> {
+    let first = sql.trim_start().get(..6).unwrap_or_default();
+    let ends = sql.trim_start().as_bytes().get(6).copied();
+    let one = !sql.contains(';');
+    if one
+        && first.eq_ignore_ascii_case("select")
+        && ends.is_some_and(|byte| byte.is_ascii_whitespace())
+    {
+        Ok(())
+    } else {
+        Err(SqlError::Invalid(
+            "a read-only handle runs one SELECT statement at a time".into(),
+        ))
+    }
+}
+
+fn run<T, E: From<SqlError>>(
+    engine: &dyn Engine,
+    fenced: Option<Epoch>,
+    work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
+) -> Result<T, E> {
+    let mut work = Some(work);
+    let mut answer = None;
+    engine.transaction(fenced, &mut |tx| {
+        let work = work
+            .take()
+            .ok_or_else(|| SqlError::Invalid("a transaction body ran twice".into()))?;
+        let result = work(tx);
+        let commit = result.is_ok();
+        answer = Some(result);
+        Ok(commit)
+    })?;
+    answer.unwrap_or_else(|| Err(SqlError::Invalid("a transaction body never ran".into()).into()))
 }
