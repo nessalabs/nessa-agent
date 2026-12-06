@@ -83,7 +83,7 @@ impl TerminalEngine for FakeEngine {
         _spec: &StartSpec,
         events: Arc<dyn EngineEvents>,
     ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
-        super::lane::refuse_wait();
+        super::lane::refuse_wait()?;
         self.starts
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         *self.events.lock().unwrap() = Some(events.clone());
@@ -98,7 +98,7 @@ impl TerminalEngine for FakeEngine {
     }
 
     fn close_session(&self, _id: &str) -> Result<SessionClose, TerminalError> {
-        super::lane::refuse_wait();
+        super::lane::refuse_wait()?;
         if self.unknown_close.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(TerminalError::Unknown);
         }
@@ -123,7 +123,7 @@ impl TerminalEngine for FakeEngine {
         _id: &str,
         title: &str,
     ) -> Result<Option<RecordedRename>, TerminalError> {
-        super::lane::refuse_wait();
+        super::lane::refuse_wait()?;
         if self
             .unknown_rename
             .load(std::sync::atomic::Ordering::SeqCst)
@@ -470,7 +470,7 @@ impl TerminalEngine for OrderedRename {
         _spec: &StartSpec,
         _events: Arc<dyn EngineEvents>,
     ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
-        super::lane::refuse_wait();
+        super::lane::refuse_wait()?;
         Ok(Box::new(FakeRunning(Arc::new(Recorded::default()))))
     }
 
@@ -479,7 +479,7 @@ impl TerminalEngine for OrderedRename {
         _id: &str,
         title: &str,
     ) -> Result<Option<RecordedRename>, TerminalError> {
-        super::lane::refuse_wait();
+        super::lane::refuse_wait()?;
         self.titles.lock().unwrap().push(title.to_owned());
         let token = self
             .entered
@@ -1466,7 +1466,7 @@ impl TerminalEngine for SnapshotEngine {
         _spec: &StartSpec,
         _events: Arc<dyn EngineEvents>,
     ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
-        super::lane::refuse_wait();
+        super::lane::refuse_wait()?;
         self.starts
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Ok(Box::new(Idle))
@@ -1485,8 +1485,7 @@ impl TerminalEngine for SnapshotEngine {
     }
 
     fn wait_ready(&self, _limit: std::time::Duration) -> bool {
-        super::lane::refuse_wait();
-        true
+        super::lane::refuse_wait().is_ok()
     }
 
     fn bind(
@@ -1503,7 +1502,7 @@ impl TerminalEngine for SnapshotEngine {
         id: &str,
         title: &str,
     ) -> Result<Option<RecordedRename>, TerminalError> {
-        super::lane::refuse_wait();
+        super::lane::refuse_wait()?;
         if self.refuse_rename.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(TerminalError::Unavailable);
         }
@@ -2685,6 +2684,48 @@ fn a_failed_save_leaves_no_file_and_nothing_on_the_helper() {
     )
     .unwrap();
     assert!(store.saved().is_empty());
+}
+
+#[test]
+fn a_close_on_the_lane_does_not_hold_the_resume_lock_across_the_helper() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let probe = Arc::clone(&hub);
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    *engine.during_close.lock().unwrap() = Some(Box::new(move || {
+        let probe = Arc::clone(&probe);
+        let done_tx = done_tx.clone();
+        std::thread::spawn(move || {
+            probe.probe_resume_unlocked();
+            let _ = done_tx.send(());
+        });
+        assert!(
+            done_rx
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .is_ok(),
+            "close held the resume lock across close_session"
+        );
+    }));
+    let closing = Arc::clone(&hub);
+    std::thread::spawn(move || {
+        closing.run_on_lane(|hub| hub.close(&owner("ana"), "t_kept").unwrap());
+    })
+    .join()
+    .unwrap();
+    let start = std::time::Instant::now();
+    while start.elapsed() < std::time::Duration::from_secs(2) {
+        hub.finish_lane();
+        if store.saved().is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(store.saved().is_empty());
+    assert!(hub
+        .list(&owner("ana"))
+        .iter()
+        .all(|entry| entry.id != "t_kept"));
 }
 
 #[test]

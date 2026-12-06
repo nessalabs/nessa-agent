@@ -68,13 +68,23 @@ pub(super) fn drain(hub: &TerminalHub) {
     }
 }
 
-/// Panics when a helper round trip runs on the lane thread. The
-/// acknowledgement would be queued behind the job that is waiting for it.
-pub(super) fn refuse_wait() {
-    debug_assert!(
-        !on_this_thread(),
-        "a terminal lane job waited for the helper"
-    );
+/// Refuses a helper round trip on the lane thread. The acknowledgement
+/// would be queued behind the job that is waiting for it. The check runs
+/// in every build: a debug or test build panics, and a release build
+/// returns [`super::TerminalError::Unavailable`] without waiting.
+#[must_use = "a lane wait is refused"]
+pub(super) fn refuse_wait() -> Result<(), super::TerminalError> {
+    if !on_this_thread() {
+        return Ok(());
+    }
+    #[cfg(any(test, debug_assertions))]
+    {
+        panic!("a terminal lane job waited for the helper");
+    }
+    #[cfg(not(any(test, debug_assertions)))]
+    {
+        Err(super::TerminalError::Unavailable)
+    }
 }
 
 /// Output bytes one session may have sitting on the lane. A larger burst

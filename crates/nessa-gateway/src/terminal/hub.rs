@@ -1789,25 +1789,30 @@ impl TerminalHub {
     }
 
     /// End `id` and take it off the list.
+    ///
+    /// The helper acknowledgement is a lane input, so this wait never runs
+    /// on the lane. A caller that is already the lane hands the close to
+    /// `terminal-close` and returns. That thread writes the forget, drops
+    /// the resume lock, and posts the result back here.
     pub fn close(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
         if super::lane::on_this_thread() {
-            return self.with_terminal_tx(id, || self.close_in(owner, id));
+            let Some(me) = self.me.upgrade() else {
+                return Ok(());
+            };
+            let owner = owner.clone();
+            let id = id.to_owned();
+            let _started = std::thread::Builder::new()
+                .name("terminal-close".into())
+                .spawn(move || {
+                    let key = id.clone();
+                    let _ = me.with_terminal_tx(&key, || me.close_in(&owner, &id));
+                });
+            return Ok(());
         }
         let owner = owner.clone();
         let id = id.to_owned();
         let key = id.clone();
-        self.with_terminal_tx(&key, || {
-            self.on_lane({
-                let owner = owner.clone();
-                let id = id.clone();
-                move |hub| hub.arm_close(&owner, &id)
-            })?;
-            let outcome = match &self.engine {
-                Some(engine) => engine.close_session(&id),
-                None => Ok(super::SessionClose::Local),
-            };
-            self.on_lane(move |hub| hub.finish_close(&owner, &id, outcome))
-        })
+        self.with_terminal_tx(&key, || self.close_in(&owner, &id))
     }
 
     /// The close intent and the saved-file removal, before the shell is killed.
@@ -1853,46 +1858,18 @@ impl TerminalHub {
         Ok(())
     }
 
+    /// Write the forget under the resume lock, drop that lock, ask the
+    /// helper to end the session, then remove the row on the lane. The
+    /// helper call is not a lane job: its acknowledgement is a lane input.
     fn close_in(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
-        let owned = self
-            .lock()
-            .terminals
-            .iter()
-            .any(|live| live.entry.id == id && &live.owner == owner);
-        if !owned {
-            return Err(TerminalError::NotFound);
-        }
-        let initiator = resume::actor(owner);
-        let _resume = self.resume.as_ref().map(|resume| resume.hold());
-        let confirmed = if let Some(engine) = &self.engine {
-            match engine.close_session(id) {
-                Ok(close) => matches!(close, super::SessionClose::Confirmed),
-                Err(error) => {
-                    if !self.lock().terminals.iter().any(|live| live.entry.id == id) {
-                        self.forget_kept(id, true, &initiator)?;
-                    } else if matches!(error, TerminalError::Unknown) {
-                        self.keep_close_initiator(id, &initiator)?;
-                    } else if matches!(error, TerminalError::Refused) {
-                        self.clear_refused_close(id, &initiator)?;
-                    }
-                    return Err(error);
-                }
-            }
-        } else {
-            false
+        self.arm_close(owner, id)?;
+        let outcome = match &self.engine {
+            Some(engine) => engine.close_session(id),
+            None => Ok(super::SessionClose::Local),
         };
-        let Some(mut running) = self.take_running(id, Some(owner)) else {
-            if confirmed {
-                self.forget_kept(id, true, &initiator)?;
-                return Ok(());
-            }
-            return Err(TerminalError::NotFound);
-        };
-        if !confirmed {
-            let _ = running.send(EngineCommand::Close);
-        }
-        self.forget_kept(id, true, &initiator)?;
-        Ok(())
+        let owner = owner.clone();
+        let id = id.to_owned();
+        self.on_lane(move |hub| hub.finish_close(&owner, &id, outcome))
     }
 
     fn forget_ended(&self, id: &str) {

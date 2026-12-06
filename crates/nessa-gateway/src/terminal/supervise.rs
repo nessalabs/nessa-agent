@@ -861,7 +861,7 @@ impl Supervisor {
         message: HelperMessage,
         wait: WaitOn,
     ) -> Result<(u64, Option<String>), TerminalError> {
-        super::lane::refuse_wait();
+        super::lane::refuse_wait()?;
         #[cfg(test)]
         self.enter_control();
         let pending = Arc::new(OpenWait::new());
@@ -1304,7 +1304,9 @@ impl Supervisor {
     }
 
     fn wait_ready(&self, limit: Duration) -> bool {
-        super::lane::refuse_wait();
+        if super::lane::refuse_wait().is_err() {
+            return false;
+        }
         let deadline = clock::os::now() + limit;
         let mut state = self.lock();
         loop {
