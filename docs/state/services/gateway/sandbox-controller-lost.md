@@ -42,9 +42,9 @@ model:
       its own, keeping its snapshot."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T03:18:46.490Z
+  date: 2026-12-06T13:38:35.885Z
   config: tla/services/gateway/SandboxControllerLost.cfg
-  modelDigest: f7480604b70e6e8fd73eb5a6879216d1cc8ad00a989f07cab1160be3844ff502
+  modelDigest: 9d640f39816780daa955b3c7c2ecdf693ff607962aeb3b20202492fc725cafbf
   states: 631
   held:
     - TypeOK

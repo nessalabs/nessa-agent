@@ -735,7 +735,7 @@ pub trait SandboxProvider: Send + Sync + 'static {
 }
 pub struct ProviderCapabilities { pub kind: ProviderKind, pub snapshots: SnapshotMode, pub egress: EgressEnforcement, pub idempotency: Idempotency }
 pub enum ProviderKind { Memory, LocalProcess, Cloudflare, FlyMachines }   // Memory: the in-process fake, never composed for hosted
-pub enum SnapshotMode { Native { max_bytes: u64 }, RunnerArchive { max_bytes: u64 } }
+pub enum SnapshotMode { Native { max_bytes: u64 }, RunnerArchive { max_bytes: u64 }, RunnerUpload { max_bytes: u64 } }   // RunnerUpload: only a connected runner can make one (EC2), so a lost runner's generation is given up
 pub enum EgressEnforcement { Outside, InsideOnly, None }    // hosted composition refuses None
 pub enum Idempotency { Native, Tagged }
 pub struct Created { pub instance: ProviderInstanceId, pub state: InstanceState }
@@ -833,7 +833,7 @@ Adapters:
 
 #### 2.6.1 Controller, admission and runner hub (P2-6c, as built)
 
-The lifecycle is modelled in `docs/state/tla/services/gateway/SandboxController.tla` (pages `gateway-sandbox-controller`, `gateway-sandbox-controller-restore` and `gateway-sandbox-controller-lost`, probes in `scripts/state-docs/probes/sandbox-controller.mjs`). The pure decisions are `nessa_sandbox::domain::lifecycle`; `SandboxController` only reads, decides, writes and then calls the provider.
+The lifecycle is modelled in `docs/state/tla/services/gateway/SandboxController.tla` (pages `gateway-sandbox-controller`, `gateway-sandbox-controller-restore`, `gateway-sandbox-controller-lost` and `gateway-sandbox-controller-forfeit`, probes in `scripts/state-docs/probes/sandbox-controller.mjs`). The pure decisions are `nessa_sandbox::domain::lifecycle`; `SandboxController` only reads, decides, writes and then calls the provider.
 - **Wake** signs and writes the bootstrap secret for the planned key, then writes `Waking` at the next generation (if that write loses, it forgets the secret only when the record does not name the key, since a racing wake of the same key owns it), then asks `create` (or `restore` from the record's snapshot). The runner's environment is only `NESSA_RUNNER_URL` (literal) and `NESSA_BOOTSTRAP_TOKEN` (`EnvValue::Secret`, subject `sandbox-bootstrap:<instance name>`). The leader puts nothing else in `spec.environment`; the provider adds its own reserved variables (6b: `NESSA_RUNNER_EGRESS`, and `NESSA_RESTORE_URL`/`NESSA_RESTORE_SHA256` on a restore).
 - **Admit** verifies the `nsb1`/`nss1` credential, accepts a `hello` only for the record's own key (`ForeignIncarnation`, `ForeignGeneration`, `Superseded`, `Destroyed` otherwise), writes the record on every accepted hello (`Awake` from `Waking`, otherwise only `last_active_ms`, so a snapshot asked before a re-dial cannot commit: `HelloTouches`), deletes the bootstrap secret, and answers `adopt` with a session token, the workload certificate and `egressPolicy`.
 - **Sleep** asks the runner to snapshot, asks the provider, and commits `Stopping` with the snapshot only at the revision it read (`SnapshotAtRevision`): an answer that arrives after a reset or any other write is dropped and its snapshot deleted.

@@ -203,6 +203,7 @@ impl World {
             budgets: Budgets {
                 wake: Duration::from_secs(20),
                 lost_runner: Duration::from_secs(90),
+                give_up: Duration::from_secs(300),
             },
             clock: {
                 let clock = clock.clone();
