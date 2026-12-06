@@ -148,7 +148,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_published_example_signs_to_the_published_signature() {
+    fn spec_esbx_006_the_published_signature_example() {
         let signing = Signing {
             access_key: "AKIDEXAMPLE",
             secret_key: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY",

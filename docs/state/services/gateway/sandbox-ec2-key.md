@@ -134,7 +134,7 @@ against it.
   the root volume's size, written to the root device the AMI names; a size
   not in the table, a disk above `max_disk_gib` or a disk smaller than the
   AMI's own root volume is `SizeNotOffered`. The fake-API test
-  `every_spec_field_reaches_the_instance_or_is_refused` destructures
+  `spec_esbx_004_every_spec_field_reaches_the_instance_or_is_refused` destructures
   `SandboxSpec` without `..`.
 - **The boot environment is the user data.** `ec2/boot.rs` owns its one
   format: one `export NAME='value'` line per variable, at most 16 KB. Each

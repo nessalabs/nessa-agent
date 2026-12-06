@@ -462,7 +462,7 @@ mod tests {
     }
 
     #[test]
-    fn user_data_is_never_shown() {
+    fn spec_esbx_007_user_data_is_never_shown() {
         let data = UserData::new("NESSA_BOOTSTRAP_TOKEN=secret".to_owned());
         assert_eq!(format!("{data:?}"), "UserData(<28 bytes>)");
     }

@@ -217,7 +217,7 @@ async fn running(provider: &Ec2SandboxProvider, key: &InstanceKey) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_ec2_provider_keeps_the_provider_contract() {
+async fn spec_esbx_002_the_provider_contract() {
     let setup = setup().await;
     provider_contract(setup.provider.as_ref(), &image(), &Harness(&setup)).await;
     let ec2 = setup.ec2.lock();
@@ -259,7 +259,7 @@ async fn race(setup: &Setup, creates: usize) -> Vec<String> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn racing_creates_while_the_listing_lags_make_one_instance() {
+async fn spec_esbx_001_racing_creates_make_one_instance() {
     let setup = setup().await;
     setup.ec2.lock().lag = 3;
     let answers = race(&setup, 4).await;
@@ -273,7 +273,7 @@ async fn racing_creates_while_the_listing_lags_make_one_instance() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn racing_creates_with_other_user_data_still_make_one_instance() {
+async fn spec_esbx_001_a_retry_with_other_user_data_answers_the_first_instance() {
     let setup = setup_with(
         Secrets {
             fresh_each_time: true,
@@ -323,7 +323,7 @@ async fn other_parameters_under_a_token_never_listed_are_unavailable() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_repeated_create_that_ec2_answers_with_a_terminated_instance_is_retired() {
+async fn spec_esbx_001_a_terminated_answer_is_retired() {
     let setup = setup().await;
     let key = Fixture::new().key(A, 1);
     let spec = spec_for(&key);
@@ -348,7 +348,7 @@ async fn a_repeated_create_that_ec2_answers_with_a_terminated_instance_is_retire
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_repeated_create_that_ec2_refuses_for_a_terminated_token_is_retired() {
+async fn spec_esbx_001_a_terminated_token_is_retired() {
     let setup = setup().await;
     let key = Fixture::new().key(A, 1);
     let spec = spec_for(&key);
@@ -376,7 +376,7 @@ async fn a_repeated_create_that_ec2_refuses_for_a_terminated_token_is_retired() 
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_cells_other_instances_are_not_sandboxes() {
+async fn spec_esbx_003_the_cells_other_instances_are_not_sandboxes() {
     let setup = setup().await;
     let fixture = Fixture::new();
     let key = fixture.key(A, 1);
@@ -406,7 +406,7 @@ async fn the_cells_other_instances_are_not_sandboxes() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_disk_smaller_than_the_images_root_is_refused_before_any_secret_is_read() {
+async fn spec_esbx_004_a_disk_smaller_than_the_images_root_is_refused() {
     let setup = setup().await;
     setup.ec2.lock().image_root_gib = 8;
     let key = Fixture::new().key(A, 1);
@@ -430,7 +430,7 @@ async fn a_disk_smaller_than_the_images_root_is_refused_before_any_secret_is_rea
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_instance_ec2_does_not_know_yet_is_not_taken_for_terminated() {
+async fn spec_esbx_005_an_unknown_instance_is_not_taken_for_terminated() {
     let setup = setup().await;
     let key = Fixture::new().key(A, 1);
     setup.provider.create(&key, &spec_for(&key)).await.unwrap();
@@ -445,7 +445,7 @@ async fn an_instance_ec2_does_not_know_yet_is_not_taken_for_terminated() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_create_that_lands_after_the_destroy_undoes_itself() {
+async fn spec_esbx_001_a_create_after_the_destroy_undoes_itself() {
     let setup = setup().await;
     setup.ec2.lock().forgets_tokens = true;
     let key = Fixture::new().key(A, 1);
@@ -468,7 +468,7 @@ async fn a_create_that_lands_after_the_destroy_undoes_itself() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_check_that_fails_after_the_create_is_uncertain() {
+async fn spec_esbx_005_a_failed_check_after_the_create_is_uncertain() {
     let setup = setup().await;
     let key = Fixture::new().key(A, 1);
     setup.ec2.lock().fail_lists_after_run = true;
@@ -481,7 +481,7 @@ async fn a_check_that_fails_after_the_create_is_uncertain() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_image_no_ami_carries_is_not_admitted() {
+async fn spec_esbx_004_an_image_with_no_ami_is_not_admitted() {
     let setup = setup().await;
     let key = Fixture::new().key(A, 1);
     let mut spec = spec_for(&key);
@@ -494,7 +494,7 @@ async fn an_image_no_ami_carries_is_not_admitted() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_size_outside_the_table_is_refused_before_any_call() {
+async fn spec_esbx_004_a_size_outside_the_table_is_refused() {
     let setup = setup().await;
     let key = Fixture::new().key(A, 1);
     let mut spec = spec_for(&key);
@@ -522,7 +522,7 @@ async fn a_pending_instance_cannot_be_stopped_yet_and_says_so() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_call_signed_with_another_key_is_refused_and_changes_nothing() {
+async fn spec_esbx_006_a_wrong_key_is_refused() {
     log();
     let ec2 = FakeEc2::serve().await.unwrap();
     ec2.admit_image(&image_tag(&image()));
@@ -566,7 +566,7 @@ fn delivered(launch: &BTreeMap<String, String>) -> BTreeMap<String, String> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn every_spec_field_reaches_the_instance_or_is_refused() {
+async fn spec_esbx_004_every_spec_field_reaches_the_instance_or_is_refused() {
     let setup = setup().await;
     let fixture = Fixture::new();
     let base_key = fixture.key(A, 1);
@@ -770,7 +770,7 @@ async fn a_subnet_is_chosen_by_the_key_so_a_retry_sends_the_same_one() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_snapshot_into_a_supplied_upload_is_named_by_that_upload() {
+async fn spec_esbx_008_a_snapshot_goes_into_the_supplied_upload() {
     let setup = setup().await;
     let blobs = FileSnapshotBlobs::new(setup.snapshots.path()).unwrap();
     let key = Fixture::new().key(A, 1);
@@ -895,7 +895,7 @@ async fn metadata_service(metadata: Metadata) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_instance_role_signs_calls_and_is_renewed_before_it_expires() {
+async fn spec_esbx_006_the_instance_role_signs_and_renews() {
     log();
     let metadata = Metadata::default();
     *metadata.expiration.lock().unwrap() = "2999-01-01T00:00:00Z".to_owned();
@@ -939,7 +939,7 @@ async fn the_instance_role_signs_calls_and_is_renewed_before_it_expires() {
 
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
-async fn the_boot_script_hands_the_user_data_to_the_runner_unchanged() {
+async fn spec_esbx_007_the_boot_script_hands_the_environment_unchanged() {
     let curl = std::env::var_os("PATH").is_some_and(|path| {
         std::env::split_paths(&path).any(|folder| folder.join("curl").is_file())
     });

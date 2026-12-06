@@ -674,7 +674,7 @@ mod tests {
     }
 
     #[test]
-    fn every_failed_change_reads_as_what_a_retry_may_assume() {
+    fn spec_esbx_005_every_failed_change_reads_as_what_a_retry_may_assume() {
         let unavailable = |error| matches!(write_error(error), SandboxError::Unavailable(_));
         let uncertain = |error| matches!(write_error(error), SandboxError::Uncertain(_));
         assert!(unavailable(CallError::NotSent(String::new())));

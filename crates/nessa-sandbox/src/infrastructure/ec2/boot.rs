@@ -74,7 +74,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_environment_reads_back_and_is_bounded() {
+    fn spec_esbx_007_the_environment_reads_back_and_is_bounded() {
         let environment = BTreeMap::from([
             (
                 "NESSA_RUNNER_URL".to_owned(),
