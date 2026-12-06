@@ -62,6 +62,7 @@ export default async function usageSummaryStep(run, step, failures) {
     })
     const issue = created.issue ?? created
     await second.client.issues.setStatus({
+      owner: group.owner,
       issue: issue.issueId,
       version: issue.version,
       action: "close",
