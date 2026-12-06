@@ -193,7 +193,7 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
             }
             Effect::Execute { set } => match self.stacks.execute(&set).await {
                 Ok(answer) => plain(Event::Executed { run, answer }),
-                Err(StackError::Denied(reason)) => Err(StackError::Denied(reason)),
+                Err(error @ (StackError::Denied(_) | StackError::Stuck(_))) => Err(error),
                 Err(StackError::Unavailable(reason)) => {
                     let asks = {
                         let mut held = self.held();

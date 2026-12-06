@@ -1,0 +1,798 @@
+use crate::application::{
+    Change, ChangeAction, Form, HostImages, Plan, Release, StackError, Stacks,
+};
+use crate::domain::{ChangeSetId, ExecuteAnswer, Offer, Run, Seen, Settled};
+use async_trait::async_trait;
+use nessa_aws::query::{CallError, QueryApi};
+use nessa_aws::xml::Element;
+use nessa_aws::AwsCredentials;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+pub const STACK_NAME: &str = "Nessa";
+pub const DEPLOYMENT_TAG: &str = "nessa_deployment";
+pub const CELL_TAG: &str = "nessa_cell";
+pub const API_VERSION: &str = "2010-05-15";
+pub const MAX_TEMPLATE_BYTES: usize = 51_200;
+const SERVICE: &str = "cloudformation";
+const MAX_PAGES: usize = 20;
+const WAITS: u32 = 150;
+const FOREIGN: &str = "a stack named Nessa that this app did not make is in the account";
+const DENIED: [&str; 9] = [
+    "AccessDenied",
+    "AccessDeniedException",
+    "UnauthorizedOperation",
+    "InvalidClientTokenId",
+    "SignatureDoesNotMatch",
+    "ExpiredToken",
+    "ExpiredTokenException",
+    "UnrecognizedClientException",
+    "OptInRequired",
+];
+const NAMED: [&str; 6] = [
+    "RoleName",
+    "InstanceProfileName",
+    "ManagedPolicyName",
+    "UserName",
+    "GroupName",
+    "PolicyName",
+];
+
+type Pairs = Vec<(String, String)>;
+
+fn pair(name: impl Into<String>, value: impl Into<String>) -> (String, String) {
+    (name.into(), value.into())
+}
+
+fn refused(error: CallError) -> StackError {
+    match error {
+        CallError::Api { code, message, .. } if DENIED.contains(&code.as_str()) => {
+            StackError::Denied(if message.is_empty() { code } else { message })
+        }
+        CallError::Api { code, message, .. } => {
+            StackError::Unavailable(format!("{code}: {message}"))
+        }
+        CallError::NotSent(reason) | CallError::Lost(reason) => StackError::Unavailable(reason),
+    }
+}
+
+fn unreadable(action: &str) -> StackError {
+    StackError::Unavailable(format!("the {action} answer is unreadable"))
+}
+
+fn is(error: &CallError, codes: &[&str]) -> bool {
+    matches!(error, CallError::Api { code, .. } if codes.contains(&code.as_str()))
+}
+
+fn absent(error: &CallError) -> bool {
+    matches!(
+        error,
+        CallError::Api { code, message, .. }
+            if code == "ValidationError" && message.contains("does not exist")
+    )
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Capability {
+    None,
+    Iam,
+    NamedIam,
+}
+
+impl Capability {
+    pub fn name(self) -> Option<&'static str> {
+        match self {
+            Self::None => None,
+            Self::Iam => Some("CAPABILITY_IAM"),
+            Self::NamedIam => Some("CAPABILITY_NAMED_IAM"),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Template {
+    body: String,
+    defaults: BTreeMap<String, Option<String>>,
+    resources: BTreeMap<String, String>,
+    capability: Capability,
+}
+
+impl Template {
+    pub fn read(body: &str) -> Result<Self, String> {
+        if body.len() > MAX_TEMPLATE_BYTES {
+            return Err(format!(
+                "the template is {} bytes and CloudFormation takes {MAX_TEMPLATE_BYTES}",
+                body.len()
+            ));
+        }
+        let json: serde_json::Value =
+            serde_json::from_str(body).map_err(|_| "the template is not JSON".to_owned())?;
+        let listed = |section: &str| {
+            json.get(section)
+                .and_then(serde_json::Value::as_object)
+                .cloned()
+                .unwrap_or_default()
+        };
+        let defaults = listed("Parameters")
+            .into_iter()
+            .map(|(name, parameter)| {
+                let default = parameter.get("Default").map(|value| match value {
+                    serde_json::Value::String(text) => text.clone(),
+                    other => other.to_string(),
+                });
+                (name, default)
+            })
+            .collect();
+        let mut resources = BTreeMap::new();
+        let mut capability = Capability::None;
+        for (name, resource) in listed("Resources") {
+            let kind = resource
+                .get("Type")
+                .and_then(serde_json::Value::as_str)
+                .ok_or_else(|| format!("the template's {name} has no type"))?;
+            if kind.starts_with("AWS::IAM::") {
+                let named = resource
+                    .get("Properties")
+                    .and_then(serde_json::Value::as_object)
+                    .is_some_and(|properties| {
+                        NAMED.iter().any(|key| properties.contains_key(*key))
+                    });
+                if named {
+                    capability = Capability::NamedIam;
+                } else if capability == Capability::None {
+                    capability = Capability::Iam;
+                }
+            }
+            resources.insert(name, kind.to_owned());
+        }
+        if resources.is_empty() {
+            return Err("the template makes nothing".to_owned());
+        }
+        Ok(Self {
+            body: body.to_owned(),
+            defaults,
+            resources,
+            capability,
+        })
+    }
+
+    pub fn body(&self) -> &str {
+        &self.body
+    }
+
+    pub fn defaults(&self) -> &BTreeMap<String, Option<String>> {
+        &self.defaults
+    }
+
+    pub fn resources(&self) -> &BTreeMap<String, String> {
+        &self.resources
+    }
+
+    pub fn capability(&self) -> Capability {
+        self.capability
+    }
+
+    fn default_of(&self, name: &str) -> Result<&str, StackError> {
+        self.defaults
+            .get(name)
+            .and_then(Option::as_deref)
+            .ok_or_else(|| StackError::Unavailable(format!("the template names no {name}")))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Standing {
+    InReview,
+    Changing,
+    FirstCreationFailed,
+    Created,
+    Stuck,
+}
+
+#[derive(Clone, Debug)]
+struct Found {
+    id: String,
+    status: String,
+    protected: bool,
+    change_set: Option<ChangeSetId>,
+    tags: BTreeMap<String, String>,
+    parameters: BTreeMap<String, String>,
+    outputs: BTreeMap<String, String>,
+}
+
+impl Found {
+    fn standing(&self) -> Standing {
+        match self.status.as_str() {
+            "REVIEW_IN_PROGRESS" => Standing::InReview,
+            "ROLLBACK_COMPLETE" => Standing::FirstCreationFailed,
+            "CREATE_COMPLETE"
+            | "UPDATE_COMPLETE"
+            | "UPDATE_ROLLBACK_COMPLETE"
+            | "IMPORT_COMPLETE"
+            | "IMPORT_ROLLBACK_COMPLETE" => Standing::Created,
+            status if status.ends_with("_IN_PROGRESS") => Standing::Changing,
+            _ => Standing::Stuck,
+        }
+    }
+
+    fn held(&self) -> bool {
+        matches!(
+            self.status.as_str(),
+            "CREATE_COMPLETE" | "UPDATE_COMPLETE" | "IMPORT_COMPLETE"
+        )
+    }
+
+    fn stuck(&self) -> StackError {
+        StackError::Stuck(format!(
+            "the stack is in {} and needs a hand in the AWS console",
+            self.status
+        ))
+    }
+}
+
+enum Read {
+    Missing,
+    Foreign,
+    Ours(Found),
+}
+
+fn table(stack: &Element, set: &str, key: &str, value: &str) -> BTreeMap<String, String> {
+    stack
+        .members(set)
+        .map(|entry| {
+            (
+                entry.text_of(key).to_owned(),
+                entry.text_of(value).to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn found(stack: &Element) -> Option<Found> {
+    let id = stack.text_of("StackId");
+    let status = stack.text_of("StackStatus");
+    if id.is_empty() || status.is_empty() {
+        return None;
+    }
+    let change_set = stack.text_of("ChangeSetId");
+    Some(Found {
+        id: id.to_owned(),
+        status: status.to_owned(),
+        protected: stack.text_of("EnableTerminationProtection") == "true",
+        change_set: (!change_set.is_empty()).then(|| ChangeSetId::new(change_set)),
+        tags: table(stack, "Tags", "Key", "Value"),
+        parameters: table(stack, "Parameters", "ParameterKey", "ParameterValue"),
+        outputs: table(stack, "Outputs", "OutputKey", "OutputValue"),
+    })
+}
+
+fn change(entry: &Element) -> Option<Change> {
+    let resource = entry.child("ResourceChange")?;
+    let action = match resource.text_of("Action") {
+        "Add" | "Import" => ChangeAction::Add,
+        "Modify" | "Dynamic" => ChangeAction::Modify,
+        "Remove" => ChangeAction::Remove,
+        _ => return None,
+    };
+    let logical_id = resource.text_of("LogicalResourceId");
+    if logical_id.is_empty() {
+        return None;
+    }
+    Some(Change {
+        action,
+        logical_id: logical_id.to_owned(),
+        kind: resource.text_of("ResourceType").to_owned(),
+        replaces: matches!(resource.text_of("Replacement"), "True" | "Conditional"),
+    })
+}
+
+fn token() -> Result<String, StackError> {
+    let mut bytes = [0_u8; 8];
+    getrandom::fill(&mut bytes)
+        .map_err(|_| StackError::Unavailable("no random bytes".to_owned()))?;
+    Ok(nessa_aws::hex(&bytes))
+}
+
+fn execute_token(set: &ChangeSetId) -> Option<String> {
+    let last = set.as_str().rsplit('/').next()?;
+    let plain = !last.is_empty()
+        && last.len() <= 100
+        && last
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
+    plain.then(|| format!("nessa-{last}"))
+}
+
+enum Page {
+    Waiting,
+    Failed(String),
+    Ready {
+        changes: Vec<Change>,
+        next: Option<String>,
+        execution: String,
+    },
+}
+
+pub struct CloudFormationStacks {
+    api: QueryApi,
+    template: Template,
+    images: Arc<dyn HostImages>,
+    poll: Duration,
+}
+
+impl CloudFormationStacks {
+    pub fn endpoint(region: &str) -> String {
+        format!("https://{SERVICE}.{region}.amazonaws.com")
+    }
+
+    pub fn api(
+        endpoint: &str,
+        region: &str,
+        credentials: Arc<dyn AwsCredentials>,
+        call_timeout: Duration,
+    ) -> Result<QueryApi, StackError> {
+        QueryApi::new(
+            SERVICE,
+            API_VERSION,
+            endpoint,
+            region,
+            credentials,
+            call_timeout,
+        )
+        .map_err(refused)
+    }
+
+    pub fn new(
+        api: QueryApi,
+        template: Template,
+        images: Arc<dyn HostImages>,
+        poll: Duration,
+    ) -> Self {
+        Self {
+            api,
+            template,
+            images,
+            poll,
+        }
+    }
+
+    async fn described(&self, name: &str) -> Result<Option<Found>, StackError> {
+        match self
+            .api
+            .call("DescribeStacks", vec![pair("StackName", name)])
+            .await
+        {
+            Ok(answer) => answer
+                .child("DescribeStacksResult")
+                .and_then(|result| result.members("Stacks").next())
+                .and_then(found)
+                .map(Some)
+                .ok_or_else(|| unreadable("DescribeStacks")),
+            Err(error) if absent(&error) => Ok(None),
+            Err(error) => Err(refused(error)),
+        }
+    }
+
+    async fn find(&self) -> Result<Read, StackError> {
+        Ok(match self.described(STACK_NAME).await? {
+            None => Read::Missing,
+            Some(stack) if stack.tags.contains_key(DEPLOYMENT_TAG) => Read::Ours(stack),
+            Some(_) => Read::Foreign,
+        })
+    }
+
+    async fn ours(&self) -> Result<Option<Found>, StackError> {
+        match self.find().await? {
+            Read::Missing => Ok(None),
+            Read::Foreign => Err(StackError::Denied(FOREIGN.to_owned())),
+            Read::Ours(stack) => Ok(Some(stack)),
+        }
+    }
+
+    pub async fn outputs(&self) -> Result<BTreeMap<String, String>, StackError> {
+        Ok(self
+            .ours()
+            .await?
+            .map(|stack| stack.outputs)
+            .unwrap_or_default())
+    }
+
+    async fn parameters(
+        &self,
+        stack: Option<&Found>,
+        form: Option<&Form>,
+        release: &Release,
+    ) -> Result<Pairs, StackError> {
+        let mut given: BTreeMap<&str, String> = BTreeMap::from([
+            ("NessaVersion", release.version.clone()),
+            ("BundleUrl", release.bundle_url.clone()),
+            ("BundleSha256", release.bundle_sha256.clone()),
+        ]);
+        if stack.is_none() {
+            let form = form.ok_or_else(|| {
+                StackError::Unavailable(
+                    "a first setup needs the gateway address and the admin's email".to_owned(),
+                )
+            })?;
+            given.insert("GatewayAddress", form.gateway_address.clone());
+            given.insert(
+                "HostedZoneId",
+                form.hosted_zone_id.clone().unwrap_or_default(),
+            );
+            given.insert("AdminEmail", form.admin_email.clone());
+            given.insert("HostImageId", self.images.current().await?);
+        }
+        if let Some(name) = given
+            .keys()
+            .find(|name| !self.template.defaults.contains_key(**name))
+        {
+            return Err(StackError::Unavailable(format!(
+                "the template takes no {name}"
+            )));
+        }
+        let mut pairs = Pairs::new();
+        let mut at = 0;
+        for (name, default) in &self.template.defaults {
+            let earlier = stack.is_some_and(|stack| stack.parameters.contains_key(name));
+            let value = match given.get(name.as_str()) {
+                Some(value) => pair("ParameterValue", value.as_str()),
+                None if earlier => pair("UsePreviousValue", "true"),
+                None if default.is_some() => continue,
+                None => {
+                    return Err(StackError::Unavailable(format!(
+                        "the template needs a value for {name}"
+                    )))
+                }
+            };
+            at += 1;
+            pairs.push(pair(
+                format!("Parameters.member.{at}.ParameterKey"),
+                name.as_str(),
+            ));
+            pairs.push(pair(format!("Parameters.member.{at}.{}", value.0), value.1));
+        }
+        Ok(pairs)
+    }
+
+    fn tags(&self, stack: Option<&Found>) -> Result<Pairs, StackError> {
+        let tags = match stack {
+            Some(stack) => stack.tags.clone(),
+            None => BTreeMap::from([
+                (
+                    DEPLOYMENT_TAG.to_owned(),
+                    self.template.default_of("DeploymentId")?.to_owned(),
+                ),
+                (
+                    CELL_TAG.to_owned(),
+                    self.template.default_of("CellId")?.to_owned(),
+                ),
+            ]),
+        };
+        Ok(tags
+            .into_iter()
+            .enumerate()
+            .flat_map(|(at, (key, value))| {
+                [
+                    pair(format!("Tags.member.{}.Key", at + 1), key),
+                    pair(format!("Tags.member.{}.Value", at + 1), value),
+                ]
+            })
+            .collect())
+    }
+
+    async fn page(&self, set: &ChangeSetId, next: Option<&str>) -> Result<Page, StackError> {
+        let mut pairs = vec![pair("ChangeSetName", set.as_str())];
+        if let Some(next) = next {
+            pairs.push(pair("NextToken", next));
+        }
+        let answer = self
+            .api
+            .call("DescribeChangeSet", pairs)
+            .await
+            .map_err(refused)?;
+        let result = answer
+            .child("DescribeChangeSetResult")
+            .ok_or_else(|| unreadable("DescribeChangeSet"))?;
+        match result.text_of("Status") {
+            "CREATE_PENDING" | "CREATE_IN_PROGRESS" => Ok(Page::Waiting),
+            "CREATE_COMPLETE" => {
+                let changes = result
+                    .members("Changes")
+                    .map(change)
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or_else(|| unreadable("DescribeChangeSet"))?;
+                let next = result.text_of("NextToken");
+                Ok(Page::Ready {
+                    changes,
+                    next: (!next.is_empty()).then(|| next.to_owned()),
+                    execution: result.text_of("ExecutionStatus").to_owned(),
+                })
+            }
+            "FAILED" => Ok(Page::Failed(result.text_of("StatusReason").to_owned())),
+            other => Ok(Page::Failed(format!("the change set is {other}"))),
+        }
+    }
+
+    async fn shown(&self, set: &ChangeSetId) -> Result<Vec<Change>, StackError> {
+        let mut waits = 0;
+        let (mut all, mut next) = loop {
+            match self.page(set, None).await? {
+                Page::Waiting if waits < WAITS => {
+                    waits += 1;
+                    nessa_timer::clock::sleep(self.poll).await;
+                }
+                Page::Waiting => {
+                    return Err(StackError::Unavailable(
+                        "the change set was not ready in time".to_owned(),
+                    ))
+                }
+                Page::Failed(reason) => return Err(StackError::Unavailable(reason)),
+                Page::Ready {
+                    changes,
+                    next,
+                    execution,
+                } => {
+                    if execution != "AVAILABLE" {
+                        return Err(StackError::Unavailable(format!(
+                            "the change set is {execution}"
+                        )));
+                    }
+                    break (changes, next);
+                }
+            }
+        };
+        let mut pages = 1;
+        while let Some(token) = next.take() {
+            if pages == MAX_PAGES {
+                return Err(unreadable("DescribeChangeSet"));
+            }
+            pages += 1;
+            match self.page(set, Some(&token)).await? {
+                Page::Ready {
+                    changes,
+                    next: more,
+                    ..
+                } => {
+                    all.extend(changes);
+                    next = more;
+                }
+                Page::Waiting | Page::Failed(_) => return Err(unreadable("DescribeChangeSet")),
+            }
+        }
+        Ok(all)
+    }
+
+    async fn gone(&self, id: &str) -> Result<(), StackError> {
+        for _ in 0..WAITS {
+            match self.described(id).await? {
+                None => return Ok(()),
+                Some(stack) if stack.status == "DELETE_COMPLETE" => return Ok(()),
+                Some(stack) if stack.status == "DELETE_IN_PROGRESS" => {
+                    nessa_timer::clock::sleep(self.poll).await;
+                }
+                Some(stack) => return Err(stack.stuck()),
+            }
+        }
+        Err(StackError::Unavailable(
+            "the stack was not removed in time".to_owned(),
+        ))
+    }
+
+    async fn delete(&self, stack: &Found) -> Result<(), StackError> {
+        self.api
+            .call("DeleteStack", vec![pair("StackName", stack.id.as_str())])
+            .await
+            .map_err(refused)?;
+        self.gone(&stack.id).await
+    }
+
+    async fn drop_set(&self, set: &ChangeSetId) -> Result<(), StackError> {
+        match self
+            .api
+            .call("DeleteChangeSet", vec![pair("ChangeSetName", set.as_str())])
+            .await
+        {
+            Ok(_) => Ok(()),
+            Err(error) if is(&error, &["ChangeSetNotFound"]) => Ok(()),
+            Err(error) => Err(refused(error)),
+        }
+    }
+
+    async fn drop_empty_review(&self, dropped: &ChangeSetId) -> Result<(), StackError> {
+        let Some(stack) = self.ours().await? else {
+            return Ok(());
+        };
+        if stack.standing() != Standing::InReview {
+            return Ok(());
+        }
+        let answer = self
+            .api
+            .call("ListChangeSets", vec![pair("StackName", stack.id.as_str())])
+            .await
+            .map_err(refused)?;
+        let result = answer
+            .child("ListChangeSetsResult")
+            .ok_or_else(|| unreadable("ListChangeSets"))?;
+        let others = result
+            .members("Summaries")
+            .any(|summary| summary.text_of("ChangeSetId") != dropped.as_str());
+        if others || !result.text_of("NextToken").is_empty() {
+            return Ok(());
+        }
+        self.delete(&stack).await
+    }
+
+    async fn ran(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError> {
+        if let Read::Ours(stack) = self.find().await? {
+            if stack.change_set.as_ref() == Some(set) {
+                return Ok(ExecuteAnswer::AlreadyRan);
+            }
+        }
+        match self
+            .api
+            .call(
+                "DescribeChangeSet",
+                vec![pair("ChangeSetName", set.as_str())],
+            )
+            .await
+        {
+            Ok(answer) => {
+                let execution = answer
+                    .child("DescribeChangeSetResult")
+                    .ok_or_else(|| unreadable("DescribeChangeSet"))?
+                    .text_of("ExecutionStatus");
+                Ok(match execution {
+                    "EXECUTE_IN_PROGRESS" | "EXECUTE_COMPLETE" | "EXECUTE_FAILED" => {
+                        ExecuteAnswer::AlreadyRan
+                    }
+                    _ => ExecuteAnswer::NoLongerFits,
+                })
+            }
+            Err(error) if is(&error, &["ChangeSetNotFound"]) => Ok(ExecuteAnswer::NoLongerFits),
+            Err(error) => Err(refused(error)),
+        }
+    }
+}
+
+#[async_trait]
+impl Stacks for CloudFormationStacks {
+    async fn look(&self, release: &Release) -> Result<Seen, StackError> {
+        let stack = match self.find().await? {
+            Read::Missing => return Ok(Seen::Missing),
+            Read::Foreign => return Ok(Seen::Foreign),
+            Read::Ours(stack) => stack,
+        };
+        match stack.standing() {
+            Standing::InReview => Ok(Seen::InReview),
+            Standing::Changing => Ok(Seen::Changing),
+            Standing::FirstCreationFailed => Ok(Seen::FirstCreationFailed),
+            Standing::Stuck => Err(stack.stuck()),
+            Standing::Created => {
+                let reads = |name: &str, value: &str| {
+                    stack.parameters.get(name).map(String::as_str) == Some(value)
+                };
+                Ok(Seen::Created {
+                    protected: stack.protected,
+                    on_this_release: reads("NessaVersion", &release.version)
+                        && reads("BundleSha256", &release.bundle_sha256),
+                })
+            }
+        }
+    }
+
+    async fn plan(
+        &self,
+        run: Run,
+        offer: Offer,
+        form: Option<&Form>,
+        release: &Release,
+    ) -> Result<Option<Plan>, StackError> {
+        let stack = match (offer, self.ours().await?) {
+            (Offer::Create, None) => None,
+            (Offer::Create, Some(stack)) if stack.standing() == Standing::InReview => None,
+            (Offer::Update, Some(stack)) if stack.standing() == Standing::Created => Some(stack),
+            _ => return Ok(None),
+        };
+        let name = format!("nessa-{}-{}", run.get(), token()?);
+        let mut pairs = vec![
+            pair(
+                "StackName",
+                stack.as_ref().map_or(STACK_NAME, |stack| stack.id.as_str()),
+            ),
+            pair("ChangeSetName", name.as_str()),
+            pair("ClientToken", name.as_str()),
+            pair(
+                "ChangeSetType",
+                if stack.is_some() { "UPDATE" } else { "CREATE" },
+            ),
+            pair("TemplateBody", self.template.body()),
+        ];
+        if let Some(capability) = self.template.capability().name() {
+            pairs.push(pair("Capabilities.member.1", capability));
+        }
+        pairs.extend(self.parameters(stack.as_ref(), form, release).await?);
+        pairs.extend(self.tags(stack.as_ref())?);
+        let answer = self
+            .api
+            .call("CreateChangeSet", pairs)
+            .await
+            .map_err(refused)?;
+        let id = answer
+            .child("CreateChangeSetResult")
+            .map(|result| result.text_of("Id"))
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| unreadable("CreateChangeSet"))?;
+        let set = ChangeSetId::new(id);
+        match self.shown(&set).await {
+            Ok(changes) => Ok(Some(Plan { set, changes })),
+            Err(error) => {
+                let _ = self.discard(&set, offer).await;
+                Err(error)
+            }
+        }
+    }
+
+    async fn discard(&self, set: &ChangeSetId, offer: Offer) -> Result<(), StackError> {
+        self.drop_set(set).await?;
+        match offer {
+            Offer::Create => self.drop_empty_review(set).await,
+            Offer::Update => Ok(()),
+        }
+    }
+
+    async fn execute(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError> {
+        let mut pairs = vec![pair("ChangeSetName", set.as_str())];
+        if let Some(token) = execute_token(set) {
+            pairs.push(pair("ClientRequestToken", token));
+        }
+        match self.api.call("ExecuteChangeSet", pairs).await {
+            Ok(_) => Ok(ExecuteAnswer::Started),
+            Err(error) if is(&error, &["InvalidChangeSetStatus", "ChangeSetNotFound"]) => {
+                self.ran(set).await
+            }
+            Err(error) => Err(refused(error)),
+        }
+    }
+
+    async fn settled(&self) -> Result<Option<Settled>, StackError> {
+        let Some(stack) = self.ours().await? else {
+            return Ok(Some(Settled::Undone(None)));
+        };
+        Ok(match stack.standing() {
+            Standing::Changing => None,
+            Standing::Created if stack.held() => Some(Settled::Applied(stack.change_set)),
+            _ => Some(Settled::Undone(stack.change_set)),
+        })
+    }
+
+    async fn protect(&self) -> Result<(), StackError> {
+        let stack = self
+            .ours()
+            .await?
+            .filter(|stack| matches!(stack.standing(), Standing::Created | Standing::Changing))
+            .ok_or_else(|| StackError::Unavailable("there is no stack".to_owned()))?;
+        self.api
+            .call(
+                "UpdateTerminationProtection",
+                vec![
+                    pair("StackName", stack.id.as_str()),
+                    pair("EnableTerminationProtection", "true"),
+                ],
+            )
+            .await
+            .map_err(refused)?;
+        Ok(())
+    }
+
+    async fn remove(&self) -> Result<(), StackError> {
+        let stack = self
+            .ours()
+            .await?
+            .filter(|stack| stack.standing() == Standing::FirstCreationFailed)
+            .ok_or_else(|| {
+                StackError::Denied("only a stack whose first creation failed is removed".to_owned())
+            })?;
+        self.delete(&stack).await
+    }
+}

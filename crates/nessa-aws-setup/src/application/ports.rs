@@ -40,6 +40,7 @@ pub struct Plan {
 pub enum StackError {
     Denied(String),
     Unavailable(String),
+    Stuck(String),
 }
 
 impl StackError {
@@ -47,6 +48,7 @@ impl StackError {
         match self {
             Self::Denied(_) => "aws_denied",
             Self::Unavailable(_) => "aws_unavailable",
+            Self::Stuck(_) => "aws_stack_stuck",
         }
     }
 }
@@ -71,6 +73,18 @@ pub trait Stacks: Send + Sync {
 #[async_trait]
 pub trait Releases: Send + Sync {
     async fn serves(&self, release: &Release) -> Result<bool, StackError>;
+}
+
+#[async_trait]
+pub trait HostImages: Send + Sync {
+    async fn current(&self) -> Result<String, StackError>;
+}
+
+#[async_trait]
+impl<T: Releases + ?Sized> Releases for std::sync::Arc<T> {
+    async fn serves(&self, release: &Release) -> Result<bool, StackError> {
+        (**self).serves(release).await
+    }
 }
 
 #[async_trait]

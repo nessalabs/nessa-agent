@@ -1,0 +1,872 @@
+use super::cloudformation::{Capability, Template, MAX_TEMPLATE_BYTES};
+use crate::application::{Release, Releases, StackError};
+use async_trait::async_trait;
+use axum::{
+    body::Bytes,
+    extract::State,
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    Router,
+};
+use nessa_aws::sigv4::{self, Request, Signing};
+use nessa_aws::xml::escape;
+use std::collections::BTreeMap;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+pub const ACCESS_KEY: &str = "AKIAFAKESTACKSFAKE00";
+pub const SECRET_KEY: &str = "fake-stacks-secret-never-shown";
+pub const REGION: &str = "us-test-1";
+pub const ACCOUNT: &str = "000000000000";
+const PAGE: usize = 25;
+
+type Params = BTreeMap<String, String>;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Outcome {
+    Done { boots: bool },
+    Undone,
+}
+
+#[derive(Clone, Debug)]
+pub struct FakeStack {
+    pub id: String,
+    pub name: String,
+    pub status: String,
+    pub protected: bool,
+    pub ever_created: bool,
+    pub change_set: Option<String>,
+    pub tags: BTreeMap<String, String>,
+    pub parameters: BTreeMap<String, String>,
+    pub resources: BTreeMap<String, String>,
+    pub deleting: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct FakeSet {
+    pub id: String,
+    pub name: String,
+    pub stack: String,
+    pub status: String,
+    pub execution: String,
+    pub reason: String,
+    pub tags: BTreeMap<String, String>,
+    pub parameters: BTreeMap<String, String>,
+    pub resources: BTreeMap<String, String>,
+    pub changes: Vec<(String, String, String)>,
+    pub pending: u32,
+}
+
+#[derive(Default)]
+pub struct Cloud {
+    pub stacks: Vec<FakeStack>,
+    pub sets: Vec<FakeSet>,
+    pub requests: Vec<String>,
+    pub executions: Vec<String>,
+    pub refused_signatures: u32,
+    pub plans: u32,
+    pub execute_asks: u32,
+    pub lose_execute_answers: u32,
+    pub refuse_executes: u32,
+    pub slow_sets: u32,
+    pub slow_deletes: u32,
+    pub denied: Vec<String>,
+    pub serving: Option<String>,
+    made: u64,
+}
+
+fn failure(status: StatusCode, code: &str, message: &str) -> Response {
+    let body = format!(
+        "<ErrorResponse xmlns=\"http://cloudformation.amazonaws.com/doc/2010-05-15/\"><Error><Type>Sender</Type><Code>{}</Code><Message>{}</Message></Error><RequestId>fake</RequestId></ErrorResponse>",
+        escape(code),
+        escape(message)
+    );
+    (status, [("content-type", "text/xml")], body).into_response()
+}
+
+fn invalid(message: &str) -> Response {
+    failure(StatusCode::BAD_REQUEST, "ValidationError", message)
+}
+
+fn success(action: &str, inner: &str) -> Response {
+    let body = format!(
+        "<{action}Response xmlns=\"http://cloudformation.amazonaws.com/doc/2010-05-15/\"><{action}Result>{inner}</{action}Result><ResponseMetadata><RequestId>fake</RequestId></ResponseMetadata></{action}Response>"
+    );
+    (StatusCode::OK, [("content-type", "text/xml")], body).into_response()
+}
+
+fn params(body: &[u8]) -> Option<Params> {
+    std::str::from_utf8(body)
+        .ok()?
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .map(|pair| {
+            let (name, value) = pair.split_once('=')?;
+            Some((sigv4::percent_decode(name)?, sigv4::percent_decode(value)?))
+        })
+        .collect()
+}
+
+fn signed(headers: &HeaderMap, body: &[u8]) -> bool {
+    let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+    let Some(authorization) = header("authorization") else {
+        return false;
+    };
+    let Some(names) = authorization
+        .split("SignedHeaders=")
+        .nth(1)
+        .and_then(|rest| rest.split(',').next())
+    else {
+        return false;
+    };
+    let mut listed = Vec::new();
+    for name in names.split(';') {
+        match header(name) {
+            Some(value) => listed.push((name, value)),
+            None => return false,
+        }
+    }
+    if !["host", "x-amz-date"]
+        .iter()
+        .all(|name| listed.iter().any(|(listed, _)| listed == name))
+    {
+        return false;
+    }
+    let Some(amz_date) = header("x-amz-date") else {
+        return false;
+    };
+    let expected = sigv4::authorization(
+        &Signing {
+            access_key: ACCESS_KEY,
+            secret_key: SECRET_KEY,
+            region: REGION,
+            service: "cloudformation",
+            amz_date,
+        },
+        &Request {
+            method: "POST",
+            path: "/",
+            query: "",
+            headers: &listed,
+            payload: body,
+        },
+    );
+    expected == authorization
+}
+
+fn members(params: &Params, list: &str) -> Vec<Params> {
+    let prefix = format!("{list}.member.");
+    let mut entries: BTreeMap<u32, Params> = BTreeMap::new();
+    for (name, value) in params {
+        let Some(rest) = name.strip_prefix(&prefix) else {
+            continue;
+        };
+        let (at, field) = rest.split_once('.').unwrap_or((rest, ""));
+        if let Ok(at) = at.parse() {
+            entries
+                .entry(at)
+                .or_default()
+                .insert(field.to_owned(), value.clone());
+        }
+    }
+    entries.into_values().collect()
+}
+
+fn table(entries: &BTreeMap<String, String>, key: &str, value: &str) -> String {
+    entries
+        .iter()
+        .map(|(name, text)| {
+            format!(
+                "<member><{key}>{}</{key}><{value}>{}</{value}></member>",
+                escape(name),
+                escape(text)
+            )
+        })
+        .collect()
+}
+
+fn live(stack: &FakeStack) -> bool {
+    stack.status != "DELETE_COMPLETE"
+}
+
+fn plain_name(name: &str) -> bool {
+    name.len() <= 128
+        && name.starts_with(|first: char| first.is_ascii_alphabetic())
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+}
+
+impl Cloud {
+    fn stack_at(&self, name: &str) -> Option<usize> {
+        self.stacks
+            .iter()
+            .position(|stack| stack.id == name || (stack.name == name && live(stack)))
+    }
+
+    fn set_at(&self, params: &Params) -> Option<usize> {
+        let name = params.get("ChangeSetName")?;
+        let stack = params
+            .get("StackName")
+            .and_then(|stack| self.stack_at(stack))
+            .map(|at| self.stacks[at].id.clone());
+        self.sets.iter().position(|set| {
+            set.id == *name || (set.name == *name && Some(&set.stack) == stack.as_ref())
+        })
+    }
+
+    fn id(&mut self, kind: &str, name: &str) -> String {
+        self.made += 1;
+        format!(
+            "arn:aws:cloudformation:{REGION}:{ACCOUNT}:{kind}/{name}/00000000-0000-4000-8000-{:012x}",
+            self.made
+        )
+    }
+
+    fn describe_stacks(&mut self, params: &Params) -> Response {
+        let shown: Vec<usize> = match params.get("StackName") {
+            Some(name) => match self.stack_at(name) {
+                Some(at) => vec![at],
+                None => return invalid(&format!("Stack with id {name} does not exist")),
+            },
+            None => (0..self.stacks.len())
+                .filter(|at| live(&self.stacks[*at]))
+                .collect(),
+        };
+        let mut inner = String::from("<Stacks>");
+        for at in shown {
+            let stack = &mut self.stacks[at];
+            inner.push_str(&format!(
+                "<member><StackId>{}</StackId><StackName>{}</StackName><StackStatus>{}</StackStatus><EnableTerminationProtection>{}</EnableTerminationProtection>{}<Tags>{}</Tags><Parameters>{}</Parameters><Outputs>{}</Outputs></member>",
+                escape(&stack.id),
+                escape(&stack.name),
+                stack.status,
+                stack.protected,
+                stack
+                    .change_set
+                    .as_ref()
+                    .map(|set| format!("<ChangeSetId>{}</ChangeSetId>", escape(set)))
+                    .unwrap_or_default(),
+                table(&stack.tags, "Key", "Value"),
+                table(&stack.parameters, "ParameterKey", "ParameterValue"),
+                if stack.ever_created {
+                    table(
+                        &BTreeMap::from([(
+                            "GatewayName".to_owned(),
+                            stack.parameters.get("GatewayAddress").cloned().unwrap_or_default(),
+                        )]),
+                        "OutputKey",
+                        "OutputValue",
+                    )
+                } else {
+                    String::new()
+                },
+            ));
+            if stack.status == "DELETE_IN_PROGRESS" {
+                if stack.deleting == 0 {
+                    stack.status = "DELETE_COMPLETE".to_owned();
+                } else {
+                    stack.deleting -= 1;
+                }
+            }
+        }
+        inner.push_str("</Stacks>");
+        success("DescribeStacks", &inner)
+    }
+
+    fn resolved(
+        template: &Template,
+        params: &Params,
+        stack: Option<&FakeStack>,
+    ) -> Result<BTreeMap<String, String>, String> {
+        let mut values = BTreeMap::new();
+        for entry in members(params, "Parameters") {
+            let Some(key) = entry.get("ParameterKey") else {
+                return Err("a parameter has no key".to_owned());
+            };
+            if !template.defaults().contains_key(key) {
+                return Err(format!("Parameters: [{key}] do not exist in the template"));
+            }
+            let value = match (entry.get("ParameterValue"), entry.get("UsePreviousValue")) {
+                (Some(value), None) => value.clone(),
+                (None, Some(previous)) if previous == "true" => stack
+                    .and_then(|stack| stack.parameters.get(key))
+                    .cloned()
+                    .ok_or_else(|| {
+                        format!("Invalid input for parameter key {key}. Cannot specify usePreviousValue as true for a parameter key not in the previous template")
+                    })?,
+                _ => return Err(format!("Parameters: [{key}] has no single value")),
+            };
+            values.insert(key.clone(), value);
+        }
+        for (name, default) in template.defaults() {
+            if values.contains_key(name) {
+                continue;
+            }
+            match default {
+                Some(default) => values.insert(name.clone(), default.clone()),
+                None => return Err(format!("Parameters: [{name}] must have values")),
+            };
+        }
+        Ok(values)
+    }
+
+    fn create_change_set(&mut self, params: &Params) -> Response {
+        let text = |name: &str| params.get(name).map(String::as_str).unwrap_or_default();
+        let (stack_name, name, kind) = (
+            text("StackName"),
+            text("ChangeSetName"),
+            text("ChangeSetType"),
+        );
+        if !plain_name(name) {
+            return invalid("the change set name is not a name");
+        }
+        let body = text("TemplateBody");
+        if body.len() > MAX_TEMPLATE_BYTES {
+            return invalid("Template body exceeds the 51200 byte limit");
+        }
+        let template = match Template::read(body) {
+            Ok(template) => template,
+            Err(reason) => return invalid(&format!("Template format error: {reason}")),
+        };
+        let stated: Vec<String> = members(params, "Capabilities")
+            .into_iter()
+            .filter_map(|entry| entry.get("").cloned())
+            .collect();
+        let enough = match template.capability() {
+            Capability::None => true,
+            Capability::Iam => stated
+                .iter()
+                .any(|name| name == "CAPABILITY_IAM" || name == "CAPABILITY_NAMED_IAM"),
+            Capability::NamedIam => stated.iter().any(|name| name == "CAPABILITY_NAMED_IAM"),
+        };
+        if !enough {
+            return failure(
+                StatusCode::BAD_REQUEST,
+                "InsufficientCapabilitiesException",
+                "Requires capabilities : [CAPABILITY_IAM]",
+            );
+        }
+        let at = self.stack_at(stack_name);
+        let status = at.map(|at| self.stacks[at].status.clone());
+        match (kind, status.as_deref()) {
+            ("CREATE", None | Some("REVIEW_IN_PROGRESS")) => {}
+            ("CREATE", Some(_)) => {
+                return invalid(&format!(
+                    "Stack [{stack_name}] already exists and cannot be created again with the changeSet [{name}]"
+                ))
+            }
+            ("UPDATE", Some(status))
+                if status.ends_with("_COMPLETE")
+                    && status != "ROLLBACK_COMPLETE"
+                    && status != "DELETE_COMPLETE" => {}
+            ("UPDATE", Some(status)) => {
+                return invalid(&format!(
+                    "Stack:{stack_name} is in {status} state and can not be updated."
+                ))
+            }
+            ("UPDATE", None) => return invalid(&format!("Stack [{stack_name}] does not exist")),
+            _ => return invalid("the change set type is unknown"),
+        }
+        let parameters = match Self::resolved(&template, params, at.map(|at| &self.stacks[at])) {
+            Ok(parameters) => parameters,
+            Err(reason) => return invalid(&reason),
+        };
+        let tags: BTreeMap<String, String> = members(params, "Tags")
+            .into_iter()
+            .filter_map(|entry| Some((entry.get("Key")?.clone(), entry.get("Value")?.clone())))
+            .collect();
+        let at = match at {
+            Some(at) => at,
+            None => {
+                if !plain_name(stack_name) {
+                    return invalid("the stack name is not a name");
+                }
+                let id = self.id("stack", stack_name);
+                self.stacks.push(FakeStack {
+                    id,
+                    name: stack_name.to_owned(),
+                    status: "REVIEW_IN_PROGRESS".to_owned(),
+                    protected: false,
+                    ever_created: false,
+                    change_set: None,
+                    tags: tags.clone(),
+                    parameters: BTreeMap::new(),
+                    resources: BTreeMap::new(),
+                    deleting: 0,
+                });
+                self.stacks.len() - 1
+            }
+        };
+        let stack = self.stacks[at].clone();
+        if self
+            .sets
+            .iter()
+            .any(|set| set.stack == stack.id && set.name == name)
+        {
+            return failure(
+                StatusCode::BAD_REQUEST,
+                "AlreadyExistsException",
+                &format!("ChangeSet {name} cannot be created due to a mismatch with existing attribute Template"),
+            );
+        }
+        let mut changes = Vec::new();
+        for (logical, kind) in template.resources() {
+            if !stack.resources.contains_key(logical) {
+                changes.push(("Add".to_owned(), logical.clone(), kind.clone()));
+            }
+        }
+        for (logical, kind) in &stack.resources {
+            if !template.resources().contains_key(logical) {
+                changes.push(("Remove".to_owned(), logical.clone(), kind.clone()));
+            }
+        }
+        if stack.ever_created && parameters != stack.parameters {
+            if let Some((logical, kind)) = template
+                .resources()
+                .iter()
+                .find(|(_, kind)| kind.as_str() == "AWS::EC2::Instance")
+            {
+                changes.push(("Modify".to_owned(), logical.clone(), kind.clone()));
+            }
+        }
+        let unchanged = changes.is_empty();
+        let id = self.id("changeSet", name);
+        self.plans += 1;
+        self.sets.push(FakeSet {
+            id: id.clone(),
+            name: name.to_owned(),
+            stack: stack.id.clone(),
+            status: if unchanged { "FAILED" } else { "CREATE_COMPLETE" }.to_owned(),
+            execution: if unchanged { "UNAVAILABLE" } else { "AVAILABLE" }.to_owned(),
+            reason: if unchanged {
+                "The submitted information didn't contain changes. Submit different information to create a change set."
+            } else {
+                ""
+            }
+            .to_owned(),
+            tags,
+            parameters,
+            resources: template.resources().clone(),
+            changes,
+            pending: self.slow_sets,
+        });
+        success(
+            "CreateChangeSet",
+            &format!(
+                "<Id>{}</Id><StackId>{}</StackId>",
+                escape(&id),
+                escape(&stack.id)
+            ),
+        )
+    }
+
+    fn missing_set(params: &Params) -> Response {
+        failure(
+            StatusCode::NOT_FOUND,
+            "ChangeSetNotFound",
+            &format!(
+                "ChangeSet [{}] does not exist",
+                params.get("ChangeSetName").cloned().unwrap_or_default()
+            ),
+        )
+    }
+
+    fn describe_change_set(&mut self, params: &Params) -> Response {
+        let Some(at) = self.set_at(params) else {
+            return Self::missing_set(params);
+        };
+        let set = &mut self.sets[at];
+        if set.pending > 0 {
+            set.pending -= 1;
+            return success(
+                "DescribeChangeSet",
+                &format!(
+                    "<ChangeSetId>{}</ChangeSetId><Status>CREATE_IN_PROGRESS</Status><ExecutionStatus>UNAVAILABLE</ExecutionStatus>",
+                    escape(&set.id)
+                ),
+            );
+        }
+        let from = match params.get("NextToken") {
+            None => 0,
+            Some(token) => match token.parse::<usize>() {
+                Ok(from) if from < set.changes.len() => from,
+                _ => return invalid("the next token is not one this change set gave"),
+            },
+        };
+        let until = (from + PAGE).min(set.changes.len());
+        let changes: String = set.changes[from..until]
+            .iter()
+            .map(|(action, logical, kind)| {
+                format!(
+                    "<member><Type>Resource</Type><ResourceChange><Action>{action}</Action><LogicalResourceId>{}</LogicalResourceId><ResourceType>{}</ResourceType>{}</ResourceChange></member>",
+                    escape(logical),
+                    escape(kind),
+                    if action == "Modify" { "<Replacement>False</Replacement>" } else { "" },
+                )
+            })
+            .collect();
+        let next = if until < set.changes.len() {
+            format!("<NextToken>{until}</NextToken>")
+        } else {
+            String::new()
+        };
+        success(
+            "DescribeChangeSet",
+            &format!(
+                "<ChangeSetId>{}</ChangeSetId><StackId>{}</StackId><Status>{}</Status><ExecutionStatus>{}</ExecutionStatus><StatusReason>{}</StatusReason><Changes>{changes}</Changes>{next}",
+                escape(&set.id),
+                escape(&set.stack),
+                set.status,
+                set.execution,
+                escape(&set.reason),
+            ),
+        )
+    }
+
+    fn list_change_sets(&self, params: &Params) -> Response {
+        let name = params.get("StackName").cloned().unwrap_or_default();
+        let Some(at) = self.stack_at(&name) else {
+            return invalid(&format!("Stack [{name}] does not exist"));
+        };
+        let summaries: String = self
+            .sets
+            .iter()
+            .filter(|set| set.stack == self.stacks[at].id)
+            .map(|set| {
+                format!(
+                    "<member><ChangeSetId>{}</ChangeSetId><ChangeSetName>{}</ChangeSetName><Status>{}</Status><ExecutionStatus>{}</ExecutionStatus></member>",
+                    escape(&set.id),
+                    escape(&set.name),
+                    set.status,
+                    set.execution
+                )
+            })
+            .collect();
+        success(
+            "ListChangeSets",
+            &format!("<Summaries>{summaries}</Summaries>"),
+        )
+    }
+
+    fn delete_change_set(&mut self, params: &Params) -> Response {
+        let Some(at) = self.set_at(params) else {
+            return Self::missing_set(params);
+        };
+        if self.sets[at].execution.starts_with("EXECUTE_") {
+            return failure(
+                StatusCode::BAD_REQUEST,
+                "InvalidChangeSetStatus",
+                "An executed change set cannot be deleted",
+            );
+        }
+        self.sets.remove(at);
+        success("DeleteChangeSet", "")
+    }
+
+    fn execute_change_set(&mut self, params: &Params) -> Response {
+        self.execute_asks += 1;
+        if self.refuse_executes > 0 {
+            self.refuse_executes -= 1;
+            return failure(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "ServiceUnavailable",
+                "try again",
+            );
+        }
+        let Some(at) = self.set_at(params) else {
+            return Self::missing_set(params);
+        };
+        let set = self.sets[at].clone();
+        if set.status != "CREATE_COMPLETE" || set.execution != "AVAILABLE" {
+            return failure(
+                StatusCode::BAD_REQUEST,
+                "InvalidChangeSetStatus",
+                &format!(
+                    "ChangeSet [{}] cannot be executed in its current execution status of [{}]",
+                    set.id, set.execution
+                ),
+            );
+        }
+        let Some(stack) = self.stacks.iter_mut().find(|stack| stack.id == set.stack) else {
+            return Self::missing_set(params);
+        };
+        stack.status = if stack.ever_created {
+            "UPDATE_IN_PROGRESS"
+        } else {
+            "CREATE_IN_PROGRESS"
+        }
+        .to_owned();
+        stack.change_set = Some(set.id.clone());
+        self.sets
+            .retain(|other| other.stack != set.stack || other.id == set.id);
+        if let Some(held) = self.sets.iter_mut().find(|held| held.id == set.id) {
+            held.execution = "EXECUTE_IN_PROGRESS".to_owned();
+        }
+        self.executions.push(set.id);
+        if self.lose_execute_answers > 0 {
+            self.lose_execute_answers -= 1;
+            return failure(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "InternalFailure",
+                "the answer was lost",
+            );
+        }
+        success("ExecuteChangeSet", "")
+    }
+
+    fn protect(&mut self, params: &Params) -> Response {
+        let name = params.get("StackName").cloned().unwrap_or_default();
+        let Some(at) = self.stack_at(&name).filter(|at| live(&self.stacks[*at])) else {
+            return invalid(&format!("Stack [{name}] does not exist"));
+        };
+        let stack = &mut self.stacks[at];
+        stack.protected = params
+            .get("EnableTerminationProtection")
+            .is_some_and(|enable| enable == "true");
+        let id = escape(&stack.id);
+        success(
+            "UpdateTerminationProtection",
+            &format!("<StackId>{id}</StackId>"),
+        )
+    }
+
+    fn delete_stack(&mut self, params: &Params) -> Response {
+        let name = params.get("StackName").cloned().unwrap_or_default();
+        let Some(at) = self.stack_at(&name).filter(|at| live(&self.stacks[*at])) else {
+            return success("DeleteStack", "");
+        };
+        if self.stacks[at].protected {
+            return invalid(&format!(
+                "Stack [{name}] cannot be deleted while TerminationProtection is enabled"
+            ));
+        }
+        let id = self.stacks[at].id.clone();
+        self.sets.retain(|set| set.stack != id);
+        let slow = self.slow_deletes;
+        let stack = &mut self.stacks[at];
+        stack.status = "DELETE_IN_PROGRESS".to_owned();
+        stack.deleting = slow;
+        success("DeleteStack", "")
+    }
+
+    fn settle(&mut self, outcome: Outcome) -> bool {
+        let Some(at) = self.stacks.iter().position(|stack| {
+            matches!(
+                stack.status.as_str(),
+                "CREATE_IN_PROGRESS" | "UPDATE_IN_PROGRESS"
+            )
+        }) else {
+            return false;
+        };
+        let by = self.stacks[at]
+            .change_set
+            .clone()
+            .and_then(|id| self.sets.iter().position(|set| set.id == id));
+        let stack = &mut self.stacks[at];
+        match outcome {
+            Outcome::Done { boots } => {
+                stack.status = if stack.ever_created {
+                    "UPDATE_COMPLETE"
+                } else {
+                    "CREATE_COMPLETE"
+                }
+                .to_owned();
+                stack.ever_created = true;
+                if let Some(by) = by {
+                    let set = &mut self.sets[by];
+                    set.execution = "EXECUTE_COMPLETE".to_owned();
+                    stack.parameters = set.parameters.clone();
+                    stack.resources = set.resources.clone();
+                    stack.tags = set.tags.clone();
+                    if boots {
+                        self.serving = stack.parameters.get("NessaVersion").cloned();
+                    }
+                }
+            }
+            Outcome::Undone => {
+                stack.status = if stack.ever_created {
+                    "UPDATE_ROLLBACK_COMPLETE"
+                } else {
+                    "ROLLBACK_COMPLETE"
+                }
+                .to_owned();
+                if let Some(by) = by {
+                    self.sets[by].execution = "EXECUTE_FAILED".to_owned();
+                }
+            }
+        }
+        true
+    }
+}
+
+async fn handle(
+    State(shared): State<Arc<Mutex<Cloud>>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let mut cloud = shared
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if !signed(&headers, &body) {
+        cloud.refused_signatures += 1;
+        return failure(
+            StatusCode::FORBIDDEN,
+            "SignatureDoesNotMatch",
+            "the request signature does not match",
+        );
+    }
+    let Some(params) = params(&body) else {
+        return failure(
+            StatusCode::BAD_REQUEST,
+            "MalformedQueryString",
+            "unreadable form",
+        );
+    };
+    let action = params.get("Action").cloned().unwrap_or_default();
+    cloud.requests.push(action.clone());
+    if cloud.denied.contains(&action) {
+        return failure(
+            StatusCode::FORBIDDEN,
+            "AccessDenied",
+            &format!("this profile may not call cloudformation:{action}"),
+        );
+    }
+    match action.as_str() {
+        "DescribeStacks" => cloud.describe_stacks(&params),
+        "CreateChangeSet" => cloud.create_change_set(&params),
+        "DescribeChangeSet" => cloud.describe_change_set(&params),
+        "ListChangeSets" => cloud.list_change_sets(&params),
+        "DeleteChangeSet" => cloud.delete_change_set(&params),
+        "ExecuteChangeSet" => cloud.execute_change_set(&params),
+        "UpdateTerminationProtection" => cloud.protect(&params),
+        "DeleteStack" => cloud.delete_stack(&params),
+        _ => failure(
+            StatusCode::BAD_REQUEST,
+            "InvalidAction",
+            "the fake has no such action",
+        ),
+    }
+}
+
+#[derive(Clone)]
+pub struct FakeCloudFormation {
+    shared: Arc<Mutex<Cloud>>,
+    address: SocketAddr,
+}
+
+impl FakeCloudFormation {
+    pub async fn serve() -> std::io::Result<Self> {
+        let shared = Arc::new(Mutex::new(Cloud::default()));
+        let routes = Router::new().fallback(handle).with_state(shared.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let address = listener.local_addr()?;
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, routes).await;
+        });
+        Ok(Self { shared, address })
+    }
+
+    pub fn endpoint(&self) -> String {
+        format!("http://{}", self.address)
+    }
+
+    pub fn lock(&self) -> MutexGuard<'_, Cloud> {
+        self.shared
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub fn stack(&self, name: &str) -> Option<FakeStack> {
+        let cloud = self.lock();
+        cloud
+            .stacks
+            .iter()
+            .find(|stack| stack.name == name && live(stack))
+            .cloned()
+    }
+
+    pub fn put_stack(
+        &self,
+        name: &str,
+        status: &str,
+        tags: &[(&str, &str)],
+        template: Option<(&Template, &[(&str, &str)])>,
+    ) -> String {
+        let mut cloud = self.lock();
+        let id = cloud.id("stack", name);
+        let mut parameters = BTreeMap::new();
+        let mut resources = BTreeMap::new();
+        if let Some((template, given)) = template {
+            for (key, default) in template.defaults() {
+                if let Some(default) = default {
+                    parameters.insert(key.clone(), default.clone());
+                }
+            }
+            for (key, value) in given {
+                parameters.insert((*key).to_owned(), (*value).to_owned());
+            }
+            resources = template.resources().clone();
+            cloud.serving = parameters.get("NessaVersion").cloned();
+        }
+        cloud.stacks.push(FakeStack {
+            id: id.clone(),
+            name: name.to_owned(),
+            status: status.to_owned(),
+            protected: false,
+            ever_created: template.is_some(),
+            change_set: None,
+            tags: tags
+                .iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .collect(),
+            parameters,
+            resources,
+            deleting: 0,
+        });
+        id
+    }
+
+    pub fn protect(&self, name: &str, protected: bool) {
+        let mut cloud = self.lock();
+        if let Some(stack) = cloud
+            .stacks
+            .iter_mut()
+            .find(|stack| stack.name == name && live(stack))
+        {
+            stack.protected = protected;
+        }
+    }
+
+    pub fn settle(&self, outcome: Outcome) -> bool {
+        self.lock().settle(outcome)
+    }
+
+    pub fn someone_else_updates(&self, name: &str) -> bool {
+        let mut cloud = self.lock();
+        let Some(at) = cloud.stacks.iter().position(|stack| {
+            stack.name == name
+                && stack.ever_created
+                && stack.status.ends_with("_COMPLETE")
+                && live(stack)
+        }) else {
+            return false;
+        };
+        cloud.stacks[at].status = "UPDATE_IN_PROGRESS".to_owned();
+        cloud.stacks[at].change_set = None;
+        let id = cloud.stacks[at].id.clone();
+        for set in cloud.sets.iter_mut().filter(|set| set.stack == id) {
+            if set.execution == "AVAILABLE" {
+                set.execution = "OBSOLETE".to_owned();
+            }
+        }
+        true
+    }
+}
+
+#[async_trait]
+impl Releases for FakeCloudFormation {
+    async fn serves(&self, release: &Release) -> Result<bool, StackError> {
+        Ok(self.lock().serving.as_deref() == Some(&release.version))
+    }
+}
