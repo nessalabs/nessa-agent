@@ -99,13 +99,13 @@ export const probes = [
   },
   {
     document: "gateway-team-profile",
-    name: "Start a team turn on whatever agent and model the chat's session runs",
+    name: "Write the profile's model into the turn record, not the session's",
     expectedRules: ["ModelFixedPerTurn"],
     mutate: (spec) =>
       scoped(
         spec,
-        "\nStartChecksSession == TRUE",
-        "\nStartChecksSession == FALSE",
+        "\nFactsFromSession == TRUE",
+        "\nFactsFromSession == FALSE",
         'scenario = "model"',
       ),
   },

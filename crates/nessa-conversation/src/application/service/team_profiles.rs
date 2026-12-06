@@ -1,5 +1,5 @@
 use super::turn_origins::TurnOrigin;
-use super::{ChannelError, ConversationCaller, ConversationError, ConversationService, Halt};
+use super::{ChannelError, ConversationCaller, ConversationError, ConversationService};
 use crate::application::agent_profiles::{
     profile_for_turn, AgentProfile, BindingApplied, TeamProfiles, TurnProfileRefusal,
 };
@@ -12,23 +12,32 @@ use crate::domain::{Conversation, ProfileId};
 use nessa_auth::domain::{AppNamespace, GroupId, Owner, OwnerRef};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_protocol::agents::AgentId;
+use nessa_protocol::conversation::domain::{ConversationId, ConversationModelId};
 use nessa_sdk::domain::agent_execution::executions::{ExecutionId, HostTurnFacts};
 use sha2::{Digest, Sha256};
 
-pub(super) enum TeamTurnGate {
-    Personal,
-    Saved(Option<HostTurnFacts>),
-    Fresh(TeamTurnStart),
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum ChangedBy {
+    Person,
+    Profile { admitted: bool },
 }
 
-fn alignment_request(execution: &ExecutionId, profile: &AgentProfile) -> String {
+pub(super) struct TeamTurn {
+    start: TeamTurnStart,
+    agent: AgentId,
+    model: ConversationModelId,
+}
+
+fn alignment_request(execution: &ExecutionId, from: &Conversation, to: &AgentProfile) -> String {
     let mut digest = Sha256::new();
     for part in [
         execution.as_str(),
-        profile.id.as_str(),
-        profile.agent.name(),
-        profile.model.as_str(),
+        from.agent().map_or("", AgentId::name),
+        from.model().as_str(),
+        to.id.as_str(),
+        to.agent.name(),
+        to.model.as_str(),
     ] {
         digest.update((part.len() as u64).to_be_bytes());
         digest.update(part.as_bytes());
@@ -224,6 +233,7 @@ impl ConversationService {
         id: &ConversationId,
         caller: &ConversationCaller,
         execution: &ExecutionId,
+        admitted: bool,
     ) -> Result<(), ConversationError> {
         if self.team_profiles().is_none() {
             return Ok(());
@@ -235,51 +245,46 @@ impl ConversationService {
             return Ok(());
         };
         let profile = &start.profile;
-        if start.runs(record.agent(), record.model())
-            || self.saved_facts(id, execution).await?.is_some()
-        {
+        if start.runs(record.agent(), record.model()) || self.holds_work(id).await? {
             return Ok(());
         }
         let aligning = ConversationCaller {
-            action_id: alignment_request(execution, profile),
+            action_id: alignment_request(execution, &record, profile),
             ..caller.clone()
         };
-        if record.agent() == Some(profile.agent) {
-            self.change_model_as(id, &aligning, profile.model.clone(), true)
+        let by = ChangedBy::Profile { admitted };
+        let changed = if record.agent() == Some(profile.agent) {
+            self.change_model_as(id, &aligning, profile.model.clone(), by)
                 .await
-                .map(|_| ())
-        } else if self
-            .switch(id, &aligning, profile.agent, profile.model.clone(), true)
-            .await?
-        {
-            Ok(())
+                .map(|_| true)
         } else {
-            Err(ConversationError::ModelChangeNotApplied)
+            self.switch(id, &aligning, profile.agent, profile.model.clone(), by)
+                .await
+        };
+        match changed {
+            Ok(true) | Err(ConversationError::TurnRunning) => Ok(()),
+            Ok(false) => Err(ConversationError::ModelChangeNotApplied),
+            Err(error) => Err(error),
         }
     }
 
-    pub(super) async fn team_turn_gate(
+    pub(super) async fn team_turn(
         &self,
         record: &Conversation,
-        execution: &ExecutionId,
-        can_align: bool,
-    ) -> Result<TeamTurnGate, Halt> {
-        if let Some(saved) = self.saved_facts(record.id(), execution).await? {
-            return Ok(TeamTurnGate::Saved(saved));
-        }
-        match self.turn_profile(record).await? {
-            None => Ok(TeamTurnGate::Personal),
-            Some(start) if start.runs(record.agent(), record.model()) => {
-                Ok(TeamTurnGate::Fresh(start))
-            }
-            Some(_) if can_align => Err(Halt::Again(ConversationError::ProfileNotUsable)),
-            Some(_) => Err(Halt::Failed(ConversationError::ProfileNotUsable)),
-        }
+    ) -> Result<Option<TeamTurn>, ConversationError> {
+        let Some(start) = self.turn_profile(record).await? else {
+            return Ok(None);
+        };
+        Ok(Some(TeamTurn {
+            start,
+            agent: record.agent().ok_or(ConversationError::AgentUnsupported)?,
+            model: record.model().clone(),
+        }))
     }
 
     pub(super) async fn team_turn_facts(
         &self,
-        start: TeamTurnStart,
+        turn: &TeamTurn,
         organization: &OrganizationId,
         initiator: &PrincipalId,
         origin: Option<&TurnOrigin>,
@@ -293,8 +298,15 @@ impl ConversationService {
             .read(organization)
             .await
             .map_err(unavailable)?;
-        start
-            .facts(&accounts, organization, initiator, origin_kind)
+        turn.start
+            .facts(
+                turn.agent,
+                &turn.model,
+                &accounts,
+                organization,
+                initiator,
+                origin_kind,
+            )
             .map_err(|refused| match refused {
                 StartRefusal::AgentUnsupported => ConversationError::AgentUnsupported,
                 StartRefusal::ModelAccountMissing => ConversationError::ModelAccountMissing,

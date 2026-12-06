@@ -188,6 +188,8 @@ fn decided(
     accounts: &crate::application::model_accounts::ModelAccounts,
 ) -> Result<TeamTurnFacts, super::StartRefusal> {
     start.facts(
+        start.profile.agent,
+        &start.profile.model,
         accounts,
         &nessa_auth::domain::OrganizationId::new("org_1").unwrap(),
         &PrincipalId::new("p_ada").unwrap(),
@@ -238,6 +240,19 @@ fn spec_tturn_002_the_facts_name_the_profile_the_owner_and_the_initiator() {
     assert_eq!(team.profile_revision, Revision::new(4));
     assert_eq!(team.agent, AgentId::Claude);
     assert_eq!(team.model.as_str(), "the-model");
+    let session = ConversationModelId::new("the-session-model").unwrap();
+    let earlier = start("g_red", AgentId::Claude)
+        .facts(
+            AgentId::Codex,
+            &session,
+            &keyed(&[("g_root", nessa_agent_launch::spec::EgressProvider::Openai)]),
+            &nessa_auth::domain::OrganizationId::new("org_1").unwrap(),
+            &PrincipalId::new("p_ada").unwrap(),
+            OriginKind::Continued,
+        )
+        .unwrap();
+    assert_eq!((earlier.agent, earlier.model), (AgentId::Codex, session));
+    assert_eq!(earlier.payer, organization());
     assert_eq!(team.origin_kind, OriginKind::Person);
     let root = decided(
         &start("g_root", AgentId::Claude),

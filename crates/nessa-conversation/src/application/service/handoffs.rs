@@ -18,6 +18,7 @@
 //! An opening while a switch is pending runs the requested agent, so a
 //! gateway that stopped mid-switch carries it on at the next opening, and
 //! settles it there.
+use super::team_profiles::ChangedBy;
 use super::{
     load_conversation, supervised, ActionContext, AgentEnd, AgentError, ConversationCaller,
     ConversationError, ConversationId, ConversationService, McpAppInitiator, RequestedAgent,
@@ -82,7 +83,9 @@ impl ConversationService {
         let service = self.clone();
         let changed = (self.inner.live_changes.clone(), id.clone());
         supervised(async move {
-            let result = service.switch(&id, &caller, agent, model, false).await;
+            let result = service
+                .switch(&id, &caller, agent, model, ChangedBy::Person)
+                .await;
             changed.0.publish(&changed.1);
             result
         })
@@ -95,9 +98,12 @@ impl ConversationService {
         caller: &ConversationCaller,
         agent: AgentId,
         model: ConversationModelId,
-        by_profile: bool,
+        by: ChangedBy,
     ) -> Result<bool, ConversationError> {
-        let _admission = self.admit().await?;
+        let _admission = match by {
+            ChangedBy::Profile { admitted: true } => None,
+            _ => Some(self.admit().await?),
+        };
         // Held to the end: no message is admitted to the agent being left,
         // and none to the new one before its history holds the switch.
         let _submissions = self.inner.records.mode_changes().lock(id).await;
@@ -106,7 +112,7 @@ impl ConversationService {
             .await?
             .ok_or(ConversationError::NotFound)?;
         self.access().admit(&record, caller)?;
-        if !by_profile && self.profile_governs(&record) {
+        if by == ChangedBy::Person && self.profile_governs(&record) {
             return Err(ConversationError::ProfileNotUsable);
         }
         let request = ConversationAgentSwitch {
@@ -160,17 +166,10 @@ impl ConversationService {
         // before the switch, so the new session would run it given nothing
         // of what came before. An agent whose opening failed holds no turn,
         // and a switch is how a person leaves an agent that cannot open.
-        if self.owes_turns(id).await? {
+        if self.holds_work(id).await? {
             return Err(ConversationError::TurnRunning);
         }
         let slot = self.inner.conversations.lock().await.get(id).cloned();
-        if let Some(slot) = &slot {
-            if let Ok(live) = self.wait_for_slot(id, slot.clone()).await {
-                if !live.agent.is_idle().await || !live.app_reviews.entries().is_empty() {
-                    return Err(ConversationError::TurnRunning);
-                }
-            }
-        }
         let begun = self.inner.metadata.begin_agent_switch(request).await?;
         if let Some(slot) = slot {
             if let Err(stop) = self
@@ -193,6 +192,19 @@ impl ConversationService {
         }
         let settled = self.carry_switch(id, caller, &actor, &begun).await?;
         Ok(settled.state == ConversationAgentSwitchState::Applied)
+    }
+
+    pub(super) async fn holds_work(&self, id: &ConversationId) -> Result<bool, ConversationError> {
+        if self.owes_turns(id).await? {
+            return Ok(true);
+        }
+        let slot = self.inner.conversations.lock().await.get(id).cloned();
+        if let Some(slot) = slot {
+            if let Ok(live) = self.wait_for_slot(id, slot).await {
+                return Ok(!live.agent.is_idle().await || !live.app_reviews.entries().is_empty());
+            }
+        }
+        Ok(false)
     }
 
     /// Open the conversation on `pending`'s agent, wait for it to attach, and

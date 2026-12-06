@@ -18,12 +18,12 @@ moves it while the turn runs. The payer rule is MACC-005
 
 ## Requirements
 
-- **TTURN-001** [model]: Before a team turn is admitted, the leader moves the chat to its profile's agent (`switchAgent`) or model (`setModel` on the same agent), as the person who sent it, under a request id derived from the turn and the profile. Both are refused while a turn runs. The submission, holding the chat's mode lock, admits the turn only when the chat runs the profile's agent and model, and offers it again otherwise. A person's own `setModel` or `switchAgent` in a team chat is refused `profile_not_usable`.
+- **TTURN-001** [model]: Before a person's (or an agent's) team message is admitted, the leader moves the chat to its profile's agent (`switchAgent`) or model (`setModel` on the same agent), as the sender, under a request id derived from the turn, the chat's agent and model, and the profile's. It does so only while the chat holds no work, checked under the chat's lock, and inside the caller's admission; a failure refuses the message before anything is saved. A turn admitted while the chat is busy, or by a scheduled send that holds the chat's lock, runs on the agent and model the chat runs, and its record names those. A person's own `setModel` or `switchAgent` in a team chat is refused `profile_not_usable`, so nothing else moves the chat's model while a turn runs.
   Model rules: gateway-team-profile#ModelFixedPerTurn
   Required scenarios: a-turn-starts-only-on-its-profiles-agent-and-model
-- **TTURN-002**: Admission writes `TeamTurnFacts` into the turn record: the owning team, the payer (`model_accounts::payer` for the profile agent's provider), the accounts (the organization, the owning team unless the organization owns the chat, the person), the initiator, how the turn arrived, and the profile, its revision, agent and model. With no key for the provider on the team or the organization the turn is refused `model_account_missing` and nothing is saved.
+- **TTURN-002**: Admission writes `TeamTurnFacts` into the turn record before the chat is marked as owing work: the owning team, the payer (`model_accounts::payer` for the provider of the agent the chat runs), the accounts (the organization, the owning team unless the organization owns the chat, the person), the initiator, how the turn arrived, the profile and its revision, and the agent and model the chat runs. With no key for the provider on the team or the organization the turn is refused `model_account_missing` and nothing is saved.
   Required scenarios: a-team-turn-is-paid-by-its-team-then-the-organization, the-facts-name-the-profile-the-owner-and-the-initiator
-- **TTURN-003**: A retry of a saved turn carries the facts it was saved with, and a successor turn its predecessor's (§10); neither reads the accounts again.
+- **TTURN-003**: A retry of a message the agent already has carries the facts its live record holds, and a successor turn its predecessor's (§10); neither reads the accounts again.
   Required scenarios: successor-keeps-its-facts
 - **TTURN-004**: Every message of a team turn carries `turnFacts` (initiator, owning group, payer kind, id and fallback, profile and revision), read from the turn record by the projection through the one codec, `TurnFactsRecord`.
   Required scenarios: a-team-turn-shows-the-facts-its-record-fixed
@@ -39,7 +39,19 @@ moves it while the turn runs. The payer rule is MACC-005
 
 ## Adversarial review
 
-Pending.
+Round 1 (independent reviewer). The structural cause: alignment ran as a
+second, person-facing command beside the turn's admission, with its own
+admission, lock, timing and replay, and the gate then refused or looped when
+the two disagreed. Fixed: alignment runs inside the caller's admission, only
+while the chat holds no work (checked under the chat's lock, so it never moves
+a running turn's model), its request id names where the chat came from, and
+the turn's record names the agent and model the chat really runs, so a busy or
+scheduled turn is admitted rather than refused. The facts are fixed before the
+chat is marked as owing work, and a retry takes them from the agent's live
+record, the one the SDK compares, not from a committed read. Apps' messages do
+not align (they open no agent). Kept: an unreadable origin refuses a team
+message (`temporarily_unavailable`, nothing saved), since its facts need the
+origin kind.
 
 ## Verification
 

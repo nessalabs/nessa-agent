@@ -24,7 +24,7 @@ ResolveAtCall == TRUE         \* the leader resolves the connector set at each c
 ModelFixedAtStart == TRUE     \* the turn record fixes the model (FALSE: read from the profile per request)
 TransferChecksProfile == TRUE \* moving the chat to another team needs a profile that team may use
 StartChecksProfile == TRUE    \* a turn starts only on a profile the chat's owning team may use
-StartChecksSession == TRUE    \* a turn starts only when the open session runs the profile's agent and model
+FactsFromSession == TRUE      \* the turn record names the agent and model the session runs (FALSE: the profile's)
 AlignOnlyIdle == TRUE         \* the chat is moved to the profile's agent and model only with no turn live
 PeopleKeepOffSession == TRUE  \* FALSE: a person's setModel or switchAgent changes a team chat's session
 
@@ -107,8 +107,8 @@ StartTurn(t) ==
   /\ Open
   /\ turn[t].st = "none" /\ Live = {} /\ (t = 1 \/ turn[1].st # "none")
   /\ StartChecksProfile => Usable(profOwner, chatOwner)
-  /\ StartChecksSession => session = model
-  /\ turn' = [turn EXCEPT ![t] = [st |-> "live", owner |-> chatOwner, model |-> model,
+  /\ turn' = [turn EXCEPT ![t] = [st |-> "live", owner |-> chatOwner,
+                                    model |-> IF FactsFromSession THEN session ELSE model,
                                     conns |-> attached]]
   /\ UNCHANGED <<chatOwner, profOwner, attached, model, session, calls, reqs>>
 
@@ -118,9 +118,11 @@ EndTurn(t) ==
   /\ turn' = [turn EXCEPT ![t].st = "ended"]
   /\ UNCHANGED <<chatOwner, profOwner, attached, model, session, calls, reqs>>
 
-\* Before a turn's admission the leader moves the chat's session to the
-\* profile's agent and model (switchAgent, or setModel on the same agent).
-\* Both are refused while a turn runs.
+\* Before a person's turn is admitted, the leader moves the chat's session to
+\* the profile's agent and model (switchAgent, or setModel on the same
+\* agent), under the chat's lock and only while no turn runs. It may not
+\* happen (a turn runs, a scheduled send holds the lock), so a turn can start
+\* on the session's earlier agent and model, which its record then names.
 Align ==
   /\ Mod /\ Open
   /\ session # model

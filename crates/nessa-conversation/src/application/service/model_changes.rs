@@ -1,4 +1,5 @@
 //! A native acknowledgement and a correlated metadata commit select one model.
+use super::team_profiles::ChangedBy;
 use super::{
     agent_question_entries, agent_review_entries, contain_mode_terminal, initiator_may_act,
     lifecycle_view, load_conversation, provider_approval_mode, supervised, ActionContext,
@@ -50,7 +51,8 @@ impl ConversationService {
         caller: &ConversationCaller,
         model: ConversationModelId,
     ) -> Result<ConversationModelSelection, ConversationError> {
-        self.change_model_as(id, caller, model, false).await
+        self.change_model_as(id, caller, model, ChangedBy::Person)
+            .await
     }
 
     pub(super) async fn change_model_as(
@@ -58,16 +60,19 @@ impl ConversationService {
         id: &ConversationId,
         caller: &ConversationCaller,
         model: ConversationModelId,
-        by_profile: bool,
+        by: ChangedBy,
     ) -> Result<ConversationModelSelection, ConversationError> {
-        let _admission = self.admit().await?;
+        let _admission = match by {
+            ChangedBy::Profile { admitted: true } => None,
+            _ => Some(self.admit().await?),
+        };
         let _selection = self.inner.records.mode_changes().lock(id).await;
         let actor = caller.actor()?;
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
         self.access().admit(&record, caller)?;
-        if !by_profile && self.profile_governs(&record) {
+        if by == ChangedBy::Person && self.profile_governs(&record) {
             return Err(ConversationError::ProfileNotUsable);
         }
         if let Some(saved) = self
@@ -126,6 +131,9 @@ impl ConversationService {
         }
         if record.model() == &model {
             return Err(ConversationError::ModelChangeNotApplied);
+        }
+        if by != ChangedBy::Person && self.holds_work(id).await? {
+            return Err(ConversationError::TurnRunning);
         }
         let place = self.agent_brief(id).await?;
         let configured = self

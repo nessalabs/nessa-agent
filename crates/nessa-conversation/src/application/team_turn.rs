@@ -46,12 +46,14 @@ impl TeamTurnStart {
 
     pub fn facts(
         &self,
+        agent: AgentId,
+        model: &ConversationModelId,
         accounts: &ModelAccounts,
         organization: &OrganizationId,
         initiator: &PrincipalId,
         origin_kind: OriginKind,
     ) -> Result<TeamTurnFacts, StartRefusal> {
-        let provider = LaunchAgent::named(self.profile.agent.name())
+        let provider = LaunchAgent::named(agent.name())
             .ok_or(StartRefusal::AgentUnsupported)?
             .provider();
         let payer = payer(accounts, &self.owner, &self.root, provider)
@@ -68,8 +70,8 @@ impl TeamTurnStart {
             origin_kind,
             profile: self.profile.id.clone(),
             profile_revision: self.revision,
-            agent: self.profile.agent,
-            model: self.profile.model.clone(),
+            agent,
+            model: model.clone(),
         })
     }
 }
