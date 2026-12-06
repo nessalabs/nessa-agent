@@ -263,7 +263,7 @@ async function readBackToStart(run, phrase, step, failures) {
   const expected = Array.from({ length: step.turns }, (_, turn) => turn)
   if (shown.loading || JSON.stringify(said) !== JSON.stringify(expected))
     failures.push(
-      `read back over ${pages} pages, the window shows turns ${JSON.stringify(said)}${shown.loading ? ", still loading" : ""}`,
+      `read back over ${pages} pages, the window shows turns ${JSON.stringify(said)}${shown.loading ? ", still loading" : ""}; ${await describeScroller(run, scroller, phrase)}`,
     )
   if (shown.omitted) failures.push("the long conversation says some content is not shown")
   log(`long conversation read back to its first turn in ${pages} pages`)
@@ -306,6 +306,34 @@ async function readBackToStart(run, phrase, step, failures) {
  * time: the turns of `phrase` in the order they come into the page, and the
  * oversized answer's text once it is drawn.
  */
+async function describeScroller(run, scroller, phrase) {
+  const matching = await run.page
+    .locator(`${css.transcript}:visible`)
+    .filter({ hasText: phrase })
+    .count()
+  const seen = await scroller.evaluate((element) => {
+    element.scrollTop = 0
+    const messages = [...element.querySelectorAll(".workspace-message")]
+    const roles = {}
+    for (const message of messages) {
+      const role = message.getAttribute("data-role") ?? "none"
+      roles[role] = (roles[role] ?? 0) + 1
+    }
+    const user = messages.find((message) => message.getAttribute("data-role") === "user")
+    return {
+      roles,
+      rows: element.querySelectorAll("[data-virtual-row]").length,
+      keys: [...element.querySelectorAll("[data-virtual-row]")]
+        .slice(0, 4)
+        .map((row) => row.getAttribute("data-key")),
+      user: (user?.textContent ?? "").slice(0, 80),
+      height: [element.scrollHeight, element.clientHeight],
+      pane: element.closest("[class*=pane]")?.className ?? "",
+    }
+  })
+  return `${matching} visible transcripts hold the phrase; at the top ${JSON.stringify(seen)}`
+}
+
 async function readDown(run, scroller, phrase) {
   const said = []
   let oversized = ""
