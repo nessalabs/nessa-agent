@@ -8233,6 +8233,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AgentOption" },
           "maxItems": 4,
+          "x-whole": "crates/nessa-protocol/src/agents/agent_id.rs#AgentId",
           "description": "Configured agents."
         },
         "nativeHooks": {
@@ -8395,6 +8396,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AgentInstallOffer" },
           "maxItems": 4,
+          "x-whole": "crates/nessa-protocol/src/agents/agent_id.rs#AgentId",
           "description": "Supported native downloads; unsupported agents are absent."
         }
       },
@@ -8634,6 +8636,7 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 16,
+          "x-whole": "crates/nessa-protocol/src/product/generated.rs#MAX_RECORD_PAGE_RECORDS",
           "items": { "$ref": "#/$defs/RecordWireRecord" },
           "description": "One through sixteen contiguous physical records, validated before encoding."
         }
@@ -14404,10 +14407,14 @@
           "type": "array",
           "maxItems": 64,
           "items": { "$ref": "#/$defs/TerminalSavedProgram" },
-          "description": "The kept programs, oldest first."
+          "description": "The most recently kept programs, ordered oldest first."
+        },
+        "more": {
+          "type": "boolean",
+          "description": "Whether older kept programs were omitted."
         }
       },
-      "required": ["settings", "saved"]
+      "required": ["settings", "saved", "more"]
     },
     "TerminalForgetSavedParams": {
       "type": "object",

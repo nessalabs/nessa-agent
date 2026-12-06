@@ -12,7 +12,7 @@ use crate::conversation::application::{ConversationError, TerminalOrigin, Termin
 use crate::conversation::domain::ChannelId;
 use crate::terminal::{
     GridSize, OpenRequest, ResumeRule, ResumeSettings, ResumeSettingsError, RuleAction, RuleError,
-    TerminalEntry, TerminalError, TerminalKind, TerminalLink,
+    SavedProgram, TerminalEntry, TerminalError, TerminalKind, TerminalLink,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::application::session::AuthenticatedSession;
@@ -22,6 +22,7 @@ use nessa_protocol::product::generated::{
     TerminalInputParams, TerminalListResult, TerminalOpenParams, TerminalOpenResult,
     TerminalProgramStatus, TerminalRenameParams, TerminalResumeRule, TerminalResumeSettings,
     TerminalResumeState, TerminalSavedProgram, TerminalSummary, TerminalViewParams,
+    MAX_SAVED_TERMINAL_PROGRAMS,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::de::DeserializeOwned;
@@ -269,24 +270,29 @@ fn resume_state(id: &str, link: &TerminalLink) -> OutgoingMessage {
     };
     success(
         id,
-        &TerminalResumeState {
-            settings: settings_to_wire(&settings),
-            saved: hub
-                .saved_programs(link.owner())
-                .into_iter()
-                .take(64)
-                .map(|program| TerminalSavedProgram {
-                    terminal_id: program.terminal_id,
-                    title: program.title,
-                    command: program.command,
-                    folder: program.folder,
-                    saved_at_ms: program.saved_at_ms,
-                    comes_back: program.comes_back,
-                    open: program.open,
-                })
-                .collect(),
-        },
+        &resume_answer(&settings, hub.saved_programs(link.owner())),
     )
+}
+
+fn resume_answer(settings: &ResumeSettings, programs: Vec<SavedProgram>) -> TerminalResumeState {
+    let omitted = programs.len().saturating_sub(MAX_SAVED_TERMINAL_PROGRAMS);
+    TerminalResumeState {
+        settings: settings_to_wire(settings),
+        more: omitted > 0,
+        saved: programs
+            .into_iter()
+            .skip(omitted)
+            .map(|program| TerminalSavedProgram {
+                terminal_id: program.terminal_id,
+                title: program.title,
+                command: program.command,
+                folder: program.folder,
+                saved_at_ms: program.saved_at_ms,
+                comes_back: program.comes_back,
+                open: program.open,
+            })
+            .collect(),
+    }
 }
 
 fn settings_from_wire(wire: TerminalResumeSettings) -> ResumeSettings {
@@ -386,5 +392,39 @@ pub(super) fn summary(entry: &TerminalEntry) -> TerminalSummary {
                 msg: stamped.status.msg.clone(),
                 updated_at_ms: stamped.updated_at_ms,
             }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{resume_answer, ResumeSettings, SavedProgram, MAX_SAVED_TERMINAL_PROGRAMS};
+
+    #[test]
+    fn resume_answer_marks_only_overflow_and_keeps_the_newest_programs_in_order() {
+        for count in [
+            0,
+            MAX_SAVED_TERMINAL_PROGRAMS,
+            MAX_SAVED_TERMINAL_PROGRAMS + 1,
+        ] {
+            let programs = (0..count)
+                .map(|index| SavedProgram {
+                    terminal_id: format!("t_{index}"),
+                    title: String::new(),
+                    command: String::new(),
+                    folder: None,
+                    saved_at_ms: index as u64,
+                    comes_back: false,
+                    open: false,
+                })
+                .collect();
+            let answer = resume_answer(&ResumeSettings::default(), programs);
+            let first = count.saturating_sub(MAX_SAVED_TERMINAL_PROGRAMS);
+            assert_eq!(answer.more, first > 0);
+            assert!(answer
+                .saved
+                .into_iter()
+                .map(|row| row.saved_at_ms)
+                .eq((first..count).map(|index| index as u64)));
+        }
     }
 }

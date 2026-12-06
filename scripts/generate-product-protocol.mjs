@@ -742,6 +742,7 @@ const bounds = {
     schema.$defs.AgentsSetNativeHooksParams.properties.requestId["x-utf8MaxBytes"],
     schema.$defs.AgentsSetNativeHooksResult.properties.requestId["x-utf8MaxBytes"],
   ]),
+  maxSavedTerminalPrograms: schema.$defs.TerminalResumeState.properties.saved.maxItems,
   maxConfiguredAgents: schema.$defs.AgentsListResult.properties.agents.maxItems,
   // A drive grant's tool policy, as the share dialog budgets it: each list of
   // patterns.
@@ -937,6 +938,7 @@ for (const name of [
   "maxRecordPageRecords",
   "maxRecordPagePayloadBytes",
   "maxRecordResponseBytes",
+  "maxSavedTerminalPrograms",
   "maxSharePage",
   // The most of a review one conversation.permissionReview answers.
   "maxReviewRangeBytes",

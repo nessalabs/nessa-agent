@@ -5738,8 +5738,10 @@ export interface TerminalSavedProgram {
 export interface TerminalResumeState {
   /** The settings as kept. */
   settings: TerminalResumeSettings
-  /** The kept programs, oldest first. */
+  /** The most recently kept programs, ordered oldest first. */
   saved: TerminalSavedProgram[]
+  /** Whether older kept programs were omitted. */
+  more: boolean
 }
 /** Forget one kept terminal program (terminal.forgetSaved): it does not come back. The terminal keeps running. */
 export interface TerminalForgetSavedParams {
@@ -7557,6 +7559,7 @@ export const bounds = {
   maxAgentInstallRequestIdBytes: 256,
   minNativeHooksRequestIdCharacters: 1,
   maxNativeHooksRequestIdBytes: 256,
+  maxSavedTerminalPrograms: 64,
   maxConfiguredAgents: 4,
   maxToolPolicyPatterns: 16,
   maxToolPatternBytes: 48,
