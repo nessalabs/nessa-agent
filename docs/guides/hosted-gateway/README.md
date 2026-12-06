@@ -107,6 +107,14 @@ When a sandbox cannot be destroyed the command stops and names it. Nothing was
 restored, but the other sandboxes are already gone. Destroy the named one at
 the provider and run the command again.
 
+Whenever the command asked a sandbox to go, it writes a
+`deployment.sandboxes_destroyed` row to the audit schema with each sandbox's
+name and the outcome, also when the restore then stops.
+
+If the database stops answering during the copy, the command asks again. If it
+still cannot tell, it says it is `NOT KNOWN whether the deployment was
+restored`. Do not start anything; run the command again.
+
 If it fails after the copy it says `the deployment WAS restored` and names the
 step that is still owed (the audit row or the session removal). Run it again
 before you start anything: it restores from the same scratch copy once more, at

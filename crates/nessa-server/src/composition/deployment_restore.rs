@@ -1,15 +1,17 @@
 use crate::core::RunError;
 use async_trait::async_trait;
 use nessa_deployment::application::{
-    AuditEvent, AuditSink, DeploymentAdministration, Initiator, LeaseGrant, RestoreSource,
-    DEPLOYMENT_RESTORED,
+    AdminError, AuditEvent, AuditSink, DeploymentAdministration, Initiator, LeaseGrant,
+    RestoreSource, DEPLOYMENT_RESTORED, DEPLOYMENT_SANDBOXES_DESTROYED,
 };
-use nessa_deployment::DeploymentId;
+use nessa_deployment::{DeploymentId, LeaseTerm};
 use nessa_sandbox::application::{InstanceState, SandboxProvider};
 use nessa_sandbox::InstanceKey;
 use std::{io::Write, time::Duration};
 
 const AUDIT_WAIT: Duration = Duration::from_secs(30);
+const COPY_ATTEMPTS: u32 = 3;
+const CAUSE: &str = "nessa deployment adopt-restore";
 
 fn refused(error: &dyn std::fmt::Display) -> RunError {
     RunError::Agent(format!("nessa deployment: {error}"))
@@ -62,34 +64,90 @@ async fn standing(
         .collect())
 }
 
+pub(crate) struct Destruction {
+    pub asked: std::collections::BTreeSet<String>,
+    pub failure: Option<String>,
+}
+
 pub(crate) async fn destroy_all(
     provider: &dyn SandboxProvider,
     deployment: &DeploymentId,
     timing: DestroyTiming,
-) -> Result<usize, String> {
-    let mut destroyed = std::collections::BTreeSet::new();
+) -> Destruction {
+    let mut asked = std::collections::BTreeSet::new();
+    let mut left = Vec::new();
     for round in 0..=timing.rounds {
-        for key in standing(provider, deployment).await? {
-            destroyed.insert(key.name());
-            let _ = provider.destroy(&key).await;
-        }
-        if standing(provider, deployment).await?.is_empty() {
-            return Ok(destroyed.len());
+        let listed = match standing(provider, deployment).await {
+            Ok(listed) => listed,
+            Err(failure) => {
+                return Destruction {
+                    asked,
+                    failure: Some(failure),
+                }
+            }
+        };
+        left = listed.iter().map(InstanceKey::name).collect();
+        if listed.is_empty() {
+            return Destruction {
+                asked,
+                failure: None,
+            };
         }
         if round == timing.rounds {
             break;
         }
+        for key in listed {
+            asked.insert(key.name());
+            let _ = provider.destroy(&key).await;
+        }
         nessa_timer::clock::sleep(timing.poll).await;
     }
-    let left: Vec<String> = standing(provider, deployment)
-        .await?
-        .iter()
-        .map(InstanceKey::name)
-        .collect();
-    Err(format!(
-        "these sandboxes are not gone yet: {}",
-        left.join(", ")
-    ))
+    Destruction {
+        asked,
+        failure: Some(format!(
+            "these sandboxes are not gone yet: {}",
+            left.join(", ")
+        )),
+    }
+}
+
+enum Copied {
+    Restored(LeaseTerm),
+    Refused(AdminError),
+    Unknown(AdminError),
+}
+
+async fn copy(restore: &Restore<'_>) -> Copied {
+    let mut unknown = false;
+    for attempt in 0..COPY_ATTEMPTS {
+        if attempt > 0 {
+            nessa_timer::clock::sleep(restore.timing.poll).await;
+        }
+        match restore
+            .administration
+            .adopt_restore(restore.grant, &restore.source)
+            .await
+        {
+            Ok(term) => return Copied::Restored(term),
+            Err(AdminError::Unavailable(detail)) => {
+                unknown = true;
+                if attempt + 1 == COPY_ATTEMPTS {
+                    return Copied::Unknown(AdminError::Unavailable(detail));
+                }
+            }
+            Err(error) if unknown => return Copied::Unknown(error),
+            Err(error) => return Copied::Refused(error),
+        }
+    }
+    Copied::Unknown(AdminError::Unavailable("no attempt was made".into()))
+}
+
+async fn recorded(audit: &dyn AuditSink, event: &AuditEvent) -> Result<(), String> {
+    match tokio::time::timeout(AUDIT_WAIT, audit.record(event)).await {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => Err(error.to_string()),
+        Err(_) => Err("the audit store did not answer in time".to_owned()),
+    }
 }
 
 pub(crate) fn admitted(
@@ -108,61 +166,87 @@ pub(crate) fn admitted(
 }
 
 pub(crate) async fn run(restore: Restore<'_>, out: &mut dyn Write) -> Result<(), RunError> {
-    let initiator = admitted(restore.deployment, restore.confirm, restore.initiator)?;
+    let initiator = admitted(
+        restore.deployment,
+        restore.confirm,
+        restore.initiator.clone(),
+    )?;
     restore
         .administration
         .restorable(restore.grant, &restore.source)
         .await
         .map_err(|error| refused(&format!("{error}; nothing was changed")))?;
-    let destroyed = match restore.sandboxes {
-        Some(provider) => destroy_all(provider, restore.deployment, restore.timing)
-            .await
-            .map_err(|error| {
-                refused(&format!(
-                    "{error}; nothing was restored, and the sandboxes not named here were destroyed"
-                ))
-            })?,
-        None => 0,
+    let mut owed = Vec::new();
+    let mut destroyed = 0;
+    if let Some(provider) = restore.sandboxes {
+        let destruction = destroy_all(provider, restore.deployment, restore.timing).await;
+        destroyed = destruction.asked.len();
+        if destroyed > 0 || destruction.failure.is_some() {
+            let asked: Vec<&str> = destruction.asked.iter().map(String::as_str).collect();
+            let event = AuditEvent::new(DEPLOYMENT_SANDBOXES_DESTROYED, initiator.clone())
+                .with("deployment", restore.deployment.as_str())
+                .with("cause", CAUSE)
+                .with("epoch", restore.grant.epoch.get().to_string())
+                .with("sandboxes", asked.join(","))
+                .with(
+                    "outcome",
+                    destruction.failure.clone().unwrap_or_else(|| "gone".into()),
+                );
+            if let Err(error) = recorded(restore.audit, &event).await {
+                owed.push(format!(
+                    "the audit record of the sandboxes it destroyed ({}) was not written: {error}",
+                    asked.join(", ")
+                ));
+            }
+        }
+        if let Some(failure) = destruction.failure {
+            return Err(refused(&format!(
+                "{failure}; nothing was restored, and {destroyed} sandboxes were asked to go{}",
+                also(&owed)
+            )));
+        }
+    }
+    let term = match copy(&restore).await {
+        Copied::Restored(term) => term,
+        Copied::Refused(error) => {
+            return Err(refused(&format!(
+                "{error}; nothing was restored ({destroyed} sandboxes were destroyed first){}",
+                also(&owed)
+            )))
+        }
+        Copied::Unknown(error) => {
+            return Err(refused(&format!(
+                "{error}; it is NOT KNOWN whether the deployment was restored ({destroyed} sandboxes were destroyed first){}. Do not start its replicas; run the command again",
+                also(&owed)
+            )))
+        }
     };
-    let term = restore
-        .administration
-        .adopt_restore(restore.grant, &restore.source)
-        .await
-        .map_err(|error| {
-            refused(&format!(
-                "{error}; nothing was restored ({destroyed} sandboxes were destroyed first)"
-            ))
-        })?;
     let event = AuditEvent::new(DEPLOYMENT_RESTORED, initiator)
         .with("deployment", restore.deployment.as_str())
-        .with("cause", "nessa deployment adopt-restore")
+        .with("cause", CAUSE)
         .with("epoch", term.epoch.get().to_string())
         .with("store", term.store.to_string())
         .with("store_before", restore.grant.store.to_string())
         .with("sandboxes_destroyed", destroyed.to_string());
-    let audited = match tokio::time::timeout(AUDIT_WAIT, restore.audit.record(&event)).await {
-        Ok(Ok(())) => Ok(()),
-        Ok(Err(error)) => Err(error.to_string()),
-        Err(_) => Err("the audit store did not answer in time".to_owned()),
-    };
-    let ended = restore.sessions.end_all().await;
+    if let Err(error) = recorded(restore.audit, &event).await {
+        owed.push(format!("its audit record was not written: {error}"));
+    }
     let restored = format!("the deployment WAS restored (epoch {})", term.epoch.get());
-    let ended = match (ended, audited) {
-        (Ok(ended), Ok(())) => ended,
-        (Ok(ended), Err(audit)) => {
+    let ended = match restore.sessions.end_all().await {
+        Ok(ended) => ended,
+        Err(error) => {
             return Err(refused(&format!(
-                "{restored} and {ended} browser sessions were ended, but its audit record was not written: {audit}"
+                "{restored}, but its browser sessions were not ended: {error}{}. Do not start its replicas; run the command again",
+                also(&owed)
             )))
         }
-        (Err(sessions), audited) => {
-            let audit = audited.err().map_or_else(String::new, |audit| {
-                format!(" Its audit record was not written either: {audit}.")
-            });
-            return Err(refused(&format!(
-                "{restored}, but its browser sessions were not ended: {sessions}.{audit} Do not start its replicas; run the command again"
-            )));
-        }
     };
+    if !owed.is_empty() {
+        return Err(refused(&format!(
+            "{restored} and {ended} browser sessions were ended, but {}",
+            owed.join("; ")
+        )));
+    }
     let _ = writeln!(
         out,
         "deployment {} was restored at epoch {}: {destroyed} sandboxes destroyed, {ended} browser sessions ended. Start the egress, then the replicas",
@@ -172,10 +256,18 @@ pub(crate) async fn run(restore: Restore<'_>, out: &mut dyn Write) -> Result<(),
     Ok(())
 }
 
+fn also(owed: &[String]) -> String {
+    if owed.is_empty() {
+        String::new()
+    } else {
+        format!("; also, {}", owed.join("; "))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_deployment::application::{AdminError, DeploymentLease, Recreated, SchemaVersion};
+    use nessa_deployment::application::{DeploymentLease, Recreated, SchemaVersion};
     use nessa_deployment::infrastructure::{MemoryAudit, MemoryLease};
     use nessa_deployment::{LeaseTerm, SlotId, StoreIncarnation};
     use nessa_sandbox::application::{
@@ -277,7 +369,7 @@ mod tests {
 
     struct Administration {
         log: Log,
-        answer: Result<LeaseTerm, AdminError>,
+        answers: Mutex<Vec<Result<LeaseTerm, AdminError>>>,
     }
 
     #[async_trait]
@@ -305,7 +397,12 @@ mod tests {
             _: &RestoreSource,
         ) -> Result<LeaseTerm, AdminError> {
             self.log.lock().unwrap().push("copy".into());
-            self.answer.clone()
+            let mut answers = self.answers.lock().unwrap();
+            if answers.len() > 1 {
+                answers.remove(0)
+            } else {
+                answers[0].clone()
+            }
         }
     }
 
@@ -393,6 +490,19 @@ mod tests {
             audit: &dyn AuditSink,
             initiator: Option<Initiator>,
         ) -> (Result<(), RunError>, String) {
+            self.run_copies(confirm, sandboxes, vec![copy], sessions, audit, initiator)
+                .await
+        }
+
+        async fn run_copies(
+            &self,
+            confirm: &str,
+            sandboxes: Option<&dyn SandboxProvider>,
+            copy: Vec<Result<LeaseTerm, AdminError>>,
+            sessions: Result<usize, String>,
+            audit: &dyn AuditSink,
+            initiator: Option<Initiator>,
+        ) -> (Result<(), RunError>, String) {
             let mut out = Vec::new();
             let done = run(
                 Restore {
@@ -405,7 +515,7 @@ mod tests {
                     sandboxes,
                     administration: &Administration {
                         log: self.log.clone(),
-                        answer: copy,
+                        answers: Mutex::new(copy),
                     },
                     sessions: &Sessions {
                         log: self.log.clone(),
@@ -420,6 +530,10 @@ mod tests {
             .await;
             (done, String::from_utf8(out).unwrap())
         }
+    }
+
+    fn fields(event: &AuditEvent) -> Vec<(&'static str, String)> {
+        event.fields.clone()
     }
 
     fn dana() -> Option<Initiator> {
@@ -454,7 +568,20 @@ mod tests {
         assert_eq!(log[copy..], ["copy", "sessions"]);
         assert!(out.contains("2 sandboxes destroyed, 4 browser sessions ended"));
         let events = audit.events();
-        assert_eq!(events.len(), 1);
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0].kind, DEPLOYMENT_SANDBOXES_DESTROYED);
+        assert_eq!(events[0].initiator.as_str(), "operator:dana");
+        assert_eq!(
+            fields(&events[0]),
+            [
+                ("deployment", "acme".to_owned()),
+                ("cause", "nessa deployment adopt-restore".to_owned()),
+                ("epoch", case.grant.epoch.get().to_string()),
+                ("sandboxes", format!("{},{}", one.name(), two.name())),
+                ("outcome", "gone".to_owned()),
+            ]
+        );
+        let events = &events[1..];
         assert_eq!(events[0].kind, DEPLOYMENT_RESTORED);
         assert_eq!(events[0].initiator.as_str(), "operator:dana");
         let field = |name: &str| {
@@ -497,8 +624,93 @@ mod tests {
             .log()
             .iter()
             .any(|step| step == "copy" || step == "sessions"));
-        assert!(audit.events().is_empty());
+        let events = audit.events();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].kind, DEPLOYMENT_SANDBOXES_DESTROYED);
+        assert_eq!(events[0].initiator.as_str(), "operator:dana");
+        let recorded = fields(&events[0]);
+        assert_eq!(recorded[3], ("sandboxes", key(1).name()));
+        assert!(recorded[4].1.contains("not gone yet"), "{recorded:?}");
         assert!(out.is_empty());
+
+        let case = Case::new().await;
+        let sandboxes = Sandboxes::holding(&case.log, &[key(1)], usize::MAX);
+        let (done, _) = case
+            .run(
+                "acme",
+                Some(&sandboxes),
+                Ok(case.term),
+                Ok(0),
+                &Broken,
+                dana(),
+            )
+            .await;
+        let error = done.unwrap_err().to_string();
+        assert!(error.contains("not gone yet"), "{error}");
+        assert!(error.contains(&key(1).name()), "{error}");
+        assert!(error.contains("audit store is down"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn spec_dadm_006_a_copy_refused_after_the_destroy_still_records_the_sandboxes() {
+        let case = Case::new().await;
+        let sandboxes = Sandboxes::holding(&case.log, &[key(1)], 0);
+        let audit = MemoryAudit::default();
+        let (done, out) = case
+            .run(
+                "acme",
+                Some(&sandboxes),
+                Err(AdminError::Deposed),
+                Ok(0),
+                &audit,
+                dana(),
+            )
+            .await;
+        let error = done.unwrap_err().to_string();
+        assert!(error.contains("nothing was restored"), "{error}");
+        let events = audit.events();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].kind, DEPLOYMENT_SANDBOXES_DESTROYED);
+        assert_eq!(fields(&events[0])[3], ("sandboxes", key(1).name()));
+        assert!(!case.log().iter().any(|step| step == "sessions"));
+        assert!(out.is_empty());
+    }
+
+    #[tokio::test]
+    async fn spec_dadm_006_a_copy_whose_answer_is_lost_is_asked_again_and_never_called_not_restored(
+    ) {
+        let lost = || Err(AdminError::Unavailable("connection reset".into()));
+        let case = Case::new().await;
+        let audit = MemoryAudit::default();
+        let (done, out) = case
+            .run_copies(
+                "acme",
+                None,
+                vec![lost(), Ok(case.term)],
+                Ok(3),
+                &audit,
+                dana(),
+            )
+            .await;
+        done.unwrap();
+        assert_eq!(case.log(), ["check", "copy", "copy", "sessions"]);
+        assert_eq!(audit.events().len(), 1);
+        assert!(out.contains("3 browser sessions ended"));
+
+        for answers in [vec![lost()], vec![lost(), Err(AdminError::Deposed)]] {
+            let case = Case::new().await;
+            let audit = MemoryAudit::default();
+            let (done, out) = case
+                .run_copies("acme", None, answers, Ok(3), &audit, dana())
+                .await;
+            let error = done.unwrap_err().to_string();
+            assert!(error.contains("NOT KNOWN"), "{error}");
+            assert!(error.contains("Do not start its replicas"), "{error}");
+            assert!(!error.contains("nothing was restored"), "{error}");
+            assert!(!case.log().iter().any(|step| step == "sessions"));
+            assert!(audit.events().is_empty());
+            assert!(out.is_empty());
+        }
     }
 
     #[tokio::test]
