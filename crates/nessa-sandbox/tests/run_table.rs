@@ -130,6 +130,8 @@ struct World {
     trace: Vec<Step>,
     revokes_asked: Vec<String>,
     revoked: Vec<String>,
+    refreshes_held: bool,
+    refreshes_asked: Vec<String>,
     written_before_rebind: Option<usize>,
 }
 
@@ -155,6 +157,8 @@ impl World {
             eof: false,
             trace: Vec::new(),
             revokes_asked: Vec::new(),
+            refreshes_held: false,
+            refreshes_asked: Vec::new(),
             revoked: Vec::new(),
             written_before_rebind: None,
         };
@@ -279,6 +283,16 @@ impl World {
                 } => {
                     assert_eq!(cmd_epoch, EPOCH);
                     self.revokes_asked.push(execution);
+                }
+                Effect::Refresh { execution, key, .. } => {
+                    assert_eq!(key, self::key(1));
+                    if self.refreshes_held {
+                        self.refreshes_asked.push(execution);
+                    } else {
+                        let mut released = Vec::new();
+                        self.table.refreshed(RUN, &execution, &mut released);
+                        self.apply(released);
+                    }
                 }
                 Effect::Report { .. } | Effect::Dropped(_) => {}
             }
@@ -720,6 +734,40 @@ fn spec_ttoken_007_the_next_turn_reaches_the_sandbox_only_after_the_last_turn_is
     world.step(Step::Revoked);
     assert_eq!(world.runner.applied, INPUT.concat());
     assert_eq!(world.runner.bound.as_deref(), Some(NEXT_EXECUTION));
+}
+
+#[test]
+fn a_turns_input_waits_until_its_allow_set_was_sent() {
+    let mut world = World::new();
+    world.refreshes_held = true;
+    for step in [Step::Launch, Step::Started, Step::Bind, Step::Write] {
+        world.step(step);
+    }
+    assert_eq!(world.refreshes_asked, [EXECUTION]);
+    assert!(world.runner.applied.is_empty());
+    assert_eq!(world.runner.bound.as_deref(), Some(EXECUTION));
+
+    let mut effects = Vec::new();
+    world.table.refresh_failed(RUN, EXECUTION);
+    world.refreshes_asked.clear();
+    world.step(Step::Write);
+    assert!(world.runner.applied.is_empty());
+    world.step(Step::Tick);
+    assert_eq!(world.refreshes_asked, [EXECUTION]);
+    world.step(Step::Tick);
+    assert_eq!(world.refreshes_asked, [EXECUTION]);
+
+    world.step(Step::Rebind);
+    assert_eq!(world.refreshes_asked, [EXECUTION, NEXT_EXECUTION]);
+    world.table.refreshed(RUN, EXECUTION, &mut effects);
+    world.apply(std::mem::take(&mut effects));
+    assert!(world.runner.applied.is_empty());
+    world.step(Step::Revoked);
+    assert!(world.runner.applied.is_empty());
+
+    world.table.refreshed(RUN, NEXT_EXECUTION, &mut effects);
+    world.apply(effects);
+    assert_eq!(world.runner.applied, INPUT.concat());
 }
 
 #[test]

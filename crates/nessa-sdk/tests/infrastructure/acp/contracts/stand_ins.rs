@@ -68,7 +68,7 @@ fn hosted_stand_ins_require_an_explicit_relay_and_keep_only_its_mapped_commands(
     config.mcp_servers = McpServerList::fixed(servers);
     let unrelayed = config.on_host(root.path().into(), None);
     assert!(unrelayed.mcp_servers.current().is_empty());
-    let hosted = config.on_host(root.path().into(), Some(&RemoteRelay));
+    let hosted = config.on_host(root.path().into(), Some(Arc::new(RemoteRelay)));
     let mapped = hosted.mcp_servers.current();
     assert_eq!(mapped.len(), 2);
     assert!(mapped
@@ -83,6 +83,64 @@ fn hosted_stand_ins_require_an_explicit_relay_and_keep_only_its_mapped_commands(
     assert!(!format!("{opened:?}").contains("the-token"));
     assert!(hosted.environment.is_empty());
     assert!(hosted.credential_environment.is_empty());
+}
+
+struct PerSession;
+impl McpServerSource for PerSession {
+    fn servers(&self) -> Vec<StdioMcpServer> {
+        vec![stand_in("everyone"), stand_in("person-only")]
+    }
+
+    fn servers_for<'a>(
+        &'a self,
+        session: &'a SessionId,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Vec<StdioMcpServer>> + Send + 'a>> {
+        let team = session.as_str() == "team-conversation";
+        Box::pin(async move {
+            self.servers()
+                .into_iter()
+                .filter(|server| !team || server.name != "person-only")
+                .collect()
+        })
+    }
+}
+
+fn stand_in(name: &str) -> StdioMcpServer {
+    StdioMcpServer {
+        name: name.into(),
+        command: "/bin/stand-in".into(),
+        args: vec!["mcp-relay".into(), name.into()],
+    }
+}
+
+#[tokio::test]
+async fn a_hosted_open_is_offered_what_the_source_says_for_its_session() {
+    let (root, mut config, _) = test_acp_configuration("stand-ins", 16);
+    config.mcp_servers = McpServerList::read_from(Arc::new(PerSession));
+    let hosted = config.on_host(root.path().into(), Some(Arc::new(RemoteRelay)));
+    let names = |list: McpServerList| -> Vec<String> {
+        list.current()
+            .iter()
+            .map(|server| server.name.clone())
+            .collect()
+    };
+    let team = SessionId::new("team-conversation").unwrap();
+    let person = SessionId::new("person-conversation").unwrap();
+    assert_eq!(
+        names(hosted.mcp_servers.opened_for(Some(&team)).await),
+        ["everyone"]
+    );
+    assert_eq!(
+        names(hosted.mcp_servers.opened_for(Some(&person)).await),
+        ["everyone", "person-only"]
+    );
+    assert!(hosted
+        .mcp_servers
+        .opened_for(Some(&team))
+        .await
+        .current()
+        .iter()
+        .all(|server| server.command == std::path::Path::new("/remote/relay")));
 }
 
 /// The entries the fixture recorded for `method` (`new` or `resume`).

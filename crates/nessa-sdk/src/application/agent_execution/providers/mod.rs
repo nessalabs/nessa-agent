@@ -77,6 +77,7 @@ pub use executable_use::{
 pub(crate) use finalized_execution::{
     FinalizedExecutionProjection, FinalizedExecutionSource, FinalizedFailureComponent,
 };
+pub(crate) use harness_host::relay_of;
 pub use harness_host::{
     HarnessCleanupFuture, HarnessControl, HarnessHost, HarnessHostIdentity, HarnessLaunch,
     HarnessMcpRelay, HarnessProcess,

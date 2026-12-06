@@ -208,6 +208,36 @@ impl RunnerHub {
             .map_err(|_| NotSent::NotConnected)
     }
 
+    pub async fn refresh_moved(&self, key: &InstanceKey) -> Result<(), NotSent> {
+        let (admitted, connection, held) = {
+            let links = self.links();
+            let live = links
+                .live
+                .get(&key.sandbox)
+                .filter(|live| &live.key == key)
+                .ok_or(NotSent::NotConnected)?;
+            (
+                live.admitted.clone(),
+                live.connection,
+                live.allow.asked.clone(),
+            )
+        };
+        if let Ok(asks) = self.admission.asks(&admitted).await {
+            let unmoved = self
+                .links()
+                .live
+                .get(&key.sandbox)
+                .filter(|live| &live.key == key && live.connection == connection)
+                .map(|live| live.allow.asked == held && held == asks);
+            match unmoved {
+                None => return Err(NotSent::NotConnected),
+                Some(true) => return Ok(()),
+                Some(false) => {}
+            }
+        }
+        self.refresh_egress(key).await
+    }
+
     pub async fn refresh_egress(&self, key: &InstanceKey) -> Result<(), NotSent> {
         let (admitted, connection, revision) = {
             let mut links = self.links();

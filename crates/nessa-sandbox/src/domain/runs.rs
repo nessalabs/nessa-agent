@@ -92,6 +92,7 @@ pub struct Entry {
     execution: Option<String>,
     bind_owed: bool,
     revoking: BTreeMap<String, bool>,
+    refreshing: Option<(String, bool)>,
     queued_since_ms: Option<u64>,
     let_go: bool,
     output: Outputs,
@@ -177,7 +178,7 @@ impl Entry {
     }
 
     fn takes_input(&self) -> bool {
-        self.serves_channels() && self.revoking.is_empty()
+        self.serves_channels() && self.revoking.is_empty() && self.refreshing.is_none()
     }
 
     fn sends(&self, channel: &str) -> bool {
@@ -245,6 +246,11 @@ pub enum Effect {
         run: String,
         execution: String,
         cmd_epoch: u64,
+    },
+    Refresh {
+        run: String,
+        execution: String,
+        key: InstanceKey,
     },
     Dropped(Dropped),
 }
@@ -400,6 +406,7 @@ impl RunTable {
                 execution: None,
                 bind_owed: false,
                 revoking: BTreeMap::new(),
+                refreshing: None,
                 queued_since_ms: None,
                 let_go: false,
                 output: Outputs::default(),
@@ -509,11 +516,46 @@ impl RunTable {
                 cmd_epoch: entry.cmd_epoch,
             });
         }
+        entry.refreshing = Some((execution.to_owned(), true));
+        effects.push(Effect::Refresh {
+            run: run.to_owned(),
+            execution: execution.to_owned(),
+            key: entry.key.clone(),
+        });
         entry.bind_owed = false;
         if let Some(frame) = bound_frame(run, entry).filter(|_| sendable) {
             effects.push(Effect::Send(to, frame));
         }
         Ok(())
+    }
+
+    pub fn refreshed(&mut self, run: &str, execution: &str, effects: &mut Vec<Effect>) {
+        let Some(entry) = self.entries.get_mut(run) else {
+            return;
+        };
+        if !matches!(&entry.refreshing, Some((owed, _)) if owed == execution) {
+            return;
+        }
+        entry.refreshing = None;
+        if self
+            .entries
+            .get(run)
+            .is_some_and(|entry| self.sendable(entry))
+        {
+            self.flush_input(run, effects);
+        }
+    }
+
+    pub fn refresh_failed(&mut self, run: &str, execution: &str) {
+        if let Some((owed, asked)) = self
+            .entries
+            .get_mut(run)
+            .and_then(|entry| entry.refreshing.as_mut())
+        {
+            if owed == execution {
+                *asked = false;
+            }
+        }
     }
 
     pub fn revoked(&mut self, run: &str, execution: &str, effects: &mut Vec<Effect>) {
@@ -948,6 +990,16 @@ impl RunTable {
                         run: run.clone(),
                         execution: execution.clone(),
                         cmd_epoch: entry.cmd_epoch,
+                    });
+                }
+            }
+            if let Some((execution, asked)) = &mut entry.refreshing {
+                if !*asked {
+                    *asked = true;
+                    effects.push(Effect::Refresh {
+                        run: run.clone(),
+                        execution: execution.clone(),
+                        key: entry.key.clone(),
                     });
                 }
             }

@@ -392,7 +392,7 @@ fn the_runs_end_ends_every_channel_it_held() {
 }
 
 #[test]
-fn a_channel_does_not_wait_for_the_last_turns_token_to_be_revoked() {
+fn a_channel_does_not_wait_for_what_the_agents_input_waits_for() {
     let mut world = World::live();
     let mut effects = Vec::new();
     world.table.bind(RUN, "turn-1", &mut effects).unwrap();
@@ -437,5 +437,7 @@ fn a_channel_does_not_wait_for_the_last_turns_token_to_be_revoked() {
     assert_eq!(closes(&effects, "mcp:0"), 1);
     let mut effects = Vec::new();
     world.table.revoked(RUN, "turn-1", &mut effects);
+    assert!(!sent(&effects, ACP_CHANNEL));
+    world.table.refreshed(RUN, "turn-2", &mut effects);
     assert!(sent(&effects, ACP_CHANNEL));
 }

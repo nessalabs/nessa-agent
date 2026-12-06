@@ -132,6 +132,7 @@ export async function startFakeGithub({
   let lastApp = null
   let appOutage = false
   const appCalls = { conversions: 0, installation: 0, tokens: 0, refused: 0 }
+  const installationTokens = []
   const appFor = (request) => {
     const bearer = /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1]
     const [header, claims, signature] = bearer?.split(".") ?? []
@@ -330,8 +331,10 @@ export async function startFakeGithub({
         }
         if (installed[2] && request.method === "POST") {
           appCalls.tokens += 1
+          const issued = `ghs_${randomBytes(18).toString("hex")}`
+          installationTokens.push({ installation: installation.id, token: issued })
           return json(response, 201, {
-            token: `ghs_${randomBytes(18).toString("hex")}`,
+            token: issued,
             expires_at: iso(githubNow() + 3600),
           })
         }
@@ -487,6 +490,7 @@ export async function startFakeGithub({
     },
     /** The code the last device-code call handed out, or null. */
     userCode: () => (latest ? codes.get(latest).userCode : null),
+    base,
     verificationUri: `${base}/login/device`,
     installUrl: `${base}/apps/${slug}/installations/new`,
     /** The person enters the last code on GitHub and approves the app. */
@@ -495,6 +499,8 @@ export async function startFakeGithub({
       codes.get(latest).approved = true
     },
     appCalls,
+    /** Every installation token handed out, oldest first. */
+    installationTokens: () => installationTokens.map((each) => ({ ...each })),
     /** The App the last conversion made, as GitHub holds it, or null. */
     lastApp: () =>
       lastApp && {
@@ -515,8 +521,8 @@ export async function startFakeGithub({
       appOutage = on
     },
     /** Writes the app description the gateway reads from `NESSA_GITHUB_APP`. */
-    app(file) {
-      writeFileSync(file, JSON.stringify({ clientId, slug, webUrl: base, apiUrl: base }))
+    app(file, { webUrl = base } = {}) {
+      writeFileSync(file, JSON.stringify({ clientId, slug, webUrl, apiUrl: base }))
       return file
     },
     close: () => new Promise((closed) => server.close(closed)),

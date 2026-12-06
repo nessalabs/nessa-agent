@@ -800,6 +800,9 @@ async fn spec_conn_011_github_connectors_of_the_profile() {
     let own = stored_many(&team.stored, "org", "person", 1, false, |n| n + 2)
         .pop()
         .unwrap();
+    let unbound = stored_owned(&team.stored, "org", ("group", "team"), 1, false, |n| n + 3)
+        .pop()
+        .unwrap();
     let service = &team.stored.service;
     service
         .set_profile(chat.clone(), owner(), chosen.id.clone())
@@ -809,6 +812,7 @@ async fn spec_conn_011_github_connectors_of_the_profile() {
     service.bind_connector_use_audit(audit.clone());
     assert_eq!(service.github_hosts(&chat).await.unwrap(), ["github.com"]);
     assert!(service.github_hosts(&own).await.unwrap().is_empty());
+    assert!(service.github_hosts(&unbound).await.unwrap().is_empty());
     assert!(matches!(
         service.github_installation(&chat, "ghe.example").await,
         Err(ConversationError::ProfileNotUsable)
