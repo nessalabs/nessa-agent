@@ -1576,6 +1576,13 @@
       "destructive": false
     },
     {
+      "name": "usage.summary",
+      "params": "UsageSummaryParams",
+      "grant": "usage.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "modelAccount.get",
       "params": "ModelAccountParams",
       "grant": "credential.manage",
@@ -1658,6 +1665,20 @@
       "grant": "conversation.write",
       "readOnly": false,
       "destructive": false
+    },
+    {
+      "name": "connector.authorize",
+      "params": "ConnectorRefParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "connector.revoke",
+      "params": "ConnectorRefParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": true
     }
   ]
 }

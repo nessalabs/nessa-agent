@@ -364,7 +364,7 @@ A host-pin layer wraps the merged router, except `/health`. `PageOrigin` keeps i
 
 ```rust
 // crates/nessa-deployment/src/application/tenancy.rs
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum TenancyState { Serving, Suspended, Gone }          // P3-5 adds Importing, Frozen when it is triggered
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OrgTenancy {
@@ -372,9 +372,15 @@ pub struct OrgTenancy {
     pub organization: String,                                // OrganizationId text; nessa-deployment does not depend on nessa-auth
     pub state: TenancyState,
     pub placement_epoch: Epoch,                              // the control plane's epoch this row was committed for
-    pub revision: Revision,                                  // CAS
+    pub revision: Revision,                                  // CAS; assigned by the store, ignored on a put
 }
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum TenancyRefusal { Terminal, StaleEpoch, Organization, Range }
+pub const MAX_COUNTER: u64 = (1 << 53) - 1;               // the wire's largest epoch and revision
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TenancyApplied { Committed(Revision), Conflict, Refused(TenancyRefusal) }
 pub enum TenancyError { Unavailable(String), Corrupt(String) }
+pub fn decide(stored: Option<&OrgTenancy>, expected: Option<Revision>, next: &OrgTenancy) -> TenancyApplied;  // the one rule, called by every adapter
 
 // crates/nessa-gateway/src/cell/ (no vendor code)
 pub struct DeploymentHost { /* tenancy: Arc<dyn TenancyStore>, factory: Arc<dyn RuntimeFactory>, live: Mutex<HashMap<DeploymentId, Weak<DeploymentRuntime>>> */ }
@@ -549,13 +555,13 @@ Where the crate differs from the sketch above, the crate is the authority:
 - Each `cost_limits` row keeps the limits revision that last set it (`CostLimit.revision`, the wire's `BudgetLimitView.revision`), stamped by the store like `set_at_ms`.
 - A limit change's `requestId` names one command: `limit_requests` keeps the command's fingerprint (set: scope, period, amount and who set it; remove: scope, period and who removed it). A retry of the same command answers its first result; the same id with another command is `LimitApplied::Reused`, answered `invalid_request`. `CostLimitStore::replayed` lets `budget.set` answer a retry before it checks the subject again.
 - One ledger holds one deployment's rows, which is one organization's. `modelUsage.list` still filters rows by the session's organization (`RowQuery.organization`); `cost_limits` has no organization column.
-- Where the ledger lives has one owner, `Place` in `composition/egress.rs`, which both `nessa egress serve` and the leader's `budget_routes` go through: locally it is always `<namespace>/egress/ledger.sqlite`, so the two never read different ledgers. `NESSA_LEDGER_DATABASE_URL` (the Postgres ledger, §3) is read only by the shared deployment's `Place`, which arrives with the egress's mTLS listener.
+- Where the ledger lives has one owner, `Place` in `composition/egress.rs`, which both `nessa egress serve` and the leader's `ledger_routes` go through: locally it is always `<namespace>/egress/ledger.sqlite`, so the two never read different ledgers. `NESSA_LEDGER_DATABASE_URL` (the Postgres ledger, §3) is read only by the shared deployment's `Place`, which arrives with the egress's mTLS listener.
 - Removing a limit that does not exist changes no limit and moves no revision; it is remembered under its request id at that revision, so its retry answers the same and the id cannot name another command.
 - `modelUsage.list`'s `groupId` names the rows' direct owner (`owning_group_id`), except the root group, which names every row of the organization. `budget_store_unavailable` also answers when the group registry a subject check reads is unavailable.
 - Every answer the handlers' tests read is checked against its `v1.json` result definition, so a hand-written wire mapping cannot drift from the schema (the generated Rust types carry wire enums such as `unsplitCeiling` as plain strings).
 - The ledger schema changed after #1781 without a version bump: no release carried the egress yet, so no ledger outside a development machine has the earlier shape. A development ledger from #1781's or #1789's build is removed by hand (later changes: per-limit `revision`, `limit_requests.command`, `budget_permits.seq`).
 - Locally the gateway and `nessa egress serve` are two processes on one SQLite file until the egress runs in-process (the next PR, as the P2-5a brief says), which leaves one process on the ledger. A set `NESSA_LEDGER_DATABASE_URL` is refused locally rather than ignored.
-- The leader's `budget.*` and `modelUsage.list` handlers (`nessa-gateway/src/product/budgets.rs`) reach the ledger through `BudgetRoutes { limits: CostLimitStore, usage: UsageRead }`, which `composition/egress.rs` (`budget_routes`) opens at gateway start over the same local file. A shared deployment gets none until the egress's mTLS listener exists, and the methods answer `budget_store_unavailable`. `budget.set` names a live team (not the root group, which is the organization scope) or a person with an active membership; `budget.remove` names any limit. `modelUsage.list` with the root group's id lists every row.
+- The leader's `budget.*` and `modelUsage.list` handlers (`nessa-gateway/src/product/budgets.rs`) reach the ledger through `BudgetRoutes { limits: CostLimitStore, usage: UsageRead }`, which `composition/egress.rs` (`ledger_routes`) opens at gateway start over the same local file. A shared deployment gets none until the egress's mTLS listener exists, and the methods answer `budget_store_unavailable`. `budget.set` names a live team (not the root group, which is the organization scope) or a person with an active membership; `budget.remove` names any limit. `modelUsage.list` with the root group's id lists every row.
 - `EpochView::refresh()` reads the lease row now. The proxy calls it once when a token's epoch is above the cached one, so a new leader's first token is not refused for up to a TTL.
 - `model_usage` has a `seq` column (the page cursor) and keeps ids as text. Organization limits are stored with scope id `''`. The `seq` is taken when a request is admitted (kept on its `budget_permits` row) or, for a row written without a permit, when the row is written, so pages are in admission order. A page never passes an open permit: a row whose `seq` is above any open permit's waits until that permit ends, so a cursor never skips a row that settles late. A page that returned rows and was cut short by an open permit still carries a cursor; a page that returned no rows carries none, so a reader keeps the cursor it read with and a paging loop always moves forward. A permit stuck open under a live holder (a settle and its forfeit both failed) holds back later rows until the next holder reconciles it. A provider request id outside 1 to 256 bytes is not recorded.
 - The SQLite and Postgres stores are opened only in `crates/nessa-server/src/composition/egress.rs` (`Ledger::over(SqlStore)`; `scripts/architecture/store-owners.mjs` names it). There is no `infrastructure/sqlite.rs` or `postgres.rs`.
@@ -682,6 +688,8 @@ Contract suites:
 - `ConnectorCredentials`: CAS stale; fence deposed; a claim survives a restart; a publish without the leader's own claim is refused.
 - `ConsentCallbackHost`: an unknown or expired nonce is refused; a state for deployment B is never delivered to A; a delivered callback reaches only the leader; a confirm from another browser session is refused; nothing is stored before the confirm; a second callback with a delivered nonce finds `NoSuchAttempt`; **a callback refused for its session ends the attempt**, so the same nonce later presented from the starting session, with any code, finds `NoSuchAttempt`; every authorize URL of a provider that supports it carries `prompt=consent`.
 - `GithubInstallationTokens`: one mint for N concurrent callers; expiry is respected.
+
+**As built (5b, consent half).** `ConnectorCredentials::load` answers `(SecretRevision, Option<ConnectorRow>)`, so a deleted row keeps its revision, and `apply(org, id, expected, Option<row>)` takes its epoch from the store. Until P2-3's `SecretStore`, the row is in its own fenced SQL store, `connector_credentials`, sealed with a local key file; shared deployments do not compose it yet. `connector.authorize` answers, as `consentUrl`, a one-time start link on the gateway's own origin; the browser that opens it first is the attempt's session (the desktop app has no browser cookie to bind instead). `ConsentCallbackHost` is `RoutedCallbackHost` over `ConsentLeaders`; locally one deployment, `local`, served on the gateway's own origin (`/oauth/start/{token}`, `/oauth/callback`, `/oauth/confirm`). The account shown at the confirm page is the provider's `id_token` claim, or a warning that none was named. `CallbackQuery` is named `ConsentCallbackQuery`, beside the personal owner's `CallbackQuery`. Relay admission, `connector.use` and `GithubInstallationTokens` come with the relay PR.
 
 ### 2.5 `SandboxProvider` (P2-6; `nessa-sandbox::application::provider`)
 
@@ -881,7 +889,7 @@ Further cases:
 pub trait TenancyStore: Send + Sync + 'static {
     async fn read(&self, deployment: &DeploymentId) -> Result<Option<OrgTenancy>, TenancyError>;
     async fn list(&self) -> Result<Vec<OrgTenancy>, TenancyError>;
-    async fn put(&self, expected: Option<Revision>, next: OrgTenancy) -> Result<Applied, TenancyError>;
+    async fn put(&self, expected: Option<Revision>, next: OrgTenancy) -> Result<TenancyApplied, TenancyError>;
 }
 #[async_trait]
 pub trait RuntimeFactory: Send + Sync + 'static {            // implemented in nessa-server composition (cell.rs)
@@ -891,17 +899,32 @@ pub trait RuntimeFactory: Send + Sync + 'static {            // implemented in n
 
 Guarantees:
 - There is one row per deployment per cell, CAS by revision. `put` never lowers `placement_epoch`.
-- The contract suite (memory, SQLite, Postgres) covers: CAS conflict; the epoch is never lowered; `read` after `put` on another handle; `Gone` is terminal (re-creating means a new `DeploymentId`); `list` is consistent.
-- Adapters: Postgres `c_<cell>.org_tenancy` (`nessa-postgres/src/tenancy.rs`); a one-row SQLite adapter for the local cell of one; memory.
+- `put` answers `TenancyApplied`, decided by `decide` inside the transaction that holds the row, in this order (model `TenancyRow`, page `docs/state/services/cells/tenancy-row.md`):
+  1. `expected` is not the stored revision (`None` for no row): `Conflict`. The caller reads again.
+  2. The stored row is `Gone`: `Refused(Terminal)`.
+  3. `next.placement_epoch` is below the stored one: `Refused(StaleEpoch)`.
+  4. `next.organization` is not the stored one: `Refused(Organization)`.
+  5. The next revision or `next.placement_epoch` is above `MAX_COUNTER`: `Refused(Range)`.
+  6. Otherwise `Committed(revision)`: 1 for a first row, else the stored revision plus 1.
+- A first row may be in any state. A first row that is `Gone` is a tombstone: it refuses a late create of a deployment the control plane already retired.
+- `list` returns every row ordered by deployment (byte order).
+- The contract suite (memory, SQLite, Postgres) covers: CAS conflict; the epoch is never lowered; the organization never changes; a refused put changes nothing; `read` after `put` on another handle; `Gone` is terminal (re-creating means a new `DeploymentId`); `list` is consistent. A seeded replay checks each adapter's answers against `decide`.
+- Adapters: Postgres `c_<cell>.org_tenancy` (`nessa-postgres/src/tenancy.rs`); a SQLite adapter for the local cell of one (`nessa-sql/src/tenancy.rs`); memory. Stored rows are read through `OrgTenancy::from_columns`, which answers `Corrupt` for a row outside these bounds.
+- The table is the cell's, not a deployment's: it has no deployment fence, and no deployment role can read it.
 
 Runtime rules:
 - The runtime is the only holder of its deployment's stores. Nothing in a runtime holds another deployment's handle.
 - Every request re-checks `tenancy == Serving` through the runtime's `closing` watch. `DeploymentHost` trips that watch when the tenancy row leaves Serving (`ChangeNotify` on scope `tenancy`: wake, then read; plus a poll).
 
 Postgres isolation, in the adapter only (`nessa-postgres/src/roles.rs`):
-- Each deployment has a role `nd_<id>` with `USAGE` on its own schemas only.
-- The shared cell pool runs `SET LOCAL ROLE nd_<id>` at the start of every transaction the adapter opens for that deployment. The login role has no table privileges of its own.
-- Each deployment has a checkout semaphore (a quota) on the shared pool.
+- Each deployment has a role `nd_<id>` (`NOLOGIN`, `NOINHERIT`, no other attribute, member of nothing). `DeploymentRole::ensure` makes it and marks it (`COMMENT ON ROLE`). It refuses a role of that name that carries no mark, since it cannot show what such a role owns or was granted, and a marked role that has since gained an attribute, a membership, `CREATE` on the database, or that the login role inherits, directly or through another role (`pg_has_role(current_user, role, 'USAGE')`).
+- The cell's login role is the only creator of schemas. `ensure_schema` on a deployment's pool has the login role run `CREATE SCHEMA ... AUTHORIZATION nd_<id>`, and only for a name that `DeploymentSchemas::belongs` to that deployment (`d_`, `r_`, `u_`, `s<store>_`; a store name never ends in `h`, which marks the hashed long form); another name, or a schema another role owns, is refused. The role has no `CREATE` on the database. It owns its schemas and everything in them, and reaches no other deployment's schema and not `c_<cell>`.
+- A deployment's stores take connections from `DeploymentRole::pool`, a view of the shared cell pool. The pool sets the role on the connection at checkout (`SET ROLE nd_<id>`; `RESET ROLE` for the cell's own handle), before the caller sees it. This replaces `SET LOCAL ROLE` per transaction (P3-1a): a statement outside a transaction and a transaction a library opens itself (the record store) run under the role too, and no adapter can forget it. A connection whose role cannot be set is closed, never handed out. An idle connection already under a role is reused without setting it again. A dropped role's connections fail closed, and its name is never made again: a deployment that comes back is a new `DeploymentId`. A connection goes back to the pool outside a transaction; `tokio_postgres::Transaction` does that on drop.
+- The deployment's lease keeps its own two connections (`LeaseConnections::open_as`), under the role and outside the quota, so a keep-alive never waits behind the deployment's own work.
+- The login role is a member of each `nd_<id>` with `SET` and without `INHERIT`, so it has no table privileges of its own. It needs `CREATEROLE` and owns the database (or holds `CREATE` on it), and must not be a superuser: `ensure` refuses a login that has the role's rights without `SET ROLE`. Postgres 16 or later (`GRANT ... WITH INHERIT FALSE, SET TRUE`). Roles are cluster-wide: one cluster's `nd_` roles belong to one cell's login role.
+- Each deployment has a checkout semaphore (a quota) on the shared pool, at least 1 and below the pool's size. It is taken before the pool's own permit, so a deployment at its quota waits without holding a connection. One deployment has one quota on a pool while any handle or checked-out connection of it lives; a different size is refused until they are gone. The cell host slice must give the cell's own stores (tenancy) a pool of their own, so a suspend never queues behind tenants.
+- A refused privilege is `PostgresError::Denied` (SQLSTATE 42501).
+- The roles guard against our own mistakes (a wrong schema name, a handle passed to the wrong runtime). They are not a sandbox for SQL an organization controls; no such SQL exists.
 
 Shared cell components and their deployment key:
 
@@ -962,17 +985,14 @@ Drain (`drain(replica, window_ms)`, through the cell admin API):
 
 ```rust
 // crates/nessa-model-egress/src/application/usage_query.rs: reads u_<D> only
-pub struct UsageWindow { pub from_ms: u64, pub to_ms: u64 }
+pub struct UsageWindow { pub organization: String, pub from_ms: u64, pub to_ms: u64 }
 pub enum UsageGrouping { Organization, Team, Person { team: Option<String> } }
-pub struct UsageTotal { pub key: String, pub cost: CostMicros, pub requests: u64, pub turns: u64, pub conversations: u64, pub usage: TokenUsage }
-pub struct UsageTotals { pub rows: Vec<UsageTotal>, pub next: Option<String>, pub as_of_ms: u64, pub unattributed: CostMicros }
-pub struct AccountStatus { pub settled: CostMicros, pub reserved: CostMicros, pub period_end_ms: u64 }
+pub struct UsageTotal { pub key: String, pub cost: CostMicros, pub requests: u64, pub turns: u64, pub conversations: u64 }
+pub struct UsageTotals { pub rows: Vec<UsageTotal>, pub total: UsageTotal, pub as_of_ms: u64 }  // every group, ordered by key; the whole under the same filter; the store clock at the read
 #[async_trait]
 pub trait UsageQuery: Send + Sync + 'static {
-    async fn summary(&self, window: &UsageWindow, by: &UsageGrouping, cursor: Option<&str>) -> Result<UsageTotals, EgressStoreError>;
-    async fn account_status(&self, scope: &BudgetScope, period: LimitPeriod) -> Result<AccountStatus, EgressStoreError>;
-    async fn watermark(&self) -> Result<u64, EgressStoreError>;         // max settled_at_ms
-    async fn reconciled_through(&self) -> Result<Option<UtcDay>, EgressStoreError>;
+    async fn summary(&self, window: &UsageWindow, by: &UsageGrouping) -> Result<UsageTotals, EgressStoreError>;
+    // P3-3c adds reconciled_through() and the unattributed total with their table
 }
 // crates/nessa-model-egress/src/application/reconcile.rs
 #[async_trait]
@@ -983,12 +1003,20 @@ pub struct ProviderDay { pub cost: CostMicros, pub requests: u64 }
 // nessa-issues::application::ports::IssueStore gains:
 fn activity(&self, organization: OrganizationId, from_ms: i64, to_ms: i64) -> IssueFuture<'_, Vec<IssueActivity>>;
 pub struct IssueActivity { pub owner: Owner, pub actor: Actor, pub created: u32, pub closed: u32 }  // closed = StatusChanged to done|canceled in the window
-// nessa-conversation::application::ports::ConversationStore gains:
+// nessa-conversation::application::ports::ConversationCreations (a port of its own until ConversationStore exists), on LocalConversationStore:
 fn creations(&self, organization: &OrganizationId, from_ms: u64, to_ms: u64) -> ConversationFuture<'_, Vec<CreationCount>>;
 pub struct CreationCount { pub owner: Owner, pub creator: PrincipalId, pub count: u32 }
 ```
 
-`usage.summary` is put together in the gateway handler `crates/nessa-gateway/src/product/usage.rs` (P3-3) from three sources: `UsageQuery`, `IssueStore::activity` and `ConversationStore::creations`. `nessa-model-egress` reads none of the conversation or issue stores (m6).
+`usage.summary` is put together in the gateway handler `crates/nessa-gateway/src/product/usage.rs` (P3-3) from three sources: `UsageQuery`, `IssueStore::activity` and `ConversationCreations::creations`. `nessa-model-egress` reads none of the conversation or issue stores (m6).
+
+**Rules (P3-3a).**
+- The ledger answers groups and whole in one statement, so one snapshot, with the store clock at the read as `as_of_ms`.
+- The root group is the organization, as in `budget.*`: with `by=team` what it owns directly has no row (it is in the total), and it is not a team filter (`budget_subject_not_found`). Each page is its own read: rows and total of one page agree, pages of a changing ledger need not. Only charged rows count (`LedgerOutcome::charged`: `settled` and `forfeit`). A `provider_refused` row is written for refusals the egress makes itself as well as the provider's, costs 0, and is not counted.
+- The handler joins the three sources by subject and pages the joined rows by subject key, 1000 a page; the cursor is the last key. A subject with work and no spend has a row, so the ledger cannot page.
+- `activity` counts a close as a `statusChanged` entry from an open status to a closed one, and leaves out what a tracker did. `creations` counts by the owner a conversation was made for, in the default app namespace.
+- Refusals: `invalid_request`, `usage_window_too_long`, `budget_subject_not_found` (the team filter), `budget_store_unavailable` (any of the three sources).
+- Feature file: `design/features/gateway/usage-summary.md`.
 
 **Reconciliation.** A `Scheduler` job runs on the leader of each deployment, daily, after the provider's day is final. For each payer and UTC day, it compares `ProviderUsageReport::day` with the ledger's `SUM(cost_micros)`.
 - It writes `provider_days(payer_kind, payer_id, provider, day, provider_micros, ledger_micros, unattributed_micros, checked_at_ms)`. The reconciler is the only writer.
@@ -1531,7 +1559,7 @@ These contracts change ports and files of phases that are being built now. Each 
 | 8 | P2-3 | `AuditSink` takes the events `deployment.restored`, `deployment.recreated`, the connector call record `(conversation, turn, run_epoch, connector, initiator, payer)`, the reconcile drift event and P2-6's `SandboxAuditEvent` and `EgressDecisionEvent` (through the `SandboxAudit` port, §2.6.1) | 5b, H-B, P3-3 | §1.4, §2.8, §2.11, §13.1 |
 | 9 | P2-3 | `BackupCut` leaves `<namespace>/egress/` out of a local backup, and the serving install never writes there | 5a | §3, §13 |
 | 10 | P2-3 | 5.0 edited `restore_command.rs` before P2-3's restore PR (the accept step had not moved): under the namespace lock the accept step writes `<namespace>/deployment.incarnation`, then `backup/accepted-restore.txt`. P2-3 keeps one accept step that writes that pointer, or moves both writes together | 5.0 | §0, §13, decision 10 |
-| 11 | P2-3 | P3-3 adds `IssueStore::activity` and `ConversationStore::creations`, with every adapter, under consumes. P2-3 leaves the port shape open to them | P3-3 | §2.11 |
+| 11 | P2-3 | P3-3 adds `IssueStore::activity` and `ConversationCreations::creations`, with every adapter, under consumes. P2-3 leaves the port shape open to them | P3-3 | §2.11 |
 | 12 | P2-4 | `DirectoryFeed` keeps its cursor in `d_<D>`, so a restore rolls it back to T, and tells the leader when it has caught up; the leader admits nobody before that | H-B (`NoRemovedMember`) | §13.1 step 5 |
 
 As built for asks 1, 2 and 7 (`crates/nessa-secrets`; model `docs/state/services/gateway/deployment-secrets.md`):

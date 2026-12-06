@@ -3931,6 +3931,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-aws-setup"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-timer",
+ "tokio",
+]
+
+[[package]]
 name = "nessa-backup"
 version = "0.1.0"
 dependencies = [
@@ -4063,8 +4072,10 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "getrandom 0.3.4",
+ "jsonschema",
  "nessa-deployment",
  "nessa-timer",
+ "serde_json",
  "tokio",
 ]
 
@@ -4326,13 +4337,16 @@ dependencies = [
  "nessa-deployment",
  "nessa-local-storage",
  "nessa-sdk",
+ "nessa-sql",
  "nessa-timer",
  "reqwest 0.13.4",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "subtle",
  "tempfile",
  "tokio",
+ "tracing",
  "url",
  "uuid",
 ]
@@ -4621,6 +4635,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "tungstenite",
+ "url",
  "uuid",
  "workspace_sdk",
  "zeroize",
@@ -4630,6 +4645,7 @@ dependencies = [
 name = "nessa-sql"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "bytes",
  "nessa-deployment",
  "nessa-local-database",

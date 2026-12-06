@@ -8,7 +8,9 @@ mod placement;
 mod pool;
 mod records;
 mod registry;
+mod roles;
 mod schema;
+mod tenancy;
 
 pub use blocking::BlockingDatabase;
 pub use error::PostgresError;
@@ -18,4 +20,6 @@ pub use placement::PostgresPlacement;
 pub use pool::{LeaseConnections, Pool, PoolOptions, PooledClient};
 pub use records::record_store;
 pub use registry::PostgresRegistry;
+pub use roles::DeploymentRole;
 pub use schema::{ensure_schema, valid_identifier, DeploymentSchemas, SchemaComponent};
+pub use tenancy::PostgresTenancy;

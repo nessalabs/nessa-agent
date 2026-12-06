@@ -94,6 +94,7 @@ pub use issues::{
     entry_preview as issue_entry_preview, error_code as issue_error_code,
     wire_entry as issue_entry_wire, wire_issue as issue_wire,
 };
+pub use team_profiles::RegistryPresence;
 mod guest;
 mod guest_bridge_route;
 mod guest_dial;
@@ -124,5 +125,7 @@ pub use conversation::dispatch as dispatch_conversation;
 pub use socket::HostProductFixture;
 
 mod trusted_apps;
+mod usage;
+pub use usage::UsageRoutes;
 mod vault;
 pub use vault::VaultRoutes;

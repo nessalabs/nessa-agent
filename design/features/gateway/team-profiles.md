@@ -41,7 +41,8 @@ chart and the TLA+ model; the consent flow has its own
 - [x] `service` Registry commands, `setProfile`, the turn-start check and the transfer check in the conversation service; the gateway only parses the wire.
 - [x] `wire` Move `profile.*`, `connector.list/create/remove`, `conversation.setProfile` and the error values out of `pending-wire.json`.
 - [x] `stress` `teamProfile`, and the group steps bind their chats to the group's profile.
-- [ ] `consent` Connector credentials, the consent callback host, installation tokens, `connector.authorize/revoke`, relay admission per profile and `connector.use` at each call (second PR, with `connectorRefresh` and `teamConnectorsOnly`).
+- [x] `consent` Connector credentials, the consent pages and `connector.authorize/revoke` ([team-connectors.md](team-connectors.md)).
+- [ ] `relay` Installation tokens, relay admission per profile and `connector.use` at each call, with `teamConnectorsOnly`.
 
 ## Adversarial review
 

@@ -50,6 +50,7 @@ export async function startReplicaPair({
   const replicas = []
   const pair = {
     agent,
+    postgres,
     instance,
     deployment,
     ttlMs,
