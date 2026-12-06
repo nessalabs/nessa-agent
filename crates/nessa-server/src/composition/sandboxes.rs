@@ -20,7 +20,7 @@ use nessa_deployment::application::Scheduler;
 use nessa_deployment::{CellId, DeploymentId};
 use nessa_gateway::{
     core::served_origin::ServedOrigin,
-    env::{Environment, SandboxProviderConfig, SandboxTimingConfig},
+    env::{Environment, SandboxProviderConfig, SandboxTimingConfig, Stage},
     sandbox_runner::{
         router, CedarEgressHosts, HubTiming, McpChannel, McpServing, McpStream,
         NoGithubInstallations, NoModelAccounts, OrgSandboxService, RunTiming, RunnerHub,
@@ -90,14 +90,36 @@ fn failed(what: &str) -> impl Fn(String) -> RunError + '_ {
     move |error| RunError::Agent(format!("org sandboxes: {what}: {error}"))
 }
 
-pub(crate) fn ensure_root(secrets: &dyn SandboxSecrets) -> Result<(), String> {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum RootSource {
+    MadeHere,
+    Imported,
+}
+
+impl RootSource {
+    pub(crate) fn of(shared: bool, stage: Stage) -> Self {
+        if shared && stage != Stage::Ci {
+            Self::Imported
+        } else {
+            Self::MadeHere
+        }
+    }
+}
+
+pub(crate) fn ensure_root(secrets: &dyn SandboxSecrets, source: RootSource) -> Result<(), String> {
     let rooted = secrets
         .read(&sandbox_root_ca())
         .map_err(|error| error.to_string())?;
-    if rooted.is_none() {
-        write_test_root(secrets).map_err(|error| format!("{error:?}"))?;
+    match (rooted, source) {
+        (Some(_), _) => Ok(()),
+        (None, RootSource::MadeHere) => write_test_root(secrets)
+            .map(|_| ())
+            .map_err(|error| format!("{error:?}")),
+        (None, RootSource::Imported) => Err(
+            "no sandbox root CA was imported; run `nessa deployment import-sandbox-ca --cert FILE --key FILE` first"
+                .to_owned(),
+        ),
     }
-    Ok(())
 }
 
 impl LeaderSandboxes {
@@ -129,7 +151,11 @@ impl LeaderSandboxes {
         let deployment_secrets = deployment_secrets
             .ok_or_else(|| failed("secrets")("the secrets store is not open".to_owned()))?;
         let secrets = deployment_secrets.sandbox_secrets();
-        ensure_root(secrets.as_ref()).map_err(failed("workload root"))?;
+        ensure_root(
+            secrets.as_ref(),
+            RootSource::of(config.shared_deployment().is_some(), config.stage),
+        )
+        .map_err(failed("workload root"))?;
         let placed = Placed::choose(config, chosen, secrets.clone())?;
         let timing = placed.timing;
         let meter: Arc<dyn SandboxMeter> = Arc::new(SandboxTelemetry::new(telemetry));

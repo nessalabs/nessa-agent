@@ -575,6 +575,7 @@
         "verification/desktop/scripts/stress-steps/schemaRefusal.mjs",
         "verification/desktop/scripts/stress-steps/hostedRestore.mjs",
         "verification/desktop/scripts/stress-steps/sandboxHosted.mjs",
+        "verification/desktop/scripts/stress-steps/sandboxRootImport.mjs",
         "verification/desktop/scripts/lib/hosted-cell.mjs",
         "verification/desktop/scripts/lib/run-authority.mjs"
       ],
@@ -586,6 +587,7 @@
         "schemaRefusal",
         "hostedRestore",
         "sandboxHosted",
+        "sandboxRootImport",
         "restore",
         "two-replica",
         "hosted-image"

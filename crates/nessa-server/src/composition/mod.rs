@@ -47,6 +47,8 @@ pub use root::CompositionRoot;
 mod app_credentials;
 mod auth_command;
 mod aws;
+#[cfg(unix)]
+mod cloud_aws;
 mod credential_registry;
 #[cfg(unix)]
 mod current_agent;

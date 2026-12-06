@@ -16,6 +16,7 @@ sources:
   - deploy/aws/cdk/README.md
   - deploy/aws/cdk/lib/nessa-stack.ts
   - crates/nessa-aws-setup/src/domain/setup.rs
+  - crates/nessa-aws-setup/src/domain/desk.rs
   - crates/nessa-aws-setup/src/infrastructure/cloudformation.rs
   - crates/nessa-aws-setup/src/infrastructure/gateway_release.rs
   - deploy/aws/cdk/lib/boot/gateway-boot.sh
@@ -111,6 +112,60 @@ stateDiagram-v2
 | Stale answers | Every answer carries the run that asked. An answer for another run changes nothing. |
 | Lost answers | A lost plan answer is asked again under the same run and names the same change set. A lost execute answer is asked again; CloudFormation refuses the second one, and the app then follows the stack. |
 | After a restart | The app remembers nothing. It looks again. A stack that is changing is followed until it settles and then looked at again, since the app cannot tell the change was its own. |
+
+## The open setup
+
+The gateway on the admin's computer holds at most one flow at a time, and the
+window drives it through `cloud.aws.*`. That holder is its own small machine
+(`crates/nessa-aws-setup/src/domain/desk.rs`), outside the model above:
+
+| Event | What happens |
+| --- | --- |
+| Begin | A new setup gets the next name, from a range this start of the gateway drew at random, so a name from before a restart is not given again unless two starts draw the same number out of four billion. The earlier one, if any, is left: it takes no more presses, and its calls stop, including one that is under way. |
+| Press | Taken only when it names the open setup and that setup's current run. Otherwise it is refused and nothing is called. The answer is the setup as it stands right after the press; the calls run behind it. |
+| Close | Leaves the setup it names, when that is the open one. |
+
+AWS keeps doing whatever a left setup had started, and a change set it was
+about to delete stays. The next setup looks again and follows the stack, as
+after a restart. The run a press names is compared inside the flow, under
+the same lock that takes the press. A gateway that is hosted or serves a
+public origin does not offer these methods. An exhaustive walk of
+Begin and Close six deep checks that a name is never used twice, that every
+setup that is over was left exactly once, and that a left setup never takes
+a press.
+
+Every call that changes something in AWS is recorded around the call itself:
+once before it with who asked, once with what AWS answered, and for an applied
+change set once more when the stack settles. The flow owns when a call is
+made, so the flow writes the records, through one ledger
+(`crates/nessa-aws-setup/src/application/ledger.rs`) that holds who asked for
+each call under way and for the applied change set that has not settled.
+Starting over is allowed while a call is still out, so two calls can be under
+way at once. Each asking hands back its own handle, and the answer is recorded
+through that handle, so an answer is always written under the attempt and the
+person of its own asking, in whatever order the answers come back. The
+ledger's tests walk every order of asking, answering, settling, resting and
+leaving for calls that overlap, and hold that each asking gets exactly one
+ending and each applied change set one ending for each time it was followed. A
+record names the person who asked, whoever presses or leaves afterwards. A call whose
+asking cannot be recorded is skipped, and that setup then shows the trouble
+and asks AWS for nothing more. Leaving a setup records, under the flow's own
+lock, that the outcome of each such change is not known; an answer that
+arrives later finds nothing to record over.
+
+Two rules keep the records and the calls from drifting apart. Each call in
+the flow's port that changes AWS makes exactly one changing call in AWS:
+making a change set and reading its changes are two calls, so when a change
+set cannot be read, the flow deletes it with its own recorded call instead of
+the client doing it unseen, and the first trouble of a step is the one shown.
+A test runs a whole setup against the stand-in and holds that the changing
+calls CloudFormation received are, one for one and in order, the askings that
+were recorded. And a record is only moved on by an answer the flow accepts:
+how an applied change set ended is written in the same step that takes the
+stack's answer for the current attempt, so a late answer from an earlier
+attempt ends no record. In the same way an apply is followed only when the
+flow takes its answer for the current attempt; one answered after the admin
+started over is recorded as not followed.
 
 ## Why each step is there
 

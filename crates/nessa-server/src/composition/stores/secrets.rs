@@ -681,16 +681,50 @@ mod tests {
     }
 
     #[test]
+    fn spec_srca_004_a_shared_deployment_outside_ci_starts_only_with_an_imported_root() {
+        use crate::composition::sandboxes::{ensure_root, RootSource};
+        use nessa_gateway::env::Stage;
+        for (shared, stage, source) in [
+            (true, Stage::Prod, RootSource::Imported),
+            (true, Stage::Dev, RootSource::Imported),
+            (true, Stage::Ci, RootSource::MadeHere),
+            (false, Stage::Prod, RootSource::MadeHere),
+            (false, Stage::Ci, RootSource::MadeHere),
+        ] {
+            assert_eq!(RootSource::of(shared, stage), source, "{shared} {stage:?}");
+        }
+        let (rows, wraps) = (MemorySealedRows::new(), wraps());
+        let secrets = leader(&rows, &wraps, 2).sandbox_secrets();
+        let refused = ensure_root(secrets.as_ref(), RootSource::Imported).unwrap_err();
+        assert!(refused.contains("import-sandbox-ca"), "{refused}");
+        assert!(secrets.read(&sandbox_root_ca()).unwrap().is_none());
+        ensure_root(secrets.as_ref(), RootSource::MadeHere).unwrap();
+        ensure_root(secrets.as_ref(), RootSource::Imported).unwrap();
+    }
+
+    #[test]
     fn spec_dsec_007_the_sandbox_root_is_made_once() {
         let (rows, wraps) = (MemorySealedRows::new(), wraps());
         let first = leader(&rows, &wraps, 2).sandbox_secrets();
         assert!(first.read(&sandbox_root_ca()).unwrap().is_none());
-        crate::composition::sandboxes::ensure_root(first.as_ref()).unwrap();
+        crate::composition::sandboxes::ensure_root(
+            first.as_ref(),
+            crate::composition::sandboxes::RootSource::MadeHere,
+        )
+        .unwrap();
         let made = first.read(&sandbox_root_ca()).unwrap().unwrap();
-        crate::composition::sandboxes::ensure_root(first.as_ref()).unwrap();
+        crate::composition::sandboxes::ensure_root(
+            first.as_ref(),
+            crate::composition::sandboxes::RootSource::MadeHere,
+        )
+        .unwrap();
 
         let second = leader(&rows, &wraps, 3).sandbox_secrets();
-        crate::composition::sandboxes::ensure_root(second.as_ref()).unwrap();
+        crate::composition::sandboxes::ensure_root(
+            second.as_ref(),
+            crate::composition::sandboxes::RootSource::MadeHere,
+        )
+        .unwrap();
         assert_eq!(
             second.read(&sandbox_root_ca()).unwrap().unwrap().as_slice(),
             made.as_slice()
