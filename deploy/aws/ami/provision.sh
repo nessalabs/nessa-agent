@@ -1,7 +1,4 @@
 #!/bin/sh
-# Runs as root on the AMI build instance (sandbox.pkr.hcl). The scratch volume
-# holds the source, Docker's data and the Rust build, so none of it lands on
-# the root disk the AMI is made from.
 set -eu
 
 export DEBIAN_FRONTEND=noninteractive

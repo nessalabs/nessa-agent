@@ -86,7 +86,7 @@ no key is written to a file.
 ## The sandbox image
 
 A sandbox instance boots an AMI that holds the same files as the container
-image in `deploy/sandbox-image`. `ami/build.sh` builds it:
+image in `deploy/sandbox-image`. `ami/build.sh <region> <deployment> [image repository]` builds it:
 
 ```sh
 deploy/aws/ami/build.sh us-east-1 acme
@@ -141,8 +141,8 @@ The gateway role cannot read it.
   under the gateway role (`RunInstances` with `DryRun=true` is enough) to
   prove the policy, and check what EC2 answers a repeated client token after
   its instance is terminated, with the same user data and with other user
-  data. A nightly run needs an AWS account, this
-  cell stack made and an AMI built.
+  data. A nightly run needs an AWS account, the
+  cell's stack and an AMI built.
 - **Wake time.** A wake is a new instance restored from the last snapshot.
   Measure it on the first live run (launch to the runner's hello) before
   choosing sizes; a stopped instance that starts again is not used by the

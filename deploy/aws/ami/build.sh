@@ -1,9 +1,4 @@
 #!/bin/sh
-# Builds the sandbox AMI from the current commit and tags it with the image
-# it holds, which is how the EC2 provider finds it (tag nessa_image). Needs
-# packer, the aws CLI and credentials that may run the build.
-#
-#   deploy/aws/ami/build.sh <region> <deployment> [image repository]
 set -eu
 
 region="${1:?usage: build.sh <region> <deployment> [image repository]}"

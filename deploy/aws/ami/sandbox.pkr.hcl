@@ -1,8 +1,3 @@
-# The org sandbox as an arm64 EC2 image. The build instance compiles
-# deploy/sandbox-image/Dockerfile natively, copies what that image holds onto
-# its own root disk and installs the boot unit, so an instance started from
-# the AMI runs the runner with no image pull. build.sh drives this template
-# and tags the finished AMI with the image it was built from.
 packer {
   required_plugins {
     amazon = {
