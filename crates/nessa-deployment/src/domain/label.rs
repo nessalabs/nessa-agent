@@ -43,4 +43,23 @@ impl DeploymentId {
     pub fn replica_name(&self) -> String {
         format!("{}.replicas.nessa.internal", self.0)
     }
+
+    pub fn sandbox_name(&self, instance: &str) -> String {
+        format!("{instance}.sandboxes.{}.nessa.internal", self.0)
+    }
+
+    pub fn egress_name(&self) -> String {
+        format!("egress.{}.nessa.internal", self.0)
+    }
+
+    pub fn of_sandbox_name(name: &str) -> Option<Self> {
+        let (instance, deployment) = name
+            .strip_suffix(".nessa.internal")?
+            .split_once(".sandboxes.")?;
+        if instance.is_empty() || instance.contains('.') {
+            return None;
+        }
+        let deployment = Self::new(deployment).ok()?;
+        (deployment.sandbox_name(instance) == name).then_some(deployment)
+    }
 }

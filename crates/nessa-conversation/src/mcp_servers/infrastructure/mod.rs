@@ -19,6 +19,7 @@ mod relay_command;
 mod resource_tickets;
 mod settings_audit;
 mod stored_servers;
+mod team_relay;
 mod tool_uis;
 
 #[cfg(all(any(test, feature = "test-support"), unix))]
@@ -44,8 +45,8 @@ pub use live_set::{sdk_server, LaunchSettings, LiveMcpServers};
 #[cfg(unix)]
 pub use relay::{bind, BoundRelay};
 pub use relay::{
-    built_in_digest, launch_digest, read_line, write_line, Answer, Hello, Refusal, Relay,
-    ANSWER_TIMEOUT, HELLO_TIMEOUT, MAX_HELLO_BYTES,
+    built_in_digest, launch_digest, read_line, team_digest, write_line, Answer, Hello, Refusal,
+    Relay, StandInOrigin, TeamSlot, ANSWER_TIMEOUT, HELLO_TIMEOUT, MAX_HELLO_BYTES,
 };
 #[cfg(unix)]
 pub use relay_command::run;
@@ -55,4 +56,5 @@ pub use resource_tickets::{
 };
 pub use settings_audit::DurableMcpServerAudit;
 pub use stored_servers::stored_servers;
+pub use team_relay::TeamRelay;
 pub use tool_uis::ListedToolUis;

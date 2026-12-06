@@ -34,6 +34,7 @@ import { probes as appPackageTransfer } from "./probes/app-package-transfer.mjs"
 import { probes as directoryGrants } from "./probes/directory-grants.mjs"
 import { probes as groupAccess } from "./probes/group-access.mjs"
 import { probes as personNames } from "./probes/person-names.mjs"
+import { probes as membershipSources } from "./probes/membership-sources.mjs"
 import { probes as resourceShares } from "./probes/resource-shares.mjs"
 import { probes as guestSession } from "./probes/guest-session.mjs"
 import { probes as orgAttest } from "./probes/org-attest.mjs"
@@ -62,6 +63,8 @@ import { probes as leaderRelay } from "./probes/leader-relay.mjs"
 import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
 import { probes as egressLedgerHold } from "./probes/egress-ledger-hold.mjs"
 import { probes as modelAccountKeys } from "./probes/model-account-keys.mjs"
+import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
+import { probes as githubAppRegistration } from "./probes/github-app-registration.mjs"
 import { probes as deploymentSecrets } from "./probes/deployment-secrets.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
 import { probes as connectorRefresh } from "./probes/connector-refresh.mjs"
@@ -69,6 +72,7 @@ import { probes as teamProfile } from "./probes/team-profile.mjs"
 import { probes as sandboxController } from "./probes/sandbox-controller.mjs"
 import { probes as sandboxLifecycle } from "./probes/sandbox-lifecycle.mjs"
 import { probes as sandboxLostLease } from "./probes/sandbox-lost-lease.mjs"
+import { probes as sandboxMcpChannels } from "./probes/sandbox-mcp-channels.mjs"
 import { probes as sandboxEc2Key } from "./probes/sandbox-ec2-key.mjs"
 import { probes as awsTeamGatewaySetup } from "./probes/aws-team-gateway-setup.mjs"
 import { probes as sandboxProviderKey } from "./probes/sandbox-provider-key.mjs"
@@ -76,8 +80,10 @@ import { probes as sandboxRunner } from "./probes/sandbox-runner.mjs"
 import { probes as sandboxRuns } from "./probes/sandbox-runs.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as costLimits } from "./probes/cost-limits.mjs"
+import { probes as usageReconcile } from "./probes/usage-reconcile.mjs"
 import { probes as cellRouting } from "./probes/cell-routing.mjs"
 import { probes as tenancyRow } from "./probes/tenancy-row.mjs"
+import { probes as deploymentHost } from "./probes/deployment-host.mjs"
 import { probes as listFeed } from "./probes/list-feed.mjs"
 import { probes as listFirstRows } from "./probes/list-first-rows.mjs"
 import { probes as saveTakeover } from "./probes/save-takeover.mjs"
@@ -141,6 +147,8 @@ const probes = [
   ...sandboxTurn,
   ...egressLedgerHold,
   ...modelAccountKeys,
+  ...githubInstallationTokens,
+  ...githubAppRegistration,
   ...deploymentSecrets,
   ...modelEgress,
   ...connectorRefresh,
@@ -148,6 +156,7 @@ const probes = [
   ...sandboxController,
   ...sandboxLifecycle,
   ...sandboxLostLease,
+  ...sandboxMcpChannels,
   ...sandboxEc2Key,
   ...awsTeamGatewaySetup,
   ...sandboxProviderKey,
@@ -155,12 +164,15 @@ const probes = [
   ...sandboxRuns,
   ...hostedRestore,
   ...costLimits,
+  ...usageReconcile,
   ...cellRouting,
   ...tenancyRow,
+  ...deploymentHost,
   ...listFeed,
   ...listFirstRows,
   ...saveTakeover,
   ...personNames,
+  ...membershipSources,
 ]
 async function main() {
   const install = process.argv.includes("--install")

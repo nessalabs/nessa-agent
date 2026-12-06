@@ -1,5 +1,6 @@
 use super::config::{default, key};
 use super::error::EnvironmentError;
+use super::hosted_identity::HostedIdentity;
 use super::source::EnvSource;
 use super::stage::Stage;
 use super::stage_port::stage_port;
@@ -63,9 +64,43 @@ impl SandboxRunnerAddress {
 pub enum SandboxProviderConfig {
     LocalProcess {
         runner: PathBuf,
+        mcp_stand_in: PathBuf,
         runner_address: Option<SandboxRunnerAddress>,
+        model_egress: Option<String>,
         timing: SandboxTimingConfig,
     },
+    Ec2(Box<Ec2Settings>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ec2Settings {
+    pub region: String,
+    pub endpoint: Option<String>,
+    pub launch_template: String,
+    pub launch_template_version: Option<String>,
+    pub subnets: Vec<String>,
+    pub instance_types: Vec<String>,
+    pub image: nessa_sandbox::ImageRef,
+    pub blob_bucket: String,
+    pub blob_prefix: String,
+    pub blob_endpoint: Option<String>,
+    pub fake_keys: Option<FakeAwsKeys>,
+    pub timing: SandboxTimingConfig,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct FakeAwsKeys {
+    pub access_key: String,
+    pub secret_key: String,
+}
+
+impl std::fmt::Debug for FakeAwsKeys {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("FakeAwsKeys")
+            .field("access_key", &self.access_key)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -74,46 +109,6 @@ pub struct SandboxTimingConfig {
     pub wake: Option<Duration>,
     pub lost_runner: Option<Duration>,
     pub sweep: Option<Duration>,
-}
-
-/// A hosted organization gateway's identity provider (ADR 1705, contract
-/// 11): who signs people in and, for WorkOS, where its directory is read.
-#[derive(Clone, PartialEq, Eq)]
-pub struct HostedIdentity {
-    pub provider: IdentityProvider,
-    /// Exact issuer URL, as every token's `iss`.
-    pub issuer: String,
-    /// The OAuth client id clients sign in with.
-    pub client_id: String,
-    /// The provider's id of this deployment's organization.
-    pub organization: String,
-    /// The role value that means admin.
-    pub admin_role: String,
-}
-
-#[derive(Clone, PartialEq, Eq)]
-pub enum IdentityProvider {
-    /// Plain OpenID Connect: organization and role are named by claims.
-    Oidc {
-        organization_claim: String,
-        role_claim: Option<String>,
-    },
-    /// WorkOS AuthKit, with its Events API as the directory feed.
-    Workos {
-        api_url: String,
-        api_key: String,
-        token_audience: String,
-    },
-}
-
-impl std::fmt::Debug for HostedIdentity {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("HostedIdentity")
-            .field("issuer", &self.issuer)
-            .field("organization", &self.organization)
-            .finish_non_exhaustive()
-    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -244,7 +239,7 @@ impl Environment {
         };
 
         let shared_deployment = load_shared_deployment(source)?;
-        let hosted_identity = load_hosted_identity(source)?;
+        let hosted_identity = super::hosted_identity::load(source)?;
         let sandbox_provider = load_sandbox_provider(source, stage)?;
 
         Ok(Self {
@@ -355,71 +350,6 @@ impl Environment {
     }
 }
 
-fn load_hosted_identity(
-    source: &impl EnvSource,
-) -> Result<Option<HostedIdentity>, EnvironmentError> {
-    let Some(issuer) = read_optional(source, key::IDENTITY_ISSUER)? else {
-        for variable in [
-            key::IDENTITY_PROVIDER,
-            key::IDENTITY_CLIENT_ID,
-            key::IDENTITY_ORGANIZATION,
-            key::IDENTITY_API_KEY,
-            key::IDENTITY_TOKEN_AUDIENCE,
-        ] {
-            if read_optional(source, variable)?.is_some() {
-                return Err(EnvironmentError::Backend(
-                    "an identity setting is set without NESSA_IDENTITY_ISSUER",
-                ));
-            }
-        }
-        return Ok(None);
-    };
-    let required = |variable: &'static str| -> Result<String, EnvironmentError> {
-        read_optional(source, variable)?.ok_or(EnvironmentError::Backend(
-            "NESSA_IDENTITY_ISSUER needs NESSA_IDENTITY_CLIENT_ID and NESSA_IDENTITY_ORGANIZATION",
-        ))
-    };
-    let client_id = required(key::IDENTITY_CLIENT_ID)?;
-    let organization = required(key::IDENTITY_ORGANIZATION)?;
-    let admin_role =
-        read_optional(source, key::IDENTITY_ADMIN_ROLE)?.unwrap_or_else(|| "admin".into());
-    let provider = match read_optional(source, key::IDENTITY_PROVIDER)?.as_deref() {
-        None | Some("oidc") => IdentityProvider::Oidc {
-            organization_claim: read_optional(source, key::IDENTITY_ORGANIZATION_CLAIM)?
-                .unwrap_or_else(|| "org_id".into()),
-            role_claim: Some(
-                read_optional(source, key::IDENTITY_ROLE_CLAIM)?.unwrap_or_else(|| "role".into()),
-            ),
-        },
-        Some("workos") => IdentityProvider::Workos {
-            api_url: read_optional(source, key::IDENTITY_API_URL)?
-                .unwrap_or_else(|| "https://api.workos.com".into()),
-            api_key: read_optional(source, key::IDENTITY_API_KEY)?.ok_or(
-                EnvironmentError::Backend(
-                    "NESSA_IDENTITY_PROVIDER=workos needs NESSA_IDENTITY_API_KEY",
-                ),
-            )?,
-            token_audience: read_optional(source, key::IDENTITY_TOKEN_AUDIENCE)?.ok_or(
-                EnvironmentError::Backend(
-                    "NESSA_IDENTITY_PROVIDER=workos needs NESSA_IDENTITY_TOKEN_AUDIENCE",
-                ),
-            )?,
-        },
-        Some(_) => {
-            return Err(EnvironmentError::Backend(
-                "NESSA_IDENTITY_PROVIDER must be oidc or workos",
-            ))
-        }
-    };
-    Ok(Some(HostedIdentity {
-        provider,
-        issuer,
-        client_id,
-        organization,
-        admin_role,
-    }))
-}
-
 fn load_sandbox_provider(
     source: &impl EnvSource,
     stage: Stage,
@@ -431,8 +361,19 @@ fn load_sandbox_provider(
         )),
         Some("local-process") => match read_optional(source, key::SANDBOX_RUNNER)? {
             Some(runner) if std::path::Path::new(&runner).is_absolute() => {
+                let runner = PathBuf::from(runner);
+                let mcp_stand_in = match read_optional(source, key::SANDBOX_MCP_STAND_IN)? {
+                    Some(stand_in) => PathBuf::from(stand_in),
+                    None => runner.with_file_name(nessa_protocol::mcp_stand_in::PROGRAM),
+                };
+                if !mcp_stand_in.is_absolute() {
+                    return Err(EnvironmentError::Backend(
+                        "NESSA_SANDBOX_MCP_STAND_IN must be an absolute path",
+                    ));
+                }
                 Ok(Some(SandboxProviderConfig::LocalProcess {
-                    runner: PathBuf::from(runner),
+                    runner,
+                    mcp_stand_in,
                     runner_address: read_optional(source, key::SANDBOX_RUNNER_URL)?
                         .map(|url| {
                             SandboxRunnerAddress::parse(url).ok_or(EnvironmentError::Backend(
@@ -440,25 +381,102 @@ fn load_sandbox_provider(
                             ))
                         })
                         .transpose()?,
-                    timing: SandboxTimingConfig {
-                        idle_sleep: read_millis(source, key::SANDBOX_IDLE_SLEEP_MS)?,
-                        wake: read_millis(source, key::SANDBOX_WAKE_MS)?,
-                        lost_runner: read_millis(source, key::SANDBOX_LOST_RUNNER_MS)?,
-                        sweep: read_millis(source, key::SANDBOX_SWEEP_MS)?,
-                    },
+                    model_egress: read_optional(source, key::MODEL_EGRESS_URL)?
+                        .map(|url| {
+                            nessa_deployment::EgressEndpoint::parse(&url)
+                                .map(|endpoint| endpoint.to_string())
+                                .ok_or(EnvironmentError::Backend(
+                                    "NESSA_MODEL_EGRESS_URL must be https://host[:port]",
+                                ))
+                        })
+                        .transpose()?,
+                    timing: load_sandbox_timing(source)?,
                 }))
             }
             _ => Err(EnvironmentError::Backend(
                 "NESSA_SANDBOX_PROVIDER=local-process needs an absolute NESSA_SANDBOX_RUNNER",
             )),
         },
-        Some("fly") => Err(EnvironmentError::Backend(
-            "NESSA_SANDBOX_PROVIDER=fly is served by the hosted composition, which this build does not have",
-        )),
+        Some("ec2") => {
+            load_ec2(source, stage).map(|ec2| Some(SandboxProviderConfig::Ec2(Box::new(ec2))))
+        }
         Some(_) => Err(EnvironmentError::Backend(
-            "NESSA_SANDBOX_PROVIDER must be fly or local-process",
+            "NESSA_SANDBOX_PROVIDER must be ec2 or local-process",
         )),
     }
+}
+
+fn load_ec2(source: &impl EnvSource, stage: Stage) -> Result<Ec2Settings, EnvironmentError> {
+    const INCOMPLETE: EnvironmentError = EnvironmentError::Backend(
+        "NESSA_SANDBOX_PROVIDER=ec2 needs NESSA_EC2_REGION, NESSA_EC2_LAUNCH_TEMPLATE, NESSA_EC2_SUBNETS, NESSA_SANDBOX_IMAGE, NESSA_BLOB_BUCKET and NESSA_BLOB_PREFIX",
+    );
+    const FAKE: EnvironmentError =
+        EnvironmentError::Backend(
+            "NESSA_EC2_ENDPOINT, NESSA_BLOB_ENDPOINT and the NESSA_AWS_ keys need NESSA_STAGE=ci, and the keys come as a pair",
+        );
+    let required = |name| match read_optional(source, name)? {
+        Some(value) if !value.trim().is_empty() => Ok(value.trim().to_owned()),
+        _ => Err(INCOMPLETE),
+    };
+    let list = |name| -> Result<Vec<String>, EnvironmentError> {
+        Ok(read_optional(source, name)?
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|item| !item.is_empty())
+            .map(str::to_owned)
+            .collect())
+    };
+    let fake = |name| match read_optional(source, name)? {
+        Some(_) if stage != Stage::Ci => Err(FAKE),
+        value => Ok(value),
+    };
+    let fake_keys = match (
+        fake(key::AWS_ACCESS_KEY_ID)?,
+        fake(key::AWS_SECRET_ACCESS_KEY)?,
+    ) {
+        (Some(access_key), Some(secret_key)) => Some(FakeAwsKeys {
+            access_key,
+            secret_key,
+        }),
+        (None, None) => None,
+        _ => return Err(FAKE),
+    };
+    let subnets = list(key::EC2_SUBNETS)?;
+    let blob_prefix = required(key::BLOB_PREFIX)?;
+    if subnets.is_empty() {
+        return Err(INCOMPLETE);
+    }
+    if !blob_prefix.ends_with('/') || blob_prefix.starts_with('/') {
+        return Err(EnvironmentError::Backend(
+            "NESSA_BLOB_PREFIX must end in / and not start with one",
+        ));
+    }
+    Ok(Ec2Settings {
+        region: required(key::EC2_REGION)?,
+        endpoint: fake(key::EC2_ENDPOINT)?,
+        launch_template: required(key::EC2_LAUNCH_TEMPLATE)?,
+        launch_template_version: read_optional(source, key::EC2_LAUNCH_TEMPLATE_VERSION)?,
+        subnets,
+        instance_types: list(key::EC2_INSTANCE_TYPES)?,
+        image: nessa_sandbox::ImageRef::parse(&required(key::SANDBOX_IMAGE)?).ok_or(
+            EnvironmentError::Backend("NESSA_SANDBOX_IMAGE must be repository@sha256:<64 hex>"),
+        )?,
+        blob_bucket: required(key::BLOB_BUCKET)?,
+        blob_prefix,
+        blob_endpoint: fake(key::BLOB_ENDPOINT)?,
+        fake_keys,
+        timing: load_sandbox_timing(source)?,
+    })
+}
+
+fn load_sandbox_timing(source: &impl EnvSource) -> Result<SandboxTimingConfig, EnvironmentError> {
+    Ok(SandboxTimingConfig {
+        idle_sleep: read_millis(source, key::SANDBOX_IDLE_SLEEP_MS)?,
+        wake: read_millis(source, key::SANDBOX_WAKE_MS)?,
+        lost_runner: read_millis(source, key::SANDBOX_LOST_RUNNER_MS)?,
+        sweep: read_millis(source, key::SANDBOX_SWEEP_MS)?,
+    })
 }
 
 fn read_millis(
@@ -603,7 +621,7 @@ fn default_stage() -> Stage {
     }
 }
 
-fn read_optional(
+pub(super) fn read_optional(
     source: &impl EnvSource,
     key: &'static str,
 ) -> Result<Option<String>, EnvironmentError> {
@@ -751,7 +769,9 @@ mod tests {
             Environment::load(&local).unwrap().sandbox_provider(),
             Some(&SandboxProviderConfig::LocalProcess {
                 runner: runner.clone(),
+                mcp_stand_in: runner.with_file_name("nessa-mcp-stand-in"),
                 runner_address: None,
+                model_egress: None,
                 timing: SandboxTimingConfig::default(),
             })
         );
@@ -764,11 +784,29 @@ mod tests {
             .sandbox_provider(),
             Some(&SandboxProviderConfig::LocalProcess {
                 runner: runner.clone(),
+                mcp_stand_in: runner.with_file_name("nessa-mcp-stand-in"),
                 runner_address: Some(SandboxRunnerAddress {
                     url: "ws://127.0.0.1:9/v1/sandbox-runner".to_owned(),
                     host: "127.0.0.1".to_owned(),
                     port: 9,
                 }),
+                model_egress: None,
+                timing: SandboxTimingConfig::default(),
+            })
+        );
+        assert_eq!(
+            Environment::load(
+                &local
+                    .clone()
+                    .set(key::MODEL_EGRESS_URL, "https://10.99.0.1:7481/")
+            )
+            .unwrap()
+            .sandbox_provider(),
+            Some(&SandboxProviderConfig::LocalProcess {
+                runner: runner.clone(),
+                mcp_stand_in: runner.with_file_name("nessa-mcp-stand-in"),
+                runner_address: None,
+                model_egress: Some("https://10.99.0.1:7481".to_owned()),
                 timing: SandboxTimingConfig::default(),
             })
         );
@@ -782,7 +820,9 @@ mod tests {
             Environment::load(&timed).unwrap().sandbox_provider(),
             Some(&SandboxProviderConfig::LocalProcess {
                 runner: runner.clone(),
+                mcp_stand_in: runner.with_file_name("nessa-mcp-stand-in"),
                 runner_address: None,
+                model_egress: None,
                 timing: SandboxTimingConfig {
                     idle_sleep: Some(Duration::from_millis(2000)),
                     wake: Some(Duration::from_millis(3000)),
@@ -801,6 +841,16 @@ mod tests {
                 .clone()
                 .set(key::SANDBOX_RUNNER_URL, "ws://team.test/runner"),
             local.clone().set(key::SANDBOX_RUNNER_URL, "ws://:9/runner"),
+            local.clone().set(key::SANDBOX_MCP_STAND_IN, "stand-in"),
+            local
+                .clone()
+                .set(key::MODEL_EGRESS_URL, "http://10.99.0.1:7481"),
+            local
+                .clone()
+                .set(key::MODEL_EGRESS_URL, "https://10.99.0.1:0"),
+            local
+                .clone()
+                .set(key::MODEL_EGRESS_URL, "https://user@10.99.0.1:7481"),
             MockEnv::new()
                 .set(STAGE, "alpha")
                 .set(SANDBOX_PROVIDER, "local-process")
@@ -819,6 +869,69 @@ mod tests {
         ] {
             assert!(Environment::load(&refused).is_err());
         }
+    }
+
+    #[test]
+    fn spec_hcmp_001_the_ec2_provider_reads_its_launch_and_blob_settings() {
+        let cell = || {
+            MockEnv::new()
+                .set(STAGE, "alpha")
+                .set(key::SANDBOX_PROVIDER, "ec2")
+                .set(key::EC2_REGION, "us-east-1")
+                .set(key::EC2_LAUNCH_TEMPLATE, "lt-1")
+                .set(key::EC2_SUBNETS, "subnet-a, subnet-b")
+                .set(
+                    key::SANDBOX_IMAGE,
+                    format!("nessa/sandbox@sha256:{}", "ab".repeat(32)),
+                )
+                .set(key::BLOB_BUCKET, "blobs")
+                .set(key::BLOB_PREFIX, "d_acme/")
+        };
+        assert_eq!(
+            Environment::load(&cell().set(key::EC2_INSTANCE_TYPES, "t4g.small"))
+                .unwrap()
+                .sandbox_provider(),
+            Some(&SandboxProviderConfig::Ec2(Box::new(Ec2Settings {
+                region: "us-east-1".to_owned(),
+                endpoint: None,
+                launch_template: "lt-1".to_owned(),
+                launch_template_version: None,
+                subnets: vec!["subnet-a".to_owned(), "subnet-b".to_owned()],
+                instance_types: vec!["t4g.small".to_owned()],
+                image: nessa_sandbox::ImageRef {
+                    repository: "nessa/sandbox".to_owned(),
+                    digest: [0xab; 32],
+                },
+                blob_bucket: "blobs".to_owned(),
+                blob_prefix: "d_acme/".to_owned(),
+                blob_endpoint: None,
+                fake_keys: None,
+                timing: SandboxTimingConfig::default(),
+            })))
+        );
+        for refused in [
+            cell().set(key::EC2_SUBNETS, " , "),
+            cell().set(key::BLOB_PREFIX, "d_acme"),
+            cell().set(key::BLOB_PREFIX, "/d_acme/"),
+            cell().set(key::EC2_REGION, " "),
+            cell().set(key::SANDBOX_IMAGE, "nessa/sandbox@sha256:00"),
+            cell().set(key::SANDBOX_IMAGE, "nessa/sandbox:latest"),
+            cell().set(key::EC2_ENDPOINT, "http://127.0.0.1:1"),
+            cell().set(key::BLOB_ENDPOINT, "http://127.0.0.1:1"),
+            cell().set(key::AWS_ACCESS_KEY_ID, "AKIA"),
+            cell()
+                .set(STAGE, "ci")
+                .set(key::AWS_SECRET_ACCESS_KEY, "secret"),
+        ] {
+            assert!(Environment::load(&refused).is_err());
+        }
+        assert!(Environment::load(
+            &cell()
+                .set(STAGE, "ci")
+                .set(key::EC2_ENDPOINT, "http://127.0.0.1:1")
+                .set(key::BLOB_ENDPOINT, "http://127.0.0.1:1")
+        )
+        .is_ok());
     }
 
     #[test]

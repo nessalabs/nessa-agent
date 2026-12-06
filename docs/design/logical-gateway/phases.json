@@ -319,7 +319,7 @@
       ],
       "creates": [
         "crates/nessa-sql/",
-    "crates/nessa-secrets/",
+        "crates/nessa-secrets/",
         "crates/nessa-conversation/src/infrastructure/postgres/",
         "crates/nessa-conversation/src/application/ports/",
         "crates/nessa-issues/src/infrastructure/postgres/",
@@ -550,7 +550,7 @@
         "two-replica",
         "enterprise-chaos"
       ],
-      "done": false
+      "done": true
     },
     "P2-H": {
       "title": "First hosted team gateway",
@@ -573,7 +573,11 @@
         "verification/desktop/scripts/stress-fixtures/publicOrigin.mjs",
         "verification/desktop/scripts/stress-steps/publicOrigin.mjs",
         "verification/desktop/scripts/stress-steps/schemaRefusal.mjs",
-        "verification/desktop/scripts/stress-steps/hostedRestore.mjs"
+        "verification/desktop/scripts/stress-steps/hostedRestore.mjs",
+        "verification/desktop/scripts/stress-steps/sandboxHosted.mjs",
+        "verification/desktop/scripts/stress-steps/sandboxRootImport.mjs",
+        "verification/desktop/scripts/lib/hosted-cell.mjs",
+        "verification/desktop/scripts/lib/run-authority.mjs"
       ],
       "stubs": [],
       "consumes": ["P2-0", "P2-1", "P2-2", "P2-3", "P2-4", "P2-5", "P2-6"],
@@ -582,6 +586,8 @@
         "publicOrigin",
         "schemaRefusal",
         "hostedRestore",
+        "sandboxHosted",
+        "sandboxRootImport",
         "restore",
         "two-replica",
         "hosted-image"

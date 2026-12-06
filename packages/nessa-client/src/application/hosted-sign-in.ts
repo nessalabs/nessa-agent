@@ -559,7 +559,9 @@ export class HostedSignIn {
    * Keep a connected session signed in: shortly before the token
    * expires, get a new one from the provider and hand it to the gateway with
    * session.refresh. Returns a stop function. `onSignedOut` hears when the
-   * provider refuses, so the host can show sign-in again.
+   * provider refuses, so the host can show sign-in again. A provider that
+   * issued no refresh token has nothing to trade: the token is used until it
+   * expires, and `onSignedOut` hears at that moment, not before.
    */
   keepFresh(
     session: { refresh(identityToken: string): Promise<unknown> },
@@ -581,8 +583,8 @@ export class HostedSignIn {
       if (stopped) return
       const held = await this.tokens()
       if (!held || stopped) return
-      const due =
-        afterMs ?? Math.max(0, (held.expiresAt - refreshLead(held)) * 1000 - now())
+      const lead = held.refreshToken ? refreshLead(held) : 0
+      const due = afterMs ?? Math.max(0, (held.expiresAt - lead) * 1000 - now())
       cancel = setTimer(due, () => void run())
     }
     const run = async () => {

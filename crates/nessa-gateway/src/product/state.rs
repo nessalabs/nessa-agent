@@ -143,6 +143,13 @@ pub struct BrowserRoutes {
     pub served: crate::core::served_origin::ServedOrigin,
 }
 
+#[derive(Clone)]
+pub struct HostedPeopleRoutes {
+    pub people: Arc<dyn nessa_auth::application::hosted_people::HostedPeople>,
+    pub source: nessa_auth::application::identity_verifier::MembershipSource,
+    pub epoch: u64,
+}
+
 /// How the owner's own phone is told apart and what it may reach.
 #[derive(Clone)]
 pub struct OwnerPhoneRoutes {
@@ -234,6 +241,8 @@ pub struct McpRoutes {
     pub authorization: Option<Arc<nessa_mcp_authorization::application::AuthorizationOwner>>,
     pub team: Option<Arc<TeamConnectorOwner>>,
     pub consent_host: Option<Arc<dyn ConsentCallbackHost>>,
+    pub github_app: Option<Arc<crate::github::application::AppRegistrations>>,
+    pub github_tokens: Option<Arc<dyn crate::github::application::GithubInstallationTokens>>,
 }
 
 /// Pairing devices and peers, native linking, and the web tunnel.
@@ -272,6 +281,7 @@ pub struct MachineRoutes {
     pub workspaces: Option<Arc<crate::workspaces::application::Workspaces>>,
     #[cfg(unix)]
     pub cloud_boxes: Option<Arc<crate::workspaces::application::CloudBoxes>>,
+    pub cloud_aws: Option<Arc<nessa_aws_setup::application::Desk>>,
     pub remote_gateways: Option<Arc<crate::remote_gateways::application::RemoteGateways>>,
 }
 
@@ -288,6 +298,7 @@ pub struct AccountRoutes {
     /// `group_store_unavailable`.
     pub groups: Option<Arc<dyn GroupAdmin>>,
     pub people: Option<Arc<dyn nessa_auth::application::people_admin::PersonAdmin>>,
+    pub hosted_people: Option<HostedPeopleRoutes>,
     pub budgets: Option<Arc<super::budgets::BudgetRoutes>>,
     pub usage: Option<Arc<super::usage::UsageRoutes>>,
     pub model_accounts: Option<Arc<super::model_accounts::ModelAccountRoutes>>,
@@ -506,8 +517,10 @@ impl ProductRouteState {
     pub fn with_hosted_sign_in(
         mut self,
         descriptor: nessa_auth::application::identity_verifier::SignInDescriptor,
+        people: HostedPeopleRoutes,
     ) -> Self {
         self.browser.hosted_sign_in = Some(Arc::new(descriptor));
+        self.accounts.hosted_people = Some(people);
         self
     }
 
@@ -738,6 +751,16 @@ impl ProductRouteState {
         self
     }
 
+    pub fn with_github_app(
+        mut self,
+        registrations: Arc<crate::github::application::AppRegistrations>,
+        tokens: Arc<dyn crate::github::application::GithubInstallationTokens>,
+    ) -> Self {
+        self.mcp.github_app = Some(registrations);
+        self.mcp.github_tokens = Some(tokens);
+        self
+    }
+
     /// Register the owner pairing commands of this gateway's native enrollment
     /// runtime. Without them the pairing methods answer `pairing_not_configured`.
     pub fn with_pairing(mut self, pairing: Arc<PairingOwnerCommands>) -> Self {
@@ -773,6 +796,10 @@ impl ProductRouteState {
         cloud_boxes: Arc<crate::workspaces::application::CloudBoxes>,
     ) -> Self {
         self.machines.cloud_boxes = Some(cloud_boxes);
+        self
+    }
+    pub fn with_cloud_aws(mut self, desk: Arc<nessa_aws_setup::application::Desk>) -> Self {
+        self.machines.cloud_aws = Some(desk);
         self
     }
     pub fn with_remote_gateways(

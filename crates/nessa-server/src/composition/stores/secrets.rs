@@ -1,12 +1,15 @@
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{path::Path, sync::Arc};
 
 use async_trait::async_trait;
 use nessa_agent_launch::spec::EgressProvider;
-use nessa_aws::{AwsCredentials, AwsKeys, InstanceRoleKeys, SecretValue, StaticKeys};
+use nessa_aws::AwsCredentials;
 use nessa_deployment::Epoch;
 use nessa_gateway::env::Environment;
 use nessa_kms_aws::{Kms, KmsConfig, DEFAULT_CALL_TIMEOUT};
-use nessa_model_egress::application::{EgressStoreError, ModelKeyWriter, ModelKeys, ProviderKey};
+use nessa_model_egress::application::{
+    EgressStoreError, MintError, ModelKeyWriter, ModelKeys, ProviderKey, SignatureCheck,
+    TokenSigner,
+};
 use nessa_sandbox::application::{RunnerTokenSigner, SandboxSecrets, SignError};
 use nessa_secrets::{
     application::{
@@ -19,6 +22,7 @@ use nessa_secrets::{
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
+use super::super::aws;
 use super::super::leader::{Leader, SECRETS};
 use crate::core::RunError;
 
@@ -28,6 +32,7 @@ const ATTEMPTS: usize = 8;
 const CONNECTOR_ROW_KEY: &str = "connector-credentials-key";
 const SIGNING_KEY: &str = "the signing key did not open; the store was sealed with another key (restore that key, or remove the secrets store to start empty)";
 const RUNNER_TOKENS: SigningDomain = SigningDomain::new(b"nessa-sandbox-runner-token/v1");
+const TURN_TOKENS: SigningDomain = SigningDomain::new(nessa_agent_launch::protocol::SIGNING_DOMAIN);
 
 fn variable(name: &str) -> Option<String> {
     std::env::var(name)
@@ -48,24 +53,7 @@ pub(crate) fn principal(config: &Environment) -> String {
 }
 
 fn aws_keys() -> Result<Arc<dyn AwsCredentials>, RunError> {
-    match (
-        variable("AWS_ACCESS_KEY_ID"),
-        variable("AWS_SECRET_ACCESS_KEY"),
-    ) {
-        (Some(access_key), Some(secret)) => Ok(Arc::new(StaticKeys(AwsKeys {
-            access_key,
-            secret_key: SecretValue::new(secret),
-            session_token: variable("AWS_SESSION_TOKEN").map(SecretValue::new),
-            expires_at_ms: None,
-        }))),
-        (None, None) => Ok(Arc::new(
-            InstanceRoleKeys::new(nessa_aws::METADATA_SERVICE, Duration::from_secs(5))
-                .map_err(|error| failed("instance role")(&error))?,
-        )),
-        _ => Err(failed("AWS keys")(
-            &"AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are set together or not at all",
-        )),
-    }
+    aws::credentials().map_err(|none| failed(none.what)(&none.why))
 }
 
 type Wraps = (Arc<dyn KeyWrap>, Arc<dyn KeyWrap>);
@@ -197,6 +185,10 @@ impl DeploymentSecrets {
 
     pub(crate) fn sandbox_secrets(&self) -> Arc<dyn SandboxSecrets> {
         Arc::new(self.clone())
+    }
+
+    pub(crate) fn turn_tokens(&self) -> Arc<dyn TokenSigner> {
+        Arc::new(SignedTurnTokens(Arc::clone(&self.signer)))
     }
 
     pub(crate) fn runner_tokens(&self) -> Arc<dyn RunnerTokenSigner> {
@@ -365,6 +357,48 @@ impl ModelKeyWriter for DeploymentSecrets {
     }
 }
 
+struct SignedTurnTokens(Arc<DeploymentSigner>);
+
+impl TokenSigner for SignedTurnTokens {
+    fn sign(&self, body: &[u8]) -> Result<Vec<u8>, MintError> {
+        Ok(self.0.sign(TURN_TOKENS, body))
+    }
+}
+
+pub(crate) struct StoredTurnTokenCheck {
+    reader: SecretReader,
+    public: std::sync::OnceLock<SignerPublic>,
+}
+
+impl StoredTurnTokenCheck {
+    pub(crate) fn new(reader: SecretReader) -> Self {
+        Self {
+            reader,
+            public: std::sync::OnceLock::new(),
+        }
+    }
+
+    fn public(&self) -> Option<&SignerPublic> {
+        if let Some(public) = self.public.get() {
+            return Some(public);
+        }
+        match blocking(|| SignerPublic::read(&self.reader)) {
+            Ok(public) => Some(self.public.get_or_init(|| public)),
+            Err(error) => {
+                tracing::warn!(%error, "a turn token was checked before the deployment's signing key could be read");
+                None
+            }
+        }
+    }
+}
+
+impl SignatureCheck for StoredTurnTokenCheck {
+    fn verify(&self, body: &[u8], signature: &[u8]) -> bool {
+        self.public()
+            .is_some_and(|public| public.verify(TURN_TOKENS, body, signature))
+    }
+}
+
 pub(crate) struct StoredModelKeys(pub(crate) SecretReader);
 
 #[async_trait]
@@ -441,6 +475,39 @@ impl SandboxSecrets for DeploymentSecrets {
         blocking(|| self.swap(&at, None, Previous::Unread))
             .map(|_| ())
             .map_err(sandbox)
+    }
+}
+
+pub(crate) struct ReadSandboxSecrets(pub(crate) SecretReader);
+
+impl SandboxSecrets for ReadSandboxSecrets {
+    fn read(
+        &self,
+        at: &nessa_sandbox::SecretRef,
+    ) -> Result<Option<Zeroizing<Vec<u8>>>, nessa_sandbox::application::SecretError> {
+        let at = place(at)?;
+        blocking(|| self.0.load(&at))
+            .map(|found| found.map(|stored| Zeroizing::new(stored.body.expose().to_vec())))
+            .map_err(sandbox)
+    }
+
+    fn write(
+        &self,
+        _at: &nessa_sandbox::SecretRef,
+        _value: &[u8],
+    ) -> Result<(), nessa_sandbox::application::SecretError> {
+        Err(nessa_sandbox::application::SecretError(
+            "the egress reads deployment secrets only".to_owned(),
+        ))
+    }
+
+    fn delete(
+        &self,
+        _at: &nessa_sandbox::SecretRef,
+    ) -> Result<(), nessa_sandbox::application::SecretError> {
+        Err(nessa_sandbox::application::SecretError(
+            "the egress reads deployment secrets only".to_owned(),
+        ))
     }
 }
 
@@ -526,6 +593,21 @@ mod tests {
             name: "x".to_owned(),
         };
         assert!(inherited.read(&unknown).is_err());
+    }
+
+    #[test]
+    fn spec_ttoken_005_turn_tokens_are_checked_with_the_deployment_signers_public_row() {
+        let (rows, wraps) = (MemorySealedRows::new(), wraps());
+        let deployment = leader(&rows, &wraps, 2);
+        let signature = deployment.turn_tokens().sign(b"claims").unwrap();
+        let check = StoredTurnTokenCheck::new(SecretReader::new(Arc::new(rows.clone()), wraps));
+        assert!(check.verify(b"claims", &signature));
+        assert!(!check.verify(b"other", &signature));
+        let runner = deployment.runner_tokens().sign(b"claims").unwrap();
+        assert!(
+            !check.verify(b"claims", &runner),
+            "a runner token's signature is not a turn token's"
+        );
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -697,19 +779,168 @@ mod tests {
     }
 
     #[test]
+    fn spec_srca_004_a_shared_deployment_outside_ci_starts_only_with_an_imported_root() {
+        use crate::composition::sandboxes::{ensure_root, RootSource};
+        use nessa_gateway::env::Stage;
+        for (shared, stage, source) in [
+            (true, Stage::Prod, RootSource::Imported),
+            (true, Stage::Dev, RootSource::Imported),
+            (true, Stage::Ci, RootSource::MadeHere),
+            (false, Stage::Prod, RootSource::MadeHere),
+            (false, Stage::Ci, RootSource::MadeHere),
+        ] {
+            assert_eq!(RootSource::of(shared, stage), source, "{shared} {stage:?}");
+        }
+        let (rows, wraps) = (MemorySealedRows::new(), wraps());
+        let secrets = leader(&rows, &wraps, 2).sandbox_secrets();
+        let refused = ensure_root(secrets.as_ref(), RootSource::Imported).unwrap_err();
+        assert!(refused.contains("import-sandbox-ca"), "{refused}");
+        assert!(secrets.read(&sandbox_root_ca()).unwrap().is_none());
+        ensure_root(secrets.as_ref(), RootSource::MadeHere).unwrap();
+        ensure_root(secrets.as_ref(), RootSource::Imported).unwrap();
+    }
+
+    #[test]
+    fn spec_srca_006_a_gateway_does_not_start_on_a_root_whose_import_is_not_recorded() {
+        use crate::composition::sandboxes::{ensure_root, RootSource};
+        use nessa_sandbox::infrastructure::{
+            import_recorded, import_root, write_test_root, ImportedBy, MemorySandboxSecrets,
+        };
+        let made = MemorySandboxSecrets::new();
+        write_test_root(&made).unwrap();
+        let pair: serde_json::Value =
+            serde_json::from_slice(&made.read(&sandbox_root_ca()).unwrap().unwrap()).unwrap();
+        let (rows, wraps) = (MemorySealedRows::new(), wraps());
+        let secrets = leader(&rows, &wraps, 2).sandbox_secrets();
+        let imported = import_root(
+            secrets.as_ref(),
+            pair["certPem"].as_str().unwrap(),
+            pair["keyPem"].as_str().unwrap(),
+            std::time::SystemTime::now(),
+            &ImportedBy {
+                initiator: "operator:dana".to_owned(),
+                epoch: 2,
+            },
+        )
+        .unwrap();
+        let refused = ensure_root(secrets.as_ref(), RootSource::Imported).unwrap_err();
+        assert!(refused.contains("no audit record yet"), "{refused}");
+        assert!(
+            refused.contains("import-sandbox-ca --cert FILE --key FILE --if-absent"),
+            "the command it names is one the command line takes: {refused}"
+        );
+        assert!(refused.contains(&imported.fingerprint), "{refused}");
+        import_recorded(secrets.as_ref(), &imported.fingerprint).unwrap();
+        ensure_root(secrets.as_ref(), RootSource::Imported).unwrap();
+    }
+
+    #[test]
     fn spec_dsec_007_the_sandbox_root_is_made_once() {
         let (rows, wraps) = (MemorySealedRows::new(), wraps());
         let first = leader(&rows, &wraps, 2).sandbox_secrets();
         assert!(first.read(&sandbox_root_ca()).unwrap().is_none());
-        crate::composition::sandboxes::ensure_root(first.as_ref()).unwrap();
+        crate::composition::sandboxes::ensure_root(
+            first.as_ref(),
+            crate::composition::sandboxes::RootSource::MadeHere,
+        )
+        .unwrap();
         let made = first.read(&sandbox_root_ca()).unwrap().unwrap();
-        crate::composition::sandboxes::ensure_root(first.as_ref()).unwrap();
+        crate::composition::sandboxes::ensure_root(
+            first.as_ref(),
+            crate::composition::sandboxes::RootSource::MadeHere,
+        )
+        .unwrap();
 
         let second = leader(&rows, &wraps, 3).sandbox_secrets();
-        crate::composition::sandboxes::ensure_root(second.as_ref()).unwrap();
+        crate::composition::sandboxes::ensure_root(
+            second.as_ref(),
+            crate::composition::sandboxes::RootSource::MadeHere,
+        )
+        .unwrap();
         assert_eq!(
             second.read(&sandbox_root_ca()).unwrap().unwrap().as_slice(),
             made.as_slice()
         );
+    }
+}
+
+const GITHUB_APP: &str = "github-app";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredGithubApp {
+    app_id: u64,
+    slug: String,
+    owner: String,
+    private_key: String,
+}
+
+#[async_trait]
+impl nessa_gateway::github::application::GithubAppRegistry for DeploymentSecrets {
+    async fn read(
+        &self,
+    ) -> Result<
+        Option<nessa_gateway::github::application::GithubAppRegistration>,
+        nessa_gateway::github::application::RegistryFailure,
+    > {
+        use nessa_gateway::github::application::{
+            AppPrivateKey, GithubAppRegistration, RegistryFailure,
+        };
+        let secrets = self.clone();
+        let found = tokio::task::spawn_blocking(move || {
+            let at = SecretRef::new(SecretScope::Org, GITHUB_APP).map_err(|_| ())?;
+            secrets.store.load(&at).map_err(|_| ())
+        })
+        .await
+        .map_err(|_| RegistryFailure::Unavailable)?
+        .map_err(|()| RegistryFailure::Unavailable)?;
+        let Some(stored) = found else {
+            return Ok(None);
+        };
+        let read: StoredGithubApp = serde_json::from_slice(stored.body.expose())
+            .map_err(|_| RegistryFailure::Unavailable)?;
+        let key = AppPrivateKey::new(read.private_key).ok_or(RegistryFailure::Unavailable)?;
+        Ok(Some(GithubAppRegistration {
+            app_id: read.app_id,
+            slug: read.slug,
+            owner: read.owner,
+            key,
+        }))
+    }
+
+    async fn create(
+        &self,
+        registration: &nessa_gateway::github::application::GithubAppRegistration,
+    ) -> Result<
+        nessa_gateway::github::application::Registered,
+        nessa_gateway::github::application::RegistryFailure,
+    > {
+        use nessa_gateway::github::application::{Registered, RegistryFailure};
+        let body = Zeroizing::new(
+            serde_json::to_vec(&StoredGithubApp {
+                app_id: registration.app_id,
+                slug: registration.slug.clone(),
+                owner: registration.owner.clone(),
+                private_key: registration.key.expose().to_owned(),
+            })
+            .map_err(|_| RegistryFailure::Unavailable)?,
+        );
+        let secrets = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let at = SecretRef::new(SecretScope::Org, GITHUB_APP).map_err(|_| ())?;
+            match secrets.store.apply(
+                secrets.epoch,
+                &at,
+                SecretRevision::ABSENT,
+                &SecretBody::new(&body),
+            ) {
+                Ok(SecretApplied::Applied(_)) => Ok(Registered::Created),
+                Ok(SecretApplied::Stale(_)) => Ok(Registered::AlreadyRegistered),
+                Ok(SecretApplied::Deposed) | Err(_) => Err(()),
+            }
+        })
+        .await
+        .map_err(|_| RegistryFailure::Unavailable)?
+        .map_err(|()| RegistryFailure::Unavailable)
     }
 }

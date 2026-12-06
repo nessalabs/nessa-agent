@@ -62,6 +62,39 @@ pub struct SignedPost {
     host: String,
     region: String,
     credentials: Arc<dyn AwsCredentials>,
+    answer_limit: Option<usize>,
+}
+
+async fn read_within(
+    mut answer: reqwest::Response,
+    limit: Option<usize>,
+) -> Result<Vec<u8>, SendError> {
+    let Some(limit) = limit else {
+        return answer
+            .bytes()
+            .await
+            .map(|body| body.to_vec())
+            .map_err(|error| SendError::Lost(error_kind(&error)));
+    };
+    let too_long = || SendError::Lost("the answer is longer than the caller reads".to_owned());
+    if answer
+        .content_length()
+        .is_some_and(|length| length > limit as u64)
+    {
+        return Err(too_long());
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = answer
+        .chunk()
+        .await
+        .map_err(|error| SendError::Lost(error_kind(&error)))?
+    {
+        if body.len() + chunk.len() > limit {
+            return Err(too_long());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
 }
 
 impl SignedPost {
@@ -91,7 +124,13 @@ impl SignedPost {
             host,
             region: region.to_owned(),
             credentials,
+            answer_limit: None,
         })
+    }
+
+    pub fn reading_at_most(mut self, bytes: usize) -> Self {
+        self.answer_limit = Some(bytes);
+        self
     }
 
     pub async fn post(
@@ -156,11 +195,7 @@ impl SignedPost {
         };
         let answer = request.send().await.map_err(failed)?;
         let status = answer.status().as_u16();
-        let body = answer
-            .bytes()
-            .await
-            .map_err(|error| SendError::Lost(error_kind(&error)))?
-            .to_vec();
+        let body = read_within(answer, self.answer_limit).await?;
         tracing::debug!(service = self.service, call, status, "aws call");
         Ok(Answered { status, body })
     }

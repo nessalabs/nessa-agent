@@ -234,6 +234,7 @@ const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
   unavailable_after_save: "invalid-request",
   profile_required: "invalid-request",
   profile_not_usable: "invalid-request",
+  model_account_missing: "invalid-request",
   owner_required: "invalid-request",
 }
 
@@ -310,6 +311,7 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   app_limit_reached: "unavailable",
   profile_required: "unavailable",
   profile_not_usable: "unavailable",
+  model_account_missing: "unavailable",
   owner_required: "unavailable",
   sandbox_reset_denied: "unavailable",
   conversation_closed: "unavailable",

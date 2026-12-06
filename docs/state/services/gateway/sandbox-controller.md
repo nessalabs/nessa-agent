@@ -15,6 +15,7 @@ sources:
   - crates/nessa-sandbox/src/domain/lifecycle.rs
   - crates/nessa-sandbox/src/application/controller.rs
   - crates/nessa-gateway/src/sandbox_runner/hub.rs
+  - crates/nessa-sandbox/src/application/metering.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SandboxController.tla
@@ -45,9 +46,9 @@ model:
     RollForward: "The leader rewrites a record of another incarnation asleep under its own."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-05T03:18:48.503Z
+  date: 2026-12-06T13:38:38.119Z
   config: tla/services/gateway/SandboxController.cfg
-  modelDigest: 6ce2c3b17eab0ade7831dbd5ff46d2121c435faa0ceb9898579c89b438dc3da2
+  modelDigest: de4b377883530046aeebe3abd54e87a045301aa0c12af5ce97df0373798671db
   states: 841
   held:
     - TypeOK
@@ -103,7 +104,7 @@ that defence and must break the named rule.
 `scripts/state-docs/adversary-actions.test.mjs` checks that each action and
 defence is in the model and that the control removes the defence.
 
-The restore adversary action is on [sandbox-controller-restore.md](sandbox-controller-restore.md), and the lost runner's on [sandbox-controller-lost.md](sandbox-controller-lost.md).
+The restore adversary action is on [sandbox-controller-restore.md](sandbox-controller-restore.md), and the lost runner's on [sandbox-controller-lost.md](sandbox-controller-lost.md). Where only a connected runner can make a snapshot, a lost runner's generation is given up: [sandbox-controller-forfeit.md](sandbox-controller-forfeit.md).
 
 | Adversary action | Defence | Control | Breaks |
 | --- | --- | --- | --- |
@@ -133,3 +134,13 @@ lands at once except a create. A reset deletes the old snapshot after its
 record write commits; a leader that dies between the two leaves the snapshot
 behind, which costs storage and never brings its work back (the record no
 longer names it).
+
+## Measures
+
+Wakes, lost wakes, awake time, snapshot sizes and swept instances are read
+off the record writes this page describes, as the audit records them
+(`MeteredAudit` in `metering.rs`), and the provider's start and snapshot
+calls are timed around the port (`MeteredProvider`). The controller keeps no
+state for them, and a write the audit refuses is not measured. The names and
+the numbers measured with them are on
+[What a team chat's sandbox costs](../../../design/logical-gateway/sandbox-costs.md).

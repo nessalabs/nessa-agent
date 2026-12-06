@@ -5,6 +5,7 @@ import { prompt, settled } from "../lib/stress-shared.mjs"
 
 export const plan = {
   knob: "teamProfiles",
+  needs: ["modelProvider"],
   default: 1,
   what: "a team chat runs only on a profile its team may use: with none it is refused profile_required, another team's profile is refused profile_not_usable, its own team's profile lets the agent answer; a profile in use is not removed, a member changes their team's profile but not the organization's, OpenCode and an unknown model are refused, a connector of another team is not attachable, an attached connector is not removed, the chat moves to the organization only with a profile the organization may use, and a team with a profile is not deleted",
   after: 310,

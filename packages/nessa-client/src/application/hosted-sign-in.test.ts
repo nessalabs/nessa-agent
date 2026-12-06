@@ -366,4 +366,43 @@ describe("hosted sign-in", () => {
     expect(timers).toHaveLength(2)
     stop()
   })
+
+  it("uses a token with no refresh token until it expires, then says signed out", async () => {
+    const { fetcher } = provider()
+    const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher, now }))!
+    await signIn.hold({ token: jwt(1_000), expiresAt: 1_000 })
+    const timers: Array<{ ms: number; run: () => void }> = []
+    const ended: Error[] = []
+    const sent: string[] = []
+    clock = 900_000
+    const stop = signIn.keepFresh(
+      { refresh: async (token) => void sent.push(token) },
+      {
+        setTimer: (ms, run) => {
+          timers.push({ ms, run })
+          return () => {}
+        },
+        onSignedOut: (error) => void ended.push(error),
+      },
+    )
+    await new Promise((done) => setTimeout(done, 0))
+    expect(timers.map((timer) => timer.ms)).toEqual([100_000])
+    clock = 999_000
+    expect(await signIn.token()).toBe(jwt(1_000))
+    expect(ended).toEqual([])
+    clock = 1_000_000
+    await expect(signIn.token()).rejects.toMatchObject({ code: "signed_out" })
+    await expect(
+      signIn.credentialSource().load({ url: `${GATEWAY}/product` } as never),
+    ).rejects.toThrow("sign in to this organization again")
+    timers[0]!.run()
+    await new Promise((done) => setTimeout(done, 0))
+    expect(ended).toHaveLength(1)
+    expect(ended[0]).toMatchObject({ code: "signed_out" })
+    expect(sent).toEqual([])
+    expect(timers).toHaveLength(1)
+    stop()
+    await signIn.signOut()
+    clock = 0
+  })
 })

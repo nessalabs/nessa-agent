@@ -11,6 +11,21 @@ fetch() {
   curl --fail --location --silent --show-error --retry 8 --retry-all-errors --output "$2" "$1"
 }
 
+sandbox_settings() {
+  if [ -z "$NESSA_SANDBOX_IMAGE" ]; then
+    return 0
+  fi
+  cat <<SANDBOXES
+NESSA_SANDBOX_PROVIDER=ec2
+NESSA_EC2_REGION=$NESSA_AWS_REGION
+NESSA_EC2_LAUNCH_TEMPLATE=$NESSA_SANDBOX_LAUNCH_TEMPLATE
+NESSA_EC2_LAUNCH_TEMPLATE_VERSION=$NESSA_SANDBOX_LAUNCH_TEMPLATE_VERSION
+NESSA_EC2_SUBNETS=$NESSA_SANDBOX_SUBNETS
+NESSA_EC2_INSTANCE_TYPES=$NESSA_SANDBOX_INSTANCE_TYPES
+NESSA_SANDBOX_IMAGE=$NESSA_SANDBOX_IMAGE
+SANDBOXES
+}
+
 serves_release() {
   local pid
   pid=$(systemctl show --property MainPID --value nessa-gateway.service)
@@ -98,15 +113,9 @@ NESSA_KMS_KEY_ID=$NESSA_ORGANIZATION_KEY_ARN
 NESSA_CELL_KMS_KEY_ID=$NESSA_CELL_KEY_ARN
 NESSA_BLOB_BUCKET=$NESSA_BLOB_BUCKET
 NESSA_BLOB_PREFIX=d_$NESSA_DEPLOYMENT_ID/
-NESSA_SANDBOX_PROVIDER=ec2
-NESSA_EC2_REGION=$NESSA_AWS_REGION
-NESSA_EC2_LAUNCH_TEMPLATE=$NESSA_SANDBOX_LAUNCH_TEMPLATE
-NESSA_EC2_LAUNCH_TEMPLATE_VERSION=$NESSA_SANDBOX_LAUNCH_TEMPLATE_VERSION
-NESSA_EC2_SUBNETS=$NESSA_SANDBOX_SUBNETS
-NESSA_EC2_INSTANCE_TYPES=$NESSA_SANDBOX_INSTANCE_TYPES
-NESSA_SANDBOX_IMAGE=$NESSA_SANDBOX_IMAGE
 NESSA_RUNNER_URL=https://$NESSA_GATEWAY_ADDRESS
 ENVIRONMENT
+sandbox_settings >> /etc/nessa/gateway.env
 chmod 0644 /etc/nessa/gateway.env
 
 cat > /opt/nessa/database-env <<'SCRIPT'
@@ -126,6 +135,26 @@ printf 'NESSA_DEPLOYMENT_DATABASE_URL=%s\n' "$url" > /run/nessa/database.env
 SCRIPT
 chmod 0755 /opt/nessa/database-env
 
+cat > /opt/nessa/sandbox-root <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+[ -n "${NESSA_SANDBOX_PROVIDER:-}" ] || exit 0
+umask 077
+dir=$(mktemp -d "${RUNTIME_DIRECTORY:-/run/nessa}/sandbox-root.XXXXXX")
+trap 'rm -rf "$dir"' EXIT
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
+  -keyout "$dir/root.key" -out "$dir/root.pem" -subj "/CN=Nessa sandbox root" \
+  -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
+  -addext "keyUsage=critical,keyCertSign,cRLSign"
+tries=0
+until /opt/nessa/current/nessa deployment import-sandbox-ca --cert "$dir/root.pem" --key "$dir/root.key" --if-absent; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 6 ] || exit 1
+  sleep 5
+done
+SCRIPT
+chmod 0755 /opt/nessa/sandbox-root
+
 cat > /etc/systemd/system/nessa-gateway.service <<'UNIT'
 [Unit]
 Description=Nessa team gateway
@@ -141,6 +170,8 @@ RuntimeDirectoryMode=0700
 EnvironmentFile=/etc/nessa/gateway.env
 EnvironmentFile=-/run/nessa/database.env
 ExecStartPre=/opt/nessa/database-env
+ExecStartPre=/opt/nessa/current/nessa deployment check
+ExecStartPre=/opt/nessa/sandbox-root
 ExecStart=/opt/nessa/current/nessa server --runtime /opt/nessa/current
 Restart=always
 RestartSec=5s

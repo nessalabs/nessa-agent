@@ -143,14 +143,22 @@ struct World {
 
 impl World {
     async fn new(timing: HubTiming) -> Self {
-        Self::build(timing, None).await
+        Self::build(timing, None, Arc::new(NoModelAccounts)).await
     }
 
     async fn with_runs(timing: HubTiming, runs: RunTiming) -> Self {
-        Self::build(timing, Some(runs)).await
+        Self::build(timing, Some(runs), Arc::new(NoModelAccounts)).await
     }
 
-    async fn build(timing: HubTiming, run_timing: Option<RunTiming>) -> Self {
+    async fn minting(minter: Arc<dyn TurnTokenMinter>) -> Self {
+        Self::build(HubTiming::default(), None, minter).await
+    }
+
+    async fn build(
+        timing: HubTiming,
+        run_timing: Option<RunTiming>,
+        minter: Arc<dyn TurnTokenMinter>,
+    ) -> Self {
         let secrets = Arc::new(MemorySandboxSecrets::new());
         write_test_root(secrets.as_ref()).unwrap();
         let store = MemorySandboxStore::new();
@@ -203,6 +211,7 @@ impl World {
             budgets: Budgets {
                 wake: Duration::from_secs(20),
                 lost_runner: Duration::from_secs(90),
+                give_up: Duration::from_secs(300),
             },
             clock: {
                 let clock = clock.clone();
@@ -225,7 +234,12 @@ impl World {
             },
         ));
         let runs = run_timing.map(|run_timing| {
-            SandboxRuns::new(controller.clone(), Arc::new(audit.clone()), run_timing)
+            SandboxRuns::new(
+                controller.clone(),
+                Arc::new(audit.clone()),
+                None,
+                run_timing,
+            )
         });
         let sink: Arc<dyn RunnerFrames> = match &runs {
             Some(runs) => runs.clone(),
@@ -233,7 +247,7 @@ impl World {
         };
         let hub = Arc::new(RunnerHub::new(
             admission,
-            Arc::new(NoModelAccounts),
+            minter,
             Arc::new(NoGithubInstallations),
             sink,
             timing,
@@ -364,6 +378,116 @@ fn git(epoch: u64, conversation: &str, host: &str) -> RunnerFrame {
         conversation: conversation.to_owned(),
         host: host.to_owned(),
     })
+}
+
+struct RunningFacts;
+
+#[async_trait]
+impl RunningTurnFacts for RunningFacts {
+    async fn facts(
+        &self,
+        conversation: &str,
+        execution: &str,
+    ) -> Option<nessa_agent_launch::protocol::TurnFactsRecord> {
+        use nessa_agent_launch::protocol::{
+            OriginKind, Payer, PayerKind, TurnAccounts, TurnFactsRecord, TURN_FACTS_VERSION,
+        };
+        (conversation == CHAT && execution == "execution-1").then(|| TurnFactsRecord {
+            v: TURN_FACTS_VERSION,
+            owning_team: "g_red".into(),
+            payer: Payer {
+                kind: PayerKind::Team,
+                group: "g_red".into(),
+                fallback: false,
+            },
+            accounts: TurnAccounts {
+                organization: "org_1".into(),
+                team: Some("g_red".into()),
+                person: "p_ana".into(),
+            },
+            initiator: "p_ana".into(),
+            origin_kind: OriginKind::Person,
+            profile: "pf_abcdefg234".into(),
+            profile_revision: 4,
+            agent: "claude".into(),
+            model: "the-model".into(),
+        })
+    }
+}
+
+struct ClaimsAsToken;
+
+impl nessa_model_egress::application::TurnTokenMint for ClaimsAsToken {
+    fn mint(
+        &self,
+        claims: &nessa_agent_launch::protocol::TurnTokenClaims,
+    ) -> Result<String, nessa_model_egress::application::MintError> {
+        Ok(serde_json::to_string(claims).unwrap())
+    }
+}
+
+fn running_mint(execution: &str, run_epoch: u64, provider: EgressProvider) -> RunnerFrame {
+    RunnerFrame::TurnTokenMint(MintRequest {
+        request: "mint-1".to_owned(),
+        conversation_id: CHAT.to_owned(),
+        execution_id: execution.to_owned(),
+        run_epoch,
+        epoch: 3,
+        store_incarnation: StoreIncarnation::from_bytes([1; 16]).to_string(),
+        provider,
+    })
+}
+
+#[tokio::test]
+async fn spec_ttoken_001_a_running_team_turn_gets_a_token_naming_its_sandbox() {
+    let world = World::minting(Arc::new(TeamTurnTokens::new(
+        Arc::new(RunningFacts),
+        Arc::new(ClaimsAsToken),
+        Duration::from_secs(60),
+    )))
+    .await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    send(
+        &mut client,
+        running_mint("execution-1", 3, EgressProvider::Anthropic),
+    )
+    .await;
+    let Some(LeaderFrame::TurnToken(MintAnswer::Issued { token, .. })) = next(&mut client).await
+    else {
+        panic!("expected a token");
+    };
+    let claims: nessa_agent_launch::protocol::TurnTokenClaims =
+        serde_json::from_str(&token).unwrap();
+    let deployment = DeploymentId::new("acme").unwrap();
+    assert_eq!(claims.workload, key.workload_name(&deployment));
+    assert_eq!(claims.deployment, "acme");
+    assert_eq!(claims.turn, "execution-1");
+    assert_eq!(claims.conversation, CHAT);
+    assert_eq!(claims.owning_group, "g_red");
+    assert_eq!(claims.run_epoch, 3);
+    for (frame, expected) in [
+        (
+            running_mint("execution-2", 3, EgressProvider::Anthropic),
+            MintRefusal::RunNotLive,
+        ),
+        (
+            running_mint("execution-1", 3, EgressProvider::Openai),
+            MintRefusal::ModelAccountMissing,
+        ),
+        (
+            running_mint("execution-1", 4, EgressProvider::Anthropic),
+            MintRefusal::EpochMismatch,
+        ),
+    ] {
+        send(&mut client, frame).await;
+        match next(&mut client).await {
+            Some(LeaderFrame::TurnToken(MintAnswer::Refused { reason, .. })) => {
+                assert_eq!(reason, expected);
+            }
+            other => panic!("expected a refused mint, got {other:?}"),
+        }
+    }
 }
 
 #[tokio::test]
@@ -517,6 +641,49 @@ async fn sleep_snapshots_through_the_runner_and_closes_it() {
         SandboxState::Stopping { .. }
     ));
     assert!(matches!(world.hub.presence(&key), Presence::AbsentFor(_)));
+}
+
+#[tokio::test]
+async fn spec_hcmp_003_the_hub_answers_only_the_upload_its_runner_reported() {
+    let world = World::new(HubTiming::default()).await;
+    let key = world.woken().await;
+    let mut client = world.adopted(&key).await;
+    let hold = world.hub.hold_runs(&key).unwrap();
+    let upload = nessa_sandbox::application::PresignedUpload {
+        id: "upload-1".to_owned(),
+        url: "https://bucket.example/upload-1".to_owned(),
+        expires_at_ms: u64::MAX,
+        max_bytes: 1 << 20,
+    };
+    let (hub, asked_key) = (world.hub.clone(), key.clone());
+    let taking = tokio::spawn(async move { hub.snapshot(&asked_key, hold, Some(upload)).await });
+    let Some(LeaderFrame::Snapshot(asked)) = next(&mut client).await else {
+        panic!("expected a snapshot request");
+    };
+    assert!(world.hub.uploaded(&key, "upload-1").is_none());
+    send(
+        &mut client,
+        RunnerFrame::Snapshotted(Snapshotted {
+            request: asked.request,
+            cmd_epoch: 3,
+            bytes: 12,
+            sha256: "ab".repeat(32),
+            head: None,
+        }),
+    )
+    .await;
+    taking.await.unwrap().unwrap();
+    assert_eq!(
+        world
+            .hub
+            .uploaded(&key, "upload-1")
+            .map(|taken| taken.bytes),
+        Some(12)
+    );
+    assert!(world.hub.uploaded(&key, "upload-2").is_none());
+    let mut later = key.clone();
+    later.generation = nessa_sandbox::Generation::new(key.generation.get() + 1).unwrap();
+    assert!(world.hub.uploaded(&later, "upload-1").is_none());
 }
 
 #[tokio::test]

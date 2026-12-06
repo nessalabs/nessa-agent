@@ -109,6 +109,28 @@ fn signed_header_names(headers: &[(&str, &str)]) -> (String, String) {
     (canonical, names)
 }
 
+pub const UNSIGNED_PAYLOAD: &str = "UNSIGNED-PAYLOAD";
+
+fn sign(signing: &Signing<'_>, canonical: &str) -> (String, String) {
+    let scope = scope(signing);
+    let date = &signing.amz_date[..signing.amz_date.len().min(8)];
+    let to_sign = format!(
+        "{ALGORITHM}\n{}\n{scope}\n{}",
+        signing.amz_date,
+        hex(&Sha256::digest(canonical.as_bytes()))
+    );
+    let mut key = mac(format!("AWS4{}", signing.secret_key).as_bytes(), date);
+    for part in [signing.region, signing.service, "aws4_request"] {
+        key = mac(&key, part);
+    }
+    (hex(&mac(&key, &to_sign)), scope)
+}
+
+fn scope(signing: &Signing<'_>) -> String {
+    let date = &signing.amz_date[..signing.amz_date.len().min(8)];
+    format!("{date}/{}/{}/aws4_request", signing.region, signing.service)
+}
+
 pub fn signature(signing: &Signing<'_>, request: &Request<'_>) -> (String, String) {
     let (canonical_headers, names) = signed_header_names(request.headers);
     let canonical = format!(
@@ -120,18 +142,48 @@ pub fn signature(signing: &Signing<'_>, request: &Request<'_>) -> (String, Strin
         names,
         hex(&Sha256::digest(request.payload))
     );
-    let date = &signing.amz_date[..signing.amz_date.len().min(8)];
-    let scope = format!("{date}/{}/{}/aws4_request", signing.region, signing.service);
-    let to_sign = format!(
-        "{ALGORITHM}\n{}\n{scope}\n{}",
-        signing.amz_date,
-        hex(&Sha256::digest(canonical.as_bytes()))
-    );
-    let mut key = mac(format!("AWS4{}", signing.secret_key).as_bytes(), date);
-    for part in [signing.region, signing.service, "aws4_request"] {
-        key = mac(&key, part);
+    sign(signing, &canonical)
+}
+
+pub struct Presign<'a> {
+    pub method: &'a str,
+    pub host: &'a str,
+    pub path: &'a str,
+    pub expires_seconds: u64,
+    pub session_token: Option<&'a str>,
+}
+
+pub fn presigned_query(signing: &Signing<'_>, presign: &Presign<'_>) -> String {
+    let mut pairs = vec![
+        ("X-Amz-Algorithm".to_owned(), ALGORITHM.to_owned()),
+        (
+            "X-Amz-Credential".to_owned(),
+            format!("{}/{}", signing.access_key, scope(signing)),
+        ),
+        ("X-Amz-Date".to_owned(), signing.amz_date.to_owned()),
+        (
+            "X-Amz-Expires".to_owned(),
+            presign.expires_seconds.to_string(),
+        ),
+        ("X-Amz-SignedHeaders".to_owned(), "host".to_owned()),
+    ];
+    if let Some(token) = presign.session_token {
+        pairs.push(("X-Amz-Security-Token".to_owned(), token.to_owned()));
     }
-    (hex(&mac(&key, &to_sign)), scope)
+    let query = form(&pairs);
+    let canonical = format!(
+        "{}\n{}\n{query}\nhost:{}\n\nhost\n{UNSIGNED_PAYLOAD}",
+        presign.method, presign.path, presign.host
+    );
+    let (signature, _) = sign(signing, &canonical);
+    format!("{query}&X-Amz-Signature={signature}")
+}
+
+pub fn path_encode(path: &str) -> String {
+    path.split('/')
+        .map(percent_encode)
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 pub fn authorization(signing: &Signing<'_>, request: &Request<'_>) -> String {
@@ -176,6 +228,35 @@ mod tests {
              SignedHeaders=content-type;host;x-amz-date, \
              Signature=5d672d79c15b13162d9279b0855cfba6789a8edb4c82c400e06b5924a6f2b5d7"
         );
+    }
+
+    #[test]
+    fn spec_hcmp_002_the_published_presigned_url_example() {
+        let signing = Signing {
+            access_key: "AKIAIOSFODNN7EXAMPLE",
+            secret_key: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+            region: "us-east-1",
+            service: "s3",
+            amz_date: "20130524T000000Z",
+        };
+        let query = presigned_query(
+            &signing,
+            &Presign {
+                method: "GET",
+                host: "examplebucket.s3.amazonaws.com",
+                path: "/test.txt",
+                expires_seconds: 86400,
+                session_token: None,
+            },
+        );
+        assert_eq!(
+            query,
+            "X-Amz-Algorithm=AWS4-HMAC-SHA256\
+             &X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-1%2Fs3%2Faws4_request\
+             &X-Amz-Date=20130524T000000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host\
+             &X-Amz-Signature=aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404"
+        );
+        assert_eq!(path_encode("/d_acme/a b/c+d"), "/d_acme/a%20b/c%2Bd");
     }
 
     #[test]

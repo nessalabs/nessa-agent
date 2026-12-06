@@ -47,6 +47,7 @@ fn settings() -> WorkosSettings {
         audience: "acme".into(),
         organization: "org_acme".into(),
         admin_role: "admin".into(),
+        scopes: vec!["profile".into(), "email".into(), "offline_access".into()],
     }
 }
 
@@ -55,16 +56,22 @@ fn membership(user: &str, status: &str, role: &str) -> Value {
            "organization_id": "org_acme", "role": {"slug": role}, "status": status})
 }
 
+fn user(id: &str, first: Option<&str>, last: Option<&str>, verified: bool) -> Value {
+    json!({"object": "user", "id": id, "email": format!("{id}@example.com"),
+           "email_verified": verified, "first_name": first, "last_name": last})
+}
+
 fn event(id: &str, kind: &str, data: Value) -> Value {
     json!({"object": "event", "id": id, "event": kind, "data": data, "created_at": "2026-12-04T00:00:00Z"})
 }
 
 #[tokio::test]
-async fn membership_events_become_facts_keyed_by_the_user_id() {
-    let api = Api::new(vec![(
-        "/events?",
-        200,
-        json!({"object": "list", "data": [
+async fn spec_idp_011_membership_events_become_facts_keyed_by_the_user_id_with_the_users_name() {
+    let api = Api::new(vec![
+        (
+            "/events?",
+            200,
+            json!({"object": "list", "data": [
             event("evt_1", "organization_membership.created", membership("user_1", "active", "admin")),
             event("evt_2", "organization_membership.updated", membership("user_1", "active", "member")),
             event("evt_3", "organization_membership.updated", membership("user_2", "inactive", "member")),
@@ -72,7 +79,13 @@ async fn membership_events_become_facts_keyed_by_the_user_id() {
             event("evt_5", "organization_membership.deleted", membership("user_1", "active", "admin")),
             event("evt_6", "organization.updated", json!({"id": "org_acme"})),
         ], "list_metadata": {"after": "evt_6"}}),
-    )]);
+        ),
+        (
+            "/user_management/users/user_1",
+            200,
+            user("user_1", Some("Ada"), Some("Lovelace"), true),
+        ),
+    ]);
     let feed = WorkosDirectory::new(settings(), api.clone());
     let cursor = FeedCursor::new("evt_0").unwrap();
     let DirectoryRead::Facts(facts) = feed.read(Some(&cursor)).await.unwrap() else {
@@ -101,6 +114,19 @@ async fn membership_events_become_facts_keyed_by_the_user_id() {
         ]
     );
     assert!(facts.iter().all(|fact| fact.issuer == settings().issuer));
+    let names: Vec<_> = facts
+        .iter()
+        .map(|fact| fact.profile.display_name.as_deref())
+        .collect();
+    assert_eq!(
+        names,
+        [Some("Ada Lovelace"), Some("Ada Lovelace"), None, None, None],
+        "a person made active is read once; a removal reads nobody"
+    );
+    assert_eq!(
+        facts[0].profile.email.as_deref(),
+        Some("user_1@example.com")
+    );
     let asked = api.asked.lock().unwrap()[0].clone();
     assert!(asked.contains("after=evt_0"), "{asked}");
     assert!(asked.contains("organization_id=org_acme"), "{asked}");
@@ -111,6 +137,12 @@ async fn no_cursor_or_a_refused_one_asks_for_a_resync() {
     let api = Api::new(vec![("/events?", 400, json!({"code": "invalid"}))]);
     let feed = WorkosDirectory::new(settings(), api);
     assert_eq!(feed.read(None).await.unwrap(), DirectoryRead::CursorExpired);
+    let listing = FeedCursor::listing("0123").unwrap();
+    assert_eq!(
+        feed.read(Some(&listing)).await.unwrap(),
+        DirectoryRead::CursorExpired,
+        "another source's cursor counts as expired"
+    );
     let old = FeedCursor::new("evt_old").unwrap();
     assert_eq!(
         feed.read(Some(&old)).await.unwrap(),
@@ -122,7 +154,7 @@ async fn no_cursor_or_a_refused_one_asks_for_a_resync() {
 }
 
 #[tokio::test]
-async fn a_snapshot_pages_through_active_members_and_resumes_from_its_time() {
+async fn spec_idp_011_a_snapshot_pages_through_active_members_and_their_names() {
     let api = Api::new(vec![
         (
             "/user_management/organization_memberships?organization_id=org_acme&statuses=active&limit=100&order=asc&after=om_user_1",
@@ -134,17 +166,47 @@ async fn a_snapshot_pages_through_active_members_and_resumes_from_its_time() {
             200,
             json!({"data": [membership("user_1", "active", "admin")], "list_metadata": {"after": "om_user_1"}}),
         ),
+        (
+            "/user_management/users?organization_id=org_acme&limit=100&order=asc&after=user_1",
+            200,
+            json!({"data": [user("user_2", Some(" "), None, false)], "list_metadata": {"after": null}}),
+        ),
+        (
+            "/user_management/users?organization_id=org_acme&limit=100&order=asc",
+            200,
+            json!({"data": [user("user_1", Some("Ada"), None, true)], "list_metadata": {"after": "user_1"}}),
+        ),
         ("/events?", 200, json!({"data": [], "list_metadata": {}})),
     ]);
     let feed = WorkosDirectory::new(settings(), api.clone());
     let snapshot = feed.snapshot("org_acme", 1_764_806_400).await.unwrap();
     assert_eq!(
-        snapshot.members,
+        snapshot
+            .members
+            .iter()
+            .map(|member| member.profile.clone())
+            .collect::<Vec<_>>(),
         vec![
-            ("user_1".to_owned(), ExternalRole::Admin),
-            ("user_2".to_owned(), ExternalRole::Member)
+            ExternalProfile {
+                display_name: Some("Ada".into()),
+                email: Some("user_1@example.com".into())
+            },
+            ExternalProfile::default()
+        ],
+        "a blank name is no name and an unverified address is no address"
+    );
+    assert_eq!(
+        snapshot
+            .members
+            .iter()
+            .map(|member| (member.subject.as_str(), member.role))
+            .collect::<Vec<_>>(),
+        vec![
+            ("user_1", ExternalRole::Admin),
+            ("user_2", ExternalRole::Member)
         ]
     );
+    assert_eq!(snapshot.kind, SnapshotKind::Resync);
     assert_eq!(snapshot.taken_at, 1_764_806_400);
     let cursor = snapshot.cursor.unwrap();
     assert_eq!(cursor.as_str(), "since:2025-12-04T00:00:00Z");
@@ -159,10 +221,64 @@ async fn a_snapshot_pages_through_active_members_and_resumes_from_its_time() {
     );
 }
 
+#[tokio::test]
+async fn spec_idp_011_a_user_workos_no_longer_has_is_a_member_without_a_name() {
+    let created = || {
+        json!({"data": [event("evt_1", "organization_membership.created",
+            membership("user_1", "active", "member"))], "list_metadata": {}})
+    };
+    let cursor = FeedCursor::new("evt_0").unwrap();
+    let api = Api::new(vec![
+        ("/events?", 200, created()),
+        ("/user_management/users/user_1", 404, json!({})),
+    ]);
+    let feed = WorkosDirectory::new(settings(), api);
+    let DirectoryRead::Facts(facts) = feed.read(Some(&cursor)).await.unwrap() else {
+        panic!("facts");
+    };
+    assert_eq!(
+        facts[0].change,
+        MembershipChange::Active(ExternalRole::Member)
+    );
+    assert_eq!(facts[0].profile, ExternalProfile::default());
+
+    let api = Api::new(vec![
+        ("/events?", 200, created()),
+        ("/user_management/users/user_1", 503, json!({})),
+    ]);
+    let feed = WorkosDirectory::new(settings(), api);
+    assert_eq!(
+        feed.read(Some(&cursor)).await,
+        Err(AccessError::Unavailable),
+        "a read that failed hands on no fact without its name"
+    );
+
+    let api = Api::new(vec![
+        (
+            "/user_management/organization_memberships?",
+            200,
+            json!({"data": [membership("user_1", "active", "admin")], "list_metadata": {"after": null}}),
+        ),
+        ("/user_management/users?", 503, json!({})),
+    ]);
+    let feed = WorkosDirectory::new(settings(), api);
+    assert_eq!(
+        feed.snapshot("org_acme", 1).await.err(),
+        Some(AccessError::Unavailable)
+    );
+}
+
 #[test]
 fn authkit_settings_name_the_organization_claim_and_ask_for_the_organization() {
     let oidc = settings().oidc();
-    assert_eq!(oidc.organization_claim, "org_id");
+    assert_eq!(
+        oidc.tenancy,
+        Tenancy::Claim {
+            name: "org_id".into(),
+            value: "org_acme".into()
+        }
+    );
+    assert_eq!(oidc.email_trust, EmailTrust::Claim);
     assert_eq!(oidc.role_claim.as_deref(), Some("role"));
     assert_eq!(
         oidc.authorize_parameters,

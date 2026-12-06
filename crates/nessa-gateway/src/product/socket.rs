@@ -2706,7 +2706,9 @@ async fn dispatch_authorized(
         | ProductMethod::ConnectorCreate
         | ProductMethod::ConnectorRemove
         | ProductMethod::ConnectorAuthorize
-        | ProductMethod::ConnectorRevoke => {
+        | ProductMethod::ConnectorRevoke
+        | ProductMethod::GithubAppRead
+        | ProductMethod::GithubAppRegister => {
             super::team_profiles::dispatch(state, session, method, frame).await
         }
         ProductMethod::GroupList
@@ -2719,7 +2721,16 @@ async fn dispatch_authorized(
         | ProductMethod::GroupRemoveMember => {
             super::groups::dispatch(state, session, method, frame).await
         }
-        ProductMethod::PersonRename => super::people::dispatch(state, session, frame).await,
+        ProductMethod::PersonRename
+        | ProductMethod::PersonMembership
+        | ProductMethod::PersonInvite
+        | ProductMethod::PersonInvites
+        | ProductMethod::PersonWithdrawInvite
+        | ProductMethod::PersonRemove
+        | ProductMethod::PersonRestore
+        | ProductMethod::PersonSetRole => {
+            super::people::dispatch(state, session, method, frame).await
+        }
         ProductMethod::BudgetList
         | ProductMethod::BudgetSet
         | ProductMethod::BudgetRemove
@@ -2855,6 +2866,16 @@ async fn dispatch_authorized(
         ProductMethod::CloudRead | ProductMethod::CloudChoose => {
             super::cloud::dispatch(state, session, frame).await
         }
+        ProductMethod::CloudAwsProfiles
+        | ProductMethod::CloudAwsBegin
+        | ProductMethod::CloudAwsRead
+        | ProductMethod::CloudAwsPlan
+        | ProductMethod::CloudAwsBack
+        | ProductMethod::CloudAwsApprove
+        | ProductMethod::CloudAwsRemove
+        | ProductMethod::CloudAwsAgain
+        | ProductMethod::CloudAwsClose
+        | ProductMethod::CloudAwsGateway => super::cloud_aws::dispatch(state, session, frame).await,
         ProductMethod::CloudBoxesList
         | ProductMethod::CloudBoxesCreate
         | ProductMethod::CloudBoxesEnsure

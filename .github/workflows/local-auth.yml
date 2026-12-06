@@ -228,12 +228,14 @@ jobs:
           packer fmt -check -diff sandbox.pkr.hcl
           packer init sandbox.pkr.hcl
           packer validate -syntax-only sandbox.pkr.hcl
+      - name: Install the Nessa stack's own dependencies
+        uses: ./.github/actions/pnpm-install
+        with:
+          directory: deploy/aws/cdk
       - name: The Nessa stack synthesizes under cdk-nag and keeps its rules
         working-directory: deploy/aws/cdk
         run: |
           set -euo pipefail
-          corepack enable
-          pnpm install --frozen-lockfile --ignore-workspace
           pnpm format:check
           pnpm typecheck
           pnpm test
@@ -242,8 +244,8 @@ jobs:
           shellcheck --shell=bash lib/boot/gateway-boot.sh
       - run: cargo test -p nessa-secrets
       - run: cargo clippy -p nessa-secrets --all-targets -- -D warnings
-      - run: cargo test -p nessa-aws -p nessa-kms-aws
-      - run: cargo clippy -p nessa-aws -p nessa-kms-aws --all-targets -- -D warnings
+      - run: cargo test -p nessa-aws -p nessa-kms-aws -p nessa-cognito-aws
+      - run: cargo clippy -p nessa-aws -p nessa-kms-aws -p nessa-cognito-aws --all-targets -- -D warnings
       - run: node scripts/check-architecture.mjs
       # The official client and protocol checks do not require the desktop UI's
       # separate repository. Install only their tooling in an isolated harness.
@@ -417,6 +419,8 @@ jobs:
           cargo build -p nessa-sandbox-runner --bins
           # The key service a replica pair seals its secrets with (stress fixture enterpriseOrg).
           cargo build -p nessa-kms-aws --features fake --bins
+          # The CloudFormation stand-in (stress fixture awsAccount).
+          cargo build -p nessa-aws-setup --features fake --bins
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       # nessa service against this gateway in a temp HOME with a fake
@@ -468,6 +472,17 @@ jobs:
             pnpm test:e2e:stress -- --agent "$agent" --accessScenario ask-only --only providerConversation --channel bundled "${zero[@]}" --evidence "$evidence" --out "$evidence/result.json" 2>&1 | tee "$evidence.log"
           done
         timeout-minutes: 10
+      - name: Run the sandbox isolation stress steps as root
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends nftables iproute2
+          mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (!['seed', 'sandboxEgresses', 'teammatePlants'].includes(k)) console.log('--' + k + '\n0')")
+          evidence="$STRESS_EVIDENCE/sandbox-root"
+          mkdir -p "$evidence"
+          sudo env "PATH=$PATH" "HOME=$HOME" node verification/desktop/scripts/conversation-stress.mjs --channel bundled "${zero[@]}" --sandboxEgresses 1 --teammatePlants 1 --evidence "$evidence" --out "$evidence/result.json" 2>&1 | tee "$evidence.log"
+          sudo chown -R "$(id -u):$(id -g)" "$STRESS_EVIDENCE" "$HOME"
+        timeout-minutes: 15
       - name: Keep the evidence of a failed run
         if: failure()
         uses: actions/upload-artifact@v4
@@ -539,6 +554,8 @@ jobs:
           cargo build -p nessa-sandbox-runner --bins
           # The key service a replica pair seals its secrets with (stress fixture enterpriseOrg).
           cargo build -p nessa-kms-aws --features fake --bins
+          # The CloudFormation stand-in (stress fixture awsAccount).
+          cargo build -p nessa-aws-setup --features fake --bins
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       # The peer step enrolls through this example. It is not the gateway

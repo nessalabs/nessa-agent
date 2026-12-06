@@ -290,6 +290,7 @@ while True:
             )
         elif mode != "forwarded-result":
             assert servers == []
+        record("api-key-helper", json.dumps(options["settings"].get("apiKeyHelper")))
         assert options["settings"]["allowedMcpServers"] == [{"serverName": server["name"]} for server in servers]
         response = configs("alias" if mode == "wrong-model" else model, approval_mode)
         if mode.startswith("duplicate-session-"):

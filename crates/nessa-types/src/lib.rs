@@ -56,3 +56,9 @@ pub mod leases {
         None,
     }
 }
+
+/// Names a host's MCP stand-ins and the gateway both read.
+pub mod mcp {
+    /// The environment variable a stand-in carries its session token in.
+    pub const SESSION_VARIABLE: &str = "NESSA_MCP_SESSION";
+}

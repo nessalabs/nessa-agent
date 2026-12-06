@@ -1,0 +1,33 @@
+[package]
+name = "nessa-cognito-aws"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "The member list and the people management of a hosted deployment whose identity provider is an Amazon Cognito user pool: hand-written JSON calls signed with Signature Version 4 (ADR 1705)."
+
+[package.metadata.nessa]
+adapter = true
+
+[features]
+fake = ["dep:axum"]
+
+[dependencies]
+axum = { version = "0.8", optional = true }
+nessa-auth = { path = "../nessa-auth" }
+nessa-aws = { path = "../nessa-aws" }
+nessa-timer = { path = "../nessa-timer" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
+tracing = "0.1"
+
+[dev-dependencies]
+nessa-auth = { path = "../nessa-auth", features = ["contract-tests"] }
+nessa-cognito-aws = { path = ".", features = ["fake"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

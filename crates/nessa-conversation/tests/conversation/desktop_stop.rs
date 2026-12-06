@@ -1121,6 +1121,7 @@ async fn a_failed_opening_holding_its_slot_is_read_by_a_follower_as_its_history(
             closing: std::sync::atomic::AtomicBool::new(false),
             closing_changes: tokio::sync::Mutex::new(()),
             asking_again: AtomicBool::new(false),
+            offered: std::sync::Mutex::new(None),
         }),
     );
     let (view, cursor) = fixture

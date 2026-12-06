@@ -1,5 +1,378 @@
-export const placeholder = "P2-6"
+import {
+  EGRESS,
+  SAYS,
+  STRESS,
+} from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { request as plainRequest } from "node:http"
+import { connect as tlsConnect } from "node:tls"
+import { turnEnded } from "../../../../scripts/mcp-test-server/evidence.mjs"
+import {
+  PHRASES,
+  SAID,
+} from "../../../../scripts/mcp-test-server/scenarios/enterprise/P2-5.mjs"
+import { CannotRun } from "../lib/cli.mjs"
+import { egressExecutable, startEgress } from "../lib/egress-process.mjs"
+import { connectClient, waitFor } from "../lib/gateway-stack.mjs"
+import { SANDBOX_AGENT, startSandboxGateway } from "../lib/sandbox-gateway.mjs"
+import { freePort } from "../lib/server.mjs"
+import { composerControls, css } from "../lib/selectors.mjs"
+import { selectedStressConversation } from "../lib/stress-conversation.mjs"
+import { explain, makeChannel } from "../lib/stress-shared.mjs"
 
-export default async function sandboxEgressStep(_run, _step, failures) {
-  failures.push("sandboxEgress: not built (thread P2-6e)")
+export const plan = {
+  knob: "sandboxEgresses",
+  default: 0,
+  needs: ["modelProvider"],
+  what: "as root only (the Sandbox isolation step of the stress job runs it): a sandbox turn, run as its own user behind the runner's firewall in a network namespace of its own, installs a package from the registry through the runner's proxy and cannot reach the registry directly; a host outside the chat's policy is refused by the proxy, cannot be reached directly either, and both connections are recorded by the gateway; a team chat's sandboxed turn reaches the model through the runner, its workload certificate and the egress with a token minted for that turn and paid with the team's key; a second message queued behind it calls the model with a token minted for its own turn, never the first turn's; and the first token sent to the egress without the sandbox's certificate is refused",
+  after: 357,
+}
+
+export const waiting = {
+  gitFetchUsesInstallationToken:
+    "P2-5b: a git fetch of the organization's repository uses an installation token (sandboxes.rs still wires NoGithubInstallations and NoProfileConnectors)",
+}
+
+const INSTANCE = "sandbox-egress"
+const TURN_UIDS = [20_000, 20_999]
+
+function claimsOf(token) {
+  const [, body] = token.split(".")
+  try {
+    return JSON.parse(Buffer.from(body ?? "", "base64url").toString("utf8"))
+  } catch {
+    return null
+  }
+}
+
+async function reported(stack, conversationId, text, label, say, marker) {
+  let turn
+  await waitFor(async () => {
+    const view = await stack.client.conversation.read(conversationId)
+    turn = view.messages.find((each) => each.userText === text)
+    return turn && turnEnded(turn.status)
+  }, 180_000)
+  if (turn?.status !== "completed") {
+    say(
+      `the turn "${label}" ended ${turn?.status ?? "never"}: ${JSON.stringify(turn ?? null).slice(0, 2000)}`,
+    )
+    return null
+  }
+  const whole = turn.parts
+    .filter((part) => part.kind === "text")
+    .map((part) => part.text)
+    .join("")
+  const at = whole.indexOf(marker)
+  if (at < 0) {
+    say(`the turn "${label}" did not report: ${JSON.stringify(whole)}`)
+    return null
+  }
+  const lines = whole.slice(at + marker.length).split("\n")
+  return {
+    whole,
+    execution: turn.executionId,
+    ...Object.fromEntries(
+      lines
+        .filter((line) => line.includes("="))
+        .map((line) => [
+          line.slice(0, line.indexOf("=")),
+          line.slice(line.indexOf("=") + 1),
+        ]),
+    ),
+  }
+}
+
+async function said(stack, conversationId, phrase, label, say, marker = SAYS.egress) {
+  const text = `${phrase} ${label}`
+  if (!(await stack.type(conversationId, text))) {
+    say(`the window's composer kept "${label}" after Send`)
+    return null
+  }
+  return reported(stack, conversationId, text, label, say, marker)
+}
+
+async function teamProject(run, stack, step, say) {
+  const fake = run.stack.fixtures.modelProvider
+  const admin = await connectClient(stack.gateway, INSTANCE)
+  try {
+    const base = `stress-se${step.index ?? 0}-s${run.knobs.seed}`
+    const listed = await admin.groups.list()
+    const root = listed.groups.find((each) => each.parentId == null)
+    if (!root) throw new CannotRun("the sandbox gateway lists no root group")
+    const teamName = `${base} team`
+    const team = await admin.groups.create(listed.revision, root.id, teamName)
+    const session = await stack.client.auth.session()
+    await admin.groups.addMember(
+      (await admin.groups.list()).revision,
+      team.groupId,
+      session.membershipId,
+    )
+    const { revision } = await admin.team.profiles(team.groupId)
+    await admin.team.saveProfile(revision, {
+      ownerId: team.groupId,
+      name: `${base} profile`,
+      agent: SANDBOX_AGENT,
+      model: run.stack.profile.model,
+    })
+    const account = await admin.modelAccounts.get(team.groupId)
+    const keyName = `${base}-team`
+    await admin.modelAccounts.setKey(
+      keyName,
+      account.revision,
+      team.groupId,
+      "anthropic",
+      fake.key(keyName),
+    )
+    const problems = []
+    const channel = await makeChannel(
+      { ...run, page: stack.page, client: stack.client },
+      problems,
+      {
+        name: `${base} project`,
+        owner: teamName,
+        coordinator: false,
+      },
+    )
+    for (const problem of problems) say(problem)
+    return channel ? { keyName } : null
+  } finally {
+    admin.close()
+  }
+}
+
+async function startTeamChat(stack, text) {
+  const home = stack.page.locator(`${css.focusedPane} ${css.paneHome}`)
+  await home.locator(css.field).waitFor({ timeout: 15_000 })
+  await home.locator(css.field).fill(text)
+  await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
+  return waitFor(() => selectedStressConversation(stack.page, text), 30_000)
+}
+
+function withoutCertificate(port, token) {
+  return new Promise((resolve) => {
+    const socket = tlsConnect({
+      host: "127.0.0.1",
+      port,
+      servername: "egress.local.nessa.internal",
+      rejectUnauthorized: false,
+    })
+    let answer = ""
+    const body = JSON.stringify({ model: "claude-fake-1", max_tokens: 16, messages: [] })
+    socket.on("secureConnect", () =>
+      socket.write(
+        `POST /anthropic/v1/messages HTTP/1.1\r\nhost: egress\r\nx-api-key: ${token}\r\ncontent-type: application/json\r\nanthropic-version: 2023-06-01\r\ncontent-length: ${body.length}\r\nconnection: close\r\n\r\n${body}`,
+      ),
+    )
+    socket.on("data", (chunk) => {
+      answer += chunk
+    })
+    socket.setTimeout(15_000, () => socket.destroy())
+    socket.on("error", () => resolve({ refused: true, answer }))
+    socket.on("close", () => resolve({ refused: !answer.startsWith("HTTP/"), answer }))
+  })
+}
+
+function asLocalWorkload(url, token) {
+  return new Promise((resolve, reject) => {
+    const body = JSON.stringify({ model: "claude-fake-1", max_tokens: 16, messages: [] })
+    const asked = plainRequest(
+      `${url}/anthropic/v1/messages`,
+      {
+        method: "POST",
+        headers: {
+          "x-api-key": token,
+          "content-type": "application/json",
+          "anthropic-version": "2023-06-01",
+        },
+      },
+      (response) => {
+        response.resume()
+        response.on("end", () => resolve(response.statusCode))
+      },
+    )
+    asked.on("error", reject)
+    asked.end(body)
+  })
+}
+
+async function turnTokenNeedsWorkloadIdentity(run, stack, step, egress, say) {
+  const fake = run.stack.fixtures.modelProvider
+  const made = await teamProject(run, stack, step, say)
+  if (!made) return
+  const { keyName } = made
+  const before = fake.seen().length
+  const text = `${PHRASES.sandboxTurnToken} token ${step.index ?? 0}`
+  const conversationId = await startTeamChat(stack, text)
+  if (!conversationId) {
+    say("the team chat's first message was never listed")
+    return
+  }
+  const next = `${PHRASES.sandboxNextTurn} ${step.index ?? 0}`
+  if (!(await stack.type(conversationId, next))) {
+    say("the window's composer kept the next turn's message after Send")
+    return
+  }
+  const answer = await reported(
+    stack,
+    conversationId,
+    text,
+    "token",
+    say,
+    SAID.sandboxTurnToken,
+  )
+  if (!answer) return
+  if (answer.status !== "200") {
+    say(
+      `the sandboxed team turn's model call answered ${answer.status}: ${JSON.stringify(answer.whole)}\n${egress.log().split("\n").slice(-20).join("\n")}`,
+    )
+    return
+  }
+  const reached = fake
+    .seen()
+    .slice(before)
+    .find((each) => each.providerRequestId === answer.provider)
+  if (!reached) say("the provider never saw the sandboxed turn's model call")
+  else if (reached.account !== keyName)
+    say(`the sandboxed turn was paid with ${reached.account}, not the team's key`)
+  const token = answer.token ?? ""
+  if (!token.startsWith("nt1.")) {
+    say(`the sandboxed turn's helper printed no turn token: ${JSON.stringify(token)}`)
+    return
+  }
+  if (claimsOf(token)?.turn !== answer.execution)
+    say(`the first turn's token names ${claimsOf(token)?.turn}, not ${answer.execution}`)
+  const following = await reported(
+    stack,
+    conversationId,
+    next,
+    "next turn",
+    say,
+    SAID.sandboxNextTurn,
+  )
+  if (!following) return
+  if (following.status !== "200")
+    say(`the next turn's model call answered ${following.status}`)
+  if (following.token === token)
+    say("the next turn called the model with the first turn's token")
+  if (claimsOf(following.token ?? "")?.turn !== following.execution)
+    say(
+      `the next turn's token names ${claimsOf(following.token ?? "")?.turn}, not ${following.execution}`,
+    )
+  const seen = fake.seen().length
+  const bare = await withoutCertificate(egress.workloadPort, token)
+  if (!bare.refused)
+    say(
+      `the egress answered the turn's token without a workload certificate: ${bare.answer.split("\r\n")[0]}`,
+    )
+  const local = await asLocalWorkload(egress.url, token)
+  if (local !== 401)
+    say(
+      `the egress's local listener answered the sandboxed turn's token ${local}, not 401`,
+    )
+  if (fake.seen().length !== seen)
+    say("a turn token without the sandbox's certificate reached the provider")
+}
+
+export default async function sandboxEgressStep(run, step, failures) {
+  const say = (message) => failures.push(`sandboxEgress: ${message}`)
+  const workloadPort = await freePort()
+  let stack
+  try {
+    stack = await startSandboxGateway(run, {
+      name: "sandboxEgress",
+      instance: INSTANCE,
+      isolated: true,
+      forward: [workloadPort],
+      environment: {
+        ...run.stack.fixtures.modelProvider.environment,
+        NESSA_MODEL_EGRESS_URL: `https://127.0.0.1:${workloadPort}`,
+      },
+    })
+  } catch (error) {
+    if (error instanceof CannotRun) throw error
+    say(`the sandbox gateway did not start: ${explain(error)}`)
+    return
+  }
+  let egress = null
+  try {
+    try {
+      egress = await startEgress({
+        executable: egressExecutable(),
+        environment: stack.gateway.environment,
+        port: await freePort(),
+        workloadPort,
+        provider: run.stack.fixtures.modelProvider,
+      })
+      egress.workloadPort = workloadPort
+    } catch (error) {
+      if (error instanceof CannotRun) throw error
+      say(`the egress did not start: ${explain(error)}`)
+      return
+    }
+    const conversationId = await stack.begin(step, " before an install", { say })
+    if (!conversationId) return
+
+    const installed = await said(
+      stack,
+      conversationId,
+      STRESS.egressInstall,
+      `install ${step.slot}`,
+      say,
+    )
+    if (!installed) return
+    const uid = Number(installed.uid)
+    if (!(uid >= TURN_UIDS[0] && uid <= TURN_UIDS[1]))
+      say(`the turn ran as uid ${installed.uid}, not as a user of its own`)
+    if (installed.install !== "0" || installed.marker !== EGRESS.marker)
+      say(`the install through the proxy failed: ${JSON.stringify(installed.whole)}`)
+    if (!installed.proxy?.startsWith("http://127.0.0.1:"))
+      say(`the turn's proxy is ${JSON.stringify(installed.proxy)}, not the runner's`)
+    if (installed.direct === "200" || !installed.directExit)
+      say(
+        `the turn reached the registry without the proxy: ${JSON.stringify(installed.whole)}`,
+      )
+    const fetched = stack
+      .registryRequests()
+      .filter((line) => line.startsWith(`${EGRESS.registry} GET `))
+    if (!fetched.some((line) => line.endsWith(".tgz")))
+      say(`the registry never served the package: ${JSON.stringify(fetched)}`)
+
+    const outside = await said(
+      stack,
+      conversationId,
+      STRESS.egressOutside,
+      `outside ${step.slot}`,
+      say,
+    )
+    if (!outside) return
+    if (outside.connect !== "403" || outside.exit === "0")
+      say(
+        `the proxy did not refuse a host outside the policy: ${JSON.stringify(outside.whole)}`,
+      )
+    if (outside.directExit === "0")
+      say("the turn reached a host outside the policy without the proxy")
+    if (stack.registryRequests().some((line) => line.startsWith(`${EGRESS.outside} `)))
+      say("a request reached the host outside the policy")
+
+    const recorded = await waitFor(() => {
+      const connections = stack.egressConnections()
+      return (
+        connections.some(
+          (each) => each.host === EGRESS.registry && each.port === 443 && each.allowed,
+        ) &&
+        connections.some(
+          (each) => each.host === EGRESS.outside && each.port === 443 && !each.allowed,
+        )
+      )
+    }, 20_000)
+    if (!recorded)
+      say(
+        `the gateway did not record the allowed and the refused connection: ${JSON.stringify(stack.egressConnections())}`,
+      )
+    await turnTokenNeedsWorkloadIdentity(run, stack, step, egress, say)
+  } catch (error) {
+    say(explain(error))
+  } finally {
+    await egress?.stop()
+    await stack.close()
+  }
 }

@@ -29,6 +29,7 @@ impl OrganizationRoot for Groups {
 
 struct Team {
     stored: Stored,
+    store: Arc<TeamProfileStore>,
     _directory: tempfile::TempDir,
 }
 
@@ -52,11 +53,13 @@ fn team(policy: crate::infrastructure::CedarConversationAccessPolicy) -> Team {
     stored.service.bind_team_profiles(TeamProfiles {
         profiles: store.clone(),
         bindings: store.clone(),
-        connectors: store,
+        connectors: store.clone(),
         roots: Arc::new(Groups),
+        accounts: store.clone(),
     });
     Team {
         stored,
+        store,
         _directory: directory,
     }
 }
@@ -587,4 +590,266 @@ async fn spec_tprof_003_transfer_moves_then_binds() {
         .unwrap();
     assert_eq!(bound(&org.id).await, Some(0));
     team.stored.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_conn_008_profile_stand_ins() {
+    use crate::mcp_servers::application::{TeamSession, TeamStandIn};
+    use nessa_mcp_authorization::application::team_connectors::{
+        ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, TeamConnector, TeamConnectors,
+    };
+    let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
+    let org = OrganizationId::new("org").unwrap();
+    let connector = |id: &str, name: &str, url: &str| TeamConnector {
+        id: ConnectorId::new(id).unwrap(),
+        owner: GroupId::new("team").unwrap(),
+        kind: ConnectorKind::RemoteMcp {
+            url: url.parse().unwrap(),
+        },
+        name: ConnectorName::new(name).unwrap(),
+    };
+    let linear = connector("cn_aaaaaaaaaa", "linear", "https://linear.example/mcp");
+    let slack = connector("cn_bbbbbbbbbb", "slack", "https://slack.example/mcp");
+    let mut foreign = connector("cn_cccccccccc", "foreign", "https://foreign.example/mcp");
+    foreign.owner = GroupId::new("other").unwrap();
+    for (revision, each) in [(0, &linear), (1, &slack), (2, &foreign)] {
+        TeamConnectors::apply(
+            team.store.as_ref(),
+            &org,
+            Revision::new(revision),
+            &format!("create-{}", each.id.as_str()),
+            ConnectorChange::Create(each.clone()),
+        )
+        .await
+        .unwrap();
+    }
+    let ours = profile(1, "team");
+    save(&team, MembershipRole::Admin, &ours).await.unwrap();
+    let caller = owner();
+    let admin = RegistryCaller {
+        caller: &caller,
+        role: MembershipRole::Admin,
+    };
+    let (revision, _) = team
+        .stored
+        .service
+        .list_profiles(admin, None)
+        .await
+        .unwrap();
+    team.stored
+        .service
+        .change_profile(
+            admin,
+            revision,
+            "attach-linear",
+            ProfileChange::Attach(ours.id.clone(), linear.id.clone()),
+            false,
+            Ok(()),
+        )
+        .await
+        .unwrap();
+    let chat = stored_owned(&team.stored, "org", ("group", "team"), 1, false, |n| n + 1)
+        .pop()
+        .unwrap();
+    let own = stored_many(&team.stored, "org", "person", 1, false, |n| n + 2)
+        .pop()
+        .unwrap();
+    let service = &team.stored.service;
+    assert_eq!(
+        service.team_session(&chat).await,
+        TeamSession::Team(Vec::new())
+    );
+    service
+        .set_profile(chat.clone(), owner(), ours.id.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        service.team_session(&chat).await,
+        TeamSession::Team(vec![TeamStandIn {
+            organization: org.clone(),
+            connector: linear.id.clone(),
+            name: "linear".into(),
+            url: "https://linear.example/mcp".parse().unwrap(),
+        }])
+    );
+    assert_eq!(service.team_session(&own).await, TeamSession::Personal);
+    assert!(
+        matches!(
+            service.connector_use(&chat, &linear.id, "tools/call").await,
+            Err(ConversationError::Audit)
+        ),
+        "a decision that cannot be recorded is refused"
+    );
+    let audit = Arc::new(UseAudit::default());
+    service.bind_connector_use_audit(audit.clone());
+    audit.1.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(
+        matches!(
+            service.connector_use(&chat, &linear.id, "tools/call").await,
+            Err(ConversationError::Audit)
+        ),
+        "a decision its sink fails to record is refused"
+    );
+    audit.1.store(false, std::sync::atomic::Ordering::SeqCst);
+    assert!(service
+        .connector_use(&chat, &foreign.id, "tools/call")
+        .await
+        .is_err());
+    assert!(service
+        .connector_use(&chat, &slack.id, "tools/call")
+        .await
+        .is_err());
+    assert!(
+        service
+            .connector_use(&chat, &linear.id, "tools/call")
+            .await
+            .is_err(),
+        "no turn is running"
+    );
+    assert!(service
+        .connector_use(&own, &linear.id, "resources/read")
+        .await
+        .is_err());
+    let recorded = audit.0.lock().unwrap().clone();
+    assert_eq!(recorded.len(), 4, "every refusal is recorded");
+    assert!(recorded.iter().all(|record| !record.allowed));
+    assert_eq!(recorded[2].connector, linear.id.as_str());
+    assert_eq!(recorded[2].conversation, chat);
+    assert_eq!(recorded[3].method, "resources/read");
+    assert_eq!(recorded[3].conversation, own);
+    service.shutdown().await.unwrap();
+}
+
+#[derive(Default)]
+struct UseAudit(
+    std::sync::Mutex<Vec<crate::application::ConnectorUseAuditRecord>>,
+    std::sync::atomic::AtomicBool,
+);
+
+impl crate::application::ConnectorUseAudit for UseAudit {
+    fn record(
+        &self,
+        record: crate::application::ConnectorUseAuditRecord,
+    ) -> crate::application::ConversationFuture<'_, ()> {
+        if self.1.load(std::sync::atomic::Ordering::SeqCst) {
+            return Box::pin(async { Err(ConversationError::Audit) });
+        }
+        self.0.lock().unwrap().push(record);
+        Box::pin(async { Ok(()) })
+    }
+}
+
+#[tokio::test]
+async fn spec_conn_011_github_connectors_of_the_profile() {
+    use nessa_mcp_authorization::application::team_connectors::{
+        ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, TeamConnector, TeamConnectors,
+    };
+    let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
+    let org = OrganizationId::new("org").unwrap();
+    let github = |id: &str, owner: &str, host: &str| TeamConnector {
+        id: ConnectorId::new(id).unwrap(),
+        owner: GroupId::new(owner).unwrap(),
+        kind: ConnectorKind::GithubApp {
+            app: 7,
+            installation: 42,
+            host: host.into(),
+        },
+        name: ConnectorName::new("repos").unwrap(),
+    };
+    let ours = github("cn_aaaaaaaaaa", "team", "github.com");
+    let foreign = github("cn_bbbbbbbbbb", "other", "ghe.example");
+    for (revision, each) in [(0, &ours), (1, &foreign)] {
+        TeamConnectors::apply(
+            team.store.as_ref(),
+            &org,
+            Revision::new(revision),
+            &format!("create-{}", each.id.as_str()),
+            ConnectorChange::Create(each.clone()),
+        )
+        .await
+        .unwrap();
+    }
+    let chosen = profile(1, "team");
+    save(&team, MembershipRole::Admin, &chosen).await.unwrap();
+    let caller = owner();
+    let admin = RegistryCaller {
+        caller: &caller,
+        role: MembershipRole::Admin,
+    };
+    let (revision, _) = team
+        .stored
+        .service
+        .list_profiles(admin, None)
+        .await
+        .unwrap();
+    team.stored
+        .service
+        .change_profile(
+            admin,
+            revision,
+            "attach-github",
+            ProfileChange::Attach(chosen.id.clone(), ours.id.clone()),
+            false,
+            Ok(()),
+        )
+        .await
+        .unwrap();
+    let chat = stored_owned(&team.stored, "org", ("group", "team"), 1, false, |n| n + 1)
+        .pop()
+        .unwrap();
+    let own = stored_many(&team.stored, "org", "person", 1, false, |n| n + 2)
+        .pop()
+        .unwrap();
+    let service = &team.stored.service;
+    service
+        .set_profile(chat.clone(), owner(), chosen.id.clone())
+        .await
+        .unwrap();
+    let audit = Arc::new(UseAudit::default());
+    service.bind_connector_use_audit(audit.clone());
+    assert_eq!(service.github_hosts(&chat).await.unwrap(), ["github.com"]);
+    assert!(service.github_hosts(&own).await.unwrap().is_empty());
+    assert!(matches!(
+        service.github_installation(&chat, "ghe.example").await,
+        Err(ConversationError::ProfileNotUsable)
+    ));
+    let refused = audit
+        .0
+        .lock()
+        .unwrap()
+        .pop()
+        .expect("a refusal is recorded");
+    assert_eq!(
+        (
+            refused.connector.as_str(),
+            refused.host.as_deref(),
+            refused.reason.as_deref(),
+            refused.allowed
+        ),
+        (
+            "",
+            Some("ghe.example"),
+            Some("no_connector_for_host"),
+            false
+        )
+    );
+    assert!(
+        service
+            .github_installation(&chat, "github.com")
+            .await
+            .is_err(),
+        "no turn is running"
+    );
+    assert!(service
+        .connector_use(&chat, &ours.id, "tools/call")
+        .await
+        .is_err());
+    let recorded = audit.0.lock().unwrap().clone();
+    assert_eq!(recorded.len(), 2);
+    assert_eq!(recorded[0].method, "git/credential");
+    assert_eq!(recorded[0].connector, ours.id.as_str());
+    assert_eq!(recorded[0].host.as_deref(), Some("github.com"));
+    assert!(!recorded[0].allowed);
+    assert_eq!(recorded[1].method, "tools/call");
+    service.shutdown().await.unwrap();
 }

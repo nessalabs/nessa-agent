@@ -1,5 +1,6 @@
 import { cloudPlaces } from "./workspace/adapters/gateway/cloud-places"
 import { gatewayPairing } from "./devices/adapters/gateway-pairing"
+import { awsSetupGateway } from "./devices/adapters/aws-setup-gateway"
 import { NessaClient } from "@nessa/client"
 import type { Stage } from "@nessa/client"
 import { agent37Gateway, type Agent37Gateway } from "./settings/adapters/agent37-gateway"
@@ -527,6 +528,7 @@ export function createDesktopDependencies(
             newId,
             after,
           }),
+          awsSetup: awsSetupGateway({ connected: () => source.connected() }),
         })
       : undefined,
     nativeHooks: source

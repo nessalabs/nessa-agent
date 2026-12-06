@@ -89,6 +89,12 @@ pub trait HarnessHost: Send + Sync {
     fn mcp_relay(&self) -> Option<&dyn HarnessMcpRelay> {
         None
     }
+    /// The shell command, run on the host, that prints the harness's model
+    /// credential, when the host gives the harness one. Claude takes it as its
+    /// session's `apiKeyHelper`.
+    fn model_credential_helper(&self) -> Option<String> {
+        None
+    }
     /// The directory on the host the harness works in: its working
     /// directory and the agent protocol's session workspace. Absolute.
     fn workspace(&self) -> &Path;

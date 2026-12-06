@@ -309,6 +309,7 @@ impl CompositionRoot {
             restart,
             sandboxes,
             deployment_secrets,
+            github_app,
         } = composed;
         let conversations = product.conversation.service.clone();
         // Shared with the retirement below, which asks whether any of them may
@@ -377,8 +378,22 @@ impl CompositionRoot {
             &config,
             bound_address,
             deployment_secrets.as_ref(),
+            github_app.as_ref(),
         )
         .await?;
+        #[cfg(unix)]
+        if let (Some(mcp), Some(sandboxes)) = (&mcp, &sandboxes) {
+            sandboxes.serve_mcp(mcp.relay.clone());
+        }
+        #[cfg(unix)]
+        if let (Some(mcp), Some(service)) = (&mcp, product.conversation.service.clone()) {
+            super::team_relay::fill(
+                &mcp.team,
+                (*service).clone(),
+                mcp.servers.clone(),
+                product.mcp.team.clone(),
+            );
+        }
         #[cfg(unix)]
         let socket = match config.gateway_socket() {
             Some(path) => Some(GatewaySocket::bind(path).map_err(RunError::Serve)?),
@@ -504,7 +519,7 @@ impl CompositionRoot {
                 Ok(mut app) => {
                     if let Some(origin) = config
                         .hosted_identity()
-                        .and_then(|hosted| reqwest::Url::parse(&hosted.issuer).ok())
+                        .and_then(|hosted| reqwest::Url::parse(hosted.issuer()).ok())
                         .map(|issuer| issuer.origin().ascii_serialization())
                     {
                         app = app.with_identity_provider(origin);

@@ -7,7 +7,7 @@ publish = false
 description = "A team chat's org sandbox: its ids and spec, the provider, record store and workload issuer ports, their memory adapters and contract suites, and the default egress hosts (ADR 1705, P2-6)."
 
 [features]
-contract-tests = ["dep:axum", "dep:x509-parser"]
+contract-tests = ["dep:axum"]
 
 [dependencies]
 async-trait = "0.1"
@@ -29,15 +29,17 @@ sha2 = "0.10"
 time = "0.3"
 tokio = { version = "1", features = ["fs", "io-std", "io-util", "process", "rt", "sync", "time"] }
 tracing = "0.1"
-x509-parser = { version = "0.18", features = ["verify"], optional = true }
+x509-parser = { version = "0.18", features = ["verify"] }
 zeroize = "=1.9.0"
 
 [dev-dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-sandbox = { path = ".", features = ["contract-tests"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "net", "rt", "rt-multi-thread", "time"] }
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
 
 [[bin]]

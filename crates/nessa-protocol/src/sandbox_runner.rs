@@ -14,6 +14,7 @@ pub const SCHEMA: &str = include_str!("../../../protocol/internal/sandbox-runner
 pub const SCHEMA_ID: &str = "nessa:internal/sandbox-runner/v1";
 pub const ROUTE: &str = "/v1/sandbox-runner";
 pub const ACP_CHANNEL: &str = "acp";
+pub const MCP_CHANNEL_PREFIX: &str = "mcp:";
 pub const WORKSPACE: &str = "/workspace";
 pub const MAX_UNACKED_OUTPUT_BYTES: u64 = 4 * 1024 * 1024;
 pub const RUN_GRACE: std::time::Duration =

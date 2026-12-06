@@ -52,10 +52,10 @@ use crate::{
         },
         infrastructure::{
             CedarToolPolicyEvaluator, DurableAgentToolAudit, DurableChangesAudit,
-            DurableConversationCreationAudit, DurableConversationDeletionAudit,
-            DurableConversationFileLinkAudit, DurableConversationModeAudit,
-            DurableConversationTurnOriginAudit, DurableDriveToolAudit, DurableMcpAppAudit,
-            DurableOwnershipAudit, DurableTrustedApps,
+            DurableConnectorUseAudit, DurableConversationCreationAudit,
+            DurableConversationDeletionAudit, DurableConversationFileLinkAudit,
+            DurableConversationModeAudit, DurableConversationTurnOriginAudit,
+            DurableDriveToolAudit, DurableMcpAppAudit, DurableOwnershipAudit, DurableTrustedApps,
         },
     },
 };
@@ -178,6 +178,7 @@ pub(super) struct LocalProduct {
     pub(super) restart: Arc<crate::core::self_restart::SelfRestart>,
     pub(super) sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     pub(super) deployment_secrets: Option<super::stores::secrets::DeploymentSecrets>,
+    pub(super) github_app: Option<super::github_app::TeamGithubApp>,
 }
 
 #[cfg(unix)]
@@ -291,7 +292,7 @@ pub(super) async fn product_state(
     #[cfg(unix)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     #[cfg(unix)]
-    let (workspace_service, cloud_boxes_service) = {
+    let (workspace_service, cloud_boxes_service, cloud_aws_service) = {
         let boat_app = boat_app();
         let boat_oauth: Option<Arc<dyn BoatAuthorization>> = BoatOAuthHttps::new(boat_app.clone())
             .map(|oauth| Arc::new(oauth) as Arc<dyn BoatAuthorization>);
@@ -350,6 +351,12 @@ pub(super) async fn product_state(
                 Arc::new(GitHubBoxReleases::default()),
             ),
         };
+        let cloud_aws = (config.hosted_identity().is_none()
+            && config.served_origin() == crate::core::served_origin::ServedOrigin::Loopback)
+            .then(|| {
+                super::cloud_aws::compose(box_releases.clone(), namespace.join("aws-setup-audit"))
+            })
+            .flatten();
         let cloud_boxes = Arc::new(CloudBoxes::new(
             vec![
                 CloudBoxBackend {
@@ -386,7 +393,7 @@ pub(super) async fn product_state(
             ])),
             audit,
         ));
-        (workspaces, cloud_boxes)
+        (workspaces, cloud_boxes, cloud_aws)
     };
     let inventory =
         Arc::new(CommittedInventory::open(namespace, Arc::new(SystemClock)).map_err(setup_error)?);
@@ -533,11 +540,16 @@ pub(super) async fn product_state(
     let share_rows = Arc::new(crate::conversation::infrastructure::LateShareRows::default());
     let deployment_secrets =
         super::stores::secrets::DeploymentSecrets::compose(config, leader).await?;
+    let ledger = super::egress::ledger_routes(config);
+    let github_app = super::github_app::TeamGithubApp::compose(deployment_secrets.as_ref());
     let sandboxes = super::sandboxes::LeaderSandboxes::compose(
         config,
         leader,
         organization.clone(),
         deployment_secrets.as_ref(),
+        ledger.as_ref().map(|ledger| ledger.revocations.clone()),
+        github_app.as_ref(),
+        telemetry.clone(),
     )?;
     let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
         CedarConversationAccessPolicy::new()
@@ -837,19 +849,27 @@ pub(super) async fn product_state(
     }
     product = product.with_served_origin(config.served_origin());
     if let Some(hosted) = &hosted {
-        product = product.with_hosted_sign_in(hosted.descriptor.clone());
+        hosted
+            .seed_first_admin(SystemClock.unix_seconds())
+            .await
+            .map_err(setup_error)?;
+        product = product.with_hosted_sign_in(hosted.descriptor.clone(), hosted.people());
         hosted.follow(leader.scheduler().as_ref(), Arc::new(SystemClock));
     }
     product = product.with_session_journal(session_journal);
-    if let Some(ledger) = super::egress::ledger_routes(config) {
-        product = product.with_budgets(ledger.budgets);
+    if let Some(ledger) = ledger {
+        product = product.with_budgets(ledger.budgets.clone());
         if let (Some(issues), Some(conversations)) = (&issues, creation_counts) {
             product = product.with_usage(Arc::new(nessa_gateway::product::UsageRoutes {
-                usage: ledger.usage,
+                usage: ledger.usage.clone(),
                 issues: issues.store.clone(),
                 conversations,
             }));
         }
+        ledger.reconcile(
+            leader.scheduler().as_ref(),
+            organization.as_str().to_owned(),
+        );
     }
     if let Some(accounts) =
         super::egress::model_account_routes(profiles.accounts.clone(), deployment_secrets.as_ref())
@@ -880,6 +900,9 @@ pub(super) async fn product_state(
         product = product
             .with_workspaces(workspace_service)
             .with_cloud_boxes(cloud_boxes_service);
+        if let Some(desk) = cloud_aws_service {
+            product = product.with_cloud_aws(desk);
+        }
     }
     #[cfg(unix)]
     if let Some(github) = github {
@@ -1099,6 +1122,7 @@ pub(super) async fn product_state(
         restart,
         sandboxes,
         deployment_secrets,
+        github_app,
     })
 }
 
@@ -1990,6 +2014,10 @@ async fn conversations(
     service.bind_commands(storage.clone());
     service.bind_agent_tool_audit(Arc::new(
         DurableAgentToolAudit::new(root.join("audit").join("agent-tools"), clock.clone())
+            .map_err(|error| RunError::Agent(error.to_string()))?,
+    ));
+    service.bind_connector_use_audit(Arc::new(
+        DurableConnectorUseAudit::new(root.join("audit").join("connector-use"), clock.clone())
             .map_err(|error| RunError::Agent(error.to_string()))?,
     ));
     service.bind_changes_audit(Arc::new(

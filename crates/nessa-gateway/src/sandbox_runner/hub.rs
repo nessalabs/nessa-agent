@@ -103,6 +103,7 @@ struct Links {
     derivations: u64,
     derived: BTreeMap<SandboxId, u64>,
     holds: BTreeMap<SandboxId, u64>,
+    uploaded: BTreeMap<SandboxId, (InstanceKey, String, RunnerSnapshot)>,
 }
 
 impl Links {
@@ -150,6 +151,14 @@ impl RunnerHub {
 
     pub fn admission(&self) -> &Arc<RunnerAdmission> {
         &self.admission
+    }
+
+    pub fn uploaded(&self, key: &InstanceKey, upload: &str) -> Option<RunnerSnapshot> {
+        self.links()
+            .uploaded
+            .get(&key.sandbox)
+            .filter(|(of, id, _)| of == key && id == upload)
+            .map(|(_, _, taken)| taken.clone())
     }
 
     fn links(&self) -> MutexGuard<'_, Links> {
@@ -651,7 +660,7 @@ impl RunnerHub {
         if request.conversation_id != admitted.conversation {
             return refused(MintRefusal::RunNotLive);
         }
-        self.turn_tokens.mint(admitted, request).await
+        self.turn_tokens.mint(admitted, request, term).await
     }
 
     fn settle_snapshot(&self, key: &InstanceKey, request: String, answer: SnapshotAnswer) {
@@ -816,6 +825,7 @@ impl RunnerLink for RunnerHub {
     ) -> Result<RunnerSnapshot, ControllerError> {
         let epoch = self.admission.controller().term().epoch.get();
         let (sender, answer) = oneshot::channel();
+        let upload_id = upload.as_ref().map(|upload| upload.id.clone());
         let request = {
             let mut links = self.links();
             links.next += 1;
@@ -859,12 +869,24 @@ impl RunnerLink for RunnerHub {
             }
         };
         match answered {
-            Ok(snapshotted) if snapshotted.cmd_epoch == epoch => Ok(RunnerSnapshot {
-                bytes: snapshotted.bytes,
-                sha256: nessa_sandbox::domain::parse_hex(&snapshotted.sha256).ok_or_else(|| {
-                    ControllerError::Runner("a snapshot digest is not sha256 hex".to_owned())
-                })?,
-            }),
+            Ok(snapshotted) if snapshotted.cmd_epoch == epoch => {
+                let taken = RunnerSnapshot {
+                    bytes: snapshotted.bytes,
+                    sha256: nessa_sandbox::domain::parse_hex(&snapshotted.sha256).ok_or_else(
+                        || {
+                            ControllerError::Runner(
+                                "a snapshot digest is not sha256 hex".to_owned(),
+                            )
+                        },
+                    )?,
+                };
+                if let Some(id) = upload_id {
+                    self.links()
+                        .uploaded
+                        .insert(key.sandbox.clone(), (key.clone(), id, taken.clone()));
+                }
+                Ok(taken)
+            }
             Ok(_) => Err(ControllerError::Runner(
                 "a snapshot answered another epoch's request".to_owned(),
             )),

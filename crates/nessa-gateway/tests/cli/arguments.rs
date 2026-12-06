@@ -498,6 +498,66 @@ fn deployment_commands_parse_and_anything_else_prints_their_help() {
             confirm: "acme".into()
         })
     );
+    assert_eq!(
+        parse(&args(&[
+            "deployment",
+            "adopt-restore",
+            "--source-url",
+            "postgres://scratch",
+            "--confirm",
+            "acme"
+        ]))
+        .unwrap(),
+        Command::Deployment(DeploymentCommand::AdoptRestore {
+            source_url: "postgres://scratch".into(),
+            confirm: "acme".into()
+        })
+    );
+    assert_eq!(
+        parse(&args(&[
+            "deployment",
+            "import-sandbox-ca",
+            "--cert",
+            "/run/root.pem",
+            "--key",
+            "/run/root.key"
+        ]))
+        .unwrap(),
+        Command::Deployment(DeploymentCommand::ImportSandboxCa {
+            cert: "/run/root.pem".into(),
+            key: "/run/root.key".into(),
+            if_absent: false,
+        })
+    );
+    assert_eq!(
+        parse(&args(&[
+            "deployment",
+            "import-sandbox-ca",
+            "--cert",
+            "/run/root.pem",
+            "--key",
+            "/run/root.key",
+            "--if-absent"
+        ]))
+        .unwrap(),
+        Command::Deployment(DeploymentCommand::ImportSandboxCa {
+            cert: "/run/root.pem".into(),
+            key: "/run/root.key".into(),
+            if_absent: true,
+        })
+    );
+    for more in [vec!["--replace"], vec!["--if-absent", "--if-absent"]] {
+        let mut asked = vec![
+            "deployment",
+            "import-sandbox-ca",
+            "--cert",
+            "/run/root.pem",
+            "--key",
+            "/run/root.key",
+        ];
+        asked.extend(more);
+        assert!(parse(&args(&asked)).is_err(), "{asked:?}");
+    }
     for help in [vec!["deployment"], vec!["deployment", "--help"]] {
         assert_eq!(
             parse(&args(&help)).unwrap(),
@@ -510,6 +570,41 @@ fn deployment_commands_parse_and_anything_else_prints_their_help() {
         vec!["deployment", "recreate", "--confirm", "--yes"],
         vec!["deployment", "check", "now"],
         vec!["deployment", "destroy"],
+        vec!["deployment", "adopt-restore", "--confirm", "acme"],
+        vec!["deployment", "import-sandbox-ca"],
+        vec!["deployment", "import-sandbox-ca", "--cert", "/run/root.pem"],
+        vec![
+            "deployment",
+            "import-sandbox-ca",
+            "--key",
+            "/run/root.key",
+            "--cert",
+            "/run/root.pem",
+        ],
+        vec![
+            "deployment",
+            "import-sandbox-ca",
+            "--cert",
+            "--key",
+            "--key",
+            "/run/root.key",
+        ],
+        vec![
+            "deployment",
+            "adopt-restore",
+            "--source-url",
+            "--confirm",
+            "--confirm",
+            "acme",
+        ],
+        vec![
+            "deployment",
+            "adopt-restore",
+            "--confirm",
+            "acme",
+            "--source-url",
+            "postgres://scratch",
+        ],
     ] {
         assert_eq!(parse(&args(&refused)).unwrap_err(), DEPLOYMENT_HELP);
     }

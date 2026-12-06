@@ -24,10 +24,12 @@ export function RadioList({
   label,
   items,
   disabled = false,
+  flat = false,
 }: {
   label: string
   items: readonly RadioItem[]
   disabled?: boolean
+  flat?: boolean
 }) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const enabled = items.flatMap((item, at) => (item.disabled ? [] : [at]))
@@ -48,6 +50,7 @@ export function RadioList({
     <div
       className="teams-card teams-choices"
       role="radiogroup"
+      data-flat={flat || undefined}
       aria-label={label}
       aria-disabled={disabled || undefined}
       onKeyDown={keys}

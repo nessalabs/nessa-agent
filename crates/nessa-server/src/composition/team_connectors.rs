@@ -26,6 +26,7 @@ pub(crate) async fn compose(
     config: &Environment,
     bound: SocketAddr,
     secrets: Option<&super::stores::secrets::DeploymentSecrets>,
+    github_app: Option<&super::github_app::TeamGithubApp>,
 ) -> Result<ProductRouteState, RunError> {
     if !leader.is_local() {
         return Ok(product);
@@ -73,7 +74,7 @@ pub(crate) async fn compose(
         Arc::new(http),
         Arc::new(SystemAuthClock),
         Arc::new(OsEntropy),
-        audit,
+        audit.clone(),
         site.clone(),
     ));
     if let Some(service) = product.conversation.service.clone() {
@@ -92,7 +93,14 @@ pub(crate) async fn compose(
         site.redirect_uri(),
         Arc::new(OneDeployment::new(LOCAL_DEPLOYMENT, owner.clone())),
     ));
-    Ok(product.with_team_connectors(owner, host))
+    let product = product.with_team_connectors(owner, host);
+    Ok(match github_app {
+        Some(app) => product.with_github_app(
+            app.registrations(site.origin.clone(), audit),
+            app.tokens.clone(),
+        ),
+        None => product,
+    })
 }
 
 fn loopback(bound: SocketAddr) -> SocketAddr {
