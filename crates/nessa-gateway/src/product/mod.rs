@@ -124,5 +124,7 @@ pub use conversation::dispatch as dispatch_conversation;
 pub use socket::HostProductFixture;
 
 mod trusted_apps;
+mod usage;
+pub use usage::UsageRoutes;
 mod vault;
 pub use vault::VaultRoutes;

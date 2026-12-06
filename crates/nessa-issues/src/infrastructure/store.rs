@@ -1,7 +1,7 @@
 use crate::application::{
-    Appender, CommitRefusal, Decided, DecisionRecord, IssueCursor, IssueFilter, IssueFuture,
-    IssuePage, IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer, PolicyUnavailable,
-    ProjectCount, StoreError, ThreadAction, ThreadFacts,
+    Appender, CommitRefusal, Decided, DecisionRecord, IssueActivity, IssueCursor, IssueFilter,
+    IssueFuture, IssuePage, IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer,
+    PolicyUnavailable, ProjectCount, StoreError, ThreadAction, ThreadFacts,
 };
 use crate::domain::{
     Actor, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
@@ -1571,6 +1571,68 @@ impl IssueStore for LocalIssueStore {
                     Ok(ProjectCount {
                         project: ProjectId::new(&project).map_err(|_| unreadable("project"))?,
                         open: u32::try_from(open).map_err(|_| unreadable("open count"))?,
+                    })
+                })
+                .collect()
+        })
+    }
+
+    fn activity(
+        &self,
+        organization: OrganizationId,
+        from_ms: i64,
+        to_ms: i64,
+    ) -> IssueFuture<'_, Vec<IssueActivity>> {
+        self.run(move |connection| {
+            let transaction = connection.transaction().map_err(failed)?;
+            let mut counts = std::collections::BTreeMap::<[String; 4], (u32, u32)>::new();
+            for (closed, sql) in [
+                (
+                    false,
+                    "SELECT owner_kind, owner_id, created_by_kind, created_by, COUNT(*) FROM issues \
+                     WHERE organization_id = ?1 AND created_at >= ?2 AND created_at < ?3 \
+                     GROUP BY owner_kind, owner_id, created_by_kind, created_by",
+                ),
+                (
+                    true,
+                    "SELECT i.owner_kind, i.owner_id, e.author_kind, e.author, COUNT(*) \
+                     FROM issues i JOIN entries e ON e.issue = i.id \
+                     WHERE i.organization_id = ?1 AND e.kind = 'event' AND e.at >= ?2 AND e.at < ?3 \
+                     AND json_extract(e.body, '$.type') = 'statusChanged' \
+                     AND json_extract(e.body, '$.to') IN ('done', 'canceled') \
+                     AND json_extract(e.body, '$.from') NOT IN ('done', 'canceled') \
+                     GROUP BY i.owner_kind, i.owner_id, e.author_kind, e.author",
+                ),
+            ] {
+                let mut statement = transaction.prepare(sql).map_err(failed)?;
+                let found = statement
+                    .query_map(params![organization.as_str(), from_ms, to_ms], |row| {
+                        Ok((
+                            [row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?],
+                            row.get::<_, i64>(4)?,
+                        ))
+                    })
+                    .map_err(failed)?
+                    .collect::<Result<Vec<([String; 4], i64)>, _>>()
+                    .map_err(failed)?;
+                for (key, count) in found {
+                    let count = u32::try_from(count).map_err(|_| unreadable("activity count"))?;
+                    let entry = counts.entry(key).or_default();
+                    if closed {
+                        entry.1 = count;
+                    } else {
+                        entry.0 = count;
+                    }
+                }
+            }
+            counts
+                .into_iter()
+                .map(|([owner_kind, owner_id, actor_kind, actor_id], (created, closed))| {
+                    Ok(IssueActivity {
+                        owner: owner_from(organization.as_str(), &owner_kind, &owner_id)?,
+                        actor: actor(&actor_kind, &actor_id)?,
+                        created,
+                        closed,
                     })
                 })
                 .collect()

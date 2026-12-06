@@ -9,7 +9,7 @@ use nessa_sql::{params, Dialect, Row, SqlError, SqlSchema, SqlStore, Tx};
 use crate::application::{
     AccountSpend, AccountsAt, AdmitRequest, Attribution, BudgetRefusal, CostLimitStore,
     EgressStore, EgressStoreError, Held, LimitApplied, RowEnd, RowPage, RowQuery, TurnRevocations,
-    UsageRead,
+    UsageGrouping, UsageQuery, UsageRead, UsageTotal, UsageTotals, UsageWindow,
 };
 use crate::domain::{
     removal_fingerprint, Admission, BudgetScope, CacheTtl, CostLimit, CostMicros, InputBucket,
@@ -723,6 +723,71 @@ impl SqlLedger {
         )?)
     }
 
+    fn summary_now(
+        &self,
+        window: &UsageWindow,
+        by: &UsageGrouping,
+    ) -> Result<UsageTotals, EgressStoreError> {
+        let (key, team) = match by {
+            UsageGrouping::Organization => ("organization_id", None),
+            UsageGrouping::Team => ("owning_group_id", None),
+            UsageGrouping::Person { team } => ("initiator_id", team.clone()),
+        };
+        const SUMS: &str = "CAST(COALESCE(SUM(cost_micros), 0) AS BIGINT), COUNT(*),
+            COUNT(DISTINCT store_incarnation || '/' || conversation_id || '/' || turn_id),
+            COUNT(DISTINCT conversation_id)";
+        const SENT: &str = "organization_id = ?1 AND admitted_at_ms >= ?2 AND admitted_at_ms < ?3
+            AND (CAST(?4 AS TEXT) IS NULL OR owning_group_id = CAST(?4 AS TEXT))
+            AND outcome NOT IN ('refused_budget', 'refused_key_removed')";
+        let total = |found: &Row, key: String| -> Result<UsageTotal, EgressStoreError> {
+            let count = |at: usize| -> Result<u64, EgressStoreError> {
+                u64::try_from(found.get::<i64>(at)?).map_err(|_| corrupt("a usage count"))
+            };
+            Ok(UsageTotal {
+                key,
+                cost: micros(found.get(2)?)?,
+                requests: count(3)?,
+                turns: count(4)?,
+                conversations: count(5)?,
+            })
+        };
+        self.store.read(|tx| {
+            let found = tx.query(
+                &format!(
+                    "SELECT 0, {key}, {SUMS}, CAST(0 AS BIGINT) FROM model_usage WHERE {SENT} GROUP BY {key}
+                     UNION ALL
+                     SELECT 1, '', {SUMS},
+                       CAST(COALESCE((SELECT MAX(settled_at_ms) FROM model_usage WHERE organization_id = ?1), 0) AS BIGINT)
+                     FROM model_usage WHERE {SENT}"
+                ),
+                params![
+                    window.organization.clone(),
+                    as_i64(window.from_ms)?,
+                    as_i64(window.to_ms)?,
+                    team
+                ],
+            )?;
+            let mut rows = Vec::new();
+            let mut whole = None;
+            for each in &found {
+                if each.get::<i64>(0)? == 0 {
+                    rows.push(total(each, each.get(1)?)?);
+                } else {
+                    let as_of = u64::try_from(each.get::<i64>(6)?)
+                        .map_err(|_| corrupt("a settle time"))?;
+                    whole = Some((total(each, String::new())?, as_of));
+                }
+            }
+            rows.sort_by(|left, right| left.key.cmp(&right.key));
+            let (total, as_of_ms) = whole.ok_or_else(|| corrupt("a usage total"))?;
+            Ok(UsageTotals {
+                rows,
+                total,
+                as_of_ms,
+            })
+        })
+    }
+
     fn accounts_now(&self, current: bool) -> Result<AccountsAt, EgressStoreError> {
         self.store.read(|tx| {
             let now = self.now(tx)?;
@@ -862,6 +927,20 @@ impl UsageRead for Ledger {
 
     async fn spend(&self) -> Result<AccountsAt, EgressStoreError> {
         self.0.blocking(|ledger| ledger.accounts_now(true)).await
+    }
+}
+
+#[async_trait]
+impl UsageQuery for Ledger {
+    async fn summary(
+        &self,
+        window: &UsageWindow,
+        by: &UsageGrouping,
+    ) -> Result<UsageTotals, EgressStoreError> {
+        let (window, by) = (window.clone(), by.clone());
+        self.0
+            .blocking(move |ledger| ledger.summary_now(&window, &by))
+            .await
     }
 }
 

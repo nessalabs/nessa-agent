@@ -5662,6 +5662,51 @@ async fn a_cancelled_grant_change_keeps_its_permit_until_the_write_finishes() {
     );
 }
 
+#[tokio::test]
+async fn creations_count_each_creators_new_conversations_under_the_owner_they_were_made_for() {
+    use crate::application::{ConversationCreations, CreationCount};
+    let Opened { store, path, .. } = &opened();
+    for (owner, at) in [
+        ("alice", 100),
+        ("alice", 150),
+        ("bob", 199),
+        ("alice", 99),
+        ("alice", 200),
+    ] {
+        store
+            .create(owned_by(&new_id(), "org", owner, at))
+            .await
+            .unwrap();
+    }
+    store
+        .create(owned_by(&new_id(), "other", "alice", 120))
+        .await
+        .unwrap();
+    store
+        .create(owned_by(&new_id(), "org", "bob", 130))
+        .await
+        .unwrap();
+    let elsewhere = new_id();
+    store
+        .create(owned_by(&elsewhere, "org", "bob", 131))
+        .await
+        .unwrap();
+    raw(path)
+        .execute(
+            "UPDATE conversations SET app_namespace = 'ext.app' WHERE id = ?1",
+            [elsewhere.to_string()],
+        )
+        .unwrap();
+    let counted = store.creations(&org(), 100, 200).await.unwrap();
+    let person = |name: &str, count| CreationCount {
+        owner: nessa_auth::domain::Owner::person(org(), PrincipalId::new(name).unwrap()),
+        creator: PrincipalId::new(name).unwrap(),
+        count,
+    };
+    assert_eq!(counted, vec![person("alice", 2), person("bob", 2)]);
+    assert!(store.creations(&org(), 201, 300).await.unwrap().is_empty());
+}
+
 #[path = "store/model_changes.rs"]
 mod model_changes;
 

@@ -460,4 +460,4 @@ fn unavailable(id: &str, error: &EgressStoreError) -> OutgoingMessage {
 
 #[cfg(test)]
 #[path = "../../tests/product/budgets.rs"]
-mod tests;
+pub(super) mod tests;

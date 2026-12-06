@@ -970,6 +970,15 @@ pub struct CreationCount { pub owner: Owner, pub creator: PrincipalId, pub count
 
 `usage.summary` is put together in the gateway handler `crates/nessa-gateway/src/product/usage.rs` (P3-3) from three sources: `UsageQuery`, `IssueStore::activity` and `ConversationStore::creations`. `nessa-model-egress` reads none of the conversation or issue stores (m6).
 
+**As built (P3-3a).**
+- `UsageQuery` has one method so far, `summary(&UsageWindow, &UsageGrouping) -> UsageTotals`. `UsageWindow` carries the organization. `UsageTotals` is `{rows, total, as_of_ms}`: every group of the window (unpaged, ordered by key), the whole window under the same filter, and the newest `settled_at_ms` of the organization's ledger (0 when it has none), all read in one statement. `UsageTotal` is `{key, cost, requests, turns, conversations}`. Rows that never reached a provider (`refused_*`) are not counted. `account_status`, `reconciled_through` and `unattributed` arrive with their first reader (P3-3b reads spend through `budget.list`; P3-3c adds the other two).
+- The handler joins the three sources by subject and pages the joined rows by subject key, 1000 a page; the cursor is the last key. A subject with work and no spend has a row, so the ledger cannot page.
+- `IssueStore::activity` counts a close as a `statusChanged` entry from an open status to `done` or `canceled`.
+- There is no `ConversationStore` trait yet, so `creations` is a port of its own, `ConversationCreations`, on `LocalConversationStore`. It counts by the owner a conversation was made for (`creation_owner_*`), in the default app namespace.
+- `UtcDay` is in `nessa-model-egress::domain`.
+- Refusals: `invalid_request`, `usage_window_too_long`, `budget_subject_not_found` (the team filter), `budget_store_unavailable` (any of the three sources).
+- Feature file: `design/features/gateway/usage-summary.md`.
+
 **Reconciliation.** A `Scheduler` job runs on the leader of each deployment, daily, after the provider's day is final. For each payer and UTC day, it compares `ProviderUsageReport::day` with the ledger's `SUM(cost_micros)`.
 - It writes `provider_days(payer_kind, payer_id, provider, day, provider_micros, ledger_micros, unattributed_micros, checked_at_ms)`. The reconciler is the only writer.
 - It records an audit event and the metric `nessa.egress.reconcile_drift_micros`. Drift above max(1 %, $1) alerts.

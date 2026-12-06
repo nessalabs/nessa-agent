@@ -48,26 +48,16 @@
         {
           "def": "ConversationErrorCode",
           "op": "appendEnum",
-          "values": ["model_account_missing"],
+          "values": [
+            "model_account_missing"
+          ],
           "descriptionAppend": "model_account_missing: neither the owning group nor the organization has a key for the profile's provider."
         }
       ]
     },
     "P3-3": {
-      "methods": {
-        "usage.summary": {
-          "params": "UsageSummaryParams",
-          "grant": "usage.read",
-          "lane": "requests",
-          "result": "UsageSummaryResult"
-        }
-      },
-      "surfaceHints": {
-        "usage.summary": {
-          "readOnly": true,
-          "destructive": false
-        }
-      },
+      "methods": {},
+      "surfaceHints": {},
       "edits": []
     }
   }

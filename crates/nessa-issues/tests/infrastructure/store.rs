@@ -1418,3 +1418,171 @@ async fn a_project_holds_work_only_under_the_owner_that_keeps_its_issues() {
     assert!(!store.holds_project(&owner("b"), "default").unwrap());
     assert!(!store.holds_project(&owner("a"), "ch_elsewhere").unwrap());
 }
+
+async fn moved(
+    store: &LocalIssueStore,
+    owner: &Owner,
+    id: &IssueId,
+    to: PersonMove,
+    by: Actor,
+    at: i64,
+) {
+    let issue = store
+        .read(owner.clone(), id.clone())
+        .await
+        .unwrap()
+        .unwrap();
+    let change = issue.person_move(issue.version, to, at).unwrap();
+    let after = match to {
+        PersonMove::Close => Status::Done,
+        PersonMove::Cancel => Status::Canceled,
+        _ => Status::Todo,
+    };
+    let entry = Entry {
+        id: EntryId::mint(),
+        issue: id.clone(),
+        at,
+        author: by,
+        kind: EntryKind::Event(IssueEvent::StatusChanged {
+            from: issue.status,
+            to: after,
+        }),
+    };
+    store
+        .commit(owner.clone(), issue.version, change, vec![entry])
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn activity_counts_what_each_actor_opened_and_closed_in_the_window() {
+    let (_directory, store) = store();
+    let organization = OrganizationId::new("org").unwrap();
+    let team = Owner::new(
+        organization.clone(),
+        OwnerRef::parse("group", "grp_red").unwrap(),
+    );
+    let person = Actor::Person(PrincipalId::new("p").unwrap());
+    let agent = Actor::Thread(thread("t1"));
+    let at = |title: &str, created_at: i64, by: &Actor| {
+        let mut new = draft(title);
+        new.issue.created_at = created_at;
+        new.issue.created_by = by.clone();
+        new.opened.author = by.clone();
+        new.opened.at = created_at;
+        new
+    };
+    let first = store
+        .create(team.clone(), at("One", 100, &person))
+        .await
+        .unwrap()
+        .unwrap();
+    let second = store
+        .create(team.clone(), at("Two", 150, &agent))
+        .await
+        .unwrap()
+        .unwrap();
+    store
+        .create(team.clone(), at("Before", 99, &person))
+        .await
+        .unwrap()
+        .unwrap();
+    store
+        .create(team.clone(), at("After", 200, &person))
+        .await
+        .unwrap()
+        .unwrap();
+    let mine = store
+        .create(owner("p"), at("Mine", 120, &person))
+        .await
+        .unwrap()
+        .unwrap();
+    let elsewhere = Owner::person(
+        OrganizationId::new("other").unwrap(),
+        PrincipalId::new("p").unwrap(),
+    );
+    let theirs = store
+        .create(elsewhere.clone(), at("Theirs", 120, &person))
+        .await
+        .unwrap()
+        .unwrap();
+    moved(
+        &store,
+        &team,
+        &first.id,
+        PersonMove::Close,
+        agent.clone(),
+        110,
+    )
+    .await;
+    moved(
+        &store,
+        &team,
+        &first.id,
+        PersonMove::Reopen,
+        person.clone(),
+        120,
+    )
+    .await;
+    moved(
+        &store,
+        &team,
+        &first.id,
+        PersonMove::Cancel,
+        person.clone(),
+        130,
+    )
+    .await;
+    moved(
+        &store,
+        &team,
+        &second.id,
+        PersonMove::Close,
+        person.clone(),
+        199,
+    )
+    .await;
+    moved(
+        &store,
+        &owner("p"),
+        &mine.id,
+        PersonMove::Close,
+        person.clone(),
+        200,
+    )
+    .await;
+    moved(
+        &store,
+        &elsewhere,
+        &theirs.id,
+        PersonMove::Close,
+        person.clone(),
+        130,
+    )
+    .await;
+
+    let activity = store
+        .activity(organization.clone(), 100, 200)
+        .await
+        .unwrap();
+    let row = |owner: &Owner, actor: &Actor, created, closed| IssueActivity {
+        owner: owner.clone(),
+        actor: actor.clone(),
+        created,
+        closed,
+    };
+    assert_eq!(activity.len(), 3);
+    for expected in [
+        row(&team, &person, 1, 2),
+        row(&team, &agent, 1, 1),
+        row(&owner("p"), &person, 1, 0),
+    ] {
+        assert!(activity.contains(&expected), "{expected:?} in {activity:?}");
+    }
+    assert!(store
+        .activity(organization, 201, 300)
+        .await
+        .unwrap()
+        .is_empty());
+}
