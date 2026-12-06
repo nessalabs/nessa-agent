@@ -5,8 +5,8 @@ use nessa_agent_launch::protocol::{
 };
 use nessa_agent_launch::spec::{
     codex_config_file, environment, fingerprint, fixed_text, launch_spec, process_environment,
-    resolve, AgentLaunchSpec, CodexDelivery, EgressProvider, LaunchAgent, Placeholder,
-    SessionSettings, CLAUDE_ACP_VERSION, CODEX_ACP_VERSION, CODEX_DELIVERY, HELPER_TTL_MS,
+    AgentLaunchSpec, CodexDelivery, EgressProvider, LaunchAgent, Placeholder, SessionSettings,
+    CLAUDE_ACP_VERSION, CODEX_ACP_VERSION, CODEX_DELIVERY, HELPER_TTL_MS,
 };
 use serde_json::{json, Value};
 use std::collections::BTreeMap;

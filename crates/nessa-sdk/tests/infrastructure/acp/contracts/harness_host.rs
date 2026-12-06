@@ -114,7 +114,7 @@ impl HarnessHost for LocalHost {
 }
 
 #[tokio::test]
-async fn a_binding_on_a_host_runs_there_with_the_same_events_approvals_and_close() {
+async fn spec_ttoken_006_a_session_on_a_host_names_the_hosts_credential_helper() {
     let _process_slot = process_test_slot().await;
     // The binding's own workspace is not where the harness runs.
     let (_here, binding) = test_acp_binding("permission", 16);

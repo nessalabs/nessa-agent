@@ -130,7 +130,7 @@ mod cwd_tests {
     use super::*;
 
     #[test]
-    fn a_helper_and_the_runner_name_the_same_socket_under_any_root() {
+    fn spec_ttoken_006_a_helper_and_the_runner_name_the_same_socket_under_any_root() {
         for paths in [
             RunnerPaths::system(),
             RunnerPaths::under("/a/long/rebased/root"),

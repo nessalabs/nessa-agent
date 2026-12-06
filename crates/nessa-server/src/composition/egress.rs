@@ -99,8 +99,8 @@ fn workload_listener(
     place: &Place,
     sandboxes: Arc<dyn SandboxSecrets>,
 ) -> Result<WorkloadListener, RunError> {
-    let deployment = DeploymentId::new(&place.deployment_name())
-        .map_err(|error| failed("deployment")(&error))?;
+    let deployment =
+        DeploymentId::new(place.deployment_name()).map_err(|error| failed("deployment")(&error))?;
     let first = issue_egress_server(sandboxes.as_ref(), &deployment, SERVER_CERTIFICATE_TTL)
         .map_err(|error| failed("egress certificate")(&format!("{error:?}")))?;
     let root = first.workload_root_pem.clone();

@@ -50,5 +50,5 @@ None yet.
 - `spec_ttoken_003_*`, `spec_ttoken_004_*` in `crates/nessa-model-egress/tests/workload_tls.rs`.
 - `spec_ttoken_005_turn_tokens_are_checked_with_the_deployment_signers_public_row` in `crates/nessa-server/src/composition/stores/secrets.rs`.
 - Model `gateway-model-egress` (`TokenTurnBound`, `PayerFromToken`).
-- `a_binding_on_a_host_runs_there_with_the_same_events_approvals_and_close` (the session's `apiKeyHelper`) in `crates/nessa-sdk/tests/infrastructure/acp/contracts/harness_host.rs`; `a_helper_and_the_runner_name_the_same_socket_under_any_root` in `crates/nessa-sandbox-runner/src/domain/paths.rs`.
+- `spec_ttoken_006_a_session_on_a_host_names_the_hosts_credential_helper` (a host run with the same events, approvals and close, and the session's `apiKeyHelper`) in `crates/nessa-sdk/tests/infrastructure/acp/contracts/harness_host.rs`; `spec_ttoken_006_a_helper_and_the_runner_name_the_same_socket_under_any_root` in `crates/nessa-sandbox-runner/src/domain/paths.rs`.
 - Stress step `sandboxEgress`: a team project made in the sandbox gateway's window, its first message typed there, the sandboxed turn's model call answered 200 through runner, workload certificate and egress, paid with the team's key, and the turn's token then refused without a certificate (no HTTP answer) and on the loopback listener (401). Run locally as root: 5/5 held.

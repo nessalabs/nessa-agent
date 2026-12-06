@@ -35,7 +35,6 @@ export const waiting = {
 const INSTANCE = "sandbox-egress"
 const TURN_UIDS = [20_000, 20_999]
 
-/** The text after `marker` in a turn's answer, as `key=value` lines; `null` when it ended otherwise. */
 async function reported(stack, conversationId, text, label, say, marker) {
   let turn
   await waitFor(async () => {
@@ -81,11 +80,6 @@ async function said(stack, conversationId, phrase, label, say, marker = SAYS.egr
   return reported(stack, conversationId, text, label, say, marker)
 }
 
-/**
- * A team with a profile and its own key for the provider, and a project the
- * team owns, made in the sandbox gateway's window; the window is left on the
- * project's new chat.
- */
 async function teamProject(run, stack, step, say) {
   const fake = run.stack.fixtures.modelProvider
   const admin = await connectClient(stack.gateway, INSTANCE)
@@ -135,7 +129,6 @@ async function teamProject(run, stack, step, say) {
   }
 }
 
-/** Types `text` as the first message of the project's new chat; its conversation id, or `null`. */
 async function startTeamChat(stack, text) {
   const home = stack.page.locator(`${css.focusedPane} ${css.paneHome}`)
   await home.locator(css.field).waitFor({ timeout: 15_000 })
@@ -144,7 +137,6 @@ async function startTeamChat(stack, text) {
   return waitFor(() => selectedStressConversation(stack.page, text), 30_000)
 }
 
-/** What the workload listener answers a caller with no certificate: never an HTTP answer. */
 function withoutCertificate(port, token) {
   return new Promise((resolve) => {
     const socket = tlsConnect({
@@ -169,7 +161,6 @@ function withoutCertificate(port, token) {
   })
 }
 
-/** What the egress's local listener, where every caller is the local workload, answers the token. */
 function asLocalWorkload(url, token) {
   return new Promise((resolve, reject) => {
     const body = JSON.stringify({ model: "claude-fake-1", max_tokens: 16, messages: [] })
