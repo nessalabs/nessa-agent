@@ -39,7 +39,7 @@ function fill(postgres, scratch, deployment) {
     "bash",
     [
       "-c",
-      'set -o pipefail; pg_dump --no-owner -n "$1" "$2" | psql -v ON_ERROR_STOP=1 -q "$3" >/dev/null',
+      'set -o pipefail; pg_dump --no-owner -n "$1" "$2" | sed "/^SET transaction_timeout = /d" | psql -v ON_ERROR_STOP=1 -q "$3" >/dev/null',
       "copy",
       `*_${suffix(deployment)}`,
       postgres,
