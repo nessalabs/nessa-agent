@@ -4,12 +4,15 @@ import {
   type AwsChange,
   type AwsSetupView,
   awsMoving,
+  awsNamed,
+  awsTile,
   awsPage,
   changesByPart,
   formToSend,
   laterAnswer,
   partChangeWords,
   partOf,
+  pointWords,
   profileDetail,
   reviewWords,
   takesAway,
@@ -183,30 +186,32 @@ it("says a profile's region and how it signs in", () => {
 })
 
 it("sends a form only once its needed fields are filled, trimmed", () => {
+  expect(formToSend({ gatewayAddress: " ", adminEmail: "a@b.co" })).toBeUndefined()
   expect(
-    formToSend({ gatewayAddress: " ", hostedZoneId: "", adminEmail: "a@b.co" }),
+    formToSend({ gatewayAddress: "team.example.com", adminEmail: "" }),
   ).toBeUndefined()
   expect(
-    formToSend({ gatewayAddress: "team.example.com", hostedZoneId: "", adminEmail: "" }),
-  ).toBeUndefined()
-  expect(
-    formToSend({
-      gatewayAddress: " Team.Example.com ",
-      hostedZoneId: " ",
-      adminEmail: " a@b.co ",
-    }),
+    formToSend({ gatewayAddress: " Team.Example.com ", adminEmail: " a@b.co " }),
   ).toEqual({ gatewayAddress: "team.example.com", adminEmail: "a@b.co" })
+})
+
+it("says where to point the name only when the stack made no record", () => {
+  expect(pointWords({ origin: "https://team.example.com" })).toBeUndefined()
+  expect(pointWords({})).toBeUndefined()
   expect(
-    formToSend({
-      gatewayAddress: "team.example.com",
-      hostedZoneId: "Z123",
-      adminEmail: "a@b.co",
-    }),
-  ).toEqual({
-    gatewayAddress: "team.example.com",
-    hostedZoneId: "Z123",
-    adminEmail: "a@b.co",
-  })
+    pointWords({ origin: "https://team.example.com", pointAt: "203.0.113.10" }),
+  ).toBe(
+    "Nessa made no DNS record for team.example.com. Point it at 203.0.113.10 where you keep its DNS.",
+  )
+  expect(pointWords({ pointAt: "203.0.113.10" })).toContain("the gateway’s name")
+})
+
+it("asks where the gateway answers only once the stack has settled", () => {
+  const named = steps.filter((step) => awsNamed(view(step)))
+  expect(named).toEqual(["protecting", "verifying", "ready", "notServing"])
+  expect(awsNamed(view("offering", "update"))).toBe(true)
+  expect(awsNamed(view("planning", "update"))).toBe(true)
+  expect(awsNamed(view("offering", "create"))).toBe(false)
 })
 
 it("reads a working step that says what went wrong as stopped, not moving", () => {
@@ -252,4 +257,29 @@ it("begins with a typed profile only when the list was cut short", () => {
   expect(profileToBegin({ profiles: [], whole: false }, undefined, "zebra")).toEqual({
     name: "zebra",
   })
+})
+
+it("reads an open setup as one tile on the Devices list", () => {
+  const tile = (step: AwsSetupView["step"], trouble?: { message: string }) =>
+    awsTile({
+      ...view(step),
+      profile: "team-admin",
+      region: "us-west-2",
+      ...(trouble ? { trouble } : {}),
+    })
+  expect(tile("following")).toEqual({
+    said: "Setting up",
+    status: "online",
+    kind: "team-admin · us-west-2",
+  })
+  expect(tile("removing").said).toBe("Removing")
+  expect(tile("following", { message: "AWS said no." })).toMatchObject({
+    said: "Stopped",
+    status: "offline",
+  })
+  expect(tile("ready")).toMatchObject({ said: "Ready", status: "ready" })
+  expect(tile("notServing")).toMatchObject({ said: "Not answering", status: "offline" })
+  for (const step of ["foreign", "offering", "shown", "undone", "removable"] as const)
+    expect(tile(step)).toMatchObject({ said: "Waiting for you", status: "offline" })
+  for (const step of steps) expect(tile(step).said).not.toBe("")
 })

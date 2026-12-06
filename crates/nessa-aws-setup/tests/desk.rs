@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use nessa_aws_setup::application::{
     Accounts, Answer, Change, Desk, DeskError, DeskView, Evidence, Form, GatewayOrigin, Opened,
-    Press, Release, ReleaseSource, Releases, StackError, Stacks, Stage, Write,
+    Press, Release, ReleaseSource, Releases, Served, StackError, Stacks, Stage, Write,
 };
 use nessa_aws_setup::domain::{
     ChangeSetId, ExecuteAnswer, Lifetime, Offer, Profile, ProfileKind, Run, Seen, Settled, Step,
@@ -74,10 +74,17 @@ impl Releases for NeverServing {
 
 struct Named;
 
+fn team() -> Served {
+    Served {
+        origin: "https://team.example.com".to_owned(),
+        point_at: Some("203.0.113.10".to_owned()),
+    }
+}
+
 #[async_trait]
 impl GatewayOrigin for Named {
-    async fn origin(&self) -> Result<Option<String>, StackError> {
-        Ok(Some("https://team.example.com".to_owned()))
+    async fn served(&self) -> Result<Option<Served>, StackError> {
+        Ok(Some(team()))
     }
 }
 
@@ -119,7 +126,6 @@ fn audited(
 fn form() -> Form {
     Form {
         gateway_address: "team.example.com".to_owned(),
-        hosted_zone_id: None,
         admin_email: "admin@example.com".to_owned(),
     }
 }
@@ -1345,12 +1351,12 @@ struct Slow(Option<Gate>);
 
 #[async_trait]
 impl GatewayOrigin for Slow {
-    async fn origin(&self) -> Result<Option<String>, StackError> {
+    async fn served(&self) -> Result<Option<Served>, StackError> {
         match &self.0 {
             Some((asked, go)) => {
                 asked.notify_one();
                 go.notified().await;
-                Ok(Some("https://team.example.com".to_owned()))
+                Ok(Some(team()))
             }
             None => Ok(None),
         }
@@ -1390,23 +1396,20 @@ fn naming(go: Option<Gate>) -> Desk {
 async fn spec_awsdep_018_the_address_is_answered_only_for_the_open_setup() {
     let cloud = MemoryCloud::created("1.1.0", true);
     let desk = desk(&[("team", Some("eu-west-1"), &cloud)]);
-    assert_eq!(desk.origin(1).await, Err(DeskError::NoSetup));
+    assert_eq!(desk.served(1).await, Err(DeskError::NoSetup));
     let first = desk.begin("team", None, "admin").await.expect("a setup");
-    assert_eq!(
-        desk.origin(first.setup).await,
-        Ok(Some("https://team.example.com".to_owned()))
-    );
+    assert_eq!(desk.served(first.setup).await, Ok(Some(team())));
     let second = desk.begin("team", None, "admin").await.expect("a setup");
-    assert_eq!(desk.origin(first.setup).await, Err(DeskError::Stale));
+    assert_eq!(desk.served(first.setup).await, Err(DeskError::Stale));
     desk.close(second.setup, "admin").expect("closed");
-    assert_eq!(desk.origin(second.setup).await, Err(DeskError::NoSetup));
+    assert_eq!(desk.served(second.setup).await, Err(DeskError::NoSetup));
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn spec_awsdep_018_a_stack_that_names_no_address_is_answered_as_none() {
     let desk = naming(None);
     let begun = desk.begin("team", None, "admin").await.expect("a setup");
-    assert_eq!(desk.origin(begun.setup).await, Ok(None));
+    assert_eq!(desk.served(begun.setup).await, Ok(None));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1417,7 +1420,7 @@ async fn spec_awsdep_018_an_address_read_while_the_setup_is_left_is_not_answered
     let begun = desk.begin("team", None, "admin").await.expect("a setup");
     let asked = {
         let desk = desk.clone();
-        tokio::spawn(async move { desk.origin(begun.setup).await })
+        tokio::spawn(async move { desk.served(begun.setup).await })
     };
     reached.notified().await;
     desk.close(begun.setup, "admin").expect("closed");

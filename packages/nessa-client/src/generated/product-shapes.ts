@@ -1213,11 +1213,11 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   AwsSetupErrorCode:
     '{"type":["string"],"enum":["invalid_request","aws_setup_unavailable","aws_setup_not_open","aws_setup_moved_on","aws_profile_unknown","aws_region_needed","aws_denied","aws_unavailable","aws_stack_stuck","aws_audit_unavailable"]}',
   AwsSetupForm:
-    '{"type":["object"],"additionalProperties":false,"properties":{"gatewayAddress":{"type":["string"],"minLength":1,"maxLength":253},"hostedZoneId":{"type":["string"],"minLength":1,"maxLength":64},"adminEmail":{"type":["string"],"minLength":3,"maxLength":254}},"required":["gatewayAddress","adminEmail"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"gatewayAddress":{"type":["string"],"minLength":1,"maxLength":253},"adminEmail":{"type":["string"],"minLength":3,"maxLength":254}},"required":["gatewayAddress","adminEmail"]}',
   AwsSetupGatewayParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"type":["integer"],"minimum":0}},"required":["setup"]}',
   AwsSetupGatewayResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"origin":{"type":["string"],"minLength":1,"maxLength":512}},"required":[]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"origin":{"type":["string"],"minLength":1,"maxLength":512},"pointAt":{"type":["string"],"minLength":7,"maxLength":15}},"required":[]}',
   AwsSetupOffer: '{"type":["string"],"enum":["create","update"]}',
   AwsSetupPlanParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"type":["integer"],"minimum":0},"run":{"type":["integer"],"minimum":0},"form":{"$ref":"AwsSetupForm"}},"required":["setup","run"]}',

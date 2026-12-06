@@ -71,7 +71,7 @@ function gatewayAt(open: AwsSetupView | undefined) {
     approve: answer("approve", () => view("executing")),
     remove: answer("remove", () => view("removing")),
     again: answer("again", () => view("looking", { run: 2 })),
-    origin: async () => ok("https://team.example.com"),
+    served: async () => ok({ origin: "https://team.example.com" }),
     close: async () => {
       asked.push("close")
       state.open = undefined
@@ -304,14 +304,14 @@ it("does not read unread profiles as none, and asks again", async () => {
 
 it("says when the address could not be read, and reads it again", async () => {
   const { gateway } = gatewayAt(view("ready"))
-  const origin = gateway.origin
-  gateway.origin = async () => refused
+  const served = gateway.served
+  gateway.served = async () => refused
   await show(gateway)
   expect(disabled("connect")).toBe(true)
   expect(container.querySelector("[data-aws-address]")?.textContent).toBe(
     "Nessa could not read its address.",
   )
-  gateway.origin = origin
+  gateway.served = served
   await press("read-address")
   expect(container.querySelector("[data-aws-address]")?.textContent).toBe(
     "team.example.com",
@@ -375,7 +375,7 @@ it("reads the setup again after any press the gateway refused", async () => {
 
 it("names an address that is no origin as it was given", async () => {
   const { gateway } = gatewayAt(view("ready"))
-  gateway.origin = async () => ok("not an origin")
+  gateway.served = async () => ok({ origin: "not an origin" })
   const onConnect = await show(gateway)
   await press("connect")
   expect(onConnect).toHaveBeenCalledWith("not an origin")
@@ -436,7 +436,7 @@ it("keeps one status region and fills it, instead of adding one already filled",
 
 it("says when the stack names no address", async () => {
   const { gateway } = gatewayAt(view("ready"))
-  gateway.origin = async () => ok(undefined)
+  gateway.served = async () => ok({})
   await show(gateway)
   expect(container.querySelector("[data-aws-address]")?.textContent).toBe(
     "The stack names no address yet.",
@@ -489,3 +489,49 @@ it.each([
     expect(asked).toEqual(["again"])
   },
 )
+
+it("says where to point the name while the gateway is being asked", async () => {
+  const { gateway } = gatewayAt(view("verifying"))
+  gateway.served = async () =>
+    ok({ origin: "https://team.example.com", pointAt: "203.0.113.10" })
+  await show(gateway)
+  expect(container.querySelector("[data-aws-point]")?.textContent).toBe(
+    "Nessa made no DNS record for team.example.com. Point it at 203.0.113.10 where you keep its DNS.",
+  )
+})
+
+it("says nothing about pointing the name when the stack made its record", async () => {
+  const { gateway } = gatewayAt(view("verifying"))
+  await show(gateway)
+  expect(container.querySelector("[data-aws-point]")).toBeNull()
+})
+
+it("does not ask where the gateway answers before the stack has settled", async () => {
+  const { gateway } = gatewayAt(view("following"))
+  let asks = 0
+  gateway.served = async () => {
+    asks += 1
+    return ok({})
+  }
+  await show(gateway)
+  expect(asks).toBe(0)
+})
+
+it("names the address to point at when the gateway does not answer", async () => {
+  const { gateway } = gatewayAt(view("notServing"))
+  gateway.served = async () =>
+    ok({ origin: "https://team.example.com", pointAt: "203.0.113.10" })
+  await show(gateway)
+  expect(container.querySelector("[data-aws-point]")?.textContent).toContain(
+    "Point it at 203.0.113.10",
+  )
+})
+
+it("says so when it could not read where the name should point", async () => {
+  const { gateway } = gatewayAt(view("notServing"))
+  gateway.served = async () => refused
+  await show(gateway)
+  expect(container.querySelector("[data-aws-point]")?.textContent).toBe(
+    "Nessa could not read where its name should point.",
+  )
+})

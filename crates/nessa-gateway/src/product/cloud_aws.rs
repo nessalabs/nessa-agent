@@ -186,7 +186,6 @@ pub(super) async fn dispatch(
             Some(params) => {
                 let form = params.form.map(|form| Form {
                     gateway_address: form.gateway_address,
-                    hosted_zone_id: form.hosted_zone_id,
                     admin_email: form.admin_email,
                 });
                 answer(
@@ -208,8 +207,14 @@ pub(super) async fn dispatch(
             None => invalid(),
         },
         "cloud.aws.gateway" => match read::<AwsSetupGatewayParams>(&frame) {
-            Some(params) => match desk.origin(params.setup).await {
-                Ok(origin) => success(&frame.id, &AwsSetupGatewayResult { origin }),
+            Some(params) => match desk.served(params.setup).await {
+                Ok(served) => success(
+                    &frame.id,
+                    &AwsSetupGatewayResult {
+                        point_at: served.as_ref().and_then(|served| served.point_at.clone()),
+                        origin: served.map(|served| served.origin),
+                    },
+                ),
                 Err(error) => failure(&frame.id, code(&error).as_str()),
             },
             None => invalid(),

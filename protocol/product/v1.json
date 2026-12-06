@@ -13242,12 +13242,6 @@
           "minLength": 1,
           "maxLength": 253
         },
-        "hostedZoneId": {
-          "type": "string",
-          "description": "The Route 53 zone that holds the name, when AWS should make the record.",
-          "minLength": 1,
-          "maxLength": 64
-        },
         "adminEmail": {
           "type": "string",
           "description": "The first admin's email address.",
@@ -13325,6 +13319,12 @@
           "description": "The https origin the gateway answers at, absent while the stack names none.",
           "minLength": 1,
           "maxLength": 512
+        },
+        "pointAt": {
+          "type": "string",
+          "description": "The public address the name must be pointed at by hand, present only when the stack made no DNS record.",
+          "minLength": 7,
+          "maxLength": 15
         }
       },
       "required": [],

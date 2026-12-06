@@ -5,6 +5,7 @@ export const awsSetupFixture = "verification/desktop/fixtures/aws-setup/index.ht
 
 export const awsSetupStates = {
   cloud: { state: "profiles", stop: "add-cloud" },
+  listed: { state: "working", stop: "list" },
   profiles: { page: "profiles" },
   "many-profiles": { page: "profiles" },
   looking: { page: "looking" },
@@ -16,14 +17,14 @@ export const awsSetupStates = {
   refused: { page: "create" },
   review: { page: "review" },
   working: { page: "working" },
-  verifying: { page: "working" },
+  verifying: { page: "working", point: true },
   stopped: { page: "working" },
   ready: { page: "ready", address: true },
   update: { page: "update", address: true },
   "review-update": { page: "review" },
   undone: { page: "undone" },
   removable: { page: "removable" },
-  "not-serving": { page: "not-serving" },
+  "not-serving": { page: "not-serving", point: true },
 }
 
 export const awsSetupPage = (name) =>
@@ -32,6 +33,10 @@ export const awsSetupPage = (name) =>
 export async function openAwsSetup(page, name) {
   const state = awsSetupStates[name]
   await openPlace(page, names.devicesPlace)
+  if (state.stop === "list") {
+    await page.locator("[data-devices-aws]").waitFor()
+    return
+  }
   await page.locator(css.devicesAddAction).click()
   await page.locator('[data-devices-add="cloud"]').click()
   const tile = page.locator('[data-devices-add-cloud="aws"]')
@@ -47,6 +52,7 @@ export async function openAwsSetup(page, name) {
   for (const [field, value] of Object.entries(state.fill ?? {}))
     await page.locator(`[data-aws-field="${field}"]`).fill(value)
   if (state.address) await sheet.getByText("team.example.com").first().waitFor()
+  if (state.point) await sheet.getByText("203.0.113.10").first().waitFor()
   await sheet.evaluate((node) => {
     document.activeElement?.blur()
     for (let each = node; each; each = each.parentElement) each.scrollTop = 0

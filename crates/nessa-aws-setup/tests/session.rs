@@ -1,13 +1,13 @@
 use async_trait::async_trait;
 use nessa_aws::{AwsCredentials, AwsKeys, SecretValue, StaticKeys};
 use nessa_aws_setup::application::{
-    Answer, Audited, Change, Form, GatewayOrigin, HostImages, Plan, Release, Releases,
-    SetupSession, StackError, Stacks, Stage, Subject, Write,
+    Answer, Audited, Change, Form, GatewayOrigin, HostImages, Plan, Release, Releases, Served,
+    SetupSession, StackError, Stacks, Stage, Subject, Write, Zones,
 };
-use nessa_aws_setup::infrastructure::fake::{self, FakeCloudFormation};
+use nessa_aws_setup::infrastructure::fake::{self, FakeCloudFormation, FakeZone};
 use nessa_aws_setup::infrastructure::{
     CloudFormationStacks, GatewayRelease, KeyExport, MemoryAudit, MemoryCloud, ProfileKeys,
-    SsmHostImages, Template, DEPLOYMENT_TAG, STACK_NAME,
+    Route53Zones, SsmHostImages, Template, DEPLOYMENT_TAG, STACK_NAME,
 };
 use nessa_aws_setup::{ChangeSetId, ExecuteAnswer, Failure, Offer, Run, Seen, Settled, Step};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,9 +30,24 @@ struct FixedOrigin(String);
 
 #[async_trait]
 impl GatewayOrigin for FixedOrigin {
-    async fn origin(&self) -> Result<Option<String>, StackError> {
-        Ok(Some(self.0.clone()))
+    async fn served(&self) -> Result<Option<Served>, StackError> {
+        Ok(Some(Served {
+            origin: self.0.clone(),
+            point_at: None,
+        }))
     }
+}
+
+fn zones(cloud: &FakeCloudFormation) -> Arc<dyn Zones> {
+    Arc::new(
+        Route53Zones::new(
+            &cloud.endpoint(),
+            fake::REGION,
+            keys(),
+            Duration::from_secs(10),
+        )
+        .expect("the zone reader is built"),
+    )
 }
 
 fn images(cloud: &FakeCloudFormation) -> Arc<dyn HostImages> {
@@ -58,7 +73,6 @@ fn release(version: &str) -> Release {
 fn form() -> Form {
     Form {
         gateway_address: "team.example.com".to_owned(),
-        hosted_zone_id: None,
         admin_email: "admin@example.com".to_owned(),
     }
 }
@@ -194,7 +208,13 @@ fn client(cloud: &FakeCloudFormation) -> CloudFormationStacks {
         Duration::from_secs(10),
     )
     .expect("the client is built");
-    CloudFormationStacks::new(api, template(), images(cloud), Duration::from_millis(2))
+    CloudFormationStacks::new(
+        api,
+        template(),
+        images(cloud),
+        zones(cloud),
+        Duration::from_millis(2),
+    )
 }
 
 async fn serve() -> FakeCloudFormation {
@@ -677,7 +697,11 @@ fn mutations(cloud: &FakeCloudFormation) -> Vec<String> {
         .lock()
         .requests
         .iter()
-        .filter(|action| !action.starts_with("Describe") && !action.starts_with("AmazonSSM.Get"))
+        .filter(|action| {
+            !["Describe", "List", "AmazonSSM.Get"]
+                .iter()
+                .any(|read| action.starts_with(read))
+        })
         .cloned()
         .collect()
 }
@@ -728,7 +752,6 @@ async fn spec_awsdep_013_an_update_keeps_every_earlier_value_but_the_release() {
     let stacks = client(&cloud);
     let other = Form {
         gateway_address: "elsewhere.example.com".to_owned(),
-        hosted_zone_id: None,
         admin_email: "someone@example.com".to_owned(),
     };
     let plan = planned(
@@ -797,8 +820,13 @@ async fn spec_awsdep_013_a_refused_profile_reads_as_denied() {
         Duration::from_secs(10),
     )
     .expect("the client is built");
-    let stacks =
-        CloudFormationStacks::new(api, template(), images(&other), Duration::from_millis(2));
+    let stacks = CloudFormationStacks::new(
+        api,
+        template(),
+        images(&other),
+        zones(&other),
+        Duration::from_millis(2),
+    );
     assert!(matches!(
         stacks.look(&release("1.0.0")).await,
         Err(StackError::Denied(_))
@@ -1262,4 +1290,224 @@ async fn spec_awsdep_014_the_aws_cli_is_asked_for_the_profile_and_its_refusal_is
         Ok(None)
     );
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+fn zone(id: &str, name: &str, private: bool, records: &[(&str, &str)]) -> FakeZone {
+    FakeZone {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        private,
+        records: records
+            .iter()
+            .map(|(name, kind)| ((*name).to_owned(), (*kind).to_owned()))
+            .collect(),
+    }
+}
+
+async fn zone_planned(held: Vec<FakeZone>, address: &str) -> (FakeCloudFormation, String) {
+    let cloud = serve().await;
+    cloud.lock().zones = held;
+    let form = Form {
+        gateway_address: address.to_owned(),
+        admin_email: "admin@example.com".to_owned(),
+    };
+    planned(
+        &client(&cloud),
+        Run::FIRST,
+        Offer::Create,
+        Some(&form),
+        &release("1.0.0"),
+    )
+    .await
+    .expect("the plan is made")
+    .expect("the stack takes a plan");
+    let zone = cloud.lock().sets[0]
+        .parameters
+        .get("HostedZoneId")
+        .cloned()
+        .expect("the change set names the zone parameter");
+    assert_eq!(cloud.lock().refused_signatures, 0);
+    (cloud, zone)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_019_the_public_zone_that_holds_the_name_gets_the_record() {
+    let (cloud, chosen) = zone_planned(
+        vec![
+            zone("Z0PRIVATE", "team.example.com", true, &[]),
+            zone(
+                "Z1PUBLIC",
+                "example.com",
+                false,
+                &[("www.example.com", "A")],
+            ),
+            zone("Z2OTHER", "example.net", false, &[]),
+        ],
+        "team.example.com",
+    )
+    .await;
+    assert_eq!(chosen, "Z1PUBLIC");
+    let asked = cloud.lock().requests.clone();
+    let before = |call: &str| asked.iter().position(|sent| sent == call);
+    assert!(before("ListHostedZonesByName") < before("CreateChangeSet"));
+    assert!(before("ListResourceRecordSets") < before("CreateChangeSet"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_019_the_longest_zone_name_wins() {
+    let (_, chosen) = zone_planned(
+        vec![
+            zone("Z1WIDE", "example.com", false, &[]),
+            zone("Z2NEAR", "team.example.com", false, &[]),
+        ],
+        "gateway.team.example.com",
+    )
+    .await;
+    assert_eq!(chosen, "Z2NEAR");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_019_no_zone_makes_no_record() {
+    let (cloud, chosen) = zone_planned(
+        vec![zone("Z2OTHER", "example.net", false, &[])],
+        "team.example.com",
+    )
+    .await;
+    assert_eq!(chosen, "");
+    let asked = cloud.lock().requests.clone();
+    assert_eq!(
+        asked
+            .iter()
+            .filter(|sent| *sent == "ListHostedZonesByName")
+            .count(),
+        2,
+        "the name and its parent were each asked for: {asked:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_019_two_public_zones_of_one_name_make_no_record() {
+    let (_, chosen) = zone_planned(
+        vec![
+            zone("Z1FIRST", "example.com", false, &[]),
+            zone("Z2SECOND", "example.com", false, &[]),
+        ],
+        "team.example.com",
+    )
+    .await;
+    assert_eq!(chosen, "");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_019_a_cut_list_of_the_name_makes_no_record() {
+    let cloud = serve().await;
+    cloud.lock().zones = vec![
+        zone("Z1FIRST", "example.com", true, &[]),
+        zone("Z2SECOND", "example.com", false, &[]),
+        zone("Z3THIRD", "example.com", false, &[]),
+    ];
+    cloud.lock().zones_per_answer = Some(2);
+    assert_eq!(zones(&cloud).holding("team.example.com").await, Ok(None));
+    cloud.lock().zones.truncate(2);
+    cloud.lock().zones_per_answer = Some(1);
+    assert_eq!(zones(&cloud).holding("team.example.com").await, Ok(None));
+    cloud.lock().zones_per_answer = None;
+    assert_eq!(
+        zones(&cloud).holding("team.example.com").await,
+        Ok(Some("Z2SECOND".to_owned()))
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_019_a_name_that_already_points_somewhere_is_left_alone() {
+    for kind in ["A", "CNAME"] {
+        let (_, chosen) = zone_planned(
+            vec![zone(
+                "Z1PUBLIC",
+                "example.com",
+                false,
+                &[("team.example.com", kind), ("zebra.example.com", "A")],
+            )],
+            "team.example.com",
+        )
+        .await;
+        assert_eq!(chosen, "", "a {kind} record is kept");
+    }
+    let (_, chosen) = zone_planned(
+        vec![zone(
+            "Z1PUBLIC",
+            "example.com",
+            false,
+            &[("team.example.com", "TXT"), ("zebra.example.com", "A")],
+        )],
+        "team.example.com",
+    )
+    .await;
+    assert_eq!(chosen, "Z1PUBLIC", "a TXT record is not in the way");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_019_a_refused_zone_read_makes_nothing() {
+    for call in ["ListHostedZonesByName", "ListResourceRecordSets"] {
+        let cloud = serve().await;
+        cloud.lock().zones = vec![zone("Z1PUBLIC", "example.com", false, &[])];
+        cloud.lock().denied.push(call.to_owned());
+        let planned = planned(
+            &client(&cloud),
+            Run::FIRST,
+            Offer::Create,
+            Some(&form()),
+            &release("1.0.0"),
+        )
+        .await;
+        assert!(matches!(planned, Err(StackError::Denied(_))), "{planned:?}");
+        assert!(mutations(&cloud).is_empty(), "nothing is made after {call}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_019_an_update_asks_for_no_zone() {
+    let cloud = serve().await;
+    cloud.lock().zones = vec![zone("Z1PUBLIC", "example.com", false, &[])];
+    put_created(&cloud, "1.0.0", true);
+    planned(
+        &client(&cloud),
+        Run::FIRST,
+        Offer::Update,
+        None,
+        &release("1.1.0"),
+    )
+    .await
+    .expect("the plan is made")
+    .expect("the stack takes a plan");
+    let asked = cloud.lock().requests.clone();
+    assert!(
+        !asked.iter().any(|sent| sent.starts_with("List")),
+        "{asked:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_018_the_address_to_point_at_is_named_only_without_a_record() {
+    let cloud = serve().await;
+    put_created(&cloud, "1.0.0", true);
+    assert_eq!(
+        client(&cloud).served().await,
+        Ok(Some(Served {
+            origin: "https://team.example.com".to_owned(),
+            point_at: Some(fake::PUBLIC_ADDRESS.to_owned()),
+        }))
+    );
+    cloud.lock().stacks[0]
+        .parameters
+        .insert("HostedZoneId".to_owned(), "Z1PUBLIC".to_owned());
+    assert_eq!(
+        client(&cloud).served().await,
+        Ok(Some(Served {
+            origin: "https://team.example.com".to_owned(),
+            point_at: None,
+        }))
+    );
+    let empty = serve().await;
+    assert_eq!(client(&empty).served().await, Ok(None));
 }

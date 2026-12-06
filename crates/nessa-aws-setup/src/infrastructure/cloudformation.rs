@@ -1,4 +1,6 @@
-use crate::application::{Change, ChangeAction, Form, HostImages, Release, StackError, Stacks};
+use crate::application::{
+    Change, ChangeAction, Form, HostImages, Release, StackError, Stacks, Zones,
+};
 use crate::domain::{ChangeSetId, ExecuteAnswer, Offer, Run, Seen, Settled};
 use async_trait::async_trait;
 use nessa_aws::query::{CallError, QueryApi};
@@ -15,6 +17,7 @@ pub const API_VERSION: &str = "2010-05-15";
 pub const MAX_TEMPLATE_BYTES: usize = 51_200;
 const SHIPPED_TEMPLATE: &str =
     include_str!("../../../../deploy/aws/cdk/template/nessa.template.json");
+pub(super) const ZONE_PARAMETER: &str = "HostedZoneId";
 const SERVICE: &str = "cloudformation";
 const MAX_PAGES: usize = 20;
 const WAITS: u32 = 150;
@@ -45,7 +48,7 @@ fn pair(name: impl Into<String>, value: impl Into<String>) -> (String, String) {
     (name.into(), value.into())
 }
 
-fn refused(error: CallError) -> StackError {
+pub(super) fn refused(error: CallError) -> StackError {
     match error {
         CallError::Api { code, message, .. } if DENIED.contains(&code.as_str()) => {
             StackError::Denied(if message.is_empty() { code } else { message })
@@ -196,14 +199,14 @@ enum Standing {
 }
 
 #[derive(Clone, Debug)]
-struct Found {
+pub(super) struct Found {
     id: String,
     status: String,
     protected: bool,
     change_set: Option<ChangeSetId>,
     tags: BTreeMap<String, String>,
-    parameters: BTreeMap<String, String>,
-    outputs: BTreeMap<String, String>,
+    pub(super) parameters: BTreeMap<String, String>,
+    pub(super) outputs: BTreeMap<String, String>,
 }
 
 impl Found {
@@ -323,6 +326,7 @@ pub struct CloudFormationStacks {
     api: QueryApi,
     template: Template,
     images: Arc<dyn HostImages>,
+    zones: Arc<dyn Zones>,
     poll: Duration,
 }
 
@@ -352,12 +356,14 @@ impl CloudFormationStacks {
         api: QueryApi,
         template: Template,
         images: Arc<dyn HostImages>,
+        zones: Arc<dyn Zones>,
         poll: Duration,
     ) -> Self {
         Self {
             api,
             template,
             images,
+            zones,
             poll,
         }
     }
@@ -400,12 +406,8 @@ impl CloudFormationStacks {
         }
     }
 
-    pub async fn outputs(&self) -> Result<BTreeMap<String, String>, StackError> {
-        Ok(self
-            .ours()
-            .await?
-            .map(|stack| stack.outputs)
-            .unwrap_or_default())
+    pub(super) async fn stack(&self) -> Result<Option<Found>, StackError> {
+        self.ours().await
     }
 
     async fn parameters(
@@ -427,8 +429,11 @@ impl CloudFormationStacks {
             })?;
             given.insert("GatewayAddress", form.gateway_address.clone());
             given.insert(
-                "HostedZoneId",
-                form.hosted_zone_id.clone().unwrap_or_default(),
+                ZONE_PARAMETER,
+                self.zones
+                    .holding(&form.gateway_address)
+                    .await?
+                    .unwrap_or_default(),
             );
             given.insert("AdminEmail", form.admin_email.clone());
             given.insert("HostImageId", self.images.current().await?);

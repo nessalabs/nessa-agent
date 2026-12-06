@@ -41,9 +41,11 @@ describe("AWS setup", () => {
 
   it("asks where the gateway of the open setup answers", async () => {
     const { api, asked } = recording({ origin: "https://team.example.com" })
-    expect(await api.gateway(view)).toBe("https://team.example.com")
+    expect(await api.gateway(view)).toEqual({ origin: "https://team.example.com" })
     expect(asked).toEqual([["cloud.aws.gateway", { setup: 4 }]])
-    expect(await recording({}).api.gateway(view)).toBeUndefined()
+    expect(await recording({}).api.gateway(view)).toEqual({})
+    const unpointed = { origin: "https://team.example.com", pointAt: "203.0.113.10" }
+    expect(await recording(unpointed).api.gateway(view)).toEqual(unpointed)
   })
 
   it("reads no setup when none is open", async () => {

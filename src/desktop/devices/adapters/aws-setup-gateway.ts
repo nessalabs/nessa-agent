@@ -16,6 +16,11 @@ export type AwsAnswer<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly refusal?: AwsSetupErrorCode }
 
+export interface AwsServed {
+  readonly origin?: string
+  readonly pointAt?: string
+}
+
 export interface AwsProfiles {
   readonly profiles: readonly AwsProfile[]
   readonly truncated: boolean
@@ -32,8 +37,8 @@ export interface AwsSetupGateway {
   approve(seen: AwsSetupView): Promise<AwsAnswer<AwsSetupView>>
   remove(seen: AwsSetupView): Promise<AwsAnswer<AwsSetupView>>
   again(seen: AwsSetupView): Promise<AwsAnswer<AwsSetupView>>
-  /** The https origin the team gateway answers at, once the stack names one. */
-  origin(seen: AwsSetupView): Promise<AwsAnswer<string | undefined>>
+  /** Where the team gateway answers, and where its name must be pointed by hand. */
+  served(seen: AwsSetupView): Promise<AwsAnswer<AwsServed>>
   close(seen: AwsSetupView): Promise<AwsAnswer<void>>
 }
 
@@ -61,7 +66,7 @@ export function awsSetupGateway(options: {
     approve: (seen) => answer((api) => api.approve(seen)),
     remove: (seen) => answer((api) => api.remove(seen)),
     again: (seen) => answer((api) => api.again(seen)),
-    origin: (seen) => answer((api) => api.gateway(seen)),
+    served: (seen) => answer((api) => api.gateway(seen)),
     close: (seen) => answer((api) => api.close(seen)),
   }
 }

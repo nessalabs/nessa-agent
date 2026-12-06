@@ -2,7 +2,12 @@ import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { waitFor } from "../lib/gateway-stack.mjs"
 import { css } from "../lib/selectors.mjs"
-import { AWS_PROFILE, AWS_RELEASE } from "../stress-fixtures/awsAccount.mjs"
+import {
+  AWS_PROFILE,
+  AWS_PUBLIC_ADDRESS,
+  AWS_RELEASE,
+  AWS_ZONE,
+} from "../stress-fixtures/awsAccount.mjs"
 import { openDevices } from "./gatewayPairing.mjs"
 
 export const plan = {
@@ -105,7 +110,9 @@ export default async function awsSetupStep(run, step, failures) {
       say("a refused press reached CloudFormation")
 
     await ask("approve", at(shown))
-    await cloud((state) => state.executions === 1, "the execution")
+    const first = await cloud((state) => state.executions === 1, "the execution")
+    if (first.planned?.HostedZoneId !== AWS_ZONE.id)
+      say(`the zone that holds the name was not found: ${JSON.stringify(first.planned)}`)
     if (!(await account.settle("undone"))) say("the stand-in had nothing to roll back")
     const undone = await reaches(["undone"], "the creation AWS rolled back")
     await ask("again", at(undone))
@@ -120,6 +127,7 @@ export default async function awsSetupStep(run, step, failures) {
     if ((await refusal("approve", at(shown))) !== "aws_setup_moved_on")
       say("a press from the earlier attempt was taken")
 
+    await account.point(FORM.gatewayAddress)
     await ask("plan", { ...at(again), form: FORM })
     const second = await reaches(["shown"], "the second change set")
     await ask("approve", at(second))
@@ -136,6 +144,11 @@ export default async function awsSetupStep(run, step, failures) {
     if (made?.parameters?.GatewayAddress !== FORM.gatewayAddress)
       say("the stack was not given the form")
     if (ready?.trouble) say(`ready carries trouble: ${JSON.stringify(ready.trouble)}`)
+    if (made?.parameters?.HostedZoneId !== "")
+      say("a name that already points somewhere was given a record")
+    const served = await ask("gateway", { setup: ready.setup })
+    if (served.pointAt !== AWS_PUBLIC_ADDRESS)
+      say(`the address to point the name at was not answered: ${JSON.stringify(served)}`)
 
     const next = (await ask("begin", { profile: AWS_PROFILE })).setup
     if (next.setup === ready?.setup) say("a second setup kept the first one's name")
@@ -220,6 +233,8 @@ async function inTheWindow(page, { say, cloud, account, ask }) {
     await page.locator(`[data-aws-profile="${AWS_PROFILE}"]`).click()
     await page.locator('[data-aws-action="continue"]').click()
     if (!(await shows("create"))) return
+    if ((await page.locator('[data-aws-field="hosted-zone"]').count()) !== 0)
+      say("the form still asks for a Route 53 zone")
     await page.locator('[data-aws-field="gateway-address"]').fill(FORM.gatewayAddress)
     await page.locator('[data-aws-field="admin-email"]').fill(FORM.adminEmail)
     const before = (await account.state()).executions
@@ -234,6 +249,11 @@ async function inTheWindow(page, { say, cloud, account, ask }) {
     await cloud((state) => state.executions === before + 1, "the window's execution")
     if (!(await account.settle("done"))) say("the stand-in had nothing to finish")
     if (!(await shows("ready"))) return
+    const zone = (await account.state()).stacks.find(
+      (stack) => stack.status === "CREATE_COMPLETE",
+    )?.parameters?.HostedZoneId
+    if (zone !== AWS_ZONE.id)
+      say(`the window's stack was not given the zone that holds the name: ${zone}`)
     const address = page.locator("[data-aws-address]")
     const named = await waitFor(
       async () => !(await address.innerText()).includes("Reading"),

@@ -33,6 +33,9 @@ import {
 } from "../model/devices"
 import { AddGateway, listeningPort } from "./add-gateway"
 import { AddOrganization } from "./add-organization"
+import type { AwsSetupView } from "@nessa/client"
+import type { AwsSetupGateway } from "../adapters/aws-setup-gateway"
+import { awsTile } from "../model/aws-setup"
 import { AwsSetup } from "./aws-setup"
 import { MacOrganization } from "../../org-link"
 import { useGatewayRegistry } from "../../settings/ui/settings-wiring"
@@ -109,6 +112,10 @@ export default function DevicesView() {
   const devices = useDevices(gateway)
   const [page, setPage] = useState<Page>({ kind: "list" })
   const registry = useGatewayRegistry()
+  const openAws = useOpenAwsSetup(
+    page.kind === "list" ? gateway?.awsSetup : undefined,
+    devices,
+  )
   if (!gateway)
     return (
       <div className="devices-page" data-devices-page="none">
@@ -199,7 +206,9 @@ export default function DevicesView() {
   return (
     <DevicesList
       read={devices}
+      aws={openAws}
       onCloud={(cloud) => setPage({ kind: "cloud", cloud })}
+      onAws={() => setPage({ kind: "add-aws" })}
       onAdd={() => setPage({ kind: "add" })}
     />
   )
@@ -222,11 +231,16 @@ const plus = (
 
 function DevicesList({
   read,
+  aws,
   onCloud,
+  onAws,
   onAdd,
 }: {
   read: Read
+  /** The AWS setup this gateway has open, when it has one. */
+  aws: AwsSetupView | undefined
   onCloud: (cloud: Cloud) => void
+  onAws: () => void
   onAdd: () => void
 }) {
   const loaded = read.hub !== undefined
@@ -262,6 +276,7 @@ function DevicesList({
           <section className="devices-section" aria-label="Your devices">
             <div className="devices-grid" data-devices-list>
               <CloudTiles boat={read.cloud} seen={read} onOpen={onCloud} />
+              {aws && <AwsTile open={aws} onOpen={onAws} />}
               <LinkedTiles linked={read.linked} />
             </div>
           </section>
@@ -446,6 +461,43 @@ function CloudTiles({
       />
     )
   })
+}
+
+/**
+ * The AWS setup this gateway has open, read with each of the list's reads. A
+ * read with no answer keeps what the last one said.
+ */
+function useOpenAwsSetup(
+  aws: AwsSetupGateway | undefined,
+  seen: unknown,
+): AwsSetupView | undefined {
+  const [open, setOpen] = useState<AwsSetupView | undefined>()
+  useEffect(() => {
+    if (!aws) return
+    let wanted = true
+    void aws.read().then((answer) => {
+      if (wanted && answer.ok) setOpen(answer.value)
+    })
+    return () => {
+      wanted = false
+    }
+  }, [aws, seen])
+  return aws ? open : undefined
+}
+
+function AwsTile({ open, onOpen }: { open: AwsSetupView; onOpen: () => void }) {
+  const tile = awsTile(open)
+  return (
+    <Tile
+      art="server"
+      name="Nessa on AWS"
+      kind={tile.kind}
+      status={tile.status}
+      said={tile.said}
+      onClick={onOpen}
+      data-devices-aws={open.step}
+    />
+  )
 }
 
 function LinkedTiles({ linked }: { linked: readonly LinkedDevice[] | null | undefined }) {
