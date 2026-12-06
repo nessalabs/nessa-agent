@@ -1,0 +1,23 @@
+#!/bin/sh
+# Boots the sandbox runner on an EC2 instance. The provider's user data is one
+# JSON document, {"environment": {NAME: value}} (crates/nessa-sandbox,
+# infrastructure/ec2/boot.rs owns the format). This script reads it from the
+# instance metadata service as root, exports each variable and replaces
+# itself with the runner, so the values live only in the runner's environment.
+set -eu
+
+imds="${NESSA_IMDS:-http://169.254.169.254}"
+runner="${NESSA_RUNNER:-/usr/local/bin/nessa-sandbox-runner}"
+
+session="$(curl -fsS --max-time 5 --retry 10 --retry-delay 1 --retry-connrefused \
+  -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' "$imds/latest/api/token")"
+document="$(curl -fsS --max-time 5 --retry 10 --retry-delay 1 --retry-connrefused \
+  -H "X-aws-ec2-metadata-token: $session" "$imds/latest/user-data")"
+exports="$(printf '%s' "$document" | jq -r '
+  .environment | to_entries[]
+  | select(.key | test("^[A-Z_][A-Z0-9_]*$"))
+  | "export \(.key)=\(.value | tostring | @sh)"')"
+eval "$exports"
+unset imds session document exports
+
+exec "$runner" "$@"

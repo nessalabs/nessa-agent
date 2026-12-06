@@ -1,0 +1,60 @@
+# The AWS deploy files (deploy/aws): the OpenTofu module of a cell and the
+# Packer template and scripts of the sandbox AMI. Nothing here talks to AWS;
+# it checks that the files are formatted, parse and validate against their
+# providers, and that the shell scripts lint.
+name: AWS deploy files
+on:
+  pull_request:
+    paths:
+      - "deploy/aws/**"
+      - ".github/workflows/aws-deploy.yml"
+  push:
+    branches: [main]
+    paths:
+      - "deploy/aws/**"
+      - ".github/workflows/aws-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate:
+    name: Format, validate and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /deploy/aws
+          sparse-checkout-cone-mode: false
+          fetch-depth: 1
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: 1.10.6
+          tofu_wrapper: false
+      - uses: hashicorp/setup-packer@v3
+        with:
+          version: 1.11.2
+      - name: The module is formatted
+        run: tofu fmt -check -diff -recursive deploy/aws/tofu
+      - name: The module validates
+        working-directory: deploy/aws/tofu
+        run: |
+          set -euo pipefail
+          tofu init -backend=false -input=false
+          tofu validate
+      - name: The Packer template is formatted and parses
+        working-directory: deploy/aws/ami
+        run: |
+          set -euo pipefail
+          packer fmt -check -diff sandbox.pkr.hcl
+          packer init sandbox.pkr.hcl
+          packer validate -syntax-only sandbox.pkr.hcl
+      - name: The scripts lint
+        run: shellcheck deploy/aws/ami/build.sh deploy/aws/ami/provision.sh deploy/aws/ami/nessa-sandbox-boot
