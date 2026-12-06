@@ -1,11 +1,10 @@
 import { execFileSync } from "node:child_process"
-import { randomUUID } from "node:crypto"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { CannotRun, log } from "../lib/cli.mjs"
-import { agentTurn, waitFor } from "../lib/gateway-stack.mjs"
-import { SANDBOX_AGENT, alive, startSandboxGateway } from "../lib/sandbox-gateway.mjs"
+import { waitFor } from "../lib/gateway-stack.mjs"
+import { alive, startSandboxGateway } from "../lib/sandbox-gateway.mjs"
 import { explain, prompt } from "../lib/stress-shared.mjs"
 
 export const plan = {
@@ -63,23 +62,26 @@ export default async function sandboxLostWakeStep(run, step, failures) {
     return
   }
   const { client } = stack
-  const conversationId = randomUUID()
-  const abandoned = `sbx-${conversationId}`
+  let abandoned
   const lateRunners = () => runnersOf(`${stack.sandboxes}.*-g1/fs`)
   try {
     const text = prompt(run, STRESS.reply, step, " through a lost wake")
     const asked = Date.now()
-    const first = await agentTurn(client, conversationId, text, {
-      agent: SANDBOX_AGENT,
-      create: true,
-      seconds: 60,
-    }).then(
-      ({ turn }) => `a turn that ended ${turn.status}`,
-      (error) => explain(error),
-    )
+    const conversationId = await stack.startChat(text)
+    if (!conversationId) {
+      say("the chat started in the window was never listed")
+      return
+    }
+    abandoned = `sbx-${conversationId}`
+    const banner = stack.page.locator("[data-send-failure], [data-unsent]")
+    const refusal = (await waitFor(async () => (await banner.count()) > 0, 60_000))
+      ? await banner.first().innerText()
+      : null
     const refusedIn = Date.now() - asked
-    if (!first.includes("could not be opened"))
-      say(`the message through a lost wake was answered with ${first}`)
+    if (!refusal?.includes("Machine unreachable"))
+      say(
+        `the window answered the message through a lost wake with ${JSON.stringify(refusal)}`,
+      )
     if (refusedIn > WAKE_MS + 15_000)
       say(
         `the lost wake was given up after ${refusedIn} ms, past its ${WAKE_MS} ms budget`,
@@ -90,7 +92,11 @@ export default async function sandboxLostWakeStep(run, step, failures) {
     )
     if (lost?.state !== "unavailable" || lost.generation !== 1)
       say(`after the lost wake the view shows ${JSON.stringify(lost)}`)
-    await stack.turn(conversationId, step, " after a lost wake", { say })
+    await banner
+      .first()
+      .getByRole("button", { name: "Send again" })
+      .click({ timeout: 15_000 })
+    await stack.answered(conversationId, text, " sent again after a lost wake", say, 120)
     const next = await stack.sandbox(
       conversationId,
       (sandbox) => sandbox?.state === "awake",

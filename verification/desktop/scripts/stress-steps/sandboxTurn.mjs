@@ -25,10 +25,9 @@ export default async function sandboxTurnStep(run, step, failures) {
   }
   const { client } = stack
   try {
-    const conversationId = randomUUID()
-    const turn = (extra, create = false) =>
-      stack.turn(conversationId, step, extra, { create, say })
-    await turn(" in a sandbox", true)
+    const conversationId = await stack.begin(step, " in a sandbox", { say })
+    if (!conversationId) return
+    const turn = (extra) => stack.turn(conversationId, step, extra, { say })
     const awake = await stack.sandbox(
       conversationId,
       (sandbox) => sandbox?.state === "awake",

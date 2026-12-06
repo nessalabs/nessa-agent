@@ -36,8 +36,8 @@ export default async function sandboxSleepStep(run, step, failures) {
   }
   const { client } = stack
   try {
-    const conversationId = randomUUID()
-    await stack.turn(conversationId, step, " before a sleep", { create: true, say })
+    const conversationId = await stack.begin(step, " before a sleep", { say })
+    if (!conversationId) return
     const awake = await stack.sandbox(
       conversationId,
       (sandbox) => sandbox?.generation > 0,

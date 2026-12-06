@@ -41,8 +41,8 @@ export default async function sandboxCrashStep(run, step, failures) {
   }
   const { client } = stack
   try {
-    const conversationId = randomUUID()
-    await stack.turn(conversationId, step, " before a crash", { create: true, say })
+    const conversationId = await stack.begin(step, " before a crash", { say })
+    if (!conversationId) return
     const awake = await stack.sandbox(
       conversationId,
       (sandbox) => sandbox?.generation > 0,
@@ -57,7 +57,8 @@ export default async function sandboxCrashStep(run, step, failures) {
     const kept = `written before the crash ${randomUUID()}`
     writeFileSync(join(workspace, MARKER), kept, { mode: 0o666 })
     const text = `${STRESS.wait} crash ${step.index ?? 0}`
-    await client.conversation.submit(client.conversation.prepare(conversationId, text))
+    if (!(await stack.type(conversationId, text)))
+      say("the window's composer kept the message to cut after Send")
     const ran = await waitFor(
       async () =>
         (await client.conversation.read(conversationId)).messages.some(

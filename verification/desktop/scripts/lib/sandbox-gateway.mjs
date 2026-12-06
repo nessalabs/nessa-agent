@@ -9,13 +9,22 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs"
+import { spawnSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { turnEnded } from "../../../../scripts/mcp-test-server/evidence.mjs"
 import { startLocalGateway } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 import { CannotRun, log } from "./cli.mjs"
-import { agentTurn, connectClient, scriptedLaunch, waitFor } from "./gateway-stack.mjs"
-import { prompt } from "./stress-shared.mjs"
+import { connectClient, scriptedLaunch, waitFor } from "./gateway-stack.mjs"
+import catalog from "../../../../crates/nessa-sdk/data/models.json" with { type: "json" }
+import { composerControls, css, keys } from "./selectors.mjs"
+import {
+  openStressConversation,
+  selectStressModel,
+  selectedStressConversation,
+} from "./stress-conversation.mjs"
+import { dock, prompt, shows } from "./stress-shared.mjs"
 import { freePort, repoRoot } from "./server.mjs"
 
 export const SANDBOX_AGENT = "claude"
@@ -67,16 +76,45 @@ function wrappers(scratch, runner, argv, before) {
 }
 
 /** The pids of the processes whose working directory is inside `folder`. */
+function cwdOf(pid) {
+  try {
+    return readlinkSync(join("/proc", pid, "cwd"))
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ESRCH") return null
+    if (error.code !== "EACCES" && error.code !== "EPERM") throw error
+  }
+  let uid
+  try {
+    uid = /^Uid:\s+(\d+)/m.exec(readFileSync(join("/proc", pid, "status"), "utf8"))?.[1]
+  } catch {
+    return null
+  }
+  const sandboxUid = process.getuid() === 0 ? NOBODY : process.getuid()
+  if (Number(uid) !== sandboxUid) return null
+  const seen = spawnSync(
+    "setpriv",
+    [
+      `--reuid=${uid}`,
+      `--regid=${uid}`,
+      "--clear-groups",
+      "readlink",
+      `/proc/${pid}/cwd`,
+    ],
+    { encoding: "utf8" },
+  )
+  if (seen.status === 0) return seen.stdout.trim()
+  if (!existsSync(join("/proc", pid))) return null
+  throw new Error(
+    `cannot tell where process ${pid} (uid ${uid}) runs: ${seen.stderr?.trim() || seen.error?.message}`,
+  )
+}
+
 export function processesUnder(folder) {
   const found = []
   for (const entry of readdirSync("/proc")) {
     if (!/^\d+$/.test(entry)) continue
-    try {
-      const cwd = readlinkSync(join("/proc", entry, "cwd"))
-      if (cwd === folder || cwd.startsWith(`${folder}/`)) found.push(Number(entry))
-    } catch {
-      continue
-    }
+    const cwd = cwdOf(entry)
+    if (cwd && (cwd === folder || cwd.startsWith(`${folder}/`))) found.push(Number(entry))
   }
   return found
 }
@@ -136,12 +174,71 @@ export async function startSandboxGateway(run, { name, instance, before, environ
   }
   const sandboxes = join(gateway.directory, "ci", "instances", instance, "sandboxes")
   let client
+  let other
   try {
-    client = await connectClient(gateway, instance)
+    client = await connectClient(gateway, instance, "panel")
+    other = await run.windowOn(gateway)
   } catch (error) {
+    client?.close()
     await gateway.stop().catch(() => {})
     rmSync(scratch, { recursive: true, force: true })
     throw error
+  }
+  const page = other.page
+  const shown = new Set()
+  const type = async (conversationId, text) => {
+    if (!shown.has(conversationId)) {
+      await openStressConversation(page, conversationId, undefined)
+      shown.add(conversationId)
+    }
+    const box = dock(page).locator("textarea")
+    await box.fill(text)
+    await dock(page)
+      .getByRole(...composerControls.send)
+      .click({ timeout: 15_000 })
+    return Boolean(await waitFor(async () => (await box.inputValue()) === "", 10_000))
+  }
+  const startChat = async (text) => {
+    await page.keyboard.press(keys.newSession)
+    const home = page.locator(`${css.focusedPane} ${css.paneHome}`)
+    await home.locator(css.field).waitFor({ timeout: 15_000 })
+    const model = catalog.models.find((row) => row.modelId === run.stack.profile.model)
+    await selectStressModel(page, home.locator(css.modelChip), model.displayName)
+    await home.locator(css.field).fill(text)
+    await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
+    const conversationId = await waitFor(
+      () => selectedStressConversation(page, text),
+      30_000,
+    )
+    if (!conversationId) return null
+    shown.add(conversationId)
+    const created = await waitFor(
+      () =>
+        client.conversation.read(conversationId).then(
+          () => true,
+          () => false,
+        ),
+      30_000,
+    )
+    return created ? conversationId : null
+  }
+  const answered = async (conversationId, text, extra, say, seconds) => {
+    const turn = await turnOf(conversationId, text, seconds * 1000)
+    if (turn?.status !== "completed")
+      say(`the turn "${extra}" ended ${turn?.status ?? "never"}, not completed`)
+    else if (!JSON.stringify(turn).includes(`${SAYS.echo}${text}`))
+      say(`the turn "${extra}" did not carry the agent's echo`)
+    else if (!(await shows(page, `${SAYS.echo}${text}`)))
+      say(`the window never showed the agent's answer to "${extra}"`)
+  }
+  async function turnOf(conversationId, text, ms) {
+    let turn
+    await waitFor(async () => {
+      const view = await client.conversation.read(conversationId)
+      turn = view.messages.find((each) => each.userText === text)
+      return turn && turnEnded(turn.status)
+    }, ms)
+    return turn
   }
   const pidFiles = () =>
     existsSync(sandboxes)
@@ -164,6 +261,10 @@ export async function startSandboxGateway(run, { name, instance, before, environ
   return {
     gateway,
     client,
+    page,
+    type,
+    startChat,
+    answered,
     sandboxes,
     instanceFolders,
     workspace(generation) {
@@ -188,21 +289,26 @@ export async function startSandboxGateway(run, { name, instance, before, environ
       }, ms)
       return last
     },
-    async turn(conversationId, step, extra, { create = false, say, seconds = 120 } = {}) {
+    async begin(step, extra, { say, seconds = 120 } = {}) {
       const text = prompt(run, STRESS.reply, step, extra)
-      const { view, turn } = await agentTurn(client, conversationId, text, {
-        agent: SANDBOX_AGENT,
-        create,
-        seconds,
-      })
-      if (turn.status !== "completed")
-        say(`the turn "${extra}" ended ${turn.status}, not completed`)
-      if (!JSON.stringify(turn).includes(`${SAYS.echo}${text}`))
-        say(`the turn "${extra}" did not carry the agent's echo`)
-      return view
+      const conversationId = await startChat(text)
+      if (!conversationId) {
+        say(`the chat started in the window with "${extra}" was never listed`)
+        return null
+      }
+      await answered(conversationId, text, extra, say, seconds)
+      return conversationId
+    },
+    async turn(conversationId, step, extra, { say, seconds = 120 } = {}) {
+      const text = prompt(run, STRESS.reply, step, extra)
+      if (!(await type(conversationId, text)))
+        say(`the window's composer kept the message "${extra}" after Send`)
+      await answered(conversationId, text, extra, say, seconds)
+      return client.conversation.read(conversationId)
     },
     async close() {
       client.close()
+      await other.close().catch(() => {})
       const pids = runnerPids()
       try {
         if (run.evidence)
