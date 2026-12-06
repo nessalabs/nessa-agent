@@ -68,6 +68,38 @@ pub enum SandboxProviderConfig {
         model_egress: Option<String>,
         timing: SandboxTimingConfig,
     },
+    Ec2(Box<Ec2Settings>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ec2Settings {
+    pub region: String,
+    pub endpoint: Option<String>,
+    pub launch_template: String,
+    pub launch_template_version: Option<String>,
+    pub subnets: Vec<String>,
+    pub instance_types: Vec<String>,
+    pub image: nessa_sandbox::ImageRef,
+    pub blob_bucket: String,
+    pub blob_prefix: String,
+    pub blob_endpoint: Option<String>,
+    pub fake_keys: Option<FakeAwsKeys>,
+    pub timing: SandboxTimingConfig,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct FakeAwsKeys {
+    pub access_key: String,
+    pub secret_key: String,
+}
+
+impl std::fmt::Debug for FakeAwsKeys {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("FakeAwsKeys")
+            .field("access_key", &self.access_key)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -344,23 +376,18 @@ fn load_sandbox_provider(
                             ))
                         })
                         .transpose()?,
-                    timing: SandboxTimingConfig {
-                        idle_sleep: read_millis(source, key::SANDBOX_IDLE_SLEEP_MS)?,
-                        wake: read_millis(source, key::SANDBOX_WAKE_MS)?,
-                        lost_runner: read_millis(source, key::SANDBOX_LOST_RUNNER_MS)?,
-                        sweep: read_millis(source, key::SANDBOX_SWEEP_MS)?,
-                    },
+                    timing: load_sandbox_timing(source)?,
                 }))
             }
             _ => Err(EnvironmentError::Backend(
                 "NESSA_SANDBOX_PROVIDER=local-process needs an absolute NESSA_SANDBOX_RUNNER",
             )),
         },
-        Some("fly") => Err(EnvironmentError::Backend(
-            "NESSA_SANDBOX_PROVIDER=fly is served by the hosted composition, which this build does not have",
-        )),
+        Some("ec2") => {
+            load_ec2(source, stage).map(|ec2| Some(SandboxProviderConfig::Ec2(Box::new(ec2))))
+        }
         Some(_) => Err(EnvironmentError::Backend(
-            "NESSA_SANDBOX_PROVIDER must be fly or local-process",
+            "NESSA_SANDBOX_PROVIDER must be ec2 or local-process",
         )),
     }
 }
@@ -375,6 +402,79 @@ fn model_egress_url(url: &str) -> Option<String> {
             .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
         && port.parse::<u16>().is_ok_and(|port| port > 0);
     valid.then(|| format!("https://{authority}"))
+}
+
+fn load_ec2(source: &impl EnvSource, stage: Stage) -> Result<Ec2Settings, EnvironmentError> {
+    const INCOMPLETE: EnvironmentError = EnvironmentError::Backend(
+        "NESSA_SANDBOX_PROVIDER=ec2 needs NESSA_EC2_REGION, NESSA_EC2_LAUNCH_TEMPLATE, NESSA_EC2_SUBNETS, NESSA_SANDBOX_IMAGE, NESSA_BLOB_BUCKET and NESSA_BLOB_PREFIX",
+    );
+    const FAKE: EnvironmentError =
+        EnvironmentError::Backend(
+            "NESSA_EC2_ENDPOINT, NESSA_BLOB_ENDPOINT and the NESSA_AWS_ keys need NESSA_STAGE=ci, and the keys come as a pair",
+        );
+    let required = |name| match read_optional(source, name)? {
+        Some(value) if !value.trim().is_empty() => Ok(value.trim().to_owned()),
+        _ => Err(INCOMPLETE),
+    };
+    let list = |name| -> Result<Vec<String>, EnvironmentError> {
+        Ok(read_optional(source, name)?
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|item| !item.is_empty())
+            .map(str::to_owned)
+            .collect())
+    };
+    let fake = |name| match read_optional(source, name)? {
+        Some(_) if stage != Stage::Ci => Err(FAKE),
+        value => Ok(value),
+    };
+    let fake_keys = match (
+        fake(key::AWS_ACCESS_KEY_ID)?,
+        fake(key::AWS_SECRET_ACCESS_KEY)?,
+    ) {
+        (Some(access_key), Some(secret_key)) => Some(FakeAwsKeys {
+            access_key,
+            secret_key,
+        }),
+        (None, None) => None,
+        _ => return Err(FAKE),
+    };
+    let subnets = list(key::EC2_SUBNETS)?;
+    let blob_prefix = required(key::BLOB_PREFIX)?;
+    if subnets.is_empty() {
+        return Err(INCOMPLETE);
+    }
+    if !blob_prefix.ends_with('/') || blob_prefix.starts_with('/') {
+        return Err(EnvironmentError::Backend(
+            "NESSA_BLOB_PREFIX must end in / and not start with one",
+        ));
+    }
+    Ok(Ec2Settings {
+        region: required(key::EC2_REGION)?,
+        endpoint: fake(key::EC2_ENDPOINT)?,
+        launch_template: required(key::EC2_LAUNCH_TEMPLATE)?,
+        launch_template_version: read_optional(source, key::EC2_LAUNCH_TEMPLATE_VERSION)?,
+        subnets,
+        instance_types: list(key::EC2_INSTANCE_TYPES)?,
+        image: nessa_sandbox::ImageRef::parse(&required(key::SANDBOX_IMAGE)?).ok_or(
+            EnvironmentError::Backend("NESSA_SANDBOX_IMAGE must be repository@sha256:<64 hex>"),
+        )?,
+        blob_bucket: required(key::BLOB_BUCKET)?,
+        blob_prefix,
+        blob_endpoint: fake(key::BLOB_ENDPOINT)?,
+        fake_keys,
+        timing: load_sandbox_timing(source)?,
+    })
+}
+
+fn load_sandbox_timing(source: &impl EnvSource) -> Result<SandboxTimingConfig, EnvironmentError> {
+    Ok(SandboxTimingConfig {
+        idle_sleep: read_millis(source, key::SANDBOX_IDLE_SLEEP_MS)?,
+        wake: read_millis(source, key::SANDBOX_WAKE_MS)?,
+        lost_runner: read_millis(source, key::SANDBOX_LOST_RUNNER_MS)?,
+        sweep: read_millis(source, key::SANDBOX_SWEEP_MS)?,
+    })
 }
 
 fn read_millis(
@@ -762,6 +862,69 @@ mod tests {
         ] {
             assert!(Environment::load(&refused).is_err());
         }
+    }
+
+    #[test]
+    fn spec_hcmp_001_the_ec2_provider_reads_its_launch_and_blob_settings() {
+        let cell = || {
+            MockEnv::new()
+                .set(STAGE, "alpha")
+                .set(key::SANDBOX_PROVIDER, "ec2")
+                .set(key::EC2_REGION, "us-east-1")
+                .set(key::EC2_LAUNCH_TEMPLATE, "lt-1")
+                .set(key::EC2_SUBNETS, "subnet-a, subnet-b")
+                .set(
+                    key::SANDBOX_IMAGE,
+                    format!("nessa/sandbox@sha256:{}", "ab".repeat(32)),
+                )
+                .set(key::BLOB_BUCKET, "blobs")
+                .set(key::BLOB_PREFIX, "d_acme/")
+        };
+        assert_eq!(
+            Environment::load(&cell().set(key::EC2_INSTANCE_TYPES, "t4g.small"))
+                .unwrap()
+                .sandbox_provider(),
+            Some(&SandboxProviderConfig::Ec2(Box::new(Ec2Settings {
+                region: "us-east-1".to_owned(),
+                endpoint: None,
+                launch_template: "lt-1".to_owned(),
+                launch_template_version: None,
+                subnets: vec!["subnet-a".to_owned(), "subnet-b".to_owned()],
+                instance_types: vec!["t4g.small".to_owned()],
+                image: nessa_sandbox::ImageRef {
+                    repository: "nessa/sandbox".to_owned(),
+                    digest: [0xab; 32],
+                },
+                blob_bucket: "blobs".to_owned(),
+                blob_prefix: "d_acme/".to_owned(),
+                blob_endpoint: None,
+                fake_keys: None,
+                timing: SandboxTimingConfig::default(),
+            })))
+        );
+        for refused in [
+            cell().set(key::EC2_SUBNETS, " , "),
+            cell().set(key::BLOB_PREFIX, "d_acme"),
+            cell().set(key::BLOB_PREFIX, "/d_acme/"),
+            cell().set(key::EC2_REGION, " "),
+            cell().set(key::SANDBOX_IMAGE, "nessa/sandbox@sha256:00"),
+            cell().set(key::SANDBOX_IMAGE, "nessa/sandbox:latest"),
+            cell().set(key::EC2_ENDPOINT, "http://127.0.0.1:1"),
+            cell().set(key::BLOB_ENDPOINT, "http://127.0.0.1:1"),
+            cell().set(key::AWS_ACCESS_KEY_ID, "AKIA"),
+            cell()
+                .set(STAGE, "ci")
+                .set(key::AWS_SECRET_ACCESS_KEY, "secret"),
+        ] {
+            assert!(Environment::load(&refused).is_err());
+        }
+        assert!(Environment::load(
+            &cell()
+                .set(STAGE, "ci")
+                .set(key::EC2_ENDPOINT, "http://127.0.0.1:1")
+                .set(key::BLOB_ENDPOINT, "http://127.0.0.1:1")
+        )
+        .is_ok());
     }
 
     #[test]

@@ -105,6 +105,7 @@ pub enum HostedPeopleError {
     Invalid,
     NotFound,
     Conflict,
+    LastAdmin,
     Deposed,
     Capacity,
     Unavailable,

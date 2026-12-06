@@ -1,9 +1,7 @@
-//! The local gateway's sandbox audit: kept in memory, with one log line for
-//! each egress connection a runner reported.
 use nessa_sandbox::{
     application::{
         EgressConnectionEvent, EgressDecisionEvent, SandboxAudit, SandboxAuditError,
-        SandboxAuditEvent,
+        SandboxAuditEvent, UploadEndedEvent,
     },
     infrastructure::MemorySandboxAudit,
 };
@@ -24,6 +22,10 @@ impl SandboxAudit for LocalSandboxAudit {
 
     fn egress(&self, event: EgressDecisionEvent) -> Result<(), SandboxAuditError> {
         self.0.egress(event)
+    }
+
+    fn upload_ended(&self, event: UploadEndedEvent) -> Result<(), SandboxAuditError> {
+        self.0.upload_ended(event)
     }
 
     fn connection(&self, event: EgressConnectionEvent) -> Result<(), SandboxAuditError> {

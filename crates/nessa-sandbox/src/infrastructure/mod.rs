@@ -18,7 +18,7 @@ mod workload_signing;
 pub use ec2::{Ec2Config, Ec2SandboxProvider, Ec2Size};
 pub use file_blobs::{file_url, url_path, FileSnapshotBlobs};
 pub use fly::{FlyConfig, FlyMachinesProvider};
-pub use labels::secret_variable_name;
+pub use labels::{secret_variable_name, snapshot_id};
 pub use local_process::{LocalProcessConfig, LocalProcessProvider};
 pub use memory_audit::MemorySandboxAudit;
 pub use memory_provider::MemoryProvider;

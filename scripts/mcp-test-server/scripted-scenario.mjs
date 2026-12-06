@@ -87,12 +87,6 @@
  * an agent saves its work there before it says so. It sends nothing to the
  * client.
  *
- * A run executes `script`, fixed text the scenario wrote, with `/bin/sh` in
- * the session's folder (or, where a sandbox keeps that folder under another
- * name on its machine, the agent's own working folder) as the agent's own process, the way a harness's shell
- * tool runs a command, and keeps `{ code, stdout, stderr }` under `save`. The
- * script takes nothing from the prompt: a reference in it is refused.
- *
  * `version-review` uses that same decision owner for one fixed native command,
  * `node --version`. It has no caller-supplied command or MCP wrapper. The process
  * runs it only after an allow and completes the original call before its branch.
@@ -116,7 +110,6 @@ const ANSWERS = [ALLOW_ONCE, DENY_ONCE, "cancelled"]
 const BRANCH_KINDS = ["text", "tool", "pause", "fail", "end"]
 /** The most text one write step puts in a file. */
 const MAX_WRITE_CHARS = 65_536
-/** How long one run step's script may take, and how much of its output is kept. */
 const RUN_TIMEOUT_MS = 30_000
 const MAX_RUN_OUTPUT = 65_536
 

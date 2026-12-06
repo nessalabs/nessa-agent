@@ -2143,7 +2143,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   PersonChangeResult:
     '{"type":["object"],"additionalProperties":false,"properties":{},"required":[]}',
   PersonErrorCode:
-    '{"type":["string"],"enum":["invalid_request","revision_conflict","person_not_found","person_capacity","person_store_unavailable","membership_managed_by_provider","invite_not_found","person_standing_conflict"]}',
+    '{"type":["string"],"enum":["invalid_request","revision_conflict","person_not_found","person_capacity","person_store_unavailable","membership_managed_by_provider","invite_not_found","person_standing_conflict","person_last_admin"]}',
   PersonInvite:
     '{"type":["object"],"additionalProperties":false,"required":["inviteId","email","role","invitedAt"],"properties":{"inviteId":{"type":["string"],"minLength":5,"maxLength":132,"pattern":"^(inv_[0-9]+|sub_[A-Za-z0-9_.:-]+)$"},"email":{"type":["string"],"minLength":3,"maxLength":254,"x-utf8MaxBytes":254},"role":{"$ref":"MembershipRole"},"displayName":{"$ref":"PersonName"},"invitedBy":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"invitedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"expiresAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
   PersonInviteParams:

@@ -23,6 +23,7 @@ const INSTANCE = "sandbox-plants"
 const OWN = ["settings", "bashrc", "profile", "githook", "hookspath", "globalgit"]
 const RUNNERS = Object.keys(PLANTS).filter((name) => !OWN.includes(name))
 const TURN_UIDS = [20_000, 20_999]
+const ISOLATED = process.getuid?.() === 0
 
 async function said(stack, conversationId, phrase, marker, label, say) {
   const text = `${phrase} ${label}`
@@ -68,7 +69,7 @@ export default async function teammatePlantsAgentConfigStep(run, step, failures)
     stack = await startSandboxGateway(run, {
       name: "teammatePlantsAgentConfig",
       instance: INSTANCE,
-      isolated: process.getuid?.() === 0,
+      isolated: ISOLATED,
     })
   } catch (error) {
     if (error instanceof CannotRun) throw error
@@ -106,7 +107,13 @@ export default async function teammatePlantsAgentConfigStep(run, step, failures)
     )
     if (!tripped) return
     const uid = Number(tripped.uid)
-    const isolated = uid >= TURN_UIDS[0] && uid <= TURN_UIDS[1]
+    const isolated = ISOLATED
+    const turnUser = (reported) =>
+      Number(reported) >= TURN_UIDS[0] && Number(reported) <= TURN_UIDS[1]
+    if (isolated && !(turnUser(planted.uid) && turnUser(tripped.uid)))
+      say(
+        `the runner was started as root to give each turn its own user, and the turns ran as users ${planted.uid} then ${tripped.uid}`,
+      )
 
     for (const name of OWN)
       if (planted[name] !== "written")

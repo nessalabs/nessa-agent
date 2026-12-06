@@ -1,4 +1,9 @@
-use std::{collections::BTreeMap, fmt, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+    sync::Arc,
+    time::Duration,
+};
 
 use async_trait::async_trait;
 use nessa_deployment::{
@@ -9,7 +14,7 @@ use nessa_deployment::{
 use super::{
     audit::{
         EffectKind, EffectOutcome, Initiator, SandboxAction, SandboxAudit, SandboxAuditError,
-        SandboxAuditEvent, SandboxEffect,
+        SandboxAuditEvent, SandboxEffect, UploadEnd, UploadEndedEvent,
     },
     bootstrap_token, AllowSet, Asked, Destroyed, EgressAllowSet, EgressError, InstanceState,
     Listed, PresignedUpload, RunnerTokens, SandboxError, SandboxProvider, SandboxRecord,
@@ -72,6 +77,18 @@ pub fn wall_clock() -> Clock {
 #[async_trait]
 pub trait SnapshotUploads: Send + Sync + 'static {
     async fn presign(&self, key: &InstanceKey) -> Result<Option<PresignedUpload>, ControllerError>;
+
+    async fn discard(&self, _upload: &str) -> Result<(), SandboxError> {
+        Ok(())
+    }
+
+    async fn unnamed(
+        &self,
+        _named: &BTreeSet<String>,
+        _now_ms: u64,
+    ) -> Result<Vec<String>, SandboxError> {
+        Ok(Vec::new())
+    }
 }
 
 pub struct NativeSnapshots;
@@ -220,6 +237,8 @@ pub struct Swept {
     pub abandoned: Vec<SandboxId>,
     pub destroyed: Vec<InstanceKey>,
     pub failed: Vec<(SandboxId, ControllerError)>,
+    pub uploads_ended: Vec<String>,
+    pub uploads_unread: Option<String>,
 }
 
 pub struct ControllerParts {
@@ -618,12 +637,14 @@ impl SandboxController {
             hold,
         };
         let upload = self.parts.uploads.presign(&key).await?;
-        let taken = link.snapshot(&key, hold, upload.clone()).await?;
-        let snapshot = self
-            .parts
-            .provider
-            .snapshot(&key, SnapshotRequest { upload })
-            .await?;
+        let taken = match link.snapshot(&key, hold, upload.clone()).await {
+            Ok(taken) => taken,
+            Err(error) => {
+                self.abandon(trail, &key, &upload, &error).await;
+                return Err(error);
+            }
+        };
+        let snapshot = self.provider_snapshot(trail, &key, upload).await?;
         if snapshot.bytes != taken.bytes || snapshot.sha256 != taken.sha256 {
             tracing::warn!(
                 sandbox = %key,
@@ -637,6 +658,94 @@ impl SandboxController {
             .await;
         drop(held);
         stopped
+    }
+
+    async fn end_upload(&self, trail: &mut Trail, upload: &str, end: UploadEnd) -> EffectOutcome {
+        let outcome = match self.parts.uploads.discard(upload).await {
+            Ok(()) => {
+                tracing::info!(upload, ?end, "an upload that is no snapshot was deleted");
+                EffectOutcome::Asked
+            }
+            Err(error) => {
+                tracing::warn!(%error, upload, ?end, "an upload that is no snapshot was not deleted");
+                EffectOutcome::Failed(error.to_string())
+            }
+        };
+        let event = UploadEndedEvent {
+            upload: upload.to_owned(),
+            end: end.clone(),
+            initiator: trail.initiator.clone(),
+            epoch: self.parts.term.epoch,
+            outcome: outcome.clone(),
+        };
+        if let Err(failure) = self.parts.audit.upload_ended(event) {
+            tracing::warn!(%failure, upload, ?end, ?outcome, "the end of an upload was not audited");
+            trail.failed.get_or_insert(failure);
+        }
+        outcome
+    }
+
+    async fn abandon(
+        &self,
+        trail: &mut Trail,
+        key: &InstanceKey,
+        upload: &Option<PresignedUpload>,
+        why: &ControllerError,
+    ) {
+        if let Some(upload) = upload {
+            let end = UploadEnd::Abandoned {
+                instance: key.clone(),
+                why: why.to_string(),
+            };
+            self.end_upload(trail, &upload.id, end).await;
+        }
+    }
+
+    async fn provider_snapshot(
+        &self,
+        trail: &mut Trail,
+        key: &InstanceKey,
+        upload: Option<PresignedUpload>,
+    ) -> Result<SnapshotRef, ControllerError> {
+        let request = SnapshotRequest {
+            upload: upload.clone(),
+        };
+        match self.parts.provider.snapshot(key, request).await {
+            Ok(snapshot) => Ok(snapshot),
+            Err(error) => {
+                let error = ControllerError::from(error);
+                self.abandon(trail, key, &upload, &error).await;
+                Err(error)
+            }
+        }
+    }
+
+    async fn end_unnamed_uploads(&self, trail: &mut Trail, swept: &mut Swept) {
+        let named = match self.parts.store.list() {
+            Ok(records) => records
+                .into_iter()
+                .filter_map(|stored| stored.record.snapshot.map(|snapshot| snapshot.id))
+                .collect::<BTreeSet<_>>(),
+            Err(error) => {
+                tracing::warn!(%error, "the sandbox records were not read, so no upload was ended");
+                swept.uploads_unread = Some(error.to_string());
+                return;
+            }
+        };
+        match self.parts.uploads.unnamed(&named, self.now_ms()).await {
+            Ok(unnamed) => {
+                for upload in unnamed {
+                    let outcome = self.end_upload(trail, &upload, UploadEnd::Unnamed).await;
+                    if outcome == EffectOutcome::Asked {
+                        swept.uploads_ended.push(upload);
+                    }
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%error, "the snapshot folder was not listed, so no upload was ended");
+                swept.uploads_unread = Some(error.to_string());
+            }
+        }
     }
 
     async fn stop_with(
@@ -919,6 +1028,7 @@ impl SandboxController {
                 }
             }
         }
+        self.end_unnamed_uploads(trail, &mut swept).await;
         Ok(swept)
     }
 
@@ -996,11 +1106,7 @@ impl SandboxController {
                     self.give_up(trail, &stored, link).await
                 } else {
                     let upload = self.parts.uploads.presign(&key).await?;
-                    let snapshot = self
-                        .parts
-                        .provider
-                        .snapshot(&key, SnapshotRequest { upload })
-                        .await?;
+                    let snapshot = self.provider_snapshot(trail, &key, upload).await?;
                     self.stop_with(trail, SandboxAction::RunnerLost, &stored, snapshot, link)
                         .await
                         .map(|_| ())

@@ -573,7 +573,10 @@
         "verification/desktop/scripts/stress-fixtures/publicOrigin.mjs",
         "verification/desktop/scripts/stress-steps/publicOrigin.mjs",
         "verification/desktop/scripts/stress-steps/schemaRefusal.mjs",
-        "verification/desktop/scripts/stress-steps/hostedRestore.mjs"
+        "verification/desktop/scripts/stress-steps/hostedRestore.mjs",
+        "verification/desktop/scripts/stress-steps/sandboxHosted.mjs",
+        "verification/desktop/scripts/lib/hosted-cell.mjs",
+        "verification/desktop/scripts/lib/run-authority.mjs"
       ],
       "stubs": [],
       "consumes": ["P2-0", "P2-1", "P2-2", "P2-3", "P2-4", "P2-5", "P2-6"],
@@ -582,6 +585,7 @@
         "publicOrigin",
         "schemaRefusal",
         "hostedRestore",
+        "sandboxHosted",
         "restore",
         "two-replica",
         "hosted-image"

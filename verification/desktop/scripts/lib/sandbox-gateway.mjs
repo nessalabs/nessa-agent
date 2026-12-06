@@ -56,11 +56,6 @@ function made(command, args, options) {
     throw new Error(`${command} ${args.join(" ")}: ${ran.stderr || ran.error?.message}`)
 }
 
-/**
- * The files a runner in its own network namespace needs: a certificate
- * authority and a certificate for the registry and the outside host, a hosts
- * file that names them at an address inside the namespace, and one package.
- */
 function isolatedFiles(scratch) {
   const folder = join(scratch, "isolated")
   mkdirSync(folder)
@@ -150,7 +145,6 @@ function isolatedFiles(scratch) {
 
 const FIRST_TURN_USER = 20_000
 
-/** A turn's own user must be able to start the scripted agent from here. */
 function turnUserCanRun(name, paths) {
   for (const tool of ["ip", "nft", "unshare", "openssl", "tar"])
     if (spawnSync("sh", ["-c", `command -v ${tool}`]).status !== 0)
@@ -281,7 +275,6 @@ function wrappers(scratch, runner, argv, before, isolated) {
   return wrapper
 }
 
-/** The egress connections a gateway recorded: each `{ host, port, allowed }`. */
 export function sandboxEgressConnections(logText) {
   return logText
     .split("\n")
@@ -449,7 +442,8 @@ export function alive(pid) {
  * A gateway whose chats run in org sandboxes on the local-process provider,
  * with the real runner started through a wrapper that installs the scripted
  * agent. `before` is shell run in that wrapper ahead of the runner, with
- * `$root` set to the instance's root; `environment` adds gateway variables.
+ * `$root` set to the instance's root; `environment` adds gateway variables,
+ * or is a function of `{ scratch, wrapper }` that answers them.
  */
 export async function startSandboxGateway(
   run,
@@ -503,7 +497,9 @@ export async function startSandboxGateway(
       environment: {
         NESSA_SANDBOX_PROVIDER: "local-process",
         NESSA_SANDBOX_RUNNER: wrapper,
-        ...environment,
+        ...(typeof environment === "function"
+          ? await environment({ scratch, wrapper })
+          : environment),
       },
     })
   } catch (error) {

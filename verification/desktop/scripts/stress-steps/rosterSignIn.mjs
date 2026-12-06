@@ -11,7 +11,7 @@ import { explain, prompt, turnText } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "rosterSignIns",
   default: 1,
-  what: "times a hosted gateway keeps its own invite list for a plain OpenID Connect provider that sends no organization and no role (NESSA_IDENTITY_MEMBERS=roster): the first admin the settings name signs in as an admin and person.membership answers roster; a stranger with a valid token and a person whose invited email is unverified or carries no email_verified are refused; an admin invites a mixed-case address, person.invites lists it lower-cased, the invited person signs in with no refresh token as a member under the invited name whatever role their token claims, and the invite is used up, so a second subject with the same address is refused; the member is refused person.invite as forbidden, runs a scripted turn in a chat, and is removed while signed in: the socket closes 4004 authorization_lost, nobody else's does, and a new sign-in is refused; person.restore lets them back in as the same principal with their chat; person.setRole makes them an admin; a withdrawn invite lets nobody in",
+  what: "times a hosted gateway keeps its own invite list for a plain OpenID Connect provider that sends no organization and no role (NESSA_IDENTITY_MEMBERS=roster): the first admin the settings name signs in as an admin and person.membership answers roster; a stranger with a valid token and a person whose invited email is unverified or carries no email_verified are refused; an admin invites a mixed-case address, person.invites lists it lower-cased, the invited person signs in with no refresh token as a member under the invited name whatever role their token claims, and the invite is used up, so a second subject with the same address is refused; the member is refused person.invite as forbidden, runs a scripted turn in a chat, and is removed while signed in: the socket closes 4004 authorization_lost, nobody else's does, and a new sign-in is refused; person.restore lets them back in as the same principal with their chat; person.setRole makes them an admin; the only admin can neither remove themselves nor make themselves a member (person_last_admin), can once there is a second admin, and the one left alone is then refused the same way; a withdrawn invite lets nobody in",
   after: 371,
 }
 
@@ -285,6 +285,17 @@ export default async function rosterSignInStep(run, step, failures) {
       "the restored member",
     )
 
+    for (const [asked, call] of [
+      ["remove themselves", () => admin.client.people.remove(adminId)],
+      ["make themselves a member", () => admin.client.people.setRole(adminId, "member")],
+    ]) {
+      const answer = await refusalCode(call())
+      if (answer !== "person_last_admin")
+        failures.push(`the only admin asking to ${asked} was answered ${answer}`)
+    }
+    if (admin.closedAt !== undefined)
+      failures.push("a refused removal of the only admin closed their session")
+
     await admin.client.people.setRole(memberId, "admin")
     const promoted = await waitFor(
       async () => (await refusalCode(restored.client.people.membership())) === "accepted",
@@ -294,6 +305,23 @@ export default async function rosterSignInStep(run, step, failures) {
       failures.push(
         `a member made an admin is still answered ${await refusalCode(restored.client.people.membership())}`,
       )
+
+    const handedOver = await refusalCode(
+      restored.client.people.setRole(adminId, "member"),
+    )
+    if (handedOver !== "accepted")
+      failures.push(`with a second admin, demoting the first was answered ${handedOver}`)
+    const alone = await refusalCode(restored.client.people.remove(memberId))
+    if (alone !== "person_last_admin")
+      failures.push(
+        `the admin left alone asking to remove themselves was answered ${alone}`,
+      )
+    await restored.client.people.setRole(adminId, "admin")
+    const adminAgain = await waitFor(
+      async () => (await refusalCode(admin.client.people.membership())) === "accepted",
+      CLOSE_BOUND_MS,
+    )
+    if (!adminAgain) failures.push("an admin made an admin again is still refused")
 
     const taken = await admin.client.people.invite(withdrawn, "member")
     await admin.client.people.withdrawInvite(taken.inviteId)

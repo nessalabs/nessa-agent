@@ -216,13 +216,13 @@ mod hosted {
                     .map_err(|_| AccessError::InvalidCredential)?;
                 Ok(ExternalIdentity {
                     issuer: "https://id.example".into(),
+                    profile: ExternalProfile {
+                        display_name: None,
+                        email: Some(format!("{subject}@example.com")),
+                    },
                     subject,
                     organization: "acme".into(),
                     role: ExternalRole::Admin,
-                    profile: ExternalProfile {
-                        display_name: None,
-                        email: Some("grace@example.com".into()),
-                    },
                     issued_at: NOW,
                     expires_at: NOW + 1_000,
                 })
@@ -555,6 +555,7 @@ mod hosted {
         for (refusal, wire) in [
             (HostedPeopleError::Invalid, "invalid_request"),
             (HostedPeopleError::Conflict, "person_standing_conflict"),
+            (HostedPeopleError::LastAdmin, "person_last_admin"),
             (HostedPeopleError::Capacity, "person_capacity"),
             (HostedPeopleError::Unavailable, "person_store_unavailable"),
             (HostedPeopleError::NotFound, "invite_not_found"),
@@ -895,7 +896,7 @@ mod hosted {
     }
 
     #[tokio::test]
-    async fn removing_a_person_ends_their_session_and_restoring_lets_them_back() {
+    async fn spec_idp_010_removing_a_person_ends_their_session_but_never_the_only_admins() {
         let directory = tempfile::tempdir().unwrap();
         let (state, session, store) = under(
             Some(MembershipSource::Roster),
@@ -944,6 +945,30 @@ mod hosted {
             Ok(json!({}))
         );
         assert!(current_identity(&real, &grace).await.is_ok());
+
+        for (method, asks) in [
+            ("person.remove", json!({"principalId": person})),
+            (
+                "person.setRole",
+                json!({"principalId": person, "role": "member"}),
+            ),
+        ] {
+            assert_eq!(
+                code(call(&state, &session, method, asks).await),
+                "person_last_admin",
+                "{method} of the only admin"
+            );
+        }
+        assert!(current_identity(&real, &grace).await.is_ok());
+        call(
+            &state,
+            &session,
+            "person.invite",
+            json!({"email": "ada@example.com", "role": "admin"}),
+        )
+        .await
+        .unwrap();
+        sign_in(&state, &store, "ada").await.unwrap();
 
         assert_eq!(
             call(

@@ -33,7 +33,8 @@
 \*   was let in by, and whether one was used twice);
 \*   asof (the provider version the registry was last known to agree
 \*   with), regress (a list older than asof was written), deposed (a write by
-\*   a process that no longer leads landed after the leader was ready), steps.
+\*   a process that no longer leads landed after the leader was ready), steps,
+\*   lostAdmin (an admin's action left nobody an admin).
 EXTENDS Naturals, Sequences
 
 CONSTANTS
@@ -52,13 +53,14 @@ WriteIfUnchanged == TRUE      \* each registry write lands only if what it read 
 InviteUsedUp == TRUE          \* letting a subject in uses the invite up
 ClaimFirst == TRUE            \* a new leader raises the store's fence before it reads or serves
 AdmitNeverCreates == TRUE     \* with a listing, a sign-in never creates standing
+KeepAnAdmin == TRUE           \* the only admin is never removed or made a member
 
 VARIABLES scenario, word, invite, reg, steps, bind, issued, used, twice,
           idp, version, token, listed, pend, asof, regress,
-          lead, ready, epoch, fence, deposed
+          lead, ready, epoch, fence, deposed, lostAdmin
 
 vars == <<scenario, word, invite, reg, steps, bind, issued, used, twice, idp, version, token,
-          listed, pend, asof, regress, lead, ready, epoch, fence, deposed>>
+          listed, pend, asof, regress, lead, ready, epoch, fence, deposed, lostAdmin>>
 
 Witness == TRUE
 ControlScope == TRUE
@@ -77,7 +79,7 @@ Init ==
   /\ asof = 0 /\ regress = FALSE
   /\ lead = "a" /\ ready = TRUE
   /\ epoch = [p \in Procs |-> IF p = "a" THEN 1 ELSE 0]
-  /\ fence = 1 /\ deposed = FALSE
+  /\ fence = 1 /\ deposed = FALSE /\ lostAdmin = FALSE
 
 Fenced(p) == epoch[p] >= fence
 Serving == lead # "none" /\ ready
@@ -86,6 +88,9 @@ Lands(p) ==
   /\ fence' = epoch[p]
   /\ deposed' = (deposed \/ (Serving /\ p # lead))
 
+\* Whether taking x's admin role away would leave nobody an admin.
+OnlyAdmin(x) == reg[x] = "admin" /\ \A y \in People \ {x} : reg[y] # "admin"
+
 \* ---- roster -------------------------------------------------------------------
 
 \* An admin's request is one registry write on the serving leader. Each
@@ -93,19 +98,21 @@ Lands(p) ==
 AdminInvite(r) ==
   /\ scenario = "roster" /\ Serving /\ steps < MaxSteps
   /\ invite' = <<r, issued + 1>> /\ issued' = issued + 1 /\ steps' = steps + 1
-  /\ UNCHANGED <<used, twice, scenario, word, reg, bind, idp, version, token,
+  /\ UNCHANGED <<lostAdmin, used, twice, scenario, word, reg, bind, idp, version, token,
                  listed, pend, asof, regress, lead, ready, epoch, fence, deposed>>
 
 AdminWithdraw ==
   /\ scenario = "roster" /\ Serving /\ steps < MaxSteps /\ invite # None
   /\ invite' = None /\ steps' = steps + 1
-  /\ UNCHANGED <<issued, used, twice, scenario, word, reg, bind, idp, version,
+  /\ UNCHANGED <<lostAdmin, issued, used, twice, scenario, word, reg, bind, idp, version,
                  token, listed, pend, asof, regress, lead, ready, epoch, fence,
                  deposed>>
 
 AdminRemove(x) ==
   /\ scenario = "roster" /\ Serving /\ steps < MaxSteps
   /\ reg[x] \in Roles
+  /\ (KeepAnAdmin => ~OnlyAdmin(x))
+  /\ lostAdmin' = (lostAdmin \/ OnlyAdmin(x))
   /\ reg' = [reg EXCEPT ![x] = "removed"] /\ word' = [word EXCEPT ![x] = "out"]
   /\ steps' = steps + 1
   /\ UNCHANGED <<issued, used, twice, scenario, invite, bind, idp, version, token,
@@ -114,6 +121,8 @@ AdminRemove(x) ==
 AdminSetRole(x, r) ==
   /\ scenario = "roster" /\ Serving /\ steps < MaxSteps
   /\ reg[x] \in Roles /\ reg[x] # r
+  /\ (KeepAnAdmin => ~OnlyAdmin(x))
+  /\ lostAdmin' = (lostAdmin \/ OnlyAdmin(x))
   /\ reg' = [reg EXCEPT ![x] = r] /\ word' = [word EXCEPT ![x] = r]
   /\ steps' = steps + 1
   /\ UNCHANGED <<issued, used, twice, scenario, invite, bind, idp, version, token,
@@ -125,7 +134,7 @@ AdminRestore(x, r) ==
   /\ reg[x] = "removed"
   /\ reg' = [reg EXCEPT ![x] = r] /\ word' = [word EXCEPT ![x] = r]
   /\ steps' = steps + 1
-  /\ UNCHANGED <<issued, used, twice, scenario, invite, bind, idp, version, token,
+  /\ UNCHANGED <<lostAdmin, issued, used, twice, scenario, invite, bind, idp, version, token,
                  listed, pend, asof, regress, lead, ready, epoch, fence, deposed>>
 
 InviteFor(x) == IF x \in Invited THEN invite ELSE None
@@ -139,7 +148,7 @@ BindRead(pr, x) ==
                    THEN InviteFor(x) ELSE <<"member", 0>>
      IN /\ seen # None
         /\ bind' = [bind EXCEPT ![pr] = <<x, seen, invite, reg[x]>>]
-  /\ UNCHANGED <<issued, used, twice, scenario, word, invite, reg, steps, idp,
+  /\ UNCHANGED <<lostAdmin, issued, used, twice, scenario, word, invite, reg, steps, idp,
                  version, token, listed, pend, asof, regress, lead, ready, epoch,
                  fence, deposed>>
 
@@ -156,7 +165,7 @@ BindWrite(pr) ==
             /\ Lands(pr)
        ELSE UNCHANGED <<reg, word, invite, used, twice, fence, deposed>>
   /\ bind' = [bind EXCEPT ![pr] = None]
-  /\ UNCHANGED <<issued, scenario, steps, idp, version, token, listed, pend, asof,
+  /\ UNCHANGED <<lostAdmin, issued, scenario, steps, idp, version, token, listed, pend, asof,
                  regress, lead, ready, epoch>>
 
 \* ---- listing ------------------------------------------------------------------
@@ -164,14 +173,14 @@ BindWrite(pr) ==
 Change ==
   /\ scenario = "listing" /\ version < MaxSteps /\ version < Len(Script)
   /\ idp' = Script[version + 1] /\ version' = version + 1
-  /\ UNCHANGED <<issued, used, twice, scenario, word, invite, reg, steps, bind, token, listed,
+  /\ UNCHANGED <<lostAdmin, issued, used, twice, scenario, word, invite, reg, steps, bind, token, listed,
                  pend, asof, regress, lead, ready, epoch, fence, deposed>>
 
 \* The provider issues p a token; it keeps verifying after p is removed.
 Issue ==
   /\ scenario = "listing" /\ token = "none" /\ idp \in Roles
   /\ token' = idp
-  /\ UNCHANGED <<issued, used, twice, scenario, word, invite, reg, steps, bind, idp, version,
+  /\ UNCHANGED <<lostAdmin, issued, used, twice, scenario, word, invite, reg, steps, bind, idp, version,
                  listed, pend, asof, regress, lead, ready, epoch, fence, deposed>>
 
 \* Only with AdmitNeverCreates = FALSE: a sign-in creates the unknown person.
@@ -179,7 +188,7 @@ AdmitCreates ==
   /\ ~AdmitNeverCreates
   /\ scenario = "listing" /\ Serving /\ token # "none" /\ reg["p"] = "none"
   /\ reg' = [reg EXCEPT !["p"] = token] /\ Lands(lead)
-  /\ UNCHANGED <<issued, used, twice, scenario, word, invite, steps, bind, idp, version, token,
+  /\ UNCHANGED <<lostAdmin, issued, used, twice, scenario, word, invite, steps, bind, idp, version, token,
                  listed, pend, asof, regress, lead, ready, epoch>>
 
 \* A process that believes it leads reads the member list and finds it
@@ -190,7 +199,7 @@ Poll(pr) ==
   /\ (pr = lead => ready)
   /\ idp # listed
   /\ pend' = [pend EXCEPT ![pr] = <<idp, version, listed>>]
-  /\ UNCHANGED <<issued, used, twice, scenario, word, invite, reg, steps, bind, idp, version,
+  /\ UNCHANGED <<lostAdmin, issued, used, twice, scenario, word, invite, reg, steps, bind, idp, version,
                  token, listed, asof, regress, lead, ready, epoch, fence, deposed>>
 
 \* The serving leader reads the list and it is the one the registry holds.
@@ -198,7 +207,7 @@ Confirm ==
   /\ scenario = "listing" /\ Serving /\ pend[lead] = None
   /\ idp = listed /\ asof < version
   /\ asof' = version
-  /\ UNCHANGED <<issued, used, twice, scenario, word, invite, reg, steps, bind, idp, version,
+  /\ UNCHANGED <<lostAdmin, issued, used, twice, scenario, word, invite, reg, steps, bind, idp, version,
                  token, listed, pend, regress, lead, ready, epoch, fence, deposed>>
 
 Standing(old, new) ==
@@ -214,7 +223,7 @@ WriteList(pr) ==
             /\ Lands(pr)
        ELSE UNCHANGED <<reg, listed, regress, asof, fence, deposed>>
   /\ pend' = [pend EXCEPT ![pr] = None]
-  /\ UNCHANGED <<issued, used, twice, scenario, word, invite, steps, bind, idp, version, token,
+  /\ UNCHANGED <<lostAdmin, issued, used, twice, scenario, word, invite, steps, bind, idp, version, token,
                  lead, ready, epoch>>
 
 \* ---- leader -------------------------------------------------------------------
@@ -223,7 +232,7 @@ WriteList(pr) ==
 Stop ==
   /\ lead # "none" /\ epoch[lead] < MaxEpoch
   /\ lead' = "none" /\ ready' = FALSE
-  /\ UNCHANGED <<issued, used, twice, scenario, word, invite, reg, steps, bind, idp, version,
+  /\ UNCHANGED <<lostAdmin, issued, used, twice, scenario, word, invite, reg, steps, bind, idp, version,
                  token, listed, pend, asof, regress, epoch, fence, deposed>>
 
 \* Another process takes the lease at the next epoch. The store's fence
@@ -232,7 +241,7 @@ Takeover(q) ==
   /\ lead = "none" /\ epoch[q] = 0
   /\ lead' = q /\ epoch' = [epoch EXCEPT ![q] = MaxEpoch]
   /\ ready' = ~ClaimFirst
-  /\ UNCHANGED <<issued, used, twice, scenario, word, invite, reg, steps, bind, idp, version,
+  /\ UNCHANGED <<lostAdmin, issued, used, twice, scenario, word, invite, reg, steps, bind, idp, version,
                  token, listed, pend, asof, regress, fence, deposed>>
 
 \* The new leader opens the store, which raises the fence to its epoch, then
@@ -240,7 +249,7 @@ Takeover(q) ==
 Claim ==
   /\ lead # "none" /\ ~ready /\ Fenced(lead)
   /\ fence' = epoch[lead] /\ ready' = TRUE
-  /\ UNCHANGED <<issued, used, twice, scenario, word, invite, reg, steps, bind, idp, version,
+  /\ UNCHANGED <<lostAdmin, issued, used, twice, scenario, word, invite, reg, steps, bind, idp, version,
                  token, listed, pend, asof, regress, lead, epoch, deposed>>
 
 Next ==
@@ -268,6 +277,11 @@ RosterFollowsAdmin ==
 
 \* Roster: one invite lets one subject in, once.
 OneInviteOneMember == ~twice
+
+\* Roster: once somebody is an admin, somebody always is. Only an admin's
+\* own action takes an admin role away (a sign-in binds only a subject with
+\* no active standing), and it is refused for the only admin.
+RosterKeepsAnAdmin == ~lostAdmin
 
 \* Listing: the registry's standing is exactly the list it last wrote.
 RegistryIsTheList ==
