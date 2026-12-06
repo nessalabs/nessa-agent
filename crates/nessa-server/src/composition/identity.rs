@@ -13,13 +13,15 @@ use nessa_auth::adapters::oidc::{
 };
 use nessa_auth::adapters::workos::{ApiAnswer, WorkosApi, WorkosDirectory, WorkosSettings};
 use nessa_auth::application::directory_feed::{DirectoryFeed, FollowDirectory};
-use nessa_auth::application::hosted_people::{HostedPeople, HostedPeopleError};
+use nessa_auth::application::hosted_people::{HostedPeople, HostedPeopleError, MemberManagement};
 use nessa_auth::application::identity_verifier::{
     EitherCredential, HostedCredentials, IdentityVerifier, ListingNudge, MembershipSource,
     PresentedToken, SignInDescriptor,
 };
+use nessa_auth::application::managed_people::ManagedPeople;
 use nessa_auth::application::ports::{AccessError, Clock, CredentialVerifier, PortFuture};
 use nessa_auth::domain::NormalizedEmail;
+use nessa_cognito_aws::{CognitoConfig, CognitoUsers};
 use nessa_deployment::application::Scheduler;
 use nessa_gateway::env::{
     CognitoPool, HostedIdentity, HostedMembership, WorkosDirectorySettings, COGNITO_ROLE_CLAIM,
@@ -35,7 +37,6 @@ const POLL_INTERVAL: Duration = Duration::from_secs(1);
 const LISTING_INTERVAL: Duration = Duration::from_secs(5);
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 const BODY_LIMIT: usize = 4 * 1024 * 1024;
-const COGNITO_LIST_NOT_BUILT: &str = "the cognito member list is not built into this gateway yet";
 
 struct Follow {
     feed: Arc<dyn DirectoryFeed>,
@@ -72,6 +73,7 @@ pub(super) struct HostedSignIn {
     pub verifier: Arc<dyn CredentialVerifier>,
     follow: Option<Follow>,
     source: MembershipSource,
+    managed: Option<Arc<dyn MemberManagement>>,
     first_admin: Option<NormalizedEmail>,
     organization: String,
     members: Arc<LocalCredentialStore>,
@@ -166,10 +168,33 @@ impl WorkosApi for WorkosHttps {
     }
 }
 
-type MemberListOf = dyn Fn(&CognitoPool, &Https) -> Result<Arc<dyn MemberList>, String>;
+struct PoolPeople {
+    list: Arc<dyn MemberList>,
+    management: Option<Arc<dyn MemberManagement>>,
+}
 
-fn cognito_member_list(_pool: &CognitoPool, _https: &Https) -> Result<Arc<dyn MemberList>, String> {
-    Err(COGNITO_LIST_NOT_BUILT.to_owned())
+type PoolPeopleOf = dyn Fn(CognitoConfig) -> Result<PoolPeople, String>;
+
+fn cognito_config(pool: &CognitoPool, settings: &HostedIdentity) -> CognitoConfig {
+    CognitoConfig {
+        region: pool.region.clone(),
+        user_pool_id: pool.user_pool_id.clone(),
+        issuer: settings.issuer().to_owned(),
+        admin_group: settings.admin_role().to_owned(),
+        endpoint: pool.api_url.clone(),
+        call_timeout: CALL_TIMEOUT,
+    }
+}
+
+fn cognito_people(config: CognitoConfig) -> Result<PoolPeople, String> {
+    let keys = super::aws::credentials()
+        .map_err(|none| format!("cognito: {}: {}", none.what, none.why))?;
+    let users =
+        Arc::new(CognitoUsers::new(config, keys).map_err(|error| format!("cognito: {error}"))?);
+    Ok(PoolPeople {
+        list: users.clone(),
+        management: Some(users),
+    })
 }
 
 fn oidc_settings(
@@ -233,7 +258,7 @@ impl HostedSignIn {
             members,
             clock,
             epoch,
-            &cognito_member_list,
+            &cognito_people,
         )
     }
 
@@ -244,10 +269,11 @@ impl HostedSignIn {
         members: Arc<LocalCredentialStore>,
         clock: Arc<dyn Clock>,
         epoch: u64,
-        member_list: &MemberListOf,
+        pool_people: &PoolPeopleOf,
     ) -> Result<Self, String> {
         let https = Https::new()?;
         let source = settings.source();
+        let mut managed = None;
         let (oidc, follow, first_admin) = match settings.membership() {
             HostedMembership::Token {
                 organization_claim,
@@ -284,9 +310,11 @@ impl HostedSignIn {
                 (oidc, Some(follow), None)
             }
             HostedMembership::Listing(pool) => {
+                let people = pool_people(cognito_config(pool, settings))?;
+                managed = people.management;
                 let follow = Follow {
                     feed: Arc::new(ListingFeed::new(
-                        member_list(pool, &https)?,
+                        people.list,
                         pool.organization.clone(),
                         clock.clone(),
                     )),
@@ -324,6 +352,7 @@ impl HostedSignIn {
             verifier: Arc::new(EitherCredential { own, hosted }),
             follow,
             source,
+            managed,
             first_admin,
             organization: settings.organization().to_owned(),
             members,
@@ -333,8 +362,17 @@ impl HostedSignIn {
     }
 
     pub(super) fn people(&self) -> HostedPeopleRoutes {
+        let nudge = self.follow.as_ref().and_then(|follow| follow.nudge.clone());
+        let people: Arc<dyn HostedPeople> = match (&self.managed, nudge) {
+            (Some(provider), Some(nudge)) => Arc::new(ManagedPeople {
+                provider: provider.clone(),
+                requests: self.members.clone(),
+                nudge,
+            }),
+            _ => self.members.clone(),
+        };
         HostedPeopleRoutes {
-            people: self.members.clone(),
+            people,
             source: self.source,
             epoch: self.epoch,
         }

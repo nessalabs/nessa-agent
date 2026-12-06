@@ -79,6 +79,24 @@ impl std::fmt::Debug for WorkosDirectorySettings {
 pub struct CognitoPool {
     pub organization: String,
     pub user_pool_id: String,
+    pub region: String,
+    pub api_url: Option<String>,
+}
+
+const MAX_POOL_ID_BYTES: usize = 55;
+
+fn pool_region(user_pool_id: &str) -> Option<&str> {
+    let (region, id) = user_pool_id.split_once('_')?;
+    let region_named = !region.is_empty()
+        && region
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+    let id_named = !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_alphanumeric());
+    (user_pool_id.len() <= MAX_POOL_ID_BYTES && region_named && id_named).then_some(region)
+}
+
+fn pool_issuer(region: &str, user_pool_id: &str) -> String {
+    format!("https://cognito-idp.{region}.amazonaws.com/{user_pool_id}")
 }
 
 impl HostedIdentity {
@@ -302,6 +320,7 @@ fn workos(source: &impl EnvSource) -> Result<HostedMembership, EnvironmentError>
 
 fn cognito(
     source: &impl EnvSource,
+    issuer: &str,
     scopes: &[String],
 ) -> Result<HostedMembership, EnvironmentError> {
     none_set(
@@ -311,11 +330,10 @@ fn cognito(
             key::IDENTITY_ROLE_CLAIM,
             key::IDENTITY_MEMBERS,
             key::IDENTITY_FIRST_ADMIN,
-            key::IDENTITY_API_URL,
             key::IDENTITY_API_KEY,
             key::IDENTITY_TOKEN_AUDIENCE,
         ],
-        "NESSA_IDENTITY_PROVIDER=cognito follows the user pool's member list and does not read NESSA_IDENTITY_ORGANIZATION_CLAIM, NESSA_IDENTITY_ROLE_CLAIM, NESSA_IDENTITY_MEMBERS, NESSA_IDENTITY_FIRST_ADMIN, NESSA_IDENTITY_API_URL, NESSA_IDENTITY_API_KEY or NESSA_IDENTITY_TOKEN_AUDIENCE",
+        "NESSA_IDENTITY_PROVIDER=cognito follows the user pool's member list and does not read NESSA_IDENTITY_ORGANIZATION_CLAIM, NESSA_IDENTITY_ROLE_CLAIM, NESSA_IDENTITY_MEMBERS, NESSA_IDENTITY_FIRST_ADMIN, NESSA_IDENTITY_API_KEY or NESSA_IDENTITY_TOKEN_AUDIENCE",
     )?;
     if scopes.iter().any(|scope| scope == OFFLINE_ACCESS) {
         return refused(
@@ -325,9 +343,21 @@ fn cognito(
     let Some(user_pool_id) = read_optional(source, key::IDENTITY_USER_POOL_ID)? else {
         return refused("NESSA_IDENTITY_PROVIDER=cognito needs NESSA_IDENTITY_USER_POOL_ID");
     };
+    let Some(region) = pool_region(&user_pool_id) else {
+        return refused(
+            "NESSA_IDENTITY_USER_POOL_ID must be a Cognito user pool id: its region, an underscore and the pool's own letters and digits, as in us-west-2_AbCd12345",
+        );
+    };
+    if issuer != pool_issuer(region, &user_pool_id) {
+        return refused(
+            "NESSA_IDENTITY_ISSUER must be the user pool's own issuer under NESSA_IDENTITY_PROVIDER=cognito: https://cognito-idp.<region>.amazonaws.com/<user pool id>",
+        );
+    }
     Ok(HostedMembership::Listing(CognitoPool {
         organization: read_optional(source, key::IDENTITY_ORGANIZATION)?
             .unwrap_or_else(|| user_pool_id.clone()),
+        region: region.to_owned(),
+        api_url: read_optional(source, key::IDENTITY_API_URL)?,
         user_pool_id,
     }))
 }
@@ -354,7 +384,7 @@ pub(super) fn load(source: &impl EnvSource) -> Result<Option<HostedIdentity>, En
         Some("workos") => (scopes(source, WITH_REFRESH)?, workos(source)?),
         Some("cognito") => {
             let scopes = scopes(source, WITHOUT_REFRESH)?;
-            let membership = cognito(source, &scopes)?;
+            let membership = cognito(source, &issuer, &scopes)?;
             (scopes, membership)
         }
         Some(_) => return refused("NESSA_IDENTITY_PROVIDER must be oidc, workos or cognito"),

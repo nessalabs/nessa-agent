@@ -4033,6 +4033,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-cognito-aws"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "nessa-auth",
+ "nessa-aws",
+ "nessa-cognito-aws",
+ "nessa-timer",
+ "reqwest 0.13.4",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "nessa-conversation"
 version = "0.1.0"
 dependencies = [
@@ -4633,6 +4649,7 @@ dependencies = [
  "nessa-backup",
  "nessa-changes",
  "nessa-client-core",
+ "nessa-cognito-aws",
  "nessa-conversation",
  "nessa-deployment",
  "nessa-device-client",

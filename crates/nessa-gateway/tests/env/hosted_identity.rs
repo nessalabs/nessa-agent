@@ -18,8 +18,12 @@ fn workos_env() -> MockEnv {
         .set(key::IDENTITY_TOKEN_AUDIENCE, "environment")
 }
 
+const POOL_ISSUER: &str = "https://cognito-idp.eu-west-1.amazonaws.com/eu-west-1_pool";
+
 fn cognito_env() -> MockEnv {
-    base(Some("cognito")).set(key::IDENTITY_USER_POOL_ID, "eu-west-1_pool")
+    base(Some("cognito"))
+        .set(key::IDENTITY_ISSUER, POOL_ISSUER)
+        .set(key::IDENTITY_USER_POOL_ID, "eu-west-1_pool")
 }
 
 fn roster_env() -> MockEnv {
@@ -291,8 +295,15 @@ fn cognito_follows_the_pools_member_list_as_a_whole_issuer() {
         &HostedMembership::Listing(CognitoPool {
             organization: "eu-west-1_pool".into(),
             user_pool_id: "eu-west-1_pool".into(),
+            region: "eu-west-1".into(),
+            api_url: None,
         })
     );
+    let elsewhere = loaded(&cognito_env().set(key::IDENTITY_API_URL, "http://127.0.0.1:4010"));
+    let HostedMembership::Listing(pool) = elsewhere.membership() else {
+        panic!("cognito is a listing");
+    };
+    assert_eq!(pool.api_url.as_deref(), Some("http://127.0.0.1:4010"));
     let named = loaded(
         &cognito_env()
             .set(key::IDENTITY_ORGANIZATION, "acme")
@@ -317,7 +328,6 @@ fn cognito_refuses_a_missing_pool_offline_access_and_every_setting_it_does_not_r
         (key::IDENTITY_ROLE_CLAIM, "groups"),
         (key::IDENTITY_MEMBERS, "roster"),
         (key::IDENTITY_FIRST_ADMIN, "ada@example.com"),
-        (key::IDENTITY_API_URL, "https://api.example"),
         (key::IDENTITY_API_KEY, "sk_test"),
         (key::IDENTITY_TOKEN_AUDIENCE, "environment"),
     ] {
@@ -326,6 +336,56 @@ fn cognito_refuses_a_missing_pool_offline_access_and_every_setting_it_does_not_r
                 "NESSA_IDENTITY_PROVIDER=cognito follows the user pool's member list and does not read"
             ),
             "{variable}"
+        );
+    }
+}
+
+#[test]
+fn spec_idp_004_cognito_takes_its_region_from_the_pool_id_and_refuses_another_issuer() {
+    for (pool, region) in [
+        ("us-west-2_AbCd12345", "us-west-2"),
+        ("us-gov-west-1_a", "us-gov-west-1"),
+    ] {
+        let issuer = format!("https://cognito-idp.{region}.amazonaws.com/{pool}");
+        let identity = loaded(
+            &base(Some("cognito"))
+                .set(key::IDENTITY_ISSUER, issuer)
+                .set(key::IDENTITY_USER_POOL_ID, pool),
+        );
+        let HostedMembership::Listing(read) = identity.membership() else {
+            panic!("cognito is a listing");
+        };
+        assert_eq!(read.region, region);
+    }
+    for pool in [
+        "pool",
+        "_pool",
+        "eu-west-1_",
+        "eu-west-1_po_ol",
+        "eu-west-1_po-ol",
+        "EU-WEST-1_pool",
+        "eu west 1_pool",
+        "eu-west-1/_pool",
+        "eu-west-1_pooooooooooooooooooooooooooooooooooooooooooooooool",
+    ] {
+        assert!(
+            refusal(&cognito_env().set(key::IDENTITY_USER_POOL_ID, pool))
+                .starts_with("NESSA_IDENTITY_USER_POOL_ID must be a Cognito user pool id"),
+            "{pool}"
+        );
+    }
+    for issuer in [
+        "https://id.example",
+        "https://cognito-idp.eu-west-1.amazonaws.com/eu-west-1_other",
+        "https://cognito-idp.us-west-2.amazonaws.com/eu-west-1_pool",
+        "https://cognito-idp.eu-west-1.amazonaws.com/eu-west-1_pool/",
+        "http://cognito-idp.eu-west-1.amazonaws.com/eu-west-1_pool",
+        "https://cognito-idp.eu-west-1.amazonaws.com.evil.example/eu-west-1_pool",
+    ] {
+        assert!(
+            refusal(&cognito_env().set(key::IDENTITY_ISSUER, issuer))
+                .starts_with("NESSA_IDENTITY_ISSUER must be the user pool's own issuer"),
+            "{issuer}"
         );
     }
 }

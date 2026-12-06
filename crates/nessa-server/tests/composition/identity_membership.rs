@@ -6,9 +6,11 @@ use nessa_auth::application::dto::{
     CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
     OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
 };
-use nessa_auth::application::hosted_people::{HostedAct, InvitedBy};
+use nessa_auth::application::hosted_people::{HostedAct, InviteRequest, InvitedBy};
 use nessa_auth::application::identity_verifier::{ExternalProfile, ExternalRole};
 use nessa_auth::domain::PrincipalId;
+use nessa_aws::{AwsKeys, SecretValue, StaticKeys};
+use nessa_cognito_aws::fake::{FakeCognito, ACCESS_KEY, SECRET_KEY};
 use nessa_deployment::application::Job;
 use nessa_gateway::env::{Environment, MockEnv};
 use std::sync::atomic::AtomicUsize;
@@ -49,7 +51,7 @@ impl MemberList for Counted {
     }
 
     fn issuer(&self) -> &str {
-        "https://id.example"
+        POOL_ISSUER
     }
 }
 
@@ -219,23 +221,151 @@ async fn a_feed_waits_for_its_first_poll_and_is_read_every_second() {
     assert_eq!(scope_names(&hosted), ["openid", "email", "offline_access"]);
 }
 
+const POOL: &str = "us-test-1_Composed0";
+const POOL_ISSUER: &str = "https://cognito-idp.us-test-1.amazonaws.com/us-test-1_Composed0";
+
+fn pool_settings(more: &[(&str, &str)]) -> HostedIdentity {
+    let mut all = vec![
+        ("NESSA_IDENTITY_ISSUER", POOL_ISSUER),
+        ("NESSA_IDENTITY_USER_POOL_ID", POOL),
+    ];
+    all.extend_from_slice(more);
+    settings("cognito", &all)
+}
+
+fn listing_act() -> HostedAct {
+    HostedAct {
+        source: MembershipSource::Listing,
+        ..roster_act()
+    }
+}
+
+#[test]
+fn spec_idp_004_the_pool_settings_reach_the_adapter_as_they_were_parsed() {
+    let settings = pool_settings(&[
+        ("NESSA_IDENTITY_ADMIN_ROLE", "owners"),
+        ("NESSA_IDENTITY_API_URL", "http://127.0.0.1:9"),
+    ]);
+    let HostedMembership::Listing(pool) = settings.membership() else {
+        panic!("cognito is a listing");
+    };
+    let config = cognito_config(pool, &settings);
+    assert_eq!(config.region, "us-test-1");
+    assert_eq!(config.user_pool_id, POOL);
+    assert_eq!(config.issuer, POOL_ISSUER);
+    assert_eq!(config.admin_group, "owners");
+    assert_eq!(config.endpoint.as_deref(), Some("http://127.0.0.1:9"));
+    assert_eq!(config.call_timeout, CALL_TIMEOUT);
+    let real = pool_settings(&[]);
+    let HostedMembership::Listing(pool) = real.membership() else {
+        panic!("cognito is a listing");
+    };
+    assert_eq!(cognito_config(pool, &real).endpoint, None);
+}
+
 #[tokio::test]
-async fn cognito_does_not_start_until_its_member_list_is_built() {
+async fn spec_idp_006_a_composed_cognito_gateway_sends_an_admins_invite_to_the_pool() {
+    let fake = FakeCognito::start(POOL, &["admins"]).unwrap();
+    fake.put_user("sub-ada", Some("ada@example.com"), Some("Ada"));
     let directory = tempfile::tempdir().unwrap();
     let members = store(&directory);
-    let refused = HostedSignIn::compose(
-        &settings("cognito", &[("NESSA_IDENTITY_USER_POOL_ID", "pool")]),
+    let hosted = HostedSignIn::compose_with(
+        &pool_settings(&[
+            ("NESSA_IDENTITY_ADMIN_ROLE", "admins"),
+            ("NESSA_IDENTITY_API_URL", &fake.endpoint()),
+        ]),
         "organization",
         members.clone(),
         members,
         Arc::new(At),
         EPOCH,
+        &|config| {
+            let keys = Arc::new(StaticKeys(AwsKeys {
+                access_key: ACCESS_KEY.to_owned(),
+                secret_key: SecretValue::new(SECRET_KEY),
+                session_token: None,
+                expires_at_ms: None,
+            }));
+            let users = Arc::new(CognitoUsers::new(config, keys)?);
+            Ok(PoolPeople {
+                list: users.clone(),
+                management: Some(users),
+            })
+        },
     )
-    .err();
-    assert_eq!(
-        refused.as_deref(),
-        Some("the cognito member list is not built into this gateway yet")
-    );
+    .unwrap();
+    let routes = hosted.people();
+    assert_eq!(routes.source, MembershipSource::Listing);
+    assert!(routes.people.manages(MembershipSource::Listing));
+    assert!(!routes.people.manages(MembershipSource::Roster));
+
+    hosted.follow(&Spawned, Arc::new(At));
+    for _ in 0..200 {
+        if hosted.caught_up.load(Ordering::Acquire) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(hosted.caught_up.load(Ordering::Acquire));
+    fake.forget_calls();
+
+    let invite = routes
+        .people
+        .invite(
+            InviteRequest {
+                email: NormalizedEmail::parse("grace@example.com").unwrap(),
+                role: ExternalRole::Admin,
+                display_name: None,
+            },
+            &listing_act(),
+        )
+        .await
+        .unwrap();
+    let invited = fake
+        .users()
+        .into_iter()
+        .find(|user| user.attributes.get("email").map(String::as_str) == Some("grace@example.com"))
+        .unwrap();
+    assert_eq!(invite.subject(), Some(invited.subject.as_str()));
+    assert_eq!(invited.status, "FORCE_CHANGE_PASSWORD");
+    assert!(invited.groups.contains("admins"));
+    assert_eq!(fake.invitations(), ["grace@example.com"]);
+    let waiting = routes.people.list_invites(&listing_act()).await.unwrap();
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0].invited_by, InvitedBy::Provider);
+
+    fake.forget_calls();
+    for _ in 0..60 {
+        if fake.calls().iter().any(|call| call == "ListUsers") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(fake.calls().iter().any(|call| call == "ListUsers"));
+}
+
+#[tokio::test]
+async fn a_listing_with_no_manager_leaves_people_to_the_registry() {
+    let directory = tempfile::tempdir().unwrap();
+    let members = store(&directory);
+    let hosted = HostedSignIn::compose_with(
+        &pool_settings(&[]),
+        "organization",
+        members.clone(),
+        members,
+        Arc::new(At),
+        EPOCH,
+        &|_| {
+            Ok(PoolPeople {
+                list: Arc::new(Counted {
+                    reads: AtomicUsize::new(0),
+                }),
+                management: None,
+            })
+        },
+    )
+    .unwrap();
+    assert!(!hosted.people().people.manages(MembershipSource::Listing));
 }
 
 async fn settle() {
@@ -260,15 +390,18 @@ async fn a_listing_is_read_every_five_seconds_and_a_nudge_wakes_it_no_sooner_tha
     });
     let listed = list.clone();
     let hosted = HostedSignIn::compose_with(
-        &settings("cognito", &[("NESSA_IDENTITY_USER_POOL_ID", "pool")]),
+        &pool_settings(&[]),
         "organization",
         members.clone(),
         members,
         Arc::new(At),
         EPOCH,
-        &move |pool, _| {
-            assert_eq!(pool.user_pool_id, "pool");
-            Ok(listed.clone() as Arc<dyn MemberList>)
+        &move |config| {
+            assert_eq!(config.user_pool_id, POOL);
+            Ok(PoolPeople {
+                list: listed.clone(),
+                management: None,
+            })
         },
     )
     .unwrap();

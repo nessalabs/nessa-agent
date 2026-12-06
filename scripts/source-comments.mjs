@@ -21,6 +21,8 @@ export const cleanRust = [
   "crates/nessa-secrets/",
   "crates/nessa-aws/",
   "crates/nessa-kms-aws/",
+  "crates/nessa-cognito-aws/",
+  "crates/nessa-server/src/composition/aws.rs",
   "crates/nessa-server/src/composition/stores/secrets.rs",
   "crates/nessa-server/src/composition/leader.rs",
   "crates/nessa-ssh-forward/",

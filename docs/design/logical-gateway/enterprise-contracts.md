@@ -1256,7 +1256,7 @@ R = required in a hosted cell, O = optional, — = must be unset in hosted. Owne
 | `NESSA_IDENTITY_PROVIDER`, `_ADMIN_ROLE`, `_SCOPES`, `_ORGANIZATION_CLAIM`, `_ROLE_CLAIM`, `_API_URL` | P2-4 | O | |
 | `NESSA_IDENTITY_ORGANIZATION` | P2-4 | R if `workos` | |
 | `NESSA_IDENTITY_MEMBERS`, `_FIRST_ADMIN` | P2-4 | R if `oidc` has no organization | `roster` and the first admin's email |
-| `NESSA_IDENTITY_USER_POOL_ID` | P2-4 | R if `cognito` | |
+| `NESSA_IDENTITY_USER_POOL_ID` | P2-4 `nessa-cognito-aws` | R if `cognito` | `<region>_<id>`; the issuer must be `https://cognito-idp.<region>.amazonaws.com/<pool id>`; signs with the `AWS_*` keys below or the instance role; IAM actions: [membership sources](../../state/services/auth/auth-membership-sources.md#cognito) |
 | `NESSA_IDENTITY_API_KEY`, `_TOKEN_AUDIENCE` | P2-4 | R (key: secret) if `workos` | |
 | `NESSA_BLOB_ENDPOINT`, `_BUCKET`, `_REGION` | P2-3 S3 adapter | R | R2: `https://<acct>.r2.cloudflarestorage.com`, region `auto` |
 | `NESSA_BLOB_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` | P2-3 | R secret | scoped to the bucket |

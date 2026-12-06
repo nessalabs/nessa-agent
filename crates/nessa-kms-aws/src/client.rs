@@ -6,6 +6,7 @@ use std::{
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_aws::{
+    endpoint_host,
     sigv4::{self, Request, Signing},
     AwsCredentials,
 };
@@ -49,19 +50,6 @@ fn plain(text: &str, allowed: &[u8]) -> bool {
         && text
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || allowed.contains(&byte))
-}
-
-fn host_of(endpoint: &str) -> Option<&str> {
-    let rest = endpoint
-        .strip_prefix("https://")
-        .or_else(|| endpoint.strip_prefix("http://"))?;
-    let default_port = if endpoint.starts_with("https://") {
-        ":443"
-    } else {
-        ":80"
-    };
-    let rest = rest.strip_suffix(default_port).unwrap_or(rest);
-    (!rest.is_empty() && !rest.contains(['/', '@', '?', '#'])).then_some(rest)
 }
 
 fn invalid(what: &str) -> WrapError {
@@ -200,7 +188,7 @@ impl Kms {
             .endpoint
             .unwrap_or_else(|| format!("https://kms.{}.amazonaws.com", config.region));
         let endpoint = endpoint.trim_end_matches('/').to_owned();
-        let host = host_of(&endpoint)
+        let host = endpoint_host(&endpoint)
             .ok_or_else(|| invalid("the KMS endpoint"))?
             .to_owned();
         nessa_aws::install_tls_backend();
@@ -403,13 +391,5 @@ mod tests {
                 "status {status}"
             );
         }
-    }
-
-    #[test]
-    fn the_signed_host_leaves_the_default_port_out() {
-        assert_eq!(host_of("https://kms.example:443"), Some("kms.example"));
-        assert_eq!(host_of("http://127.0.0.1:80"), Some("127.0.0.1"));
-        assert_eq!(host_of("http://127.0.0.1:443"), Some("127.0.0.1:443"));
-        assert_eq!(host_of("https://kms.example/path"), None);
     }
 }
