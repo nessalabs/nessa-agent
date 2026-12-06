@@ -3,7 +3,7 @@ id: desktop-workspace-shared-reach
 title: Open work shared from any gateway the window reaches
 kind: statechart
 status: implemented
-sourceRevision: "7db9509215612d36902140119915fc0df0e269da"
+sourceRevision: "59920b0750a338c5d73cfcc4e3ae9b78f4c3619e"
 parent: desktop-workspace
 summary: Chats, projects and issues shared with the person are listed and opened
   by the gateway that shared them, whichever way the window reaches it (the Mac
