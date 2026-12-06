@@ -1,5 +1,5 @@
 use nessa_sdk::application::agent_execution::providers::{
-    ContextFirst, ProviderSessionDeleter, ProviderSessionDeletion, ProviderSessionDeletionFuture,
+    BothContexts, ProviderSessionDeleter, ProviderSessionDeletion, ProviderSessionDeletionFuture,
 };
 use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
 use std::ffi::OsString;
@@ -54,7 +54,7 @@ async fn delete(
         own,
         asked: Mutex::default(),
     });
-    let deleter = ContextFirst::new(homes.clone(), team_home());
+    let deleter = BothContexts::new(homes.clone(), team_home());
     let answer = deleter
         .delete_session(ExecutionSessionId::new("chat").unwrap())
         .await
@@ -71,23 +71,83 @@ async fn spec_ttoken_011_a_team_chats_session_is_deleted_from_the_team_home() {
     )
     .await;
     assert_eq!(answer, ProviderSessionDeletion::Deleted);
-    assert_eq!(asked, vec![Some(team_home())]);
+    assert_eq!(asked.len(), 2);
+    assert!(asked.contains(&Some(team_home())) && asked.contains(&None));
 }
 
 #[tokio::test]
 async fn spec_ttoken_011_a_persons_session_not_in_the_team_home_is_deleted_from_its_own() {
-    let (answer, asked) = delete(
+    let (answer, _) = delete(
         ProviderSessionDeletion::NotListed,
         ProviderSessionDeletion::Deleted,
     )
     .await;
     assert_eq!(answer, ProviderSessionDeletion::Deleted);
-    assert_eq!(asked, vec![Some(team_home()), None]);
-    let (answer, asked) = delete(
-        ProviderSessionDeletion::NotSupported,
+    let (answer, _) = delete(
+        ProviderSessionDeletion::NotListed,
         ProviderSessionDeletion::Archived,
     )
     .await;
     assert_eq!(answer, ProviderSessionDeletion::Archived);
-    assert_eq!(asked, vec![Some(team_home()), None]);
+}
+
+#[tokio::test]
+async fn spec_ttoken_011_a_session_in_neither_home_is_not_listed() {
+    let (answer, _) = delete(
+        ProviderSessionDeletion::NotListed,
+        ProviderSessionDeletion::NotListed,
+    )
+    .await;
+    assert_eq!(answer, ProviderSessionDeletion::NotListed);
+    let (answer, _) = delete(
+        ProviderSessionDeletion::NotSupported,
+        ProviderSessionDeletion::NotSupported,
+    )
+    .await;
+    assert_eq!(answer, ProviderSessionDeletion::NotSupported);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_ttoken_011_both_homes_are_asked_at_once_within_one_exchanges_budget() {
+    let homes = Arc::new(Slow);
+    let deleter = BothContexts::new(homes, team_home());
+    let started = tokio::time::Instant::now();
+    let answer = deleter
+        .delete_session(ExecutionSessionId::new("chat").unwrap())
+        .await
+        .unwrap();
+    assert_eq!(answer, ProviderSessionDeletion::Deleted);
+    assert_eq!(started.elapsed(), EXCHANGE);
+}
+
+const EXCHANGE: std::time::Duration = std::time::Duration::from_secs(200);
+
+struct Slow;
+
+impl ProviderSessionDeleter for Slow {
+    fn delete_session(&self, _: ExecutionSessionId) -> ProviderSessionDeletionFuture<'_> {
+        Box::pin(async {
+            tokio::time::sleep(EXCHANGE).await;
+            Ok(ProviderSessionDeletion::NotListed)
+        })
+    }
+
+    fn delete_session_in(
+        &self,
+        _: ExecutionSessionId,
+        _: Vec<(OsString, OsString)>,
+    ) -> ProviderSessionDeletionFuture<'_> {
+        Box::pin(async {
+            tokio::time::sleep(EXCHANGE).await;
+            Ok(ProviderSessionDeletion::Deleted)
+        })
+    }
+
+    fn settled(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(async {})
+    }
+
+    fn cleanup_outstanding(&self) -> bool {
+        false
+    }
 }

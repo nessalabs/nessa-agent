@@ -144,18 +144,18 @@ pub trait ProviderSessionDeleter: Send + Sync {
     fn cleanup_outstanding(&self) -> bool;
 }
 
-/// Deletes a session first in the native context `environment` selects, and
-/// in the binding's own context when it is not there: one binding's sessions
-/// kept in two homes, as when a host here runs a team's chats in a home of
-/// their own while a person's chats keep theirs. A session lives in one of
-/// them, so the first that has it answers.
-pub struct ContextFirst {
+/// Deletes a session in the native context `environment` selects and in
+/// the binding's own context at once: one binding's sessions kept in two
+/// homes, as when a host here runs a team's chats in a home of their own
+/// while a person's chats keep theirs. Both are asked together, so the whole
+/// deletion takes one exchange's budget, the one clients wait for.
+pub struct BothContexts {
     own: Arc<dyn ProviderSessionDeleter>,
     environment: Vec<(OsString, OsString)>,
 }
 
-impl ContextFirst {
-    /// Ask `own` in `environment` first, then as it is.
+impl BothContexts {
+    /// Ask `own` in `environment` and as it is.
     pub fn new(
         own: Arc<dyn ProviderSessionDeleter>,
         environment: Vec<(OsString, OsString)>,
@@ -164,19 +164,44 @@ impl ContextFirst {
     }
 }
 
-impl ProviderSessionDeleter for ContextFirst {
+/// One answer for a session asked in two homes, which can hold it in at
+/// most one: an accepted delete in either, else either's failure, else not
+/// listed when neither lists it, else not supported.
+fn either_home(
+    there: Result<ProviderSessionDeletion, AgentError>,
+    own: Result<ProviderSessionDeletion, AgentError>,
+) -> Result<ProviderSessionDeletion, AgentError> {
+    let accepted = |answer: &Result<ProviderSessionDeletion, AgentError>| {
+        matches!(
+            answer,
+            Ok(ProviderSessionDeletion::Deleted
+                | ProviderSessionDeletion::Archived
+                | ProviderSessionDeletion::Acknowledged)
+        )
+    };
+    if accepted(&there) {
+        return there;
+    }
+    if accepted(&own) {
+        return own;
+    }
+    match (there?, own?) {
+        (ProviderSessionDeletion::NotListed, ProviderSessionDeletion::NotListed) => {
+            Ok(ProviderSessionDeletion::NotListed)
+        }
+        _ => Ok(ProviderSessionDeletion::NotSupported),
+    }
+}
+
+impl ProviderSessionDeleter for BothContexts {
     fn delete_session(&self, session: ExecutionSessionId) -> ProviderSessionDeletionFuture<'_> {
         Box::pin(async move {
-            let there = self
-                .own
-                .delete_session_in(session.clone(), self.environment.clone())
-                .await?;
-            match there {
-                ProviderSessionDeletion::NotListed | ProviderSessionDeletion::NotSupported => {
-                    self.own.delete_session(session).await
-                }
-                answered => Ok(answered),
-            }
+            let (there, own) = tokio::join!(
+                self.own
+                    .delete_session_in(session.clone(), self.environment.clone()),
+                self.own.delete_session(session),
+            );
+            either_home(there, own)
         })
     }
 

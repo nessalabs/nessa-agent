@@ -1568,7 +1568,7 @@ pub(super) mod build {
                     .and_then(|homes| super::team_context(homes, agent))
                 {
                     Some(context) => Arc::new(
-                        nessa_sdk::application::agent_execution::providers::ContextFirst::new(
+                        nessa_sdk::application::agent_execution::providers::BothContexts::new(
                             binding, context,
                         ),
                     ),

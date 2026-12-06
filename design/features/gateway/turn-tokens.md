@@ -38,8 +38,8 @@ up to its depth). The contract is
   Required scenarios: a-local-team-turn-gets-a-token-for-its-own-turn-only
 - **TTOKEN-010**: A team chat on a local gateway with no sandbox provider runs its agent here with the gateway's own in-process egress as its model endpoint and the token helper as its credential, never a provider key: the binding's credentials are left behind, while its MCP servers stay the ones the chat's session is offered. The host's native home joins the restoration identity, so a chat saved under another home opens a fresh native session rather than resuming into an empty one. A chat whose agent is open when it moves between a person and a team is opened again before its next message (its reach is recorded on every open), so its next turn runs where its owner now puts it. The team's key pays.
   Required scenarios: a-host-here-keeps-each-sessions-own-servers-and-folder-and-leaves-the-credentials-behind, the-token-helper-runs-this-executable-with-its-provider
-- **TTOKEN-011**: Deleting a chat deletes its agent's native session from the home it ran in: first the team home local team turns use, then the agent's own when that home does not list it.
-  Required scenarios: a-team-chats-session-is-deleted-from-the-team-home, a-persons-session-not-in-the-team-home-is-deleted-from-its-own, a-deletion-in-a-context-launches-the-agent-in-that-home
+- **TTOKEN-011**: Deleting a chat deletes its agent's native session from the home it ran in: the team home local team turns use and the agent's own are asked at once, so the deletion stays within the one exchange budget clients wait for.
+  Required scenarios: a-team-chats-session-is-deleted-from-the-team-home, a-persons-session-not-in-the-team-home-is-deleted-from-its-own, a-session-in-neither-home-is-not-listed, both-homes-are-asked-at-once-within-one-exchanges-budget, a-deletion-in-a-context-launches-the-agent-in-that-home
 
 ## Plan
 
@@ -57,7 +57,9 @@ Round 1 (Codex, head 5029e4e). One finding: the agent caches its credential (Cla
 
 Round 1 (Codex, head a4174c6). Two findings, one cause: the local team route was decided once, at open, from inputs the rest of the system did not see. The native home the host launches in was not in the restoration identity, so a saved chat could resume into an empty home; and a chat moved from a person to a team kept its personal lease when no MCP server open recorded its reach. Fixed where each fact is owned: the host publishes its native home (`HarnessHost::context_environment`) into the identity environment, and the service records a chat's reach on every agent open, so the existing reach-moved reopen catches an ownership move.
 
-Round 2 (Codex, head 42fd61a). Two findings, one cause again: the local team host was given facts the binding already owned and got them from somewhere else. It ran the agent in the gateway's default folder instead of the chat's resolved one, and a chat's deletion asked only the agent's own home, not the team home its session was kept in. Fixed where each fact is owned: the here-launch carries the binding's resolved workspace, and the deletion registry asks the team context first (`ContextFirst`), the binding launching its deletion in that home.
+Round 2 (Codex, head 42fd61a). Two findings, one cause again: the local team host was given facts the binding already owned and got them from somewhere else. It ran the agent in the gateway's default folder instead of the chat's resolved one, and a chat's deletion asked only the agent's own home, not the team home its session was kept in. Fixed where each fact is owned: the here-launch carries the binding's resolved workspace, and the deletion registry asks the team context too (`BothContexts`), the binding launching its deletion in that home.
+
+Round 3 (Codex, head 87c3d2e). One finding: asking the team home and then the agent's own one after the other doubled the deletion's worst case past the budget the client waits for (`conversationDeleteTimeoutMs`). The cause: the composed operation took a second budget nobody published. Fixed by asking both homes at once, so the published one-exchange budget still bounds it.
 
 ## Verification
 
