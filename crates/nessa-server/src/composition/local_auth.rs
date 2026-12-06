@@ -538,6 +538,7 @@ pub(super) async fn product_state(
         leader,
         organization.clone(),
         deployment_secrets.as_ref(),
+        telemetry.clone(),
     )?;
     let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
         CedarConversationAccessPolicy::new()

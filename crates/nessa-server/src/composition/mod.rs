@@ -91,6 +91,7 @@ mod hosted;
 mod identity;
 mod profiles;
 mod runtime_config;
+mod sandbox_meter;
 mod sandboxes;
 mod stores;
 mod team_connectors;
