@@ -425,6 +425,7 @@ export const screens = [
       await openTeamsTab(page, costLimits.tab)
       await page.locator(costLimits.row).first().waitFor()
     },
+    check: usageTableFindings,
     sources: [
       "src/desktop/usage/ui/usage-view.tsx",
       "src/desktop/usage/ui/limit-cell.tsx",
@@ -516,6 +517,56 @@ export const screens = [
     sources: ["src/desktop/usage/ui/cost-limit-line.tsx"],
   },
 ]
+
+const usageColumns = ["", "Cost", "Limit", ""]
+const usageCounts = /Chats started|Tasks created|Tasks closed/
+
+async function usageTable(page, view) {
+  const table = await page.locator(costLimits.usage).evaluate((usage) => {
+    const rows = [...usage.querySelectorAll('[role="row"]')]
+    const table = usage.querySelector('[role="table"]')
+    return {
+      text: usage.innerText,
+      overflow: table ? table.scrollWidth - table.clientWidth : -1,
+      rows: rows.map((row) => ({
+        cells: [...row.children].filter((cell) => cell.getAttribute("role")).length,
+        tracks: getComputedStyle(row).gridTemplateColumns.split(" ").length,
+        name: row.getAttribute("data-usage-row"),
+      })),
+      headers: [...usage.querySelectorAll('[role="columnheader"]')].map((each) =>
+        each.textContent.trim(),
+      ),
+    }
+  })
+  const findings = []
+  if (table.headers.join("|") !== usageColumns.join("|"))
+    findings.push(`${view}: columns are ${JSON.stringify(table.headers)}`)
+  if (usageCounts.test(table.text)) findings.push(`${view}: shows chat or task counts`)
+  for (const row of table.rows)
+    if (row.cells !== usageColumns.length || row.tracks !== usageColumns.length)
+      findings.push(
+        `${view}: row ${row.name ?? "head"} has ${row.cells} cells on ${row.tracks} tracks`,
+      )
+  if (table.overflow !== 0)
+    findings.push(`${view}: table overflows by ${table.overflow}px`)
+  return { findings, rows: table.rows.length }
+}
+
+async function usageTableFindings(page) {
+  const wide = await usageTable(page, "teams at 1180px")
+  const findings = [...wide.findings]
+  if (!wide.rows) findings.push("teams at 1180px: no rows")
+  await page.setViewportSize({ width: 760, height: 900 })
+  findings.push(...(await usageTable(page, "teams at 760px")).findings)
+  await page.setViewportSize({ width: 1180, height: 900 })
+  await page.locator(`${costLimits.row}[data-opens] button`).first().click()
+  await page
+    .locator(`${costLimits.usage}[data-usage-team]:not([data-usage-team=""])`)
+    .waitFor()
+  await page.locator(costLimits.row).first().waitFor()
+  findings.push(...(await usageTable(page, "people at 1180px")).findings)
+  return findings
+}
 
 async function openTeamsTab(page, tab) {
   await page.keyboard.press(keys.settings)
