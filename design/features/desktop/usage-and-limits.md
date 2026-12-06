@@ -3,8 +3,8 @@
 ## User intent
 
 An organization admin opens Settings › Teams › Usage & limits and sees what
-the organization spent in a period, by team and by person, with the chats
-started and the tasks created and closed. The admin sets, changes or removes
+the organization spent in a period, by team and by person: cost and limit
+only, with nothing else in the table. The admin sets, changes or removes
 a cost limit on the organization, a team or a person, from that table or
 from a team's page. When a limit ends a turn, the chat says so in one line.
 A member sees none of the amounts.
@@ -27,7 +27,7 @@ window's own chart is
   Required scenarios: quiet-limit-cell, editor-shows-detail
 - **USAGE-004**: The period and the grouping are each one button that names the current choice and opens the others; picking one reads that window or grouping, and an answer to an older pick is not shown.
   Required scenarios: one-button-filters, older-read-dropped
-- **USAGE-005**: Rows are the gateway's: cost, chats started, tasks created and tasks closed per team or person, sorted by cost, a team row opening its people; the days of the period are drawn as bars from one organization total per UTC day.
+- **USAGE-005**: Rows are the gateway's: the cost and the limit of each team or person, sorted by cost, with no counts of chats or tasks, a team row opening its people; the days of the period are drawn as bars from one organization total per UTC day.
   Required scenarios: rows-as-answered, team-opens-people, bars-per-day
 - **USAGE-006** [property]: The gateway decides who sees usage and limits, and the window keeps no copy of who is an admin. Settings shows the Usage & limits tab, and finds it in search, only once the gateway has answered a limits read with anything but forbidden. The window asks when it connects and again each time Settings opens, and keeps showing the last answer while it asks, so the tab strip does not move under an admin. It is the same limits read the pages show, so the tab and its page never disagree; a read that fails for another reason still shows the tab, which offers Try again. When the gateway refuses the reads as forbidden the tab is not shown, an open tab says only an admin sees usage, and the team page shows no cost limit section and no cost limit item.
   Required scenarios: tab-follows-refusal, member-sees-no-tab, admin-sees-tab, asked-again-on-open, one-limits-read, member-sees-no-amounts

@@ -146,11 +146,6 @@ export function UsageView({
           </div>
         </div>
       )}
-      <dl className="usage-stats">
-        <Stat value={read?.total.chats} label="Chats started" />
-        <Stat value={read?.total.created} label="Tasks created" />
-        <Stat value={read?.total.closed} label="Tasks closed" />
-      </dl>
 
       <div className="teams-section">
         <div className="teams-section-head">
@@ -171,9 +166,6 @@ export function UsageView({
           <div className="usage-row usage-columns" role="row">
             <span role="columnheader" aria-label="Name" />
             <span role="columnheader">Cost</span>
-            <span role="columnheader">Chats</span>
-            <span role="columnheader">Created</span>
-            <span role="columnheader">Closed</span>
             <span role="columnheader">Limit</span>
             <span role="columnheader" aria-hidden="true" />
           </div>
@@ -213,15 +205,6 @@ export function UsageView({
               <span className="usage-number" data-cost="" role="cell">
                 {dollars(row.costMicros)}
               </span>
-              <span className="usage-number" role="cell">
-                {counts.format(row.chats)}
-              </span>
-              <span className="usage-number" role="cell">
-                {counts.format(row.created)}
-              </span>
-              <span className="usage-number" role="cell">
-                {counts.format(row.closed)}
-              </span>
               <span className="cost-limit-cell" role="cell">
                 <RowLimit row={row} limits={limits} busy={busy} onLimit={onLimit} />
               </span>
@@ -240,9 +223,6 @@ export function UsageView({
               <span className="usage-number" role="cell">
                 {dollars(read.unattributedMicros)}
               </span>
-              <span role="cell" />
-              <span role="cell" />
-              <span role="cell" />
               <span role="cell" />
               <span role="cell" />
             </div>
@@ -278,14 +258,5 @@ function RowLimit({
       disabled={busy}
       onOpen={(anchor) => onLimit(scope, anchor)}
     />
-  )
-}
-
-function Stat({ value, label }: { value: number | undefined; label: string }) {
-  return (
-    <div className="usage-stat">
-      <dd>{value === undefined ? " " : counts.format(value)}</dd>
-      <dt>{label}</dt>
-    </div>
   )
 }
