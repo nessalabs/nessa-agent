@@ -16,7 +16,7 @@ use super::domain::{
 };
 use super::infrastructure::{
     read_line, relay, write_line, Answer, ConversationGrants, Hello, ListedToolUis, OsTokens,
-    Refusal, Relay, RelayFailure, TokenSource, HELLO_TIMEOUT, MAX_HELLO_BYTES,
+    Refusal, Relay, RelayFailure, StandInOrigin, TokenSource, HELLO_TIMEOUT, MAX_HELLO_BYTES,
 };
 use nessa_projection::McpToolUis;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -314,6 +314,58 @@ async fn a_stand_in_without_a_token_the_gateway_issued_is_refused_and_starts_not
     assert!(unknown_session(answered(&relay, &other, "forged").await));
     // The issued token does start it — which is what the mark shows.
     assert!(!unknown_session(answered(&relay, &marking, &token).await));
+    assert!(mark.exists());
+}
+
+async fn answered_from(
+    relay: &Arc<Relay>,
+    origin: StandInOrigin,
+    server: &StdioMcpServer,
+    token: &str,
+) -> Option<Answer> {
+    let (stand_in, gateway) = tokio::io::duplex(1024 * 1024);
+    let relay = relay.clone();
+    tokio::spawn(async move { relay.serve_from(gateway, Some(&origin)).await });
+    let (read, mut write) = tokio::io::split(stand_in);
+    hello(&mut write, &server.name, &digest(server), token).await;
+    read_line::<Answer>(&mut BufReader::new(read)).await
+}
+
+#[tokio::test]
+async fn a_stand_in_carried_from_a_chats_sandbox_is_served_only_under_that_chats_grant() {
+    let marks = tempfile::tempdir().unwrap();
+    let mark = marks.path().join("started");
+    let marking = StdioMcpServer {
+        name: "marking".into(),
+        command: PathBuf::from("/usr/bin/touch"),
+        args: vec![mark.to_str().unwrap().into()],
+    };
+    let (relay, _, grants) = relay_for(vec![marking.clone()]);
+    let (_own, own) = granted(&grants, "chat-in-the-sandbox");
+    let (_other, other) = granted(&grants, "another-chat");
+    let origin = |server: &str| StandInOrigin {
+        conversation: "chat-in-the-sandbox".into(),
+        server: server.into(),
+    };
+    assert!(unknown_session(
+        answered_from(&relay, origin("marking"), &marking, &other).await
+    ));
+    assert!(!unknown_session(answered(&relay, &marking, &other).await));
+    std::fs::remove_file(&mark).unwrap();
+    assert!(matches!(
+        answered_from(&relay, origin("something-else"), &marking, &own).await,
+        Some(Answer::Refused {
+            reason: Refusal::UnknownServer,
+            ..
+        })
+    ));
+    assert!(
+        !mark.exists(),
+        "a server was started for a refused stand-in"
+    );
+    assert!(!unknown_session(
+        answered_from(&relay, origin("marking"), &marking, &own).await
+    ));
     assert!(mark.exists());
 }
 

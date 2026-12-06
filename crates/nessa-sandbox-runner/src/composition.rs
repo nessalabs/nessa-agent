@@ -1,7 +1,7 @@
 use std::{
     net::SocketAddr,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::Arc,
     time::Duration,
 };
 
@@ -403,7 +403,7 @@ pub async fn serve(
     };
     let dialer = if system { DECIDED } else { Dialer::default() };
     let tickets = Arc::new(Tickets::default());
-    let channels = Arc::new(Mutex::new(Default::default()));
+    let channels = tickets.channels();
     let forwarder = Arc::new(ModelForwarder::new(dialer));
     let facts = BootFacts {
         sandbox: claims.sandbox,

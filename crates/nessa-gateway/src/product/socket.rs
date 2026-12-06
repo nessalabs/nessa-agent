@@ -2874,7 +2874,8 @@ async fn dispatch_authorized(
         | ProductMethod::CloudAwsApprove
         | ProductMethod::CloudAwsRemove
         | ProductMethod::CloudAwsAgain
-        | ProductMethod::CloudAwsClose => super::cloud_aws::dispatch(state, session, frame).await,
+        | ProductMethod::CloudAwsClose
+        | ProductMethod::CloudAwsGateway => super::cloud_aws::dispatch(state, session, frame).await,
         ProductMethod::CloudBoxesList
         | ProductMethod::CloudBoxesCreate
         | ProductMethod::CloudBoxesEnsure

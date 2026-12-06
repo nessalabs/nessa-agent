@@ -390,6 +390,10 @@ impl CompositionRoot {
         )
         .await?;
         #[cfg(unix)]
+        if let (Some(mcp), Some(sandboxes)) = (&mcp, &sandboxes) {
+            sandboxes.serve_mcp(mcp.relay.clone());
+        }
+        #[cfg(unix)]
         if let (Some(mcp), Some(service)) = (&mcp, product.conversation.service.clone()) {
             super::team_relay::fill(
                 &mcp.team,

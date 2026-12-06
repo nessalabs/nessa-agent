@@ -40,8 +40,7 @@ use tokio::io::{
     AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader,
 };
 
-/// The longest hello or answer line, newline included.
-pub const MAX_HELLO_BYTES: usize = 4096;
+pub use nessa_protocol::mcp_stand_in::{Answer, Hello, Refusal, MAX_HELLO_BYTES};
 /// How long a stand-in has to say hello once connected.
 pub const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long a stand-in waits for its answer: the server may be starting.
@@ -141,45 +140,6 @@ impl CallGate for ChatGate {
     }
 }
 
-/// What a stand-in says first.
-#[derive(Serialize, Deserialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-pub struct Hello {
-    pub server: String,
-    pub configuration: String,
-    /// The session token from the stand-in's environment; empty when it has
-    /// none.
-    pub session: String,
-}
-
-impl std::fmt::Debug for Hello {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // The session token is a bearer secret: never printed.
-        f.debug_struct("Hello")
-            .field("server", &self.server)
-            .field("configuration", &self.configuration)
-            .field("session", &"..")
-            .finish()
-    }
-}
-
-/// What the gateway answers.
-#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub enum Answer {
-    Accepted,
-    Refused { reason: Refusal, message: String },
-}
-
-/// [`StandInRefusal`] on the wire.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "kebab-case")]
-pub enum Refusal {
-    UnknownSession,
-    UnknownServer,
-    ConfigurationChanged,
-    Unavailable,
-}
 impl From<StandInRefusal> for Refusal {
     fn from(refusal: StandInRefusal) -> Self {
         match refusal {
@@ -244,6 +204,17 @@ pub enum AdmittedServer {
     Stdio(McpServerLaunch),
     /// A remote endpoint.
     Remote(RemoteMcpServer),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StandInOrigin {
+    pub conversation: String,
+    pub server: String,
+}
+impl StandInOrigin {
+    fn holds(&self, session: &SessionId) -> bool {
+        session.as_str() == self.conversation
+    }
 }
 
 /// The gateway's side of the relay socket.
@@ -358,6 +329,14 @@ impl Relay {
     /// a clean close, a broken socket, a relay killed outright — closes its
     /// session and stops its server's process group.
     pub async fn serve(&self, connection: impl AsyncRead + AsyncWrite + Unpin) {
+        self.serve_from(connection, None).await;
+    }
+
+    pub async fn serve_from(
+        &self,
+        connection: impl AsyncRead + AsyncWrite + Unpin,
+        origin: Option<&StandInOrigin>,
+    ) {
         let (input, mut output) = tokio::io::split(connection);
         let mut input = BufReader::new(input);
         let Ok(Some(hello)) =
@@ -377,12 +356,21 @@ impl Relay {
             }
         };
         // Whose it is, before anything about the server is said.
-        let Some(owner) = self.grants.owner(&hello.session) else {
+        let Some(owner) = self
+            .grants
+            .owner(&hello.session)
+            .filter(|owner| origin.is_none_or(|origin| origin.holds(owner.session())))
+        else {
             let message = NO_CONVERSATION;
             let answer = refused(StandInRefusal::UnknownSession, message.into());
             let _ = write_line(&mut output, &answer).await;
             return;
         };
+        if origin.is_some_and(|origin| origin.server != hello.server) {
+            let answer = refused(StandInRefusal::UnknownServer, UNKNOWN.into());
+            let _ = write_line(&mut output, &answer).await;
+            return;
+        }
         let team = match self.team_session(owner.session()).await {
             Ok(team) => team,
             Err(message) => {

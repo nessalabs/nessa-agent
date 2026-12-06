@@ -23,6 +23,10 @@ impl Initiator {
             .then(|| Self(format!("operator:{login}")))
     }
 
+    pub fn recorded(initiator: &str) -> Option<Self> {
+        initiator.strip_prefix("operator:").and_then(Self::operator)
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }

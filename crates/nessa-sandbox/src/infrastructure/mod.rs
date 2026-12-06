@@ -27,8 +27,9 @@ pub use memory_signer::MemoryRunnerTokenSigner;
 pub use memory_store::MemorySandboxStore;
 pub use memory_workload::MemoryWorkloadIssuer;
 pub use secret_workload::{
-    import_root, issue_egress_server, write_test_root, EgressServerCertificate, ImportError,
-    ImportedRoot, SecretWorkloadIssuer,
+    import_recorded, import_root, issue_egress_server, stored_root, write_test_root,
+    EgressServerCertificate, ImportError, ImportedBy, ImportedRoot, SecretWorkloadIssuer,
+    StoredRoot,
 };
 pub use sql_store::{SqlSandboxStore, SCHEMA as SQL_SCHEMA};
 pub use stored_secrets::StoredSecrets;

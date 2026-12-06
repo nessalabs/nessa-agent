@@ -97,8 +97,8 @@ export default async function sandboxRootImportStep(pair, step, failures) {
   const cell = pair.sibling()
   const roots = [root("first sandbox root"), root("second sandbox root")]
   const [first, second] = roots
-  const bring = (cert, key) =>
-    cell.command("deployment", "import-sandbox-ca", "--cert", cert, "--key", key)
+  const bring = (cert, key, ...more) =>
+    cell.command("deployment", "import-sandbox-ca", "--cert", cert, "--key", key, ...more)
   try {
     const provisioned = cell.provision()
     if (provisioned.status !== 0) return fail(`provisioning failed: ${provisioned.text}`)
@@ -108,6 +108,14 @@ export default async function sandboxRootImportStep(pair, step, failures) {
       return fail(`the first import failed or named another root: ${fresh.text}`)
     if (fresh.text.includes(first.secret))
       fail("the command printed the root's private key")
+
+    const kept = bring(second.cert, second.key, "--if-absent")
+    if (
+      kept.status !== 0 ||
+      !/already stored/.test(kept.text) ||
+      kept.text.includes(second.fingerprint)
+    )
+      fail(`an import asked only if none is stored did not keep the root: ${kept.text}`)
 
     const replica = await cell.start()
     if (!(await until(leading(replica), 60_000)))

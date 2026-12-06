@@ -1,5 +1,5 @@
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, OnceLock},
     time::Duration,
 };
@@ -15,6 +15,7 @@ use nessa_conversation::{
         background_tasks::RoutedBackgroundTasks, CedarConversationAccessPolicy,
         OrgSandboxEnvironments,
     },
+    mcp_servers::infrastructure::{Relay, StandInOrigin},
 };
 use nessa_deployment::application::{Scheduler, DEFAULT_LEASE_TTL};
 use nessa_deployment::{CellId, DeploymentId};
@@ -23,18 +24,18 @@ use nessa_gateway::{
     env::{Environment, SandboxProviderConfig, SandboxTimingConfig, Stage},
     sandbox_runner::{
         router, CedarEgressHosts, GitConnectorRefusal, GitConnectors, GitCredentialSource,
-        HubTiming, NoGithubInstallations, OrgSandboxService, RunTiming, RunnerHub,
-        RunningTurnFacts, SandboxConversation, SandboxConversations, SandboxRuns,
-        TeamGitCredentials, TeamTurnTokens, SANDBOX_RUNNER_PATH,
+        HubTiming, McpChannel, McpServing, McpStream, NoGithubInstallations, OrgSandboxService,
+        RunTiming, RunnerHub, RunningTurnFacts, SandboxConversation, SandboxConversations,
+        SandboxMcp, SandboxRuns, TeamGitCredentials, TeamTurnTokens, SANDBOX_RUNNER_PATH,
     },
 };
 use nessa_model_egress::application::TokenMint;
 use nessa_sandbox::{
     application::{
-        sandbox_root_ca, wall_clock, AdoptionConfig, Budgets, ControllerParts, ControllerTerm,
-        EgressAllowSet, EgressError, MeteredAudit, MeteredProvider, NativeSnapshots,
-        ProfileGitHosts, RunnerAdmission, RunnerTokens, SandboxController, SandboxMeter,
-        SandboxProvider, SandboxSecrets, SnapshotUploads, SpecTemplate,
+        wall_clock, AdoptionConfig, Budgets, ControllerParts, ControllerTerm, EgressAllowSet,
+        EgressError, MeteredAudit, MeteredProvider, NativeSnapshots, ProfileGitHosts,
+        RunnerAdmission, RunnerTokens, SandboxController, SandboxMeter, SandboxProvider,
+        SandboxSecrets, SnapshotUploads, SpecTemplate,
     },
     infrastructure::{
         local_process::{ChildRunners, LocalProcessConfig, LocalProcessProvider},
@@ -60,6 +61,7 @@ pub(crate) struct LeaderSandboxes {
     runs: Arc<SandboxRuns>,
     conversations: Arc<LateConversations>,
     sweep_every: Duration,
+    mcp_stand_in: PathBuf,
 }
 
 #[derive(Default)]
@@ -172,18 +174,22 @@ impl RootSource {
 }
 
 pub(crate) fn ensure_root(secrets: &dyn SandboxSecrets, source: RootSource) -> Result<(), String> {
-    let rooted = secrets
-        .read(&sandbox_root_ca())
-        .map_err(|error| error.to_string())?;
+    use nessa_sandbox::infrastructure::StoredRoot;
+    let rooted =
+        nessa_sandbox::infrastructure::stored_root(secrets).map_err(|error| error.to_string())?;
     match (rooted, source) {
-        (Some(_), _) => Ok(()),
-        (None, RootSource::MadeHere) => write_test_root(secrets)
+        (StoredRoot::Unrecorded(owed), RootSource::Imported) => Err(format!(
+            "the sandbox root CA {} is stored but its import has no audit record yet; run `nessa deployment import-sandbox-ca --cert FILE --key FILE --if-absent` to write it",
+            owed.fingerprint
+        )),
+        (StoredRoot::Absent, RootSource::MadeHere) => write_test_root(secrets)
             .map(|_| ())
             .map_err(|error| format!("{error:?}")),
-        (None, RootSource::Imported) => Err(
+        (StoredRoot::Absent, RootSource::Imported) => Err(
             "no sandbox root CA was imported; run `nessa deployment import-sandbox-ca --cert FILE --key FILE` first"
                 .to_owned(),
         ),
+        (_, _) => Ok(()),
     }
 }
 
@@ -322,7 +328,14 @@ impl LeaderSandboxes {
             runs,
             conversations,
             sweep_every: timing.sweep.unwrap_or(SWEEP_EVERY),
+            mcp_stand_in: placed.mcp_stand_in.clone(),
         })))
+    }
+
+    #[cfg_attr(not(unix), allow(dead_code))]
+    pub(crate) fn serve_mcp(&self, relay: Arc<Relay>) {
+        self.runs
+            .serve_mcp(Arc::new(RelayedMcp(relay)), self.mcp_stand_in.clone());
     }
 
     #[cfg_attr(not(unix), allow(dead_code))]
@@ -387,6 +400,7 @@ struct Placed {
     uploads: Arc<dyn SnapshotUploads>,
     template: SpecTemplate,
     timing: SandboxTimingConfig,
+    mcp_stand_in: PathBuf,
     hosted: Option<super::hosted::Hosted>,
     model_egress: Option<String>,
 }
@@ -400,6 +414,7 @@ impl Placed {
         match chosen {
             SandboxProviderConfig::LocalProcess {
                 runner,
+                mcp_stand_in,
                 runner_address,
                 model_egress,
                 timing,
@@ -440,6 +455,7 @@ impl Placed {
                         }],
                     },
                     timing: *timing,
+                    mcp_stand_in: mcp_stand_in.clone(),
                     hosted: None,
                     model_egress: model_egress.clone(),
                 })
@@ -451,6 +467,7 @@ impl Placed {
                     uploads: hosted.uploads.clone(),
                     template: hosted.template.clone(),
                     timing: ec2.timing,
+                    mcp_stand_in: PathBuf::from(nessa_protocol::mcp_stand_in::IMAGE_PATH),
                     hosted: Some(hosted),
                     model_egress: None,
                 })
@@ -489,4 +506,19 @@ fn local_provider(
         Arc::new(blobs),
     )
     .map_err(|error| failed("provider")(format!("{error:?}")))
+}
+
+struct RelayedMcp(Arc<Relay>);
+
+impl SandboxMcp for RelayedMcp {
+    fn serve(&self, channel: McpChannel, stream: McpStream) -> McpServing {
+        let relay = self.0.clone();
+        Box::pin(async move {
+            let origin = StandInOrigin {
+                conversation: channel.conversation,
+                server: channel.server,
+            };
+            relay.serve_from(stream, Some(&origin)).await;
+        })
+    }
 }
