@@ -12,6 +12,7 @@ use nessa_auth::domain::{AppNamespace, GroupId, MembershipRole, OwnerRef};
 use nessa_deployment::application::Revision;
 use nessa_mcp_authorization::application::team_connectors::{
     ConnectorApplied, ConnectorChange, ConnectorId, ConnectorSet, TeamConnector, TeamStoreError,
+    GITHUB_APP_KIND,
 };
 use nessa_protocol::conversation::domain::ConversationId;
 use std::collections::BTreeMap;
@@ -149,19 +150,57 @@ impl ConversationService {
         connector: &TeamConnector,
         groups: &OrganizationGroups,
     ) -> Result<bool, TeamRegistryError> {
-        let owner_ref = OwnerRef::Group(connector.owner.clone());
+        self.connector_shape_allowed(
+            who,
+            action,
+            (&connector.id, &connector.owner, connector.kind.name()),
+            groups,
+        )
+    }
+
+    fn connector_shape_allowed(
+        &self,
+        who: RegistryCaller<'_>,
+        action: AccessAction,
+        (id, owner, kind): (&ConnectorId, &GroupId, &'static str),
+        groups: &OrganizationGroups,
+    ) -> Result<bool, TeamRegistryError> {
+        let owner_ref = OwnerRef::Group(owner.clone());
         self.registry_ask(
             who,
             action,
             AccessResource::Connector {
                 organization: &who.caller.organization_id,
-                id: connector.id.as_str(),
+                id: id.as_str(),
                 owner: &owner_ref,
-                owner_is_root: connector.owner == groups.root,
-                kind: connector.kind.name(),
+                owner_is_root: *owner == groups.root,
+                kind,
             },
             None,
         )
+    }
+
+    pub async fn may_create_connector(
+        &self,
+        who: RegistryCaller<'_>,
+        id: &ConnectorId,
+        owner: &GroupId,
+        kind: &'static str,
+    ) -> Result<(), TeamRegistryError> {
+        let groups = self.organization_groups(who.caller).await?;
+        if !groups.live.contains(owner) {
+            return Err(TeamRegistryError::OwnerNotFound);
+        }
+        if self.connector_shape_allowed(
+            who,
+            AccessAction::ConnectorManage,
+            (id, owner, kind),
+            &groups,
+        )? {
+            Ok(())
+        } else {
+            Err(TeamRegistryError::Forbidden)
+        }
     }
 
     pub async fn list_profiles(
@@ -509,7 +548,7 @@ impl ConversationService {
                 id: GITHUB_APP_RESOURCE,
                 owner: &root,
                 owner_is_root: true,
-                kind: "github_app",
+                kind: GITHUB_APP_KIND,
             },
             None,
         )?;

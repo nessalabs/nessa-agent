@@ -6,7 +6,12 @@ export const plan = {
   knob: "teamGithubApps",
   default: 1,
   needs: ["modelProvider"],
-  what: "the organization's GitHub App is registered through GitHub's manifest flow only by the admin who opened the one-time link and confirmed the App's owner in that browser: a member may not start it, a link preview and a Continue posted from another site bind nothing, a callback from another browser ends the attempt before its code is converted, a cancelled confirm stores nothing, the good path runs in a real browser and stores the App once (a second register answers registered); a github_app connector is made only for an installation of that App, read with a JWT GitHub verifies against the App's key (an unknown installation and a GitHub outage are refused and make nothing), and the connector attaches to a team profile",
+  make: (knobs) =>
+    Array.from({ length: knobs.teamGithubApps }, (_, slot) => ({
+      kind: "teamGithubApp",
+      slot,
+    })),
+  what: "the organization's GitHub App is registered through GitHub's manifest flow only by the admin who opened the one-time link and confirmed the App's owner in that browser: a member may not start it, a link preview and a Continue posted from another site bind nothing, a callback from another browser ends the attempt before its code is converted, a cancelled confirm stores nothing, the confirm page asked for from another browser ends the attempt, the good path runs in a real browser and stores the App once (a second register answers registered); a github_app connector is made only for an installation of that App, read with a JWT GitHub verifies against the App's key, and only after the caller may make it (a member is refused before GitHub is asked; an unknown installation and a GitHub outage are refused and make nothing), and the connector attaches to a team profile",
   after: 314,
 }
 
@@ -71,6 +76,8 @@ export default async function teamGithubAppStep(run, step, failures) {
     if (forbidden === "allowed")
       failures.push("teamGithubApp: a member started the App's registration")
     const before = await admin.team.githubApp()
+    if (before.registered && !step.slot)
+      failures.push("teamGithubApp: the App was registered before the first step")
     if (!before.registered) {
       const conversions = github.appCalls.conversions
 
@@ -109,6 +116,26 @@ export default async function teamGithubAppStep(run, step, failures) {
         (await opener.get(callback)).status,
         404,
         "the opener's callback after another browser ended it",
+      )
+
+      const peeked = await admin.team.registerGithubApp()
+      const peeker = new FormBrowser()
+      const peekBack = await createOnGithub(peeker, peeked.startUrl, failures)
+      if (!peekBack) return
+      const peekDelivered = await peeker.get(peekBack)
+      expect(failures, peekDelivered.status, 303, "the callback before a peek")
+      const peekConfirm = new URL(peekDelivered.location, peekBack).toString()
+      expect(
+        failures,
+        (await new FormBrowser().get(peekConfirm)).status,
+        404,
+        "the confirm page in another browser",
+      )
+      expect(
+        failures,
+        (await peeker.get(peekConfirm)).status,
+        404,
+        "the opener's confirm page after another browser asked for it",
       )
 
       const declined = await admin.team.registerGithubApp()
@@ -198,6 +225,23 @@ export default async function teamGithubAppStep(run, step, failures) {
         name: `stress-gh${step.index}-s${run.knobs.seed}-${name}`,
         installationId,
       })
+    const installationReads = github.appCalls.installation
+    const memberMade = await refusal(
+      member.team.createConnector(await revision(), {
+        ownerId: group.groupId,
+        kind: "github_app",
+        name: `stress-gh${step.index}-s${run.knobs.seed}-member`,
+        installationId: 999_998,
+      }),
+    )
+    if (memberMade === "allowed")
+      failures.push("teamGithubApp: a member made a github_app connector")
+    expect(
+      failures,
+      github.appCalls.installation,
+      installationReads,
+      "GitHub installation reads for a member's refused connector",
+    )
     expect(
       failures,
       await refusal(create("unknown", 999_999)),

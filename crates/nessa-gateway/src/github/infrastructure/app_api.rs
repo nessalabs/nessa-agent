@@ -139,11 +139,7 @@ pub(super) fn minted_token(
 ) -> Result<MintedToken, AppApiFailure> {
     let read: Token = serde_json::from_slice(body).map_err(|_| AppApiFailure::Malformed)?;
     let expires = iso_seconds(&read.expires_at).ok_or(AppApiFailure::Malformed)?;
-    let now = github_now.unwrap_or_else(|| {
-        nessa_timer::clock::wall_now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_secs())
-    });
+    let now = github_now.ok_or(AppApiFailure::Malformed)?;
     let lifetime = Duration::from_secs(expires.saturating_sub(now)).min(MAX_TOKEN_LIFETIME);
     let token = AccessToken::new(read.token).ok_or(AppApiFailure::Malformed)?;
     Ok(MintedToken { token, lifetime })
@@ -253,6 +249,14 @@ mod tests {
             Some(0)
         )
         .is_err());
+        assert_eq!(
+            minted_token(
+                br#"{"token":"ghs_x","expires_at":"2026-12-06T14:00:00Z"}"#,
+                None
+            )
+            .err(),
+            Some(AppApiFailure::Malformed)
+        );
     }
 
     #[test]

@@ -5,7 +5,7 @@ use nessa_protocol::sandbox_runner::{
 };
 use std::sync::Arc;
 
-use crate::github::application::GithubInstallationTokens;
+use crate::github::application::{wall_ms, GithubInstallationTokens};
 use nessa_sandbox::application::{Admitted, AllowSet};
 
 #[async_trait]
@@ -68,6 +68,7 @@ pub trait GitConnectors: Send + Sync + 'static {
 }
 
 pub const GIT_USERNAME: &str = "x-access-token";
+const ISSUE_ATTEMPTS: usize = 2;
 
 pub struct TeamGitCredentials {
     connectors: Arc<dyn GitConnectors>,
@@ -81,6 +82,10 @@ impl TeamGitCredentials {
     ) -> Self {
         Self { connectors, tokens }
     }
+}
+
+fn unavailable(request: &GitCredentialMint) -> GitCredentialAnswer {
+    refused_with(request, GitConnectorRefusal::Unavailable)
 }
 
 fn refused_with(request: &GitCredentialMint, refusal: GitConnectorRefusal) -> GitCredentialAnswer {
@@ -109,28 +114,30 @@ impl GitCredentialSource for TeamGitCredentials {
             Ok(installation) => installation,
             Err(refusal) => return refused_with(request, refusal),
         };
-        let issued = match self.tokens.token(installation).await {
-            Ok(issued) => issued,
-            Err(_) => {
-                return GitCredentialAnswer::Refused {
-                    request: request.request.clone(),
-                    reason: GitCredentialRefusal::GithubUnavailable,
+        for _ in 0..ISSUE_ATTEMPTS {
+            let Ok(issued) = self.tokens.token(installation).await else {
+                return unavailable(request);
+            };
+            match self
+                .connectors
+                .installation(&admitted.conversation, &request.host)
+                .await
+            {
+                Ok(still) if still != installation => {
+                    return refused_with(request, GitConnectorRefusal::NoProfileConnector)
                 }
+                Ok(_) if wall_ms().is_some_and(|wall| issued.usable_at(wall)) => {
+                    return GitCredentialAnswer::Issued {
+                        request: request.request.clone(),
+                        username: GIT_USERNAME.to_owned(),
+                        password: Secret(issued.token.expose().to_owned()),
+                        expires_at_ms: issued.expires_at_ms,
+                    }
+                }
+                Ok(_) => {}
+                Err(refusal) => return refused_with(request, refusal),
             }
-        };
-        match self
-            .connectors
-            .installation(&admitted.conversation, &request.host)
-            .await
-        {
-            Ok(still) if still == installation => GitCredentialAnswer::Issued {
-                request: request.request.clone(),
-                username: GIT_USERNAME.to_owned(),
-                password: Secret(issued.token.expose().to_owned()),
-                expires_at_ms: issued.expires_at_ms,
-            },
-            Ok(_) => refused_with(request, GitConnectorRefusal::NoProfileConnector),
-            Err(refusal) => refused_with(request, refusal),
         }
+        unavailable(request)
     }
 }

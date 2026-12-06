@@ -11,7 +11,7 @@ summary: "An admin registers the organization's own GitHub App through GitHub's
   a page of the same session. The registration is written once."
 sources:
   - crates/nessa-gateway/src/github/application/app_registration.rs
-  - crates/nessa-gateway/src/github/entrypoint/app_registration.rs
+  - crates/nessa-gateway/src/mcp_servers/entrypoint/github_app.rs
   - crates/nessa-server/src/composition/stores/secrets.rs
   - docs/design/logical-gateway/enterprise-contracts.md
 sourceRevision: "58b718f5914bf5764451af846f89842187c8c1b8"

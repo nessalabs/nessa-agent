@@ -57,7 +57,7 @@ A team chat that runs in an org sandbox clones and pushes through
 (`gitCredential.mint`). The leader answers with an installation token of the
 GitHub App connector that the chat's profile has for that host. The token is
 minted from the organization's own App key (secrets store, org scope
-`github-app:<app id>`), is valid for an hour at GitHub, and is kept in the
+`github-app`), is valid for an hour at GitHub, and is kept in the
 leader's memory.
 
 ```mermaid

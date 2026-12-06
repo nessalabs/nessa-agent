@@ -55,9 +55,26 @@ pub trait GithubAppRegistry: Send + Sync {
     ) -> Result<Registered, RegistryFailure>;
 }
 
+#[derive(Clone)]
 pub struct IssuedInstallationToken {
     pub token: AccessToken,
     pub expires_at_ms: u64,
+}
+
+impl IssuedInstallationToken {
+    pub fn usable_at(&self, wall_ms: u64) -> bool {
+        u64::try_from(TOKEN_MARGIN.as_millis())
+            .ok()
+            .and_then(|margin| wall_ms.checked_add(margin))
+            .is_some_and(|needed| self.expires_at_ms >= needed)
+    }
+}
+
+pub fn wall_ms() -> Option<u64> {
+    nessa_timer::clock::wall_now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

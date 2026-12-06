@@ -8,7 +8,7 @@ use crate::mcp_servers::application::{TeamSession, TeamStandIn};
 use crate::mcp_servers::domain::team_server_name;
 use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
 use nessa_mcp_authorization::application::team_connectors::{
-    ConnectorId, ConnectorKind, TeamConnector,
+    ConnectorId, ConnectorKind, TeamConnector, GITHUB_APP_KIND,
 };
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::domain::agent_execution::executions::{ExecutionId, Initiator};
@@ -16,7 +16,6 @@ use std::sync::Arc;
 
 pub const GIT_CREDENTIAL_METHOD: &str = "git/credential";
 const REMOTE_MCP: &str = "remote_mcp";
-const GITHUB_APP: &str = "github_app";
 
 fn stand_in(organization: &OrganizationId, connector: &TeamConnector) -> Option<TeamStandIn> {
     match &connector.kind {
@@ -182,15 +181,17 @@ impl ConversationService {
         id: &ConversationId,
         host: &str,
     ) -> Result<u64, ConversationError> {
-        let connector = self
+        let mut on_host = self
             .github_connectors(id)
             .await?
             .into_iter()
-            .find(|(_, found)| found == host)
-            .map(|(connector, _)| connector)
-            .ok_or(ConversationError::ProfileNotUsable)?;
+            .filter(|(_, found)| found == host)
+            .map(|(connector, _)| connector);
+        let (Some(connector), None) = (on_host.next(), on_host.next()) else {
+            return Err(ConversationError::ProfileNotUsable);
+        };
         let found = self
-            .connector_used(id, &connector, GIT_CREDENTIAL_METHOD, GITHUB_APP)
+            .connector_used(id, &connector, GIT_CREDENTIAL_METHOD, GITHUB_APP_KIND)
             .await?;
         match found.kind {
             ConnectorKind::GithubApp {

@@ -1589,7 +1589,7 @@ The lead adopted round1, round2 and round3 as written, plus the round-2 calls in
 
 1. P2-5 is one phase row. Its build threads are 5.0, 5a, 5b and 5.s, and every PR is titled `P2-5: ...`. Piece-3 ids are `P3-1` to `P3-6`. `titlePhase` is `/^\s*(P2-[0-6H]|P3-[1-6])\s*:/`.
 2. Wire lands with its handler, through `pending-wire.json` (§15). P2-0 lands the new `$defs`, the internal schemas, the models, the `term` type and the agent-launch stubs.
-3. GitHub: each org registers its own GitHub App (manifest flow). Its private key is in `SecretStore` org scope `github-app:<id>`.
+3. GitHub: each org registers its own GitHub App (manifest flow). Its private key is in `SecretStore` org scope `github-app`, one row with the App id.
 4. Keys, limits and usage are admin-only.
 5. `nessa egress serve` is the egress subcommand.
 6. Codex delivery is settled by the pinned test before any P2-6 runner work lands: `ConfigFile` (§7).

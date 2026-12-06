@@ -18,7 +18,7 @@ pub use ports::{
     StoreUnavailable,
 };
 pub use team_app::{
-    AppApiFailure, AppPrivateKey, ConvertedApp, GithubAppApi, GithubAppRegistration,
+    wall_ms, AppApiFailure, AppPrivateKey, ConvertedApp, GithubAppApi, GithubAppRegistration,
     GithubAppRegistry, GithubInstallationTokens, InstallationFacts, InstallationFailure,
     IssuedInstallationToken, MintedToken, Registered, RegistryFailure, TOKEN_MARGIN,
 };

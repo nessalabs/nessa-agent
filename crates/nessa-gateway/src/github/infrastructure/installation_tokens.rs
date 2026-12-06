@@ -9,19 +9,18 @@ use ring::signature::{RsaKeyPair, RSA_PKCS1_SHA256};
 use tokio::time::Instant;
 
 use crate::github::application::{
-    AppApiFailure, AppPrivateKey, GithubAppApi, GithubAppRegistry, GithubInstallationTokens,
-    InstallationFacts, InstallationFailure, IssuedInstallationToken, TOKEN_MARGIN,
+    wall_ms, AppApiFailure, AppPrivateKey, GithubAppApi, GithubAppRegistry,
+    GithubInstallationTokens, InstallationFacts, InstallationFailure, IssuedInstallationToken,
+    TOKEN_MARGIN,
 };
-use crate::github::domain::AccessToken;
 
 const JWT_BACKDATE: Duration = Duration::from_secs(60);
 const JWT_LIFETIME: Duration = Duration::from_secs(9 * 60);
 const SKEW_TOLERANCE: i64 = 30;
 
 struct Cached {
-    token: AccessToken,
+    issued: IssuedInstallationToken,
     until: Instant,
-    expires_at_ms: u64,
 }
 
 type Slot = Arc<tokio::sync::Mutex<Option<Cached>>>;
@@ -134,6 +133,7 @@ fn failure(failure: AppApiFailure) -> InstallationFailure {
 
 fn usable(cached: &Cached, now: Instant) -> bool {
     cached.until >= now + TOKEN_MARGIN
+        && wall_ms().is_some_and(|wall| cached.issued.usable_at(wall))
 }
 
 #[async_trait]
@@ -146,32 +146,29 @@ impl GithubInstallationTokens for AppInstallationTokens {
         let mut held = slot.lock().await;
         let now = nessa_timer::clock::now();
         if let Some(cached) = held.as_ref().filter(|cached| usable(cached, now)) {
-            return Ok(IssuedInstallationToken {
-                token: cached.token.clone(),
-                expires_at_ms: cached.expires_at_ms,
-            });
+            return Ok(cached.issued.clone());
         }
         *held = None;
         let (minted, _) = self
             .signed(|jwt| async move { self.api.installation_token(&jwt, installation).await })
             .await?;
         let now = nessa_timer::clock::now();
-        let wall = nessa_timer::clock::wall_now()
-            .duration_since(UNIX_EPOCH)
+        let wall = wall_ms().ok_or(InstallationFailure::Unavailable)?;
+        let lifetime = u64::try_from(minted.lifetime.as_millis())
             .map_err(|_| InstallationFailure::Unavailable)?;
         let cached = Cached {
-            token: minted.token,
+            issued: IssuedInstallationToken {
+                token: minted.token,
+                expires_at_ms: wall
+                    .checked_add(lifetime)
+                    .ok_or(InstallationFailure::Unavailable)?,
+            },
             until: now + minted.lifetime,
-            expires_at_ms: u64::try_from((wall + minted.lifetime).as_millis())
-                .map_err(|_| InstallationFailure::Unavailable)?,
         };
         if !usable(&cached, now) {
             return Err(InstallationFailure::Unavailable);
         }
-        let issued = IssuedInstallationToken {
-            token: cached.token.clone(),
-            expires_at_ms: cached.expires_at_ms,
-        };
+        let issued = cached.issued.clone();
         *held = Some(cached);
         Ok(issued)
     }

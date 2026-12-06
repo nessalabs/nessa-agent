@@ -106,6 +106,44 @@ fn secret() -> String {
     )
 }
 
+fn github_login(name: &str) -> bool {
+    (1..=39).contains(&name.len())
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        && !name.starts_with('-')
+        && !name.ends_with('-')
+        && !name.contains("--")
+}
+
+fn live<'a>(
+    held: &'a mut Option<Attempt>,
+    nonce: &str,
+    binder: Option<&str>,
+) -> Result<&'a mut Attempt, RegistrationRefusal> {
+    if !held
+        .as_ref()
+        .is_some_and(|attempt| equal(&attempt.nonce, nonce))
+    {
+        return Err(RegistrationRefusal::NoSuchAttempt);
+    }
+    let refusal = held.as_ref().and_then(|attempt| {
+        if nessa_timer::clock::now() > attempt.deadline {
+            return Some(RegistrationRefusal::Expired);
+        }
+        let bound = matches!(
+            (attempt.binder.as_deref(), binder),
+            (Some(kept), Some(sent)) if equal(kept, sent)
+        );
+        (!bound).then_some(RegistrationRefusal::OtherBrowser)
+    });
+    if let Some(refusal) = refusal {
+        *held = None;
+        return Err(refusal);
+    }
+    held.as_mut().ok_or(RegistrationRefusal::NoSuchAttempt)
+}
+
 fn equal(left: &str, right: &str) -> bool {
     left.len() == right.len()
         && left
@@ -137,7 +175,10 @@ impl AppRegistrations {
         &self.registry
     }
 
-    pub fn begin(&self, organization: Option<String>, wall_ms: u64) -> Begun {
+    pub fn begin(&self, organization: Option<String>, wall_ms: u64) -> Option<Begun> {
+        if !organization.as_deref().is_none_or(github_login) {
+            return None;
+        }
         let start = secret();
         let start_url = self
             .site
@@ -152,11 +193,11 @@ impl AppRegistrations {
             deadline: nessa_timer::clock::now() + REGISTRATION_TTL,
             step: Step::Open,
         });
-        Begun {
+        Some(Begun {
             start_url,
             deadline_ms: wall_ms
                 .saturating_add(u64::try_from(REGISTRATION_TTL.as_millis()).unwrap_or(u64::MAX)),
-        }
+        })
     }
 
     pub fn open_start(&self, start: &str) -> Option<ManifestForm> {
@@ -210,20 +251,9 @@ impl AppRegistrations {
 
     fn take_open(&self, nonce: &str, binder: Option<&str>) -> Result<(), RegistrationRefusal> {
         let mut held = self.attempt.lock().expect("registration attempt");
-        let Some(attempt) = held.as_mut().filter(|attempt| equal(&attempt.nonce, nonce)) else {
-            return Err(RegistrationRefusal::NoSuchAttempt);
-        };
+        let attempt = live(&mut held, nonce, binder)?;
         if !matches!(attempt.step, Step::Open) {
             return Err(RegistrationRefusal::NoSuchAttempt);
-        }
-        if nessa_timer::clock::now() > attempt.deadline {
-            *held = None;
-            return Err(RegistrationRefusal::Expired);
-        }
-        let bound = attempt.binder.as_deref();
-        if !matches!((bound, binder), (Some(kept), Some(sent)) if equal(kept, sent)) {
-            *held = None;
-            return Err(RegistrationRefusal::OtherBrowser);
         }
         attempt.step = Step::Converting;
         Ok(())
@@ -238,9 +268,10 @@ impl AppRegistrations {
         self.take_open(nonce, binder)?;
         let converted = self.api.convert_manifest(code).await;
         let mut held = self.attempt.lock().expect("registration attempt");
-        let Some(attempt) = held.as_mut().filter(|attempt| equal(&attempt.nonce, nonce)) else {
+        let attempt = live(&mut held, nonce, binder)?;
+        if !matches!(attempt.step, Step::Converting) {
             return Err(RegistrationRefusal::NoSuchAttempt);
-        };
+        }
         match converted {
             Ok(app) => {
                 attempt.step = Step::Pending(app);
@@ -256,14 +287,8 @@ impl AppRegistrations {
     }
 
     pub fn pending(&self, nonce: &str, binder: Option<&str>) -> Option<PendingApp> {
-        let held = self.attempt.lock().expect("registration attempt");
-        let attempt = held
-            .as_ref()
-            .filter(|attempt| equal(&attempt.nonce, nonce))?;
-        let bound = attempt.binder.as_deref()?;
-        if !binder.is_some_and(|sent| equal(bound, sent)) {
-            return None;
-        }
+        let mut held = self.attempt.lock().expect("registration attempt");
+        let attempt = live(&mut held, nonce, binder).ok()?;
         match &attempt.step {
             Step::Pending(app) => Some(PendingApp {
                 slug: app.slug.clone(),
@@ -283,11 +308,9 @@ impl AppRegistrations {
     ) -> Result<Settled, RegistrationRefusal> {
         let app = {
             let mut held = self.attempt.lock().expect("registration attempt");
-            let Some(attempt) = held.as_ref().filter(|attempt| equal(&attempt.nonce, nonce)) else {
-                return Err(RegistrationRefusal::NoSuchAttempt);
-            };
-            let bound = attempt.binder.as_deref().unwrap_or_default();
-            if !binder.is_some_and(|sent| equal(bound, sent)) || !equal(&attempt.confirm, confirm) {
+            let attempt = live(&mut held, nonce, binder)?;
+            if !equal(&attempt.confirm, confirm) {
+                *held = None;
                 return Err(RegistrationRefusal::OtherBrowser);
             }
             if !matches!(attempt.step, Step::Pending(_)) {

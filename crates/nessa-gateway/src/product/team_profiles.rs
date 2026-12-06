@@ -13,7 +13,7 @@ use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession}
 use nessa_auth::domain::GroupId;
 use nessa_deployment::application::Revision;
 use nessa_mcp_authorization::application::team_connectors::{
-    ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, TeamConnector,
+    ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, TeamConnector, GITHUB_APP_KIND,
 };
 use nessa_mcp_authorization::application::team_owner::{
     TeamAuthorize, TeamConnectorStatus, TeamRevoke,
@@ -513,24 +513,30 @@ async fn change_connector(
     let (request, revision, change) = match method {
         ProductMethod::ConnectorCreate => {
             let params: ConnectorCreateParams = read(params)?;
+            let id = ConnectorId::from_entropy(request_entropy(
+                who.caller,
+                "connector",
+                &params.request_id,
+            ));
+            let owner = group(&params.owner_id)?;
+            let name = ConnectorName::new(params.name).ok_or(Refusal::Invalid)?;
             let kind = match (params.kind, params.url.as_deref(), params.installation_id) {
                 (WireKind::RemoteMcp, Some(url), None) => {
                     ConnectorKind::remote_mcp(url).ok_or(Refusal::Code("connector_url_invalid"))?
                 }
                 (WireKind::GithubApp, None, Some(installation)) => {
+                    service
+                        .may_create_connector(who, &id, &owner, GITHUB_APP_KIND)
+                        .await?;
                     github_installation(state, installation).await?
                 }
                 _ => return Err(Refusal::Invalid),
             };
             let connector = TeamConnector {
-                id: ConnectorId::from_entropy(request_entropy(
-                    who.caller,
-                    "connector",
-                    &params.request_id,
-                )),
-                owner: group(&params.owner_id)?,
+                id,
+                owner,
                 kind,
-                name: ConnectorName::new(params.name).ok_or(Refusal::Invalid)?,
+                name,
             };
             (
                 params.request_id,
@@ -717,7 +723,9 @@ async fn github_app(
             deadline_ms: None,
         }));
     }
-    let begun = registrations.begin(params.github_organization, state.clock.unix_milliseconds());
+    let begun = registrations
+        .begin(params.github_organization, state.clock.unix_milliseconds())
+        .ok_or(Refusal::Invalid)?;
     Ok(Answer::GithubAppRegister(GithubAppRegisterResult {
         status: "pending".to_owned(),
         start_url: Some(begun.start_url),
