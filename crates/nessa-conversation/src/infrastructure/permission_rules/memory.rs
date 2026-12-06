@@ -976,11 +976,12 @@ mod tests {
         drop(memory);
         let path = dir.path().join("rules").join("permission-rules.sqlite3");
         let db = Connection::open(&path).unwrap();
+        let limit = i64::try_from(MAX_RULES).unwrap();
         db.execute(
             "WITH RECURSIVE ids(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM ids WHERE i < ?1)
              INSERT INTO permission_rule
              SELECT 'r'||i,'1','/work','claude','tool'||i,'allow','owner','surface','request' FROM ids",
-            [MAX_RULES],
+            [limit],
         ).unwrap();
         assert_eq!(
             PermissionMemory::open(&path, clock())
@@ -997,9 +998,9 @@ mod tests {
         ));
         assert_eq!(
             db.query_row("SELECT COUNT(*) FROM permission_rule", [], |r| r
-                .get::<_, usize>(0))
+                .get::<_, i64>(0))
                 .unwrap(),
-            MAX_RULES + 1
+            limit + 1
         );
     }
 
