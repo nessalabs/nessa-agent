@@ -29,7 +29,7 @@ use crate::infrastructure::central_callback::{
     ConsentCallbackHost, ConsentCallbackQuery, ConsentState, OneDeployment, RoutedCallbackHost,
 };
 use crate::infrastructure::connector_credentials::{
-    LocalKeySeal, MemoryConnectorCredentials, MemoryTeamAudit, SqlConnectorCredentials, SCHEMA,
+    KeySeal, MemoryConnectorCredentials, MemoryTeamAudit, SqlConnectorCredentials, SCHEMA,
 };
 use crate::infrastructure::MemoryAuthorization;
 
@@ -927,14 +927,12 @@ fn spec_conn_006_own_claim() {
     assert!(orphaned.claim(5).is_none());
 }
 
-fn sqlite_store(
-    path: &std::path::Path,
-    epoch: u64,
-    key: &std::path::Path,
-) -> SqlConnectorCredentials {
+const ROW_KEY: [u8; 32] = [7; 32];
+
+fn sqlite_store(path: &std::path::Path, epoch: u64, key: &[u8]) -> SqlConnectorCredentials {
     SqlConnectorCredentials::new(
         nessa_sql::SqlStore::sqlite(path, SCHEMA, nessa_sql::Epoch::new(epoch).unwrap()).unwrap(),
-        Arc::new(LocalKeySeal::open(key).unwrap()),
+        Arc::new(KeySeal::new(key).unwrap()),
     )
 }
 
@@ -944,7 +942,7 @@ async fn spec_conn_007_sqlite_fence() {
     let private = directory.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
     let path = private.join("connector-credentials.sqlite3");
-    let key = private.join("connector-keys");
+    let key = ROW_KEY;
     let first = sqlite_store(&path, 1, &key);
     let (org, id) = (organization(), connector().id);
     assert_eq!(
@@ -1746,7 +1744,7 @@ async fn spec_conn_007_unreadable_row_needs_consent() {
     let private = directory.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
     let path = private.join("connector-credentials.sqlite3");
-    let first = sqlite_store(&path, 1, &private.join("key-a"));
+    let first = sqlite_store(&path, 1, &[1; 32]);
     first
         .apply(
             &organization(),
@@ -1757,7 +1755,7 @@ async fn spec_conn_007_unreadable_row_needs_consent() {
         .await
         .unwrap();
     drop(first);
-    let second = Arc::new(sqlite_store(&path, 1, &private.join("key-b")));
+    let second = Arc::new(sqlite_store(&path, 1, &[2; 32]));
     let memory = Arc::new(MemoryAuthorization::new());
     let owner = owner_on(second.clone(), memory.clone(), memory.clone(), "dep-a", 1);
     assert_eq!(
@@ -1774,7 +1772,7 @@ async fn spec_conn_007_empty_revoke_keeps_an_unreadable_row() {
     let private = directory.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
     let path = private.join("connector-credentials.sqlite3");
-    let first = sqlite_store(&path, 1, &private.join("key-a"));
+    let first = sqlite_store(&path, 1, &[1; 32]);
     first
         .apply(
             &organization(),
@@ -1785,7 +1783,7 @@ async fn spec_conn_007_empty_revoke_keeps_an_unreadable_row() {
         .await
         .unwrap();
     drop(first);
-    let second = Arc::new(sqlite_store(&path, 1, &private.join("key-b")));
+    let second = Arc::new(sqlite_store(&path, 1, &[2; 32]));
     let memory = Arc::new(MemoryAuthorization::new());
     let owner = owner_on(second.clone(), memory.clone(), memory.clone(), "dep-a", 1);
     assert_eq!(
@@ -1821,7 +1819,7 @@ async fn spec_conn_007_empty_revoke_keeps_an_unreadable_row() {
     );
     drop(owner);
     drop(second);
-    let reopened = sqlite_store(&path, 1, &private.join("key-a"));
+    let reopened = sqlite_store(&path, 1, &[1; 32]);
     assert_eq!(
         reopened
             .load(&organization(), &connector().id)
@@ -2132,11 +2130,7 @@ async fn spec_conn_007_sqlite_queue() {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
-    let store = sqlite_store(
-        &private.join("connector-credentials.sqlite3"),
-        1,
-        &private.join("connector-keys"),
-    );
+    let store = sqlite_store(&private.join("connector-credentials.sqlite3"), 1, &ROW_KEY);
     let (org, id) = (organization(), connector().id);
     let token = |id: &str, token: &str| Revocation {
         id: id.into(),
@@ -2887,11 +2881,7 @@ async fn spec_conn_007_sqlite_remembers_revoke_requests() {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
-    let store = sqlite_store(
-        &private.join("connector-credentials.sqlite3"),
-        1,
-        &private.join("connector-keys"),
-    );
+    let store = sqlite_store(&private.join("connector-credentials.sqlite3"), 1, &ROW_KEY);
     let (org, id) = (organization(), connector().id);
     let outbox = |request: &str| Outbox {
         revoke: Vec::new(),
