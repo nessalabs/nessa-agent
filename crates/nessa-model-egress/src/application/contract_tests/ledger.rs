@@ -5,12 +5,13 @@ use nessa_agent_launch::spec::EgressProvider;
 use nessa_deployment::{Epoch, StoreIncarnation};
 
 use crate::application::{
-    AdmitRequest, Attribution, CostLimitStore, EgressStore, EgressStoreError, Held, LimitApplied,
-    RowEnd, RowQuery, TurnRevocations, UsageGrouping, UsageQuery, UsageTotal, UsageWindow,
+    AdmitRequest, Attribution, CostLimitStore, DayRecord, DayRecorded, EgressStore,
+    EgressStoreError, Held, LimitApplied, PayerDays, ProviderDays, RowEnd, RowQuery,
+    TurnRevocations, UsageGrouping, UsageQuery, UsageTotal, UsageWindow,
 };
 use crate::domain::{
     Admission, BudgetScope, CostLimit, CostMicros, LedgerOutcome, LedgerRow, LimitPeriod,
-    RequestId, RunRef, TokenUsage, MAX_COST_LIMITS,
+    RequestId, RunRef, TokenUsage, UtcDay, MAX_COST_LIMITS,
 };
 
 pub struct LedgerUnderTest {
@@ -18,6 +19,7 @@ pub struct LedgerUnderTest {
     pub revocations: Arc<dyn TurnRevocations>,
     pub limits: Arc<dyn CostLimitStore>,
     pub usage: Arc<dyn UsageQuery>,
+    pub days: Arc<dyn ProviderDays>,
     pub set_clock: Arc<dyn Fn(Option<u64>) + Send + Sync>,
     pub restarted: Arc<dyn Fn() -> Arc<dyn EgressStore> + Send + Sync>,
 }
@@ -198,6 +200,13 @@ pub async fn ledger_suite(fresh: impl Fn() -> LedgerUnderTest) {
     rows_page_in_admission_order(held(fresh()).await).await;
     usage_sums_by_organization_team_and_person(held(fresh()).await).await;
     usage_leaves_out_refusals_other_windows_and_other_organizations(held(fresh()).await).await;
+    provider_day_suite(fresh).await;
+}
+
+async fn provider_day_suite(fresh: impl Fn() -> LedgerUnderTest) {
+    a_provider_day_is_written_and_charged_once(fresh()).await;
+    a_provider_day_waits_for_its_open_requests(fresh()).await;
+    a_provider_day_under_the_ledger_is_carried_to_the_next_day(fresh()).await;
 }
 
 async fn a_second_process_waits_for_the_hold(ledger: LedgerUnderTest) {
@@ -1071,6 +1080,14 @@ fn window(from_ms: u64, to_ms: u64) -> UsageWindow {
         organization: ORG.into(),
         from_ms,
         to_ms,
+        payers: Vec::new(),
+    }
+}
+
+fn window_of(from_ms: u64, to_ms: u64, payers: &[&PayerDays]) -> UsageWindow {
+    UsageWindow {
+        payers: payers.iter().map(|payer| (*payer).clone()).collect(),
+        ..window(from_ms, to_ms)
     }
 }
 
@@ -1324,4 +1341,310 @@ async fn usage_leaves_out_refusals_other_windows_and_other_organizations(ledger:
         .unwrap();
     assert_eq!(every.total.requests, 1 + sent);
     assert_eq!(every.total.turns, 1 + sent);
+}
+
+fn red_days() -> PayerDays {
+    PayerDays {
+        organization: ORG.into(),
+        payer_kind: PayerKind::Team,
+        payer_group: "grp_red".into(),
+        provider: EgressProvider::Anthropic,
+    }
+}
+
+async fn organization_settled(ledger: &LedgerUnderTest, period: LimitPeriod, at: u64) -> i64 {
+    ledger
+        .store
+        .accounts()
+        .await
+        .unwrap()
+        .accounts
+        .iter()
+        .filter(|account| {
+            account.scope == BudgetScope::Organization && account.period == period.key(at)
+        })
+        .map(|account| account.settled.get())
+        .sum()
+}
+
+pub async fn a_provider_day_is_written_and_charged_once(ledger: LedgerUnderTest) {
+    let ledger = held(ledger).await;
+    (ledger.set_clock)(Some(NOW));
+    let day = UtcDay::containing(NOW);
+    spend(
+        &ledger,
+        ORG,
+        Spend {
+            n: 1,
+            conversation: "conv_1",
+            turn: "turn_1",
+            group: "grp_red",
+            person: "user_alice",
+            cost: 7,
+        },
+    )
+    .await;
+    let mut other = admit_request(2, &run(1, "turn_2", 1), 4);
+    other.attribution.payer.group = "grp_blue".into();
+    ledger.store.admit(&other).await.unwrap();
+    let mut row = settled_row(2, &run(1, "turn_2", 1), 2, 4);
+    row.payer.group = "grp_blue".into();
+    ledger.store.settle(&row).await.unwrap();
+    assert_eq!(ledger.days.last_day(&red_days()).await.unwrap(), None);
+    let later = NOW + 40 * DAY;
+    (ledger.set_clock)(Some(later));
+    let provider = CostMicros::new(12).unwrap();
+    let writes = (0..8).map(|_| {
+        let days = Arc::clone(&ledger.days);
+        tokio::spawn(async move { days.record(&red_days(), day, provider).await.unwrap() })
+    });
+    let mut written = Vec::new();
+    for write in writes.collect::<Vec<_>>() {
+        match write.await.unwrap() {
+            DayRecorded::Written(record) => written.push(record),
+            DayRecorded::Already => {}
+            DayRecorded::Open | DayRecorded::Ahead => panic!("the day is due"),
+        }
+    }
+    assert_eq!(
+        written,
+        vec![DayRecord {
+            provider,
+            ledger: CostMicros::new(7).unwrap(),
+            unattributed: CostMicros::new(5).unwrap(),
+        }]
+    );
+    assert_eq!(
+        ledger
+            .days
+            .record(&red_days(), day, CostMicros::new(900).unwrap())
+            .await
+            .unwrap(),
+        DayRecorded::Already
+    );
+    for period in LimitPeriod::ALL {
+        assert_eq!(organization_settled(&ledger, period, later).await, 5);
+        assert_eq!(organization_settled(&ledger, period, NOW).await, 9);
+    }
+    assert_eq!(ledger.days.last_day(&red_days()).await.unwrap(), Some(day));
+    let mut blue = red_days();
+    blue.payer_group = "grp_blue".into();
+    assert_eq!(ledger.days.last_day(&blue).await.unwrap(), None);
+    let inside = ledger
+        .usage
+        .summary(
+            &window_of(day.start_ms(), day.end_ms(), &[&red_days()]),
+            &UsageGrouping::Organization,
+        )
+        .await
+        .unwrap();
+    assert_eq!(inside.reconciled_through, Some(day));
+    for payers in [vec![], vec![&red_days(), &blue], vec![&blue, &red_days()]] {
+        let unreached = ledger
+            .usage
+            .summary(
+                &window_of(day.start_ms(), day.end_ms(), &payers),
+                &UsageGrouping::Organization,
+            )
+            .await
+            .unwrap();
+        assert_eq!(unreached.reconciled_through, None);
+        assert_eq!(unreached.unattributed, inside.unattributed);
+    }
+    assert_eq!(inside.unattributed, CostMicros::new(5).unwrap());
+    assert_eq!(inside.total.cost, CostMicros::new(9).unwrap());
+    let outside = ledger
+        .usage
+        .summary(
+            &window_of(day.end_ms(), day.end_ms() + DAY, &[&red_days()]),
+            &UsageGrouping::Organization,
+        )
+        .await
+        .unwrap();
+    assert_eq!(outside.reconciled_through, Some(day));
+    assert_eq!(outside.unattributed, CostMicros::ZERO);
+    assert_eq!(
+        ledger
+            .days
+            .record(&blue, day.earlier(1), CostMicros::new(3).unwrap())
+            .await
+            .unwrap(),
+        DayRecorded::Written(DayRecord {
+            provider: CostMicros::new(3).unwrap(),
+            ledger: CostMicros::ZERO,
+            unattributed: CostMicros::new(3).unwrap(),
+        })
+    );
+    let both = ledger
+        .usage
+        .summary(
+            &window_of(
+                day.earlier(1).start_ms(),
+                day.end_ms(),
+                &[&red_days(), &blue],
+            ),
+            &UsageGrouping::Organization,
+        )
+        .await
+        .unwrap();
+    assert_eq!(both.reconciled_through, Some(day.earlier(1)));
+    assert_eq!(both.unattributed, CostMicros::new(8).unwrap());
+    let elsewhere = ledger
+        .usage
+        .summary(
+            &UsageWindow {
+                organization: "org_other".into(),
+                from_ms: day.start_ms(),
+                to_ms: day.end_ms(),
+                payers: Vec::new(),
+            },
+            &UsageGrouping::Organization,
+        )
+        .await
+        .unwrap();
+    assert_eq!(elsewhere.reconciled_through, None);
+    assert_eq!(elsewhere.unattributed, CostMicros::ZERO);
+}
+
+pub async fn a_provider_day_waits_for_its_open_requests(ledger: LedgerUnderTest) {
+    let ledger = held(ledger).await;
+    (ledger.set_clock)(Some(NOW));
+    let day = UtcDay::containing(NOW);
+    let run = run(1, "turn_1", 1);
+    ledger
+        .store
+        .admit(&admit_request(1, &run, 6))
+        .await
+        .unwrap();
+    (ledger.set_clock)(Some(NOW + 3 * DAY));
+    let provider = CostMicros::new(4).unwrap();
+    assert_eq!(
+        ledger
+            .days
+            .record(&red_days(), day, provider)
+            .await
+            .unwrap(),
+        DayRecorded::Open
+    );
+    assert_eq!(ledger.days.last_day(&red_days()).await.unwrap(), None);
+    ledger
+        .store
+        .settle(&settled_row(1, &run, 3, 6))
+        .await
+        .unwrap();
+    assert_eq!(
+        ledger
+            .days
+            .record(&red_days(), day, provider)
+            .await
+            .unwrap(),
+        DayRecorded::Written(DayRecord {
+            provider,
+            ledger: CostMicros::new(3).unwrap(),
+            unattributed: CostMicros::new(1).unwrap(),
+        })
+    );
+    assert_eq!(
+        ledger
+            .days
+            .record(&red_days(), day.next().next(), CostMicros::new(9).unwrap())
+            .await
+            .unwrap(),
+        DayRecorded::Ahead
+    );
+    assert_eq!(
+        ledger
+            .days
+            .record(
+                &red_days(),
+                day.next().next().next(),
+                CostMicros::new(9).unwrap()
+            )
+            .await
+            .unwrap(),
+        DayRecorded::Open
+    );
+    assert_eq!(ledger.days.last_day(&red_days()).await.unwrap(), Some(day));
+    assert_eq!(
+        organization_settled(&ledger, LimitPeriod::Day, NOW + 3 * DAY).await,
+        1
+    );
+    assert_eq!(
+        organization_settled(&ledger, LimitPeriod::Month, NOW + 3 * DAY).await,
+        4
+    );
+    counters_match_ledger_before(&ledger, NOW + DAY).await;
+}
+
+async fn counters_match_ledger_before(ledger: &LedgerUnderTest, before: u64) {
+    let rows = all_rows(ledger.store.as_ref()).await;
+    let spent: i64 = rows
+        .iter()
+        .filter(|row| row.admitted_at_ms < before)
+        .map(|row| row.cost.get())
+        .sum();
+    assert_eq!(
+        organization_settled(ledger, LimitPeriod::Day, NOW).await,
+        spent
+    );
+}
+
+pub async fn a_provider_day_under_the_ledger_is_carried_to_the_next_day(ledger: LedgerUnderTest) {
+    let ledger = held(ledger).await;
+    (ledger.set_clock)(Some(NOW));
+    let day = UtcDay::containing(NOW);
+    spend(
+        &ledger,
+        ORG,
+        Spend {
+            n: 1,
+            conversation: "conv_1",
+            turn: "turn_1",
+            group: "grp_red",
+            person: "user_alice",
+            cost: 7,
+        },
+    )
+    .await;
+    let written = |provider: i64, ledger: i64, unattributed: i64| {
+        DayRecorded::Written(DayRecord {
+            provider: CostMicros::new(provider).unwrap(),
+            ledger: CostMicros::new(ledger).unwrap(),
+            unattributed: CostMicros::new(unattributed).unwrap(),
+        })
+    };
+    let record = |day: UtcDay, provider: i64| {
+        let days = Arc::clone(&ledger.days);
+        async move {
+            days.record(&red_days(), day, CostMicros::new(provider).unwrap())
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(record(day, 4).await, DayRecorded::Open);
+    (ledger.set_clock)(Some(NOW + 9 * DAY));
+    assert_eq!(record(day, 4).await, written(4, 7, 0));
+    counters_match_ledger(ledger.store.as_ref()).await;
+    (ledger.set_clock)(Some(NOW + DAY));
+    spend(
+        &ledger,
+        ORG,
+        Spend {
+            n: 2,
+            conversation: "conv_1",
+            turn: "turn_2",
+            group: "grp_red",
+            person: "user_alice",
+            cost: 2,
+        },
+    )
+    .await;
+    (ledger.set_clock)(Some(NOW + 9 * DAY));
+    assert_eq!(record(day.next(), 4).await, written(4, 2, 0));
+    assert_eq!(record(day.next().next(), 3).await, written(3, 0, 2));
+    assert_eq!(record(day.next().next().next(), 5).await, written(5, 0, 5));
+    assert_eq!(
+        organization_settled(&ledger, LimitPeriod::Day, NOW + 9 * DAY).await,
+        7
+    );
 }
