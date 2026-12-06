@@ -406,6 +406,14 @@
       "Sid": "UseTheCellKey"
     },
     {
+      "Action": ["kms:Encrypt", "kms:Decrypt", "kms:DescribeKey"],
+      "Effect": "Allow",
+      "Resource": {
+        "Fn::GetAtt": ["DataOrganizationKey9AAB632F", "Arn"]
+      },
+      "Sid": "UseTheOrganizationKey"
+    },
+    {
       "Action": "secretsmanager:GetSecretValue",
       "Effect": "Allow",
       "Resource": {

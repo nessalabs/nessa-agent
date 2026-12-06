@@ -9,7 +9,9 @@ mod lease;
 mod pool;
 mod records;
 mod registry;
+mod roles;
 mod schema;
+mod tenancy;
 
 pub use administration::{FenceCell, PostgresAdministration, SchemaLayout};
 pub use audit::{PostgresAudit, StoredEvent};
@@ -20,4 +22,6 @@ pub use lease::PostgresLease;
 pub use pool::{LeaseConnections, Pool, PoolOptions, PooledClient};
 pub use records::record_store;
 pub use registry::PostgresRegistry;
+pub use roles::DeploymentRole;
 pub use schema::{ensure_schema, valid_identifier, DeploymentSchemas, SchemaComponent};
+pub use tenancy::PostgresTenancy;

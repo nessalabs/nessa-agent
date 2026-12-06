@@ -6,6 +6,7 @@ mod lease;
 mod registry;
 mod route;
 mod scheduler;
+mod tenancy;
 
 #[cfg(feature = "contract-tests")]
 pub mod contract_tests;
@@ -22,3 +23,7 @@ pub use registry::{
 };
 pub use route::{admit, relay_target, Admission, LeaderRoute, Published, RelayTarget, Route};
 pub use scheduler::{Job, Scheduler};
+pub use tenancy::{
+    decide, OrgTenancy, TenancyApplied, TenancyError, TenancyRefusal, TenancyState, TenancyStore,
+    MAX_COUNTER,
+};

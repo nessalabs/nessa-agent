@@ -17,7 +17,7 @@
     "note": "Peer poller follows S13."
   },
   {
-    "id": "N15",
+    "id": "N17",
     "item": "Deployment administration: schema report, recreate and adopt-restore (`nessa-postgres`)",
     "sites": [
       "crates/nessa-postgres/src/administration.rs",

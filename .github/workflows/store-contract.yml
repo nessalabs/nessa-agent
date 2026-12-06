@@ -56,8 +56,10 @@ jobs:
         run: cargo test -p nessa-gateway --lib browser_session
       - name: Build the gateway
         run: cargo build -p nessa-server --bin nessa
+      - name: Build the tenancy race example
+        run: cargo build -p nessa-postgres --example tenancy_chaos
       - name: Run the two-replica check
-        run: node verification/desktop/scripts/two-replica.mjs --only leaderKill,leaderKillMidSave,leaderRelay,leaderZombie,hostedFailover,schemaRefusal --rounds 3 --out "${{ runner.temp }}/two-replica.json"
+        run: node verification/desktop/scripts/two-replica.mjs --only leaderKill,leaderKillMidSave,leaderRelay,leaderZombie,hostedFailover,schemaRefusal,tenancyRace --rounds 3 --out "${{ runner.temp }}/two-replica.json"
         timeout-minutes: 10
       - if: ${{ always() }}
         uses: actions/upload-artifact@v4

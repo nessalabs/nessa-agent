@@ -213,6 +213,8 @@ jobs:
       - run: cargo clippy -p nessa-deployment --all-targets -- -D warnings
       - run: cargo test -p nessa-sandbox
       - run: cargo clippy -p nessa-sandbox --all-targets -- -D warnings
+      - run: cargo test -p nessa-aws-setup
+      - run: cargo clippy -p nessa-aws-setup --all-targets -- -D warnings
       - run: shellcheck deploy/aws/ami/build.sh deploy/aws/ami/provision.sh deploy/aws/ami/nessa-sandbox-boot
       - uses: hashicorp/setup-packer@v3
         with:

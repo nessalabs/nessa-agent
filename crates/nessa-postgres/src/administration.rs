@@ -318,6 +318,7 @@ impl PostgresAdministration {
         deployment: DeploymentId,
         stores: Vec<SchemaLayout>,
     ) -> Result<Self, PostgresError> {
+        pool.require_cell("deployment administration")?;
         let schemas = DeploymentSchemas::for_deployment(&deployment);
         let mut layouts = vec![
             SchemaLayout::deployment(&schemas),
@@ -675,7 +676,7 @@ impl DeploymentAdministration for PostgresAdministration {
         }
         for layout in &self.layouts {
             for component in &layout.components {
-                ensure_in(&transaction, &layout.schema, *component)
+                ensure_in(&transaction, &layout.schema, *component, true)
                     .await
                     .map_err(unavailable)?;
             }

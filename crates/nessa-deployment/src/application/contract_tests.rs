@@ -411,3 +411,205 @@ pub async fn administration_contract(harness: &dyn AdministrationHarness, ttl: D
         );
     }
 }
+
+fn tenancy_row(
+    deployment: &str,
+    organization: &str,
+    state: super::TenancyState,
+    epoch: u64,
+) -> super::OrgTenancy {
+    super::OrgTenancy {
+        deployment: crate::DeploymentId::new(deployment).unwrap(),
+        organization: organization.into(),
+        state,
+        placement_epoch: crate::Epoch::new(epoch).unwrap(),
+        revision: super::Revision::new(u64::MAX),
+    }
+}
+
+pub async fn tenancy_contract(store: &dyn super::TenancyStore, other: &dyn super::TenancyStore) {
+    use super::{Revision, TenancyApplied, TenancyRefusal, TenancyState};
+    let committed = |revision| TenancyApplied::Committed(Revision::new(revision));
+    let acme = crate::DeploymentId::new("acme").unwrap();
+    let serving = tenancy_row("acme", "org-acme", TenancyState::Serving, 2);
+
+    assert_eq!(store.list().await.unwrap(), vec![]);
+    assert_eq!(store.read(&acme).await.unwrap(), None);
+    assert_eq!(
+        store
+            .put(Some(Revision::new(1)), serving.clone())
+            .await
+            .unwrap(),
+        TenancyApplied::Conflict,
+        "a put that expects a row finds none"
+    );
+    assert_eq!(
+        store.put(None, serving.clone()).await.unwrap(),
+        committed(1)
+    );
+    let stored = other
+        .read(&acme)
+        .await
+        .unwrap()
+        .expect("another handle reads the row");
+    assert_eq!(
+        stored,
+        super::OrgTenancy {
+            revision: Revision::new(1),
+            ..serving.clone()
+        },
+        "the store assigns the revision"
+    );
+    assert_eq!(
+        other.put(None, serving.clone()).await.unwrap(),
+        TenancyApplied::Conflict,
+        "a second create loses"
+    );
+
+    let suspended = tenancy_row("acme", "org-acme", TenancyState::Suspended, 2);
+    assert_eq!(
+        other
+            .put(Some(Revision::new(1)), suspended.clone())
+            .await
+            .unwrap(),
+        committed(2)
+    );
+    assert_eq!(
+        store
+            .put(Some(Revision::new(1)), serving.clone())
+            .await
+            .unwrap(),
+        TenancyApplied::Conflict,
+        "a writer that read revision 1 lost to revision 2"
+    );
+    assert_eq!(
+        store.read(&acme).await.unwrap().unwrap().state,
+        TenancyState::Suspended
+    );
+
+    let older = tenancy_row("acme", "org-acme", TenancyState::Serving, 1);
+    assert_eq!(
+        store.put(Some(Revision::new(2)), older).await.unwrap(),
+        TenancyApplied::Refused(TenancyRefusal::StaleEpoch)
+    );
+    let stolen = tenancy_row("acme", "org-other", TenancyState::Serving, 2);
+    assert_eq!(
+        store.put(Some(Revision::new(2)), stolen).await.unwrap(),
+        TenancyApplied::Refused(TenancyRefusal::Organization)
+    );
+    let after = store.read(&acme).await.unwrap().unwrap();
+    assert_eq!(
+        (after.revision, after.placement_epoch.get(), after.state),
+        (Revision::new(2), 2, TenancyState::Suspended),
+        "a refused put changes nothing"
+    );
+
+    let resumed = tenancy_row("acme", "org-acme", TenancyState::Serving, 5);
+    assert_eq!(
+        store.put(Some(Revision::new(2)), resumed).await.unwrap(),
+        committed(3)
+    );
+    let gone = tenancy_row("acme", "org-acme", TenancyState::Gone, 5);
+    assert_eq!(
+        store
+            .put(Some(Revision::new(3)), gone.clone())
+            .await
+            .unwrap(),
+        committed(4)
+    );
+    for state in TenancyState::ALL {
+        let again = tenancy_row("acme", "org-acme", state, 9);
+        assert_eq!(
+            other.put(Some(Revision::new(4)), again).await.unwrap(),
+            TenancyApplied::Refused(TenancyRefusal::Terminal),
+            "a Gone row never changes"
+        );
+    }
+    assert_eq!(
+        other.put(None, serving).await.unwrap(),
+        TenancyApplied::Conflict,
+        "a Gone row is still a row"
+    );
+
+    let huge = tenancy_row(
+        "zeta",
+        "org-zeta",
+        TenancyState::Serving,
+        super::MAX_COUNTER + 1,
+    );
+    assert_eq!(
+        store.put(None, huge).await.unwrap(),
+        TenancyApplied::Refused(TenancyRefusal::Range),
+        "every adapter refuses a counter the wire cannot carry"
+    );
+    let tombstone = tenancy_row("zeta", "org-zeta", TenancyState::Gone, 1);
+    assert_eq!(store.put(None, tombstone).await.unwrap(), committed(1));
+    let beta = tenancy_row("beta", "org-beta", TenancyState::Serving, 1);
+    assert_eq!(other.put(None, beta).await.unwrap(), committed(1));
+
+    let listed = store.list().await.unwrap();
+    assert_eq!(
+        listed
+            .iter()
+            .map(|row| (row.deployment.as_str(), row.state, row.revision.get()))
+            .collect::<Vec<_>>(),
+        vec![
+            ("acme", TenancyState::Gone, 4),
+            ("beta", TenancyState::Serving, 1),
+            ("zeta", TenancyState::Gone, 1),
+        ],
+        "every row, ordered by deployment"
+    );
+    assert_eq!(listed, other.list().await.unwrap());
+    for row in listed {
+        assert_eq!(store.read(&row.deployment).await.unwrap(), Some(row));
+    }
+}
+
+pub async fn tenancy_replay(
+    store: &dyn super::TenancyStore,
+    other: &dyn super::TenancyStore,
+    seed: u64,
+    steps: usize,
+) {
+    use super::{decide, OrgTenancy, Revision, TenancyApplied, TenancyState};
+    use std::collections::BTreeMap;
+    let mut state = seed | 1;
+    let mut draw = move |below: u64| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state % below
+    };
+    let mut model: BTreeMap<crate::DeploymentId, OrgTenancy> = BTreeMap::new();
+    for step in 0..steps {
+        let deployment = ["replay-a", "replay-b"][draw(2) as usize];
+        let next = tenancy_row(
+            deployment,
+            ["org-one", "org-two"][usize::from(draw(5) == 0)],
+            TenancyState::ALL[draw(3) as usize],
+            1 + draw(3),
+        );
+        let current = model.get(&next.deployment);
+        let expected = match draw(4) {
+            0 => None,
+            1 => Some(Revision::new(1 + draw(4))),
+            _ => current.map(|row| row.revision),
+        };
+        let wanted = decide(current, expected, &next);
+        let handle = if draw(2) == 0 { store } else { other };
+        assert_eq!(
+            handle.put(expected, next.clone()).await.unwrap(),
+            wanted,
+            "seed {seed} step {step}: {current:?} <- {expected:?} {next:?}"
+        );
+        if let TenancyApplied::Committed(revision) = wanted {
+            model.insert(next.deployment.clone(), OrgTenancy { revision, ..next });
+        }
+        assert_eq!(
+            store.list().await.unwrap(),
+            model.values().cloned().collect::<Vec<_>>(),
+            "seed {seed} step {step}"
+        );
+    }
+}
