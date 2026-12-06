@@ -4,7 +4,7 @@ set -eu
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends \
-  ca-certificates curl git nftables tini jq docker.io
+  ca-certificates curl git nftables tini docker.io
 
 scratch="$(lsblk -dnpo NAME,TYPE | awk '$2 == "disk" { print $1 }' | while read -r disk; do
   if [ -z "$(lsblk -nro MOUNTPOINT "$disk" | tr -d '[:space:]')" ] &&

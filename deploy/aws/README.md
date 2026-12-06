@@ -107,11 +107,11 @@ deregistered once no sandbox record names their image.
 
 1. The provider calls `RunInstances` with the launch template, the AMI, the
    instance type for the spec's size, the root disk, one subnet, the tags and
-   the user data. The user data is one JSON document,
-   `{"environment": {...}}`, at most 16 KB.
+   the user data. The user data is one `export NAME='value'` line per
+   variable, written by the provider, at most 16 KB.
 2. `nessa-sandbox-runner.service` runs `nessa-sandbox-boot` as root. It reads
-   the user data from the metadata service, exports each variable and
-   replaces itself with the runner.
+   the user data from the metadata service, evaluates it and replaces itself
+   with the runner.
 3. The runner sets up its firewall and dials the gateway with its bootstrap
    token.
 

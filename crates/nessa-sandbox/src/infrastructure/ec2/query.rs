@@ -49,6 +49,10 @@ impl UserData {
         Self(text)
     }
 
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+
     pub fn len(&self) -> usize {
         self.0.len()
     }

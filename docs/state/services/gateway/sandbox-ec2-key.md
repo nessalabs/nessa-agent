@@ -137,9 +137,12 @@ against it.
   `every_spec_field_reaches_the_instance_or_is_refused` destructures
   `SandboxSpec` without `..`.
 - **The boot environment is the user data.** `ec2/boot.rs` owns its one
-  format: a JSON document of the runner's environment, at most 16 KB, which
-  the AMI's boot unit reads from the instance metadata service as root and
-  hands to the runner. Secret values are revealed through `SecretSource` when
+  format: one `export NAME='value'` line per variable, at most 16 KB. Each
+  name passes `EnvName`, the one owner of that grammar, before it is written,
+  and each value is single-quoted. The AMI's boot unit reads the text from
+  the instance metadata service as root, evaluates it and replaces itself
+  with the runner; it decides nothing about names or values itself. Only the
+  gateway's role can write an instance's user data. Secret values are revealed through `SecretSource` when
   the instance is made and appear in no tag, no answer and no log line. They
   do stay in the instance's `userData` attribute and in cloud-init's
   root-only copy on its disk until the instance is terminated, so an AWS

@@ -940,17 +940,15 @@ async fn the_instance_role_signs_calls_and_is_renewed_before_it_expires() {
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_boot_script_hands_the_user_data_to_the_runner_unchanged() {
-    let available = |tool: &str| {
-        std::env::var_os("PATH").is_some_and(|path| {
-            std::env::split_paths(&path).any(|folder| folder.join(tool).is_file())
-        })
-    };
-    if !(available("jq") && available("curl")) {
+    let curl = std::env::var_os("PATH").is_some_and(|path| {
+        std::env::split_paths(&path).any(|folder| folder.join("curl").is_file())
+    });
+    if !curl {
         assert!(
             std::env::var_os("CI").is_none(),
-            "CI must have jq and curl to run the boot script"
+            "CI must have curl to run the boot script"
         );
-        eprintln!("jq or curl is missing; the boot script test did not run");
+        eprintln!("curl is missing; the boot script test did not run");
         return;
     }
     let environment = BTreeMap::from([

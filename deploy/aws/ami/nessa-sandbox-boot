@@ -8,11 +8,7 @@ session="$(curl -fsS --max-time 5 --retry 10 --retry-delay 1 --retry-connrefused
   -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' "$imds/latest/api/token")"
 document="$(curl -fsS --max-time 5 --retry 10 --retry-delay 1 --retry-connrefused \
   -H "X-aws-ec2-metadata-token: $session" "$imds/latest/user-data")"
-exports="$(printf '%s' "$document" | jq -r '
-  .environment | to_entries[]
-  | select(.key | test("\\A[A-Z_][A-Z0-9_]*\\z"))
-  | "export \(.key)=\(.value | tostring | @sh)"')"
-eval "$exports"
-unset imds session document exports
+eval "$document"
+unset imds session document
 
 exec "$runner" "$@"
