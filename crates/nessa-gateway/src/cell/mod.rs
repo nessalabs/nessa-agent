@@ -1,6 +1,8 @@
 pub mod child;
 pub mod front;
 mod host;
+pub mod infrastructure;
+pub mod launch;
 mod slot;
 
 pub use child::{

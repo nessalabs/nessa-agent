@@ -1,0 +1,307 @@
+use super::child::{Launch, Launches};
+use super::front::Hosts;
+use nessa_deployment::application::OrgTenancy;
+use nessa_deployment::DeploymentId;
+use std::collections::HashMap;
+use std::net::{Ipv4Addr, SocketAddr, TcpListener};
+use std::path::{Path, PathBuf};
+use std::sync::RwLock;
+
+pub const SETTINGS_SUFFIX: &str = ".env";
+const DEPLOYMENT_ID: &str = "NESSA_DEPLOYMENT_ID";
+const PUBLIC_ORIGIN: &str = "NESSA_PUBLIC_ORIGIN";
+const HOST: &str = "NESSA_HOST";
+const PORT: &str = "NESSA_PORT";
+const CELL_PREFIX: &str = "NESSA_CELL_";
+
+pub fn parse(text: &str) -> Result<Vec<(String, String)>, String> {
+    let mut settings: Vec<(String, String)> = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let named = line.split_once('=').filter(|(name, _)| {
+            !name.is_empty()
+                && !name.starts_with(|first: char| first.is_ascii_digit())
+                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        });
+        let Some((name, value)) = named else {
+            return Err(format!("line {} is not NAME=value", index + 1));
+        };
+        if settings.iter().any(|(seen, _)| seen == name) {
+            return Err(format!("{name} is set twice"));
+        }
+        settings.push((name.to_owned(), value.to_owned()));
+    }
+    Ok(settings)
+}
+
+pub fn authority(origin: &str) -> Option<String> {
+    let rest = origin
+        .strip_prefix("https://")
+        .or_else(|| origin.strip_prefix("http://"))?;
+    let usable = !rest.is_empty()
+        && rest
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']'));
+    usable.then(|| rest.to_ascii_lowercase())
+}
+
+fn setting<'a>(settings: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    settings
+        .iter()
+        .find(|(seen, _)| seen == name)
+        .map(|(_, value)| value.as_str())
+}
+
+pub fn checked(
+    deployment: &DeploymentId,
+    settings: Vec<(String, String)>,
+) -> Result<Vec<(String, String)>, String> {
+    if let Some(named) = setting(&settings, DEPLOYMENT_ID) {
+        if named != deployment.as_str() {
+            return Err(format!("{DEPLOYMENT_ID} names {named}"));
+        }
+    }
+    for (name, _) in &settings {
+        if name == HOST || name == PORT || name.starts_with(CELL_PREFIX) {
+            return Err(format!("{name} is the cell's to set"));
+        }
+    }
+    Ok(settings)
+}
+
+pub struct SettingsFiles {
+    directory: PathBuf,
+    program: PathBuf,
+    arguments: Vec<String>,
+    inherited: Vec<(String, String)>,
+    hosts: RwLock<HashMap<String, DeploymentId>>,
+}
+
+impl SettingsFiles {
+    pub fn new(
+        directory: PathBuf,
+        program: PathBuf,
+        arguments: Vec<String>,
+        inherited: Vec<(String, String)>,
+    ) -> Self {
+        Self {
+            directory,
+            program,
+            arguments,
+            inherited,
+            hosts: RwLock::new(HashMap::new()),
+        }
+    }
+
+    fn file(&self, deployment: &DeploymentId) -> PathBuf {
+        self.directory
+            .join(format!("{}{SETTINGS_SUFFIX}", deployment.as_str()))
+    }
+
+    fn read(&self, deployment: &DeploymentId) -> Result<Vec<(String, String)>, String> {
+        let file = self.file(deployment);
+        let named = |error: String| format!("{}: {error}", file.display());
+        let text = std::fs::read_to_string(&file).map_err(|error| named(error.to_string()))?;
+        checked(deployment, parse(&text).map_err(named)?).map_err(named)
+    }
+
+    pub fn refresh(&self) -> std::io::Result<()> {
+        let mut hosts: HashMap<String, Option<DeploymentId>> = HashMap::new();
+        for entry in std::fs::read_dir(&self.directory)? {
+            let name = entry?.file_name();
+            let deployment = Path::new(&name)
+                .to_str()
+                .and_then(|name| name.strip_suffix(SETTINGS_SUFFIX))
+                .and_then(|label| DeploymentId::new(label).ok());
+            let Some(deployment) = deployment else {
+                continue;
+            };
+            let Ok(settings) = self.read(&deployment) else {
+                continue;
+            };
+            if let Some(host) = setting(&settings, PUBLIC_ORIGIN).and_then(authority) {
+                hosts
+                    .entry(host)
+                    .and_modify(|taken| *taken = None)
+                    .or_insert(Some(deployment));
+            }
+        }
+        let hosts = hosts
+            .into_iter()
+            .filter_map(|(host, deployment)| Some((host, deployment?)))
+            .collect();
+        *self
+            .hosts
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = hosts;
+        Ok(())
+    }
+}
+
+fn free_port() -> Result<SocketAddr, String> {
+    TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .and_then(|listener| listener.local_addr())
+        .map_err(|error| format!("no free loopback port: {error}"))
+}
+
+impl Launches for SettingsFiles {
+    fn launch(&self, tenancy: &OrgTenancy) -> Result<Launch, String> {
+        let settings = self.read(&tenancy.deployment)?;
+        let address = free_port()?;
+        let mut environment: Vec<(String, String)> = self
+            .inherited
+            .iter()
+            .filter(|(name, _)| setting(&settings, name).is_none())
+            .cloned()
+            .collect();
+        environment.extend(settings);
+        environment.push((HOST.into(), address.ip().to_string()));
+        environment.push((PORT.into(), address.port().to_string()));
+        Ok(Launch {
+            program: self.program.clone(),
+            arguments: self.arguments.clone(),
+            environment,
+            address,
+        })
+    }
+}
+
+impl Hosts for SettingsFiles {
+    fn deployment(&self, host: &str) -> Option<DeploymentId> {
+        self.hosts
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(host)
+            .cloned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nessa_deployment::application::{Revision, TenancyState};
+    use nessa_deployment::Epoch;
+
+    fn id(name: &str) -> DeploymentId {
+        DeploymentId::new(name).unwrap()
+    }
+
+    fn row(name: &str) -> OrgTenancy {
+        OrgTenancy {
+            deployment: id(name),
+            organization: "o1".into(),
+            state: TenancyState::Serving,
+            placement_epoch: Epoch::new(1).unwrap(),
+            revision: Revision::new(1),
+        }
+    }
+
+    fn files(directory: &Path) -> SettingsFiles {
+        SettingsFiles::new(
+            directory.to_path_buf(),
+            "/opt/nessa".into(),
+            vec!["server".into()],
+            vec![
+                ("PATH".into(), "/bin".into()),
+                ("NESSA_STAGE".into(), "ci".into()),
+            ],
+        )
+    }
+
+    #[test]
+    fn spec_celllaunch_001_a_settings_file_is_names_and_values() {
+        assert_eq!(
+            parse("# acme\n\nA=1\n B_2=x=y \nEMPTY=\n"),
+            Ok(vec![
+                ("A".into(), "1".into()),
+                ("B_2".into(), "x=y".into()),
+                ("EMPTY".into(), String::new()),
+            ])
+        );
+        for text in ["A", "=1", "1A=2", "A B=1", "A=1\nA=2", "export A=1"] {
+            assert!(parse(text).is_err(), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn spec_celllaunch_001_a_file_may_not_name_another_deployment_or_the_cells_settings() {
+        let acme = id("acme");
+        let own = vec![("NESSA_DEPLOYMENT_ID".to_owned(), "acme".to_owned())];
+        assert_eq!(checked(&acme, own.clone()), Ok(own));
+        for (name, value) in [
+            ("NESSA_DEPLOYMENT_ID", "bolt"),
+            ("NESSA_HOST", "0.0.0.0"),
+            ("NESSA_PORT", "7420"),
+            ("NESSA_CELL_ID", "c1"),
+        ] {
+            let settings = vec![(name.to_owned(), value.to_owned())];
+            assert!(checked(&acme, settings).is_err(), "{name}");
+        }
+    }
+
+    #[test]
+    fn spec_celllaunch_002_a_launch_is_the_cells_environment_then_the_file_then_the_address() {
+        let directory = tempfile::tempdir().unwrap();
+        std::fs::write(
+            directory.path().join("acme.env"),
+            "NESSA_STAGE=prod\nNESSA_DEPLOYMENT_ID=acme\n",
+        )
+        .unwrap();
+        let files = files(directory.path());
+        let launch = files.launch(&row("acme")).unwrap();
+        assert_eq!(launch.program, PathBuf::from("/opt/nessa"));
+        assert!(launch.address.ip().is_loopback());
+        assert_eq!(
+            launch.environment,
+            vec![
+                ("PATH".to_owned(), "/bin".to_owned()),
+                ("NESSA_STAGE".to_owned(), "prod".to_owned()),
+                ("NESSA_DEPLOYMENT_ID".to_owned(), "acme".to_owned()),
+                ("NESSA_HOST".to_owned(), "127.0.0.1".to_owned()),
+                ("NESSA_PORT".to_owned(), launch.address.port().to_string()),
+            ]
+        );
+        assert!(files.launch(&row("bolt")).is_err());
+        std::fs::write(directory.path().join("bolt.env"), "NESSA_PORT=1\n").unwrap();
+        assert!(files.launch(&row("bolt")).is_err());
+    }
+
+    #[test]
+    fn spec_celllaunch_003_a_host_names_the_one_deployment_whose_file_claims_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let write = |name: &str, origin: &str| {
+            std::fs::write(
+                directory.path().join(name),
+                format!("NESSA_PUBLIC_ORIGIN={origin}\n"),
+            )
+            .unwrap();
+        };
+        write("acme.env", "https://Acme.Example.com");
+        write("bolt.env", "https://bolt.example.com:8443");
+        write("core.env", "https://shared.example.com");
+        write("dune.env", "https://shared.example.com");
+        write("edge.env", "https://edge.example.com/path");
+        write("Not_A_Label.env", "https://label.example.com");
+        write("notes.txt", "https://notes.example.com");
+        let files = files(directory.path());
+        assert_eq!(files.deployment("acme.example.com"), None);
+        files.refresh().unwrap();
+        assert_eq!(files.deployment("acme.example.com"), Some(id("acme")));
+        assert_eq!(files.deployment("bolt.example.com:8443"), Some(id("bolt")));
+        for host in [
+            "bolt.example.com",
+            "shared.example.com",
+            "edge.example.com",
+            "label.example.com",
+            "notes.example.com",
+        ] {
+            assert_eq!(files.deployment(host), None, "{host}");
+        }
+        std::fs::remove_file(directory.path().join("dune.env")).unwrap();
+        files.refresh().unwrap();
+        assert_eq!(files.deployment("shared.example.com"), Some(id("core")));
+    }
+}

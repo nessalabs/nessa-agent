@@ -57,6 +57,7 @@ struct Entry<R> {
 struct Table<R> {
     entries: HashMap<DeploymentId, Entry<R>>,
     next: Generation,
+    draining: bool,
 }
 
 struct Inner<R: Runtime> {
@@ -193,6 +194,9 @@ impl<R: Runtime> Inner<R> {
         joined: Option<&Outcome>,
     ) -> Read<R> {
         let mut table = self.table();
+        if table.draining {
+            return Read::Refuse(Refusal::Unavailable);
+        }
         let next = table.next;
         if !serving(row) && !table.entries.contains_key(deployment) {
             return Read::Refuse(misdirected(row));
@@ -286,6 +290,28 @@ impl<R: Runtime> Inner<R> {
         }
     }
 
+    fn drained(self: &Arc<Self>) {
+        let mut table = self.table();
+        table.draining = true;
+        let leaving: Vec<_> = table
+            .entries
+            .iter_mut()
+            .filter_map(|(deployment, entry)| Self::left(deployment, entry))
+            .collect();
+        drop(table);
+        for leaving in leaving {
+            self.close(leaving);
+        }
+    }
+
+    fn busy(&self) -> Option<watch::Receiver<u64>> {
+        self.table()
+            .entries
+            .values()
+            .find(|entry| entry.slot != Slot::Idle)
+            .map(|entry| entry.turn.subscribe())
+    }
+
     fn settle(
         self: &Arc<Self>,
         deployment: &DeploymentId,
@@ -361,6 +387,7 @@ impl<R: Runtime> DeploymentHost<R> {
                 table: Mutex::new(Table {
                     entries: HashMap::new(),
                     next: Generation::FIRST,
+                    draining: false,
                 }),
             }),
         }
@@ -408,6 +435,15 @@ impl<R: Runtime> DeploymentHost<R> {
             .collect();
         self.inner.observed(&rows);
         Ok(())
+    }
+
+    pub async fn drain(&self) {
+        self.inner.drained();
+        while let Some(mut waiting) = self.inner.busy() {
+            if waiting.changed().await.is_err() {
+                return;
+            }
+        }
     }
 
     pub fn lost(&self, deployment: &DeploymentId, runtime: &Arc<R>) {
@@ -950,6 +986,45 @@ mod tests {
         host.lost(&acme(), &first);
         assert!(!second.closed.load(Ordering::SeqCst));
         assert!(matches!(host.slot(&acme()), Some(Slot::Running(_))));
+    }
+
+    #[tokio::test]
+    async fn spec_cellhost_005_a_draining_host_closes_every_runtime_and_starts_no_other() {
+        let store = MemoryTenancy::new();
+        let factory = Arc::new(Factory::default());
+        let host = host(&store, &factory);
+        let bolt = DeploymentId::new("bolt").unwrap();
+        put(&store, TenancyState::Serving, 1).await;
+        put_for(&store, &bolt, TenancyState::Serving, 1).await;
+        let first = host.admit(&acme()).await.unwrap();
+        factory.gated.store(true, Ordering::SeqCst);
+        let flying = {
+            let host = host.clone();
+            let bolt = bolt.clone();
+            tokio::spawn(async move { host.admit(&bolt).await })
+        };
+        settled().await;
+        let draining = {
+            let host = host.clone();
+            tokio::spawn(async move { host.drain().await })
+        };
+        settled().await;
+        assert!(first.closed.load(Ordering::SeqCst));
+        assert!(!draining.is_finished());
+        assert_eq!(host.admit(&acme()).await.err(), Some(Refusal::Unavailable));
+        first.release.notify_one();
+        settled().await;
+        assert!(!draining.is_finished());
+        factory.gate.notify_one();
+        settled().await;
+        let cut = factory.made(1);
+        assert!(cut.closed.load(Ordering::SeqCst));
+        assert!(flying.await.unwrap().is_err());
+        cut.release.notify_one();
+        draining.await.unwrap();
+        assert_eq!(host.slot(&acme()), Some(Slot::Idle));
+        assert_eq!(host.slot(&bolt), Some(Slot::Idle));
+        assert_eq!(factory.starts.load(Ordering::SeqCst), 2);
     }
 
     #[tokio::test]
