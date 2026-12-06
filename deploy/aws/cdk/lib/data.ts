@@ -21,6 +21,7 @@ export interface DataProps {
 
 export class Data extends Construct {
   readonly cellKey: kms.Key
+  readonly organizationKey: kms.Key
   readonly blobs: s3.Bucket
   readonly database: rds.DatabaseInstance
   readonly databaseSecurityGroup: ec2.SecurityGroup
@@ -31,6 +32,14 @@ export class Data extends Construct {
 
     this.cellKey = new kms.Key(this, "CellKey", {
       description: "The Nessa cell key: blobs at rest and the cell's wrapped secrets.",
+      enableKeyRotation: true,
+      pendingWindow: Duration.days(30),
+      removalPolicy: RemovalPolicy.RETAIN,
+    })
+
+    this.organizationKey = new kms.Key(this, "OrganizationKey", {
+      description:
+        "The Nessa organization key: the deployment's wrapped secrets and its signing key.",
       enableKeyRotation: true,
       pendingWindow: Duration.days(30),
       removalPolicy: RemovalPolicy.RETAIN,
