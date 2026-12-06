@@ -147,6 +147,11 @@ controller's lost-runner sweep all end them the same way), so a stop the hub cou
 owed, the table answers "unknown" when asked whether the runner still holds
 it, never "released".
 
+A run whose runner reported its end with cleanup it could not confirm is
+remembered the same way, with no stop owed: the table answers "unknown" for
+it until the record no longer names that instance live, whatever a later
+hello lists (see [sandbox-lost-lease.md](sandbox-lost-lease.md)).
+
 A second stop on a stopping run is taken only when it is stricter (less
 grace or a sooner kill): the table sends it, and the deadline moves to the
 sooner of the two. A milder one is a no-op.

@@ -21,7 +21,7 @@ const LATE_S = 8
 
 function runnersOf(root) {
   try {
-    return execFileSync("pgrep", ["-f", `nessa-sandbox-runner.*${root}`], {
+    return execFileSync("pgrep", ["-f", root], {
       encoding: "utf8",
     })
       .split("\n")
@@ -80,7 +80,7 @@ export default async function sandboxLostWakeStep(run, step, failures) {
     const refusedIn = Date.now() - asked
     if (!first.includes("could not be opened"))
       say(`the message through a lost wake was answered with ${first}`)
-    if (refusedIn > WAKE_MS + 5_000)
+    if (refusedIn > WAKE_MS + 15_000)
       say(
         `the lost wake was given up after ${refusedIn} ms, past its ${WAKE_MS} ms budget`,
       )

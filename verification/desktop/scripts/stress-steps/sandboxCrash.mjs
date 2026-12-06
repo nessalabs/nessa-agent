@@ -97,19 +97,15 @@ export default async function sandboxCrashStep(run, step, failures) {
     const cut = view.messages.filter((each) => each.userText.endsWith(text))
     if (cut.length !== 1 || cut[0].status === "completed")
       say(`the cut turn is ${JSON.stringify(summary(view))}, not one turn ended early`)
-    const slept = await stack.sandbox(
-      conversationId,
-      (sandbox) => sandbox?.state === "asleep" && sandbox.generation === first,
-    )
+    const left = [...runners.filter(alive), ...processesUnder(folder)]
+    const slept = view.sandbox
+    if (refusals === 0)
+      say("the chat was never closed while its lost run was unaccounted")
     if (slept?.state !== "asleep" || slept.generation !== first)
-      say(`after the crash the sandbox is ${JSON.stringify(slept)}`)
-    const gone = await waitFor(
-      () => !runners.some(alive) && processesUnder(folder).length === 0,
-      15_000,
-    )
-    if (!gone)
+      say(`the chat opened again with its sandbox ${JSON.stringify(slept)}`)
+    if (left.length)
       say(
-        `generation ${first} still has processes: ${[...runners.filter(alive), ...processesUnder(folder)].join(", ")}`,
+        `the chat opened again beside generation ${first}'s processes: ${left.join(", ")}`,
       )
     await stack.turn(conversationId, step, " after a crash", { say })
     const next = await stack.sandbox(

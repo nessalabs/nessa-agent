@@ -869,12 +869,9 @@ impl LiveLease {
             }
         }
     }
-    /// The wait for this lease's hold to account for an end it left
-    /// unanswered, when its release is unanswered and the hold has one.
+    /// The wait for this lease's hold to account for a lease whose stop did
+    /// not confirm, when the hold has one.
     pub fn accounted(&self) -> Option<EnvironmentFuture<'static, ()>> {
-        if self.release_answered() {
-            return None;
-        }
         self.hold.as_ref().and_then(|hold| hold.accounted())
     }
 
@@ -1009,12 +1006,10 @@ impl LiveLease {
         // Reconciliation shares End's original budget; it cannot extend it.
         let release_deadline = clock::now() + cleanup_deadline;
         let release = self.release(cause, cleanup_deadline).await;
-        if matches!(
-            release,
-            LeaseRelease::Released(LeaseCleanup::Confirmed { .. })
-        ) && result
-            .as_ref()
-            .is_ok_and(|report| !report.cleanup().is_confirmed())
+        if matches!(release, LeaseRelease::Released(_))
+            && result
+                .as_ref()
+                .is_ok_and(|report| !report.cleanup().is_confirmed())
         {
             let retry = match end {
                 AgentEnd::Close => agent.close_report(actor),

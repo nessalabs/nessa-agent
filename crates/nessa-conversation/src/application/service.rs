@@ -263,6 +263,7 @@ const RETIRING_AT_ONCE: usize = 64;
 /// (`agents_that_will_not_stop_do_not_hold_back_the_other_stops`).
 const RETIRING_PLACE_HELD: Duration = Duration::from_secs(1);
 const DELETION_RETRY_DELAY: Duration = Duration::from_secs(1);
+const KEPT_SLOT_CHECK: Duration = Duration::from_secs(5);
 
 /// One creation's place among the live conversations, held from its capacity
 /// check until its slot is in the map (`Inner::creating`).
@@ -1113,6 +1114,9 @@ struct Slot {
     closing: AtomicBool,
     /// Held while `closing` is copied from the store: one copy at a time.
     closing_changes: tokio::sync::Mutex<()>,
+    /// Set once this slot's kept stop waits to be asked again
+    /// ([`ConversationService::stop_again_when_accounted`]): one wait a slot.
+    asking_again: AtomicBool,
 }
 impl Slot {
     // Read the actual SDK/lease owner's resource receipt for this exact Slot,
@@ -1134,6 +1138,7 @@ impl Slot {
             touched: AtomicU64::new(now_ms),
             closing: AtomicBool::new(false),
             closing_changes: tokio::sync::Mutex::new(()),
+            asking_again: AtomicBool::new(false),
         }
     }
     /// The conversation is in use at `now_ms`.
@@ -8297,12 +8302,14 @@ impl ConversationService {
                             }
                         } else if on_confirm == ConfirmedClose::ReleaseSlot {
                             if let Some(accounted) = live.lease.accounted() {
-                                self.stop_again_when_accounted(
-                                    id.clone(),
-                                    Arc::downgrade(&slot),
-                                    accounted,
-                                    (actor.clone(), ended_by.clone(), cause, end),
-                                );
+                                if !slot.asking_again.swap(true, Ordering::SeqCst) {
+                                    self.stop_again_when_accounted(
+                                        id.clone(),
+                                        Arc::downgrade(&slot),
+                                        accounted,
+                                        (cause, end),
+                                    );
+                                }
                             }
                         }
                         closed
@@ -8353,22 +8360,31 @@ impl ConversationService {
         .unwrap_or(Err(AgentError::CleanupUncertain))
     }
 
-    /// Ask a stop again once the environment can answer the End it left
-    /// unanswered (`docs/state/services/gateway/sandbox-lost-lease.md`). The
-    /// slot stays kept, and the conversation closed, until that stop confirms.
-    /// Nothing is asked once the slot is gone or holds another opening.
+    /// Ask a kept stop again, once, when the environment can account for
+    /// its lease (`docs/state/services/gateway/sandbox-lost-lease.md`). The
+    /// slot stays kept, and the conversation closed, until that stop
+    /// confirms. Nothing is asked once the slot is gone or holds another
+    /// opening. The gateway asks, not the person whose stop was kept.
     fn stop_again_when_accounted(
         &self,
         id: ConversationId,
         slot: std::sync::Weak<Slot>,
         accounted: super::EnvironmentFuture<'static, ()>,
-        by: (ActionContext, McpAppInitiator, LeaseEndCause, AgentEnd),
+        by: (LeaseEndCause, AgentEnd),
     ) {
         let service = self.clone();
         tokio::spawn(async move {
-            tokio::select! {
-                () = accounted => {}
-                () = service.retired() => return,
+            tokio::pin!(accounted);
+            loop {
+                tokio::select! {
+                    () = &mut accounted => break,
+                    () = service.retired() => return,
+                    () = tokio::time::sleep(KEPT_SLOT_CHECK) => {
+                        if slot.strong_count() == 0 {
+                            return;
+                        }
+                    }
+                }
             }
             let Some(slot) = slot.upgrade() else {
                 return;
@@ -8377,14 +8393,20 @@ impl ConversationService {
             if !current.is_some_and(|current| Arc::ptr_eq(&current, &slot)) {
                 return;
             }
-            let (actor, ended_by, cause, end) = by;
-            let stopped = service
-                .stop_and_release(&id, slot, &actor, &ended_by, cause, end)
-                .await;
-            match stopped {
+            let Ok(actor) = ActionContext::new(
+                "gateway",
+                "lease_accounted",
+                format!("accounted-{}", Uuid::new_v4()),
+            ) else {
+                return;
+            };
+            let (cause, end) = by;
+            match service
+                .stop_and_release(&id, slot, &actor, &McpAppInitiator::System, cause, end)
+                .await
+            {
                 Ok(()) => {
-                    tracing::info!(conversation_id = %id, "a stop left unanswered confirmed once its environment accounted for the lease");
-                    service.inner.live_changes.publish(&id);
+                    tracing::info!(conversation_id = %id, "a kept stop confirmed once its environment accounted for the lease");
                 }
                 Err(stop) => {
                     tracing::warn!(conversation_id = %id, ?stop, "a stop asked again after its environment accounted for the lease did not confirm cleanup");

@@ -9,7 +9,7 @@ import { explain } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "sandboxSleeps",
   default: 1,
-  what: "a sandbox chat left idle past a two second window: the view shows it going to sleep and then asleep, its runner is gone and a snapshot is kept, and the next turn wakes the next generation with the first turn's workspace file in it; the wake time is written to the evidence",
+  what: "a sandbox chat left idle past a two second window: the view shows it asleep, its runner is gone and a snapshot is kept, and the next turn wakes the next generation with the first turn's workspace file in it; the wake time is written to the evidence",
   after: 353,
 }
 
@@ -24,7 +24,10 @@ export default async function sandboxSleepStep(run, step, failures) {
     stack = await startSandboxGateway(run, {
       name: "sandboxSleep",
       instance: INSTANCE,
-      environment: { NESSA_SANDBOX_IDLE_SLEEP_MS: String(IDLE_MS) },
+      environment: {
+        NESSA_SANDBOX_IDLE_SLEEP_MS: String(IDLE_MS),
+        NESSA_SANDBOX_SWEEP_MS: "1000",
+      },
     })
   } catch (error) {
     if (error instanceof CannotRun) throw error

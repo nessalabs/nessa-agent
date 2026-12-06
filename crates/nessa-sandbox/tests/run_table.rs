@@ -978,3 +978,37 @@ fn owed_stops_are_kept_only_for_the_instance_the_record_says_is_live() {
     table.owed_only_to(Some(&key(2)));
     assert!(table.unused());
 }
+
+#[test]
+fn a_run_whose_cleanup_the_runner_could_not_confirm_is_held_until_its_instance_is_gone() {
+    let mut table = adopted_table(1, &[]);
+    table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
+    let mut effects = Vec::new();
+    table.launch(RUN, launch(), 0, &mut effects).unwrap();
+    table.frame(
+        1,
+        &key(1),
+        &RunnerFrame::Exited(Exited {
+            run: RUN.to_owned(),
+            cmd_epoch: EPOCH,
+            cleanup: Cleanup {
+                confirmed: false,
+                forced: true,
+            },
+            workspace_changed: false,
+        }),
+        &mut effects,
+    );
+    table.let_go(RUN, 0, &mut effects);
+    assert!(table.entry(RUN).is_none());
+    assert_eq!(table.holds(&key(1), RUN), None);
+    table.closed(1, 0);
+    table.hello(2, &key(1), &[], 10, &mut effects);
+    table.adopted(2, &[], &mut effects);
+    assert_eq!(table.holds(&key(1), RUN), None);
+    assert!(table.needs_record());
+    table.owed_only_to(Some(&key(1)));
+    assert_eq!(table.holds(&key(1), RUN), None);
+    table.owed_only_to(None);
+    assert!(!table.needs_record());
+}

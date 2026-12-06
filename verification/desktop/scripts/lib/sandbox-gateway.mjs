@@ -72,8 +72,8 @@ export function processesUnder(folder) {
   for (const entry of readdirSync("/proc")) {
     if (!/^\d+$/.test(entry)) continue
     try {
-      if (readlinkSync(join("/proc", entry, "cwd")).startsWith(folder))
-        found.push(Number(entry))
+      const cwd = readlinkSync(join("/proc", entry, "cwd"))
+      if (cwd === folder || cwd.startsWith(`${folder}/`)) found.push(Number(entry))
     } catch {
       continue
     }
@@ -135,7 +135,14 @@ export async function startSandboxGateway(run, { name, instance, before, environ
     throw error
   }
   const sandboxes = join(gateway.directory, "ci", "instances", instance, "sandboxes")
-  const client = await connectClient(gateway, instance)
+  let client
+  try {
+    client = await connectClient(gateway, instance)
+  } catch (error) {
+    await gateway.stop().catch(() => {})
+    rmSync(scratch, { recursive: true, force: true })
+    throw error
+  }
   const pidFiles = () =>
     existsSync(sandboxes)
       ? readdirSync(sandboxes, { recursive: true })
@@ -197,14 +204,25 @@ export async function startSandboxGateway(run, { name, instance, before, environ
     async close() {
       client.close()
       const pids = runnerPids()
-      if (run.evidence)
-        writeFileSync(join(run.evidence, `${instance}.gateway.log`), gateway.log())
-      await gateway.stop().catch(() => {})
-      const left = pids.filter(alive)
-      for (const pid of left) process.kill(pid, "SIGKILL")
-      if (left.length)
-        log(`${name}: killed runners the gateway left running: ${left.join(", ")}`)
-      rmSync(scratch, { recursive: true, force: true })
+      try {
+        if (run.evidence)
+          writeFileSync(join(run.evidence, `${instance}.gateway.log`), gateway.log())
+      } finally {
+        await gateway.stop().catch(() => {})
+        const left = [
+          ...new Set([...pids, ...processesUnder(join(sandboxes, "instances"))]),
+        ].filter(alive)
+        for (const pid of left) {
+          try {
+            process.kill(pid, "SIGKILL")
+          } catch {
+            continue
+          }
+        }
+        if (left.length)
+          log(`${name}: killed processes the gateway left running: ${left.join(", ")}`)
+        rmSync(scratch, { recursive: true, force: true })
+      }
     },
   }
 }
