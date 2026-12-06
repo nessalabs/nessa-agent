@@ -37,13 +37,13 @@ use nessa_sandbox::{
     },
     infrastructure::{
         local_process::{ChildRunners, LocalProcessConfig, LocalProcessProvider},
-        write_test_root, FileSnapshotBlobs, MemorySandboxAudit, SecretWorkloadIssuer,
-        SqlSandboxStore, StoredSecrets,
+        write_test_root, FileSnapshotBlobs, SecretWorkloadIssuer, SqlSandboxStore, StoredSecrets,
     },
     EgressRule, HostName, ImageRef, SandboxSize,
 };
 
 use super::leader::{Leader, SANDBOXES};
+use super::sandbox_audit::LocalSandboxAudit;
 use super::sandbox_meter::SandboxTelemetry;
 use super::stores::secrets::DeploymentSecrets;
 use crate::core::RunError;
@@ -161,7 +161,7 @@ impl LeaderSandboxes {
             runner,
             secrets.clone(),
         )?);
-        let audit = MemorySandboxAudit::new();
+        let audit = LocalSandboxAudit::new();
         let conversations = Arc::new(LateConversations::default());
         let policy = CedarConversationAccessPolicy::new().map_err(failed("egress policy"))?;
         let defaults = Budgets::default();
