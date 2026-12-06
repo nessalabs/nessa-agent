@@ -28,3 +28,19 @@ test("the router schema accepts exactly what the wire cases say", () => {
     if (accepted && !decoder) assert.match(name, /the schema cannot say\)$/, name)
   }
 })
+
+test("the router schema refuses a cell of more than 1024 replicas", () => {
+  const cell = (count) => ({
+    kind: "cell",
+    cell: "eu1",
+    epoch: "1",
+    replicas: Array.from({ length: count }, (_, index) => ({
+      replica: `r${index}`,
+      address: "10.0.0.1:7443",
+      weight: 1,
+    })),
+  })
+  const update = validator("PlacementUpdate")
+  assert.equal(update(cell(1024)), true)
+  assert.equal(update(cell(1025)), false)
+})

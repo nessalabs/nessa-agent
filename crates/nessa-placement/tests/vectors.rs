@@ -145,3 +145,17 @@ fn the_decoder_accepts_exactly_what_the_wire_cases_say() {
         );
     }
 }
+
+#[test]
+fn a_cell_of_more_than_1024_replicas_is_refused() {
+    let cell = |count: usize| {
+        let replicas: Vec<Value> = (0..count)
+            .map(|index| {
+                serde_json::json!({"replica": format!("r{index}"), "address": "10.0.0.1:7443", "weight": 1})
+            })
+            .collect();
+        serde_json::json!({"kind": "cell", "cell": "eu1", "epoch": "1", "replicas": replicas})
+    };
+    assert!(decodes("PlacementUpdate", &cell(1024)).is_ok());
+    assert!(decodes("PlacementUpdate", &cell(1025)).is_err());
+}
