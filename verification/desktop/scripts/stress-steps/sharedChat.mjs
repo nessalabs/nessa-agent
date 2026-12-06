@@ -3,7 +3,7 @@ import { connectClient, scriptedLaunch, waitFor } from "../lib/gateway-stack.mjs
 import { freePort } from "../lib/server.mjs"
 import { openStressConversation } from "../lib/stress-conversation.mjs"
 import { randomUUID } from "node:crypto"
-import { setTimeout as sleep } from "node:timers/promises"
+import { grantChat } from "../lib/grant-chat.mjs"
 import { startLocalGateway } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 import { dock, sessionRow, setWindowLinking } from "../lib/stress-shared.mjs"
 
@@ -164,12 +164,6 @@ async function startGrantor(run) {
  * Share one renamed chat from `grantor` to this window's gateway, and wait
  * until the window's list names it.
  */
-function samePeerKey(left, right) {
-  return (
-    left?.length === right?.length && left.every((byte, index) => byte === right[index])
-  )
-}
-
 async function grantSharedChat(run, grantor, step, enrolled) {
   const id = randomUUID()
   const title = `Shared chat ${step.index}`
@@ -199,49 +193,6 @@ async function grantSharedChat(run, grantor, step, enrolled) {
     return row ?? null
   }, 15_000)
   if (!named) throw new Error("the grantor did not keep the shared chat's title")
-  const created = await grantor.client.pairing.create({ enrollee: "gateway" })
-  const joined = await run.client.peer.enroll({
-    address: grantor.address,
-    code: created.code,
-  })
-  enrolled.peerKey = joined.peerKey
-  let claimed
-  for (let tries = 0; tries < 40 && !claimed; tries += 1) {
-    claimed = (await grantor.client.pairing.status(created.status.invitationId))
-      .claimedDeviceKey
-    if (!claimed) await sleep(250)
-  }
-  if (!claimed) throw new Error("the follower never claimed the grantor's invitation")
-  const approved = await grantor.client.pairing.approve(
-    created.status.invitationId,
-    claimed,
-  )
-  if (approved.activationStopped)
-    throw new Error(`approving the follower stopped: ${approved.activationStopped}`)
-  const peer = await waitFor(async () => {
-    const found = (await run.client.peer.list()).items.find((item) =>
-      samePeerKey(item.peerKey, enrolled.peerKey),
-    )
-    return found?.phase === "active" && found.credentialId ? found : null
-  }, 45_000)
-  if (!peer?.credentialId) {
-    const found = (await run.client.peer.list()).items.find((item) =>
-      samePeerKey(item.peerKey, enrolled.peerKey),
-    )
-    throw new Error(
-      `the follower has no credential for the grantor (${found?.phase ?? "absent"})`,
-    )
-  }
-  await grantor.client.conversation.share(id, peer.credentialId, ["read"])
-  await run.client.peer.follow({
-    peerKey: peer.peerKey,
-    conversations: [id],
-    keepBytes: 268435456,
-  })
-  const listed = await waitFor(async () => {
-    const { conversations } = await run.client.conversation.list({})
-    return conversations.some((each) => each.conversationId === id) ? id : null
-  }, 45_000)
-  if (!listed) throw new Error("the granted chat never joined the follower's list")
-  return { id, title, credentialId: peer.credentialId }
+  const credentialId = await grantChat(run.client, grantor, id, enrolled)
+  return { id, title, credentialId }
 }
