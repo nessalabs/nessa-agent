@@ -169,6 +169,7 @@ impl CompositionRoot {
             }
             Command::EgressServe { help } => super::egress::execute(help).await,
             Command::Deployment(command) => super::deployment_command::execute(command).await,
+            Command::Cell(command) => super::cell::execute(command).await,
             Command::RelayServe { listen, org } => {
                 super::relay_command::execute(&listen, org).await
             }

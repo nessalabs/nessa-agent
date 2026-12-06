@@ -22,9 +22,54 @@ pub enum DeploymentCommand {
     },
 }
 
+pub const CELL_HELP: &str = "nessa cell serve\nnessa cell tenancy list\nnessa cell tenancy put DEPLOYMENT --organization ORG --state serving|suspended|gone --placement-epoch N [--expected-revision R]\n\nRuns a cell: one process that serves several organizations, each from a gateway\nprocess of its own that the cell starts, routes to and stops.\n\n  serve         listens on NESSA_CELL_LISTEN and sends each connection to the gateway\n                of the deployment its Host names. A deployment is served while its\n                tenancy row says serving. Its gateway is started at the first request\n                with the settings in NESSA_CELL_DEPLOYMENTS/<deployment>.env (NAME=value\n                lines, the gateway's own settings; NESSA_PUBLIC_ORIGIN there is the host\n                the cell routes by) and is stopped when the row leaves serving. Any\n                other host is answered 421 with the row's placement epoch.\n  tenancy list  prints every tenancy row of the cell.\n  tenancy put   writes one row. --expected-revision is the revision last read; leave\n                it out for a deployment that has no row. gone is final.\n\n  NESSA_CELL_ID             the cell's id\n  NESSA_CELL_DATABASE_URL   the cell's Postgres database, or\n  NESSA_CELL_TENANCY_FILE   a SQLite file for a cell of one machine\n  NESSA_CELL_LISTEN         ADDRESS:PORT to listen on (serve)\n  NESSA_CELL_DEPLOYMENTS    the directory of settings files (serve)\n  NESSA_CELL_GATEWAY        the gateway program (serve; default: this program)\n  NESSA_CELL_GATEWAY_ARGUMENTS  its arguments, separated by spaces (serve; default: server)\n";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CellCommand {
+    Help,
+    Serve,
+    TenancyList,
+    TenancyPut {
+        deployment: String,
+        organization: String,
+        state: String,
+        placement_epoch: u64,
+        expected_revision: Option<u64>,
+    },
+}
+
+fn cell(arguments: &[String]) -> Result<CellCommand, String> {
+    let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let number = |text: &str| text.parse::<u64>().map_err(|_| CELL_HELP.to_owned());
+    match words.as_slice() {
+        [] | ["--help" | "-h"] => Ok(CellCommand::Help),
+        ["serve"] => Ok(CellCommand::Serve),
+        ["tenancy", "list"] => Ok(CellCommand::TenancyList),
+        ["tenancy", "put", deployment, "--organization", organization, "--state", state, "--placement-epoch", epoch, rest @ ..]
+            if [deployment, organization, state]
+                .iter()
+                .all(|value| !value.is_empty() && !value.starts_with('-')) =>
+        {
+            let expected_revision = match rest {
+                [] => None,
+                ["--expected-revision", revision] => Some(number(revision)?),
+                _ => return Err(CELL_HELP.into()),
+            };
+            Ok(CellCommand::TenancyPut {
+                deployment: (*deployment).to_owned(),
+                organization: (*organization).to_owned(),
+                state: (*state).to_owned(),
+                placement_epoch: number(epoch)?,
+                expected_revision,
+            })
+        }
+        _ => Err(CELL_HELP.into()),
+    }
+}
+
 pub const EGRESS_HELP: &str = "nessa egress serve\n\nRuns the model egress until stopped. Agents send their model requests here with a\nturn token; the egress checks the token, admits the request against the cost limits,\nforwards it with the payer's provider key and writes one ledger row for it.\n\n  NESSA_EGRESS_LISTEN          a loopback HOST:PORT to listen on (required)\n  NESSA_EGRESS_WORKLOAD_LISTEN a HOST:PORT where sandboxes reach the egress over mTLS\n  NESSA_EGRESS_PRICE_BOOK      a price book file (default: the prices this build ships)\n  NESSA_EGRESS_ANTHROPIC_URL   the Anthropic API base (default https://api.anthropic.com)\n  NESSA_EGRESS_OPENAI_URL      the OpenAI API base (default https://api.openai.com/v1)\n\nThe namespace is the one NESSA_DATA_DIR, NESSA_STAGE and NESSA_INSTANCE select.\nProvider keys, and the public half of the deployment's signing key that turn tokens\nare checked with, are read from the deployment's secrets store. The ledger is the namespace's egress/ledger.sqlite, the file the gateway reads limits\nand usage from. On NESSA_EGRESS_WORKLOAD_LISTEN a caller is the sandbox its\nworkload certificate names (issued by the deployment's sandbox root), and the egress\nanswers as egress.<deployment>.nessa.internal with a certificate from that root.\nA shared deployment (and its Postgres ledger, NESSA_LEDGER_DATABASE_URL) is still refused.\n";
 
-pub const HELP: &str = "Nessa\n\n  nessa server [--provision-local] [--vault-passphrase-file PATH] [--runtime DIR] [--web DIR]\n  nessa auth init --local [--owner-token-file PATH]\n  nessa auth token [--local] [--ttl 12h|7d|30m|60s | --no-expiry] [--credential-file PATH]\n  nessa doctor [--local] [--credential-file PATH]\n  nessa call METHOD --params JSON [--credential-file PATH | --gateway URL]\n  nessa login URL\n  nessa logout URL\n  nessa mcp [--credential-file PATH]\n  nessa web link [--credential-file PATH]\n  nessa install-agent NAME\n  nessa github connect OWNER/REPO --passphrase-stdin [--accept-gap]\n  nessa github events OWNER/REPO --passphrase-stdin\n  nessa github disconnect OWNER/REPO --passphrase-stdin\n  nessa limits [--json]\n  nessa relay serve --listen HOST:PORT [--org ORG --org-keys HEX[,HEX]]\n  nessa egress serve [--help]\n  nessa deployment check|recreate|adopt-restore|import-sandbox-ca [--help]\n  nessa host list|add|update|status|remove|open [ALIAS] [--bundle PATH | --version V] [--uninstall [--purge]] [--json]\n  nessa service status|stage|activate|repair|drain|reopen|credential|identity|login-code|revoke|prune|uninstall --nonce N\n  nessa auth provision-surface --local --surface-id NAME [--grants ACTIONS]\n  nessa auth recover-owner --local --owner-token-file PATH\n\ninstall-agent downloads the release of an agent's own runtime that Nessa has\ntested, verifies it against a compiled-in digest, and reports what it installed\nas JSON on stdout. Installing one already present downloads nothing.\n\n`relay serve` runs a relay at HOST:PORT that a gateway and its paired readers\nboth connect out to, so a reader that cannot reach the gateway directly is\njoined to it there. The relay copies their bytes and cannot read them: what\ncrosses is the same TLS a direct connection carries. It keeps nothing and runs\nuntil stopped. With `--org` it is an organization's relay: a gateway serves there\nonly with a registration the organization's keys signed, and a reader joins only\nwith a guest session statement they signed for its own key.\n\n`limits` and `limits --json` print the effective operational limits as JSON\non stdout. A missing config file prints the defaults. An unusable config\nfile prints nothing and fails.\n\n`host add ALIAS` installs Nessa on a Linux machine this computer reaches with `ssh ALIAS`,\nas a user service there, and registers it with this computer's gateway; `host update` moves\nit to this build's release (or `--version V`, or the bundle `--bundle PATH` names), rolling\nback when the new one does not answer. `host list` names the hosts in ~/.ssh/config,\n`host status` checks one, `host open` signs this computer's browser in to it until stopped,\nand `host remove` forgets one (`--uninstall` also removes Nessa there, `--purge` its data).\nssh must sign in without asking: run `ssh ALIAS` once yourself first.\n\nLocal is the current backend. Cloud auth is not implemented.\n`server --provision-local` creates the owner, panel, and nessa-mcp credentials of the selected\nnamespace when they are absent, then serves; it never replaces existing ones.\nWithout it, `nessa server` only serves what the offline auth commands provisioned.\n`server --vault-passphrase-file PATH` unlocks (or initializes on first boot) the\nnamespace's encrypted vault from an absolute, non-symlink file before listening,\nfor headless Linux servers and containers.\n`server --runtime DIR` runs the agents a prepared desktop runtime at DIR carries\n(its Node, agent adapters and model catalog), as the desktop app does, and serves\nthe desktop window in its `web/` to a browser at http://127.0.0.1:PORT/.\n`server --web DIR` serves the window bundle at DIR instead. When it serves the window it prints a\nsign-in link; `web link` prints a fresh one. Opening the link signs that browser in as the desktop\nwindow; each link works once, within two minutes.\n`call` sends one manifest method on the signed-in gateway session and prints the\nhandler's JSON on stdout; with `--gateway URL` it calls the hosted organization gateway there.\n`login URL` signs in to a hosted organization gateway with the identity provider it names:\nit prints the provider's address, waits for you to sign in in a browser on this computer, and\nkeeps the provider's tokens in a private file for that gateway only. `logout URL` forgets them. `mcp` serves those same methods as MCP tools, using the\nnessa-mcp credential and only the grants that credential holds. Cedar on the gateway\ndecides both. A method the surface catalog excludes is not a call and not a tool.\nNESSA_HOST, NESSA_PORT, NESSA_STAGE, NESSA_DATA_DIR and NESSA_INSTANCE select the local gateway.\nToken defaults to no expiry (capped by issuer expiry) and prints only the secret to stdout; pipe it to pbcopy.\n";
+pub const HELP: &str = "Nessa\n\n  nessa server [--provision-local] [--vault-passphrase-file PATH] [--runtime DIR] [--web DIR]\n  nessa auth init --local [--owner-token-file PATH]\n  nessa auth token [--local] [--ttl 12h|7d|30m|60s | --no-expiry] [--credential-file PATH]\n  nessa doctor [--local] [--credential-file PATH]\n  nessa call METHOD --params JSON [--credential-file PATH | --gateway URL]\n  nessa login URL\n  nessa logout URL\n  nessa mcp [--credential-file PATH]\n  nessa web link [--credential-file PATH]\n  nessa install-agent NAME\n  nessa github connect OWNER/REPO --passphrase-stdin [--accept-gap]\n  nessa github events OWNER/REPO --passphrase-stdin\n  nessa github disconnect OWNER/REPO --passphrase-stdin\n  nessa limits [--json]\n  nessa relay serve --listen HOST:PORT [--org ORG --org-keys HEX[,HEX]]\n  nessa egress serve [--help]\n  nessa deployment check|recreate|adopt-restore|import-sandbox-ca [--help]\n  nessa cell serve|tenancy [--help]\n  nessa host list|add|update|status|remove|open [ALIAS] [--bundle PATH | --version V] [--uninstall [--purge]] [--json]\n  nessa service status|stage|activate|repair|drain|reopen|credential|identity|login-code|revoke|prune|uninstall --nonce N\n  nessa auth provision-surface --local --surface-id NAME [--grants ACTIONS]\n  nessa auth recover-owner --local --owner-token-file PATH\n\ninstall-agent downloads the release of an agent's own runtime that Nessa has\ntested, verifies it against a compiled-in digest, and reports what it installed\nas JSON on stdout. Installing one already present downloads nothing.\n\n`relay serve` runs a relay at HOST:PORT that a gateway and its paired readers\nboth connect out to, so a reader that cannot reach the gateway directly is\njoined to it there. The relay copies their bytes and cannot read them: what\ncrosses is the same TLS a direct connection carries. It keeps nothing and runs\nuntil stopped. With `--org` it is an organization's relay: a gateway serves there\nonly with a registration the organization's keys signed, and a reader joins only\nwith a guest session statement they signed for its own key.\n\n`limits` and `limits --json` print the effective operational limits as JSON\non stdout. A missing config file prints the defaults. An unusable config\nfile prints nothing and fails.\n\n`host add ALIAS` installs Nessa on a Linux machine this computer reaches with `ssh ALIAS`,\nas a user service there, and registers it with this computer's gateway; `host update` moves\nit to this build's release (or `--version V`, or the bundle `--bundle PATH` names), rolling\nback when the new one does not answer. `host list` names the hosts in ~/.ssh/config,\n`host status` checks one, `host open` signs this computer's browser in to it until stopped,\nand `host remove` forgets one (`--uninstall` also removes Nessa there, `--purge` its data).\nssh must sign in without asking: run `ssh ALIAS` once yourself first.\n\nLocal is the current backend. Cloud auth is not implemented.\n`server --provision-local` creates the owner, panel, and nessa-mcp credentials of the selected\nnamespace when they are absent, then serves; it never replaces existing ones.\nWithout it, `nessa server` only serves what the offline auth commands provisioned.\n`server --vault-passphrase-file PATH` unlocks (or initializes on first boot) the\nnamespace's encrypted vault from an absolute, non-symlink file before listening,\nfor headless Linux servers and containers.\n`server --runtime DIR` runs the agents a prepared desktop runtime at DIR carries\n(its Node, agent adapters and model catalog), as the desktop app does, and serves\nthe desktop window in its `web/` to a browser at http://127.0.0.1:PORT/.\n`server --web DIR` serves the window bundle at DIR instead. When it serves the window it prints a\nsign-in link; `web link` prints a fresh one. Opening the link signs that browser in as the desktop\nwindow; each link works once, within two minutes.\n`call` sends one manifest method on the signed-in gateway session and prints the\nhandler's JSON on stdout; with `--gateway URL` it calls the hosted organization gateway there.\n`login URL` signs in to a hosted organization gateway with the identity provider it names:\nit prints the provider's address, waits for you to sign in in a browser on this computer, and\nkeeps the provider's tokens in a private file for that gateway only. `logout URL` forgets them. `mcp` serves those same methods as MCP tools, using the\nnessa-mcp credential and only the grants that credential holds. Cedar on the gateway\ndecides both. A method the surface catalog excludes is not a call and not a tool.\nNESSA_HOST, NESSA_PORT, NESSA_STAGE, NESSA_DATA_DIR and NESSA_INSTANCE select the local gateway.\nToken defaults to no expiry (capped by issuer expiry) and prints only the secret to stdout; pipe it to pbcopy.\n";
 
 /// Whether a serving process may create the local credentials it needs.
 ///
@@ -143,6 +188,8 @@ pub enum Command {
     },
     /// Administer this gateway's shared deployment from one of its machines.
     Deployment(DeploymentCommand),
+    /// Run a cell, or read and write its tenancy rows.
+    Cell(CellCommand),
     /// Send one manifest method on the signed-in gateway session.
     Call {
         method: String,
@@ -228,6 +275,11 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
                 }
                 _ => Err(EGRESS_HELP.into()),
             };
+        }
+    }
+    if let [named, rest @ ..] = args {
+        if named == "cell" {
+            return cell(rest).map(Command::Cell);
         }
     }
     if let [deployment, rest @ ..] = args {

@@ -89,6 +89,7 @@ mod remote_gateways;
 mod tunnel;
 mod voice;
 
+mod cell;
 mod deployment_command;
 mod deployment_restore;
 mod egress;
