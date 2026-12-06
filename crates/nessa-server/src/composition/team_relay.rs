@@ -168,4 +168,22 @@ impl RemoteAuthorization for TeamAuthorization {
             "a team connector answered insufficient_scope; an admin must sign it in again"
         );
     }
+
+    async fn insufficient_scope_sent(
+        &self,
+        server: Uuid,
+        sent: Option<&Bearer>,
+        www_authenticate: &str,
+    ) {
+        self.insufficient_scope(server, www_authenticate).await;
+        if let Some(sent) = sent {
+            self.owner
+                .scope_refused(
+                    &self.stand_in.organization,
+                    &self.stand_in.connector,
+                    sent.generation(),
+                )
+                .await;
+        }
+    }
 }
