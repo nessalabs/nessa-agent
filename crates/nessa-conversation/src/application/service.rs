@@ -2653,6 +2653,7 @@ impl ConversationService {
                                 None => service.ownership_gate(&id, &actor, Some(owner.acquisition.clone())).await
                                     .map_err(|cause| OpeningFailure { cause, holds: false })?,
                             };
+                            service.team_session_opened(&id).await;
                             let environment = service
                                 .inner
                                 .environment
