@@ -38,6 +38,8 @@
 //! says “admin” is never permission to update a membership.
 
 pub mod app_credential;
+#[cfg(feature = "contract-tests")]
+pub mod contract_tests;
 pub mod credential_admin;
 mod credential_journal;
 pub mod credential_registry;

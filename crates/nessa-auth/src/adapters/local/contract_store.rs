@@ -1,0 +1,75 @@
+use super::{BootstrapRequest, LocalCredentialStore};
+use crate::adapters::cedar::CedarPolicyEvaluator;
+use crate::application::contract_tests::HostedStore;
+use crate::application::dto::{
+    CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+    OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+};
+use crate::domain::AudienceId;
+use std::sync::Arc;
+
+const GATEWAY: &str = "contract-gateway";
+const ORGANIZATION: &str = "contract-org";
+
+pub struct FreshStore {
+    pub store: Arc<LocalCredentialStore>,
+    _directory: tempfile::TempDir,
+}
+
+impl FreshStore {
+    pub fn hosted(&self) -> HostedStore {
+        HostedStore {
+            members: self.store.clone(),
+            access: self.store.clone(),
+            people: self.store.clone(),
+            names: self.store.clone(),
+            audience: AudienceId::new(GATEWAY).expect("a valid audience"),
+        }
+    }
+}
+
+pub fn fresh_store() -> FreshStore {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let root = directory.path().join("auth");
+    nessa_local_storage::create_directory(&root).expect("a private directory");
+    let store = LocalCredentialStore::open(
+        &root,
+        "credentials.v1.json",
+        Arc::new(CedarPolicyEvaluator::new().expect("the checked-in policies")),
+    )
+    .expect("an empty registry");
+    store
+        .bootstrap(BootstrapRequest {
+            gateway_id: GATEWAY.into(),
+            organization: OrganizationInputDto {
+                id: ORGANIZATION.into(),
+            },
+            principal: PrincipalInputDto {
+                id: "contract-owner".into(),
+                kind: PrincipalKindDto::Human,
+                display_name: Some("Owner".into()),
+            },
+            membership: MembershipInputDto {
+                id: "contract-owner-membership".into(),
+                principal_id: "contract-owner".into(),
+                organization_id: ORGANIZATION.into(),
+                role: MembershipRoleDto::Admin,
+                state: MembershipStateDto::Active,
+            },
+            credential_id: "contract-owner-credential".into(),
+            issued_at: 100,
+            expires_at: None,
+            grants: vec![CredentialGrantDto {
+                action: "credential.manage".into(),
+                resource: ResourceDto {
+                    organization_id: ORGANIZATION.into(),
+                    id: GATEWAY.into(),
+                },
+            }],
+        })
+        .expect("a bootstrapped registry");
+    FreshStore {
+        store: Arc::new(store),
+        _directory: directory,
+    }
+}

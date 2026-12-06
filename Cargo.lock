@@ -3913,6 +3913,7 @@ dependencies = [
  "fs2",
  "getrandom 0.3.4",
  "libc",
+ "nessa-auth",
  "nessa-deployment",
  "nessa-local-storage",
  "nessa-timer",
