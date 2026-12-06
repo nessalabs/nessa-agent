@@ -85,7 +85,8 @@ pub const MAX_VIEW_ARTIFACTS: usize = 64;
 /// Most notes the view lists: the newest, in the order they were left.
 pub const MAX_VIEW_NOTES: usize = 64;
 /// Most handoffs the view lists: as many as a conversation keeps.
-pub const MAX_VIEW_HANDOFFS: usize = 256;
+pub const MAX_VIEW_HANDOFFS: usize =
+    nessa_sdk::application::agent_execution::sessions::HandoffRecord::MAX_PER_CONVERSATION;
 pub use nessa_protocol::conversation::view::MAX_VIEW_BYTES;
 pub use nessa_protocol::product::generated::{
     MAX_LISTED_REVIEWS, MAX_REVIEW_ENTRY_TOOL_NAME_BYTES,
@@ -1032,6 +1033,7 @@ impl Projection {
         if let Some(snapshot) = snapshot {
             // The turns before the window are read as earlier turns.
             projection.view.earlier = snapshot.invocations.len() > MAX_MESSAGES;
+            projection.view.truncated = snapshot.notes.len() > MAX_VIEW_NOTES;
             // The turn running here is listed however many turns came after
             // it: it is the one a person stops, and a queue longer than the
             // window would otherwise hide it (`ensure_message` never drops it).

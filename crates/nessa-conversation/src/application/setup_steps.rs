@@ -35,6 +35,7 @@ const MAX_CONVERSATIONS: usize = 1024;
 /// a reconnect may repeat it. One past this is left out, and the step
 /// before it keeps running.
 const MAX_STEPS: usize = 8;
+const DISPLAYED_OPENINGS: usize = 2;
 /// An opening with no step for this long, and never ended, is not shown:
 /// whatever was making the machine ready gave up without saying so.
 const ABANDONED_AFTER_MS: u64 = 15 * 60 * 1000;
@@ -389,7 +390,8 @@ impl SetupSteps {
                 .last
                 .as_ref()
                 .filter(|last| last.execution.is_some() || last.for_creation);
-            last.into_iter().chain(current).map(Opening::view).collect()
+            let visible: [Option<&Opening>; DISPLAYED_OPENINGS] = [last, current];
+            visible.into_iter().flatten().map(Opening::view).collect()
         })
     }
 

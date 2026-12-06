@@ -341,6 +341,7 @@ export type ProductShapeName =
   | "DevicesListResult"
   | "DirectoryCapability"
   | "DirectoryGrant"
+  | "DirectoryGrantsParams"
   | "DirectoryGrantsResult"
   | "DirectoryRevokeParams"
   | "DirectoryRevokeResult"
@@ -1379,7 +1380,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   CloudBoxWakeResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"boxId":{"type":["string"]},"url":{"type":["string"]}},"required":["boxId","url"]}',
   CloudBoxesListResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"boxes":{"type":["array"],"items":{"$ref":"CloudBoxSummary"}}},"required":["boxes"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"complete":{"type":["boolean"],"const":true},"boxes":{"type":["array"],"items":{"$ref":"CloudBoxSummary"}}},"required":["complete","boxes"]}',
   CloudChoice:
     '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"Cloud"}},"required":["cloud"]}',
   CloudChooseParams:
@@ -1723,9 +1724,9 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   CredentialIssueParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256},"principal":{"$ref":"ProductPrincipal"},"membership":{"$ref":"ProductMembership"},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"minItems":1,"maxItems":16}},"required":["requestId","principal","membership","grants"]}',
   CredentialListParams:
-    '{"type":["object"],"additionalProperties":false,"properties":{},"required":[]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"after":{"type":["string"],"minLength":1,"maxLength":256}},"required":[]}',
   CredentialListResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"credentials":{"type":["array"],"items":{"$ref":"ProductCredentialMetadata"},"maxItems":1000}},"required":["credentials"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"credentials":{"type":["array"],"items":{"$ref":"ProductCredentialMetadata"},"maxItems":1000},"next":{"type":["string"],"minLength":1,"maxLength":256}},"required":["credentials"]}',
   CredentialRevokeParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256}},"required":["requestId","credentialId"]}',
   CredentialRevokeResult:
@@ -1741,8 +1742,10 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   DirectoryCapability: '{"type":["string"],"enum":["read","write"]}',
   DirectoryGrant:
     '{"type":["object"],"additionalProperties":false,"properties":{"receiverId":{"type":["string"],"minLength":1,"maxLength":256},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"path":{"type":["string"],"minLength":1,"maxLength":4096},"capabilities":{"type":["array"],"maxItems":2,"items":{"$ref":"DirectoryCapability"}}},"required":["receiverId","revision","capabilities"]}',
+  DirectoryGrantsParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"after":{"type":["string"],"minLength":1,"maxLength":258}},"required":[]}',
   DirectoryGrantsResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"grants":{"type":["array"],"maxItems":1000,"items":{"$ref":"DirectoryGrant"}}},"required":["grants"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"grants":{"type":["array"],"maxItems":1000,"items":{"$ref":"DirectoryGrant"}},"next":{"type":["string"],"minLength":1,"maxLength":258}},"required":["grants"]}',
   DirectoryRevokeParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256}},"required":["requestId","credentialId"]}',
   DirectoryRevokeResult:
@@ -2034,7 +2037,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   McpServersInvalidDetails:
     '{"type":["object"],"additionalProperties":false,"properties":{"problem":{"$ref":"McpServerProblemCode"},"server":{"type":["string"]},"name":{"type":["string"]}},"required":["problem"]}',
   McpServersListResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"revision":{"type":["string"]},"servers":{"type":["array"],"items":{"$ref":"McpServerListEntry"}}},"required":["revision","servers"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"complete":{"type":["boolean"],"const":true},"revision":{"type":["string"]},"servers":{"type":["array"],"items":{"$ref":"McpServerListEntry"}}},"required":["complete","revision","servers"]}',
   McpServersRemoveParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"revision":{"type":["string"]},"name":{"type":["string"]}},"required":["revision","name"]}',
   McpServersRevisionConflictDetails:
@@ -2167,7 +2170,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   PairingOwnerStatus:
     '{"type":["object"],"additionalProperties":false,"properties":{"samePerson":{"type":["boolean"]},"invitationId":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"maxItems":16,"minItems":16},"consentId":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"maxItems":16,"minItems":16},"generation":{"type":["integer"],"minimum":1},"class":{"type":["string"],"minLength":1,"maxLength":64},"grant":{"$ref":"ProductGrant"},"createdAtMs":{"type":["integer"],"minimum":0},"expiresAtMs":{"type":["integer"],"minimum":0},"phase":{"$ref":"PairingOwnerPhase"},"claimedDeviceKey":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"maxItems":32,"minItems":32},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"receiver":{"$ref":"PairingReceiver"},"terminal":{"$ref":"PairingTerminal"},"cleanupPending":{"type":["boolean"]}},"required":["invitationId","consentId","generation","class","grant","createdAtMs","expiresAtMs","phase","cleanupPending"]}',
   PairingPendingResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"PairingOwnerStatus"}}},"required":["items"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"complete":{"type":["boolean"],"const":true},"items":{"type":["array"],"items":{"$ref":"PairingOwnerStatus"}}},"required":["complete","items"]}',
   PairingReceiver:
     '{"type":["object"],"additionalProperties":false,"properties":{"receiverId":{"type":["string"],"minLength":1,"maxLength":256},"accessEpoch":{"type":["integer"],"minimum":1}},"required":["receiverId","accessEpoch"]}',
   PairingSetLinkingParams:
@@ -2275,7 +2278,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ProductClientMetadata:
     '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":256}},"required":["id"]}',
   ProductCredentialMetadata:
-    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":256},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"issuedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"revokedAt":{"type":["integer","null"],"minimum":0},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":16}},"required":["id","principalId","organizationId","audienceId","issuedAt","expiresAt","revokedAt","grants"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":256},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"issuedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"revokedAt":{"type":["integer","null"],"minimum":0},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"}}},"required":["id","principalId","organizationId","audienceId","issuedAt","expiresAt","revokedAt","grants"]}',
   ProductGrant:
     '{"type":["object"],"additionalProperties":false,"properties":{"action":{"type":["string"],"minLength":1,"maxLength":256},"resource":{"$ref":"ProductResource"}},"required":["action","resource"]}',
   ProductMembership:
@@ -2285,7 +2288,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ProductResource:
     '{"type":["object"],"additionalProperties":false,"properties":{"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"id":{"type":["string"],"minLength":1,"maxLength":256}},"required":["organizationId","id"]}',
   ProductSessionReady:
-    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":16},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":274}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","grants","methods"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"complete":{"type":["boolean"],"const":true},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":65536},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":274}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","complete","grants","methods"]}',
   ProductSurface:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ProductSurfaceKind"},"instance":{"type":["string"],"minLength":1,"maxLength":256}},"required":["kind","instance"]}',
   ProductSurfaceKind: '{"type":["string"],"enum":["panel","web","desktop","cli"]}',
@@ -2440,7 +2443,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   TerminalResumeSettings:
     '{"type":["object"],"additionalProperties":false,"properties":{"enabled":{"type":["boolean"]},"rules":{"type":["array"],"maxItems":64,"items":{"$ref":"TerminalResumeRule"}}},"required":["enabled","rules"]}',
   TerminalResumeState:
-    '{"type":["object"],"additionalProperties":false,"properties":{"settings":{"$ref":"TerminalResumeSettings"},"saved":{"type":["array"],"maxItems":64,"items":{"$ref":"TerminalSavedProgram"}}},"required":["settings","saved"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"settings":{"$ref":"TerminalResumeSettings"},"saved":{"type":["array"],"maxItems":64,"items":{"$ref":"TerminalSavedProgram"}},"more":{"type":["boolean"]}},"required":["settings","saved","more"]}',
   TerminalSavedProgram:
     '{"type":["object"],"additionalProperties":false,"properties":{"terminalId":{"$ref":"TerminalId"},"title":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"command":{"type":["string"],"minLength":1,"maxLength":16384,"x-utf8MaxBytes":16384},"folder":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"savedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"comesBack":{"type":["boolean"]},"open":{"type":["boolean"]}},"required":["terminalId","title","command","savedAtMs","comesBack","open"]}',
   TerminalSummary:

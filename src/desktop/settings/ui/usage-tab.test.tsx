@@ -6,6 +6,7 @@ import { configureStore } from "@reduxjs/toolkit"
 import { afterEach, beforeEach, expect, it } from "vitest"
 import { NessaRpcError } from "@nessa/client"
 import { ClockProvider } from "../../../clock"
+import { changeFeatures } from "../../app-mode"
 import type { LimitChange, Limits, UsageSummary } from "../../usage"
 import { stubPopover } from "../../usage/ui/popover-stub"
 import type { TeamsGateway } from "../adapters/teams-gateway"
@@ -19,6 +20,9 @@ let host: HTMLDivElement
 let restore: () => void
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  localStorage.removeItem("nessa.desktop.app-mode")
+  changeFeatures({ kind: "mode", mode: "advanced" })
+  changeFeatures({ kind: "feature", id: "teams", on: true })
   restore = stubPopover()
   host = document.createElement("div")
   document.body.append(host)
@@ -28,6 +32,7 @@ afterEach(async () => {
   await act(async () => root.unmount())
   host.remove()
   restore()
+  localStorage.removeItem("nessa.desktop.app-mode")
 })
 
 const now = () => Date.UTC(2026, 11, 6, 9)

@@ -29,6 +29,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-height: 26px;
   margin-bottom: 8px;
 }
 
@@ -535,4 +536,19 @@ button.teams-item,
 
 .teams-profile-model {
   border-radius: var(--radius-md);
+}
+
+.teams-invite-dialog .teams-choices {
+  --teams-row-inset: 12px;
+}
+
+.teams-invite-note {
+  min-height: 2lh;
+  margin: 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.teams-invite-note[data-refusal] {
+  color: var(--foreground);
 }

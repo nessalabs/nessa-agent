@@ -177,6 +177,12 @@ impl CompositionRoot {
                 "the token helper requires Unix sockets".into(),
             )),
             Command::Deployment(command) => super::deployment_command::execute(command).await,
+            #[cfg(unix)]
+            Command::Cell(command) => super::cell::execute(command).await,
+            #[cfg(not(unix))]
+            Command::Cell(_) => Err(RunError::Agent(
+                "nessa cell: a cell runs on a unix machine".into(),
+            )),
             Command::RelayServe { listen, org } => {
                 super::relay_command::execute(&listen, org).await
             }
@@ -956,6 +962,25 @@ async fn serve_with_cleanup(
 }
 
 #[cfg(unix)]
+pub(super) fn private_directory(directory: &std::path::Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(directory)?;
+    let metadata = std::fs::symlink_metadata(directory)?;
+    // SAFETY: geteuid has no preconditions and cannot fail.
+    let user = unsafe { libc::geteuid() };
+    if !metadata.is_dir() || metadata.uid() != user {
+        return Err(Error::other(format!(
+            "{} is not a directory this user owns",
+            directory.display()
+        )));
+    }
+    std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))
+}
+
+#[cfg(unix)]
 struct GatewaySocket {
     path: std::path::PathBuf,
     listener: std::sync::Mutex<Option<std::os::unix::net::UnixListener>>,
@@ -964,24 +989,11 @@ struct GatewaySocket {
 #[cfg(unix)]
 impl GatewaySocket {
     fn bind(path: std::path::PathBuf) -> std::io::Result<Self> {
-        use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+        use std::os::unix::fs::PermissionsExt;
         let directory = path
             .parent()
             .ok_or_else(|| Error::other("gateway socket has no directory"))?;
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(directory)?;
-        let metadata = std::fs::symlink_metadata(directory)?;
-        // SAFETY: geteuid has no preconditions and cannot fail.
-        let user = unsafe { libc::geteuid() };
-        if !metadata.is_dir() || metadata.uid() != user {
-            return Err(Error::other(format!(
-                "{} is not a directory this user owns",
-                directory.display()
-            )));
-        }
-        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))?;
+        private_directory(directory)?;
         match std::fs::remove_file(&path) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}

@@ -244,7 +244,8 @@ rule allows come back.
   `<namespace>/terminals/saved/<id>.json` (0600) with the terminal's place and
   size. The owner exiting forgets it after a 2 s grace; closing the terminal
   forgets it; the gateway shutting down freezes the hub first so dying
-  terminals keep theirs.
+  terminals keep theirs. Settings shows the newest 64 kept programs in
+  chronological order and tells the person when older programs are hidden.
 - **Rules.** `<namespace>/terminals/settings.json` holds `{enabled, rules}`.
   A rule names a program (`*`, a file name, or an absolute path), optionally a
   folder prefix and arguments the command must hold, and Allow or Never.

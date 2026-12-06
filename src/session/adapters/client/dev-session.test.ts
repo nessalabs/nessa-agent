@@ -33,6 +33,7 @@ describe("connectDevSession", () => {
       audienceId: "gateway",
       expiresAt: null,
       grants: [],
+      complete: true,
       methods: ["server.health"],
     }
     const health = { ok: true, runtimeStatus: "ready", uptimeMs: 1 }

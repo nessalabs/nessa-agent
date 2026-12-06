@@ -40,6 +40,12 @@ export const probes = [
   },
   {
     document,
+    name: "The slot is free as soon as the running runtime is found lost",
+    expectedRules: ["OneRuntime"],
+    mutate: off("LostWaitsForStop"),
+  },
+  {
+    document,
     name: "Witness: a second runtime runs after the first was stopped",
     expectedRules: ["Witness"],
     mutate: witness("NoResume"),
@@ -55,6 +61,12 @@ export const probes = [
     name: "Witness: a start fails",
     expectedRules: ["Witness"],
     mutate: witness("NoFailedStart"),
+  },
+  {
+    document,
+    name: "Witness: a running runtime ends by itself",
+    expectedRules: ["Witness"],
+    mutate: witness("NoLost"),
   },
   {
     document,

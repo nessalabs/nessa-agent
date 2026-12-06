@@ -597,11 +597,17 @@
           "maximum": 9007199254740991,
           "description": "Exclusive Unix seconds, or null for no expiry."
         },
+        "complete": {
+          "type": "boolean",
+          "const": true,
+          "x-continues": "grants",
+          "description": "Every restriction on the session credential is included. If the complete snapshot cannot fit, the gateway refuses the response."
+        },
         "grants": {
           "type": "array",
           "items": { "$ref": "#/$defs/ProductGrant" },
-          "maxItems": 16,
-          "description": "Current credential restrictions; not permanent authorization."
+          "description": "Every current credential restriction. The response must fit an ordinary frame.",
+          "maxItems": 65536
         },
         "methods": {
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
@@ -621,6 +627,7 @@
         "credentialId",
         "audienceId",
         "expiresAt",
+        "complete",
         "grants",
         "methods"
       ],
@@ -779,8 +786,7 @@
         "grants": {
           "type": "array",
           "items": { "$ref": "#/$defs/ProductGrant" },
-          "maxItems": 16,
-          "description": "Action/resource restrictions evaluated along with current server policy."
+          "description": "All action/resource restrictions evaluated along with current server policy."
         }
       },
       "required": [
@@ -834,9 +840,16 @@
     "CredentialListParams": {
       "type": "object",
       "additionalProperties": false,
-      "properties": {},
+      "properties": {
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "The previous page's next cursor. Omit for the first page."
+        }
+      },
       "required": [],
-      "description": "Empty wire input for credential.list. The SDK list() method supplies this object."
+      "description": "Request one page of credential metadata."
     },
     "CredentialRevokeParams": {
       "type": "object",
@@ -902,6 +915,12 @@
           "items": { "$ref": "#/$defs/ProductCredentialMetadata" },
           "maxItems": 1000,
           "description": "Non-secret credential records returned by the gateway."
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Send as after to read the next page. Absent at the end."
         }
       },
       "required": ["credentials"],
@@ -3822,6 +3841,7 @@
           "description": "Current removable queue entries."
         },
         "permissions": {
+          "x-whole": "crates/nessa-protocol/src/product/generated.rs#MAX_LISTED_REVIEWS",
           "type": "array",
           "items": { "$ref": "#/$defs/ConversationReviewEntry" },
           "maxItems": 144,
@@ -3846,10 +3866,12 @@
           "description": "Current provider attachment lifecycle."
         },
         "truncated": {
+          "x-continues": "messages tools notes",
           "type": "boolean",
           "description": "Something no read gives back was omitted to bound this response: a gap between the turns listed, notes, artifacts, or whole interactions; interactionViewError explains omitted actionable units. Older turns that only come before the first one listed are earlier instead."
         },
         "earlier": {
+          "x-continues": "messages tools",
           "type": "boolean",
           "description": "Turns, or the start of the first turn listed, came before what this view lists. They are read with conversation.readEarlier, before the first message's start."
         },
@@ -3861,6 +3883,7 @@
           "description": "Why complete pending reviews or questions cannot safely be shown; do not infer omitted choices or question fields."
         },
         "queueComplete": {
+          "x-continues": "pending",
           "type": "boolean",
           "description": "All currently pending execution IDs are represented, so an exact reorder may be attempted."
         },
@@ -3881,6 +3904,7 @@
           "description": "Configured provider, model and working directory for this conversation."
         },
         "setup": {
+          "x-whole": "crates/nessa-conversation/src/application/setup_steps.rs#DISPLAYED_OPENINGS",
           "type": "array",
           "maxItems": 2,
           "items": { "$ref": "#/$defs/ConversationSetup" },
@@ -3897,6 +3921,7 @@
           "description": "Files its agent published under a lease that the conversation held when it recorded them, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the conversation does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response."
         },
         "artifactsTotal": {
+          "x-continues": "artifacts",
           "type": "integer",
           "minimum": 0,
           "maximum": 4294967295,
@@ -3909,6 +3934,7 @@
           "description": "Notes left in the conversation (conversation.message), the newest 64 in the order they were left; empty before any was. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response."
         },
         "handoffs": {
+          "x-whole": "crates/nessa-sdk/src/application/agent_execution/sessions/handoffs.rs#MAX_PER_CONVERSATION",
           "type": "array",
           "items": { "$ref": "#/$defs/ConversationHandoff" },
           "maxItems": 256,
@@ -3921,6 +3947,7 @@
           "description": "Records this read could not apply, oldest first, at most 32. Empty when every record could be read. A chat with no turns may still list these. Each is one line in the transcript. The line is where a future report action attaches; this view carries no report control."
         },
         "unreadableTruncated": {
+          "x-continues": "unreadable",
           "type": "boolean",
           "description": "True when more records could not be read than the 32 lines in unreadable. Those records were still skipped. The transcript ends with one line: More parts of this conversation couldn't be read."
         },
@@ -3932,6 +3959,7 @@
           "description": "Name the gateway derived from the conversation's first message, or the one a person renamed it to, the same one conversation.list shows; null before anything was said."
         },
         "questions": {
+          "x-whole": "crates/nessa-sdk/src/domain/agent_execution/questions/value_objects/question.rs#MAX_OPEN_QUESTIONS",
           "type": "array",
           "maxItems": 8,
           "items": { "$ref": "#/$defs/ConversationQuestionEntry" },
@@ -3942,6 +3970,7 @@
           "description": "Last durably committed preset."
         },
         "approvalModes": {
+          "x-whole": "crates/nessa-protocol/src/conversation/domain/conversation_selection.rs#ConversationApprovalMode",
           "type": "array",
           "items": { "$ref": "#/$defs/ApprovalModeChoice" },
           "maxItems": 3,
@@ -4241,10 +4270,12 @@
           "description": "The fork the conversation began as, with its copied turns, on the page that reaches the start; empty otherwise."
         },
         "more": {
+          "x-continues": "messages tools handoffs",
           "type": "boolean",
           "description": "Something comes before the first message's start (after the after point, when one was given)."
         },
         "truncated": {
+          "x-continues": "messages tools",
           "type": "boolean",
           "description": "The page left out something no read gives back, as a view's truncated says."
         }
@@ -4641,6 +4672,7 @@
           "description": "The caller's conversations, most recently updated first. Ownership is applied before the bound, so another principal's conversations never take a place in it."
         },
         "complete": {
+          "x-continues": "conversations",
           "type": "boolean",
           "description": "True when `conversations` names every conversation the caller has under this list's filter. False when the 500 bound left some out, or when a stored record or summary of the caller's own cannot be read back, which lasts until an operator repairs it. Nobody else's conversations are read to answer a list, so nobody else's damage makes it false. A conversation missing from a complete list is not there under that filter: deleted, listed under the other filter, or one the gateway has no summary for (nothing was said in it, or its summary was never written)."
         },
@@ -4651,6 +4683,7 @@
           "description": "The gateway's clock when the list was read, in Unix milliseconds. Pair it with when the list arrived to move `runningSinceMs` onto the reader's clock."
         },
         "sharedConversationIds": {
+          "x-whole": "scripts/generate-product-protocol.mjs#core.catalogue_max_entries",
           "type": "array",
           "items": {
             "type": "string",
@@ -7444,6 +7477,11 @@
       "additionalProperties": false,
       "description": "Result of mcpServers.list: the stored servers and the revision a save or remove must name.",
       "properties": {
+        "complete": {
+          "type": "boolean",
+          "const": true,
+          "description": "Includes the complete server configuration at this revision. A configuration that cannot fit produces an error."
+        },
         "revision": {
           "type": "string",
           "description": "A digest of the stored server list, keyed with a secret this gateway process mints at start: compare for equality only, and list again after a restart, since the same list has another revision then. A save or remove naming any other revision is refused mcp_servers_revision_conflict."
@@ -7454,7 +7492,7 @@
           "description": "The stored servers in stored order, then the managed one."
         }
       },
-      "required": ["revision", "servers"]
+      "required": ["complete", "revision", "servers"]
     },
     "McpServerEnvEntry": {
       "type": "object",
@@ -8237,6 +8275,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AgentOption" },
           "maxItems": 4,
+          "x-whole": "crates/nessa-protocol/src/agents/agent_id.rs#AgentId",
           "description": "Configured agents."
         },
         "nativeHooks": {
@@ -8399,6 +8438,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AgentInstallOffer" },
           "maxItems": 4,
+          "x-whole": "crates/nessa-protocol/src/agents/agent_id.rs#AgentId",
           "description": "Supported native downloads; unsupported agents are absent."
         }
       },
@@ -8638,6 +8678,7 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 16,
+          "x-whole": "crates/nessa-protocol/src/product/generated.rs#MAX_RECORD_PAGE_RECORDS",
           "items": { "$ref": "#/$defs/RecordWireRecord" },
           "description": "One through sixteen contiguous physical records, validated before encoding."
         }
@@ -9461,13 +9502,18 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "complete": {
+          "type": "boolean",
+          "const": true,
+          "description": "All unfinished enrollments visible to the caller are included."
+        },
         "items": {
           "type": "array",
           "items": { "$ref": "#/$defs/PairingOwnerStatus" },
           "description": "The caller's unfinished enrollments, including ended ones still owed cleanup. Bounded by the registry's configured capacity rather than a wire constant."
         }
       },
-      "required": ["items"],
+      "required": ["complete", "items"],
       "description": "Result of pairing.pending: the enrollments an owner can still act on, without any code."
     },
     "PairingSetLinkingParams": {
@@ -10137,6 +10183,7 @@
           "items": { "type": "string", "minLength": 36, "maxLength": 36 },
           "minItems": 0,
           "maxItems": 256,
+          "x-whole": "crates/nessa-client-core/src/retained/follow.rs#FOLLOW_CONVERSATIONS",
           "description": "The conversations the stored rule replicates, in id order."
         },
         "keepBytes": {
@@ -13462,13 +13509,18 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "complete": {
+          "type": "boolean",
+          "const": true,
+          "description": "All active boxes are included."
+        },
         "boxes": {
           "type": "array",
           "items": { "$ref": "#/$defs/CloudBoxSummary" },
           "description": "Active persistent cloud gateway VMs ordered by creation time."
         }
       },
-      "required": ["boxes"],
+      "required": ["complete", "boxes"],
       "description": "All active persistent cloud gateway VMs."
     },
     "CloudBoxCreateResult": {
@@ -14408,10 +14460,14 @@
           "type": "array",
           "maxItems": 64,
           "items": { "$ref": "#/$defs/TerminalSavedProgram" },
-          "description": "The kept programs, oldest first."
+          "description": "The most recently kept programs, ordered oldest first."
+        },
+        "more": {
+          "type": "boolean",
+          "description": "Whether older kept programs were omitted."
         }
       },
-      "required": ["settings", "saved"]
+      "required": ["settings", "saved", "more"]
     },
     "TerminalForgetSavedParams": {
       "type": "object",
@@ -16354,12 +16410,14 @@
           "description": "At most 10, open ones first."
         },
         "issues": {
+          "x-whole": "crates/nessa-issues/src/domain/issue.rs#MAX_EXTERNAL",
           "type": "array",
           "maxItems": 16,
           "items": { "$ref": "#/$defs/IssueGithubIssue" },
           "description": "The linked GitHub issues."
         },
         "truncated": {
+          "x-continues": "pullRequests",
           "type": "boolean",
           "description": "More pull requests are linked than shown."
         }
@@ -16560,16 +16618,36 @@
       },
       "required": ["receiverId", "revision", "capabilities"]
     },
+    "DirectoryGrantsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 258,
+          "description": "The previous page's next cursor. Omit for the first page."
+        }
+      },
+      "required": [],
+      "description": "Request one page of live and revoked folder grants."
+    },
     "DirectoryGrantsResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Result of directory.grants: every party that holds or held a folder grant on this computer.",
+      "description": "One page of parties that hold or held a folder grant on this computer.",
       "properties": {
         "grants": {
           "type": "array",
           "maxItems": 1000,
           "items": { "$ref": "#/$defs/DirectoryGrant" },
           "description": "The grants, live and revoked."
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 258,
+          "description": "Send as after to read the next page. Absent at the end."
         }
       },
       "required": ["grants"]

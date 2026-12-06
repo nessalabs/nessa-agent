@@ -46,6 +46,7 @@ const sessionReady = {
   audienceId: "gateway",
   expiresAt: 2_000_000_000,
   grants: [grant("conversation.read")],
+  complete: true,
   methods: [
     "server.health",
     "channel.list",

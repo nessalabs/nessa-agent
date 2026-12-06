@@ -4,7 +4,7 @@ use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
-const HEALTH: &str = "/health";
+pub const HEALTH: &str = "/health";
 
 pub async fn pin_host(
     State(served): State<ServedOrigin>,

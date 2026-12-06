@@ -3830,7 +3830,7 @@ mod notes {
         let view = bound_view(shown_snapshot(&snapshot));
         let expected: Vec<String> = (3..count).map(|i| format!("note-{i}")).collect();
         assert_eq!(ids(&view), expected);
-        assert!(!view.truncated);
+        assert!(view.truncated);
         // An older message yields before any note does.
         let full = serde_json::to_vec(&view).unwrap().len();
         let mut longer = view.clone();
