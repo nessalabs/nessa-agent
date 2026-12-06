@@ -312,9 +312,22 @@ impl StandIns {
             .cloned()
             .collect();
         let taken = |name: &str| built_in.iter().any(|server| server.name() == name);
-        let mut stand_ins: Vec<StdioMcpServer> = team
+        let room = nessa_sdk::infrastructure::acp::sessions::MAX_MCP_SERVERS
+            .saturating_sub(built_in.len());
+        let offered: Vec<_> = team
             .iter()
             .filter(|stand_in| !taken(&stand_in.name))
+            .collect();
+        if offered.len() > room {
+            tracing::warn!(
+                offered = offered.len(),
+                room,
+                "a profile has more remote connectors than an agent takes MCP servers; only the first are offered"
+            );
+        }
+        let mut stand_ins: Vec<StdioMcpServer> = offered
+            .into_iter()
+            .take(room)
             .map(|stand_in| StdioMcpServer {
                 name: stand_in.name.clone(),
                 command: self.gateway.clone().into(),

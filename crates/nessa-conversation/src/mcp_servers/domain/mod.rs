@@ -19,5 +19,6 @@ pub use resource_ticket::{resource_ticket, ResourceTicketDigest};
 pub use session_token::{session_token, TokenDigest};
 pub use stand_in::{
     admit, configuration_digest, relay_arguments, remote_configuration_digest, stored_revision,
-    team_configuration_digest, ConfigurationKey, StandInRefusal, RELAY_SUBCOMMAND,
+    team_configuration_digest, team_server_name, ConfigurationKey, StandInRefusal,
+    MAX_TEAM_SERVER_NAME_BYTES, RELAY_SUBCOMMAND,
 };

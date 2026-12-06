@@ -5,6 +5,7 @@ use crate::application::{
     ConnectorUseAudit, ConnectorUseAuditRecord, ProfileFact, RequestShape,
 };
 use crate::mcp_servers::application::{TeamSession, TeamStandIn};
+use crate::mcp_servers::domain::team_server_name;
 use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
 use nessa_mcp_authorization::application::team_connectors::{
     ConnectorId, ConnectorKind, TeamConnector,
@@ -18,7 +19,7 @@ fn stand_in(organization: &OrganizationId, connector: &TeamConnector) -> Option<
         ConnectorKind::RemoteMcp { url } => Some(TeamStandIn {
             organization: organization.clone(),
             connector: connector.id.clone(),
-            name: connector.name.as_str().to_owned(),
+            name: team_server_name(connector.name.as_str(), connector.id.as_str()),
             url: url.clone(),
         }),
         ConnectorKind::GithubApp { .. } => None,

@@ -158,3 +158,51 @@ pub fn admit(
         Some(_) => Ok(()),
     }
 }
+
+/// The most bytes in a team connector's server name, as an agent's MCP
+/// configuration takes it.
+pub const MAX_TEAM_SERVER_NAME_BYTES: usize = 64;
+
+/// The server name a team connector is offered under: its display name with
+/// every run of other characters made one `-`, at most
+/// [`MAX_TEAM_SERVER_NAME_BYTES`] bytes, or `fallback` (its id) when nothing
+/// of the name is left. Only ASCII letters, digits, `-` and single `_` inside
+/// the name survive, which every agent's MCP configuration accepts.
+pub fn team_server_name(display: &str, fallback: &str) -> String {
+    let mut name = String::new();
+    for character in display.chars() {
+        let kept = character.is_ascii_alphanumeric() || character == '_';
+        if kept && !(character == '_' && name.ends_with('_')) {
+            name.push(character);
+        } else if !kept && !name.is_empty() && !name.ends_with('-') {
+            name.push('-');
+        }
+    }
+    name.truncate(MAX_TEAM_SERVER_NAME_BYTES);
+    let name = name.trim_matches(|c| c == '-' || c == '_');
+    if name.is_empty() {
+        fallback.to_owned()
+    } else {
+        name.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod team_server_name_tests {
+    use super::team_server_name;
+
+    #[test]
+    fn spec_conn_008_server_names_are_mcp_safe() {
+        assert_eq!(team_server_name("teamtools", "cn_x"), "teamtools");
+        assert_eq!(
+            team_server_name("Linear Production", "cn_x"),
+            "Linear-Production"
+        );
+        assert_eq!(team_server_name("a__b", "cn_x"), "a_b");
+        assert_eq!(team_server_name("_edge_", "cn_x"), "edge");
+        assert_eq!(team_server_name("Écrit", "cn_x"), "crit");
+        assert_eq!(team_server_name("☃", "cn_abcdefghij"), "cn_abcdefghij");
+        let long = "x".repeat(100);
+        assert_eq!(team_server_name(&long, "cn_x").len(), 64);
+    }
+}
