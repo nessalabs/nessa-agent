@@ -35,6 +35,11 @@ const ROUTES = {
   "/openai/v1/responses": "responses",
 }
 
+const REPORTS = {
+  "/v1/organizations/cost_report": "anthropic",
+  "/v1/organization/costs": "openai",
+}
+
 export function fingerprint(credential) {
   return credential ? print(credential) : null
 }
@@ -300,6 +305,7 @@ export async function startFakeModelProvider({
   reply = (text) => `fake reply to: ${text}`,
 } = {}) {
   const keys = new Map()
+  const reportedCosts = new Map()
   const seen = []
   const failures = []
   const cuts = []
@@ -314,6 +320,55 @@ export async function startFakeModelProvider({
     const entry = list[at]
     entry.times -= 1
     return entry
+  }
+
+  function costReport(api, url) {
+    const empty = { data: [], has_more: false, next_page: null }
+    if (api === "anthropic") {
+      const from = url.searchParams.get("starting_at") ?? ""
+      const day = from.slice(0, 10)
+      const results = []
+      for (const [scope, days] of reportedCosts.get(api) ?? []) {
+        results.push({
+          amount: days[day] ?? "0",
+          currency: "USD",
+          workspace_id: scope === "" ? null : scope,
+          description: null,
+        })
+      }
+      if (!results.length) return empty
+      return {
+        data: [
+          { starting_at: from, ending_at: url.searchParams.get("ending_at"), results },
+        ],
+        has_more: false,
+        next_page: null,
+      }
+    }
+    const start = Number(url.searchParams.get("start_time"))
+    const day = new Date(start * 1000).toISOString().slice(0, 10)
+    const days = (reportedCosts.get(api) ?? new Map()).get(
+      url.searchParams.get("project_ids") ?? "",
+    )
+    if (!days) return empty
+    return {
+      object: "page",
+      data: [
+        {
+          object: "bucket",
+          start_time: start,
+          end_time: Number(url.searchParams.get("end_time")),
+          results: [
+            {
+              object: "organization.costs.result",
+              amount: { value: Number(days[day] ?? 0), currency: "usd" },
+            },
+          ],
+        },
+      ],
+      has_more: false,
+      next_page: null,
+    }
   }
 
   function finish(record, status, extra = {}) {
@@ -346,6 +401,14 @@ export async function startFakeModelProvider({
           })),
         }),
       )
+      return
+    }
+    const report = req.method === "GET" ? REPORTS[url.pathname] : undefined
+    if (report) {
+      const presented = credentialOf(report, req.headers)
+      const known = presented && keys.has(presented) && !keys.get(presented).revoked
+      res.writeHead(known ? 200 : 401, { "content-type": "application/json" })
+      res.end(JSON.stringify(known ? costReport(report, url) : errorBody(report, 401)))
       return
     }
     const raw = await new Promise((resolve, reject) => {
@@ -547,6 +610,12 @@ export async function startFakeModelProvider({
       })
       holds.push({ match: matcher(match), times: 1, arrived, released, release })
       return { reached, release: () => release() }
+    },
+    reportCosts(api, scope, days) {
+      if (!["anthropic", "openai"].includes(api))
+        throw new Error(`reportCosts: unknown provider ${api}`)
+      if (!reportedCosts.has(api)) reportedCosts.set(api, new Map())
+      reportedCosts.get(api).set(scope, { ...days })
     },
     usage(match, partial) {
       overrides.unshift({ match: matcher(match), usage: partial })

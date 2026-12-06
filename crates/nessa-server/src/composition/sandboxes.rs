@@ -103,8 +103,11 @@ impl LeaderSandboxes {
         organization: OrganizationId,
         deployment_secrets: Option<&DeploymentSecrets>,
     ) -> Result<Option<Arc<Self>>, RunError> {
-        let Some(SandboxProviderConfig::LocalProcess { runner, timing }) =
-            config.sandbox_provider()
+        let Some(SandboxProviderConfig::LocalProcess {
+            runner,
+            runner_address,
+            timing,
+        }) = config.sandbox_provider()
         else {
             return Ok(None);
         };
@@ -113,6 +116,14 @@ impl LeaderSandboxes {
                 "a local-process sandbox needs a fixed NESSA_PORT".to_owned(),
             ));
         }
+        let (runner_url, leader_host, leader_port) = match runner_address {
+            Some(address) => (address.url.clone(), address.host.clone(), address.port),
+            None => (
+                format!("ws://{}{SANDBOX_RUNNER_PATH}", config.listen_addr()),
+                config.bind_host.clone(),
+                config.port,
+            ),
+        };
         let namespace = config
             .namespace()
             .ok_or_else(|| failed("data root")("no namespace".to_owned()))?;
@@ -166,11 +177,11 @@ impl LeaderSandboxes {
                     memory_mib: 1024,
                     disk_gib: 1,
                 },
-                runner_url: format!("ws://{}{SANDBOX_RUNNER_PATH}", config.listen_addr()),
+                runner_url,
                 outside: vec![EgressRule::Allow {
-                    host: HostName::new(&config.bind_host)
+                    host: HostName::new(&leader_host)
                         .map_err(|error| failed("leader host")(error.to_string()))?,
-                    port: config.port,
+                    port: leader_port,
                 }],
             },
             budgets: Budgets {
