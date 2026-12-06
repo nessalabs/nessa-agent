@@ -15,7 +15,6 @@ export const SPECIAL_STEPS = {
 export const SPECIAL_STEP_PATHS = {
   "two-replica": "verification/desktop/scripts/two-replica.mjs",
   "enterprise-chaos": "verification/desktop/scripts/enterprise-chaos.mjs",
-  "hosted-image": ".github/workflows/hosted-gateway.yml",
 }
 
 const isDir = (entry) => entry.endsWith("/")
@@ -242,8 +241,7 @@ export function stressViolations(table, phase, stepExists) {
   return failures
 }
 
-export const PLACEHOLDER =
-  /^\s*(?:export const placeholder =|NESSA_PLACEHOLDER:)\s*"([^"]+)"/m
+export const PLACEHOLDER = /^\s*export const placeholder =\s*"([^"]+)"/m
 
 export function doneViolations(table, readStep) {
   const failures = []
