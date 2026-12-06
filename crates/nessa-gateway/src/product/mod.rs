@@ -94,6 +94,7 @@ pub use issues::{
     entry_preview as issue_entry_preview, error_code as issue_error_code,
     wire_entry as issue_entry_wire, wire_issue as issue_wire,
 };
+pub use team_profiles::RegistryPresence;
 mod guest;
 mod guest_bridge_route;
 mod guest_dial;

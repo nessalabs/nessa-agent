@@ -18,7 +18,9 @@
 //! `records/tests.rs` and `audit/tests.rs` with OS watchdog gates.
 mod audit;
 mod callback;
+pub mod central_callback;
 mod clock;
+pub mod connector_credentials;
 mod https;
 mod memory;
 #[cfg(test)]
