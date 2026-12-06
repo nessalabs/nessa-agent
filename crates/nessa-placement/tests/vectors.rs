@@ -290,11 +290,27 @@ fn a_schema_the_reader_cannot_follow_is_refused_when_it_is_read() {
         r##"{"X":{"$ref":"#/$defs/Y"}}"##,
         r##"{"X":{"$ref":"other.json"}}"##,
         r##"{"X":[]}"##,
+        r##"{"X":{"$ref":"#/$defs/X"}}"##,
+        r##"{"X":{"items":{"$ref":"#/$defs/Y"}},"Y":{"oneOf":[{"$ref":"#/$defs/X"}]}}"##,
+        r##"{"X":{"$ref":"#/$defs/Y/properties/a"},"Y/properties/a":{"type":"null"}}"##,
+        r##"{"X":{"pattern":"^\\d$"}}"##,
+        r##"{"X":{"pattern":"^\\w$"}}"##,
+        r##"{"X":{"pattern":"^.$"}}"##,
+        r##"{"X":{"pattern":"(?i)^a$"}}"##,
+        r##"{"X":{"pattern":"^a\\z"}}"##,
+        r##"{"X":{"pattern":"^[[:alpha:]]$"}}"##,
+        r##"{"X":{"pattern":"^a$|b"}}"##,
+        r##"{"X":{"pattern":"^é$"}}"##,
     ] {
         assert!(read(defs).is_err(), "{defs}");
     }
     assert!(schema::Schema::read(r##"{"$defs":{},"type":"object"}"##).is_err());
     assert!(schema::Schema::read(r##"{"title":"x"}"##).is_err());
+    assert!(schema::Schema::read(
+        r##"{"$defs":{},"$schema":"http://json-schema.org/draft-07/schema#"}"##
+    )
+    .is_err());
+    assert!(read(r##"{"X":{"pattern":"^[a-z0-9.\\[\\]:-]+(\\.[a-z]{0,3})?$"}}"##).is_ok());
 }
 
 #[test]
@@ -303,7 +319,12 @@ fn the_reader_measures_as_the_schema_language_does() {
         r##"{"$defs":{
             "Two":{"type":"string","minLength":2,"maxLength":2},
             "Pair":{"type":"array","minItems":1,"maxItems":2,"items":{"$ref":"#/$defs/Two"}},
-            "Either":{"oneOf":[{"type":"string"},{"maxLength":1}]}
+            "Either":{"oneOf":[{"type":"string"},{"maxLength":1}]},
+            "One":{"const":1},
+            "Kind":{"enum":["a",2]},
+            "Flag":{"type":"boolean"},
+            "Empty":{"type":"object","additionalProperties":false},
+            "Whole":{"oneOf":[{"const":1},{"type":"integer"}]}
         }}"##,
     )
     .unwrap();
@@ -320,4 +341,18 @@ fn the_reader_measures_as_the_schema_language_does() {
     assert!(takes("Either", "ab".into()));
     assert!(!takes("Either", "a".into()));
     assert!(takes("Either", 7.into()));
+    assert!(takes("One", 1.into()));
+    assert!(takes("One", serde_json::json!(1.0)));
+    assert!(!takes("One", 2.into()));
+    assert!(!takes("One", "1".into()));
+    assert!(!takes("One", true.into()));
+    assert!(takes("Kind", "a".into()));
+    assert!(takes("Kind", serde_json::json!(2.0)));
+    assert!(!takes("Kind", "b".into()));
+    assert!(takes("Flag", false.into()));
+    assert!(!takes("Flag", 0.into()));
+    assert!(takes("Empty", serde_json::json!({})));
+    assert!(!takes("Empty", serde_json::json!({"a": 1})));
+    assert!(!takes("Whole", serde_json::json!(1.0)));
+    assert!(takes("Whole", 2.into()));
 }

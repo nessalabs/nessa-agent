@@ -113,6 +113,56 @@ impl<'de> Visitor<'de> for PlainVisitor {
     }
 }
 
+fn same_in_both_dialects(pattern: &str) -> bool {
+    let mut class = false;
+    let mut escaped = false;
+    let mut before = None;
+    for (index, symbol) in pattern.char_indices() {
+        let last = index + symbol.len_utf8() == pattern.len();
+        let fine = match symbol {
+            _ if escaped => !symbol.is_alphanumeric(),
+            '.' => class,
+            '[' => !class,
+            '?' => before != Some('('),
+            '^' => index == 0 || (class && before == Some('[')),
+            '$' => last,
+            _ => symbol.is_ascii(),
+        };
+        if !fine {
+            return false;
+        }
+        match symbol {
+            _ if escaped => {}
+            '[' => class = true,
+            ']' => class = false,
+            _ => {}
+        }
+        escaped = !escaped && symbol == '\\';
+        before = Some(symbol);
+    }
+    !escaped && !class
+}
+
+fn same(left: &Value, right: &Value) -> bool {
+    match (left, right) {
+        (Value::Number(left), Value::Number(right)) => left.as_f64() == right.as_f64(),
+        (Value::Array(left), Value::Array(right)) => {
+            left.len() == right.len()
+                && left
+                    .iter()
+                    .zip(right)
+                    .all(|(left, right)| same(left, right))
+        }
+        (Value::Object(left), Value::Object(right)) => {
+            left.len() == right.len()
+                && left
+                    .iter()
+                    .all(|(name, left)| right.get(name).is_some_and(|right| same(left, right)))
+        }
+        _ => left == right,
+    }
+}
+
 fn count(rule: &str, argument: &Value) -> Result<u64, String> {
     argument
         .as_u64()
@@ -166,8 +216,8 @@ impl Node {
         Ok(Some(match (rule, argument) {
             ("description", Value::String(_)) => return Ok(None),
             ("$ref", Value::String(path)) => match path.strip_prefix(DEFINITIONS) {
-                Some(name) => Rule::Definition(name.to_owned()),
-                None => return Err(format!("$ref names a definition: {path}")),
+                Some(name) if !name.contains(['/', '~', '%']) => Rule::Definition(name.to_owned()),
+                _ => return Err(format!("$ref names a definition: {path}")),
             },
             ("oneOf", Value::Array(options)) => {
                 Rule::OneOf(options.iter().map(Node::read).collect::<Result<_, _>>()?)
@@ -183,7 +233,7 @@ impl Node {
             }),
             ("const", constant) => Rule::Const(constant.clone()),
             ("enum", Value::Array(allowed)) => Rule::Enum(allowed.clone()),
-            ("pattern", Value::String(pattern)) => {
+            ("pattern", Value::String(pattern)) if same_in_both_dialects(pattern) => {
                 Rule::Pattern(Regex::new(pattern).map_err(|error| error.to_string())?)
             }
             ("minLength", limit) => Rule::MinLength(count(rule, limit)?),
@@ -240,10 +290,27 @@ impl Schema {
         definitions
             .values()
             .for_each(|node| node.definitions(&mut named));
-        match named.iter().find(|name| !definitions.contains_key(**name)) {
-            Some(missing) => Err(format!("no definition {missing}")),
-            None => Ok(Self { definitions }),
+        if let Some(missing) = named.iter().find(|name| !definitions.contains_key(**name)) {
+            return Err(format!("no definition {missing}"));
         }
+        let mut reach: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for (name, node) in &definitions {
+            node.definitions(reach.entry(name).or_default());
+        }
+        for start in definitions.keys() {
+            let mut seen = Vec::new();
+            let mut next = reach[start.as_str()].clone();
+            while let Some(name) = next.pop() {
+                if name == start {
+                    return Err(format!("{start} names itself"));
+                }
+                if !seen.contains(&name) {
+                    seen.push(name);
+                    next.extend(&reach[name]);
+                }
+            }
+        }
+        Ok(Self { definitions })
     }
 
     pub fn accepts(&self, definition: &str, value: &Value) -> Result<(), String> {
@@ -279,8 +346,8 @@ impl Schema {
                 Kind::Null => value.is_null(),
                 Kind::Integer => value.as_f64().is_some_and(|number| number.fract() == 0.0),
             },
-            (Rule::Const(constant), _) => constant == value,
-            (Rule::Enum(allowed), _) => allowed.contains(value),
+            (Rule::Const(constant), _) => same(constant, value),
+            (Rule::Enum(allowed), _) => allowed.iter().any(|allowed| same(allowed, value)),
             (Rule::Pattern(pattern), Value::String(text)) => pattern.is_match(text),
             (Rule::MinLength(limit), Value::String(text)) => text.chars().count() as u64 >= *limit,
             (Rule::MaxLength(limit), Value::String(text)) => text.chars().count() as u64 <= *limit,
