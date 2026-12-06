@@ -25,7 +25,10 @@ impl RelayAddress {
             && host
                 .bytes()
                 .all(|byte| byte.is_ascii_alphanumeric() || b".-[]:".contains(&byte));
-        if !host_ok || port.parse::<u16>().map_or(true, |port| port == 0) {
+        let digits = (1..=5).contains(&port.len())
+            && port.bytes().all(|byte| byte.is_ascii_digit())
+            && !port.starts_with('0');
+        if !host_ok || !digits || port.parse::<u16>().is_err() {
             return Err(IdentityError::NotAnAddress);
         }
         Ok(Self(value.into_boxed_str()))
@@ -53,6 +56,9 @@ mod tests {
             "host:port",
             "a b:1",
             "host:70000",
+            "host:0443",
+            "host:+443",
+            "host:000443",
         ] {
             assert!(RelayAddress::new(bad).is_err(), "{bad}");
         }
