@@ -236,7 +236,7 @@ impl<R: Runtime> Inner<R> {
                 outcome: entry
                     .start
                     .as_ref()
-                    .filter(|(start, _)| *start == generation && slot == Slot::Starting(generation))
+                    .filter(|(start, _)| *start == generation)
                     .map(|(_, outcome)| outcome.clone()),
             }),
             Effect::Nothing | Effect::Keep(_) | Effect::Close(_) | Effect::Failed(_) => {
@@ -270,7 +270,7 @@ impl<R: Runtime> Inner<R> {
                     .start
                     .take_if(|(start, _)| *start == generation)
                     .map(|(_, outcome)| outcome);
-                if let (Effect::Failed(_), Some(outcome)) = (effect, outcome) {
+                if let (None, Some(outcome)) = (&started, outcome) {
                     outcome.fail();
                 }
                 entry.turn.send_modify(|turn| *turn += 1);
@@ -694,6 +694,30 @@ mod tests {
         assert_eq!(first.await.err(), Some(Refusal::Unavailable));
         assert_eq!(second.await.err(), Some(Refusal::Unavailable));
         assert_eq!(factory.starts.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn spec_cellhost_001_a_waiter_learns_its_start_failed_after_the_row_left_and_came_back() {
+        let store = MemoryTenancy::new();
+        let factory = Arc::new(Factory::default());
+        factory.gated.store(true, Ordering::SeqCst);
+        factory.fail.store(true, Ordering::SeqCst);
+        put(&store, TenancyState::Serving, 1).await;
+        let host = host(&store, &factory);
+        let acme = acme();
+        let mut first = Box::pin(host.admit(&acme));
+        poll_once(&mut first).await;
+        settled().await;
+        put(&store, TenancyState::Suspended, 1).await;
+        host.observe().await.unwrap();
+        put(&store, TenancyState::Serving, 1).await;
+        factory.gate.notify_one();
+        settled().await;
+        assert_eq!(host.slot(&acme), Some(Slot::Idle));
+        factory.gated.store(false, Ordering::SeqCst);
+        factory.fail.store(false, Ordering::SeqCst);
+        assert_eq!(first.await.err(), Some(Refusal::Unavailable));
+        assert_eq!(factory.starts.load(Ordering::SeqCst), 1);
     }
 
     #[tokio::test]

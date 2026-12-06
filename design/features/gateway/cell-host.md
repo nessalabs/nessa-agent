@@ -20,7 +20,7 @@ state page is `docs/state/services/cells/deployment-host.md`.
 ## Requirements
 
 - **CELLHOST-001**: A request is handed a deployment's runtime only on a tenancy row read as Serving; requests during a start share that start; a row that left Serving closes the runtime; a resumed deployment starts its next runtime only after the last one stopped; a failed start refuses its waiters and the next request tries again.
-  Required scenarios: many-requests-share-one-start, a-row-that-is-not-serving-is-refused-with-its-epoch, a-suspended-deployment-is-closed-and-resumes-after-it-stopped, admit-itself-closes-a-runtime-whose-row-left-serving, a-start-that-is-no-longer-wanted-is-closed-when-it-comes-back, a-failed-start-refuses-its-waiters-and-the-next-request-tries-again, a-waiter-learns-its-own-start-failed-after-a-later-start-failed, a-start-that-panics-counts-as-failed, a-runtime-that-panics-while-stopping-frees-its-slot, a-request-caught-by-shutdown-does-not-hold-the-host
+  Required scenarios: many-requests-share-one-start, a-row-that-is-not-serving-is-refused-with-its-epoch, a-suspended-deployment-is-closed-and-resumes-after-it-stopped, admit-itself-closes-a-runtime-whose-row-left-serving, a-start-that-is-no-longer-wanted-is-closed-when-it-comes-back, a-failed-start-refuses-its-waiters-and-the-next-request-tries-again, a-waiter-learns-its-own-start-failed-after-a-later-start-failed, a-waiter-learns-its-start-failed-after-the-row-left-and-came-back, a-start-that-panics-counts-as-failed, a-runtime-that-panics-while-stopping-frees-its-slot, a-request-caught-by-shutdown-does-not-hold-the-host
 - **CELLHOST-002** [model]: A deployment has at most one start in flight or runtime holding its stores; no runtime is open once the host has read a row that is not Serving; no request works on a runtime that was told to stop; a result for another generation changes no slot.
   Model rules: cells-deployment-host#OneRuntime, cells-deployment-host#HandedOnlyWhenServing, cells-deployment-host#ClosedOnceKnown, cells-deployment-host#NoWorkOnClosing, cells-deployment-host#SlotMatches
 - **CELLHOST-003**: A read older than the last one applied to a slot, and a read that failed, change nothing.
@@ -52,6 +52,14 @@ its own and started a third. The cause is a result that belongs to one start
 being kept on the deployment, where the next start overwrites it. The
 result now belongs to the start: each start has its own outcome, its waiters
 hold it, and the slot keeps nothing about a start that ended.
+
+Round 3, Codex: one finding, the same cause from the other side. The
+outcome was marked failed only when the slot answered a failed start with
+its own effect, and a slot that is Closing answers it with nothing, so a
+waiter whose start became unwanted, was wanted again and then failed
+started another. Whether a start failed is the start's own fact, not the
+slot's answer to it: the outcome is now marked from the start's result
+alone, before the slot is asked.
 
 ## Verification
 
