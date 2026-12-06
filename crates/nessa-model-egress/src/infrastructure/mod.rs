@@ -10,5 +10,6 @@ pub mod route_term;
 mod sse;
 mod upstream;
 pub mod usage_reports;
+pub mod workload_tls;
 
 pub use ledger_sql::{Ledger, SCHEMA};

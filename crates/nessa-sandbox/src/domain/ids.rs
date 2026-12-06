@@ -195,3 +195,7 @@ impl fmt::Display for RunId {
         formatter.write_str(&self.0)
     }
 }
+
+pub fn egress_name(deployment: &DeploymentId) -> String {
+    format!("egress.{}.nessa.internal", deployment.as_str())
+}

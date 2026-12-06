@@ -7,7 +7,9 @@ use nessa_agent_launch::spec::EgressProvider;
 use nessa_deployment::{Epoch, LeaseTerm};
 
 use super::incarnation;
-use crate::application::{MintError, SignatureCheck, TokenSigner, TurnTokenMint, TurnTokenVerifier};
+use crate::application::{
+    MintError, SignatureCheck, TokenSigner, TurnTokenMint, TurnTokenVerifier,
+};
 
 pub struct TestSigner(ring::signature::Ed25519KeyPair);
 

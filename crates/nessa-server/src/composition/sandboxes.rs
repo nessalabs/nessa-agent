@@ -5,6 +5,7 @@ use std::{
 };
 
 use async_trait::async_trait;
+use nessa_agent_launch::protocol::TurnFactsRecord;
 use nessa_auth::domain::OrganizationId;
 use nessa_conversation::{
     application::{
@@ -15,19 +16,18 @@ use nessa_conversation::{
         OrgSandboxEnvironments,
     },
 };
-use nessa_agent_launch::protocol::TurnFactsRecord;
 use nessa_deployment::application::{Scheduler, DEFAULT_LEASE_TTL};
-use nessa_model_egress::application::TokenMint;
 use nessa_deployment::{CellId, DeploymentId};
 use nessa_gateway::{
     core::served_origin::ServedOrigin,
     env::{Environment, SandboxProviderConfig},
     sandbox_runner::{
-        router, CedarEgressHosts, HubTiming, NoGithubInstallations, OrgSandboxService,
-        RunTiming, RunnerHub, RunningTurnFacts, SandboxConversation, SandboxConversations,
-        SandboxRuns, TeamTurnTokens, SANDBOX_RUNNER_PATH,
+        router, CedarEgressHosts, HubTiming, NoGithubInstallations, OrgSandboxService, RunTiming,
+        RunnerHub, RunningTurnFacts, SandboxConversation, SandboxConversations, SandboxRuns,
+        TeamTurnTokens, SANDBOX_RUNNER_PATH,
     },
 };
+use nessa_model_egress::application::TokenMint;
 use nessa_sandbox::{
     application::{
         sandbox_root_ca, wall_clock, AdoptionConfig, Budgets, ControllerParts, ControllerTerm,
@@ -119,6 +119,7 @@ impl LeaderSandboxes {
         let Some(SandboxProviderConfig::LocalProcess {
             runner,
             runner_address,
+            model_egress,
             timing,
         }) = config.sandbox_provider()
         else {
@@ -225,7 +226,9 @@ impl LeaderSandboxes {
             controller.clone(),
             Arc::new(SecretWorkloadIssuer::new(secrets)),
             AdoptionConfig {
-                proxy: NO_MODEL_EGRESS.to_owned(),
+                proxy: model_egress
+                    .clone()
+                    .unwrap_or_else(|| NO_MODEL_EGRESS.to_owned()),
                 idle_report_ms: 30_000,
             },
         ));

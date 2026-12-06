@@ -25,7 +25,6 @@ struct Target {
 
 pub struct ModelForwarder {
     dialer: Dialer,
-    roots: Arc<RootCertStore>,
     target: Mutex<Option<Target>>,
 }
 
@@ -33,10 +32,28 @@ fn invalid(what: &str, error: impl std::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, format!("{what}: {error}"))
 }
 
-pub fn public_roots() -> RootCertStore {
-    RootCertStore {
-        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+pub fn egress_name(subject: &str) -> io::Result<String> {
+    let (_, deployment) = subject
+        .strip_suffix(".nessa.internal")
+        .and_then(|rest| rest.split_once(".sandboxes."))
+        .filter(|(instance, deployment)| {
+            !instance.is_empty() && !deployment.is_empty() && !deployment.contains('.')
+        })
+        .ok_or_else(|| invalid("workload subject", "not a sandbox workload name"))?;
+    Ok(format!("egress.{deployment}.nessa.internal"))
+}
+
+fn workload_roots(chain_pem: &str) -> io::Result<RootCertStore> {
+    let mut roots = RootCertStore::empty();
+    for root in CertificateDer::pem_slice_iter(chain_pem.as_bytes()).skip(1) {
+        roots
+            .add(root.map_err(|error| invalid("workload chain", error))?)
+            .map_err(|error| invalid("workload chain", error))?;
     }
+    if roots.is_empty() {
+        return Err(invalid("workload chain", "no root"));
+    }
+    Ok(roots)
 }
 
 pub fn egress_authority(url: &str) -> io::Result<(String, u16)> {
@@ -59,10 +76,9 @@ pub fn egress_authority(url: &str) -> io::Result<(String, u16)> {
 }
 
 impl ModelForwarder {
-    pub fn new(roots: RootCertStore, dialer: Dialer) -> Self {
+    pub fn new(dialer: Dialer) -> Self {
         Self {
             dialer,
-            roots: Arc::new(roots),
             target: Mutex::new(None),
         }
     }
@@ -87,11 +103,11 @@ impl ModelForwarder {
             ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
                 .with_safe_default_protocol_versions()
                 .map_err(|error| invalid("protocol versions", error))?
-                .with_root_certificates(self.roots.clone())
+                .with_root_certificates(Arc::new(workload_roots(&certificate.chain_pem)?))
                 .with_client_auth_cert(chain, key)
                 .map_err(|error| invalid("workload certificate", error))?;
-        let name =
-            ServerName::try_from(host.clone()).map_err(|error| invalid("egress host", error))?;
+        let name = ServerName::try_from(egress_name(&certificate.subject)?)
+            .map_err(|error| invalid("egress name", error))?;
         if let Ok(mut target) = self.target.lock() {
             *target = Some(Target {
                 host,

@@ -7,7 +7,8 @@ use nessa_deployment::Epoch;
 use nessa_gateway::env::Environment;
 use nessa_kms_aws::{Kms, KmsConfig, DEFAULT_CALL_TIMEOUT};
 use nessa_model_egress::application::{
-    EgressStoreError, MintError, ModelKeyWriter, ModelKeys, ProviderKey, SignatureCheck, TokenSigner,
+    EgressStoreError, MintError, ModelKeyWriter, ModelKeys, ProviderKey, SignatureCheck,
+    TokenSigner,
 };
 use nessa_sandbox::application::{RunnerTokenSigner, SandboxSecrets, SignError};
 use nessa_secrets::{
@@ -490,6 +491,39 @@ impl SandboxSecrets for DeploymentSecrets {
         blocking(|| self.swap(&at, None, Previous::Unread))
             .map(|_| ())
             .map_err(sandbox)
+    }
+}
+
+pub(crate) struct ReadSandboxSecrets(pub(crate) SecretReader);
+
+impl SandboxSecrets for ReadSandboxSecrets {
+    fn read(
+        &self,
+        at: &nessa_sandbox::SecretRef,
+    ) -> Result<Option<Zeroizing<Vec<u8>>>, nessa_sandbox::application::SecretError> {
+        let at = place(at)?;
+        blocking(|| self.0.load(&at))
+            .map(|found| found.map(|stored| Zeroizing::new(stored.body.expose().to_vec())))
+            .map_err(sandbox)
+    }
+
+    fn write(
+        &self,
+        _at: &nessa_sandbox::SecretRef,
+        _value: &[u8],
+    ) -> Result<(), nessa_sandbox::application::SecretError> {
+        Err(nessa_sandbox::application::SecretError(
+            "the egress reads deployment secrets only".to_owned(),
+        ))
+    }
+
+    fn delete(
+        &self,
+        _at: &nessa_sandbox::SecretRef,
+    ) -> Result<(), nessa_sandbox::application::SecretError> {
+        Err(nessa_sandbox::application::SecretError(
+            "the egress reads deployment secrets only".to_owned(),
+        ))
     }
 }
 

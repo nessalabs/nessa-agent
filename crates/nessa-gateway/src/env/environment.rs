@@ -64,6 +64,7 @@ pub enum SandboxProviderConfig {
     LocalProcess {
         runner: PathBuf,
         runner_address: Option<SandboxRunnerAddress>,
+        model_egress: Option<String>,
         timing: SandboxTimingConfig,
     },
 }
@@ -440,6 +441,13 @@ fn load_sandbox_provider(
                             ))
                         })
                         .transpose()?,
+                    model_egress: read_optional(source, key::MODEL_EGRESS_URL)?
+                        .map(|url| {
+                            model_egress_url(&url).ok_or(EnvironmentError::Backend(
+                                "NESSA_MODEL_EGRESS_URL must be https://host:port",
+                            ))
+                        })
+                        .transpose()?,
                     timing: SandboxTimingConfig {
                         idle_sleep: read_millis(source, key::SANDBOX_IDLE_SLEEP_MS)?,
                         wake: read_millis(source, key::SANDBOX_WAKE_MS)?,
@@ -459,6 +467,18 @@ fn load_sandbox_provider(
             "NESSA_SANDBOX_PROVIDER must be fly or local-process",
         )),
     }
+}
+
+fn model_egress_url(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://")?;
+    let authority = rest.strip_suffix('/').unwrap_or(rest);
+    let (host, port) = authority.rsplit_once(':')?;
+    let valid = !host.is_empty()
+        && host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+        && port.parse::<u16>().is_ok_and(|port| port > 0);
+    valid.then(|| format!("https://{authority}"))
 }
 
 fn read_millis(
@@ -752,6 +772,7 @@ mod tests {
             Some(&SandboxProviderConfig::LocalProcess {
                 runner: runner.clone(),
                 runner_address: None,
+                model_egress: None,
                 timing: SandboxTimingConfig::default(),
             })
         );
@@ -769,6 +790,22 @@ mod tests {
                     host: "127.0.0.1".to_owned(),
                     port: 9,
                 }),
+                model_egress: None,
+                timing: SandboxTimingConfig::default(),
+            })
+        );
+        assert_eq!(
+            Environment::load(
+                &local
+                    .clone()
+                    .set(key::MODEL_EGRESS_URL, "https://10.99.0.1:7481/")
+            )
+            .unwrap()
+            .sandbox_provider(),
+            Some(&SandboxProviderConfig::LocalProcess {
+                runner: runner.clone(),
+                runner_address: None,
+                model_egress: Some("https://10.99.0.1:7481".to_owned()),
                 timing: SandboxTimingConfig::default(),
             })
         );
@@ -783,6 +820,7 @@ mod tests {
             Some(&SandboxProviderConfig::LocalProcess {
                 runner: runner.clone(),
                 runner_address: None,
+                model_egress: None,
                 timing: SandboxTimingConfig {
                     idle_sleep: Some(Duration::from_millis(2000)),
                     wake: Some(Duration::from_millis(3000)),
@@ -801,6 +839,15 @@ mod tests {
                 .clone()
                 .set(key::SANDBOX_RUNNER_URL, "ws://team.test/runner"),
             local.clone().set(key::SANDBOX_RUNNER_URL, "ws://:9/runner"),
+            local
+                .clone()
+                .set(key::MODEL_EGRESS_URL, "http://10.99.0.1:7481"),
+            local
+                .clone()
+                .set(key::MODEL_EGRESS_URL, "https://10.99.0.1"),
+            local
+                .clone()
+                .set(key::MODEL_EGRESS_URL, "https://user@10.99.0.1:7481"),
             MockEnv::new()
                 .set(STAGE, "alpha")
                 .set(SANDBOX_PROVIDER, "local-process")
