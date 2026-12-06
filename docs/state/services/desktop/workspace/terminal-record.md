@@ -3,7 +3,7 @@ id: desktop-terminal-record
 title: Terminal record lane
 kind: statechart
 status: proposed
-sourceRevision: "0b1f24f6fdd3c2057cf64e4b4dc499fbb0c2e454"
+sourceRevision: "174c492a189b11827e56588143aa97ccca0d0bff"
 summary: One lane applies every terminal input in order. An exit cannot land before the inventory that binds the row, and an unknown close keeps its person.
 parent: desktop-workspace
 sources:
