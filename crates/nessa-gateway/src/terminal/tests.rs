@@ -43,6 +43,7 @@ impl RunningTerminal for FakeRunning {
 
 /// Run while a terminal starts, with its id and where it reports.
 type DuringStart = Box<dyn FnOnce(&str, Arc<dyn EngineEvents>) + Send>;
+type FrameHook = std::sync::Arc<dyn Fn(u64, HelperMessage) + Send + Sync>;
 
 #[derive(Default)]
 struct FakeEngine {
@@ -62,6 +63,11 @@ struct FakeEngine {
     rename_calls: std::sync::atomic::AtomicUsize,
     fail_rename_call: Mutex<Option<usize>>,
     rename_pause: Mutex<Option<Arc<RenamePause>>>,
+    unknown_rename: std::sync::atomic::AtomicBool,
+    frames: Mutex<Option<FrameHook>>,
+    applied_output: std::sync::atomic::AtomicUsize,
+    applied_control: std::sync::atomic::AtomicUsize,
+    saturated: std::sync::atomic::AtomicUsize,
 }
 
 struct RenamePause {
@@ -77,6 +83,7 @@ impl TerminalEngine for FakeEngine {
         _spec: &StartSpec,
         events: Arc<dyn EngineEvents>,
     ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
+        super::lane::refuse_wait();
         self.starts
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         *self.events.lock().unwrap() = Some(events.clone());
@@ -91,6 +98,7 @@ impl TerminalEngine for FakeEngine {
     }
 
     fn close_session(&self, _id: &str) -> Result<SessionClose, TerminalError> {
+        super::lane::refuse_wait();
         if self.unknown_close.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(TerminalError::Unknown);
         }
@@ -115,6 +123,13 @@ impl TerminalEngine for FakeEngine {
         _id: &str,
         title: &str,
     ) -> Result<Option<RecordedRename>, TerminalError> {
+        super::lane::refuse_wait();
+        if self
+            .unknown_rename
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(TerminalError::Unknown);
+        }
         let call = self
             .rename_calls
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -141,6 +156,29 @@ impl TerminalEngine for FakeEngine {
 
     fn on_inventory(&self, hook: ipc::InventoryHook) {
         *self.hook.lock().unwrap() = Some(hook);
+    }
+
+    fn on_frames(&self, hook: FrameHook) {
+        *self.frames.lock().unwrap() = Some(hook);
+    }
+
+    fn apply_frame(&self, _epoch: u64, message: HelperMessage) {
+        match message {
+            HelperMessage::Output { .. } => {
+                self.applied_output
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            HelperMessage::ThreadEnded { .. } => {
+                self.applied_control
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            _ => {}
+        }
+    }
+
+    fn mark_saturated(&self, _epoch: u64, _id: &str, _connection: u64, _view: &str) {
+        self.saturated
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
@@ -432,6 +470,7 @@ impl TerminalEngine for OrderedRename {
         _spec: &StartSpec,
         _events: Arc<dyn EngineEvents>,
     ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
+        super::lane::refuse_wait();
         Ok(Box::new(FakeRunning(Arc::new(Recorded::default()))))
     }
 
@@ -440,6 +479,7 @@ impl TerminalEngine for OrderedRename {
         _id: &str,
         title: &str,
     ) -> Result<Option<RecordedRename>, TerminalError> {
+        super::lane::refuse_wait();
         self.titles.lock().unwrap().push(title.to_owned());
         let token = self
             .entered
@@ -1426,6 +1466,7 @@ impl TerminalEngine for SnapshotEngine {
         _spec: &StartSpec,
         _events: Arc<dyn EngineEvents>,
     ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
+        super::lane::refuse_wait();
         self.starts
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Ok(Box::new(Idle))
@@ -1444,6 +1485,7 @@ impl TerminalEngine for SnapshotEngine {
     }
 
     fn wait_ready(&self, _limit: std::time::Duration) -> bool {
+        super::lane::refuse_wait();
         true
     }
 
@@ -1461,6 +1503,7 @@ impl TerminalEngine for SnapshotEngine {
         id: &str,
         title: &str,
     ) -> Result<Option<RecordedRename>, TerminalError> {
+        super::lane::refuse_wait();
         if self.refuse_rename.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(TerminalError::Unavailable);
         }
@@ -1974,7 +2017,7 @@ fn a_save_after_a_failed_forget_is_not_deleted_on_reconnect() {
 }
 
 #[test]
-fn a_rename_whose_file_commit_fails_restores_the_helper_title() {
+fn a_rename_whose_file_commit_fails_does_not_touch_the_helper() {
     let store = Arc::new(MemoryResumeStore::default());
     let (hub, engine) = resuming(store.clone());
     assert_eq!(hub.resume_saved(&Here), 1);
@@ -1985,10 +2028,7 @@ fn a_rename_whose_file_commit_fails_restores_the_helper_title() {
         hub.rename(&owner("ana"), "t_kept", "logs".into()),
         Err(TerminalError::Storage(_))
     ));
-    assert_eq!(
-        engine.renames.lock().unwrap().as_slice(),
-        ["logs".to_owned(), "edit".to_owned()]
-    );
+    assert!(engine.renames.lock().unwrap().is_empty());
     assert_eq!(hub.list(&owner("ana"))[0].title, "edit");
     assert_eq!(store.saved()[0].title, "edit");
 }
@@ -2645,4 +2685,179 @@ fn a_failed_save_leaves_no_file_and_nothing_on_the_helper() {
     )
     .unwrap();
     assert!(store.saved().is_empty());
+}
+
+#[test]
+fn a_lane_job_cannot_wait_for_the_helper() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store);
+    let engine = Arc::clone(&engine);
+    let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        hub.run_on_lane(move |_| {
+            let _ = engine.rename_session("t_kept", "logs");
+        });
+    }));
+    assert!(panicked.is_err());
+}
+
+#[test]
+fn restoring_does_not_hold_the_resume_lock_across_open() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store);
+    let probe = Arc::clone(&hub);
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let done_rx = Arc::new(Mutex::new(Some(done_rx)));
+    *engine.during_start.lock().unwrap() = Some(Box::new(move |_id, events| {
+        let probe = Arc::clone(&probe);
+        let done_tx = done_tx.clone();
+        std::thread::spawn(move || {
+            probe.probe_resume_unlocked();
+            events.resume("t_kept", ResumeChange::Forget, 0);
+            let _ = done_tx.send(());
+        });
+        let waiting = done_rx.lock().unwrap().take().expect("one open");
+        assert!(
+            waiting
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .is_ok(),
+            "restoration held the resume lock across open"
+        );
+    }));
+    assert_eq!(hub.resume_saved(&Here), 1);
+}
+
+#[test]
+fn an_unknown_rename_keeps_the_title_intent_until_inventory() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    engine
+        .unknown_rename
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        hub.rename(&owner("ana"), "t_kept", "logs".into()),
+        Err(TerminalError::Unknown)
+    );
+    assert_eq!(store.saved()[0].title, "logs");
+    assert!(matches!(
+        store.record().pending.as_slice(),
+        [PendingEntry {
+            pending: ResumePending::Title { .. },
+            ..
+        }]
+    ));
+    engine
+        .unknown_rename
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let hook = engine.hook.lock().unwrap().clone().expect("hook");
+    hook(
+        vec![described("t_kept", ipc::SessionLife::Running)],
+        Vec::new(),
+    );
+    hub.finish_title_reconcile();
+    assert!(store.record().pending.is_empty());
+    assert_eq!(
+        engine.renames.lock().unwrap().as_slice(),
+        ["logs".to_owned()]
+    );
+}
+
+#[test]
+fn an_adopted_session_keeps_its_saved_record() {
+    let store = Arc::new(MemoryResumeStore::default());
+    store
+        .save_settings(&ResumeSettings {
+            enabled: true,
+            rules: Vec::new(),
+        })
+        .unwrap();
+    store.save(&kept_nvim()).unwrap();
+    let engine = Arc::new(SnapshotEngine {
+        sessions: Mutex::new(vec![described("t_kept", ipc::SessionLife::Running)]),
+        omitted: Mutex::new(Vec::new()),
+        starts: std::sync::atomic::AtomicUsize::new(0),
+        hook: Mutex::new(None),
+        bound: Mutex::new(Vec::new()),
+        refuse_rename: std::sync::atomic::AtomicBool::new(false),
+        retain: std::sync::atomic::AtomicBool::new(true),
+    });
+    let hub = TerminalHub::with_resume(
+        Some(engine.clone()),
+        Arc::new(Fixed),
+        Some(ResumeParts {
+            store: Arc::clone(&store) as Arc<dyn ResumeStore>,
+            processes: Arc::new(OneAccount),
+        }),
+    );
+    let hook = engine.hook.lock().unwrap().clone().expect("hook");
+    hook(
+        vec![described("t_kept", ipc::SessionLife::Running)],
+        Vec::new(),
+    );
+    hub.finish_title_reconcile();
+    let listed = hub.list(&owner("ana"));
+    assert_eq!(listed[0].resume_command.as_deref(), Some("nvim"));
+    assert_eq!(hub.rename(&owner("ana"), "t_kept", "logs".into()), Ok(()));
+    assert_eq!(store.saved()[0].title, "logs");
+    assert!(store
+        .audits()
+        .iter()
+        .any(|audit| audit.fact == ResumeFact::Title));
+}
+
+#[test]
+fn queued_output_is_capped_and_lifecycle_frames_are_kept() {
+    let engine = Arc::new(FakeEngine::default());
+    let hub = TerminalHub::new(Some(engine.clone()), Arc::new(Fixed));
+    let frames = engine.frames.lock().unwrap().clone().expect("frames");
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let held = Arc::clone(&hub);
+    let holding = std::thread::spawn(move || {
+        held.run_on_lane(move |_| {
+            let _ = entered_tx.send(());
+            let _ = release_rx.recv();
+        });
+    });
+    entered_rx.recv().expect("lane held");
+    super::lane::run_as_reader(|| {
+        frames(
+            1,
+            HelperMessage::Output {
+                id: "t1".into(),
+                connection: 1,
+                view: "main".into(),
+                messages: vec![serde_json::json!("x".repeat(super::lane::QUEUED_OUTPUT_CAP))],
+            },
+        );
+        frames(
+            1,
+            HelperMessage::Output {
+                id: "t1".into(),
+                connection: 1,
+                view: "main".into(),
+                messages: vec![serde_json::json!("more")],
+            },
+        );
+        frames(1, HelperMessage::ThreadEnded { id: "t1".into() });
+    });
+    let _ = release_tx.send(());
+    holding.join().expect("lane released");
+    hub.finish_lane();
+    assert_eq!(
+        engine
+            .applied_output
+            .load(std::sync::atomic::Ordering::SeqCst),
+        1
+    );
+    assert_eq!(
+        engine.saturated.load(std::sync::atomic::Ordering::SeqCst),
+        1
+    );
+    assert_eq!(
+        engine
+            .applied_control
+            .load(std::sync::atomic::Ordering::SeqCst),
+        1
+    );
 }

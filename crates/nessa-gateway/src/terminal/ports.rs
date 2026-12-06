@@ -84,11 +84,22 @@ pub trait TerminalEngine: Send + Sync {
         Ok(())
     }
 
-    /// The reader forwards every raw frame here, in arrival order.
-    fn on_frames(&self, _hook: std::sync::Arc<dyn Fn(super::ipc::HelperMessage) + Send + Sync>) {}
+    /// The reader forwards every raw frame here, in arrival order, with the
+    /// link epoch the frame arrived on.
+    fn on_frames(
+        &self,
+        _hook: std::sync::Arc<dyn Fn(u64, super::ipc::HelperMessage) + Send + Sync>,
+    ) {
+    }
 
-    /// Apply one forwarded frame. The lane calls this; the reader does not.
-    fn apply_frame(&self, _message: super::ipc::HelperMessage) {}
+    /// Apply one forwarded frame that arrived on `epoch`. The lane calls
+    /// this; the reader does not. `epoch` is the link from arrival, not the
+    /// link at apply time.
+    fn apply_frame(&self, _epoch: u64, _message: super::ipc::HelperMessage) {}
+
+    /// The queued output for one view was dropped. Ask the helper for a
+    /// full frame. It does not wait.
+    fn mark_saturated(&self, _epoch: u64, _id: &str, _connection: u64, _view: &str) {}
 
     /// Ask the helper to end `id` again. It does not wait: the caller may be
     /// the lane, and the answer is itself a lane input.

@@ -51,6 +51,62 @@ struct Hub {
     /// opens until it is reopened.
     closed: bool,
     omitted: HashSet<String>,
+    /// Restores whose open has not committed. Lane callbacks for these ids
+    /// wait here instead of taking the resume lock the open no longer holds.
+    restoring: HashSet<String>,
+    deferred: Vec<(String, DeferredDuringRestore)>,
+}
+
+#[derive(Clone)]
+enum DeferredDuringRestore {
+    Resume(ResumeChange),
+    Ended {
+        status: Option<i32>,
+        program_status: Option<ProgramStatus>,
+    },
+}
+
+enum RenamePlan {
+    Stored(String),
+    Live(String),
+}
+
+impl RenamePlan {
+    fn title(&self) -> &str {
+        match self {
+            Self::Stored(title) | Self::Live(title) => title,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RestoreOpen {
+    Started,
+    Unavailable,
+    Failed,
+}
+
+/// Clears a restoration if the open unwinds before its lane job runs, and
+/// wakes a settings change that is waiting for that open to finish.
+struct Restoration<'a> {
+    hub: &'a TerminalHub,
+    id: String,
+}
+
+impl Drop for Restoration<'_> {
+    fn drop(&mut self) {
+        let removed = self.hub.lock().restoring.remove(&self.id);
+        if removed {
+            if let Some(resume) = &self.hub.resume {
+                resume.wake.notify_all();
+            }
+        }
+    }
+}
+
+struct QueuedOutput {
+    bytes: usize,
+    saturated: bool,
 }
 
 /// What keeps programs across restarts (OSC 7577): where records and
@@ -468,6 +524,10 @@ pub struct TerminalHub {
     terminal_gates: Mutex<HashMap<String, Arc<TerminalGate>>>,
     /// Inputs for the one writer. The helper reader only enqueues.
     lane_tx: std::sync::mpsc::Sender<super::lane::Job>,
+    /// What a lane job may call. It cannot open, close, or rename.
+    facts: Option<super::lane::LaneEngine>,
+    /// Output bytes queued on the lane, per session.
+    queued_output: Mutex<HashMap<String, QueuedOutput>>,
     /// A test pause before a dirty title is read inside its transaction.
     #[cfg(test)]
     before_title_reconcile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -608,6 +668,10 @@ impl TerminalHub {
             adopt_tx: Mutex::new(()),
             terminal_gates: Mutex::new(HashMap::new()),
             lane_tx,
+            facts: hooked
+                .as_ref()
+                .map(|engine| super::lane::LaneEngine::new(Arc::clone(engine))),
+            queued_output: Mutex::new(HashMap::new()),
             #[cfg(test)]
             before_title_reconcile: Mutex::new(None),
             #[cfg(test)]
@@ -621,15 +685,11 @@ impl TerminalHub {
             .expect("terminal lane");
         if let Some(engine) = hooked {
             let weak = Arc::downgrade(&hub);
-            engine.on_frames(Arc::new(move |message| {
+            engine.on_frames(Arc::new(move |epoch, message| {
                 let Some(hub) = weak.upgrade() else {
                     return;
                 };
-                hub.post(move |hub| {
-                    if let Some(engine) = &hub.engine {
-                        engine.apply_frame(message);
-                    }
-                });
+                hub.enqueue_frame(epoch, message);
             }));
             let weak = Arc::downgrade(&hub);
             engine.on_inventory(Arc::new(move |sessions, omitted| {
@@ -666,6 +726,76 @@ impl TerminalHub {
         }
     }
 
+    /// One forwarded frame. Output beyond [`super::lane::QUEUED_OUTPUT_CAP`]
+    /// for its session is dropped and one saturation mark takes its place.
+    /// Every other frame is queued, in arrival order.
+    fn enqueue_frame(&self, epoch: u64, message: HelperMessage) {
+        let HelperMessage::Output {
+            id,
+            connection,
+            view,
+            messages,
+        } = &message
+        else {
+            self.post(move |hub| hub.apply_forwarded(epoch, message));
+            return;
+        };
+        let bytes = messages
+            .iter()
+            .map(|message| message.to_string().len())
+            .sum::<usize>();
+        let mut queued = self
+            .queued_output
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let slot = queued.entry(id.clone()).or_insert(QueuedOutput {
+            bytes: 0,
+            saturated: false,
+        });
+        if slot.bytes > 0 && slot.bytes.saturating_add(bytes) > super::lane::QUEUED_OUTPUT_CAP {
+            if !slot.saturated {
+                slot.saturated = true;
+                let id = id.clone();
+                let view = view.clone();
+                let connection = *connection;
+                drop(queued);
+                self.post(move |hub| {
+                    if let Some(facts) = &hub.facts {
+                        facts.mark_saturated(epoch, &id, connection, &view);
+                    }
+                });
+            }
+            return;
+        }
+        slot.bytes = slot.bytes.saturating_add(bytes);
+        let release = id.clone();
+        drop(queued);
+        self.post(move |hub| {
+            hub.apply_forwarded(epoch, message);
+            hub.release_output(&release, bytes);
+        });
+    }
+
+    fn apply_forwarded(&self, epoch: u64, message: HelperMessage) {
+        if let Some(facts) = &self.facts {
+            facts.apply_frame(epoch, message);
+        }
+    }
+
+    fn release_output(&self, id: &str, bytes: usize) {
+        let mut queued = self
+            .queued_output
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let Some(slot) = queued.get_mut(id) else {
+            return;
+        };
+        slot.bytes = slot.bytes.saturating_sub(bytes);
+        if slot.bytes == 0 {
+            slot.saturated = false;
+        }
+    }
+
     /// One input. The reader enqueues it and keeps reading. The lane defers it
     /// until the current input returns. Any other caller waits for it.
     fn post(&self, job: impl FnOnce(&Self) + Send + 'static) {
@@ -686,8 +816,28 @@ impl TerminalHub {
         omitted: Vec<String>,
     ) {
         self.sync_retention_after_inventory(sessions, omitted);
-        if let Some(engine) = &self.engine {
-            engine.note_inventory_applied();
+        if let Some(facts) = &self.facts {
+            facts.note_inventory_applied();
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn finish_lane(&self) {
+        self.on_lane(|_| {});
+    }
+
+    #[cfg(test)]
+    pub(crate) fn run_on_lane<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(&Self) -> T + Send + 'static,
+    ) -> T {
+        self.on_lane(job)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn probe_resume_unlocked(&self) {
+        if let Some(resume) = &self.resume {
+            drop(resume.hold());
         }
     }
 
@@ -1084,13 +1234,14 @@ impl TerminalHub {
         if self.snapshot_applied.load(Ordering::Acquire) {
             return true;
         }
-        let Some(engine) = self.engine.clone() else {
+        let Some(facts) = self.facts.clone() else {
             return false;
         };
-        let Some(sessions) = engine.inventory() else {
+        let Some(sessions) = facts.inventory() else {
             return false;
         };
-        self.adopt(sessions, engine.omitted(), false);
+        let omitted = facts.omitted();
+        self.adopt(sessions, omitted, false);
         self.snapshot_applied.store(true, Ordering::Release);
         true
     }
@@ -1121,7 +1272,7 @@ impl TerminalHub {
             let mut hub = self.lock();
             hub.omitted = omitted.into_iter().collect();
         }
-        let Some(engine) = self.engine.clone() else {
+        let Some(facts) = self.facts.clone() else {
             return;
         };
         let events: Arc<dyn EngineEvents> = Arc::new(HubEvents(self.me.clone()));
@@ -1140,7 +1291,7 @@ impl TerminalHub {
                 }
                 continue;
             }
-            let Ok(running) = engine.bind(&session.id, Arc::clone(&events)) else {
+            let Ok(running) = facts.bind(&session.id, Arc::clone(&events)) else {
                 continue;
             };
             let at_ms = self.clock.now_ms();
@@ -1164,6 +1315,25 @@ impl TerminalHub {
                 principal: identity.principal.clone(),
             };
             let id = session.id.clone();
+            let kept = self.resume.as_ref().and_then(|resume| {
+                resume
+                    .store
+                    .saved()
+                    .into_iter()
+                    .find(|saved| saved.id == session.id)
+            });
+            let title = kept
+                .as_ref()
+                .map(|saved| saved.title.clone())
+                .unwrap_or_else(|| identity.title.clone());
+            let resume_command = kept
+                .as_ref()
+                .map(|saved| display_command(&saved.record.argv));
+            let saved_record = kept.as_ref().map(|saved| saved.record.clone());
+            let owes_title = kept
+                .as_ref()
+                .is_some_and(|saved| saved.title != identity.title);
+            let owed_generation = kept.as_ref().map(|saved| saved.generation);
             {
                 let mut hub = self.lock();
                 if hub.terminals.iter().any(|live| live.entry.id == session.id) {
@@ -1174,7 +1344,7 @@ impl TerminalHub {
                     entry: TerminalEntry {
                         id: session.id.clone(),
                         request_id: identity.request_id,
-                        title: identity.title,
+                        title,
                         kind: session.spec.kind.clone(),
                         channel_id: identity.channel_id,
                         conversation_id: identity.conversation_id,
@@ -1184,16 +1354,33 @@ impl TerminalHub {
                         started_at_ms: identity.started_at_ms,
                         ended,
                         program_status,
-                        resume_command: None,
+                        resume_command,
                         resumed_at_ms: None,
                     },
-                    saved: None,
+                    saved: saved_record,
                     running: Process::Started(running),
                     views: HashMap::new(),
                     size_owner: None,
                     size: session.spec.size,
                 });
                 self.announce(&mut hub, &owner);
+            }
+            if owes_title {
+                if let (Some(resume), Some(generation)) = (&self.resume, owed_generation) {
+                    let _hold = resume.hold();
+                    if resume.pending_of(&id).is_none() {
+                        let pending = resume
+                            .pending_replacing(&id, Some(ResumePending::Title { generation }));
+                        let _ = resume.commit(ResumeWrite {
+                            settings: None,
+                            phase: None,
+                            pending: Some(pending),
+                            save: Vec::new(),
+                            remove: Vec::new(),
+                            audits: Vec::new(),
+                        });
+                    }
+                }
             }
             if apply_resume {
                 self.apply_resume(&id, session);
@@ -1310,6 +1497,19 @@ impl TerminalHub {
     }
 
     fn ended(&self, terminal: &str, status: Option<i32>, program_status: Option<ProgramStatus>) {
+        {
+            let mut hub = self.lock();
+            if hub.restoring.contains(terminal) {
+                hub.deferred.push((
+                    terminal.to_owned(),
+                    DeferredDuringRestore::Ended {
+                        status,
+                        program_status,
+                    },
+                ));
+                return;
+            }
+        }
         let at_ms = self.clock.now_ms();
         let _hold = self.resume.as_ref().map(|resume| resume.hold());
         let mut hub = self.lock();
@@ -1866,8 +2066,10 @@ impl TerminalHub {
 
     /// The person's own name for `id`; every list shows it from now on.
     ///
-    /// The helper's answer is not a lane input the caller may wait for on the
-    /// lane. The wait runs on this thread, between the check and the commit.
+    /// A saved title is committed, with its audit and its intent, before the
+    /// helper is told. The helper answer is not a lane input. An unknown
+    /// answer leaves the intent; the next inventory tells the helper the
+    /// committed title.
     pub fn rename(
         &self,
         owner: &TerminalOwner,
@@ -1875,165 +2077,234 @@ impl TerminalHub {
         title: String,
     ) -> Result<(), TerminalError> {
         if super::lane::on_this_thread() {
-            return self.with_terminal_tx(id, || self.rename_in(owner, id, title));
+            let plan = self.write_rename_intent(owner, id, title)?;
+            let Some(plan) = plan else {
+                return Ok(());
+            };
+            let Some(me) = self.me.upgrade() else {
+                return Ok(());
+            };
+            let id = id.to_owned();
+            let _started = std::thread::Builder::new()
+                .name("terminal-rename".into())
+                .spawn(move || {
+                    let key = id.clone();
+                    me.with_terminal_tx(&key, || {
+                        let _ = me.complete_rename(id, plan);
+                    });
+                });
+            return Ok(());
         }
         let owner = owner.clone();
         let id = id.to_owned();
         let key = id.clone();
         self.with_terminal_tx(&key, || {
-            let pending = self.on_lane({
+            let plan = self.on_lane({
                 let owner = owner.clone();
                 let id = id.clone();
                 let title = title.clone();
-                move |hub| hub.rename_pending(&owner, &id, &title)
+                move |hub| hub.write_rename_intent(&owner, &id, title)
             })?;
-            let Some(title) = pending else {
+            let Some(plan) = plan else {
                 return Ok(());
             };
-            let recorded = if let Some(engine) = &self.engine {
-                engine.rename_session(&id, &title)?
-            } else {
-                None
-            };
-            let title = match recorded {
-                Some(recorded) => recorded.title,
-                None => title,
-            };
-            self.on_lane(move |hub| hub.commit_rename(&owner, &id, title))
+            self.complete_rename(id, plan)
         })
     }
 
-    fn rename_pending(
-        &self,
-        owner: &TerminalOwner,
-        id: &str,
-        title: &str,
-    ) -> Result<Option<String>, TerminalError> {
-        let hub = self.lock();
-        let live = hub
-            .terminals
-            .iter()
-            .find(|live| live.entry.id == id && &live.owner == owner)
-            .ok_or(TerminalError::NotFound)?;
-        if live.entry.title == title {
-            return Ok(None);
-        }
-        Ok(Some(title.to_owned()))
-    }
-
-    fn rename_in(
-        &self,
-        owner: &TerminalOwner,
-        id: &str,
-        title: String,
-    ) -> Result<(), TerminalError> {
-        let Some(title) = self.rename_pending(owner, id, &title)? else {
-            return Ok(());
-        };
+    fn complete_rename(&self, id: String, plan: RenamePlan) -> Result<(), TerminalError> {
+        let title = plan.title().to_owned();
         let recorded = if let Some(engine) = &self.engine {
-            engine.rename_session(id, &title)?
+            engine.rename_session(&id, &title)
         } else {
-            None
+            Ok(None)
         };
-        let title = match recorded {
-            Some(recorded) => recorded.title,
-            None => title,
-        };
-        self.commit_rename(owner, id, title)
-    }
-
-    fn commit_rename(
-        &self,
-        owner: &TerminalOwner,
-        id: &str,
-        title: String,
-    ) -> Result<(), TerminalError> {
-        if let Some(resume) = &self.resume {
-            let _hold = resume.hold();
-            if let Some(mut saved) = self.saved_terminal(id, None) {
-                let before = saved.title.clone();
-                if before != title {
-                    let generation = saved.generation;
-                    saved.title = title.clone();
-                    let pending = resume.pending_for_save(id, generation, true);
-                    if let Err(error) = resume.commit(ResumeWrite {
-                        settings: None,
-                        phase: None,
-                        pending: Some(pending),
-                        save: vec![saved],
-                        remove: Vec::new(),
-                        audits: vec![ResumeAudit {
-                            at_ms: self.clock.now_ms(),
-                            fact: ResumeFact::Title,
-                            target: id.to_owned(),
-                            before: before.clone(),
-                            after: title.clone(),
-                            cause: ResumeCause::Person,
-                            initiator: resume::actor(owner),
-                        }],
-                    }) {
-                        drop(_hold);
-                        self.restore_title(id, &before, generation);
-                        return Err(TerminalError::Storage(error));
+        match recorded {
+            Ok(recorded) => {
+                let accepted = recorded
+                    .as_ref()
+                    .map(|recorded| recorded.title == title)
+                    .unwrap_or(true);
+                if !accepted {
+                    return Ok(());
+                }
+                match plan {
+                    RenamePlan::Stored(_) => {
+                        self.on_lane(move |hub| hub.clear_title_intent(&id))?;
+                    }
+                    RenamePlan::Live(_) => {
+                        self.on_lane(move |hub| hub.show_title(&id, title));
                     }
                 }
+                Ok(())
             }
-            let mut hub = self.lock();
-            if let Some(live) = hub
-                .terminals
-                .iter_mut()
-                .find(|live| live.entry.id == id && &live.owner == owner)
-            {
-                if live.entry.title != title {
-                    live.entry.title = title;
-                    self.announce(&mut hub, owner);
-                }
-            }
-            return Ok(());
+            Err(error) => Err(error),
         }
-        let mut hub = self.lock();
-        let live = hub
-            .terminals
-            .iter_mut()
-            .find(|live| live.entry.id == id && &live.owner == owner)
-            .ok_or(TerminalError::NotFound)?;
-        if live.entry.title != title {
-            live.entry.title = title;
-            self.announce(&mut hub, owner);
-        }
-        Ok(())
     }
 
-    fn restore_title(&self, id: &str, title: &str, generation: u64) {
+    /// Commit the target title before any helper effect. `None` means the
+    /// row already has it. A failed commit names no helper.
+    fn write_rename_intent(
+        &self,
+        owner: &TerminalOwner,
+        id: &str,
+        title: String,
+    ) -> Result<Option<RenamePlan>, TerminalError> {
+        let known = {
+            let hub = self.lock();
+            let live = hub
+                .terminals
+                .iter()
+                .find(|live| live.entry.id == id && &live.owner == owner)
+                .ok_or(TerminalError::NotFound)?;
+            (live.entry.title.clone(), live.saved.is_some())
+        };
+        if known.0 == title {
+            return Ok(None);
+        }
+        if !known.1 {
+            return Ok(Some(RenamePlan::Live(title)));
+        }
         let Some(resume) = &self.resume else {
+            return Ok(Some(RenamePlan::Live(title)));
+        };
+        let Some(mut saved) = self.saved_terminal(id, None) else {
+            return Ok(Some(RenamePlan::Live(title)));
+        };
+        let before = saved.title.clone();
+        if before == title {
+            self.show_title(id, title);
+            return Ok(None);
+        }
+        let generation = saved.generation;
+        saved.title = title.clone();
+        let _hold = resume.hold();
+        let pending = resume.pending_replacing(id, Some(ResumePending::Title { generation }));
+        resume
+            .commit(ResumeWrite {
+                settings: None,
+                phase: None,
+                pending: Some(pending),
+                save: vec![saved],
+                remove: Vec::new(),
+                audits: vec![ResumeAudit {
+                    at_ms: self.clock.now_ms(),
+                    fact: ResumeFact::Title,
+                    target: id.to_owned(),
+                    before,
+                    after: title.clone(),
+                    cause: ResumeCause::Person,
+                    initiator: resume::actor(owner),
+                }],
+            })
+            .map_err(TerminalError::Storage)?;
+        self.show_title(id, title.clone());
+        Ok(Some(RenamePlan::Stored(title)))
+    }
+
+    fn show_title(&self, id: &str, title: String) {
+        let mut hub = self.lock();
+        let Some(live) = hub.terminals.iter_mut().find(|live| live.entry.id == id) else {
             return;
         };
-        let restored = self
-            .engine
-            .as_ref()
-            .and_then(|engine| engine.rename_session(id, title).ok())
-            .is_some();
-        if restored {
+        if live.entry.title == title {
             return;
         }
-        let Some(saved) = resume
-            .store
-            .saved()
-            .into_iter()
-            .find(|saved| saved.id == id && saved.generation == generation)
-        else {
-            return;
+        live.entry.title = title;
+        let owner = live.owner.clone();
+        self.announce(&mut hub, &owner);
+    }
+
+    fn clear_title_intent(&self, id: &str) -> Result<(), TerminalError> {
+        let Some(resume) = &self.resume else {
+            return Ok(());
         };
-        let mut pending = resume.pending_map();
-        pending.insert(id.to_owned(), ResumePending::Title { generation });
-        let _ = resume.commit(ResumeWrite {
-            settings: None,
-            phase: None,
-            pending: Some(Resume::pending_list(&pending)),
-            save: vec![saved],
-            remove: Vec::new(),
-            audits: Vec::new(),
-        });
+        let _hold = resume.hold();
+        if !matches!(resume.pending_of(id), Some(ResumePending::Title { .. })) {
+            return Ok(());
+        }
+        let pending = resume.pending_replacing(id, None);
+        resume
+            .commit(ResumeWrite {
+                settings: None,
+                phase: None,
+                pending: Some(pending),
+                save: Vec::new(),
+                remove: Vec::new(),
+                audits: Vec::new(),
+            })
+            .map_err(TerminalError::Storage)
+    }
+
+    fn finish_restore(&self, id: &str, outcome: RestoreOpen) {
+        let deferred = {
+            let mut hub = self.lock();
+            hub.restoring.remove(id);
+            let mut kept = Vec::new();
+            hub.deferred.retain(|(deferred_id, event)| {
+                if deferred_id == id {
+                    kept.push(event.clone());
+                    false
+                } else {
+                    true
+                }
+            });
+            kept
+        };
+        if outcome == RestoreOpen::Failed {
+            if let Some(resume) = &self.resume {
+                let _hold = resume.hold();
+                let _ = resume.forget(
+                    id,
+                    resume::evidence(
+                        self.clock.now_ms(),
+                        ResumeFact::Forget,
+                        id,
+                        "saved",
+                        "gone",
+                        ResumeCause::Reconnect,
+                        "gateway",
+                    ),
+                );
+            }
+        }
+        for event in deferred {
+            match event {
+                DeferredDuringRestore::Resume(change) => self.resume_changed(id, change, 0),
+                DeferredDuringRestore::Ended {
+                    status,
+                    program_status,
+                } => self.ended(id, status, program_status),
+            }
+        }
+        if let Some(resume) = &self.resume {
+            resume.wake.notify_all();
+        }
+    }
+
+    /// The resume lock, once no restoration open is in flight. The lock is
+    /// not held while this waits, so the open can finish and release it.
+    fn hold_outside_restoration<'a>(&self, resume: &'a Resume) -> ResumeHold<'a> {
+        let caller = std::thread::current().id();
+        loop {
+            let mut body = resume.body();
+            while body.depth > 0 && body.owner != Some(caller) {
+                body = resume
+                    .wake
+                    .wait(body)
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+            }
+            if self.lock().restoring.is_empty() {
+                body.owner = Some(caller);
+                body.depth += 1;
+                drop(body);
+                return ResumeHold { resume };
+            }
+            let _waiting = resume
+                .wake
+                .wait(body)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
     }
 
     /// A connection went: every view it had goes with it.

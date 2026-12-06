@@ -96,6 +96,14 @@ impl TerminalHub {
     /// The engine took or dropped `terminal`'s record at `revision`.
     pub(super) fn resume_changed(&self, terminal: &str, change: ResumeChange, revision: u64) {
         let _ = revision;
+        {
+            let mut hub = self.lock();
+            if hub.restoring.contains(terminal) {
+                hub.deferred
+                    .push((terminal.to_owned(), DeferredDuringRestore::Resume(change)));
+                return;
+            }
+        }
         let Some(resume) = &self.resume else {
             return;
         };
@@ -280,7 +288,7 @@ impl TerminalHub {
             .as_ref()
             .ok_or(ResumeSettingsError::Unavailable)?;
         let requested = settings.checked().map_err(ResumeSettingsError::Invalid)?;
-        let _hold = resume.hold();
+        let _hold = self.hold_outside_restoration(resume);
         let was = resume.settings();
         tracing::info!(
             target: "nessa::terminal",
@@ -573,8 +581,8 @@ impl TerminalHub {
             .iter()
             .any(|live| live.entry.id == id && live.entry.ended.is_none());
         if live {
-            if let Some(engine) = &self.engine {
-                engine.retry_close(id);
+            if let Some(facts) = &self.facts {
+                facts.retry_close(id);
             }
             return;
         }
@@ -669,43 +677,50 @@ impl TerminalHub {
             {
                 hook();
             }
-            let Some(resume) = &self.resume else {
-                return;
+            let title = {
+                let Some(resume) = &self.resume else {
+                    return;
+                };
+                let _hold = resume.hold();
+                if !matches!(
+                    resume.pending_of(&id),
+                    Some(ResumePending::Title {
+                        generation: owed
+                    }) if owed == generation
+                ) {
+                    return;
+                }
+                let Some(saved) = resume
+                    .store
+                    .saved()
+                    .into_iter()
+                    .find(|saved| saved.id == id)
+                else {
+                    self.clear_pending(resume, &id);
+                    return;
+                };
+                if saved.generation != generation {
+                    self.clear_pending(resume, &id);
+                    return;
+                }
+                saved.title
             };
             let Some(engine) = &self.engine else {
                 return;
             };
-            let _hold = resume.hold();
-            if !matches!(
-                resume.pending_of(&id),
-                Some(ResumePending::Title {
-                    generation: owed
-                }) if owed == generation
-            ) {
+            if engine.rename_session(&id, &title).is_err() {
                 return;
             }
-            let Some(saved) = resume
-                .store
-                .saved()
-                .into_iter()
-                .find(|saved| saved.id == id)
-            else {
-                self.clear_pending(resume, &id);
+            let Some(resume) = &self.resume else {
                 return;
             };
-            if saved.generation != generation {
-                self.clear_pending(resume, &id);
-                return;
-            }
-            if engine.rename_session(&id, &saved.title).is_err() {
-                return;
-            }
+            let _hold = resume.hold();
             let unchanged = resume
                 .store
                 .saved()
                 .into_iter()
                 .find(|held| held.id == id)
-                .is_some_and(|held| held.title == saved.title && held.generation == generation);
+                .is_some_and(|held| held.title == title && held.generation == generation);
             if unchanged {
                 self.clear_pending(resume, &id);
             }
@@ -939,30 +954,39 @@ impl TerminalHub {
             return 0;
         };
         self.with_terminal_tx(id, || {
-            let _hold = resume.hold();
-            if matches!(
-                resume.pending_of(id),
-                Some(ResumePending::Forget {
-                    cause: ResumeCause::Person,
-                    ..
-                })
-            ) {
-                return 0;
-            }
-            let Some((request, shell, marked)) = self.restore_current(host, id) else {
-                return 0;
+            let planned = {
+                let _hold = resume.hold();
+                if matches!(
+                    resume.pending_of(id),
+                    Some(ResumePending::Forget {
+                        cause: ResumeCause::Person,
+                        ..
+                    })
+                ) {
+                    return 0;
+                }
+                let Some((request, shell, marked)) = self.restore_current(host, id) else {
+                    return 0;
+                };
+                #[cfg(test)]
+                if let Some(window) = resume
+                    .admission_window
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .take()
+                {
+                    window();
+                }
+                self.lock().restoring.insert(id.to_owned());
+                (request, shell, marked)
             };
-            #[cfg(test)]
-            if let Some(window) = resume
-                .admission_window
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .take()
-            {
-                window();
-            }
-            match self.open(request, shell) {
-                Err(TerminalError::Unavailable) => 0,
+            let (request, shell, marked) = planned;
+            let _restoration = Restoration {
+                hub: self,
+                id: id.to_owned(),
+            };
+            let outcome = match self.open(request, shell) {
+                Err(TerminalError::Unavailable) => RestoreOpen::Unavailable,
                 Ok(entry) => {
                     tracing::info!(
                         target: "nessa::terminal",
@@ -971,26 +995,16 @@ impl TerminalHub {
                         program = %marked.record.argv.first().map(String::as_str).unwrap_or(""),
                         "terminal program resumed after restart"
                     );
-                    1
+                    RestoreOpen::Started
                 }
                 Err(error) => {
                     tracing::warn!(target: "nessa::terminal", terminal = %id, ?error, "kept terminal program did not start");
-                    let _hold = resume.hold();
-                    let _ = resume.forget(
-                        id,
-                        evidence(
-                            self.clock.now_ms(),
-                            ResumeFact::Forget,
-                            id,
-                            "saved",
-                            "gone",
-                            ResumeCause::Reconnect,
-                            "gateway",
-                        ),
-                    );
-                    0
+                    RestoreOpen::Failed
                 }
-            }
+            };
+            let id = id.to_owned();
+            self.on_lane(move |hub| hub.finish_restore(&id, outcome));
+            usize::from(outcome == RestoreOpen::Started)
         })
     }
 

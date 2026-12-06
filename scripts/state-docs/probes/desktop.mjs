@@ -747,6 +747,16 @@ export const probes = [
     mutate: (spec) => spec.replace('/\\ audit\' = "person"', '/\\ audit\' = "helper"'),
   },
   {
+    document: "desktop-terminal-record",
+    name: "Owe a title without the person's audit",
+    expectedRules: ["TitleIntent"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ title = "same"\n  /\\ title\' = "owed"\n  /\\ audit\' = "person"',
+        '/\\ title = "same"\n  /\\ title\' = "owed"\n  /\\ audit\' = "helper"',
+      ),
+  },
+  {
     document: "desktop-terminal-helper",
     name: "Adopting the helper rebuilds its Ghostty model",
     expectedRules: ["KeptMeansAlive"],

@@ -267,7 +267,7 @@ struct State {
     peer: u32,
 }
 
-type FrameHook = std::sync::Arc<dyn Fn(HelperMessage) + Send + Sync>;
+type FrameHook = std::sync::Arc<dyn Fn(u64, HelperMessage) + Send + Sync>;
 
 struct Supervisor {
     spawner: Arc<dyn HelperSpawner>,
@@ -553,7 +553,7 @@ impl TerminalEngine for SupervisedEngine {
         }
     }
 
-    fn on_frames(&self, hook: std::sync::Arc<dyn Fn(HelperMessage) + Send + Sync>) {
+    fn on_frames(&self, hook: std::sync::Arc<dyn Fn(u64, HelperMessage) + Send + Sync>) {
         *self
             .supervisor
             .frames
@@ -561,9 +561,16 @@ impl TerminalEngine for SupervisedEngine {
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(hook);
     }
 
-    fn apply_frame(&self, message: HelperMessage) {
-        let link = self.supervisor.lock().link;
-        self.supervisor.on_message(link, message);
+    fn apply_frame(&self, epoch: u64, message: HelperMessage) {
+        self.supervisor.on_message(epoch, message);
+    }
+
+    fn mark_saturated(&self, epoch: u64, id: &str, connection: u64, view: &str) {
+        if self.supervisor.lock().link != epoch {
+            return;
+        }
+        self.supervisor
+            .note_saturated(id.to_owned(), connection, view.to_owned());
     }
 
     fn retry_close(&self, id: &str) {
@@ -634,8 +641,13 @@ impl TerminalEngine for SupervisedEngine {
             let state = self.supervisor.lock();
             state.phase == Phase::Ready || state.inventory_complete
         };
-        if !admitted && !self.supervisor.wait_ready(OPEN_WAIT) {
-            return Err(TerminalError::Unavailable);
+        if !admitted {
+            if super::lane::on_this_thread() {
+                return Err(TerminalError::Unavailable);
+            }
+            if !self.supervisor.wait_ready(OPEN_WAIT) {
+                return Err(TerminalError::Unavailable);
+            }
         }
         let mut state = self.supervisor.lock();
         if state.phase != Phase::Ready && !state.inventory_complete {
@@ -849,6 +861,7 @@ impl Supervisor {
         message: HelperMessage,
         wait: WaitOn,
     ) -> Result<(u64, Option<String>), TerminalError> {
+        super::lane::refuse_wait();
         #[cfg(test)]
         self.enter_control();
         let pending = Arc::new(OpenWait::new());
@@ -1291,6 +1304,7 @@ impl Supervisor {
     }
 
     fn wait_ready(&self, limit: Duration) -> bool {
+        super::lane::refuse_wait();
         let deadline = clock::os::now() + limit;
         let mut state = self.lock();
         loop {
@@ -1496,7 +1510,7 @@ impl Supervisor {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone();
         if let Some(hook) = hook {
-            hook(message);
+            hook(link, message);
         } else {
             self.on_message(link, message);
         }
@@ -2034,6 +2048,23 @@ mod delivery {
         let session = state.sessions.get("t").unwrap();
         assert!(!session.views.contains_key(&key));
         assert!(!session.redraw_pending.contains(&key));
+    }
+
+    #[test]
+    fn a_frame_is_applied_on_the_link_it_arrived_on() {
+        let (engine, _mailbox) = ready_session();
+        {
+            let mut state = engine.supervisor.lock();
+            state.link = 1;
+        }
+        {
+            let mut state = engine.supervisor.lock();
+            state.link = 2;
+        }
+        engine.apply_frame(1, HelperMessage::ThreadEnded { id: "t".into() });
+        assert!(engine.supervisor.lock().sessions.contains_key("t"));
+        engine.apply_frame(2, HelperMessage::ThreadEnded { id: "t".into() });
+        assert!(!engine.supervisor.lock().sessions.contains_key("t"));
     }
 
     #[test]
@@ -2660,7 +2691,7 @@ mod delivery {
         let (engine, _mailbox) = ready_session();
         let order = Arc::new(Mutex::new(Vec::new()));
         let recorded = Arc::clone(&order);
-        engine.on_frames(Arc::new(move |message| {
+        engine.on_frames(Arc::new(move |_epoch, message| {
             let name = match &message {
                 HelperMessage::Inventory { .. } => "inventory",
                 HelperMessage::Exited { .. } => "exited",

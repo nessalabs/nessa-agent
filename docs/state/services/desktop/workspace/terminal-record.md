@@ -16,7 +16,7 @@ model:
 
 # Terminal record lane
 
-One lane thread owns a terminal's lifecycle. The helper reader forwards every raw frame, in arrival order, and does not look a destination up. The gateway store is the only saved-command store. A person action commits an intent, including the initiator, before the helper is asked to kill a shell. Completion does not change that initiator. Waiting for the helper to answer is not an input. A failed commit leaves the store unchanged.
+One lane thread owns a terminal's lifecycle. The helper reader forwards every raw frame, in arrival order, and does not look a destination up. The enqueue caps output bytes for one session and never drops a lifecycle frame. Each frame keeps the link epoch it arrived on. The gateway store is the only saved-command store. A person action commits an intent, including the initiator, before the helper is asked to kill a shell or to take a new title. Completion does not change that initiator. An unknown rename leaves the title intent. Waiting for the helper to answer is not an input, and no lock is held across a wait on the lane. A failed commit leaves the store unchanged.
 
 ```mermaid
 stateDiagram-v2
@@ -29,6 +29,6 @@ An exit noted while inventory is the current input stays queued. The lane binds 
 
 ## Model coverage
 
-One terminal. The model checks that an exit is not applied before the row is bound, and that a person's close is audited as that person because the intent wrote the initiator before completion.
+One terminal. The model checks that an exit is not applied before the row is bound, that a person's close is audited as that person because the intent wrote the initiator before completion, and that a title the helper still owes was audited as that person when the intent was written.
 
 Not modelled: more than one terminal, the helper process itself ([supervised terminal helper](terminal-helper.md)), or frame budgets. The helper keeps no saved-command revision, so the explicit-forget revision gap does not remain. Safety only. No progress claim. The gateway tests of the lane are the execution evidence; this model is not.
