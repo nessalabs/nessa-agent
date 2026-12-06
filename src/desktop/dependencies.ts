@@ -718,6 +718,7 @@ function windowReached(
         if (typeof found === "string") return found
         return {
           gatewayId: found.gatewayId,
+          organizationId: found.organizationId,
           client: found.organization as unknown as NessaClient,
         }
       },

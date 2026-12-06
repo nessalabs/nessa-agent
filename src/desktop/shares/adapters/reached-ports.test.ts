@@ -26,7 +26,11 @@ function clients() {
     org: { linkStatus: async () => ({ gatewayKey: "mine" }) },
   } as unknown as NessaClient
   const ports = reachedPorts({
-    organization: async () => ({ gatewayId: "acme-gw", client: org }),
+    organization: async () => ({
+      gatewayId: "acme-gw",
+      organizationId: "acme",
+      client: org,
+    }),
     mac: async () => laptop,
     bridged: {
       credentialSource: (() => {}) as never,
@@ -49,7 +53,7 @@ describe("the reaches over the window's clients", () => {
     const organization = await ports.organization()
     if (typeof organization === "string") throw new Error(organization)
     const { offers } = await organization.offers()
-    expect(offers.map((offer) => offer.gatewayKey)).toEqual(["kais"])
+    expect(offers).toMatchObject([{ gatewayKey: "kais", from: "org:acme/kai" }])
   })
 
   it("asks for offers again only when the organizations the window is connected to change", () => {

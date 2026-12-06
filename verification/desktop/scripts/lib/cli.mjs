@@ -150,6 +150,7 @@ export const DEV_SERVER_ONLY = "not run: dev server only"
  * --mode prod` leaves them out (`checksUnder`) instead of running them.
  */
 export const devServerOnlyChecks = [
+  "shared-work",
   "panel-list-follow",
   "mode-publication",
   "local-tab-lifetimes",

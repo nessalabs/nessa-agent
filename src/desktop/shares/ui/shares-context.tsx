@@ -178,17 +178,18 @@ export function SharesProvider({
     if (!reached) return
     return () => void reached.stop()
   }, [reached])
+  const rereadReached = useCallback(() => reached?.read(pages), [reached, pages])
   const reachedValue = useMemo<ReachedNow>(
     () => ({
       reached: reachedNow,
       asked: () => reached?.asked() ?? 0,
-      reread: () => reached?.read(pages),
+      reread: rereadReached,
     }),
-    [reachedNow, reached, pages],
+    [reachedNow, reached, rereadReached],
   )
   useEffect(() => {
     if (!reached) return
-    const read = () => reached.read(pages)
+    const read = rereadReached
     read()
     const timer = window.setInterval(read, RECEIVED_EVERY_MS)
     window.addEventListener("focus", read)
@@ -198,7 +199,7 @@ export function SharesProvider({
       window.removeEventListener("focus", read)
       offOrganizations()
     }
-  }, [reached, pages])
+  }, [reached, rereadReached])
   return (
     <SharesContext.Provider value={gateway}>
       <ReceivedContext.Provider

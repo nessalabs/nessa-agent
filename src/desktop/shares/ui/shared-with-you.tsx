@@ -5,7 +5,13 @@ import { openSession } from "../../workspace/adapters/store/commands"
 import { LOCAL_GATEWAY_ID, qualifyEntityId } from "../../workspace/model/gateway-id"
 import { reachedGatewayId } from "../application/reached-gateways"
 import { reachedMore, reachedReading, reachedWork } from "../model/reached"
-import { accessLabels, receivedWork, subjectName, type Share } from "../model/shares"
+import {
+  accessLabels,
+  personSubject,
+  receivedWork,
+  subjectName,
+  type Share,
+} from "../model/shares"
 import { SharedIssue } from "./shared-issue"
 import { SharedProject } from "./shared-project"
 import {
@@ -44,6 +50,7 @@ export function SharedWithYouPage() {
         issueId={open.id}
         gatewayId={open.gatewayId}
         share={share}
+        onOpenChat={openSessionId}
         onClose={close}
       />
     )
@@ -120,7 +127,7 @@ function SharedList({ onOpen }: { onOpen: (target: OpenTarget) => void }) {
               share={
                 each.from === undefined
                   ? each.share
-                  : { ...each.share, owner: { kind: "person", id: each.from } }
+                  : { ...each.share, owner: personSubject(each.from) }
               }
               ownerName={offeredBy(each.from, known)}
               place={{
@@ -165,7 +172,7 @@ function offeredBy(
   from: string | undefined,
   known: Parameters<typeof subjectName>[1],
 ): string {
-  return known?.people.find((person) => person.id === from)?.name ?? "Someone"
+  return from === undefined ? "Someone" : subjectName(personSubject(from), known)
 }
 
 function ownerName(share: Share, known: Parameters<typeof subjectName>[1]): string {

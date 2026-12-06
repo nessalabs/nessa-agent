@@ -12,6 +12,7 @@ import {
   type ProjectChatsRead,
   type SharedChatRow,
   offeredAccess,
+  personSubject,
   reachingShare,
   receivedWork,
   shareStatus,
@@ -77,6 +78,21 @@ describe("shares as the window reads them", () => {
     expect(subjectName({ kind: "person", id: "p2" }, candidates)).toBe("Ada Lovelace")
     expect(subjectName({ kind: "person", id: "gone" }, candidates)).toBe("Someone")
     expect(subjectName({ kind: "group", id: "gone" }, candidates)).toBe("A team")
+  })
+
+  it("keeps a qualified principal distinct from a local person with the same id", () => {
+    const organization = { organizationId: "studio", name: "Studio" }
+    const candidates = {
+      people: [
+        { id: "kai", name: "Local Kai", you: false },
+        { id: "kai", name: "Studio Kai", you: false, organization },
+      ],
+      teams: [],
+      complete: true,
+    }
+    expect(subjectName(personSubject("org:studio/kai"), candidates)).toBe("Studio Kai")
+    expect(subjectName(personSubject("org:other/kai"), candidates)).toBe("Someone")
+    expect(subjectName(personSubject("kai"), candidates)).toBe("Local Kai")
   })
 
   it("offers end dates after now, each at the end of its day", () => {
