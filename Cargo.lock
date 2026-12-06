@@ -3944,6 +3944,7 @@ dependencies = [
  "sha2 0.10.9",
  "time",
  "tokio",
+ "tracing",
  "zeroize",
 ]
 
@@ -3952,7 +3953,12 @@ name = "nessa-aws-setup"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
+ "getrandom 0.3.4",
+ "nessa-aws",
+ "nessa-aws-setup",
  "nessa-timer",
+ "serde_json",
  "tokio",
 ]
 
