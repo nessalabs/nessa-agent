@@ -306,7 +306,7 @@ The lock is held from the read of the phase through the helper ask and the commi
 | `Starting` | First inventory, and the loaded bit is off | Helper accepts retention off. Files and pending entries go. Audit `Settings` | `Off` |
 | `Starting` | First inventory, and the loaded bit is on | Helper accepts retention on. Audit `Settings` | `On` |
 | `Starting` or `Off` | Person turns resume on | Enter `Reconciling` toward `On` (settings file and audit, `enabled` unchanged). Helper accepts. Then `enabled` and phase become `On` in the second commit | `On` |
-| `On` | Person turns resume off | Enter `Reconciling` toward `Off`. Helper accepts retention off. A live save the helper did not mark `Forgotten` becomes that terminal's `Forget` pending. Files, other pending entries, `enabled`, and the phase become `Off` in that same commit, with one `Forget` audit per removed file | `Off` |
+| `On` | Person turns resume off | Enter `Reconciling` toward `Off`. Helper accepts retention off. The helper record is cleared with no generation check. A live save the helper did not mark `Forgotten` becomes that terminal's `Forget` pending. Files, other pending entries, `enabled`, and the phase become `Off` in that same commit, with one `Forget` audit per removed file | `Off` |
 | `Reconciling` | Helper refuses | Phase returns to the phase the tell left. `enabled` unchanged. No file change | Previous `On` or `Off` |
 | `Reconciling` | Helper times out, or the socket drops | No further commit. The phase stays `Reconciling`. The next inventory or the next settings change retries the tell | `Reconciling` |
 | `On` | Program save, commit succeeds | File at that generation, audit `Saved`. A `Forget` pending for an older generation is cleared in this commit. A `Title` pending is rewritten at this generation in this commit | `On` |
@@ -314,6 +314,9 @@ The lock is held from the read of the phase through the helper ask and the commi
 | `On` | Program forget at the committed generation | File removed, audit `Forget`, pending cleared | `On` |
 | `On` | Program forget naming an older generation than the committed file | No commit. The file stays | `On` |
 | `On` | Deferred restore of one saved command | Re-read under the lock, through the launch and that session's first attach. File generation becomes the new helper's starting revision. Audit `Saved` | `On` |
+| `On` | Close outcome unknown | That person's `Forget` pending is written. The file stays. No audit yet | `On` |
+| `On` | That terminal ends, or inventory drops it, and the pending entry is that person's close | File removed, audit `Forget` with that person, pending cleared, in that commit | `On` |
+| `On` | Close refused | That pending entry is cleared. The file stays. No audit | `On` |
 | Any | Person forget or disable waits on this lock | It runs after the transition that holds the lock commits. It does not commit between a re-read and a launch | The later transition |
 
 A later attach of a view stays the terminal transaction it is now. It does not hold this lock while the data queue waits. An inventory that finds the phase already `On` or `Off` does not apply the `Starting` rows. A save notification dropped because the phase was not yet `On` stays on the helper record, and the next inventory commits it.
@@ -324,7 +327,7 @@ A later attach of a view stays the terminal transaction it is now. It does not h
 | --- | --- |
 | A program save is stored only when the committed phase is `On`. Turning resume on writes `On` in the commit that follows the helper's accept. There is no second suppression flag. | A gateway that started with resume off drops every later save when an enable runs before the first inventory reconcile. A save reported while resume is off is stored anyway. |
 | `enabled`, the phase, the files, and the audit row change in one commit. A failed commit leaves all of them. A tell whose outcome is unknown leaves the phase `Reconciling` and does not set a dirty bit beside it. | A settings commit fails and the files are already gone. A timeout sets a dirty bit the next reconcile misses. Two settings updates read the bit before either commits. |
-| One pending entry per terminal, written only in a commit that writes that file. A save at a newer generation clears an older `Forget` pending and rewrites a `Title` pending, in that commit. A forget applies only when the committed generation is that generation or older. | A newer save is removed by an older pending forget. A title the helper has not taken back is dropped by the next save. A disable misses a save that never reached a file, because that save is still the one pending entry. |
+| One pending entry per terminal. A save or a title is written only in a commit that writes that file. An unknown close writes that person's `Forget` pending and leaves the file. A refusal clears it. The commit that removes the file writes the audit with that person and clears the pending. A save at a newer generation clears an older program `Forget` and rewrites a `Title` pending, in that commit. It does not clear the person's close. A forget applies only when the committed generation is that generation or older. | A newer save is removed by an older pending forget. A title the helper has not taken back is dropped by the next save. A disable misses a save that never reached a file, because that save is still the one pending entry. A later end of an unknown close is audited as the gateway. |
 | The generation a forget compares is the generation on the committed file. A restore commit sets that generation to the new helper's starting revision before the command is launched. | A program clear on a replacement helper leaves the file, because the file still carries the previous helper's generation and the new helper starts at revision 0. |
 | Startup reconcile, settings, forget, close, and deferred restore take the one lock from the read through the commit. Restore holds it through the launch. | A forget or a disable commits after a restore has re-read the file and before the command is launched. A settings change reads the retention bit while another settings change has not committed. |
 | The restart path does not depend on a second lock or a side flag. The helper keeps the shells, the next server reattaches, and the save of a restored command and its first attach are the restore transition above. | A frame from the previous socket, or a second adoption, is not this phase. Those stay as they are. |
@@ -333,12 +336,13 @@ A later attach of a view stays the terminal transaction it is now. It does not h
 
 This pull request keeps the restart path on top of this phase: the helper keeps the shells, the next server reattaches, and a save and the first attach of a restored command are one transition. Audit rows stay on every commit this phase makes.
 
-Two behaviors wait for a follow-up pull request. They are not more flags.
+An unknown close keeps that person as the terminal's one `Forget` pending. A later end or inventory drop removes the file and writes the audit with that person, in the same commit that clears the pending. A confirmed refusal clears the pending and leaves the file.
 
-- A close or a forget whose helper outcome is unknown leaves the file and writes no audit yet. The follow-up carries that person's initiator until the session ends or a later inventory drops the row, and that later delete is that person's audit.
+One behavior waits for a follow-up pull request. It is not another flag.
+
 - An explicit forget deletes only the revision the helper acknowledged. A save the helper accepted after that acknowledgement stays, even when this gateway's lock was held and the helper's own revision moved during the ask.
 
-Until [#1808](https://github.com/nessalabs/nessa-agent/issues/1808), an unknown close or forget leaves the file and writes no audit, and a forget commit removes the generation it read under the lock. That second gap is accepted here so this pull request does not keep patching it. #1808 is that follow-up: keep the person's close and forget when the helper outcome is unknown.
+Until [#1808](https://github.com/nessalabs/nessa-agent/issues/1808), a forget commit removes the generation it read under the lock. That gap is accepted here so this pull request does not keep patching it. #1808 is that follow-up.
 
 #### Review of this plan
 

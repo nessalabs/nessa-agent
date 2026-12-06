@@ -495,7 +495,7 @@ impl TerminalHub {
             }
             for id in &ids {
                 let generation = resume.file_generation(id).unwrap_or(0);
-                if engine.forget_resume(id, Some(generation)).is_err() {
+                if engine.forget_resume(id, None).is_err() {
                     pending.insert(
                         id.clone(),
                         ResumePending::Forget {
@@ -566,20 +566,32 @@ impl TerminalHub {
         }
     }
 
-    /// Retention is committed before the snapshot's saves, so a save in this
-    /// inventory is stored once the phase is `On`. On the helper's reader
-    /// thread the whole step moves off that thread, still in this order.
+    /// Rows are bound on the caller before this returns. That caller is the
+    /// helper reader, so a later exit finds the row. Retention asks the
+    /// helper, and the reader is who delivers the answer, so that ask and the
+    /// resume apply after it move off the reader. The apply does not mark a
+    /// bound row running again when an exit already landed.
     pub(super) fn sync_retention_after_inventory(
         self: &Arc<Self>,
         sessions: Vec<crate::terminal::ipc::InventorySession>,
         omitted: Vec<String>,
     ) {
+        self.bind_inventory_rows(&sessions, &omitted);
+        self.snapshot_applied
+            .store(true, std::sync::atomic::Ordering::Release);
         let hub = Arc::clone(self);
         let run = move || {
             hub.reconcile_retention();
-            hub.adopt(sessions, omitted, true);
-            hub.snapshot_applied
-                .store(true, std::sync::atomic::Ordering::Release);
+            for session in &sessions {
+                let bound = hub
+                    .lock()
+                    .terminals
+                    .iter()
+                    .any(|live| live.entry.id == session.id);
+                if bound {
+                    hub.reconcile_session(session);
+                }
+            }
             hub.reconcile_records();
         };
         if std::thread::current().name() == Some("terminal-helper-read") {
@@ -648,7 +660,12 @@ impl TerminalHub {
             return;
         }
         if let Some(engine) = &self.engine {
-            if engine.forget_resume(id, Some(generation)).is_err() {
+            let revision = if matches!(resume.phase(), ResumePhase::Off) {
+                None
+            } else {
+                Some(generation)
+            };
+            if engine.forget_resume(id, revision).is_err() {
                 return;
             }
         }
@@ -885,7 +902,7 @@ impl TerminalHub {
         }
         for id in &owed {
             let generation = resume.file_generation(id).unwrap_or(0);
-            if engine.forget_resume(id, Some(generation)).is_err() {
+            if engine.forget_resume(id, None).is_err() {
                 pending.insert(
                     id.clone(),
                     ResumePending::Forget {

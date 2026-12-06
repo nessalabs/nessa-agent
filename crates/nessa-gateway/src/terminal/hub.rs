@@ -273,8 +273,10 @@ impl Resume {
         let mut pending = self.pending_map();
         match pending.get(id) {
             Some(ResumePending::Forget {
-                generation: owed, ..
-            }) if *owed < generation => {
+                generation: owed,
+                cause,
+                ..
+            }) if *owed < generation && !matches!(cause, ResumeCause::Person) => {
                 pending.remove(id);
             }
             Some(ResumePending::Title { .. }) if title_commit => {
@@ -1008,6 +1010,23 @@ impl TerminalHub {
     }
 
     fn adopt(&self, sessions: Vec<ipc::InventorySession>, omitted: Vec<String>, reconcile: bool) {
+        self.adopt_sessions(sessions, omitted, reconcile, true);
+    }
+
+    /// Register inventory rows without applying their resume records. The
+    /// reader does this before it handles a later exit. Resume applies after
+    /// retention, and does not mark a row running again once an exit landed.
+    fn bind_inventory_rows(&self, sessions: &[ipc::InventorySession], omitted: &[String]) {
+        self.adopt_sessions(sessions.to_vec(), omitted.to_vec(), true, false);
+    }
+
+    fn adopt_sessions(
+        &self,
+        sessions: Vec<ipc::InventorySession>,
+        omitted: Vec<String>,
+        reconcile: bool,
+        apply_resume: bool,
+    ) {
         let _adopt = self
             .adopt_tx
             .lock()
@@ -1030,7 +1049,7 @@ impl TerminalHub {
                 .iter()
                 .any(|live| live.entry.id == session.id)
             {
-                if reconcile {
+                if reconcile && apply_resume {
                     self.reconcile_session(session);
                 }
                 continue;
@@ -1090,7 +1109,9 @@ impl TerminalHub {
                 });
                 self.announce(&mut hub, &owner);
             }
-            self.apply_resume(&id, session);
+            if apply_resume {
+                self.apply_resume(&id, session);
+            }
         }
         if !reconcile {
             return;
@@ -1508,6 +1529,10 @@ impl TerminalHub {
                 Err(error) => {
                     if !self.lock().terminals.iter().any(|live| live.entry.id == id) {
                         self.forget_kept(id, true, &initiator)?;
+                    } else if matches!(error, TerminalError::Unknown) {
+                        self.keep_close_initiator(id, &initiator)?;
+                    } else if matches!(error, TerminalError::Refused) {
+                        self.clear_refused_close(id, &initiator)?;
                     }
                     return Err(error);
                 }
@@ -1560,7 +1585,105 @@ impl TerminalHub {
         if self.close_owns(id) {
             return;
         }
-        let _ = self.forget_kept(id, false, "gateway");
+        let Some(resume) = &self.resume else {
+            return;
+        };
+        let _hold = resume.hold();
+        if resume.frozen() {
+            return;
+        }
+        let person = match resume.pending_of(id) {
+            Some(ResumePending::Forget {
+                cause: ResumeCause::Person,
+                initiator,
+                ..
+            }) => Some(initiator),
+            _ => None,
+        };
+        if let Some(initiator) = person {
+            let _ = resume.forget(
+                id,
+                resume::evidence(
+                    self.clock.now_ms(),
+                    ResumeFact::Forget,
+                    id,
+                    "saved",
+                    "gone",
+                    ResumeCause::Person,
+                    &initiator,
+                ),
+            );
+            return;
+        }
+        let _ = resume.forget(
+            id,
+            resume::evidence(
+                self.clock.now_ms(),
+                ResumeFact::Forget,
+                id,
+                "saved",
+                "gone",
+                ResumeCause::Helper,
+                "gateway",
+            ),
+        );
+    }
+
+    /// The close's helper outcome is unknown. The person's forget pending is
+    /// the only record of who closed it, until the file is removed or the
+    /// close is refused.
+    fn keep_close_initiator(&self, id: &str, initiator: &str) -> Result<(), TerminalError> {
+        let Some(resume) = &self.resume else {
+            return Ok(());
+        };
+        let generation = resume.file_generation(id).unwrap_or(0);
+        let pending = resume.pending_replacing(
+            id,
+            Some(ResumePending::Forget {
+                generation,
+                cause: ResumeCause::Person,
+                initiator: initiator.to_owned(),
+            }),
+        );
+        resume
+            .commit(ResumeWrite {
+                settings: None,
+                phase: None,
+                pending: Some(pending),
+                save: Vec::new(),
+                remove: Vec::new(),
+                audits: Vec::new(),
+            })
+            .map_err(TerminalError::Storage)
+    }
+
+    /// A confirmed refusal drops the close's pending entry and leaves the file.
+    fn clear_refused_close(&self, id: &str, initiator: &str) -> Result<(), TerminalError> {
+        let Some(resume) = &self.resume else {
+            return Ok(());
+        };
+        let matches = matches!(
+            resume.pending_of(id),
+            Some(ResumePending::Forget {
+                cause: ResumeCause::Person,
+                initiator: held,
+                ..
+            }) if held == initiator
+        );
+        if !matches {
+            return Ok(());
+        }
+        let pending = resume.pending_replacing(id, None);
+        resume
+            .commit(ResumeWrite {
+                settings: None,
+                phase: None,
+                pending: Some(pending),
+                save: Vec::new(),
+                remove: Vec::new(),
+                audits: Vec::new(),
+            })
+            .map_err(TerminalError::Storage)
     }
 
     fn thread_ended(&self, id: &str) {

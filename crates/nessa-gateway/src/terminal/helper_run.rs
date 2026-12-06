@@ -185,7 +185,7 @@ impl EngineEvents for HelperEvents {
         });
     }
 
-    fn resume(&self, terminal: &str, change: ResumeChange) {
+    fn resume(&self, terminal: &str, change: ResumeChange, _revision: u64) {
         let mut records = self
             .records
             .lock()
@@ -893,9 +893,9 @@ mod record_order {
             records: Arc::clone(&records),
             link: Arc::clone(&link),
         };
-        events.resume("t", saved("nvim"));
+        events.resume("t", saved("nvim"), 0);
         set_retention(&records, &link, false);
-        events.resume("t", saved("vim"));
+        events.resume("t", saved("vim"), 0);
         let pages = inventory(1, &records);
         let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
             panic!("snapshot");
@@ -907,7 +907,7 @@ mod record_order {
             other => panic!("retention off left the earlier save, got {other:?}"),
         }
         set_retention(&records, &link, true);
-        events.resume("t", saved("vim"));
+        events.resume("t", saved("vim"), 0);
         let pages = inventory(1, &records);
         let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
             panic!("snapshot");
@@ -1008,7 +1008,7 @@ mod record_order {
                     records: saving,
                     link: saved_link,
                 }
-                .resume("t", saved("nvim"));
+                .resume("t", saved("nvim"), 0);
             },
         );
         let messages = queued(&outbox);
@@ -1035,8 +1035,8 @@ mod record_order {
             records: Arc::clone(&records),
             link: Arc::clone(&link),
         };
-        events.resume("t", saved("nvim"));
-        events.resume("t", saved("vim"));
+        events.resume("t", saved("nvim"), 0);
+        events.resume("t", saved("vim"), 0);
         super::forget_resume(&records, &link, "t".into(), 1, Some(1));
         let pages = inventory(1, &records);
         let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
@@ -1072,7 +1072,7 @@ mod record_order {
             records: Arc::clone(&records),
             link: Arc::clone(&link),
         }
-        .resume("kept", saved("nvim"));
+        .resume("kept", saved("nvim"), 0);
         let saving = Arc::clone(&records);
         let saved_link = Arc::clone(&link);
         let forgetting = Arc::clone(&records);
@@ -1085,7 +1085,7 @@ mod record_order {
                     records: saving,
                     link: saved_link,
                 }
-                .resume("live", saved("vim"));
+                .resume("live", saved("vim"), 0);
             },
         );
         let messages = queued(&outbox);

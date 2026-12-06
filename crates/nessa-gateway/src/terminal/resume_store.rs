@@ -140,8 +140,9 @@ pub enum LeftPhase {
     Off,
 }
 
-/// One debt for one terminal. A commit writes it, or clears it, with that
-/// terminal's file and the audit row. A failed commit writes none of it.
+/// One debt for one terminal. A commit writes it or clears it. The commit
+/// that removes a file writes the audit and clears a close's pending entry.
+/// A failed commit writes none of it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum ResumePending {
