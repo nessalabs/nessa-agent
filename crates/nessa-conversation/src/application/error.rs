@@ -100,6 +100,7 @@ pub enum ConversationError {
     ChannelNotFound,
     ProfileRequired,
     ProfileNotUsable,
+    ModelAccountMissing,
     OwnerRequired,
     /// The conversation on disk names an agent this build has no adapter for.
     ///

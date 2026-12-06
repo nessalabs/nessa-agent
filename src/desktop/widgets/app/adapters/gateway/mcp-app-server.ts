@@ -116,6 +116,7 @@ const outcomes: Readonly<Record<ConversationErrorCode, Outcome>> = {
   [ConversationErrorCode.UnavailableAfterSave]: "failed",
   [ConversationErrorCode.ProfileRequired]: "failed",
   [ConversationErrorCode.ProfileNotUsable]: "failed",
+  [ConversationErrorCode.ModelAccountMissing]: "failed",
   [ConversationErrorCode.OwnerRequired]: "failed",
   [ConversationErrorCode.ConversationCapacity]: "failed",
   // An installed app over what it may keep or run, refused before anything

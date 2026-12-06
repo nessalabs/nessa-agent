@@ -24,13 +24,13 @@ use crate::conversation::application::{AppCallPolicyEvaluator, DroppedContexts, 
 use crate::conversation::infrastructure::CedarAppCallPolicyEvaluator;
 use crate::core::RunError;
 use crate::mcp_servers::{
-    application::{BuiltInServer, McpServerSettings, Unfinished},
+    application::{BuiltInServer, McpServerSettings, TeamSession, Unfinished},
     domain::{relay_arguments, ConfigurationKey},
     infrastructure::{
-        bind, built_in_digest, launch_digest, BoundRelay, ConfigCheck, ConfigFiles,
+        bind, built_in_digest, launch_digest, team_digest, BoundRelay, ConfigCheck, ConfigFiles,
         ConfigJsonStore, ConversationGrants, DurableMcpServerAudit, LaunchSettings, LiveMcpServers,
-        McpServerInspector, OsConfigFiles, OsTokens, Relay, ResourceTicketStore, TicketEvent,
-        TokenSource,
+        McpServerInspector, OsConfigFiles, OsTokens, Relay, ResourceTicketStore, TeamSlot,
+        TicketEvent, TokenSource,
     },
 };
 use crate::product::mcp_servers::list_fits;
@@ -41,6 +41,7 @@ use nessa_mcp_authorization::infrastructure::{
     FileAuthorizationAudit, FileRecords, HttpsOAuth, LoopbackCallback, OsEntropy, SystemAuthClock,
     TransportAuthorization,
 };
+use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_sdk::infrastructure::{
     acp::sessions::{McpServerList, McpServerSource, StandInSessions, StdioMcpServer},
     clock::RuntimeClock,
@@ -94,6 +95,9 @@ pub(super) struct McpComposition {
     /// unsent (`audit_context_drops`), once started: stopped beside the
     /// ticket recorder, after the conversations whose drops it records.
     pub(super) context_drop_recorder: Option<AuditRecorder>,
+    /// Which chats are a team's and what their stand-ins reach, filled once
+    /// the conversation service and the team's credentials are composed.
+    pub(super) team: TeamSlot,
     /// Which server and tools an MCP App may reach: the Cedar bundle,
     /// loaded and strictly validated once, for every conversation's apps.
     pub(super) app_policy: Arc<dyn AppCallPolicyEvaluator>,
@@ -268,6 +272,7 @@ pub(super) struct StandIns {
     key: ConfigurationKey,
     /// The servers the gateway serves itself, offered beside the configured.
     built_in: Vec<Arc<dyn BuiltInServer>>,
+    team: TeamSlot,
 }
 impl StandIns {
     /// Stand-ins for `servers`, run by `gateway` over `socket`, their digests
@@ -286,7 +291,59 @@ impl StandIns {
             socket: socket.to_str()?.to_owned(),
             key,
             built_in: Vec::new(),
+            team: TeamSlot::default(),
         })
+    }
+
+    /// These stand-ins, a team chat's read from `team`.
+    pub(super) fn with_team(mut self, team: TeamSlot) -> Self {
+        self.team = team;
+        self
+    }
+
+    fn team_stand_ins(
+        &self,
+        team: &[crate::mcp_servers::application::TeamStandIn],
+    ) -> Vec<StdioMcpServer> {
+        let built_in: Vec<_> = self
+            .built_in
+            .iter()
+            .filter(|server| !server.person_credentials())
+            .cloned()
+            .collect();
+        let room = nessa_sdk::infrastructure::acp::sessions::MAX_MCP_SERVERS
+            .saturating_sub(built_in.len());
+        let offered: Vec<_> = team.iter().collect();
+        if offered.len() > room {
+            tracing::warn!(
+                offered = offered.len(),
+                room,
+                "a profile has more remote connectors than an agent takes MCP servers; only the first are offered"
+            );
+        }
+        let mut stand_ins: Vec<StdioMcpServer> = offered
+            .into_iter()
+            .take(room)
+            .map(|stand_in| StdioMcpServer {
+                name: stand_in.name.clone(),
+                command: self.gateway.clone().into(),
+                args: relay_arguments(
+                    &self.socket,
+                    &stand_in.name,
+                    &team_digest(&self.key, stand_in),
+                ),
+            })
+            .collect();
+        stand_ins.extend(built_in.iter().map(|server| StdioMcpServer {
+            name: server.name().to_owned(),
+            command: self.gateway.clone().into(),
+            args: relay_arguments(
+                &self.socket,
+                server.name(),
+                &built_in_digest(&self.key, server.as_ref()),
+            ),
+        }));
+        stand_ins
     }
 
     /// These stand-ins, with the built-in servers beside them.
@@ -304,6 +361,26 @@ impl McpServerSource for StandIns {
             &self.key,
             &self.built_in,
         )
+    }
+
+    fn servers_for<'a>(
+        &'a self,
+        session: &'a SessionId,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Vec<StdioMcpServer>> + Send + 'a>> {
+        Box::pin(async move {
+            let Some(team) = self.team.get().cloned() else {
+                tracing::warn!(
+                    "a session opened before team connectors were wired; it gets no MCP servers"
+                );
+                return Vec::new();
+            };
+            let answer = team.opened(session).await;
+            match answer {
+                TeamSession::Personal => self.servers(),
+                TeamSession::Team(stand_ins) => self.team_stand_ins(&stand_ins),
+                TeamSession::Unknown => Vec::new(),
+            }
+        })
     }
 }
 
@@ -343,6 +420,15 @@ pub(super) async fn compose(
         return Err(RunError::Agent(
             "built-in MCP server names must be distinct".into(),
         ));
+    }
+    if built_in
+        .iter()
+        .any(|server| !crate::mcp_servers::domain::reserved_for_built_in(server.name()))
+    {
+        return Err(RunError::Agent(format!(
+            "built-in MCP server names must start with {}",
+            crate::mcp_servers::domain::BUILT_IN_SERVER_PREFIX
+        )));
     }
     let app_policy: Arc<dyn AppCallPolicyEvaluator> =
         Arc::new(CedarAppCallPolicyEvaluator::new().map_err(|_| {
@@ -386,8 +472,13 @@ pub(super) async fn compose(
         );
         return Ok(None);
     };
-    let Some(stand_ins) = StandIns::new(servers.clone(), gateway, socket, key.clone())
-        .map(|stand_ins| stand_ins.with_built_in(built_in.clone()))
+    let team = TeamSlot::default();
+    let Some(stand_ins) =
+        StandIns::new(servers.clone(), gateway, socket, key.clone()).map(|stand_ins| {
+            stand_ins
+                .with_built_in(built_in.clone())
+                .with_team(team.clone())
+        })
     else {
         tracing::error!(socket = %socket.display(), gateway = %gateway.display(), "MCP servers are off this run: the gateway's or the relay socket's path is not UTF-8");
         return Ok(None);
@@ -405,9 +496,10 @@ pub(super) async fn compose(
     let (ticket_ends, ticket_events) = unbounded_channel();
     Ok(Some(McpComposition {
         relay: Arc::new(built_in.into_iter().fold(
-            Relay::new(servers.clone(), grants, key.clone()),
+            Relay::new(servers.clone(), grants, key.clone()).with_team(team.clone()),
             |relay, server| relay.with_built_in(server),
         )),
+        team,
         key,
         servers,
         launches,

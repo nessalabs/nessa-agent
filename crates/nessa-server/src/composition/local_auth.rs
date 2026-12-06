@@ -52,10 +52,10 @@ use crate::{
         },
         infrastructure::{
             CedarToolPolicyEvaluator, DurableAgentToolAudit, DurableChangesAudit,
-            DurableConversationCreationAudit, DurableConversationDeletionAudit,
-            DurableConversationFileLinkAudit, DurableConversationModeAudit,
-            DurableConversationTurnOriginAudit, DurableDriveToolAudit, DurableMcpAppAudit,
-            DurableOwnershipAudit, DurableTrustedApps,
+            DurableConnectorUseAudit, DurableConversationCreationAudit,
+            DurableConversationDeletionAudit, DurableConversationFileLinkAudit,
+            DurableConversationModeAudit, DurableConversationTurnOriginAudit,
+            DurableDriveToolAudit, DurableMcpAppAudit, DurableOwnershipAudit, DurableTrustedApps,
         },
     },
 };
@@ -544,6 +544,7 @@ pub(super) async fn product_state(
         leader,
         organization.clone(),
         deployment_secrets.as_ref(),
+        telemetry.clone(),
     )?;
     let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
         CedarConversationAccessPolicy::new()
@@ -2003,6 +2004,10 @@ async fn conversations(
     service.bind_commands(storage.clone());
     service.bind_agent_tool_audit(Arc::new(
         DurableAgentToolAudit::new(root.join("audit").join("agent-tools"), clock.clone())
+            .map_err(|error| RunError::Agent(error.to_string()))?,
+    ));
+    service.bind_connector_use_audit(Arc::new(
+        DurableConnectorUseAudit::new(root.join("audit").join("connector-use"), clock.clone())
             .map_err(|error| RunError::Agent(error.to_string()))?,
     ));
     service.bind_changes_audit(Arc::new(

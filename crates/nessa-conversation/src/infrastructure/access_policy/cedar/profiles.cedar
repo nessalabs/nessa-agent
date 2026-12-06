@@ -103,7 +103,10 @@ when
   principal.organization == resource.organization &&
   context has profile &&
   context.profile.connectors.contains(resource.connectorId) &&
-  (principal in resource.owner || resource.ownerIsRoot)
+  (principal in resource.owner || resource.ownerIsRoot) &&
+  context has chat &&
+  context.chat.ownerKind == "group" &&
+  (resource.owner == context.chat.owner || resource.ownerIsRoot)
 };
 
 @id("team_chat.no_person_connector")
@@ -126,6 +129,32 @@ when
   principal in resource.owner &&
   resource.ownerKind == "group" &&
   !resource.deleted
+};
+
+@id("conversation.choose_runtime")
+permit (
+  principal is NessaConversation::Person,
+  action == NessaConversation::Action::"conversation.choose_runtime",
+  resource is NessaConversation::Conversation
+)
+when
+{
+  principal in resource.owner &&
+  principal.organization == resource.organization &&
+  !resource.deleted
+};
+
+@id("team_chat.runtime_from_profile")
+forbid (
+  principal,
+  action == NessaConversation::Action::"conversation.choose_runtime",
+  resource is NessaConversation::Conversation
+)
+when
+{
+  resource.ownerKind == "group" &&
+  context has teamProfiles &&
+  context.teamProfiles
 };
 
 @id("hosted.no_person_owner")
