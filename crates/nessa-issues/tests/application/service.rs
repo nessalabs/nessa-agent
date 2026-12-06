@@ -1476,6 +1476,14 @@ impl IssueStore for NoAudit {
     ) -> IssueFuture<'_, Vec<crate::application::ProjectCount>> {
         self.0.project_counts(owner)
     }
+    fn activity(
+        &self,
+        organization: OrganizationId,
+        from_ms: i64,
+        to_ms: i64,
+    ) -> IssueFuture<'_, Vec<crate::application::IssueActivity>> {
+        self.0.activity(organization, from_ms, to_ms)
+    }
     fn children(
         &self,
         owner: Owner,

@@ -5,7 +5,7 @@ pub mod price;
 
 pub use budget::{
     removal_fingerprint, Admission, BudgetScope, CostLimit, CostMicros, LimitPeriod, LimitsAt,
-    PeriodKey, MAX_COST_LIMITS,
+    PeriodKey, UtcDay, MAX_COST_LIMITS,
 };
 pub use ledger::{
     CacheRequest, CacheTtl, InputBucket, LedgerOutcome, LedgerRow, Reported, RequestId, RunRef,
