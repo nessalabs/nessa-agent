@@ -86,6 +86,17 @@ describe("the settings catalogue", () => {
     expect(showsTabs("about")).toBe(false)
   })
 
+  it("leaves a gated tab out of the strip and out of search while its gate is closed", () => {
+    const closed = () => false
+    expect(tabsOf("teams").map((tab) => tab.id)).toEqual(["teams", "usage"])
+    expect(tabsOf("teams", closed).map((tab) => tab.id)).toEqual(["teams"])
+    expect(showsTabs("teams", closed)).toBe(false)
+    const labels = (open?: () => boolean) =>
+      searchSettings("usage", () => true, open).map((match) => match.label)
+    expect(labels()).toContain("Usage & limits")
+    expect(labels(closed)).not.toContain("Usage & limits")
+  })
+
   it("never names a tab in the strip as its category is named, so no word shows twice at once", () => {
     for (const category of settingsCategories)
       if (showsTabs(category.id))

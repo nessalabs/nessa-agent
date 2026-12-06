@@ -35,8 +35,7 @@ import { moveRefusal } from "../../workspace/ui/move-refusal"
 import { groupRefusal } from "@nessa/client"
 import { DesktopIcon } from "../../ui/icons"
 import { CostLimitSection, useLimitEditor, type LimitScope } from "../../usage"
-import { TeamsContext, UsageContext } from "./teams-context"
-import { useLimits } from "./use-limits"
+import { LimitsContext, TeamsContext } from "./teams-context"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 
 /** What a just-made team is called until it is renamed. */
@@ -123,7 +122,7 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
     },
     [gateway, open, profilesRevision, rereadProfiles],
   )
-  const limits = useLimits(useContext(UsageContext))
+  const limits = useContext(LimitsContext)
   const limitNameOf = useCallback(
     (scope: LimitScope): string => {
       if (scope.kind === "organization") return tree?.root.name ?? ""
