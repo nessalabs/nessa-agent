@@ -8,7 +8,7 @@ summary: The transcript lays out every turn of a chat from the first read,
   screen reaches in any order, and keeps the reader's place as stand-ins turn
   into turns.
 parent: desktop-workspace
-sourceRevision: "140f988fc65b5278b6635248dfb6e5299e133295"
+sourceRevision: "bd7a8da80c9c7081d8c5a292f85d3fd8e6420409"
 sources:
   - src/desktop/workspace/ui/transcript/transcript.tsx
   - src/desktop/workspace/adapters/gateway/earlier-turns.ts
@@ -101,6 +101,8 @@ once the reader is several screens from the start and moving up. Either lands
 first and then lets the window hold it. A trackpad's momentum keeps sending
 wheel events after a fling. The transcript records wheel event timestamps
 before the jump so it can tell whether a stream was active at the press.
+A wheel queued during the stream can still continue it if the browser
+delivers the event after the timer that releases the landing position.
 
 | Event order | What the window does |
 | --- | --- |
