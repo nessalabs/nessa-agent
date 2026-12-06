@@ -32,7 +32,6 @@ export const plan = {
 
 const TEAM_ACCOUNT = "team-admin@team.test"
 
-/** The `connector.use` decisions the gateway recorded for `conversationId`. */
 const decided = (run) => (conversationId) => {
   const dir = join(
     run.stack.gateway.directory,
