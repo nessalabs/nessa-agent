@@ -35,6 +35,12 @@ export const probes = [
   },
   {
     document,
+    name: "Forget a close the leader could not send while the runner reconnects",
+    expectedRules: ["NoStrandedStandIn"],
+    mutate: off("KeepOwedCloses"),
+  },
+  {
+    document,
     name: "Serve a stand-in under any live grant, whatever chat it belongs to",
     expectedRules: ["OnlyOwnChatServed"],
     mutate: off("BoundToChat"),

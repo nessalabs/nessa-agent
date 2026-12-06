@@ -25,8 +25,11 @@ model:
     Connect: "A stand-in of the turn connects to the runner with a grant: the runner
       names its channel to the leader and the stand-in's hello follows as
       bytes."
-    LoseOpened: "The runner's connection drops with the opened frame on it; the
-      runner sends that frame once and replays only the bytes."
+    Drop: "The runner's connection drops: what was on its way either way is lost.
+      The runner dials again and replays the bytes of every stand-in the leader
+      does not serve. It does not say opened again."
+    Adopt: "The runner is adopted again: the leader may send, and sends the closes
+      it owes."
     Opened: "The opened frame reaches the leader: an admitted channel is held by the
       run table and served by the relay under a grant of the run's chat;
       anything else is told to close."
@@ -38,10 +41,10 @@ model:
     RunEnds: "The run ends in the leader's table: its channels end with it."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-06T15:52:22.808Z
+  date: 2026-12-06T16:34:45.263Z
   config: tla/services/gateway/SandboxMcpChannels.cfg
-  modelDigest: f74c0f4fe796becec334491fbc472222f394251d0d801ec6f1ca80499ce1ba9d
-  states: 861
+  modelDigest: 8971eb8fcca3f86ba4944e4817a3fd7fb5282abe36fbbb140e9f47e9a6a34d70
+  states: 1544
   held:
     - TypeOK
     - ServedOnlyInLiveRun
@@ -135,6 +138,17 @@ channel's end, the stand-in leaving and the run's end wake it too, and it
 then finds the channel gone and stops. This holds for the agent's own stream
 as well.
 
+## A close the leader cannot send yet
+
+A runner that dials again replays its unacknowledged bytes before it says it
+is adopted, and until then the leader may not send it run frames. A close
+for a channel the table does not hold has no stream to remember it, so the
+run's entry keeps it (`owed_closes`, at most `MAX_OWED_CLOSES`) and sends it
+in the step that follows adoption, once. A close for a channel the table
+does hold is remembered by that channel's stream and sent in the same step.
+The same holds for the last acknowledgement of a stand-in that left while
+the runner was reconnecting (`owed_acks`).
+
 ## What a channel's end settles
 
 A channel carries two counts besides its bytes: the gateway's writer that
@@ -172,6 +186,7 @@ same root.
 | Leave a run's channels served when the run ends | `ServedOnlyInLiveRun` |
 | Hold every channel a turn opens | `ChannelsBounded` |
 | Drop bytes on a channel the run table does not hold | `NoStrandedStandIn` |
+| Forget a close the leader could not send while the runner reconnects | `NoStrandedStandIn` |
 | Serve a stand-in under any live grant, whatever chat it belongs to | `OnlyOwnChatServed` |
 | Witness: a stand-in is served | `Witness` |
 | Witness: a second stand-in is served after the first one left | `Witness` |
@@ -189,7 +204,8 @@ defence is in the model and that the control removes the defence.
 | `Opened`: an opened frame reaches the leader after its run ended | `OpenOnlyLiveRun` | Hold a channel whose opened frame arrives after its run ended | `ServedOnlyInLiveRun` |
 | `RunEnds`: the run ends with stand-ins still connected | `CloseWithRun` | Leave a run's channels served when the run ends | `ServedOnlyInLiveRun` |
 | `Connect`: a turn starts stand-in after stand-in | `CapChannels` | Hold every channel a turn opens | `ChannelsBounded` |
-| `LoseOpened`: the connection drops with the opened frame on it | `AnswerUnknown` | Drop bytes on a channel the run table does not hold | `NoStrandedStandIn` |
+| `Drop`: the connection drops with the opened frame on it | `AnswerUnknown` | Drop bytes on a channel the run table does not hold | `NoStrandedStandIn` |
+| `Drop` then `Bytes`: the replayed bytes arrive before the runner is adopted again, when the leader may not send | `KeepOwedCloses` | Forget a close the leader could not send while the runner reconnects | `NoStrandedStandIn` |
 | `Connect`: a process in the sandbox presents another chat's grant | `BoundToChat` | Serve a stand-in under any live grant, whatever chat it belongs to | `OnlyOwnChatServed` |
 
 ## What the model leaves out
