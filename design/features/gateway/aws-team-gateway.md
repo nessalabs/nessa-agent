@@ -33,7 +33,7 @@ The app deploys its synthesized template as a change set.
 ## Plan
 
 - [x] `stack` The CDK app, its template, cdk-nag and the checks in CI, and the template in each release.
-- [ ] `setup-model` Model finding, creating and updating the stack from the app as a state machine and check it.
+- [x] `setup-model` Model finding, creating and updating the stack from the app as a state machine and check it: [the setup flow](../../../docs/state/services/gateway/aws-team-gateway-setup.md), 972 states, six rules, fourteen negative controls.
 - [ ] `setup` AWS setup in the app: profiles, find the stack, change set, progress.
 - [ ] `desktop` The desktop flow: Add a cloud, AWS, changes first, invite page.
 - [ ] `live-run` A run against a real account.
