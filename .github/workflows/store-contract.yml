@@ -51,7 +51,7 @@ jobs:
           node-version: 24
       - uses: ./.github/actions/pnpm-install
       - name: Lease contract on memory and Postgres, record store fenced on Postgres
-        run: cargo test -p nessa-deployment -p nessa-postgres -p nessa-sql
+        run: cargo test -p nessa-deployment -p nessa-postgres -p nessa-sql -p nessa-secrets
       - name: Browser sessions on the fenced Postgres store
         run: cargo test -p nessa-gateway --lib browser_session
       - name: Build the gateway
