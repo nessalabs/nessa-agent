@@ -128,4 +128,8 @@ impl LeaseHold for SandboxHold {
     fn end(&self, cause: LeaseEndCause) -> EnvironmentFuture<'_, LeaseRelease> {
         self.run.end(cause)
     }
+
+    fn accounted(&self) -> Option<EnvironmentFuture<'static, ()>> {
+        Some(self.run.accounted())
+    }
 }
