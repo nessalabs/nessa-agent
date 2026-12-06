@@ -102,9 +102,10 @@ function metadata(value: unknown): CredentialMetadata {
 }
 
 function precedes(left: Uint8Array, right: Uint8Array): boolean {
-  const common = Math.min(left.length, right.length)
-  for (let index = 0; index < common; index++) {
-    if (left[index] !== right[index]) return left[index]! < right[index]!
+  for (const [index, byte] of left.entries()) {
+    const other = right[index]
+    if (other === undefined) return false
+    if (byte !== other) return byte < other
   }
   return left.length < right.length
 }
