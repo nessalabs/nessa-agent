@@ -133,10 +133,11 @@ export function changesByPart(changes: readonly AwsChange[]): readonly PartChang
 }
 
 function counted(count: number, word: string): string | undefined {
-  return count === 0 ? undefined : `${count} ${word}`
+  if (count === 0) return undefined
+  return `${count} ${count === 1 ? "resource" : "resources"} ${word}`
 }
 
-/** "3 added, 1 replaced": what happens to a part, in words. */
+/** "3 resources added, 1 resource replaced": what happens to a part, in words. */
 export function partChangeWords(change: PartChange): string {
   return [
     counted(change.added, "added"),
@@ -146,6 +147,15 @@ export function partChangeWords(change: PartChange): string {
   ]
     .filter((words) => words !== undefined)
     .join(", ")
+}
+
+/** "Database, Files and Keys": the parts a change set leaves as they are. */
+export function untouchedParts(changes: readonly AwsChange[]): string {
+  const touched = new Set(changes.map((change) => partOf(change.kind)))
+  const names = awsParts.filter((part) => !touched.has(part.id)).map((part) => part.name)
+  const last = names.pop()
+  if (last === undefined) return ""
+  return names.length === 0 ? last : `${names.join(", ")} and ${last}`
 }
 
 /** Whether a change set deletes or replaces anything the stack has. */
@@ -273,6 +283,27 @@ export function profileDetail(profile: AwsProfile): string {
  */
 export function laterAnswer(shown: number, asked: number): boolean {
   return asked > shown
+}
+
+/**
+ * Something the page asks the gateway for. Not asked or not answered yet,
+ * asked and not answered (`refusal` is the gateway's code when it gave one),
+ * or known. No answer is never read as an empty one.
+ */
+export type Read<T> =
+  | { readonly state: "unread" }
+  | { readonly state: "failed"; readonly refusal?: string }
+  | { readonly state: "known"; readonly value: T }
+
+export const unread = { state: "unread" } as const
+
+/** "team.example.com": the name in an https origin, or the text as given when it is none. */
+export function hostOf(origin: string): string {
+  try {
+    return new URL(origin).host || origin
+  } catch {
+    return origin
+  }
 }
 
 export interface AwsFormFields {

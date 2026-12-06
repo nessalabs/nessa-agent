@@ -12,7 +12,9 @@ import { LoadingText } from "@nessa-ui/react/loading-text"
 import { PageHeader } from "@nessa-ui/react/page-header"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { AwsSetupErrorCode, type AwsProfile, type AwsSetupView } from "@nessa/client"
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { RadioList } from "../../teams/ui/radio-list"
+import { DesktopIcon } from "../../ui/icons"
 import type { AwsAnswer, AwsSetupGateway } from "../adapters/aws-setup-gateway"
 import {
   awsMoving,
@@ -20,13 +22,17 @@ import {
   awsParts,
   changesByPart,
   formToSend,
+  hostOf,
   laterAnswer,
   partChangeWords,
   profileDetail,
   takesAway,
+  unread,
+  untouchedParts,
   workRows,
   type AwsFormFields,
   type AwsPage,
+  type Read,
 } from "../model/aws-setup"
 import { BackButton } from "./back-button"
 import "./aws-setup.css"
@@ -57,22 +63,6 @@ const overtaken = new Set<string | undefined>([
   AwsSetupErrorCode.AwsSetupNotOpen,
 ])
 
-const check = (
-  <svg
-    viewBox="0 0 16 16"
-    width="14"
-    height="14"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <path d="m3.5 8.5 3 3 6-7" />
-  </svg>
-)
-
 type Press = "begin" | "plan" | "back" | "approve" | "remove" | "again" | "leave"
 
 export function AwsSetup({
@@ -82,12 +72,14 @@ export function AwsSetup({
 }: {
   gateway: AwsSetupGateway
   onBack: () => void
-  /** Join the team gateway at `origin`, as any person on the team does. */
-  onConnect: (origin: string) => void
+  /** Join the team gateway at `address`, as any person on the team does. */
+  onConnect: (address: string) => void
 }) {
-  const [view, setView] = useState<AwsSetupView | undefined>()
-  const [loaded, setLoaded] = useState(false)
-  const [profiles, setProfiles] = useState<readonly AwsProfile[] | undefined>()
+  const [setup, setSetup] = useState<Read<AwsSetupView | undefined>>(unread)
+  const view = setup.state === "known" ? setup.value : undefined
+  const [profiles, setProfiles] = useState<Read<readonly AwsProfile[]>>(unread)
+  const [tries, setTries] = useState({ profiles: 0, origin: 0 })
+  const [lost, setLost] = useState(false)
   const [chosen, setChosen] = useState<string | undefined>()
   const [region, setRegion] = useState("")
   const [fields, setFields] = useState<AwsFormFields>({
@@ -97,7 +89,7 @@ export function AwsSetup({
   })
   const [pressed, setPressed] = useState<Press | undefined>()
   const [message, setMessage] = useState("")
-  const [origin, setOrigin] = useState<string | undefined>()
+  const [origin, setOrigin] = useState<Read<string | undefined>>(unread)
   const order = useRef({ asked: 0, shown: 0 })
   const live = useRef(true)
   useEffect(() => {
@@ -115,80 +107,99 @@ export function AwsSetup({
       const asked = ++order.current.asked
       const answer = await run()
       if (!live.current || !laterAnswer(order.current.shown, asked)) return
-      order.current.shown = asked
       if (answer.ok) {
-        setView(answer.value)
-        setLoaded(true)
+        order.current.shown = asked
+        setSetup({ state: "known", value: answer.value })
+        setLost(false)
         if (!quiet) setMessage("")
         return
       }
-      if (overtaken.has(answer.refusal)) {
-        await ask(() => gateway.read(), true)
+      if (quiet) {
+        setLost(true)
+        setSetup((was) =>
+          was.state === "known" ? was : { state: "failed", refusal: answer.refusal },
+        )
         return
       }
-      if (!quiet) {
-        setLoaded(true)
-        setMessage(refusalWords(answer.refusal))
-      }
+      if (!overtaken.has(answer.refusal)) setMessage(refusalWords(answer.refusal))
+      await ask(() => gateway.read(), true)
     },
     [gateway],
   )
 
   useEffect(() => {
-    void ask(() => gateway.read(), false)
+    void ask(() => gateway.read(), true)
   }, [ask, gateway])
 
+  const known = setup.state === "known"
   const page: AwsPage = awsPage(view)
   const moving = awsMoving(view)
+  const reading = known && (moving || lost)
   useEffect(() => {
-    if (!moving) return
-    const timer = window.setInterval(
-      () => void ask(() => gateway.read(), true),
-      gateway.pollMs,
-    )
-    return () => window.clearInterval(timer)
-  }, [ask, gateway, moving])
-
-  const picking = loaded && (page === "profiles" || page === "looking")
-  useEffect(() => {
-    if (!picking || profiles !== undefined) return
+    if (!reading) return
     let wanted = true
+    let timer: number | undefined
+    const next = () => {
+      timer = window.setTimeout(() => {
+        void ask(() => gateway.read(), true).then(() => {
+          if (wanted) next()
+        })
+      }, gateway.pollMs)
+    }
+    next()
+    return () => {
+      wanted = false
+      window.clearTimeout(timer)
+    }
+  }, [ask, gateway, reading])
+
+  const picking = known && (page === "profiles" || page === "looking")
+  const profilesTry = tries.profiles
+  useEffect(() => {
+    if (!picking) return
+    let wanted = true
+    setProfiles(unread)
     void gateway.profiles().then((answer) => {
       if (!wanted) return
       if (!answer.ok) {
-        setProfiles([])
-        setMessage(refusalWords(answer.refusal))
+        setProfiles({ state: "failed", refusal: answer.refusal })
         return
       }
-      setProfiles(answer.value.profiles)
-      setChosen(
-        (last) =>
-          last ??
-          answer.value.profiles.find((profile) => profile.name === "default")?.name ??
-          answer.value.profiles[0]?.name,
+      const list = answer.value.profiles
+      setProfiles({ state: "known", value: list })
+      setChosen((last) =>
+        last !== undefined && list.some((profile) => profile.name === last)
+          ? last
+          : (list.find((profile) => profile.name === "default")?.name ?? list[0]?.name),
       )
     })
     return () => {
       wanted = false
     }
-  }, [gateway, picking, profiles])
+  }, [gateway, picking, profilesTry])
 
-  const setup = view?.setup
+  const open = view?.setup
   const named = page === "ready" || page === "update" || page === "not-serving"
   const seen = useRef(view)
   seen.current = view
+  const originTry = tries.origin
   useEffect(() => {
-    setOrigin(undefined)
-    const open = seen.current
-    if (!named || !open) return
+    setOrigin(unread)
+    const of = seen.current
+    if (!named || !of) return
     let wanted = true
-    void gateway.origin(open).then((answer) => {
-      if (wanted && answer.ok) setOrigin(answer.value)
+    void gateway.origin(of).then((answer) => {
+      if (!wanted) return
+      setOrigin(
+        answer.ok
+          ? { state: "known", value: answer.value }
+          : { state: "failed", refusal: answer.refusal },
+      )
     })
     return () => {
       wanted = false
     }
-  }, [gateway, named, setup, page])
+  }, [gateway, named, open, page, originTry])
 
   async function press(
     name: Press,
@@ -207,15 +218,58 @@ export function AwsSetup({
     })
   }
 
-  const chosenProfile = profiles?.find((profile) => profile.name === chosen)
+  const listed = profiles.state === "known" ? profiles.value : undefined
+  const picked = page === "looking" && view ? view.profile : chosen
+  const chosenProfile = listed?.find((profile) => profile.name === picked)
   const needsRegion = chosenProfile !== undefined && chosenProfile.region === undefined
   const form = formToSend(fields)
   const busy = pressed !== undefined
-  const host = origin === undefined ? undefined : new URL(origin).host
+  const address =
+    origin.state === "known" && origin.value !== undefined
+      ? hostOf(origin.value)
+      : undefined
+  const addressWords =
+    address ??
+    (origin.state === "unread"
+      ? "Reading its address…"
+      : origin.state === "failed"
+        ? "Nessa could not read its address."
+        : "The stack names no address yet.")
+  const readAddress = origin.state !== "unread" && address === undefined && (
+    <Button
+      variant="tinted"
+      size="30"
+      onClick={() => setTries((was) => ({ ...was, origin: was.origin + 1 }))}
+      data-aws-action="read-address"
+    >
+      Read the address again
+    </Button>
+  )
 
   let body: ReactNode
-  if (!loaded) {
+  if (setup.state === "unread") {
     body = <LoadingText className="devices-loading">Reading the setup</LoadingText>
+  } else if (setup.state === "failed") {
+    body = (
+      <>
+        <Heading title="Nessa could not read the setup">
+          {refusalWords(setup.refusal as AwsSetupErrorCode | undefined)}
+        </Heading>
+        <div className="devices-actions">
+          <Button
+            variant="inverse"
+            size="30"
+            onClick={() => {
+              setSetup(unread)
+              void ask(() => gateway.read(), true)
+            }}
+            data-aws-action="read"
+          >
+            Try again
+          </Button>
+        </div>
+      </>
+    )
   } else if (page === "profiles" || page === "looking") {
     const looking = page === "looking" || pressed === "begin"
     body = (
@@ -224,17 +278,36 @@ export function AwsSetup({
           Pick the AWS profile to set it up with. Nessa uses it only to create or update
           the stack. The gateway then runs under its own role.
         </Heading>
-        {profiles === undefined ? (
-          <LoadingText>Reading your AWS profiles</LoadingText>
-        ) : profiles.length === 0 ? (
+        {profiles.state === "unread" ? (
+          <LoadingText className="aws-loading">Reading your AWS profiles</LoadingText>
+        ) : profiles.state === "failed" ? (
+          <div className="aws-unread" data-aws-profiles-unread>
+            <p role="alert">
+              Nessa could not read your AWS profiles.{" "}
+              {refusalWords(profiles.refusal as AwsSetupErrorCode | undefined)}
+            </p>
+            <div className="devices-actions">
+              <Button
+                variant="tinted"
+                size="30"
+                onClick={() =>
+                  setTries((was) => ({ ...was, profiles: was.profiles + 1 }))
+                }
+                data-aws-action="read-profiles"
+              >
+                Try again
+              </Button>
+            </div>
+          </div>
+        ) : profiles.value.length === 0 ? (
           <p className="devices-muted" data-aws-empty>
             No AWS profiles are on this computer yet. Add one with the AWS command line
             tool (aws configure sso), then come back.
           </p>
         ) : (
           <ProfileList
-            profiles={profiles}
-            chosen={chosen}
+            profiles={profiles.value}
+            chosen={picked}
             disabled={looking}
             onChoose={setChosen}
           />
@@ -266,10 +339,14 @@ export function AwsSetup({
           >
             {looking ? "Checking…" : "Continue"}
           </Button>
-          {looking && <LoadingText>Looking for Nessa in this account</LoadingText>}
+          {looking && (
+            <LoadingText className="aws-loading">
+              Looking for Nessa in this account
+            </LoadingText>
+          )}
           {page === "looking" && view && (
             <Button
-              variant="plain"
+              variant="tinted"
               size="30"
               onClick={() => leave(view)}
               data-aws-action="stop"
@@ -303,11 +380,6 @@ export function AwsSetup({
           {where(view)}. Nessa will create one stack named Nessa that holds everything
           below.
         </Heading>
-        <SettingsGroup surface="flat" data-aws-parts>
-          {awsParts.map((part) => (
-            <SettingsRow key={part.id} label={part.name} detail={part.detail} />
-          ))}
-        </SettingsGroup>
         <form
           className="aws-form"
           onSubmit={(event) => {
@@ -332,22 +404,6 @@ export function AwsSetup({
             />
           </Field>
           <Field
-            label="Route 53 zone ID"
-            note="Optional. With it, Nessa adds the name’s record. Without it, you point the name at the gateway yourself."
-          >
-            <Input
-              value={fields.hostedZoneId}
-              placeholder="Z0123456789ABC"
-              autoComplete="off"
-              spellCheck={false}
-              disabled={planning}
-              onChange={(event) =>
-                setFields({ ...fields, hostedZoneId: event.target.value })
-              }
-              data-aws-field="hosted-zone"
-            />
-          </Field>
-          <Field
             label="Your email"
             note="You become the first admin and sign in with this."
           >
@@ -361,6 +417,23 @@ export function AwsSetup({
                 setFields({ ...fields, adminEmail: event.target.value })
               }
               data-aws-field="admin-email"
+            />
+          </Field>
+          <Field
+            wide
+            label="Route 53 zone ID"
+            note="Optional. With it, Nessa adds the name’s record. Without it, you point the name at the gateway yourself."
+          >
+            <Input
+              value={fields.hostedZoneId}
+              placeholder="Z0123456789ABC"
+              autoComplete="off"
+              spellCheck={false}
+              disabled={planning}
+              onChange={(event) =>
+                setFields({ ...fields, hostedZoneId: event.target.value })
+              }
+              data-aws-field="hosted-zone"
             />
           </Field>
           <p className="devices-muted aws-note">
@@ -377,10 +450,19 @@ export function AwsSetup({
             >
               {planning ? "Asking AWS…" : "Review what is created"}
             </Button>
-            {planning && <LoadingText>Asking AWS what this would create</LoadingText>}
+            {planning && (
+              <LoadingText className="aws-loading">
+                Asking AWS what this would create
+              </LoadingText>
+            )}
             {!planning && <AnotherProfile disabled={busy} onPress={() => leave(view)} />}
           </div>
         </form>
+        <SettingsGroup surface="flat" title="What Nessa creates" data-aws-parts>
+          {awsParts.map((part) => (
+            <SettingsRow key={part.id} label={part.name} detail={part.detail} />
+          ))}
+        </SettingsGroup>
       </>
     )
   } else if (page === "update") {
@@ -394,7 +476,7 @@ export function AwsSetup({
           <SettingsRow label="Stack" detail={`Nessa · ${view.region}`} />
           <SettingsRow
             label="Gateway"
-            detail={`${host ?? "Reading its address…"} · Nessa ${view.release} is out`}
+            detail={`${addressWords} · Nessa ${view.release} is out`}
           />
           <SettingsRow
             label="Sign-in"
@@ -405,8 +487,8 @@ export function AwsSetup({
           <Button
             variant="inverse"
             size="30"
-            disabled={origin === undefined || busy}
-            onClick={() => origin !== undefined && onConnect(origin)}
+            disabled={address === undefined || busy}
+            onClick={() => address !== undefined && onConnect(address)}
             data-aws-action="connect"
           >
             Connect
@@ -420,8 +502,15 @@ export function AwsSetup({
           >
             {planning ? "Asking AWS…" : `Update to ${view.release}…`}
           </Button>
-          {planning && <LoadingText>Asking AWS what the update changes</LoadingText>}
-          {!planning && <AnotherProfile disabled={busy} onPress={() => leave(view)} />}
+          {readAddress}
+          {planning && (
+            <LoadingText className="aws-loading">
+              Asking AWS what the update changes
+            </LoadingText>
+          )}
+          {!planning && (
+            <AnotherProfile plain disabled={busy} onPress={() => leave(view)} />
+          )}
         </div>
       </>
     )
@@ -429,6 +518,7 @@ export function AwsSetup({
     const create = view.offer !== "update"
     const parts = changesByPart(view.changes)
     const careful = takesAway(view.changes)
+    const untouched = create ? "" : untouchedParts(view.changes)
     body = (
       <>
         <Heading
@@ -461,6 +551,13 @@ export function AwsSetup({
               />
             ))
           )}
+          {untouched !== "" && !view.truncated && (
+            <SettingsRow
+              label="Everything else"
+              detail={`${untouched}: left as they are.`}
+              data-aws-untouched
+            />
+          )}
         </SettingsGroup>
         <div className="devices-actions">
           <Button
@@ -473,7 +570,7 @@ export function AwsSetup({
             {create ? "Create" : "Update"}
           </Button>
           <Button
-            variant="plain"
+            variant="tinted"
             size="30"
             disabled={busy}
             onClick={() => void press("back", () => gateway.back(view))}
@@ -503,7 +600,7 @@ export function AwsSetup({
               control={
                 row.state === "done" ? (
                   <span className="aws-done" role="img" aria-label="Done">
-                    {check}
+                    <DesktopIcon name="check" />
                   </span>
                 ) : undefined
               }
@@ -523,7 +620,7 @@ export function AwsSetup({
             label="Address"
             detail={
               <span className="devices-mono" data-aws-address>
-                {host ?? "Reading its address…"}
+                {addressWords}
               </span>
             }
           />
@@ -540,12 +637,13 @@ export function AwsSetup({
           <Button
             variant="inverse"
             size="30"
-            disabled={origin === undefined || busy}
-            onClick={() => origin !== undefined && onConnect(origin)}
+            disabled={address === undefined || busy}
+            onClick={() => address !== undefined && onConnect(address)}
             data-aws-action="connect"
           >
             Connect
           </Button>
+          {readAddress}
           <AnotherProfile disabled={busy} onPress={() => leave(view)} />
         </div>
       </>
@@ -588,7 +686,9 @@ export function AwsSetup({
           >
             {removing ? "Removing…" : "Remove it"}
           </Button>
-          {removing && <LoadingText>Removing the stack</LoadingText>}
+          {removing && (
+            <LoadingText className="aws-loading">Removing the stack</LoadingText>
+          )}
           {!removing && <AnotherProfile disabled={busy} onPress={() => leave(view)} />}
         </div>
       </>
@@ -597,7 +697,7 @@ export function AwsSetup({
     body = (
       <>
         <Heading title="The gateway is not answering yet">
-          The stack is in place, but {host ?? "the gateway"} does not answer on Nessa{" "}
+          The stack is in place, but {address ?? "the gateway"} does not answer on Nessa{" "}
           {view.release}. If its name is not in Route 53, point it at the
           GatewayPublicAddress output of the Nessa stack, then look again.
         </Heading>
@@ -618,27 +718,41 @@ export function AwsSetup({
   }
 
   const trouble = view?.trouble
-  const said =
-    message ||
-    (trouble?.code === AwsSetupErrorCode.AwsAuditUnavailable
+  const troubleWords =
+    trouble?.code === AwsSetupErrorCode.AwsAuditUnavailable
       ? refusalWords(AwsSetupErrorCode.AwsAuditUnavailable)
-      : trouble?.message)
+      : trouble?.message
+  const shown = setup.state === "known" ? page : setup.state
+  const sheet = useRef<HTMLDivElement>(null)
+  const opened = useRef(false)
+  useEffect(() => {
+    if (!opened.current) {
+      opened.current = true
+      return
+    }
+    const at = document.activeElement
+    if (!at || at === document.body) sheet.current?.focus()
+  }, [shown])
   return (
     <div
       className="devices-page devices-add-page aws-setup"
       data-devices-page="add-aws"
-      data-aws-page={loaded ? page : "reading"}
+      data-aws-page={shown === "unread" ? "reading" : shown}
       data-aws-step={view?.step}
     >
       <BackButton onBack={onBack} />
-      <div className="aws-page" key={loaded ? page : "reading"}>
+      <div className="aws-page" key={shown} ref={sheet} tabIndex={-1}>
         {body}
       </div>
-      {said && (
-        <p className="devices-muted aws-said" role="status" data-aws-message>
-          {said}
-        </p>
-      )}
+      <div className="aws-said" role="status">
+        {troubleWords && <p data-aws-trouble>{troubleWords}</p>}
+        {message && <p data-aws-message>{message}</p>}
+        {lost && known && (
+          <p className="devices-muted" data-aws-lost>
+            Nessa cannot reach its gateway. It keeps trying.
+          </p>
+        )}
+      </div>
     </div>
   )
 }
@@ -658,14 +772,17 @@ function Heading({ title, children }: { title: string; children: ReactNode }) {
 
 function AnotherProfile({
   disabled,
+  plain = false,
   onPress,
 }: {
   disabled: boolean
+  /** The third action of a row, after two that already carry weight. */
+  plain?: boolean
   onPress: () => void
 }) {
   return (
     <Button
-      variant="plain"
+      variant={plain ? "plain" : "tinted"}
       size="30"
       disabled={disabled}
       onClick={onPress}
@@ -679,14 +796,16 @@ function AnotherProfile({
 function Field({
   label,
   note,
+  wide = false,
   children,
 }: {
   label: string
   note: string
+  wide?: boolean
   children: ReactNode
 }) {
   return (
-    <label className="aws-field">
+    <label className="aws-field" data-wide={wide || undefined}>
       <span className="aws-field-label">{label}</span>
       {children}
       <span className="devices-muted aws-field-note">{note}</span>
@@ -705,38 +824,30 @@ function ProfileList({
   disabled: boolean
   onChoose: (name: string) => void
 }) {
-  const name = useId()
   return (
-    <SettingsGroup
-      surface="flat"
-      title="Profiles on this computer"
-      footnote="Read from your AWS config files. Nessa never stores AWS keys."
-      role="radiogroup"
-    >
-      {profiles.map((profile) => (
-        <label
-          key={profile.name}
-          className="aws-profile"
-          data-aws-profile={profile.name}
-          data-chosen={profile.name === chosen || undefined}
-        >
-          <input
-            type="radio"
-            className="aws-profile-radio"
-            name={name}
-            checked={profile.name === chosen}
-            disabled={disabled}
-            onChange={() => onChoose(profile.name)}
-          />
-          <span className="aws-profile-words">
-            <span className="devices-mono aws-profile-name">{profile.name}</span>
-            <span className="devices-muted aws-profile-detail">
-              {profileDetail(profile)}
+    <div className="aws-profiles">
+      <RadioList
+        flat
+        label="Profiles on this computer"
+        disabled={disabled}
+        items={profiles.map((profile) => ({
+          key: profile.name,
+          checked: profile.name === chosen,
+          onPick: () => onChoose(profile.name),
+          content: (
+            <span className="aws-profile-words" data-aws-profile={profile.name}>
+              <span className="devices-mono aws-profile-name">{profile.name}</span>
+              <span className="devices-muted aws-profile-detail">
+                {profileDetail(profile)}
+              </span>
             </span>
-          </span>
-          <span className="aws-profile-check">{check}</span>
-        </label>
-      ))}
-    </SettingsGroup>
+          ),
+        }))}
+      />
+      <p className="devices-muted aws-note">
+        Profiles on this computer, read from your AWS config files. Nessa never stores AWS
+        keys.
+      </p>
+    </div>
   )
 }

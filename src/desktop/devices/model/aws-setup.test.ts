@@ -115,11 +115,11 @@ it("reads a change set by part, in the order the parts are told", () => {
     change("AWS::Lambda::Function"),
   ])
   expect(parts.map((part) => [part.name, partChangeWords(part)])).toEqual([
-    ["Network", "2 added"],
-    ["Gateway", "1 changed, 1 replaced"],
-    ["Files", "1 removed"],
-    ["Sign-in", "1 added"],
-    ["Everything else", "1 added"],
+    ["Network", "2 resources added"],
+    ["Gateway", "1 resource changed, 1 resource replaced"],
+    ["Files", "1 resource removed"],
+    ["Sign-in", "1 resource added"],
+    ["Everything else", "1 resource added"],
   ])
   expect(changesByPart([])).toEqual([])
 })

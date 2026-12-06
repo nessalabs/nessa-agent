@@ -134,9 +134,7 @@ export default function DevicesView() {
       <AwsSetup
         gateway={gateway.awsSetup}
         onBack={list}
-        onConnect={(origin) =>
-          setPage({ kind: "add-organization", address: new URL(origin).host })
-        }
+        onConnect={(address) => setPage({ kind: "add-organization", address })}
       />
     )
   if (page.kind === "add-gateway" && gateway.gatewayPairing)

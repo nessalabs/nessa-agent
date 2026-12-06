@@ -183,7 +183,7 @@ it("walks a first setup from the profile to a ready gateway", async () => {
     "team.example.com",
   )
   await press("connect")
-  expect(onConnect).toHaveBeenCalledWith("https://team.example.com")
+  expect(onConnect).toHaveBeenCalledWith("team.example.com")
 })
 
 it("comes back to a setup that was left going", async () => {
@@ -195,9 +195,7 @@ it("comes back to a setup that was left going", async () => {
 it("asks for a region when the profile names none", async () => {
   const { gateway, asked } = gatewayAt(undefined)
   await show(gateway)
-  const bare = container.querySelector<HTMLInputElement>(
-    '[data-aws-profile="bare"] input',
-  )
+  const bare = container.querySelector<HTMLElement>('[data-aws-profile="bare"]')
   await act(async () => bare?.click())
   expect(
     container.querySelector<HTMLButtonElement>('[data-aws-action="continue"]')?.disabled,
@@ -259,7 +257,7 @@ it("shows what AWS said went wrong and offers another look", async () => {
   )
   await show(gateway)
   expect(page()).toBe("undone")
-  expect(container.querySelector("[data-aws-message]")?.textContent).toBe(
+  expect(container.querySelector("[data-aws-trouble]")?.textContent).toBe(
     "The bucket name is taken.",
   )
   await press("again")
@@ -273,4 +271,112 @@ it("closes the setup to use another profile", async () => {
   await press("another-profile")
   expect(asked).toEqual(["close"])
   expect(page()).toBe("profiles")
+})
+
+const refused = { ok: false } as const
+const has = (selector: string) => container.querySelector(selector) !== null
+const disabled = (action: string) =>
+  container.querySelector<HTMLButtonElement>(`[data-aws-action="${action}"]`)?.disabled
+
+it("does not read no answer as no setup: it offers no profile until it has read", async () => {
+  const { gateway } = gatewayAt(view("executing"))
+  const read = gateway.read
+  gateway.read = async () => refused
+  await show(gateway)
+  expect(page()).toBe("failed")
+  expect(has('[data-aws-action="continue"]')).toBe(false)
+  gateway.read = read
+  await press("read")
+  expect(page()).toBe("working")
+})
+
+it("does not read unread profiles as none, and asks again", async () => {
+  const { gateway } = gatewayAt(undefined)
+  const list = gateway.profiles
+  gateway.profiles = async () => refused
+  await show(gateway)
+  expect(has("[data-aws-profiles-unread]")).toBe(true)
+  expect(has("[data-aws-empty]")).toBe(false)
+  gateway.profiles = list
+  await press("read-profiles")
+  expect(has('[data-aws-profile="default"]')).toBe(true)
+})
+
+it("says when the address could not be read, and reads it again", async () => {
+  const { gateway } = gatewayAt(view("ready"))
+  const origin = gateway.origin
+  gateway.origin = async () => refused
+  await show(gateway)
+  expect(disabled("connect")).toBe(true)
+  expect(container.querySelector("[data-aws-address]")?.textContent).toBe(
+    "Nessa could not read its address.",
+  )
+  gateway.origin = origin
+  await press("read-address")
+  expect(container.querySelector("[data-aws-address]")?.textContent).toBe(
+    "team.example.com",
+  )
+  expect(disabled("connect")).toBe(false)
+})
+
+it("shows the profile the gateway is looking at, not the one last picked here", async () => {
+  const { gateway } = gatewayAt(view("looking", { profile: "bare" }))
+  await show(gateway)
+  const checked = container.querySelector('[role="radio"][aria-checked="true"]')
+  expect(
+    checked?.querySelector("[data-aws-profile]")?.getAttribute("data-aws-profile"),
+  ).toBe("bare")
+})
+
+it("keeps the setup it knows and says so while the gateway does not answer", async () => {
+  const { gateway, state } = gatewayAt(view("following"))
+  await show(gateway)
+  const read = gateway.read
+  gateway.read = async () => refused
+  await settle()
+  expect(page()).toBe("working")
+  expect(has("[data-aws-lost]")).toBe(true)
+  state.open = view("ready")
+  gateway.read = read
+  await settle()
+  expect(page()).toBe("ready")
+  expect(has("[data-aws-lost]")).toBe(false)
+})
+
+it("asks for one read at a time", async () => {
+  const { gateway } = gatewayAt(view("following"))
+  let open = 0
+  let most = 0
+  gateway.read = async () => {
+    open += 1
+    most = Math.max(most, open)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    open -= 1
+    return ok(view("following"))
+  }
+  await show(gateway)
+  await settle(120)
+  expect(most).toBe(1)
+})
+
+it("reads the setup again after any press the gateway refused", async () => {
+  const { gateway, state } = gatewayAt(view("foreign"))
+  gateway.close = async () => {
+    state.open = undefined
+    return { ok: false, refusal: AwsSetupErrorCode.AwsAuditUnavailable }
+  }
+  await show(gateway)
+  await press("another-profile")
+  expect(page()).toBe("profiles")
+  expect(container.querySelector("[data-aws-message]")?.textContent).toContain(
+    "could not keep its record",
+  )
+})
+
+it("names an address that is no origin as it was given", async () => {
+  const { gateway } = gatewayAt(view("ready"))
+  gateway.origin = async () => ok("not an origin")
+  const onConnect = await show(gateway)
+  await press("connect")
+  expect(onConnect).toHaveBeenCalledWith("not an origin")
 })

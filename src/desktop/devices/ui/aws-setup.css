@@ -1,7 +1,3 @@
-.aws-setup {
-  gap: 24px;
-}
-
 .aws-page {
   display: flex;
   flex-direction: column;
@@ -20,47 +16,18 @@
   transition: none;
 }
 
-.aws-profile {
-  display: flex;
-  min-height: 48px;
-  align-items: center;
-  gap: 14px;
-  padding: 8px 14px;
-  cursor: pointer;
-  transition: background-color var(--nessa-motion-duration-fast) ease;
+.aws-page:focus {
+  outline: none;
 }
 
-.aws-profile + .aws-profile {
-  border-top: 1px solid var(--hairline);
+.aws-profiles,
+.aws-unread {
+  display: grid;
+  gap: 10px;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .aws-profile:hover {
-    background: color-mix(
-      in oklab,
-      var(--foreground) var(--nessa-state-hover),
-      transparent
-    );
-  }
-}
-
-.aws-profile:has(:disabled) {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.aws-profile-radio {
-  position: absolute;
-  width: 1px;
-  height: 1px;
+.aws-unread p {
   margin: 0;
-  opacity: 0;
-}
-
-.aws-profile:has(:focus-visible) {
-  outline: var(--desktop-focus-outline);
-  outline-offset: -2px;
-  border-radius: var(--desktop-radius-sm);
 }
 
 .aws-profile-words {
@@ -83,27 +50,22 @@
   font-size: var(--desktop-text-footnote);
 }
 
-.aws-profile-check {
-  display: flex;
-  flex: none;
-  opacity: 0;
-  transition: opacity var(--nessa-motion-duration-fast) ease;
-}
-
-.aws-profile[data-chosen] .aws-profile-check {
-  opacity: 1;
-}
-
 .aws-form {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 16px;
 }
 
 .aws-field {
   display: grid;
-  max-width: 360px;
+  align-content: start;
   gap: 6px;
+}
+
+.aws-field[data-wide],
+.aws-form > .aws-note,
+.aws-form > .devices-actions {
+  grid-column: 1 / -1;
 }
 
 .aws-field-label {
@@ -125,5 +87,18 @@
 }
 
 .aws-said {
-  padding: 0 14px;
+  display: grid;
+  gap: 6px;
+}
+
+.aws-said:empty {
+  display: none;
+}
+
+.aws-said p {
+  margin: 0;
+}
+
+.aws-loading {
+  font-size: var(--desktop-text-body);
 }
