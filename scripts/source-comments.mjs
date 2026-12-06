@@ -13,6 +13,7 @@ export const cleanRust = [
   "crates/nessa-deployment/",
   "crates/nessa-agent-launch/",
   "crates/nessa-sandbox/",
+  "crates/nessa-aws-setup/",
   "crates/nessa-sandbox-runner/",
   "crates/nessa-protocol/src/sandbox_runner.rs",
   "crates/nessa-protocol/tests/sandbox_runner.rs",
