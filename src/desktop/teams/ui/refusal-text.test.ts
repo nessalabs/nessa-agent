@@ -24,6 +24,9 @@ describe("refusalText", () => {
     expect(refusalText({ code: "person_standing_conflict", change: "rename" })).toBe(
       "That person changed just now. Try again.",
     )
+    expect(refusalText({ code: "person_last_admin", change: "delete" })).toBe(
+      "They’re the only admin. Make someone else an admin first.",
+    )
     expect(refusalText({ code: "toString", change: "delete" })).toBe(
       "That didn't go through. Try again.",
     )

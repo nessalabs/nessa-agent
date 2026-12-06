@@ -21,6 +21,9 @@
  *                                           or from range_start (bearer key)
  *   GET  /user_management/organization_memberships
  *                                           active members, paged (bearer key)
+ *   GET  /user_management/users             the active members' user records,
+ *                                           paged (bearer key)
+ *   GET  /user_management/users/{id}        one user record (bearer key)
  * ```
  *
  * The directory starts empty. `member(user, role)` adds or changes a
@@ -72,7 +75,7 @@ export async function startFakeOidc({
   const codes = new Map()
   const refreshable = new Map()
   const profiles = new Map()
-  const asked = { events: 0, memberships: 0, token: 0, refused: 0 }
+  const asked = { events: 0, memberships: 0, users: 0, token: 0, refused: 0 }
   let issuesRefreshTokens = refreshTokens
   let signInAs = null
   let lifetime = ttl
@@ -115,6 +118,20 @@ export async function startFakeOidc({
       ...(emailVerified === "absent" ? {} : { email_verified: emailVerified }),
       ...(name === undefined ? {} : { name }),
       ...(groups === undefined ? {} : { [groupsClaim]: groups }),
+    }
+  }
+
+  const userRecord = (user) => {
+    const { email = `${user}@stress.example`, emailVerified = true, name } =
+      profiles.get(user) ?? {}
+    const [first, ...rest] = (name ?? "").split(" ")
+    return {
+      object: "user",
+      id: user,
+      email,
+      email_verified: emailVerified === true,
+      first_name: first || null,
+      last_name: rest.join(" ") || null,
     }
   }
 
@@ -291,6 +308,32 @@ export async function startFakeOidc({
           data,
           list_metadata: { after: more ? data.at(-1).id : null },
         })
+      }
+      if (url.pathname === "/user_management/users") {
+        if (!keyed) return json(response, 401, { message: "Unauthorized" })
+        asked.users += 1
+        if (url.searchParams.get("organization_id") !== FAKE_OIDC_ORGANIZATION)
+          return json(response, 422, { code: "invalid_organization" })
+        const active = [...memberships.values()]
+          .filter((each) => each.status === "active")
+          .map((each) => userRecord(each.user_id))
+        const after = url.searchParams.get("after")
+        const from = after ? active.findIndex((each) => each.id === after) + 1 : 0
+        const data = active.slice(from, from + pageSize)
+        const more = from + pageSize < active.length
+        return json(response, 200, {
+          object: "list",
+          data,
+          list_metadata: { after: more ? data.at(-1).id : null },
+        })
+      }
+      if (url.pathname.startsWith("/user_management/users/")) {
+        if (!keyed) return json(response, 401, { message: "Unauthorized" })
+        asked.users += 1
+        const user = decodeURIComponent(url.pathname.slice("/user_management/users/".length))
+        if (!memberships.has(user) && !profiles.has(user))
+          return json(response, 404, { code: "entity_not_found" })
+        return json(response, 200, userRecord(user))
       }
       json(response, 404, { error: "not_found" })
     } catch (error) {
