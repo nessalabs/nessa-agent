@@ -498,6 +498,21 @@ fn deployment_commands_parse_and_anything_else_prints_their_help() {
             confirm: "acme".into()
         })
     );
+    assert_eq!(
+        parse(&args(&[
+            "deployment",
+            "adopt-restore",
+            "--source-url",
+            "postgres://scratch",
+            "--confirm",
+            "acme"
+        ]))
+        .unwrap(),
+        Command::Deployment(DeploymentCommand::AdoptRestore {
+            source_url: "postgres://scratch".into(),
+            confirm: "acme".into()
+        })
+    );
     for help in [vec!["deployment"], vec!["deployment", "--help"]] {
         assert_eq!(
             parse(&args(&help)).unwrap(),
@@ -510,6 +525,23 @@ fn deployment_commands_parse_and_anything_else_prints_their_help() {
         vec!["deployment", "recreate", "--confirm", "--yes"],
         vec!["deployment", "check", "now"],
         vec!["deployment", "destroy"],
+        vec!["deployment", "adopt-restore", "--confirm", "acme"],
+        vec![
+            "deployment",
+            "adopt-restore",
+            "--source-url",
+            "--confirm",
+            "--confirm",
+            "acme",
+        ],
+        vec![
+            "deployment",
+            "adopt-restore",
+            "--confirm",
+            "acme",
+            "--source-url",
+            "postgres://scratch",
+        ],
     ] {
         assert_eq!(parse(&args(&refused)).unwrap_err(), DEPLOYMENT_HELP);
     }

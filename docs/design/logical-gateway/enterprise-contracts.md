@@ -858,6 +858,7 @@ pub enum AdminError { Held { until_lease_expiry: bool }, Deposed, NotThisDeploym
 pub trait DeploymentAdministration: Send + Sync + 'static {
     async fn schema_report(&self) -> Result<Vec<SchemaVersion>, AdminError>;
     async fn recreate(&self, confirm: &DeploymentId) -> Result<Recreated, AdminError>; // Recreated { before: Option<LeaseTerm>, after: LeaseTerm }
+    async fn restorable(&self, grant: &LeaseGrant, source: &RestoreSource) -> Result<(), AdminError>;
     async fn adopt_restore(&self, grant: &LeaseGrant, source: &RestoreSource) -> Result<LeaseTerm, AdminError>;
 }
 ```
@@ -876,6 +877,7 @@ Guarantees, each a case in the contract suite (memory and Postgres):
   - drops every schema of the deployment and makes its registered components again in one transaction. The new lease row gets a fresh incarnation from the column default. `r_<D>` belongs to event-stream: `recreate` calls its `PostgresStore::recreate_in` in the same transaction, which leaves an empty store whose fence is already at the new epoch, so the record store is never absent;
   - never lets the epoch go back, because every fence assumes it only rises. The new lease row starts at the highest of the old lease epoch and every fence it could read, plus one, and each fence it makes again is seeded to that epoch. A process of the old deployment is therefore refused by the new stores, and its `keep_alive` is `Lost`;
   - returns the term it ended and the new one (`Recreated`), which the command writes as `deployment.recreated` in `AuditSink`. As built (H-B), `AuditSink` is a port in `nessa-deployment` (`record(&AuditEvent { kind, initiator, fields })`, where an event cannot be built without its initiator; for an operator's command that is `operator:<login>` of the machine that ran it); its hosted adapter appends to `a_<D>.audit_events` (with the database user and client address the database saw), a schema no restore copies and no recreate drops. An audit write that fails, or does not answer within 30 seconds, fails the command, which says the recreate happened and reports no success.
+- **`restorable`** answers every refusal `adopt_restore` would give for this grant and source, and writes nothing. It is the same code as `adopt_restore` without the copy. The command asks it before it destroys any sandbox (§13.1 step 3), so a source that does not fit costs nothing; `adopt_restore` still checks again in its own transaction.
 - **`adopt_restore`** (§13):
   - refuses `Deposed` unless `grant` is the live lease;
   - refuses `Source` when the scratch copy's schema versions, tables or columns differ from the cell's, when the scratch copy is the cell's own running database (it can see a lock the cell's transaction holds; a point-in-time copy of the same cluster cannot, and is accepted), and when a fence in it is above `grant.epoch` (it is from another line, not from this deployment's past), and `Mismatch` when the cell's own versions are not this build's;
@@ -1305,6 +1307,8 @@ The cell manifest `deploy/hosted/cells/<cell>.toml` is non-secret. `render.mjs` 
 6. The egress starts (P2-H), or resumes D (P3), before the replicas. Every egress that serves D drops its cached term for D on the `ChangeNotify` wake on D's lease scope that the copy's commit sends, and reads it again before it forwards for D. The ledger `u_<D>` keeps the spend after T (`LedgerKeepsSpend`). Its refusal and revocation rows carry the old incarnation, so they never apply to restored turns (`NoStaleRowApplies`).
 7. The blob collector's grace is at least the restore window (`BlobsResolve`).
 8. The replicas start. The first acquire takes `grant.epoch + 1`.
+
+As built (H-B): the command checks the source with `restorable` between steps 2 and 3. It keeps the lease through step 5, because ending the sessions is a write to a fenced store at `grant.epoch`, and releases it last; `deployment.restored` is written right after the copy.
 
 Smoke: `deployment check`, then one sign-in and one turn. The HostedRestore baseline is 1059 states, with 16 probes.
 

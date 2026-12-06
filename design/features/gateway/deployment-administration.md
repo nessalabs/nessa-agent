@@ -7,10 +7,8 @@ fits the build they are about to run, can wipe a deployment and start it again
 empty, and can put a deployment back to an earlier point in time without a
 process from before the restore ever writing to it again. This is P2-H thread
 H-B. This file covers the port (`DeploymentAdministration`), its memory and
-Postgres adapters, and the commands `nessa deployment check` and
-`nessa deployment recreate`. The command `nessa deployment adopt-restore` comes
-in a later change, when the sandbox destroy step, `AuditSink` and
-`BrowserSessionStore::remove_all` it calls exist.
+Postgres adapters, and the commands `nessa deployment check`,
+`nessa deployment recreate` and `nessa deployment adopt-restore`.
 
 The restore order is the HostedRestore model
 (`docs/state/services/gateway/hosted-restore.md`). The contract is
@@ -30,10 +28,21 @@ The restore order is the HostedRestore model
   Required scenarios: a-restore-ends-every-session-in-one-journal-record, a-restored-record-that-keeps-a-session-is-refused-on-replay
 - **DADM-005**: `deployment.recreated` and `deployment.restored` go to `AuditSink`, whose hosted rows live in `a_<D>`. No restore copies that schema and no recreate drops it. Every event names its initiator: an `AuditEvent` cannot be made without one, and the hosted row also stores the database user and client address the database itself saw. `nessa deployment recreate` reads the operator's login before it changes anything and refuses when there is none. It writes its event only after the recreate happened, with the cause and the term before and after; a refused recreate writes none. The write gets 30 seconds. If the audit store refuses or does not answer, the recreate still stands, the command fails, says that the deployment was recreated and that its audit record was not written, and reports no success.
   Required scenarios: audit-records-outlive-a-recreate-and-a-restore, recreate-needs-this-deployments-id-and-a-free-lease, an-audit-that-fails-or-stalls-fails-the-command-and-says-the-recreate-happened
+- **DADM-006** [model]: `nessa deployment adopt-restore --source-url URL --confirm D` runs the restore in the model's order. It refuses another deployment's id and an operator with no login before it changes anything, and it is refused while a gateway of the deployment leads. As the leader it first asks `restorable`, the read-only half of `adopt_restore`, and a scratch copy that does not fit stops it with no sandbox destroyed. It then destroys every sandbox of the deployment and goes on only when each is gone; a sandbox that will not go stops it with nothing restored. It then calls `adopt_restore`, writes `deployment.restored` with the epoch and the store before and after, and ends every browser session with the reason `Restored`. A refused copy ends no session and writes no event. When the audit or the session removal fails after the copy, the command fails, says that the deployment was restored and names every step still owed (both, when both fail), and reports no success.
+  Model rules: gateway-hosted-restore#NoRetiredKeyAsked, gateway-hosted-restore#NoZombieEgress, gateway-hosted-restore#NoRevokedSession
+  Required scenarios: sandboxes-are-destroyed-before-the-copy-and-sessions-end-after-it, a-sandbox-that-will-not-go-stops-the-restore-before-the-copy, a-source-that-does-not-fit-destroys-no-sandbox, a-wrong-id-or-no-login-changes-nothing, a-refused-copy-ends-no-session-and-records-nothing, a-failed-audit-or-session-removal-is-reported-and-never-a-success
 
 A gateway that finds a part from another version does not start and does not
 change the database. The stress step `schemaRefusal` (in `two-replica.mjs`)
-holds that end to end with `check` and `recreate`.
+holds that end to end with `check` and `recreate`. The stress step
+`hostedRestore` runs `adopt-restore` against a real deployment and a scratch
+copy made with `pg_dump`: it is refused while a gateway leads and for another
+deployment's id, and afterwards the record store holds exactly what the restore
+point held, the audit has one `deployment.restored` row with the operator, and
+the next leader starts above the restore's epoch. A browser signs in before the restore
+point and another after it, and the command must end exactly the one the
+restore point held: the session journal is read after the copy and written at
+the restore's epoch.
 
 ## Adversarial review
 
@@ -124,11 +133,24 @@ through the same `owner` call. Every transaction that reads or writes a
 deployment's tables starts there, and the test restores from a scratch
 database owned by the role.
 
+The review before the first push of the restore command found that a scratch
+copy was first looked at inside `adopt_restore`, after every sandbox was
+destroyed, so a mistyped address cost a healthy deployment its sandboxes. The
+cause was a check that existed only inside the write. `restorable` is now the
+same code path as `adopt_restore` without the write (`with_source`), so the
+command asks before it destroys and the copy asks again in its own
+transaction. The same review found a failed session removal hid a failed audit
+write; the command now reports both.
+
 Known limits, recorded in the tracking issue: a store absent from both sides of
 a restore has no fence until its first open; a scratch copy that stalls holds the cell's locks until
 the operator stops the command; `recreate` reads the old lease
 through this build's columns, so a lease table whose columns changed must be
-dropped by hand; `recreate` does not destroy sandbox machines.
+dropped by hand; `recreate` does not destroy sandbox machines. The list of
+chats is still a file in each replica's data folder (P2-3 stage 4 moves it to
+the shared database), so a gateway that restarts on the same disk after a
+restore still lists a chat made after the restore point, with its records
+gone. Until then a restore must start its replicas on an empty data folder.
 
 ## Plan
 
@@ -138,7 +160,7 @@ dropped by hand; `recreate` does not destroy sandbox machines.
 - [x] `postgres` `PostgresAdministration`: the schemas are given as `SchemaLayout`s (never found by a name pattern), rows are copied in foreign-key order, sequences follow, liveness tables are not copied.
 - [x] `commands` `nessa deployment check` and `recreate`.
 - [x] `stress` `schemaRefusal`.
-- [ ] `restore-command` `nessa deployment adopt-restore` (§13.1 order) and the `hostedRestore` step.
+- [x] `restore-command` `nessa deployment adopt-restore` (§13.1 order) and the `hostedRestore` step.
 - [ ] `notify` the copy's commit wakes the deployment's lease scope, with the hosted egress that listens for it.
-- [x] `audit` `AuditSink` with memory and Postgres adapters; `recreate` writes `deployment.recreated`. `deployment.restored` comes with the restore command.
+- [x] `audit` `AuditSink` with memory and Postgres adapters; `recreate` writes `deployment.recreated`. The restore command writes `deployment.restored`.
 - [x] `sessions` `PersistentSessions::remove_all(RemovalReason::Restored)`.
