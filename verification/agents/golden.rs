@@ -8,9 +8,27 @@ pub fn golden_path(name: &str) -> PathBuf {
         .join(name)
 }
 
+fn sorted(value: &serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            let mut out = serde_json::Map::new();
+            for key in keys {
+                out.insert(key.clone(), sorted(&map[key]));
+            }
+            serde_json::Value::Object(out)
+        }
+        serde_json::Value::Array(items) => {
+            serde_json::Value::Array(items.iter().map(sorted).collect())
+        }
+        other => other.clone(),
+    }
+}
+
 pub fn assert_golden(name: &str, value: &serde_json::Value) {
     let path = golden_path(name);
-    let rendered = format!("{}\n", serde_json::to_string_pretty(value).unwrap());
+    let rendered = format!("{}\n", serde_json::to_string_pretty(&sorted(value)).unwrap());
     if std::env::var_os("NESSA_GOLDEN_WRITE").is_some() {
         std::fs::write(&path, &rendered).unwrap();
         return;
