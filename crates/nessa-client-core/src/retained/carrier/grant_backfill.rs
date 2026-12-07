@@ -228,8 +228,6 @@ pub(in crate::retained) fn recover_focused(
             break;
         };
         let fetched = fetch_held(connection, epoch, &pending);
-        // The caller and the selection can stop independently while Product
-        // reads. Their guards cover publication, so neither waits on network I/O.
         let _read =
             (!Arc::ptr_eq(&ending.stop, &focus.lifetime)).then(|| ending.stop.publication_lock());
         if ending.cancelled() {

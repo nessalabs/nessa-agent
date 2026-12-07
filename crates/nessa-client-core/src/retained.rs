@@ -249,6 +249,20 @@ pub struct ReaderAccess<'a> {
     pub client_id: &'a str,
 }
 
+/// Local selection for a retained peer read.
+pub struct FollowedRead<'a> {
+    /// Which granted transcripts the peer keeps.
+    pub rule: &'a FollowRule,
+    /// The peer is returning from a lost connection.
+    pub recovering: bool,
+}
+
+struct ReadSelection<'a> {
+    follow: Option<&'a FollowRule>,
+    #[cfg(feature = "joined-record-pilot")]
+    focus: Option<&'a GrantLiveSelection>,
+}
+
 /// What one read did.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ReadReport {
@@ -1269,9 +1283,11 @@ impl RetainedCache {
             budget,
             max_withdrawn,
             withdrawn,
-            None,
-            #[cfg(feature = "joined-record-pilot")]
-            None,
+            ReadSelection {
+                follow: None,
+                #[cfg(feature = "joined-record-pilot")]
+                focus: None,
+            },
         )
         .0
     }
@@ -1293,18 +1309,17 @@ impl RetainedCache {
     pub fn read_followed(
         &mut self,
         access: ReaderAccess<'_>,
-        follow: &FollowRule,
+        follow: FollowedRead<'_>,
         stop: &Arc<ReadStop>,
         budget: Duration,
         max_withdrawn: usize,
         withdrawn: &mut Vec<String>,
-        #[cfg(feature = "joined-record-pilot")] recovering: bool,
     ) -> (Result<ReadReport, ReadFailure>, bool) {
         #[cfg(feature = "joined-record-pilot")]
         let focus = self
             .grant_live
             .as_ref()
-            .filter(|_| recovering)
+            .filter(|_| follow.recovering)
             .and_then(|select| select());
         let (result, progressed) = self.read_in(
             access,
@@ -1312,9 +1327,11 @@ impl RetainedCache {
             budget,
             max_withdrawn,
             withdrawn,
-            Some(follow),
-            #[cfg(feature = "joined-record-pilot")]
-            focus.as_ref(),
+            ReadSelection {
+                follow: Some(follow.rule),
+                #[cfg(feature = "joined-record-pilot")]
+                focus: focus.as_ref(),
+            },
         );
         let retained = retained_page(&result, progressed);
         (result, retained)
@@ -2425,8 +2442,7 @@ impl RetainedCache {
         budget: Duration,
         max_withdrawn: usize,
         withdrawn: &mut Vec<String>,
-        follow: Option<&FollowRule>,
-        #[cfg(feature = "joined-record-pilot")] focus: Option<&GrantLiveSelection>,
+        selection: ReadSelection<'_>,
     ) -> (Result<ReadReport, ReadFailure>, bool) {
         let receiver = access.receiver.to_owned();
         let ending = Arc::new(Stopping::new(
@@ -2445,9 +2461,7 @@ impl RetainedCache {
             &offline,
             max_withdrawn,
             withdrawn,
-            follow,
-            #[cfg(feature = "joined-record-pilot")]
-            focus,
+            selection,
         );
         let progressed = self.progressed || withdrawn.len() > before;
         let end = read_end(result, stop.is_stopped(), ending.spent(), progressed);
@@ -2473,9 +2487,9 @@ impl RetainedCache {
         offline: &Arc<AtomicBool>,
         max_withdrawn: usize,
         withdrawn: &mut Vec<String>,
-        follow: Option<&FollowRule>,
-        #[cfg(feature = "joined-record-pilot")] focus: Option<&GrantLiveSelection>,
+        selection: ReadSelection<'_>,
     ) -> Result<ReadReport, ReadFailure> {
+        let follow = selection.follow;
         let receiver = Id::new(access.receiver).map_err(|_| ReadFailure::Protocol)?;
         // Local retention choice is independent of remote availability.
         if let (Some(rule), Some(scope)) = (follow, self.catalogue_scope(&receiver)?) {
@@ -2516,7 +2530,7 @@ impl RetainedCache {
             return Err(ReadFailure::ResetRequired);
         }
         #[cfg(feature = "joined-record-pilot")]
-        let focused_failure = match (saved.as_ref(), follow, focus) {
+        let focused_failure = match (saved.as_ref(), follow, selection.focus) {
             (Some(_), Some(rule), Some(focus))
                 if focus.scope.receiver() == &receiver
                     && focus.scope.origin() == scope.origin()
@@ -2605,7 +2619,7 @@ impl RetainedCache {
         let ids = self.live(&scope)?;
         let each = read_each(
             ids,
-            held_back.or(focused_failure),
+            held_read_failure(focused_failure, held_back),
             max_withdrawn,
             &mut Each {
                 reader: self,
@@ -2973,9 +2987,7 @@ fn read_each(
             None => {}
             Some(failure) if holds_back(failure) => {
                 complete = false;
-                if held != Some(ReadFailure::Quota) {
-                    held = Some(failure);
-                }
+                held = held_read_failure(held, Some(failure));
             }
             Some(failure @ (ReadFailure::Stopped | ReadFailure::Unreachable)) => {
                 return Err(held.unwrap_or(failure))
@@ -3002,6 +3014,17 @@ fn retained_page(result: &Result<ReadReport, ReadFailure>, progressed: bool) -> 
 /// A cache failure the rest of a read's withdrawals still go ahead past.
 fn holds_back(failure: ReadFailure) -> bool {
     matches!(failure, ReadFailure::Quota | ReadFailure::Cache)
+}
+
+fn held_read_failure(
+    earlier: Option<ReadFailure>,
+    later: Option<ReadFailure>,
+) -> Option<ReadFailure> {
+    if earlier == Some(ReadFailure::Quota) {
+        earlier
+    } else {
+        later.or(earlier)
+    }
 }
 
 /// The cache, over one read's connection.

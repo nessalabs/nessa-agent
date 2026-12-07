@@ -76,8 +76,8 @@ use nessa_auth::{
 };
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_client_core::retained::{
-    FollowRule, ReadFailure, ReadReport, ReadStop, ReaderAccess, ReaderRole, RetainedCache,
-    TranscriptAdvanced,
+    FollowRule, FollowedRead, ReadFailure, ReadReport, ReadStop, ReaderAccess, ReaderRole,
+    RetainedCache, TranscriptAdvanced,
 };
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -1085,18 +1085,18 @@ impl Shared {
                     access_epoch,
                     client_id: CLIENT_ID,
                 },
-                &rule,
+                FollowedRead {
+                    rule: &rule,
+                    recovering,
+                },
                 &stop,
                 budget,
                 WITHDRAWN_PER_READ,
                 &mut catalogue_withdrawn,
-                recovering,
             );
             if retained || catalogued.as_ref().is_ok_and(|report| report.moved) {
                 commands.note_shared_chats();
             }
-            // Cache reset and uncertain publication go back to the owning
-            // cycle before the same cache can accept another grant update.
             if matches!(
                 catalogued,
                 Err(ReadFailure::ResetRequired

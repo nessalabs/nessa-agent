@@ -389,6 +389,19 @@ fn a_held_quota_outlasts_a_stop_or_a_lost_connection() {
     }
 }
 
+#[test]
+fn a_held_quota_outranks_another_storage_failure_in_either_order() {
+    for (first, later) in [
+        (ReadFailure::Quota, ReadFailure::Cache),
+        (ReadFailure::Cache, ReadFailure::Quota),
+    ] {
+        assert_eq!(
+            held_read_failure(Some(first), Some(later)),
+            Some(ReadFailure::Quota)
+        );
+    }
+}
+
 fn progress(completed: u64, generation: u64) -> CatalogueProgress {
     let id = |text: &str| Id::new(text).unwrap();
     CatalogueProgress {
@@ -963,20 +976,66 @@ fn open_cache(clock: Arc<dyn MonotonicClock>) -> (tempfile::TempDir, RetainedCac
 #[tokio::test]
 async fn a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages() {
     use crate::read_only_sync::infrastructure::{
-        cache::fixtures::{plan, source_records},
-        gateway::tests::session::{peer, request, send},
+        cache::fixtures::{plan, source_long_pending_records},
+        gateway::tests::session::{connect, peer, request, send, PeerSocket},
     };
     use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
     use nessa_protocol::conversation::domain::{
         conversation_catalogue_schema, conversation_catalogue_stream,
     };
-    use nessa_protocol::product::{generated::product_method, passive_read::wire_scope};
-    use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame};
-    use nessa_sync::replication::{application::ReplicaStore, catalogue::CatalogueStore};
-    use serde_json::json;
+    use nessa_protocol::product::{
+        generated::product_method,
+        passive_read::wire_scope,
+        record_read::{decode_page_request, encode_page},
+    };
+    use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
+    use nessa_sync::replication::{
+        application::ReplicaStore,
+        catalogue::CatalogueStore,
+        domain::{Page, Record},
+    };
+    use serde_json::{json, Value};
+    use std::sync::mpsc;
+
+    fn respond(socket: &mut PeerSocket, ask: &RequestFrame, body: Value) {
+        send(
+            socket,
+            OutgoingMessage::Response(ResponseFrame::success(&ask.id, &body).unwrap()),
+        );
+    }
+
+    fn answer_record_head(socket: &mut PeerSocket, scope: &Scope, head: u64) {
+        let ask = request(socket);
+        assert_eq!(ask.method, product_method::CONVERSATION_RECORDS_HEAD);
+        respond(
+            socket,
+            &ask,
+            json!({"scope": wire_scope(scope), "head": head.to_string()}),
+        );
+    }
+
+    fn answer_page(socket: &mut PeerSocket, after: u64, record: Record) {
+        let ask = request(socket);
+        assert_eq!(ask.method, product_method::CONVERSATION_RECORDS_PAGE);
+        let requested =
+            decode_page_request(&serde_json::from_value(ask.params["request"].clone()).unwrap())
+                .unwrap();
+        assert_eq!(requested.after, after);
+        let text = encode_page(
+            &ask.id,
+            &requested,
+            Page {
+                request: requested.clone(),
+                records: vec![record],
+            },
+        )
+        .unwrap();
+        let reply: Value = serde_json::from_str(&text).unwrap();
+        respond(socket, &ask, reply["payload"].clone());
+    }
 
     let (root, mut cache) = open_cache(Arc::new(Still));
-    let (source, records) = source_records(root.path()).await;
+    let (source, mut records) = source_long_pending_records(root.path()).await;
     let receiver = Id::new("receiver").unwrap();
     let origin = Id::new("gateway").unwrap();
     let epoch = Id::new("epoch-3").unwrap();
@@ -988,9 +1047,15 @@ async fn a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages(
         source.schema().clone(),
         epoch.clone(),
     );
-    let mut first = records.into_iter().next().unwrap();
-    first.scope = scope.clone();
-    cache.cache.apply(plan(&scope, 0, vec![first])).unwrap();
+    for record in &mut records {
+        record.scope = scope.clone();
+    }
+    let head = records.last().unwrap().position;
+    assert!(head > 6);
+    cache
+        .cache
+        .apply(plan(&scope, 0, vec![records.remove(0)]))
+        .unwrap();
     cache
         .cache
         .commit_grant_entries(
@@ -1010,7 +1075,7 @@ async fn a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages(
         PrincipalId::new("owner").unwrap(),
     );
     let catalogue = Scope::new(
-        receiver,
+        receiver.clone(),
         origin,
         conversation_catalogue_stream(&owner),
         Id::new("catalogue-incarnation").unwrap(),
@@ -1020,36 +1085,63 @@ async fn a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages(
     CatalogueStore::begin(&mut cache.cache, &catalogue, None, 1).unwrap();
     let rule = FollowRule::new(vec![scope.stream().as_str().to_owned()], FOLLOW_KEEP_MAX).unwrap();
     let selection = GrantLiveSelection {
-        scope,
+        scope: scope.clone(),
         lifetime: ReadStop::new(),
     };
     cache.select_live_grants(move || Some(selection.clone()));
 
+    let next_record = records[4].clone();
+    let first_scope = scope.clone();
     let (endpoint, gateway) = peer(move |socket| {
-        let head = request(socket);
-        assert_eq!(head.method, product_method::CONVERSATION_CATALOGUE_HEAD);
-        send(
+        let first = request(socket);
+        assert_eq!(first.method, product_method::CONVERSATION_CATALOGUE_HEAD);
+        respond(
             socket,
-            OutgoingMessage::Response(
-                ResponseFrame::success(
-                    &head.id,
-                    &json!({"scope": wire_scope(&catalogue), "head":"2"}),
-                )
-                .unwrap(),
-            ),
+            &first,
+            json!({"scope": wire_scope(&catalogue), "head":"2"}),
         );
-        let next = request(socket);
-        assert_eq!(next.method, product_method::CONVERSATION_RECORDS_HEAD);
+        for (after, record) in (1..=4).zip(records) {
+            answer_record_head(socket, &first_scope, head);
+            answer_page(socket, after, record);
+        }
+        let metadata = request(socket);
+        assert_eq!(metadata.method, product_method::CONVERSATION_CATALOGUE_HEAD);
     });
     let _ = cache.read_followed(
         endpoint.reader_access(),
-        &rule,
+        FollowedRead {
+            rule: &rule,
+            recovering: true,
+        },
         &ReadStop::new(),
         Duration::from_secs(5),
         16,
         &mut Vec::new(),
-        true,
     );
+    gateway.join().unwrap();
+    assert_eq!(cache.transcript_progress(&scope).unwrap().downloaded, 5);
+    assert_eq!(
+        cache.cache.grant_cursor(receiver.as_str()).unwrap(),
+        Some(("grant-log".to_owned(), 1))
+    );
+
+    let conversation = ConversationId::new(scope.stream().as_str()).unwrap();
+    let next_scope = scope.clone();
+    let (release, wait) = mpsc::channel();
+    let (endpoint, gateway) = peer(move |socket| {
+        for _ in 0..4 {
+            answer_record_head(socket, &next_scope, head);
+        }
+        answer_page(socket, 5, next_record);
+        wait.recv_timeout(Duration::from_secs(3)).unwrap();
+    });
+    let connection = GatewayConnection::new(connect(&endpoint));
+    assert_eq!(
+        cache.records_bounded(&connection, &receiver, 3, conversation, false, 1),
+        Ok(Conversation::Read { complete: false }),
+    );
+    assert_eq!(cache.transcript_progress(&scope).unwrap().downloaded, 6);
+    release.send(()).unwrap();
     gateway.join().unwrap();
 }
 
