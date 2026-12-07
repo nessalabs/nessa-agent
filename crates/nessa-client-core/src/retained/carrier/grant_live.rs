@@ -24,10 +24,15 @@ pub(in crate::retained) struct GrantLiveSchedule {
     selection: GrantLiveSelection,
     worker: Option<GrantLiveWorker>,
     retry_at_ms: Option<u64>,
+    accepted: bool,
 }
 
 impl GrantLiveSchedule {
     pub(in crate::retained) fn owns(&self, conversation: &str) -> bool {
+        self.accepted && self.selects(conversation)
+    }
+
+    pub(in crate::retained) fn selects(&self, conversation: &str) -> bool {
         self.selection.scope.stream().as_str() == conversation
     }
 
@@ -65,6 +70,7 @@ impl RetainedCache {
                 selection: selected,
                 worker: None,
                 retry_at_ms: Some(self.clock.elapsed_ms()),
+                accepted: false,
             });
         }
         let Some(running) = schedule.as_mut() else {
@@ -89,7 +95,10 @@ impl RetainedCache {
         }
         if let Some(worker) = running.worker.as_mut() {
             match worker.tick(self, &running.selection.scope, &running.selection.lifetime) {
-                Ok(advanced) => self.progressed |= advanced,
+                Ok(advanced) => {
+                    self.progressed |= advanced;
+                    running.accepted |= worker.accepted;
+                }
                 Err(error) => {
                     tracing::debug!(?error, "selected retained live route ended");
                     running.retire();
@@ -115,11 +124,18 @@ struct ReceivedPage {
     page: OpenedPage,
 }
 
-pub(in crate::retained) struct GrantLiveWorker {
+enum LiveReadEvent {
+    Accepted,
+    Page(ReceivedPage),
+    Failed(ReadFailure),
+}
+
+struct GrantLiveWorker {
     stop: Arc<ReadStop>,
     requests: SyncSender<PendingPage>,
-    replies: Receiver<Result<ReceivedPage, ReadFailure>>,
+    replies: Receiver<LiveReadEvent>,
     armed: bool,
+    accepted: bool,
 }
 
 impl GrantLiveWorker {
@@ -148,6 +164,9 @@ impl GrantLiveWorker {
                         RecordCarrierMode::LivePage,
                     )?;
                     let session = bind_record(io, &scope)?;
+                    outgoing
+                        .try_send(LiveReadEvent::Accepted)
+                        .map_err(|_| ReadFailure::Stopped)?;
                     let route = if access.relay.is_some() {
                         "relay"
                     } else {
@@ -163,7 +182,7 @@ impl GrantLiveWorker {
                     outcome
                 })();
                 if let Err(error) = result {
-                    let _ = outgoing.try_send(Err(error));
+                    let _ = outgoing.try_send(LiveReadEvent::Failed(error));
                 }
             })
             .map_err(|_| ReadFailure::Unreachable)?;
@@ -172,6 +191,7 @@ impl GrantLiveWorker {
             requests,
             replies,
             armed: false,
+            accepted: false,
         })
     }
 
@@ -185,15 +205,19 @@ impl GrantLiveWorker {
             return Err(ReadFailure::Stopped);
         }
         let advanced = match self.replies.try_recv() {
-            Ok(Ok(received)) => {
+            Ok(LiveReadEvent::Accepted) => {
+                self.accepted = true;
+                false
+            }
+            Ok(LiveReadEvent::Page(received)) => {
                 self.armed = false;
                 cache.publish_grant_page(received, lifetime)?
             }
-            Ok(Err(error)) => return Err(error),
+            Ok(LiveReadEvent::Failed(error)) => return Err(error),
             Err(TryRecvError::Empty) => false,
             Err(TryRecvError::Disconnected) => return Err(ReadFailure::Unreachable),
         };
-        if !self.armed {
+        if self.accepted && !self.armed {
             let Some(pending) = cache.prepare_grant_page(scope)? else {
                 return Err(ReadFailure::Refused);
             };
@@ -215,12 +239,12 @@ impl Drop for GrantLiveWorker {
 fn receive_pages(
     session: &CapabilityRecordSession<RecordIo<DeadlineStream>>,
     requests: Receiver<PendingPage>,
-    replies: &SyncSender<Result<ReceivedPage, ReadFailure>>,
+    replies: &SyncSender<LiveReadEvent>,
 ) -> Result<(), ReadFailure> {
     let (mut authorizer, mut source) = session.live_parts();
     for pending in requests {
         let received = receive_page(&mut authorizer, &mut source, pending)?;
-        if replies.try_send(Ok(received)).is_err() {
+        if replies.try_send(LiveReadEvent::Page(received)).is_err() {
             break;
         }
     }

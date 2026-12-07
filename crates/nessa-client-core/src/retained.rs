@@ -1395,7 +1395,7 @@ impl RetainedCache {
                 .map_err(|error| cache_failure(&error))?;
             #[cfg(feature = "joined-record-pilot")]
             if let Some(selected) = &mut scheduled {
-                if removed.iter().any(|id| selected.owns(id)) {
+                if removed.iter().any(|id| selected.selects(id)) {
                     selected.retire();
                 }
             }
