@@ -3092,8 +3092,8 @@
       "properties": {
         "provider": {
           "type": "string",
-          "enum": ["claude", "codex"],
-          "description": "The harness that reported the limit. OpenCode is not a value."
+          "enum": ["claude", "codex", "antigravity"],
+          "description": "The harness that reported the limit. Agents that report no usage limits are not values."
         },
         "recovery": {
           "type": "string",
@@ -3109,6 +3109,18 @@
         "autoResuming": {
           "type": "boolean",
           "description": "True only when a continuation for this turn is scheduled or being delivered and the gateway preference is on."
+        },
+        "planName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "The plan of the account that hit the limit, as the agent reported it (AGENT-021)."
+        },
+        "upgradeUrl": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^https://[^/\\s]",
+          "description": "Where the person can upgrade that plan; only an https URL. Present only with planName."
         }
       },
       "required": ["provider", "recovery"]

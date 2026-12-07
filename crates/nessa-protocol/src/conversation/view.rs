@@ -434,6 +434,12 @@ pub struct ConversationUsageLimit {
     pub resets_at_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_resuming: Option<bool>,
+    /// The plan of the account that hit the limit, when the agent reports one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan_name: Option<String>,
+    /// Where the person can upgrade that plan: only an `https` URL.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upgrade_url: Option<String>,
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

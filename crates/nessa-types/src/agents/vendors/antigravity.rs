@@ -18,7 +18,7 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     asks_before_every_command: false,
     terminal_sign_in: named("agy acp --login"),
     catalog_provider: named("gemini"),
-    reports_usage_limits: false,
+    reports_usage_limits: true,
     offered_at_setup: true,
     launch: LaunchFacts {
         inherited_environment: &[],
