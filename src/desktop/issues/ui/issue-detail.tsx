@@ -875,6 +875,7 @@ function AnswerBox({ own }: { own: NonNullable<ReturnType<typeof useOwnWordsAnsw
   const ready = own.text.trim().length > 0 && !own.sending && !own.unsure
   const send = () => {
     if (ready) void own.send()
+    else if (own.text.trim().length === 0) field.current?.focus()
   }
   return (
     <form
@@ -920,7 +921,7 @@ function AnswerBox({ own }: { own: NonNullable<ReturnType<typeof useOwnWordsAnsw
           variant="inverse"
           size="28"
           press="scale"
-          disabled={!ready}
+          disabled={own.sending || own.unsure}
           data-question-own-send=""
         >
           {own.sending ? "Sending" : "Send"}
@@ -969,16 +970,22 @@ function useComment(
 }
 
 function PlainCommentBox({ comment }: { comment: ReturnType<typeof useComment> }) {
-  const { text, setText, sending, problem, send } = comment
+  const { text, setText, sending, problem } = comment
+  const field = useRef<HTMLTextAreaElement>(null)
+  const send = () => {
+    if (text.trim().length === 0) field.current?.focus()
+    else void comment.send()
+  }
   return (
     <form
       className="issue-comment-box"
       onSubmit={(event) => {
         event.preventDefault()
-        void send()
+        send()
       }}
     >
       <textarea
+        ref={field}
         aria-label="Leave a comment"
         placeholder="Leave a comment…"
         value={text}
@@ -986,7 +993,7 @@ function PlainCommentBox({ comment }: { comment: ReturnType<typeof useComment> }
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
             event.preventDefault()
-            void send()
+            send()
           }
         }}
       />
@@ -997,7 +1004,7 @@ function PlainCommentBox({ comment }: { comment: ReturnType<typeof useComment> }
           variant="inverse"
           size="28"
           press="scale"
-          disabled={sending || text.trim().length === 0}
+          disabled={sending}
         >
           Comment
         </Button>

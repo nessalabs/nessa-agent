@@ -68,7 +68,7 @@ const AUTO: ApprovalModeChoice = ApprovalModeChoice {
 };
 
 /// Antigravity's wire: standard ACP, with its signed-out error and its usage
-/// limits ([`limits`]).
+/// limits (the `limits` module).
 #[derive(Clone, Copy, Debug)]
 pub struct Antigravity;
 
