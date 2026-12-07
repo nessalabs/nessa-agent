@@ -184,6 +184,19 @@ the key's fingerprint. Running the command again replaces the key. A Boat
 sandbox dials the gateway's public address and uploads its workspace to the
 bucket through signed addresses, so neither needs to be reachable from inside
 the cell's network only.
+
+Build the sandbox image on Boat once per release, from a checkout of that
+release, on a machine with Docker, the AWS CLI and `jq`:
+
+```sh
+BOAT_API_KEY="$(cat /path/to/boat.key)" deploy/boat/build.sh <bucket> <prefix> <region>
+```
+
+It builds the same image as the EC2 one, carries its files to a short-lived
+Boat build sandbox through a signed address in the deployment's bucket, saves
+that sandbox as the named snapshot `nessa-sbx-<digest>`, deletes the build
+sandbox and the object, and prints the `NESSA_SANDBOX_IMAGE` value to set.
+
 ## Bring in the sandbox root
 
 Each sandbox proves who it is with a certificate the gateway signs. The key
