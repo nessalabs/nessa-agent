@@ -2045,3 +2045,32 @@ fn a_selected_agent_whose_mock_is_missing_stays_configured_with_no_provider() {
     assert_eq!(resolver.default_agent().unwrap(), AgentId::CLAUDE);
     assert!(resolver.configured().contains(&AgentId::CLAUDE));
 }
+
+#[test]
+fn a_managed_agent_started_on_its_mock_never_asks_the_real_install_or_account() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::new(StoreAnswer::Missing));
+    let credentials = Arc::new(Credentials::new(CredentialAnswer::Missing));
+    let started = super::super::agent::StartedSources::from(HashMap::from([(
+        AgentId::CLAUDE,
+        crate::agents::application::StartedSource::Mock,
+    )]));
+    let resolver = resolver_started(
+        root.path(),
+        ResolverTestInput {
+            config: config(root.path(), AgentId::CLAUDE),
+            packaged: true,
+            host: host_platform(),
+            captured_environment: None,
+            store: store.clone(),
+            credentials: credentials.clone(),
+            fixed: HashMap::new(),
+        },
+        Arc::new(started),
+    );
+    let evidence = resolver.managed_evidence(AgentId::CLAUDE);
+    assert_eq!(evidence.installed, Ok(true));
+    assert_eq!(evidence.authenticated, None);
+    assert_eq!(store.reads.load(Ordering::SeqCst), 0);
+    assert_eq!(credentials.reads.load(Ordering::SeqCst), 0);
+}

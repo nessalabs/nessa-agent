@@ -232,6 +232,22 @@ impl CurrentAgentResolver {
         model: &str,
         mode: ApprovalMode,
     ) -> Result<Option<agent::build::ProviderComposition>, ConversationError> {
+        if self.provider.started_sources.get(agent)
+            != crate::agents::application::StartedSource::Default
+        {
+            return agent::provider_for_mocked_adapter(
+                agent,
+                &self.config,
+                model,
+                mode,
+                &self.provider,
+            )
+            .map(Some)
+            .map_err(|error| {
+                tracing::warn!(%error, "mocked agent adapter could not be composed");
+                ConversationError::ModelUnavailable
+            });
+        }
         let Some(native) = self.managed_native(agent)? else {
             return Ok(None);
         };
@@ -263,6 +279,21 @@ impl CurrentAgentResolver {
             installed: Err(ProbeFailure::Unanswered),
             authenticated: Some(Err(ProbeFailure::Unanswered)),
         };
+        match self.provider.started_sources.get(agent) {
+            crate::agents::application::StartedSource::Default => {}
+            crate::agents::application::StartedSource::Mock => {
+                return AgentProbeEvidence {
+                    installed: Ok(true),
+                    authenticated: None,
+                }
+            }
+            crate::agents::application::StartedSource::MockMissing => {
+                return AgentProbeEvidence {
+                    installed: Ok(false),
+                    authenticated: None,
+                }
+            }
+        }
         let Ok(mut pending) = self.probe_cleanup.lock() else {
             return unavailable();
         };

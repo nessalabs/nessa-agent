@@ -962,6 +962,34 @@ pub(super) fn provider_for_managed_adapter(
     )
 }
 
+/// A bundled-adapter agent started on its mock: the adapter as configured,
+/// with the mock in place of the real agent, never the managed install.
+#[cfg(unix)]
+pub(super) fn provider_for_mocked_adapter(
+    agent: AgentId,
+    config: &AgentsConfig,
+    model: &str,
+    mode: ApprovalMode,
+    dependencies: &ProviderDependencies,
+) -> Result<build::ProviderComposition, RunError> {
+    let configured = config
+        .runtime(agent)
+        .ok_or_else(|| RunError::Agent("agent adapter missing".into()))?;
+    let runtime = AgentRuntime {
+        model: model.into(),
+        ..configured.clone()
+    };
+    build::provider(
+        agent,
+        config,
+        &runtime,
+        mode,
+        dependencies,
+        build::environment(agent, credential_environment(agent)),
+        None,
+    )
+}
+
 /// How one agent built from a current observation deletes its own record of a
 /// session: the same binding [`provider_for`] would build, for the eraser
 /// alone.

@@ -68,6 +68,14 @@ type DirectorySync = fn(&Path) -> std::io::Result<()>;
 struct Stored {
     selection: LaunchSourceSelection,
     revision: u64,
+    /// The command that wrote this revision, by `command_id`.
+    writer: Option<String>,
+}
+
+/// One command's name: its agent, principal and request id.
+fn command_id(change: &LaunchSourceChange) -> String {
+    let correlation = json!([change.agent.name(), change.principal_id, change.request_id]);
+    format!("{:x}", Sha256::digest(correlation.to_string().as_bytes()))
 }
 
 impl LaunchSourcePreferences {
@@ -102,6 +110,7 @@ impl LaunchSourcePreferences {
                         },
                     ),
                     revision: 0,
+                    writer: None,
                 };
                 if seeded != Stored::default() {
                     write(&directory, &seeded, sync).map_err(|_| LaunchSourceError::Storage)?;
@@ -165,7 +174,10 @@ impl LaunchSourcePreferences {
             Some(first) if first.revision == current.revision => {
                 (first.before, first.revision, false)
             }
-            Some(first) if first.revision + 1 == current.revision && now == change.choice => {
+            Some(first)
+                if first.revision + 1 == current.revision
+                    && current.writer.as_deref() == Some(command_id(&change).as_str()) =>
+            {
                 (first.before, first.revision, true)
             }
             Some(_) => return Err(LaunchSourceError::RequestReused),
@@ -176,6 +188,7 @@ impl LaunchSourcePreferences {
             let stored = Stored {
                 selection: next,
                 revision: current.revision + 1,
+                writer: Some(command_id(&change)),
             };
             match write(&self.directory, &stored, self.sync) {
                 Err(WriteFailure::Unpublished) => return Err(LaunchSourceError::Storage),
@@ -228,12 +241,17 @@ fn read(path: &Path) -> Option<Stored> {
 }
 
 const REVISION: &str = "revision";
+const WRITER: &str = "writer";
 
 fn parse(bytes: &[u8]) -> Stored {
     let Ok(Value::Object(members)) = serde_json::from_slice::<Value>(bytes) else {
         return Stored::default();
     };
     let revision = members.get(REVISION).and_then(Value::as_u64).unwrap_or(0);
+    let writer = members
+        .get(WRITER)
+        .and_then(Value::as_str)
+        .map(str::to_owned);
     let selection = members
         .iter()
         .filter_map(|(name, value)| {
@@ -249,6 +267,7 @@ fn parse(bytes: &[u8]) -> Stored {
     Stored {
         selection,
         revision,
+        writer,
     }
 }
 
@@ -259,6 +278,9 @@ fn write(directory: &Path, stored: &Stored, sync: DirectorySync) -> Result<(), W
         .map(|(agent, choice)| (agent.name().to_owned(), Value::from(choice.name())))
         .collect();
     document.insert(REVISION.to_owned(), Value::from(stored.revision));
+    if let Some(writer) = &stored.writer {
+        document.insert(WRITER.to_owned(), Value::from(writer.as_str()));
+    }
     let mut file = PrivateTempFile::new_in(directory).map_err(|_| WriteFailure::Unpublished)?;
     serde_json::to_writer(file.as_file_mut(), &document).map_err(|_| WriteFailure::Unpublished)?;
     file.as_file_mut()
@@ -699,6 +721,33 @@ mod tests {
         assert_eq!(
             preferences.selection().get(AgentId::CODEX),
             LaunchSourceChoice::Default
+        );
+    }
+
+    #[test]
+    fn a_retry_never_claims_another_command_s_write() {
+        let directory = private();
+        let path = directory.path().join("agents");
+        let audit = recorded();
+        let first = change(AgentId::CODEX, LaunchSourceChoice::Mock);
+        audit
+            .record(&first.evidence(
+                LaunchSourcePhase::Requested,
+                LaunchSourceChoice::Default,
+                None,
+                0,
+            ))
+            .expect("requested");
+        let preferences = LaunchSourcePreferences::open(path, &[], audit).expect("open");
+        let other = LaunchSourceChange {
+            principal_id: "someone-else".into(),
+            request_id: "request-2".into(),
+            ..change(AgentId::CODEX, LaunchSourceChoice::Mock)
+        };
+        assert_eq!(preferences.set(other), Ok(true));
+        assert_eq!(
+            preferences.set(first),
+            Err(LaunchSourceError::RequestReused)
         );
     }
 
