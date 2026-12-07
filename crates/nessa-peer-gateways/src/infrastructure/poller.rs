@@ -1070,6 +1070,9 @@ impl Shared {
             // Withdrawals found while filling the catalogue are not audited
             // here. The follow reports the same revoke once.
             let mut catalogue_withdrawn = Vec::new();
+            let recovering = commands
+                .sync_of(&key)
+                .is_some_and(|sync| matches!(sync.state, SyncState::Unreachable | SyncState::Away));
             let (catalogued, retained) = cache.read_followed(
                 ReaderAccess {
                     role: ReaderRole::GrantedPeer,
@@ -1087,16 +1090,18 @@ impl Shared {
                 budget,
                 WITHDRAWN_PER_READ,
                 &mut catalogue_withdrawn,
+                recovering,
             );
             if retained || catalogued.as_ref().is_ok_and(|report| report.moved) {
                 commands.note_shared_chats();
             }
-            // A catalogue that cannot continue is emptied and read again by
-            // the outer cycle. Following grants on it would keep the stale
-            // transcripts and never return this failure.
+            // Cache reset and uncertain publication go back to the owning
+            // cycle before the same cache can accept another grant update.
             if matches!(
                 catalogued,
-                Err(ReadFailure::ResetRequired | ReadFailure::CacheDamaged)
+                Err(ReadFailure::ResetRequired
+                    | ReadFailure::CacheDamaged
+                    | ReadFailure::CacheUncertain)
             ) {
                 return (catalogued, retained);
             }

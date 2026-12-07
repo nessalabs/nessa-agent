@@ -1263,8 +1263,17 @@ impl RetainedCache {
         max_withdrawn: usize,
         withdrawn: &mut Vec<String>,
     ) -> Result<ReadReport, ReadFailure> {
-        self.read_in(access, stop, budget, max_withdrawn, withdrawn, None)
-            .0
+        self.read_in(
+            access,
+            stop,
+            budget,
+            max_withdrawn,
+            withdrawn,
+            None,
+            #[cfg(feature = "joined-record-pilot")]
+            None,
+        )
+        .0
     }
 
     /// Read like [`Self::read`], and keep a transcript only for a conversation
@@ -1273,6 +1282,9 @@ impl RetainedCache {
     /// choice, so it is not reported in `withdrawn` (that list is chats the
     /// gateway no longer grants). A rule cannot add a chat the gateway did
     /// not grant: the catalogue is still what the gateway serves.
+    ///
+    /// On recovery, the held transcript for the selected grant can read
+    /// a bounded prefix after the catalogue's scope and head are checked.
     ///
     /// The boolean is true when a page was kept and the read then failed
     /// because the cache is full, could not be written, or the connection
@@ -1286,9 +1298,24 @@ impl RetainedCache {
         budget: Duration,
         max_withdrawn: usize,
         withdrawn: &mut Vec<String>,
+        #[cfg(feature = "joined-record-pilot")] recovering: bool,
     ) -> (Result<ReadReport, ReadFailure>, bool) {
-        let (result, progressed) =
-            self.read_in(access, stop, budget, max_withdrawn, withdrawn, Some(follow));
+        #[cfg(feature = "joined-record-pilot")]
+        let focus = self
+            .grant_live
+            .as_ref()
+            .filter(|_| recovering)
+            .and_then(|select| select());
+        let (result, progressed) = self.read_in(
+            access,
+            stop,
+            budget,
+            max_withdrawn,
+            withdrawn,
+            Some(follow),
+            #[cfg(feature = "joined-record-pilot")]
+            focus.as_ref(),
+        );
         let retained = retained_page(&result, progressed);
         (result, retained)
     }
@@ -2399,6 +2426,7 @@ impl RetainedCache {
         max_withdrawn: usize,
         withdrawn: &mut Vec<String>,
         follow: Option<&FollowRule>,
+        #[cfg(feature = "joined-record-pilot")] focus: Option<&GrantLiveSelection>,
     ) -> (Result<ReadReport, ReadFailure>, bool) {
         let receiver = access.receiver.to_owned();
         let ending = Arc::new(Stopping::new(
@@ -2411,7 +2439,16 @@ impl RetainedCache {
         let before = withdrawn.len();
         self.progressed = false;
         let offline = Arc::new(AtomicBool::new(false));
-        let result = self.read_inner(access, &ending, &offline, max_withdrawn, withdrawn, follow);
+        let result = self.read_inner(
+            access,
+            &ending,
+            &offline,
+            max_withdrawn,
+            withdrawn,
+            follow,
+            #[cfg(feature = "joined-record-pilot")]
+            focus,
+        );
         let progressed = self.progressed || withdrawn.len() > before;
         let end = read_end(result, stop.is_stopped(), ending.spent(), progressed);
         let result = match away(end, offline.load(Ordering::SeqCst)) {
@@ -2437,6 +2474,7 @@ impl RetainedCache {
         max_withdrawn: usize,
         withdrawn: &mut Vec<String>,
         follow: Option<&FollowRule>,
+        #[cfg(feature = "joined-record-pilot")] focus: Option<&GrantLiveSelection>,
     ) -> Result<ReadReport, ReadFailure> {
         let receiver = Id::new(access.receiver).map_err(|_| ReadFailure::Protocol)?;
         // Local retention choice is independent of remote availability.
@@ -2477,6 +2515,30 @@ impl RetainedCache {
         {
             return Err(ReadFailure::ResetRequired);
         }
+        #[cfg(feature = "joined-record-pilot")]
+        let focused_failure = match (saved.as_ref(), follow, focus) {
+            (Some(_), Some(rule), Some(focus))
+                if focus.scope.receiver() == &receiver
+                    && focus.scope.origin() == scope.origin()
+                    && focus.scope.access_epoch() == scope.access_epoch()
+                    && rule.contains(focus.scope.stream().as_str()) =>
+            {
+                match carrier::grant_backfill::recover_focused(
+                    self,
+                    &connection,
+                    epoch,
+                    focus,
+                    ending,
+                ) {
+                    Ok(()) => None,
+                    Err(error) if holds_back(error) => Some(error),
+                    Err(error) => return Err(error),
+                }
+            }
+            _ => None,
+        };
+        #[cfg(not(feature = "joined-record-pilot"))]
+        let focused_failure = None;
         let walk = self
             .cache
             .retained_walk(&receiver, scope.origin(), scope.stream())
@@ -2488,8 +2550,11 @@ impl RetainedCache {
                 Some(rule) => rule.covers(live.iter().map(|id| id.as_str())),
             };
             if covered {
+                if let Some(error) = focused_failure {
+                    return Err(error);
+                }
                 return Ok(ReadReport {
-                    moved: false,
+                    moved: self.progressed,
                     complete: true,
                     conversations: live.len(),
                 });
@@ -2540,7 +2605,7 @@ impl RetainedCache {
         let ids = self.live(&scope)?;
         let each = read_each(
             ids,
-            held_back,
+            held_back.or(focused_failure),
             max_withdrawn,
             &mut Each {
                 reader: self,

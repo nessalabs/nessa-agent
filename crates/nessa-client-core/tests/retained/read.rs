@@ -959,6 +959,100 @@ fn open_cache(clock: Arc<dyn MonotonicClock>) -> (tempfile::TempDir, RetainedCac
     (root, cache)
 }
 
+#[cfg(feature = "joined-record-pilot")]
+#[tokio::test]
+async fn a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages() {
+    use crate::read_only_sync::infrastructure::{
+        cache::fixtures::{plan, source_records},
+        gateway::tests::session::{peer, request, send},
+    };
+    use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+    use nessa_protocol::conversation::domain::{
+        conversation_catalogue_schema, conversation_catalogue_stream,
+    };
+    use nessa_protocol::product::{generated::product_method, passive_read::wire_scope};
+    use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame};
+    use nessa_sync::replication::{application::ReplicaStore, catalogue::CatalogueStore};
+    use serde_json::json;
+
+    let (root, mut cache) = open_cache(Arc::new(Still));
+    let (source, records) = source_records(root.path()).await;
+    let receiver = Id::new("receiver").unwrap();
+    let origin = Id::new("gateway").unwrap();
+    let epoch = Id::new("epoch-3").unwrap();
+    let scope = Scope::new(
+        receiver.clone(),
+        origin.clone(),
+        source.stream().clone(),
+        source.incarnation().clone(),
+        source.schema().clone(),
+        epoch.clone(),
+    );
+    let mut first = records.into_iter().next().unwrap();
+    first.scope = scope.clone();
+    cache.cache.apply(plan(&scope, 0, vec![first])).unwrap();
+    cache
+        .cache
+        .commit_grant_entries(
+            receiver.as_str(),
+            "grant-log",
+            1,
+            &[(
+                scope.stream().as_str().to_owned(),
+                false,
+                Some("read".to_owned()),
+                1,
+            )],
+        )
+        .unwrap();
+    let owner = Owner::person(
+        OrganizationId::new("org").unwrap(),
+        PrincipalId::new("owner").unwrap(),
+    );
+    let catalogue = Scope::new(
+        receiver,
+        origin,
+        conversation_catalogue_stream(&owner),
+        Id::new("catalogue-incarnation").unwrap(),
+        conversation_catalogue_schema(),
+        epoch,
+    );
+    CatalogueStore::begin(&mut cache.cache, &catalogue, None, 1).unwrap();
+    let rule = FollowRule::new(vec![scope.stream().as_str().to_owned()], FOLLOW_KEEP_MAX).unwrap();
+    let selection = GrantLiveSelection {
+        scope,
+        lifetime: ReadStop::new(),
+    };
+    cache.select_live_grants(move || Some(selection.clone()));
+
+    let (endpoint, gateway) = peer(move |socket| {
+        let head = request(socket);
+        assert_eq!(head.method, product_method::CONVERSATION_CATALOGUE_HEAD);
+        send(
+            socket,
+            OutgoingMessage::Response(
+                ResponseFrame::success(
+                    &head.id,
+                    &json!({"scope": wire_scope(&catalogue), "head":"2"}),
+                )
+                .unwrap(),
+            ),
+        );
+        let next = request(socket);
+        assert_eq!(next.method, product_method::CONVERSATION_RECORDS_HEAD);
+    });
+    let _ = cache.read_followed(
+        endpoint.reader_access(),
+        &rule,
+        &ReadStop::new(),
+        Duration::from_secs(5),
+        16,
+        &mut Vec::new(),
+        true,
+    );
+    gateway.join().unwrap();
+}
+
 /// A budget that cancels the grant wait, or the transcript copy that follows
 /// a frame, is unreachable. A caller stop stays stopped. Neither moves the
 /// committed cursor.
