@@ -43,7 +43,11 @@ fn capabilities(levels: Option<&[&str]>, binding_reasons: bool) -> EffectiveCapa
     let text = Modalities::new(true, false, false).unwrap();
     let limits = TokenLimits::new(1000, 100).unwrap();
     let model = ModelMetadata::new(
-        ModelKey::new(ModelProvider::OpenAi, "gpt-5.6-sol".into()).unwrap(),
+        ModelKey::new(
+            ModelProvider::try_from("openai").unwrap(),
+            "gpt-5.6-sol".into(),
+        )
+        .unwrap(),
         ModelDescription::new(
             "Test".into(),
             Date::new("2026-01".into()).unwrap(),

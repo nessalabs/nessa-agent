@@ -130,7 +130,9 @@ impl CodexAcpProvider {
                     .into(),
             ));
         }
-        if model.key().provider() != ModelProvider::OpenAi {
+        if model.key().provider()
+            != ModelProvider::of(&nessa_types::agents::vendors::codex::DESCRIPTOR)
+        {
             return Err(AgentError::Configuration(
                 "Codex requires an OpenAI model".into(),
             ));

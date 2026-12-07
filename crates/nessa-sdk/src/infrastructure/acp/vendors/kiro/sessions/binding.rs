@@ -249,7 +249,8 @@ fn capabilities(
             "Kiro always runs its own tools; a text-only Kiro binding cannot be configured".into(),
         ));
     }
-    if model.key().provider() != ModelProvider::Kiro {
+    if model.key().provider() != ModelProvider::of(&nessa_types::agents::vendors::kiro::DESCRIPTOR)
+    {
         return Err(AgentError::Configuration(
             "Kiro runs only the Kiro agents in the catalog".into(),
         ));

@@ -105,7 +105,9 @@ impl ClaudeAcpProvider {
         {
             return Err(AgentError::Unsupported("Claude permissions currently support exact-request scope only; session/application rule enforcement is not implemented".into()));
         }
-        if model.key().provider() != ModelProvider::Anthropic {
+        if model.key().provider()
+            != ModelProvider::of(&nessa_types::agents::vendors::claude::DESCRIPTOR)
+        {
             return Err(AgentError::Configuration(
                 "Claude requires an Anthropic model".into(),
             ));

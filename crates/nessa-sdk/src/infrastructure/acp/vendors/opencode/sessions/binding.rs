@@ -445,7 +445,9 @@ fn capabilities(
                 .into(),
         ));
     }
-    if model.key().provider() != ModelProvider::Opencode {
+    if model.key().provider()
+        != ModelProvider::of(&nessa_types::agents::vendors::opencode::DESCRIPTOR)
+    {
         return Err(AgentError::Configuration(
             "Opencode requires a model served through OpenCode Zen".into(),
         ));
