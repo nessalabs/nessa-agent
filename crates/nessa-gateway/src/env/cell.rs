@@ -162,8 +162,6 @@ mod tests {
     use super::*;
     use crate::env::MockEnv;
 
-    /// A path that is absolute on the host running the test, so the same
-    /// settings load on Windows as well as Unix.
     fn host_path(path: &str) -> String {
         std::env::temp_dir()
             .join(path)
