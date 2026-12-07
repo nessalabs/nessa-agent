@@ -35,48 +35,36 @@ own that no prompt answer ever ends. The statechart and model are
 
 ## Requirements
 
-- **MIDTURN-001** [model]: Nessa sends a prompt only when no turn is open and no steer waits for its reply, so an agent never holds two prompts.
+- **MIDTURN-001** [model]: Nessa sends a prompt only when no turn is open, no steer waits for its reply and no restart is owed, so an agent never holds two prompts.
   Model rules: sdk-mid-turn-input#NoFold, sdk-mid-turn-input-codex#NoFold
-  Required scenarios: a-message-typed-mid-turn-is-not-sent-as-a-prompt, a-prompt-waits-for-a-steer-reply
-- **MIDTURN-002** [model]: A message typed while a turn runs is steered into it, one steer at a time, on every agent that advertises steering, and never while a permission or question from the agent is open. It goes once that is answered.
-  Model rules: sdk-mid-turn-input#OneSteerAtATime, sdk-mid-turn-input-codex#OneSteerAtATime
-  Required scenarios: claude-steers-mid-turn, codex-steers-mid-turn, a-steer-waits-for-an-open-permission
-- **MIDTURN-003** [model]: Every message gets exactly one ending: answered with the turn it joined, answered as its own next prompt, or cancelled by Stop. A message the agent did not take (`promptRequired`, `startedNewTurn`, or still waiting when the turn ends) goes as the next prompt.
-  Model rules: sdk-mid-turn-input#NothingStranded, sdk-mid-turn-input-codex#NothingStranded
+  Required scenarios: a-message-typed-mid-turn-is-not-sent-as-a-prompt, a-prompt-waits-for-a-steer-reply, a-prompt-waits-for-an-owed-restart
+- **MIDTURN-002** [model]: A message typed while a turn runs is steered into it, one steer at a time, on every agent that advertises steering, only while the turn runs and no permission or question from the agent is open. A message typed after Stop or while nothing runs is an ordinary next prompt.
+  Model rules: sdk-mid-turn-input#NoFold, sdk-mid-turn-input#NoLeak
+  Required scenarios: claude-steers-mid-turn, codex-steers-mid-turn, a-steer-waits-for-an-open-permission, a-message-typed-after-stop-is-a-next-prompt
+- **MIDTURN-003** [model]: Every message gets exactly one ending: answered with the turn it joined, answered as its own next prompt, cancelled by Stop, or interrupted and resumed. A message the agent took nothing of (`promptRequired`, or still waiting to be steered when the turn ends) goes as the next prompt. A message counted as answered was part of a turn the agent finished.
+  Model rules: sdk-mid-turn-input#NothingStranded, sdk-mid-turn-input#AnsweredRan, sdk-mid-turn-input-codex#NothingStranded, sdk-mid-turn-input-codex#AnsweredRan
   Required scenarios: injected-message-answered-with-its-turn, prompt-required-goes-next, unsent-at-turn-end-goes-next
 - **MIDTURN-004** [model]: Output shown in a turn comes only from that turn's prompt or a message that joined it. Output that arrives with no turn open, or after Stop, is dropped and does not end the session.
   Model rules: sdk-mid-turn-input#NoLeak, sdk-mid-turn-input-codex#NoLeak
   Required scenarios: stray-output-after-stop-is-dropped, output-of-a-stopped-turn-never-reaches-the-next
-- **MIDTURN-005** [model]: Stop ends the turn and every message that joined it, including one whose steer still waits for its reply.
+- **MIDTURN-005** [model]: Stop ends the turn and every message that joined it or waits to, including one whose steer still waits for its reply, and reaches a steer still waiting after its turn ended.
   Model rules: sdk-mid-turn-input#NothingStranded, sdk-mid-turn-input#NoLeak
-  Required scenarios: stop-after-steer-cancels-both, stop-while-steer-waits
-- **MIDTURN-006** [model]: When the agent may still run input Nessa has ended (a steer answered `startedNewTurn`, a steer injected after its turn ended, a steer whose reply came after Stop, or a steer that crossed an open question followed by Stop), the binding restarts the agent before it sends anything else. A steer injected while its turn ran, with no question crossing it, followed by Stop, needs no restart.
+  Required scenarios: stop-after-steer-cancels-both, stop-while-steer-waits, stop-reaches-a-steer-after-its-turn-ended
+- **MIDTURN-006** [model]: When the agent may still hold input Nessa has ended, the binding restarts it before it sends anything else: after Stop of a turn that had any steer, after `startedNewTurn`, after `injected` once the turn had ended, and after a steer reply that did not come in time.
   Model rules: sdk-mid-turn-input#NoFold, sdk-mid-turn-input#NoLeak, sdk-mid-turn-input-codex#NoFold
-  Required scenarios: codex-started-new-turn-restarts, steer-crossing-a-question-then-stop-restarts, plain-steer-then-stop-does-not-restart
-
-## Plan
-
-The work lands in the shared ACP binding from the agent core refactor (seam C,
-`crates/nessa-sdk/src/infrastructure/acp`), after that seam merges, so no
-agent gets its own copy.
-
-1. Steering support is one standard binding fact read from the initialize
-   answer's `_meta.steering.supported`, not a per-profile method. Codex gets it.
-2. `steering::outcome` reads `startedNewTurn`. The worker records whether a
-   permission or question was read while a steer waited, holds new steers
-   while one is open, and keeps a `restart owed` flag set by the cases in
-   MIDTURN-006.
-3. When a turn ends with a restart owed, the worker ends its attachment with
-   a reason the agent restores from, and the message goes back to the front
-   of the SDK queue.
-4. A message or tool update with no prompt open is dropped instead of
-   retiring the worker.
-5. The conversation service steers for every agent whose binding supports it.
-6. Stress: a conversation stress step per agent (mock Claude and mock Codex)
-   that steers mid-turn, stops after a steer, and steers across an open
-   permission, and checks each message's ending and that no text crosses
-   into the next reply.
+  Required scenarios: codex-started-new-turn-restarts, steer-then-stop-restarts, late-injected-restarts, steer-timeout-restarts
+- **MIDTURN-007**: An interrupted message is never sent again as a prompt, since the agent may already hold it. After the restart, the SDK's resumption continues it once.
+  Required scenarios: interrupted-steer-is-resumed-not-resent
 
 ## Review decisions
 
-None yet.
+- Round 1 (independent review, 2026-12-07): four blockers, all from one
+  cause: the first model let the adapter's state and Nessa's view change in
+  the same step (a steer was taken and answered at once, a question was
+  answered at once) and let typing and Stop happen only while a turn ran.
+  The model now has the adapter take a steer and reply in separate steps,
+  puts every Claude steer on the adapter's input queue first, and lets the
+  person type and stop at any moment. Fixes: any steer followed by Stop owes
+  a restart; no steer into a stopping turn; Stop reaches a steer still
+  waiting after its turn; an interrupted message is resumed, never re-sent;
+  a steer timeout is an ending; `AnsweredRan` added.

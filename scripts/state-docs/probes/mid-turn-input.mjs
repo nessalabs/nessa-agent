@@ -1,90 +1,118 @@
 const claude = "sdk-mid-turn-input"
 const codex = "sdk-mid-turn-input-codex"
 
+const dispatchGuard = `  /\\ turn = "Idle" /\\ steer = 0 /\\ ~owed /\\ st[m] = "Queued"`
+
+const both = (probe) => [
+  { ...probe, document: claude, expectedRules: probe.claude },
+  { ...probe, document: codex, expectedRules: probe.codex },
+]
+
 export const probes = [
   {
     document: claude,
     name: "Send the next prompt while a steer waits for its reply",
     expectedRules: ["NoLeak"],
     mutate: (spec) =>
+      spec.replace(dispatchGuard, `  /\\ turn = "Idle" /\\ ~owed /\\ st[m] = "Queued"`),
+  },
+  {
+    document: claude,
+    name: "Send the next prompt before the owed restart",
+    expectedRules: ["NoFold"],
+    mutate: (spec) =>
       spec.replace(
+        dispatchGuard,
         `  /\\ turn = "Idle" /\\ steer = 0 /\\ st[m] = "Queued"`,
-        `  /\\ turn = "Idle" /\\ st[m] = "Queued"`,
       ),
   },
   {
-    document: codex,
-    name: "Send the next prompt while a steer waits for its reply",
+    document: claude,
+    name: "Owe no restart when Stop follows an injected steer",
     expectedRules: ["NoFold"],
     mutate: (spec) =>
       spec.replace(
-        `  /\\ turn = "Idle" /\\ steer = 0 /\\ st[m] = "Queued"`,
-        `  /\\ turn = "Idle" /\\ st[m] = "Queued"`,
+        `  /\\ owed' = (owed \\/ steered \\/ steer # 0)`,
+        `  /\\ owed' = (owed \\/ steer # 0)`,
       ),
   },
   {
     document: claude,
-    name: "Steer while the agent's question is open",
-    expectedRules: ["NoFold"],
-    mutate: (spec) => spec.replace(`/\\ steer = 0 /\\ ~nAsk`, `/\\ steer = 0`),
-  },
-  {
-    document: claude,
-    name: "Ignore a question read before the steer's reply",
+    name: "Steer a message typed after Stop into the stopping turn",
     expectedRules: ["NoFold"],
     mutate: (spec) =>
-      spec.replace(`/\\ doubt' = (doubt \\/ steerDoubt)`, `/\\ doubt' = doubt`),
+      spec
+        .replace(
+          `  /\\ IF turn = "Running"\n       THEN st' = [st EXCEPT ![m] = "Held"]`,
+          `  /\\ IF turn \\in {"Running", "Stopping"}\n       THEN st' = [st EXCEPT ![m] = "Held"]`,
+        )
+        .replace(
+          `/\\ turn = "Running" /\\ steer = 0 /\\ ~nAsk`,
+          `/\\ turn \\in {"Running", "Stopping"} /\\ steer = 0 /\\ ~nAsk`,
+        )
+        .replace(
+          `live == turn = "Running" /\\ cur = join[s]`,
+          `live == turn \\in {"Running", "Stopping"} /\\ cur = join[s]`,
+        ),
   },
+  ...both({
+    name: "Count a steer injected after its turn ended as part of it",
+    claude: ["NothingStranded"],
+    codex: ["NothingStranded"],
+    mutate: (spec) =>
+      spec.replace(
+        `            ELSE CASE r.v = "injected" /\\ live ->`,
+        `            ELSE CASE r.v = "injected" ->`,
+      ),
+  }),
   {
     document: codex,
-    name: "Adopt nothing and restart nothing after startedNewTurn",
+    name: "Send a startedNewTurn message again without a restart",
     expectedRules: ["NoFold"],
     mutate: (spec) =>
       spec.replace(
-        `            /\\ turn' = (IF turn = "Idle" THEN "Resetting" ELSE turn)\n            /\\ doubt' = TRUE /\\ UNCHANGED cur`,
-        `            /\\ UNCHANGED <<turn, doubt, cur>>`,
+        `                        st' = [st EXCEPT ![s] = "Interrupted"] /\\ join' = [join EXCEPT ![s] = 0] /\\ owed' = TRUE`,
+        `                        st' = [st EXCEPT ![s] = "Queued"] /\\ join' = [join EXCEPT ![s] = 0] /\\ UNCHANGED owed`,
       ),
   },
-  {
-    document: claude,
+  ...both({
     name: "Keep reading the old pipe after a restart",
-    expectedRules: ["NoLeak"],
-    mutate: (spec) => spec.replace(`  /\\ out' = << >>\n`, `  /\\ UNCHANGED out\n`),
-  },
-  {
-    document: codex,
-    name: "Keep reading the old pipe after a restart",
-    expectedRules: ["NoLeak"],
-    mutate: (spec) => spec.replace(`  /\\ out' = << >>\n`, `  /\\ UNCHANGED out\n`),
-  },
-  {
-    document: claude,
+    claude: ["NoLeak"],
+    codex: ["NoLeak"],
+    mutate: (spec) =>
+      spec.replace(
+        `  /\\ aLater' = {} /\\ aReply' = <<>> /\\ out' = << >>`,
+        `  /\\ aLater' = {} /\\ aReply' = <<>> /\\ UNCHANGED out`,
+      ),
+  }),
+  ...both({
     name: "Drop a message still waiting to be steered when the turn ends",
-    expectedRules: ["NothingStranded"],
+    claude: ["NothingStranded"],
+    codex: ["NothingStranded"],
     mutate: (spec) =>
       spec.replace(
         `                  ELSE IF join[m] = t /\\ st[m] = "Held" THEN "Queued"`,
         `                  ELSE IF FALSE THEN "Queued"`,
       ),
-  },
-  {
-    document: codex,
-    name: "Drop a message still waiting to be steered when the turn ends",
-    expectedRules: ["NothingStranded"],
-    mutate: (spec) =>
-      spec.replace(
-        `                  ELSE IF join[m] = t /\\ st[m] = "Held" THEN "Queued"`,
-        `                  ELSE IF FALSE THEN "Queued"`,
-      ),
-  },
+  }),
   {
     document: claude,
     name: "Drop a message the agent answered promptRequired for",
     expectedRules: ["NothingStranded"],
     mutate: (spec) =>
       spec.replace(
-        `               ELSE (st' = [st EXCEPT ![s] = "Queued"] /\\ join' = [join EXCEPT ![s] = 0])\n            /\\ UNCHANGED <<turn, cur, doubt>>`,
-        `               ELSE UNCHANGED <<st, join>>\n            /\\ UNCHANGED <<turn, cur, doubt>>`,
+        `                        st' = [st EXCEPT ![s] = "Queued"] /\\ join' = [join EXCEPT ![s] = 0] /\\ UNCHANGED owed`,
+        `                        UNCHANGED <<st, join, owed>>`,
       ),
   },
+  ...both({
+    name: "Owe no restart when a steer's reply times out",
+    claude: ["NothingStranded"],
+    codex: ["NothingStranded"],
+    mutate: (spec) =>
+      spec.replace(
+        `  /\\ steer' = 0 /\\ owed' = TRUE`,
+        `  /\\ steer' = 0 /\\ UNCHANGED owed`,
+      ),
+  }),
 ]

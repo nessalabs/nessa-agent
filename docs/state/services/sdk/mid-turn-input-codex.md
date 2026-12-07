@@ -16,16 +16,16 @@ model:
   config: tla/services/sdk/MidTurnInputCodex.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-07T04:46:42.295Z
+  date: 2026-12-07T05:00:15.464Z
   config: tla/services/sdk/MidTurnInputCodex.cfg
-  modelDigest: 801cedec058d8dfa1fbab07b28d1972b094826a1c9c91406c12272ea5d6cbf20
-  states: 940
+  modelDigest: 6d10951b109eabdfe37398165528809c992d67d107f0ecf2713ef037ee9a499a
+  states: 1695
   held:
     - TypeOK
     - NoFold
     - NoLeak
+    - AnsweredRan
     - NothingStranded
-    - OneSteerAtATime
   broke: []
   unchecked: []
 ---
@@ -39,6 +39,6 @@ page checks the same model, copied as
 codex-acp answers a steer that finds no running turn by starting a turn of
 its own (`startedNewTurn`). That turn ends with no prompt answer, so Nessa
 cannot tell when the agent is free again, and a prompt sent while it runs
-would be folded into it. The binding therefore restarts the agent before it
-sends the message as the next prompt. The probe that drops this restart
-breaks `NoFold` here.
+would be folded into it. The binding therefore marks the message
+interrupted, restarts the agent, and resumes it. The probe that sends the
+message again without a restart breaks `NoFold` here.
