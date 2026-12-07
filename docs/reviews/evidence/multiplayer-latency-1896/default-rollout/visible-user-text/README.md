@@ -40,6 +40,8 @@ The direct stream cohort took longer to show first text than the earlier three-s
 
 ## Hot chat during a new share
 
+The matched scheduler comparison ran eight independent sessions per build and condition. The old scheduler painted 0/8 foreground sends within five seconds during a new share, against 8/8 at 335.00 ms p95 without it. The new scheduler painted 8/8 at 344.67 ms p95 during the copy, against 8/8 at 363.20 ms without it. Both workers met the 1.25× target, with ratios of 1.226× and 0.925×. Every copy eventually retained all 24 historical turns. [Matched history benchmark and source](../new-grant-browser.md)
+
 On the combined production code, four independent sessions per condition measured 289.60 ms p95 without the new grant and 273.57 ms during the new grant (0.945×). All four foreground messages painted while the cold tail was still absent from peer SQLite. Each copy eventually retained all 24 completed historical turns in order. Each new history had 28–29 Product page requests. These small cohorts supplement the 1,000-send ordinary-route measurements. [Combined-build raw sessions](grant-overlap.tar.gz) · [Scheduling change and baseline](https://github.com/nessalabs/nessa-agent/pull/1930)
 
 The separate follow-scheduling workload painted all 72 foreground messages within 500 ms with one, eight, or nine already-followed chats. The fanout suite, which included up to 50 viewers, recorded all 3,256 eligible healthy viewer receipts, and the unrelated chat had zero projection rebuilds. [Following and catch-up](https://github.com/nessalabs/nessa-agent/pull/1929) · [Slow-viewer fanout](https://github.com/nessalabs/nessa-agent/pull/1924)
