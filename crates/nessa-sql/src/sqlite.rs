@@ -42,6 +42,12 @@ impl SqliteReader {
         }
     }
 
+    #[cfg(not(unix))]
+    fn resolved(&self) -> io::Result<PathBuf> {
+        Ok(self.path.clone())
+    }
+
+    #[cfg(unix)]
     fn resolved(&self) -> io::Result<PathBuf> {
         match (self.path.parent(), self.path.file_name()) {
             (Some(folder), Some(name)) if !folder.as_os_str().is_empty() => {
