@@ -883,6 +883,14 @@ while True:
         elif mode == "steering-detached":
             result(msg["id"], {"outcome": "startedNewTurn"})
             text("detached:" + prompt_text(msg["params"]["prompt"]))
+            update({"sessionUpdate": "plan", "entries": [{"content": "detached", "priority": "high", "status": "in_progress"}]})
+            send({"id": "detached-review", "method": "session/request_permission", "params": {
+                "sessionId": session, "toolCall": tool(), "options": [
+                    {"optionId": "approve-one", "kind": "allow_once", "name": "Allow once"}]}})
+            send({"id": "detached-ask", "method": "elicitation/create", "params": {
+                "sessionId": session, "mode": "form", "message": "Detached?",
+                "requestedSchema": {"type": "object", "properties": {
+                    "question_0": {"type": "string", "oneOf": [{"const": "yes"}]}}}}})
         elif mode == "steering-wrong-id":
             result(msg["id"] + 1, {"outcome": "injected"})
         elif mode == "steering-error":
@@ -987,6 +995,8 @@ while True:
             if mode == "steering-hold":
                 # Claude runs a queued steer once the cancelled turn has ended.
                 text("leaked:after-cancel")
+    elif mode == "steering-detached" and msg.get("id") in ("detached-review", "detached-ask"):
+        record(msg["id"], json.dumps(msg.get("result")))
     elif mode == "permission-pair" and msg.get("id") in ("first-review", "second-review"):
         record(msg["id"] + "-outcome", json.dumps(msg["result"]["outcome"]))
     elif mode in ("asks-collide", "ask-withdrawn", "asks-overflow", "ask-unsupported", "asks-duplicate", "ask-unreadable", "ask-after-cancel", "ask-too-large") and "result" in msg:

@@ -3012,10 +3012,7 @@ impl<P: AcpProfile> Worker<P> {
                 // A stopped turn's updates have no prompt id. While a stop is
                 // unresolved, or its grace has expired and the late reply has
                 // not arrived, they are dropped so they cannot fail the worker.
-                if !self.stopped_prompts.is_empty()
-                    || !self.expired_stops.is_empty()
-                    || self.detached_turn
-                {
+                if self.speaks_for_another_turn() {
                     return Ok(());
                 }
                 if self.active.is_none() {
@@ -3032,7 +3029,7 @@ impl<P: AcpProfile> Worker<P> {
                 }
             }
             "plan" => {
-                if !self.stopped_prompts.is_empty() || !self.expired_stops.is_empty() {
+                if self.speaks_for_another_turn() {
                     return Ok(());
                 }
                 let Some(active) = self.active.as_ref() else {
@@ -3119,6 +3116,15 @@ impl<P: AcpProfile> Worker<P> {
             self.emit(event)
         }
     }
+    /// What the agent sends now belongs to no prompt this runtime holds: a
+    /// stopped prompt not yet answered, a stop whose grace expired, or a turn
+    /// the agent started of its own for a steer (MIDTURN-004). Its output is
+    /// dropped and what it asks is cancelled, so none of it is shown in, or
+    /// answered for, the held turn.
+    fn speaks_for_another_turn(&self) -> bool {
+        !self.stopped_prompts.is_empty() || !self.expired_stops.is_empty() || self.detached_turn
+    }
+
     async fn permission(
         &mut self,
         execution: &mut ExecutionController,
@@ -3129,7 +3135,7 @@ impl<P: AcpProfile> Worker<P> {
         self.check_session(execution, &params)?;
         if self.closing
             || self.active.is_none()
-            || !self.stopped_prompts.is_empty()
+            || self.speaks_for_another_turn()
             || !self.config.tools_enabled
         {
             return self
@@ -4279,7 +4285,7 @@ impl<P: AcpProfile> Worker<P> {
         // the agent is told and nothing is recorded — as a refused review is.
         // A question that arrives while a stopped prompt is still unanswered
         // belongs to that stopped turn.
-        if self.active.is_none() || !self.stopped_prompts.is_empty() {
+        if self.active.is_none() || self.speaks_for_another_turn() {
             return self
                 .send_before(question_wire::cancelled(&wire_id), response_deadline)
                 .await

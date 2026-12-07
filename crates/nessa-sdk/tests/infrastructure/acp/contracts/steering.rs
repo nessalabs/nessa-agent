@@ -520,6 +520,17 @@ async fn started_new_turn_while_a_turn_runs_leaves_that_turn_running() {
         .map_err(|failure| failure.into_error());
     assert_eq!(result, Err(AgentError::SteeringUnconfirmed));
     assert!(!active.is_finished());
+    wait_for_file(&root, "detached-review").await;
+    wait_for_file(&root, "detached-ask").await;
+    let review: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.path().join("detached-review")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(review["outcome"]["outcome"], "cancelled", "{review}");
+    let ask: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(root.path().join("detached-ask")).unwrap())
+            .unwrap();
+    assert_eq!(ask["action"], "cancel", "{ask}");
     opened
         .session
         .shutdown(SessionCloseRequest::Explicit(close_action()))
@@ -531,10 +542,17 @@ async fn started_new_turn_while_a_turn_runs_leaves_that_turn_running() {
     let detached = ExecutionUpdate::Message(MessageChunk::text("detached:detached"));
     while let Ok(Ok(Some(event))) = timeout(Duration::from_millis(200), opened.events.next()).await
     {
-        assert_ne!(
-            event.into_update(),
-            detached,
-            "the detached turn's output was shown"
+        let update = event.into_update();
+        assert_ne!(update, detached, "the detached turn's output was shown");
+        assert!(
+            !matches!(
+                update,
+                ExecutionUpdate::Plan(_)
+                    | ExecutionUpdate::PermissionRequested { .. }
+                    | ExecutionUpdate::ReviewDeclined(_)
+                    | ExecutionUpdate::QuestionAsked { .. }
+            ),
+            "the detached turn's request was put to the held turn: {update:?}"
         );
     }
 }

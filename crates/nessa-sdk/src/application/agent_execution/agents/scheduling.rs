@@ -34,7 +34,10 @@ use std::{
     collections::{HashMap, HashSet},
     future::{poll_fn, Future},
     panic::{catch_unwind, AssertUnwindSafe},
-    sync::Arc,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     task::Poll,
 };
 use tokio::sync::watch;
@@ -1742,10 +1745,6 @@ impl Agent {
                 }
             }
         };
-        let outcome = match outcome {
-            Err(error) if activated => Err(handed_over(error)),
-            outcome => outcome,
-        };
         // Nonconsumption changes the owner: B must admit its own new turn
         // before any queue receipt, queue effect, or queue-admission audit.
         let outcome = match outcome {
@@ -2054,11 +2053,17 @@ impl Agent {
             }
         };
         let mut cleanup_needed = false;
+        let handed = AtomicBool::new(false);
+        let mut answered = false;
+        let provider_started = || {
+            handed.store(true, Ordering::SeqCst);
+            started();
+        };
         let mut delivery = Box::pin(attached.session.steer(
             target,
             input,
             configured.capabilities(),
-            &started,
+            &provider_started,
         ));
         // The future exists and has not been polled. A close that lands here
         // makes `run_control` return without polling it, so the provider never
@@ -2072,7 +2077,9 @@ impl Agent {
             .run_control(
                 admission.clone(),
                 poll_fn(|context| {
-                    match catch_unwind(AssertUnwindSafe(|| delivery.as_mut().poll(context))) {
+                    let polled = catch_unwind(AssertUnwindSafe(|| delivery.as_mut().poll(context)));
+                    answered = matches!(polled, Ok(Poll::Ready(_)));
+                    match polled {
                         Ok(Poll::Ready(Err(failure))) => {
                             cleanup_needed =
                                 !matches!(failure.session_state(), ProviderSessionState::Usable);
@@ -2095,6 +2102,12 @@ impl Agent {
             )
             .await;
         drop(delivery);
+        let outcome = match outcome {
+            Err(AgentError::Closed) if !answered && handed.load(Ordering::SeqCst) => {
+                Err(AgentError::SteeringUnconfirmed)
+            }
+            outcome => outcome,
+        };
         // Release before either return. A close before the first poll never
         // enters the provider future, and a panic before `started` never
         // reaches that callback. `complete_stop` can wait, and so can the
@@ -2842,15 +2855,3 @@ impl Agent {
 #[cfg(test)]
 #[path = "../../../../tests/application/agent_execution/agents/scheduling.rs"]
 mod tests;
-
-/// How a steer that was handed to the provider ended in error. `Closed`, a
-/// stop that raced the reply, is the one error the host offers again; the
-/// agent may already hold the message, so it ends unconfirmed and is never
-/// sent again (MIDTURN-007). Every other error keeps its own evidence.
-fn handed_over(error: AgentError) -> AgentError {
-    if error == AgentError::Closed {
-        AgentError::SteeringUnconfirmed
-    } else {
-        error
-    }
-}

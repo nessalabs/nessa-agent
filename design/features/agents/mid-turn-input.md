@@ -118,3 +118,13 @@ own that no prompt answer ever ends. The statechart and model are
   before it ran is not resumed (the person sees it as not sent), and a
   message typed in the instant between Stop and the window learning of it
   may be refused once as closed.
+- Codex review rounds 2 and 3 (2026-12-07): both findings were frames of the
+  agent's own turn reaching the held turn by a path the detached check did
+  not cover (a late startedNewTurn reply, then plans, reviews and questions).
+  Structural change: one worker rule, "this frame speaks for another turn"
+  (a stopped prompt, an expired stop, or a turn the agent started itself),
+  now gates every turn-scoped frame: output and plans are dropped, reviews
+  and questions are cancelled. The host's "did the steer reach the agent"
+  rule also moved to its owners: the provider's own answer stands, and only
+  a close that cut the wait after the provider took the steer ends it
+  `steering_unconfirmed`; a close before that stays `closed`.
