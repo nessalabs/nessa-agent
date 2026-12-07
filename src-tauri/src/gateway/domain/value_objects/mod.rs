@@ -30,7 +30,11 @@ pub use retirement_refusal::RetirementRefusal;
 mod search_path;
 pub use search_path::{SearchPath, SearchPathError};
 mod service_configuration;
-pub use service_configuration::{agent_directory_variable, AgentDirectories, ServiceConfiguration};
+#[cfg(any(target_os = "linux", all(test, target_os = "macos")))]
+pub use service_configuration::agent_directory_variable;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub use service_configuration::AgentDirectories;
+pub use service_configuration::ServiceConfiguration;
 mod systemd;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use systemd::SystemdInvocationId;
