@@ -148,8 +148,7 @@ impl ConversationService {
     }
 
     /// Give `work` to `to`. The caller must be in the owner it leaves and in
-    /// `to`, in one organization. Usage a conversation has settled is
-    /// ledgered to the owner it leaves before it moves. Repeating a transfer
+    /// `to`, in one organization. Repeating a transfer
     /// that was cut short finishes it.
     ///
     /// # Errors
