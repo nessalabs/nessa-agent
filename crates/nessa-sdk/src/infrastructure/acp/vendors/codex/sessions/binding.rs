@@ -38,7 +38,7 @@ use tokio::process::Command;
 
 /// The provider name every session this binding opens records in its
 /// history, as its provider identity.
-pub const PROVIDER_NAME: &str = nessa_types::providers::CODEX_ACP;
+pub const PROVIDER_NAME: &str = nessa_types::agents::vendors::codex::DESCRIPTOR.provider_name;
 
 /// Immutable composition factory; opening twice creates independent process scopes.
 #[derive(Clone)]

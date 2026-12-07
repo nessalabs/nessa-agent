@@ -1,3 +1,5 @@
+use nessa_types::agents::{vendors, AgentDescriptor};
+
 /// A coding agent Nessa knows by name.
 ///
 /// Only agents Nessa has an adapter for are listed. An agent absent from here
@@ -28,11 +30,16 @@ impl AgentId {
     /// than a per-boundary spelling, which is why it lives here. Changing one is
     /// a change to every boundary at once, including records already written.
     pub fn name(self) -> &'static str {
+        self.descriptor().name
+    }
+
+    /// Everything Nessa knows about this agent.
+    pub fn descriptor(self) -> &'static AgentDescriptor {
         match self {
-            AgentId::Claude => "claude",
-            AgentId::Codex => "codex",
-            AgentId::Opencode => "opencode",
-            AgentId::Kiro => "kiro",
+            AgentId::Claude => &vendors::claude::DESCRIPTOR,
+            AgentId::Codex => &vendors::codex::DESCRIPTOR,
+            AgentId::Opencode => &vendors::opencode::DESCRIPTOR,
+            AgentId::Kiro => &vendors::kiro::DESCRIPTOR,
         }
     }
 
@@ -43,7 +50,7 @@ impl AgentId {
     /// starts on a metered Zen model, so a supported saved API key is a launch
     /// precondition rather than an optional upgrade from a free default.
     pub fn needs_sign_in(self) -> bool {
-        true
+        self.descriptor().needs_sign_in
     }
 
     /// The agent that name belongs to, or nothing for a name this server has no
@@ -58,13 +65,7 @@ impl AgentId {
     /// which a conversation's history records as its provider identity. Each
     /// binding owns its name; this only says which binding is whose.
     pub fn provider_name(self) -> &'static str {
-        use nessa_types::providers;
-        match self {
-            AgentId::Claude => providers::CLAUDE_ACP,
-            AgentId::Codex => providers::CODEX_ACP,
-            AgentId::Opencode => providers::OPENCODE_ACP,
-            AgentId::Kiro => providers::KIRO_ACP,
-        }
+        self.descriptor().provider_name
     }
 
     /// The agent whose binding opens sessions under `provider`, as a history
