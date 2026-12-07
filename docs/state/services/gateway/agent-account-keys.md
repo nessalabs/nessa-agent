@@ -4,8 +4,8 @@ title: "An account's API key is the one last answered, and leaves with the accou
 kind: statechart
 status: proposed
 parent: gateway
-summary: "agentAccount.setKey keeps a Claude API key account's key in the
-  Nessa keychain item and records the change on the account row. The registry is the
+summary: "agentAccount.setKey keeps a Claude API key account's key in the Nessa
+  keychain item and records the change on the account row. The registry is the
   only writer of that key. A key change and a removal of the same account take
   the registry's one change lock, a key change is refused once the account is
   being removed, and each change writes the key before it records its request,
@@ -37,19 +37,22 @@ model:
     Mark: "A removal marks the row removing under the lock; the revision moves."
     ClearKey: "The removal deletes the account's keychain item under the lock."
     DeleteRow: "The removal deletes the row under the lock."
+    LaunchRead: "A chat's agent starts on the account and reads its key, waiting on
+      the change lock for a change in flight."
     Crash: "The gateway dies; changes in flight are lost with the lock, and a
       removing row carries on after the restart."
 modelCheck:
   sourceRevision: "e38a864af7bafd94689440e854a0f1c926b5e0e4"
   checker: tlc-1.7.4
-  date: 2026-12-07T21:46:40.282Z
+  date: 2026-12-07T23:41:12.969Z
   config: tla/services/gateway/AgentAccountKeys.cfg
-  modelDigest: aaf829357cac647b8d8cada68dab69a9703f5a748e5b33eb45b6acf4fc763cf5
-  states: 1001
+  modelDigest: d9605ebd0d95baa73505fa85b31a75f4d6f3b720feeaa644877a39ab8f0f25d7
+  states: 1265
   held:
     - TypeOK
     - KeyIsLastAnswer
     - FlagMeansKey
+    - RunsOnAnsweredKey
     - NoKeyWithoutRow
     - Witness
   broke: []
@@ -84,6 +87,8 @@ stateDiagram-v2
   `applied` and no later change is writing, the keychain item holds that change's key.
 - `FlagMeansKey`: while the account is active and no change is in flight, the
   row says a key is set exactly when the keychain holds one.
+- `RunsOnAnsweredKey`: a key a launch reads is one a committed change wrote:
+  never a key written by a change that is then refused and put back.
 - `NoKeyWithoutRow`: once the account's row is gone, its keychain item is gone.
 
 The first two hold except after a crash between `Write` and `Commit` (the
@@ -98,7 +103,8 @@ and `Crash` share the one-fault scope.
 
 Two key changes with different keys on one active account, each starting from
 the revision it read, and one removal of that account, with at most one crash
-and three revisions.
+and three revisions. One launch reads the key, before any crash: the change
+lock lives in one process, and what a crash leaves is the `leftover` case.
 
 ## Adversary actions
 
@@ -108,6 +114,7 @@ and three revisions.
 | `Go`: a key change starts after the removal marked the row | `ActiveOnly` | Set a key without looking whether the account is being removed | `NoKeyWithoutRow` |
 | `Crash`: the gateway dies between the request record and the key write | `SecretFirst` | Record the request and the flag before writing the key | `FlagMeansKey` |
 | `Fail`: the store refuses the commit after the key was written | `Restore` | Leave the written key when the commit fails | `FlagMeansKey` |
+| `LaunchRead`: a chat starts between a change's key write and its commit | `ReadLocked` | Read the key at a launch without waiting for a change in flight | `RunsOnAnsweredKey` |
 
 ## Negative controls and witnesses
 
@@ -120,6 +127,8 @@ spec in memory.
 | Set a key without looking whether the account is being removed | `NoKeyWithoutRow` |
 | Record the request and the flag before writing the key | `FlagMeansKey` |
 | Leave the written key when the commit fails | `FlagMeansKey` |
+| Read the key at a launch without waiting for a change in flight | `RunsOnAnsweredKey` |
+| Witness: a launch reads an answered key | `Witness` |
 | Witness: a key is answered, then the account is removed | `Witness` |
 | Witness: a key change on an account being removed is refused | `Witness` |
 | Witness: a removal a crash stopped finishes after the restart | `Witness` |

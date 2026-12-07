@@ -508,7 +508,10 @@ Phase 1, fourth part (an API key account's key), as built
   the answer's `keySet` say whether a key is kept.
 - A launch on an `apiKey` account is handed `AccountKey`, a credential
   source reading the account's item at each start, as its only sign-in: a
-  key set later is the next start's key, a deleted one leaves it none.
+  key set later is the next start's key, a deleted one leaves it none. The read takes the
+  registry's change lock (`ReadLocked`), so a chat starting in the middle of
+  a key change waits for it to commit or put the old key back, and never
+  runs on a key whose change was refused.
 - Checked by the stress steps `accountLaunch` (the fixture agent, which now
   offers `apiKey`, is handed `QUOKKA_API_KEY` from the account's key, a
   changed key at the next start, none once deleted) and `agentAccounts`

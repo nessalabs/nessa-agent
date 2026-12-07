@@ -7,10 +7,11 @@ Locking == TRUE      \* FALSE: a key change and a removal of one account run at 
 SecretFirst == TRUE  \* FALSE: a change records its request and the flag before it writes the key
 Restore == TRUE      \* FALSE: a change whose commit fails leaves the key it wrote
 ActiveOnly == TRUE   \* FALSE: a key change does not look whether the account is being removed
+ReadLocked == TRUE   \* FALSE: a launch reads the key without waiting for a change in flight to commit or put back
 
-VARIABLES secret, flag, rev, row, lock, pc, expected, recorded, answered, last, leftover, crashes, prior, removal
+VARIABLES secret, flag, rev, row, lock, pc, expected, recorded, answered, last, leftover, crashes, prior, removal, used
 
-vars == <<secret, flag, rev, row, lock, pc, expected, recorded, answered, last, leftover, crashes, prior, removal>>
+vars == <<secret, flag, rev, row, lock, pc, expected, recorded, answered, last, leftover, crashes, prior, removal, used>>
 
 ControlScope == rev <= 3 /\ crashes <= 1
 
@@ -35,6 +36,7 @@ TypeOK ==
   /\ crashes \in Nat
   /\ prior \in [Sets -> Sets \cup {None}]
   /\ removal \in Removals
+  /\ used \in Sets \cup {None}
 
 Init ==
   /\ secret = None
@@ -51,6 +53,7 @@ Init ==
   /\ crashes = 0
   /\ prior = [r \in Sets |-> None]
   /\ removal = "idle"
+  /\ used = None
 
 CanLock == ~Locking \/ lock = None
 Take(h) == lock' = IF Locking THEN h ELSE lock
@@ -62,36 +65,36 @@ Begin(r) ==
   /\ pc[r] = "idle" /\ answered[r] = "none" /\ row # "gone"
   /\ Move(r, "begun")
   /\ expected' = IF recorded[r] THEN expected ELSE [expected EXCEPT ![r] = rev]
-  /\ UNCHANGED <<secret, flag, rev, row, lock, recorded, answered, last, leftover, crashes, prior, removal>>
+  /\ UNCHANGED <<used, secret, flag, rev, row, lock, recorded, answered, last, leftover, crashes, prior, removal>>
 
 Replay(r) ==
   /\ pc[r] = "begun" /\ recorded[r] /\ CanLock
   /\ Move(r, "committed") /\ Take(r)
-  /\ UNCHANGED <<secret, flag, rev, row, expected, recorded, answered, last, leftover, crashes, prior, removal>>
+  /\ UNCHANGED <<used, secret, flag, rev, row, expected, recorded, answered, last, leftover, crashes, prior, removal>>
 
 Refuse(r) ==
   /\ pc[r] = "begun" /\ ~recorded[r] /\ CanLock /\ ~Admits
   /\ Move(r, "done")
   /\ answered' = [answered EXCEPT ![r] = "refused"]
-  /\ UNCHANGED <<secret, flag, rev, row, lock, expected, recorded, last, leftover, crashes, prior, removal>>
+  /\ UNCHANGED <<used, secret, flag, rev, row, lock, expected, recorded, last, leftover, crashes, prior, removal>>
 
 Stale(r) ==
   /\ pc[r] = "begun" /\ ~recorded[r] /\ CanLock /\ Admits /\ rev # expected[r]
   /\ Move(r, "done")
   /\ answered' = [answered EXCEPT ![r] = "conflict"]
-  /\ UNCHANGED <<secret, flag, rev, row, lock, expected, recorded, last, leftover, crashes, prior, removal>>
+  /\ UNCHANGED <<used, secret, flag, rev, row, lock, expected, recorded, last, leftover, crashes, prior, removal>>
 
 Go(r) ==
   /\ pc[r] = "begun" /\ ~recorded[r] /\ CanLock /\ Admits /\ rev = expected[r]
   /\ Move(r, "locked") /\ Take(r)
-  /\ UNCHANGED <<secret, flag, rev, row, expected, recorded, answered, last, leftover, crashes, prior, removal>>
+  /\ UNCHANGED <<used, secret, flag, rev, row, expected, recorded, answered, last, leftover, crashes, prior, removal>>
 
 Write(r) ==
   /\ pc[r] = IF SecretFirst THEN "locked" ELSE "recorded"
   /\ secret' = r
   /\ prior' = [prior EXCEPT ![r] = secret]
   /\ Move(r, IF SecretFirst THEN "wrote" ELSE "committed")
-  /\ UNCHANGED <<flag, rev, row, lock, expected, recorded, answered, last, leftover, crashes, removal>>
+  /\ UNCHANGED <<used, flag, rev, row, lock, expected, recorded, answered, last, leftover, crashes, removal>>
 
 Commit(r) ==
   /\ pc[r] = IF SecretFirst THEN "wrote" ELSE "locked"
@@ -102,20 +105,20 @@ Commit(r) ==
             /\ last' = r
             /\ leftover' = FALSE
             /\ Move(r, IF SecretFirst THEN "committed" ELSE "recorded")
-            /\ UNCHANGED <<answered, lock, secret>>
+            /\ UNCHANGED <<used, answered, lock, secret>>
        ELSE /\ Move(r, "done")
             /\ answered' = [answered EXCEPT ![r] = "conflict"]
             /\ Free
             /\ secret' = IF SecretFirst /\ Restore THEN prior[r] ELSE secret
-            /\ UNCHANGED <<rev, flag, recorded, last, leftover>>
-  /\ UNCHANGED <<row, expected, crashes, prior, removal>>
+            /\ UNCHANGED <<used, rev, flag, recorded, last, leftover>>
+  /\ UNCHANGED <<used, row, expected, crashes, prior, removal>>
 
 Reply(r) ==
   /\ pc[r] = "committed"
   /\ Move(r, "done")
   /\ answered' = [answered EXCEPT ![r] = "applied"]
   /\ Free
-  /\ UNCHANGED <<secret, flag, rev, row, expected, recorded, last, leftover, crashes, prior, removal>>
+  /\ UNCHANGED <<used, secret, flag, rev, row, expected, recorded, last, leftover, crashes, prior, removal>>
 
 Fail(r) ==
   /\ SecretFirst /\ pc[r] = "wrote"
@@ -127,25 +130,25 @@ Fail(r) ==
   /\ answered' = [answered EXCEPT ![r] = "failed"]
   /\ Free
   /\ crashes' = crashes + 1
-  /\ UNCHANGED <<flag, rev, row, expected, recorded, last, prior, removal>>
+  /\ UNCHANGED <<used, flag, rev, row, expected, recorded, last, prior, removal>>
 
 Mark ==
   /\ removal = "idle" /\ row = "active" /\ CanLock
   /\ row' = "removing" /\ rev' = rev + 1
   /\ removal' = "marked"
-  /\ UNCHANGED <<secret, flag, lock, pc, expected, recorded, answered, last, leftover, crashes, prior>>
+  /\ UNCHANGED <<used, secret, flag, lock, pc, expected, recorded, answered, last, leftover, crashes, prior>>
 
 ClearKey ==
   /\ removal = "marked" /\ CanLock
   /\ secret' = None /\ flag' = FALSE
   /\ removal' = "cleared"
-  /\ UNCHANGED <<rev, row, lock, pc, expected, recorded, answered, last, leftover, crashes, prior>>
+  /\ UNCHANGED <<used, rev, row, lock, pc, expected, recorded, answered, last, leftover, crashes, prior>>
 
 DeleteRow ==
   /\ removal = "cleared" /\ CanLock
   /\ row' = "gone"
   /\ removal' = "done"
-  /\ UNCHANGED <<secret, flag, rev, lock, pc, expected, recorded, answered, last, leftover, crashes, prior>>
+  /\ UNCHANGED <<used, secret, flag, rev, lock, pc, expected, recorded, answered, last, leftover, crashes, prior>>
 
 Crash ==
   /\ \/ \E r \in Sets : pc[r] \in {"begun", "locked", "wrote", "recorded", "committed"}
@@ -155,10 +158,21 @@ Crash ==
   /\ removal' = IF row = "removing" THEN "marked" ELSE removal
   /\ lock' = None
   /\ crashes' = crashes + 1
-  /\ UNCHANGED <<secret, flag, rev, row, expected, recorded, answered, last, prior>>
+  /\ UNCHANGED <<used, secret, flag, rev, row, expected, recorded, answered, last, prior>>
+
+\* A chat's agent starts on the account and reads its key, the one
+\* credential it runs with. The read takes the change lock, so it waits for a
+\* change in flight to commit or put the key back. One read, before any
+\* crash, keeps the state space in bounds: the lock lives in one process, and
+\* what a crash leaves is `leftover`'s rule.
+LaunchRead ==
+  /\ used = None /\ row = "active" /\ secret # None /\ crashes = 0
+  /\ ~ReadLocked \/ lock = None
+  /\ used' = secret
+  /\ UNCHANGED <<secret, flag, rev, row, lock, pc, expected, recorded, answered, last, leftover, crashes, prior, removal>>
 
 Next ==
-  \/ Crash \/ Mark \/ ClearKey \/ DeleteRow
+  \/ Crash \/ Mark \/ ClearKey \/ DeleteRow \/ LaunchRead
   \/ \E r \in Sets : Begin(r) \/ Replay(r) \/ Refuse(r) \/ Stale(r) \/ Go(r) \/ Write(r) \/ Commit(r) \/ Fail(r) \/ Reply(r)
 
 Spec == Init /\ [][Next]_vars
@@ -171,6 +185,9 @@ KeyIsLastAnswer ==
 
 FlagMeansKey ==
   (row = "active" /\ lock = None /\ ~leftover /\ ~Writing) => (flag <=> secret # None)
+
+RunsOnAnsweredKey ==
+  used \in Sets => recorded[used]
 
 NoKeyWithoutRow ==
   row = "gone" => secret = None

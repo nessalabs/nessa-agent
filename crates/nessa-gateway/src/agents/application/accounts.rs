@@ -339,8 +339,9 @@ pub struct AgentAccounts {
     programs: std::sync::Arc<dyn AgentPrograms>,
     /// Held by every change of an account's key and by a removal's steps,
     /// so a key is never written beside a removal of its account
-    /// (docs/state/services/gateway/agent-account-keys.md, `Locking`).
-    changing: std::sync::Mutex<()>,
+    /// (docs/state/services/gateway/agent-account-keys.md, `Locking`), and
+    /// by every launch's read of a key (`ReadLocked`).
+    changing: std::sync::Arc<std::sync::Mutex<()>>,
 }
 
 impl AgentAccounts {
@@ -363,7 +364,7 @@ impl AgentAccounts {
             leases: Leases::default(),
             keys: std::sync::Arc::new(NoAccountKeys),
             programs: std::sync::Arc::new(NoAgentPrograms),
-            changing: std::sync::Mutex::new(()),
+            changing: std::sync::Arc::default(),
         }
     }
 

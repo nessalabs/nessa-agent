@@ -1916,3 +1916,43 @@ fn only_the_owners_active_folder_account_is_signed_in_and_only_with_an_installed
         Some(AccountCommandError::NotActive)
     );
 }
+
+/// `ReadLocked`: a launch's read of the key waits for a key change in
+/// flight, so it never runs on a key the change then puts back.
+#[test]
+fn a_launch_reads_the_key_only_between_key_changes() {
+    let shared = Shared::default();
+    let accounts = registry(&shared);
+    let made = accounts
+        .add(add("p1", AgentId::CLAUDE, "Key", AccountKind::ApiKey, "r1"))
+        .expect("add");
+    accounts
+        .set_key(set_key(
+            &caller("p1"),
+            AgentId::CLAUDE,
+            made.id(),
+            "sk-one",
+            made.revision(),
+            "k1",
+        ))
+        .expect("keyed");
+    let key = accounts
+        .launch(AgentId::CLAUDE, made.id())
+        .expect("launch")
+        .key
+        .expect("key");
+    let in_flight = accounts.changing.lock().expect("change lock");
+    let (sent, read) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        let credential = key.read(AgentId::CLAUDE);
+        sent.send(matches!(credential, Ok(Some(_)))).expect("send");
+    });
+    nessa_timer::clock::os::sleep(std::time::Duration::from_millis(100));
+    assert!(
+        read.try_recv().is_err(),
+        "the read waits while a key change holds the lock"
+    );
+    drop(in_flight);
+    assert_eq!(read.recv(), Ok(true));
+    reader.join().expect("joined");
+}

@@ -6,7 +6,7 @@
 //!   ──▶ retry? answer its first result
 //!   ──▶ active, at the revision read? ──▶ key written ──▶ change recorded
 //!                                       (not recorded: the key found is put back)
-//! each start on the account ──▶ AccountKey::read ──▶ the key now in its keychain item
+//! each start on the account ──▶ AccountKey::read ─[change lock]─▶ the key now in its keychain item
 //! ```
 //!
 //! The registry is the only writer of an account's key. The key is written
@@ -15,7 +15,7 @@
 //! active (`ActiveOnly`), so an answered change is the key in use and no key
 //! outlives its account.
 
-use std::sync::{Arc, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
@@ -73,6 +73,9 @@ impl AccountKeys for NoAccountKeys {
 #[derive(Clone)]
 pub struct AccountKey {
     keys: Arc<dyn AccountKeys>,
+    /// The registry's change lock: a read waits for a key change in flight
+    /// to commit or put the key back (`ReadLocked`).
+    changing: Arc<Mutex<()>>,
     agent: AgentId,
     id: AgentAccountId,
 }
@@ -80,7 +83,22 @@ pub struct AccountKey {
 impl AccountKey {
     /// `agent`'s account `id`'s key, read from `keys`.
     pub fn new(keys: Arc<dyn AccountKeys>, agent: AgentId, id: AgentAccountId) -> Self {
-        Self { keys, agent, id }
+        Self::under(keys, Arc::default(), agent, id)
+    }
+
+    /// As [`Self::new`], each read taken under `changing`.
+    fn under(
+        keys: Arc<dyn AccountKeys>,
+        changing: Arc<Mutex<()>>,
+        agent: AgentId,
+        id: AgentAccountId,
+    ) -> Self {
+        Self {
+            keys,
+            changing,
+            agent,
+            id,
+        }
     }
 }
 
@@ -107,7 +125,11 @@ impl AgentCredentialSource for AccountKey {
         if agent != self.agent {
             return Ok(None);
         }
-        match self.keys.read(agent, &self.id) {
+        let read = {
+            let _changing = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+            self.keys.read(agent, &self.id)
+        };
+        match read {
             Ok(Some(key)) => AgentCredential::new(AgentCredentialKind::ApiKey, key.to_vec())
                 .map(Some)
                 .map_err(|_| AgentCredentialFailure::Invalid),
@@ -147,7 +169,7 @@ pub struct SetKey<'a> {
 impl AgentAccounts {
     /// The key a launch on `agent`'s account `id` reads at each start.
     pub(super) fn key_of(&self, agent: AgentId, id: &AgentAccountId) -> AccountKey {
-        AccountKey::new(self.keys.clone(), agent, id.clone())
+        AccountKey::under(self.keys.clone(), self.changing.clone(), agent, id.clone())
     }
 
     /// Set an `apiKey` account's key at the revision the person saw. A retry

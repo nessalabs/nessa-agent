@@ -42,6 +42,18 @@ export const probes = [
   },
   {
     document: "gateway-agent-account-keys",
+    name: "Read the key at a launch without waiting for a change in flight",
+    expectedRules: ["RunsOnAnsweredKey"],
+    mutate: (spec) => replaceOnce(spec, "\nReadLocked == TRUE", "\nReadLocked == FALSE"),
+  },
+  {
+    document: "gateway-agent-account-keys",
+    name: "Witness: a launch reads an answered key",
+    expectedRules: ["Witness"],
+    mutate: (spec) => witness(spec, "~(used # None)"),
+  },
+  {
+    document: "gateway-agent-account-keys",
     name: "Witness: a key is answered, then the account is removed",
     expectedRules: ["Witness"],
     mutate: (spec) =>
