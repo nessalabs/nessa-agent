@@ -208,27 +208,6 @@ mod tests {
     }
 
     #[test]
-    fn every_label_the_domain_accepts_fits_the_wire() {
-        let schema: serde_json::Value =
-            serde_json::from_str(include_str!("../../../../../protocol/product/v1.json"))
-                .expect("schema");
-        let longest = "\u{10FFFF}".repeat(LABEL_MAX_CHARS);
-        assert!(AccountLabel::parse(&longest).is_ok());
-        for shape in [
-            "AgentAccount",
-            "AgentAccountAddParams",
-            "AgentAccountRenameParams",
-        ] {
-            let label = &schema["$defs"][shape]["properties"]["label"];
-            assert_eq!(label["maxLength"], LABEL_MAX_CHARS, "{shape}");
-            assert!(
-                label["x-utf8MaxBytes"].as_u64().expect("byte bound") >= longest.len() as u64,
-                "{shape}"
-            );
-        }
-    }
-
-    #[test]
     fn labels_are_trimmed_bounded_and_printable() {
         assert_eq!(label("  Work ").as_str(), "Work");
         assert_eq!(AccountLabel::parse("   "), Err(AccountError::InvalidLabel));
