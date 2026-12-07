@@ -5,7 +5,7 @@ kind: guide
 status: mixed
 summary: Which sync failures keep the copy, which drop the connection, and who is allowed to try again.
 parent: sync
-sourceRevision: "6eec0eabe5f14fadc9fca0b484c8c0ca4a6574a4"
+sourceRevision: "542f0f7fffdec73a0a6740967446a80c6fa988f5"
 sources:
   - crates/nessa-client-core/src/read_only_sync/application/driver.rs
   - crates/nessa-client-core/src/read_only_sync/application/follow.rs
