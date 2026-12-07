@@ -39,8 +39,9 @@ account; redacted copies are in the project files
   offers `low`, `medium`, `high`.
 - Prompt result `usage` carries input, output, cached read and write, and
   thought tokens; `usage_update` carries `used` and `size` (1,048,576).
-- Quota is read only through `agy -p "/usage" --output-format json` (no model
-  turn). Groups of buckets: `gemini-weekly`, `gemini-5h`, `3p-weekly`,
+- Quota is read only through `agy usage --output-format json` (the same answer
+  as `agy -p "/usage" --output-format json`; no model turn, one round trip to
+  Google, about 2 s, no TTY). Groups of buckets: `gemini-weekly`, `gemini-5h`, `3p-weekly`,
   `3p-5h`, each with `remaining_fraction` and `reset_time` (1970 means
   unknown). Each read refreshes quota at Google, so it is read on demand,
   never on a timer.
@@ -52,22 +53,25 @@ account; redacted copies are in the project files
 
 - **AGENT-020**: Antigravity runs through its descriptor, its `VendorWire` (standard ACP with config options for model, thinking and mode), recorded wire fixtures from agy 1.5.25 and a pinned managed install, with no shared code naming it. An MCP call is attributed to its server and tool by splitting the flat name against the servers the session was opened with (the longest that fits); a name no opened server fits is a plain tool. Sign-in readiness asks only whether the keychain item is there (macOS), never its contents; on other hosts readiness is unknown and the first turn's sign-in error decides.
   Required scenarios: antigravity-conversation, antigravity-signed-out, antigravity-model-and-thinking, antigravity-mcp-tool
-- **AGENT-021** [model]: An Antigravity turn that fails is read as a usage limit from one `agy usage --output-format json` read made after the failure, under the chat's own `HOME`, never on a timer: a Gemini bucket at `remaining_fraction` 0 makes it a limit whose reset is the latest reset among the Gemini buckets at 0, and any of them without a reported reset (1970) makes it Unknown; with no bucket at 0 only agy 1.5.25's own limit texts make it a limit, Unknown; the `3p-*` buckets never count; the limit carries the session's plan name and its `https` upgrade link from `_meta.antigravity.tier`, which the limit row shows. State page [antigravity-usage-limits](../../../docs/state/services/sdk/runtime/antigravity-usage-limits.md), model `AntigravityLimit.tla`.
-  Required scenarios: antigravity-limit-timed, antigravity-limit-unknown-reset, antigravity-limit-text-only, antigravity-limit-plain-failure, antigravity-limit-read-fails, antigravity-limit-plan-row
+- **AGENT-021** [model]: An Antigravity prompt failure is a usage limit only when its message is one of agy 1.5.25's own limit texts, pinned in the recording; only then does the worker read `agy usage --output-format json` once (bounded, cancellable, one read shared by every turn of the account waiting on it, never on a timer); the Gemini buckets at `remaining_fraction` 0 in that answer set the limit's reset to the latest of their resets, and any of them without a reported reset (1970), a reset not after the gateway clock, no Gemini bucket at 0, or a failed read leave it Unknown; the `3p-*` buckets never count; a turn stopped during the read records no limit; the limit carries the session's plan name and `https` upgrade link from `_meta.antigravity.tier`, which the limit row shows. State page [antigravity-usage-limits](../../../docs/state/services/sdk/runtime/antigravity-usage-limits.md), model `AntigravityLimit.tla`. Provisional until a live limit is captured: the texts and the code come from reading the binary.
+  Required scenarios: antigravity-limit-timed, antigravity-limit-unknown-reset, antigravity-limit-no-window-at-zero, antigravity-limit-past-reset, antigravity-limit-plain-failure, antigravity-limit-read-fails, antigravity-limit-cancel-during-read, antigravity-limit-plan-row
 
 ### AGENT-021 settles the open questions
 
 The questions [agent-descriptors.md](agent-descriptors.md) left open, for this agent:
 
-- **Which window a turn uses.** Nessa binds only Gemini models in Antigravity, and Google puts them all in one group, so a turn uses `gemini-5h` and `gemini-weekly`. An error that names none is keyed by the read: the Gemini buckets at 0 are the windows that stopped it.
-- **Newest or unknown.** One failed turn makes one read, and its answer belongs to that turn, so there is no second error to merge. Within the read, Unknown wins: a known reset on one window does not stand in for an unreported one.
+- **Which window a turn uses.** Nessa binds only Gemini models in Antigravity, and Google puts them all in one group, so a turn uses `gemini-5h` and `gemini-weekly`. agy's error names no window; the read keys it: the Gemini buckets at 0 are the windows that stopped the turn. The limit's kind is `FiveHour` for `gemini-5h`, `SevenDay` for `gemini-weekly`, and the kind of the later reset when both are at 0; `Unspecified` when Unknown.
+- **Newest or unknown.** Within one read, Unknown wins: a known reset on one window does not stand in for an unreported one. Across errors, each failed turn keeps its own result; a delivered continuation is a new turn, and if it fails again its own limit is the one the row shows. Nothing is merged across turns or chats.
 - **Ties between snapshots.** Both Gemini windows at 0 means both must refresh, so the later reset wins.
-- **The reset passing.** Google refreshes the window at its reset; the scheduled continuation is delivered only after that instant, on the gateway clock, exactly as for Claude and Codex. An Unknown limit schedules nothing and the next send tries again.
-- **One owner for the reset.** `UsageLimit` keeps the instant; the scheduler reads it. The read only hands back buckets.
-- **One sequence orders sends.** The read runs inside the failed turn, before its result is saved, so it cannot land on a later turn.
-- **Per account.** The read runs under the chat's `HOME`, which is the account; one account per agent today, so the limit row names the plan and not yet an account (agent accounts phase 3 adds the name).
+- **The reset passing.** Google refreshes the window at its reset, sometimes late. The scheduled continuation is delivered only after the instant, on the gateway clock, as for Claude and Codex. If Google is late or the clocks disagree, the continuation fails again, its read finds a reset not after the gateway clock, and the limit is Unknown: nothing is scheduled and the row never shows a time already past.
+- **Success clears.** There is no account-wide limit state to clear: the limit row belongs to the failed turn, and the next turn that runs simply succeeds.
+- **One owner for the reset.** `UsageLimit` keeps the instant; the scheduler reads it. The read only hands back buckets; the pure reader decides.
+- **One sequence orders sends.** The read runs inside the failed turn, before its result is saved, so it cannot land on a later turn. Turns of different chats on one account share one in-flight read and keep nothing after it, so no order between chats is needed.
+- **Per account.** The read runs with the agent's own launch environment (today the person's `HOME`, the one account; the account's folder once agent accounts land). In a sandbox the read runs where the agent runs; if it cannot (no login or no egress to Google), it fails and the limit is Unknown.
 
-What the binary shows and what it does not: agy 1.5.25 answers a limit as a JSON-RPC error whose message is the upstream text, most likely `-32603`, with no bucket or reset in `data` (read from the binary, not yet from a live limit). The reader therefore never depends on the code: any failed prompt that is not a sign-in or a cancel makes the one read.
+Accepted costs. A bucket just above 0 (Google may refuse before exactly 0) gives Unknown, so no auto-continue, until a live capture shows the threshold. A failure with a limit text waits up to 10 s for the read. Plain failures make no read and keep ordinary retry.
+
+What the binary shows: agy 1.5.25 answers a limit as a JSON-RPC error whose message is the upstream text ("You have exhausted your quota on this model.", "5-hour usage limit reached", "5-hour third-party usage limit reached"), most likely `-32603`, with no bucket or reset in `data`, after its own silent retries. There is no structured field, so the pinned text is the decision fact here, the same way Claude's SDK prefix list is; a version move re-records the texts (AGENT-008).
 
 ## Seams
 
@@ -76,6 +80,6 @@ fixture agent landed.
 
 | Seam | Owns | Delivers |
 | --- | --- | --- |
-| Wire (lead) | `nessa-sdk` `acp/vendors/antigravity/`, `data/models.json` | `VendorWire` for Antigravity: initialize check, config options for model, thinking level and mode, approval modes, errors (`-32000` signed out, `429` limit), tier read from `session/new`; catalog models under provider `gemini` |
+| Wire (lead) | `nessa-sdk` `acp/vendors/antigravity/`, `data/models.json` | `VendorWire` for Antigravity: initialize check, config options for model, thinking level and mode, approval modes, errors (`-32000` signed out; usage limits in AGENT-021), tier read from `session/new`; catalog models under provider `gemini` |
 | Launch | `nessa-agent-install` pins, `scripts/agents/*`, composition, gateway sign-in, scripted agent, stress and golden capture | agy 1.5.25 pinned per platform (archive holds `antigravity`), installed launch `agy acp`, terminal sign-in `agy acp --login`, mock launch with `mock-agy`, scripted agent `antigravity` from the recorded frames, `mcp-clients.json` entry, stress `providerConversation` for Antigravity (access scenario `ask-auto`: it offers Ask and Auto only), golden capture |
 | Desktop | `src/`, `protocol/defaults/agents-described*.json` | Antigravity in setup, model picker (provider `gemini`), Settings; the published one-colour mark; plan name and upgrade link move to AGENT-021, where the limit row shows them |

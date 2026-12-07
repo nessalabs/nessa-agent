@@ -1,16 +1,18 @@
 ---- MODULE AntigravityLimit ----
 (***************************************************************************)
-(* An Antigravity turn that fails on a usage limit, and the one read of    *)
-(* agy's usage that decides when it can continue.                          *)
+(* Antigravity turns that fail, and the one read of agy's usage that       *)
+(* decides when a usage limit can continue.                                *)
 (*                                                                         *)
 (* agy reports a limit only as the text of a session/prompt error, with   *)
-(* no bucket and no reset. After a failed turn the SDK reads `agy usage`   *)
-(* once. The Gemini buckets at zero in that answer name the windows that   *)
-(* stopped the turn; the latest of their resets is when it can continue,   *)
-(* and one reset Google does not report (1970) leaves the limit Unknown.   *)
-(* The scheduled continuation is delivered only once that instant passed. *)
+(* no window and no reset. The pure reader decides from agy's own limit    *)
+(* texts whether a failure is a limit; only then does the worker read      *)
+(* `agy usage` once, shared by every turn of the account waiting on it.   *)
+(* The Gemini windows at zero name what stopped the turn; the latest of    *)
+(* their resets is when it can continue. A reset Google does not report,  *)
+(* no window at zero, or a reset not after the gateway clock leaves the    *)
+(* limit Unknown. Google may refresh a window late.                        *)
 (*                                                                         *)
-(* Each flag below is one rule of the reader; the probes turn each off.    *)
+(* Each flag below is one rule; the probes turn each off.                  *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 
@@ -18,22 +20,23 @@ CONSTANTS Turns, MaxTime
 
 LatestResetWins == TRUE
 UnknownStaysUnknown == TRUE
-ReadOnlyAfterFailure == TRUE
+ReadOnlyOnLimitText == TRUE
 GeminiGroupOnly == TRUE
+FutureOnly == TRUE
 
-\* h5 and week are the Gemini group's windows; p3 stands for the other
-\* group's, which Nessa never binds a model in. The model holds p3 at its
+\* h5 and week are the Gemini group's windows. p3 stands for the other
+\* group's, which Nessa never binds a model in; the model holds it at its
 \* worst: at zero, with no reported reset.
 Gemini == {"h5", "week"}
 Buckets == Gemini \cup {"p3"}
 Never == MaxTime + 1
-Times == 1..Never
+States == {"idle", "reading", "limited", "failed", "cancelled", "due", "done"}
 
-VARIABLES now, left, resetAt, reported, period,
-          turn, rec, at, zero, seen, reads, failures
+VARIABLES now, left, resetAt, reported,
+          turn, cause, rec, at, zero, seenReset, readAt, reads, limitFailures
 
-vars == <<now, left, resetAt, reported, period,
-          turn, rec, at, zero, seen, reads, failures>>
+vars == <<now, left, resetAt, reported,
+          turn, cause, rec, at, zero, seenReset, readAt, reads, limitFailures>>
 
 \* The probes narrow the search through these two.
 Witness == TRUE
@@ -45,97 +48,113 @@ Min(S) == CHOOSE m \in S : \A x \in S : m <= x
 TypeOK ==
   /\ now \in 0..MaxTime
   /\ left \in [Gemini -> {0, 1}]
-  /\ resetAt \in [Gemini -> Times]
+  /\ resetAt \in [Gemini -> 1..Never]
   /\ reported \in [Gemini -> BOOLEAN]
-  /\ period \in [Gemini -> 0..1]
-  /\ turn \in [Turns -> {"idle", "reading", "limited", "due", "done"}]
+  /\ turn \in [Turns -> States]
+  /\ cause \in [Turns -> {"none", "limit", "other"}]
   /\ rec \in [Turns -> {"none", "timed", "unknown"}]
   /\ at \in [Turns -> 0..Never]
   /\ zero \in [Turns -> SUBSET Buckets]
-  /\ seen \in [Turns -> [Gemini -> 0..1]]
+  /\ seenReset \in [Turns -> [Gemini -> 0..Never]]
+  /\ readAt \in [Turns -> 0..MaxTime]
   /\ reads \in 0..2
-  /\ failures \in 0..2
+  /\ limitFailures \in 0..2
 
 Init ==
   /\ now = 0
   /\ left \in [Gemini -> {0, 1}]
   /\ resetAt \in [Gemini -> 1..MaxTime]
   /\ reported \in [Gemini -> BOOLEAN]
-  /\ period = [b \in Gemini |-> 0]
+  \* One window always reports its reset; the other may not, which is all
+  \* Unknown-stays-Unknown needs.
+  /\ reported["h5"]
   /\ turn = [t \in Turns |-> "idle"]
+  /\ cause = [t \in Turns |-> "none"]
   /\ rec = [t \in Turns |-> "none"]
   /\ at = [t \in Turns |-> 0]
   /\ zero = [t \in Turns |-> {}]
-  /\ seen = [t \in Turns |-> [b \in Gemini |-> 0]]
+  /\ seenReset = [t \in Turns |-> [b \in Gemini |-> 0]]
+  /\ readAt = [t \in Turns |-> 0]
   /\ reads = 0
-  /\ failures = 0
+  /\ limitFailures = 0
 
-\* Work elsewhere on the same account uses a window up.
+\* Work elsewhere on the same account uses the five-hour window up.
 Spend(b) ==
   /\ left[b] = 1
   /\ left' = [left EXCEPT ![b] = 0]
-  /\ UNCHANGED <<now, resetAt, reported, period, turn, rec, at, zero, seen, reads, failures>>
+  /\ UNCHANGED <<now, resetAt, reported, turn, cause, rec, at, zero, seenReset, readAt, reads, limitFailures>>
 
-\* The clock moves; Google refreshes every window whose reset arrived.
+\* The clock moves. Google refreshes the windows whose reset arrived; the
+\* weekly one it may refresh late, on a later tick. (One late window and one
+\* spendable window keep the search inside the checker's bound; the two-turn
+\* configuration in the page runs both windows both ways.)
 Tick ==
   /\ now < MaxTime
   /\ now' = now + 1
-  /\ LET due == {b \in Gemini : resetAt[b] <= now + 1} IN
-       /\ left' = [b \in Gemini |-> IF b \in due THEN 1 ELSE left[b]]
-       /\ resetAt' = [b \in Gemini |-> IF b \in due THEN Never ELSE resetAt[b]]
-       /\ period' = [b \in Gemini |-> IF b \in due THEN 1 ELSE period[b]]
-  /\ UNCHANGED <<reported, turn, rec, at, zero, seen, reads, failures>>
+  /\ \E late \in SUBSET ({"week"} \cap {b \in Gemini : resetAt[b] <= now + 1}) :
+       LET fresh == {b \in Gemini : resetAt[b] <= now + 1} \ late IN
+       /\ left' = [b \in Gemini |-> IF b \in fresh THEN 1 ELSE left[b]]
+       /\ resetAt' = [b \in Gemini |-> IF b \in fresh THEN Never ELSE resetAt[b]]
+  /\ UNCHANGED <<reported, turn, cause, rec, at, zero, seenReset, readAt, reads, limitFailures>>
 
 \* A turn runs, or a due continuation is delivered. A Gemini window at zero
-\* fails it with agy's limit text, and the SDK starts the one read.
+\* fails it with agy's limit text; anything else may still fail it.
 Run(t) ==
   /\ turn[t] \in {"idle", "due"}
-  /\ failures < 2
-  /\ IF \E b \in Gemini : left[b] = 0
-       THEN /\ turn' = [turn EXCEPT ![t] = "reading"]
-            /\ failures' = failures + 1
-       ELSE /\ turn' = [turn EXCEPT ![t] = "done"]
-            /\ UNCHANGED failures
-  /\ UNCHANGED <<now, left, resetAt, reported, period, rec, at, zero, seen, reads>>
+  /\ limitFailures < 2
+  /\ \/ /\ \E b \in Gemini : left[b] = 0
+        /\ turn' = [turn EXCEPT ![t] = "reading"]
+        /\ cause' = [cause EXCEPT ![t] = "limit"]
+        /\ limitFailures' = limitFailures + 1
+     \/ /\ \A b \in Gemini : left[b] = 1
+        /\ turn' = [turn EXCEPT ![t] = "done"]
+        /\ cause' = [cause EXCEPT ![t] = "none"]
+        /\ UNCHANGED limitFailures
+     \/ /\ turn' = [turn EXCEPT ![t] = IF ReadOnlyOnLimitText THEN "failed" ELSE "reading"]
+        /\ cause' = [cause EXCEPT ![t] = "other"]
+        /\ UNCHANGED limitFailures
+  /\ rec' = [rec EXCEPT ![t] = "none"]
+  /\ UNCHANGED <<now, left, resetAt, reported, at, zero, seenReset, readAt, reads>>
 
 Group == IF GeminiGroupOnly THEN Gemini ELSE Buckets
+Waiting == {t \in Turns : turn[t] = "reading"}
 
-\* The read answers with Google's windows as they are now. The answer
-\* belongs to this turn's failure alone.
-Answer(t) ==
-  /\ turn[t] = "reading"
+\* One read answers with Google's windows as they are now, for every turn
+\* of the account waiting on it.
+Answer ==
+  /\ Waiting # {}
   /\ reads < 2
   /\ reads' = reads + 1
   /\ LET z == {b \in Gemini : left[b] = 0} \cup (Group \ Gemini)
          known(b) == b \in Gemini /\ reported[b]
          \* A reset Google does not report reads as 1970: before every instant.
          r(b) == IF known(b) THEN resetAt[b] ELSE 0
-         unknown == z = {} \/ (UnknownStaysUnknown /\ \E b \in z : ~known(b))
-         instant == IF LatestResetWins THEN Max({r(b) : b \in z}) ELSE Min({r(b) : b \in z})
-     IN /\ zero' = [zero EXCEPT ![t] = z]
-        /\ seen' = [seen EXCEPT ![t] = period]
-        /\ IF unknown
-             THEN /\ rec' = [rec EXCEPT ![t] = "unknown"]
-                  /\ at' = [at EXCEPT ![t] = 0]
-             ELSE /\ rec' = [rec EXCEPT ![t] = "timed"]
-                  /\ at' = [at EXCEPT ![t] = instant]
-  /\ turn' = [turn EXCEPT ![t] = "limited"]
-  /\ UNCHANGED <<now, left, resetAt, reported, period, failures>>
+         instant == IF z = {} THEN 0
+                    ELSE IF LatestResetWins THEN Max({r(b) : b \in z}) ELSE Min({r(b) : b \in z})
+         unknown == \/ z = {}
+                    \/ UnknownStaysUnknown /\ \E b \in z : ~known(b)
+                    \/ FutureOnly /\ instant <= now
+     IN /\ zero' = [t \in Turns |-> IF t \in Waiting THEN z ELSE zero[t]]
+        /\ seenReset' = [t \in Turns |-> IF t \in Waiting THEN [b \in Gemini |-> r(b)] ELSE seenReset[t]]
+        /\ readAt' = [t \in Turns |-> IF t \in Waiting THEN now ELSE readAt[t]]
+        /\ rec' = [t \in Turns |-> IF t \in Waiting THEN (IF unknown THEN "unknown" ELSE "timed") ELSE rec[t]]
+        /\ at' = [t \in Turns |-> IF t \in Waiting THEN (IF unknown THEN 0 ELSE instant) ELSE at[t]]
+  /\ turn' = [t \in Turns |-> IF t \in Waiting THEN "limited" ELSE turn[t]]
+  /\ UNCHANGED <<now, left, resetAt, reported, cause, limitFailures>>
 
-\* The read fails or times out: the limit stays Unknown.
-ReadFails(t) ==
+\* The read fails or times out: every turn waiting on it is an Unknown limit.
+ReadFails ==
+  /\ Waiting # {}
+  /\ turn' = [t \in Turns |-> IF t \in Waiting THEN "limited" ELSE turn[t]]
+  /\ rec' = [t \in Turns |-> IF t \in Waiting THEN "unknown" ELSE rec[t]]
+  /\ zero' = [t \in Turns |-> IF t \in Waiting THEN {} ELSE zero[t]]
+  /\ UNCHANGED <<now, left, resetAt, reported, cause, at, seenReset, readAt, reads, limitFailures>>
+
+\* The person stops the turn while it waits on the read: no limit is recorded.
+Cancel(t) ==
   /\ turn[t] = "reading"
-  /\ turn' = [turn EXCEPT ![t] = "limited"]
-  /\ rec' = [rec EXCEPT ![t] = "unknown"]
-  /\ zero' = [zero EXCEPT ![t] = {}]
-  /\ UNCHANGED <<now, left, resetAt, reported, period, at, seen, reads, failures>>
-
-\* A reader on a timer, which the rules forbid: every read refreshes quota at Google.
-TimerRead ==
-  /\ ~ReadOnlyAfterFailure
-  /\ reads < 2
-  /\ reads' = reads + 1
-  /\ UNCHANGED <<now, left, resetAt, reported, period, turn, rec, at, zero, seen, failures>>
+  /\ turn' = [turn EXCEPT ![t] = "cancelled"]
+  /\ UNCHANGED <<now, left, resetAt, reported, cause, rec, at, zero, seenReset, readAt, reads, limitFailures>>
 
 \* The scheduled continuation is delivered once its instant passed.
 Deliver(t) ==
@@ -143,35 +162,46 @@ Deliver(t) ==
   /\ rec[t] = "timed"
   /\ now >= at[t]
   /\ turn' = [turn EXCEPT ![t] = "due"]
-  /\ rec' = [rec EXCEPT ![t] = "none"]
-  /\ UNCHANGED <<now, left, resetAt, reported, period, at, zero, seen, reads, failures>>
+  /\ UNCHANGED <<now, left, resetAt, reported, cause, rec, at, zero, seenReset, readAt, reads, limitFailures>>
 
 Next ==
   \/ Tick
-  \/ TimerRead
-  \/ \E b \in Gemini : Spend(b)
-  \/ \E t \in Turns : Run(t) \/ Answer(t) \/ ReadFails(t) \/ Deliver(t)
+  \/ Answer
+  \/ ReadFails
+  \/ Spend("h5")
+  \/ \E t \in Turns : Run(t) \/ Cancel(t) \/ Deliver(t)
 
 Spec == Init /\ [][Next]_vars /\ WF_vars(Tick) /\ \A t \in Turns : WF_vars(Deliver(t))
 
-\* A continuation is never sent into a window that stopped its turn: every
-\* window the read found at zero has been refreshed since.
-NoContinueIntoExhaustion ==
-  \A t \in Turns : turn[t] = "due" /\ zero[t] # {} =>
-    \A b \in zero[t] \cap Gemini : period[b] > seen[t][b]
+\* A failure agy did not call a limit is never one.
+OtherNeverLimited == \A t \in Turns : cause[t] = "other" => turn[t] # "limited"
 
-\* A window at zero whose reset Google does not report keeps the limit Unknown.
+\* A continuation comes only after every window its read found at zero
+\* reached the reset Google reported for it.
+ContinueAfterEveryReset ==
+  \A t \in Turns : turn[t] = "due" /\ rec[t] = "timed" =>
+    \A b \in zero[t] \cap Gemini : now >= seenReset[t][b]
+
+\* A timed limit has no window at zero without a reported reset.
 UnknownStaysUnknownRule ==
   \A t \in Turns : rec[t] = "timed" => \A b \in zero[t] : b \in Gemini /\ reported[b]
 
-\* When every Gemini window at zero reports its reset, the limit is timed.
+\* A timed limit's instant is after the gateway clock at the read.
+NoPastInstant == \A t \in Turns : rec[t] = "timed" => at[t] > readAt[t]
+
+\* When the Gemini windows at zero all report a reset after the read, the
+\* limit is timed.
 KnownIsTimed ==
   \A t \in Turns :
-    (turn[t] = "limited" /\ zero[t] # {} /\ \A b \in zero[t] \cap Gemini : reported[b])
+    (turn[t] = "limited" /\ zero[t] \cap Gemini # {} /\
+     \A b \in zero[t] \cap Gemini : reported[b] /\ seenReset[t][b] > readAt[t])
       => rec[t] = "timed"
 
-\* Reads happen only after a failed turn: never more reads than failures.
-ReadsBounded == reads <= failures
+\* Stopping a turn while it waits records no limit.
+CancelRecordsNothing == \A t \in Turns : turn[t] = "cancelled" => rec[t] = "none"
+
+\* Reads happen only after agy reported a limit: never more reads than limits.
+ReadsBounded == reads <= limitFailures
 
 \* A timed limit whose reset falls inside the horizon is continued.
 ExhaustionEnds ==

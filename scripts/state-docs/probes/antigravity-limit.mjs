@@ -19,14 +19,14 @@ export const probes = [
   {
     document,
     name: "A limit that continues at the earlier of two resets",
-    expectedRules: ["NoContinueIntoExhaustion"],
+    expectedRules: ["ContinueAfterEveryReset"],
     mutate: off("LatestResetWins"),
   },
   {
     document,
     name: "A 1970 reset read as an instant",
-    expectedRules: ["UnknownStaysUnknownRule", "NoContinueIntoExhaustion"],
-    mutate: both(off("UnknownStaysUnknown"), scope("failures <= 1")),
+    expectedRules: ["UnknownStaysUnknownRule"],
+    mutate: off("UnknownStaysUnknown"),
   },
   {
     document,
@@ -36,9 +36,15 @@ export const probes = [
   },
   {
     document,
-    name: "A usage read on a timer",
-    expectedRules: ["ReadsBounded"],
-    mutate: both(off("ReadOnlyAfterFailure"), scope("now = 0 /\\ failures = 0")),
+    name: "A read after every failed turn, with a window at zero making it a limit",
+    expectedRules: ["OtherNeverLimited", "ReadsBounded"],
+    mutate: both(off("ReadOnlyOnLimitText"), scope("now = 0")),
+  },
+  {
+    document,
+    name: "A reset that already passed on the gateway clock kept as timed",
+    expectedRules: ["NoPastInstant"],
+    mutate: off("FutureOnly"),
   },
   {
     document,
