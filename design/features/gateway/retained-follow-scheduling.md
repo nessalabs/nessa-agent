@@ -1,0 +1,7 @@
+# Retained follow scheduling
+
+A retained peer follows grants and copies conversations into SQLite through one writer. When a peer has quiet conversations and a warm foreground chat, readiness and bounded backfill determine when that writer sees the foreground change.
+
+- **FOLLOW-SCHED-001** Grant control gets the first receive on every pass. With a Product view or selected LivePage, the grant receive waits at most 20 ms before the writer checks the transcript lanes. An accepted LivePage is handled before ordinary Product copies. Required scenarios: `spec_livepage_004_grant_control`, `spec_livepage_005_withdrawn_receipt`, and the selected two-window rehearsal.
+- **FOLLOW-SCHED-002** The reader reserves the standing grant socket and, while selected, the LivePage slot in the existing native Product pool. A focused Product fallback stays eligible for a socket while LivePage is being admitted. The remaining Product sockets permit seven views in stock mode or six beside the selected native lane. The writer probes quiet chat sockets briefly, yields after one bounded page and advances the order among ready chats. Required scenarios: retained two-window rehearsals with one, eight and nine follows.
+- **FOLLOW-SCHED-003** Grant withdrawals retire the exact live view and apply before more transcript batches. Chats without a dedicated socket still get a rotating bounded copy. Required scenarios: warmed overflow and a ready unrelated transcript during a withdrawal in the retained rehearsal.

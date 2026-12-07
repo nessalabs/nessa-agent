@@ -872,7 +872,10 @@ impl Session {
     /// The next grant frame already queued, or one frame of socket progress.
     /// An idle tick is `Ok(None)` and leaves the socket up. A timeout of a
     /// blocking read is not used here: that path closes the connection.
-    pub(crate) fn poll_grant(&mut self) -> Result<Option<GrantDelivery>, GatewayError> {
+    pub(crate) fn poll_grant(
+        &mut self,
+        wait_ms: u64,
+    ) -> Result<Option<GrantDelivery>, GatewayError> {
         if let Some(error) = self.active.as_ref().and_then(|active| active.failure) {
             return Err(error);
         }
@@ -880,7 +883,7 @@ impl Session {
             if let Some(delivery) = self.take_grant()? {
                 return Ok(Some(delivery));
             }
-            if !self.poll_socket(200)? {
+            if !self.poll_socket(wait_ms)? {
                 return Ok(None);
             }
         }
@@ -900,7 +903,7 @@ impl Session {
     }
     /// The next view already queued, or one frame of socket progress. An idle
     /// tick is `Ok(None)` and leaves the socket up.
-    pub(crate) fn poll_view(&mut self) -> Result<Option<Wait>, GatewayError> {
+    pub(crate) fn poll_view(&mut self, wait_ms: u64) -> Result<Option<Wait>, GatewayError> {
         if let Some(error) = self.active.as_ref().and_then(|active| active.failure) {
             return Err(error);
         }
@@ -908,7 +911,7 @@ impl Session {
             if let Some(wait) = self.take_view()? {
                 return Ok(Some(wait));
             }
-            if !self.poll_socket(50)? {
+            if !self.poll_socket(wait_ms)? {
                 return Ok(None);
             }
         }
