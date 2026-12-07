@@ -1725,6 +1725,49 @@ fn a_rename_the_record_refuses_leaves_the_row() {
 }
 
 #[test]
+fn a_refused_live_rename_leaves_the_title_and_a_retry_asks_again() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store);
+    let (link, _out) = hub.connect(owner("ana"));
+    let opened = link
+        .open(request(&owner("ana"), "r-live"), "/bin/sh".into())
+        .unwrap();
+    assert_eq!(opened.title, "sh");
+    *engine.fail_rename_call.lock().unwrap() = Some(0);
+    assert_eq!(
+        link.rename(&opened.id, "logs".into()),
+        Err(TerminalError::Unavailable)
+    );
+    assert_eq!(
+        hub.list(&owner("ana"))
+            .iter()
+            .find(|entry| entry.id == opened.id)
+            .map(|entry| entry.title.as_str()),
+        Some("sh")
+    );
+    assert!(engine.renames.lock().unwrap().is_empty());
+    assert_eq!(
+        engine
+            .rename_calls
+            .load(std::sync::atomic::Ordering::SeqCst),
+        1
+    );
+    *engine.fail_rename_call.lock().unwrap() = None;
+    link.rename(&opened.id, "logs".into()).unwrap();
+    assert_eq!(
+        hub.list(&owner("ana"))
+            .iter()
+            .find(|entry| entry.id == opened.id)
+            .map(|entry| entry.title.as_str()),
+        Some("logs")
+    );
+    assert_eq!(
+        engine.renames.lock().unwrap().as_slice(),
+        ["logs".to_owned()]
+    );
+}
+
+#[test]
 fn turning_resume_off_forgets_the_record_before_the_file_can_return() {
     let store = Arc::new(MemoryResumeStore::default());
     store
@@ -2746,6 +2789,55 @@ fn an_unresolved_close_refuses_a_rename_and_a_later_exit_keeps_that_person() {
     assert!(store.saved().is_empty());
     let forget = person_forget(&store);
     assert_eq!(forget.cause, ResumeCause::Person);
+    assert_eq!(forget.initiator, "org:ana");
+    assert_eq!(forget.target, "t_kept");
+}
+
+#[test]
+fn a_resume_clear_after_an_unknown_close_keeps_that_close() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = unknown_person_close(store.clone());
+    let events = engine.events.lock().unwrap().clone().expect("started");
+    events.resume("t_kept", ResumeChange::Forget, 0);
+    assert!(store.saved().is_empty());
+    assert!(matches!(
+        store.record().pending.as_slice(),
+        [PendingEntry {
+            pending: ResumePending::Forget {
+                cause: ResumeCause::Person,
+                initiator,
+                ..
+            },
+            ..
+        }] if initiator == "org:ana"
+    ));
+    let hook = engine.hook.lock().unwrap().clone().expect("inventory hook");
+    hook(
+        vec![described("t_kept", ipc::SessionLife::Running)],
+        Vec::new(),
+    );
+    assert_eq!(
+        engine.retried.lock().unwrap().as_slice(),
+        ["t_kept".to_owned()]
+    );
+    assert!(matches!(
+        store.record().pending.as_slice(),
+        [PendingEntry {
+            pending: ResumePending::Forget {
+                cause: ResumeCause::Person,
+                ..
+            },
+            ..
+        }]
+    ));
+    events.exited("t_kept", Some(0), None);
+    hub.finish_lane();
+    assert!(store.record().pending.is_empty());
+    let forget = store
+        .audits()
+        .into_iter()
+        .find(|audit| audit.fact == ResumeFact::Forget && audit.cause == ResumeCause::Person)
+        .expect("person");
     assert_eq!(forget.initiator, "org:ana");
     assert_eq!(forget.target, "t_kept");
 }

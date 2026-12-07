@@ -768,6 +768,26 @@ export const probes = [
   },
   {
     document: "desktop-terminal-record",
+    name: "Show an unsaved title before the helper accepts",
+    expectedRules: ["LiveTitleAfterAccept"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ asked\' = TRUE\n  /\\ UNCHANGED <<step, bound, life, pending, audit, noted, title, person, file, stop, shown, accepted>>',
+        '/\\ asked\' = TRUE\n  /\\ shown\' = "new"\n  /\\ UNCHANGED <<step, bound, life, pending, audit, noted, title, person, file, stop, accepted>>',
+      ),
+  },
+  {
+    document: "desktop-terminal-record",
+    name: "A resume clear discharges a pending close",
+    expectedRules: ["CloseDischargedOnlyByTermination"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ file\' = "absent"\n  /\\ UNCHANGED <<step, bound, life, pending, audit, noted, title, person, stop, shown, asked, accepted>>',
+        '/\\ file\' = "absent"\n  /\\ pending\' = "none"\n  /\\ UNCHANGED <<step, bound, life, audit, noted, title, person, stop, shown, asked, accepted>>',
+      ),
+  },
+  {
+    document: "desktop-terminal-record",
     name: "Owe a title without the person's audit",
     expectedRules: ["TitleIntent"],
     mutate: (spec) =>

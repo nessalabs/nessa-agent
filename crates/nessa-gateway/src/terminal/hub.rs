@@ -1433,7 +1433,7 @@ impl TerminalHub {
         };
         for id in stale {
             if self.take_running(&id, None).is_some() {
-                let _ = self.settle_saved(&id);
+                let _ = self.discharge_close(&id);
             }
         }
     }
@@ -1505,7 +1505,7 @@ impl TerminalHub {
 
     fn apply_resume(&self, id: &str, session: &ipc::InventorySession) {
         if matches!(session.life, ipc::SessionLife::Exited { .. })
-            && self.settle_saved(id).unwrap_or(false)
+            && self.discharge_close(id).unwrap_or(false)
         {
             self.drop_saved_memory(id);
         }
@@ -1569,7 +1569,7 @@ impl TerminalHub {
             self.announce(&mut hub, &owner);
         }
         drop(hub);
-        if self.settle_saved(terminal).unwrap_or(false) {
+        if self.discharge_close(terminal).unwrap_or(false) {
             self.drop_saved_memory(terminal);
         }
     }
@@ -1846,7 +1846,7 @@ impl TerminalHub {
         };
         let Some(mut running) = self.take_running(id, Some(owner)) else {
             if confirmed {
-                self.settle_saved(id)?;
+                self.discharge_close(id)?;
                 return Ok(());
             }
             return Err(TerminalError::NotFound);
@@ -1854,7 +1854,7 @@ impl TerminalHub {
         if !confirmed {
             let _ = running.send(EngineCommand::Close);
         }
-        self.settle_saved(id)?;
+        self.discharge_close(id)?;
         Ok(())
     }
 
@@ -1872,7 +1872,10 @@ impl TerminalHub {
         self.on_lane(move |hub| hub.finish_close(&owner, &id, outcome))
     }
 
-    fn settle_saved(&self, id: &str) -> Result<bool, TerminalError> {
+    /// Clear a pending close. Callers are termination: an exit frame, an
+    /// exited inventory row, a running row the inventory dropped, a thread
+    /// end, or a close success. A resume clear does not call this.
+    fn discharge_close(&self, id: &str) -> Result<bool, TerminalError> {
         let Some(resume) = &self.resume else {
             return Ok(false);
         };
@@ -1888,13 +1891,49 @@ impl TerminalHub {
         if person.is_none() && resume.frozen() {
             return Ok(false);
         }
-        if resume.file_generation(id).is_none() && resume.pending_of(id).is_none() {
-            return Ok(false);
-        }
-        let (cause, initiator) = match person {
-            Some(initiator) => (ResumeCause::Person, initiator),
+        let (cause, initiator) = match &person {
+            Some(initiator) => (ResumeCause::Person, initiator.clone()),
             None => (ResumeCause::Helper, "gateway".to_owned()),
         };
+        if resume.file_generation(id).is_none() {
+            if person.is_none() {
+                if resume.pending_of(id).is_none() {
+                    return Ok(false);
+                }
+                let pending = resume.pending_cleared(id);
+                resume
+                    .commit(ResumeWrite {
+                        settings: None,
+                        phase: None,
+                        pending: Some(pending),
+                        save: Vec::new(),
+                        remove: Vec::new(),
+                        audits: Vec::new(),
+                    })
+                    .map_err(TerminalError::Storage)?;
+                return Ok(true);
+            }
+            let pending = resume.pending_cleared(id);
+            resume
+                .commit(ResumeWrite {
+                    settings: None,
+                    phase: None,
+                    pending: Some(pending),
+                    save: Vec::new(),
+                    remove: Vec::new(),
+                    audits: vec![resume::evidence(
+                        self.clock.now_ms(),
+                        ResumeFact::Forget,
+                        id,
+                        "saved",
+                        "gone",
+                        cause,
+                        &initiator,
+                    )],
+                })
+                .map_err(TerminalError::Storage)?;
+            return Ok(true);
+        }
         resume
             .forget(
                 id,
@@ -1912,6 +1951,42 @@ impl TerminalHub {
         Ok(true)
     }
 
+    /// Remove the saved command and leave a pending close where it is.
+    /// A resume clear may do this. It is not evidence that the close ended.
+    fn drop_saved_command(
+        &self,
+        id: &str,
+        cause: ResumeCause,
+        initiator: &str,
+    ) -> Result<bool, TerminalError> {
+        let Some(resume) = &self.resume else {
+            return Ok(false);
+        };
+        let _hold = resume.hold();
+        if resume.file_generation(id).is_none() {
+            return Ok(false);
+        }
+        resume
+            .commit(ResumeWrite {
+                settings: None,
+                phase: None,
+                pending: None,
+                save: Vec::new(),
+                remove: vec![id.to_owned()],
+                audits: vec![resume::evidence(
+                    self.clock.now_ms(),
+                    ResumeFact::Forget,
+                    id,
+                    "saved",
+                    "gone",
+                    cause,
+                    initiator,
+                )],
+            })
+            .map_err(TerminalError::Storage)?;
+        Ok(true)
+    }
+
     fn drop_saved_memory(&self, id: &str) {
         let mut hub = self.lock();
         let Some(live) = hub.terminals.iter_mut().find(|live| live.entry.id == id) else {
@@ -1925,8 +2000,8 @@ impl TerminalHub {
     }
 
     /// The close's helper outcome is unknown. The person's forget pending is
-    /// the only record of who closed it, until the file is removed or the
-    /// close is refused.
+    /// the only record of who closed it, until that close is discharged or
+    /// refused. A resume clear may remove the file and leave this intent.
     fn keep_close_initiator(&self, id: &str, initiator: &str) -> Result<(), TerminalError> {
         let Some(resume) = &self.resume else {
             return Ok(());
@@ -1989,7 +2064,7 @@ impl TerminalHub {
         if self.take_running(id, None).is_none() {
             return;
         }
-        let _ = self.settle_saved(id);
+        let _ = self.discharge_close(id);
     }
 
     fn take_running(&self, id: &str, owner: Option<&TerminalOwner>) -> Option<Process> {
@@ -2027,7 +2102,8 @@ impl TerminalHub {
     /// A saved title is committed, with its audit and its intent, before the
     /// helper is told. The helper answer is not a lane input. An unknown
     /// answer leaves the intent; the next inventory tells the helper the
-    /// committed title.
+    /// committed title. An unsaved title is shown only after the helper
+    /// accepts it. A refusal leaves the title the row already has.
     pub fn rename(
         &self,
         owner: &TerminalOwner,
@@ -2138,7 +2214,6 @@ impl TerminalHub {
         }
         let retained = resume.settings().enabled && !matches!(resume.phase(), ResumePhase::Off);
         if !known.1 || !retained {
-            self.show_title(id, title.clone());
             return Ok(Some(RenamePlan::Live(title)));
         }
         let Some(mut saved) = resume
@@ -2147,7 +2222,6 @@ impl TerminalHub {
             .into_iter()
             .find(|saved| saved.id == id)
         else {
-            self.show_title(id, title.clone());
             return Ok(Some(RenamePlan::Live(title)));
         };
         let before = saved.title.clone();
@@ -2242,7 +2316,7 @@ impl TerminalHub {
                     })
                 );
                 if person {
-                    let _ = self.settle_saved(id);
+                    let _ = self.drop_saved_command(id, ResumeCause::Reconnect, "gateway");
                 } else {
                     let _ = resume.forget(
                         id,

@@ -210,7 +210,10 @@ impl TerminalHub {
                         ..
                     })
                 ) {
-                    if self.settle_saved(terminal).unwrap_or(false) {
+                    let dropped = self
+                        .drop_saved_command(terminal, ResumeCause::Helper, "program")
+                        .unwrap_or(false);
+                    if dropped || resume.file_generation(terminal).is_none() {
                         self.drop_saved_memory(terminal);
                     }
                     return;
