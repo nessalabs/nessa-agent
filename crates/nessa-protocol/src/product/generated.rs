@@ -3321,6 +3321,45 @@ pub struct AgentsNativeHooks {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentsDescribeResult {
+    pub agents: Vec<AgentDescription>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentDescription {
+    pub name: String,
+    pub display_name: String,
+    pub needs_sign_in: bool,
+    pub account_kinds: Vec<AgentAccountKind>,
+    pub credential: String,
+    pub native_hooks: bool,
+    pub has_mock: bool,
+    pub terminal_sign_in: String,
+    pub usage_limits: bool,
+    pub offered_at_setup: bool,
+    pub catalog_provider: String,
+    pub asks_before_every_tool: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentAccountKind {
+    #[serde(rename = "default")]
+    Default,
+    #[serde(rename = "folder")]
+    Folder,
+    #[serde(rename = "apiKey")]
+    ApiKey,
+}
+impl AgentAccountKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Folder => "folder",
+            Self::ApiKey => "apiKey",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentsListed {
     pub subscription_id: ConversationSubscriptionId,
     pub catalog: AgentsListResult,
@@ -8582,6 +8621,7 @@ pub mod product_method {
     pub const ATTACHMENT_BEGIN: &str = "attachment.begin";
     pub const ATTACHMENT_WRITE: &str = "attachment.write";
     pub const AGENTS_LIST: &str = "agents.list";
+    pub const AGENTS_DESCRIBE: &str = "agents.describe";
     pub const AGENTS_SET_NATIVE_HOOKS: &str = "agents.setNativeHooks";
     pub const AGENTS_SUBSCRIBE: &str = "agents.subscribe";
     pub const AGENTS_UNSUBSCRIBE: &str = "agents.unsubscribe";
@@ -9005,7 +9045,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 274
+                items.len() <= 275
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -9092,6 +9132,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "attachment.begin",
     "attachment.write",
     "agents.list",
+    "agents.describe",
     "agents.setNativeHooks",
     "agents.subscribe",
     "agents.unsubscribe",
@@ -9495,6 +9536,8 @@ pub enum ProductMethod {
     AttachmentWrite,
     /// `agents.list`
     AgentsList,
+    /// `agents.describe`
+    AgentsDescribe,
     /// `agents.setNativeHooks`
     AgentsSetNativeHooks,
     /// `agents.subscribe`
@@ -9989,6 +10032,7 @@ impl ProductMethod {
         ProductMethod::AttachmentBegin,
         ProductMethod::AttachmentWrite,
         ProductMethod::AgentsList,
+        ProductMethod::AgentsDescribe,
         ProductMethod::AgentsSetNativeHooks,
         ProductMethod::AgentsSubscribe,
         ProductMethod::AgentsUnsubscribe,
@@ -10272,6 +10316,7 @@ impl ProductMethod {
             "attachment.begin" => Some(ProductMethod::AttachmentBegin),
             "attachment.write" => Some(ProductMethod::AttachmentWrite),
             "agents.list" => Some(ProductMethod::AgentsList),
+            "agents.describe" => Some(ProductMethod::AgentsDescribe),
             "agents.setNativeHooks" => Some(ProductMethod::AgentsSetNativeHooks),
             "agents.subscribe" => Some(ProductMethod::AgentsSubscribe),
             "agents.unsubscribe" => Some(ProductMethod::AgentsUnsubscribe),
@@ -10558,6 +10603,7 @@ impl ProductMethod {
             ProductMethod::AttachmentBegin => "attachment.begin",
             ProductMethod::AttachmentWrite => "attachment.write",
             ProductMethod::AgentsList => "agents.list",
+            ProductMethod::AgentsDescribe => "agents.describe",
             ProductMethod::AgentsSetNativeHooks => "agents.setNativeHooks",
             ProductMethod::AgentsSubscribe => "agents.subscribe",
             ProductMethod::AgentsUnsubscribe => "agents.unsubscribe",
@@ -10842,6 +10888,7 @@ impl ProductMethod {
             ProductMethod::AttachmentBegin => Some("conversation.write"),
             ProductMethod::AttachmentWrite => Some("conversation.write"),
             ProductMethod::AgentsList => Some("server.read"),
+            ProductMethod::AgentsDescribe => Some("server.read"),
             ProductMethod::AgentsSetNativeHooks => Some("credential.manage"),
             ProductMethod::AgentsSubscribe => Some("server.read"),
             ProductMethod::AgentsUnsubscribe => Some("server.read"),
@@ -11125,6 +11172,7 @@ impl ProductMethod {
             ProductMethod::AttachmentBegin => false,
             ProductMethod::AttachmentWrite => false,
             ProductMethod::AgentsList => false,
+            ProductMethod::AgentsDescribe => false,
             ProductMethod::AgentsSetNativeHooks => false,
             ProductMethod::AgentsSubscribe => false,
             ProductMethod::AgentsUnsubscribe => false,
@@ -11406,6 +11454,7 @@ impl ProductMethod {
             ProductMethod::AttachmentBegin => ProductLane::UploadBegins,
             ProductMethod::AttachmentWrite => ProductLane::Requests,
             ProductMethod::AgentsList => ProductLane::Requests,
+            ProductMethod::AgentsDescribe => ProductLane::Requests,
             ProductMethod::AgentsSetNativeHooks => ProductLane::Requests,
             ProductMethod::AgentsSubscribe => ProductLane::Requests,
             ProductMethod::AgentsUnsubscribe => ProductLane::Requests,
@@ -11694,6 +11743,7 @@ impl ProductMethod {
             ProductMethod::AttachmentBegin => Some(&["AttachmentBeginResult"]),
             ProductMethod::AttachmentWrite => Some(&["AttachmentWriteResult"]),
             ProductMethod::AgentsList => Some(&["AgentsListResult"]),
+            ProductMethod::AgentsDescribe => Some(&["AgentsDescribeResult"]),
             ProductMethod::AgentsSetNativeHooks => Some(&["AgentsSetNativeHooksResult"]),
             ProductMethod::AgentsSubscribe => Some(&["ConversationSubscribeResult"]),
             ProductMethod::AgentsUnsubscribe => Some(&["ConversationSubscribeResult"]),
@@ -12124,6 +12174,10 @@ impl ProductMethod {
             ),
             ProductMethod::AgentsList => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::AgentsList,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::AgentsDescribe => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::AgentsDescribe,
                 _ => return Err(ParamsRefused),
             },
             ProductMethod::AgentsSetNativeHooks => ProductParams::AgentsSetNativeHooks(
@@ -12890,6 +12944,7 @@ pub enum ProductParams {
     AttachmentBegin(AttachmentBeginParams),
     AttachmentWrite(AttachmentWriteParams),
     AgentsList,
+    AgentsDescribe,
     AgentsSetNativeHooks(AgentsSetNativeHooksParams),
     AgentsSubscribe,
     AgentsUnsubscribe(ConversationUnsubscribeParams),
@@ -13181,6 +13236,7 @@ impl ProductParams {
             ProductParams::AttachmentBegin(_) => ProductMethod::AttachmentBegin,
             ProductParams::AttachmentWrite(_) => ProductMethod::AttachmentWrite,
             ProductParams::AgentsList => ProductMethod::AgentsList,
+            ProductParams::AgentsDescribe => ProductMethod::AgentsDescribe,
             ProductParams::AgentsSetNativeHooks(_) => ProductMethod::AgentsSetNativeHooks,
             ProductParams::AgentsSubscribe => ProductMethod::AgentsSubscribe,
             ProductParams::AgentsUnsubscribe(_) => ProductMethod::AgentsUnsubscribe,

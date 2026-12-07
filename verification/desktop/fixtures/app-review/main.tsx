@@ -334,6 +334,7 @@ const settingsParts = {
   // Read back only for a file a view names; none here does.
   attachments: {} as AttachmentApi,
   agents: {
+    describe: unused,
     list: unused,
     installOptions: unused,
     install: unused,

@@ -613,7 +613,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 274,
+          "maxItems": 275,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -8300,6 +8300,111 @@
         }
       },
       "required": ["claude", "codex"]
+    },
+    "AgentsDescribeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Every agent this gateway's build knows, in listing order, whether or not it is configured here. Clients read agent facts only from this answer.",
+      "properties": {
+        "agents": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AgentDescription" },
+          "maxItems": 64,
+          "description": "Every agent, in listing order."
+        }
+      },
+      "required": ["agents"]
+    },
+    "AgentDescription": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One agent's facts, as its descriptor states them.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The name the agent is known by on the wire and in stored records."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The name a person reads."
+        },
+        "needsSignIn": {
+          "type": "boolean",
+          "description": "Whether being signed in somewhere is a precondition for running it."
+        },
+        "accountKinds": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AgentAccountKind" },
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true,
+          "description": "The kinds of account it can run under, the first being the default."
+        },
+        "credential": {
+          "type": "string",
+          "enum": ["native", "kept"],
+          "description": "Native when the agent keeps its own sign-in; kept when Nessa keeps a key for it."
+        },
+        "nativeHooks": {
+          "type": "boolean",
+          "description": "Whether a person may let it run its own hooks."
+        },
+        "hasMock": {
+          "type": "boolean",
+          "description": "Whether a mock agent exists for it."
+        },
+        "terminalSignIn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The command a person types in a terminal to sign the agent in."
+        },
+        "usageLimits": {
+          "type": "boolean",
+          "description": "Whether its turns can fail on a usage limit it reports."
+        },
+        "offeredAtSetup": {
+          "type": "boolean",
+          "description": "Whether first-run setup offers it."
+        },
+        "catalogProvider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The model catalog provider whose models it runs."
+        },
+        "asksBeforeEveryTool": {
+          "type": "boolean",
+          "description": "Whether it asks before every tool call it makes, so a tool policy can judge each one: only such an agent runs team profiles and terminal programs."
+        }
+      },
+      "required": [
+        "name",
+        "displayName",
+        "needsSignIn",
+        "accountKinds",
+        "credential",
+        "nativeHooks",
+        "hasMock",
+        "terminalSignIn",
+        "usageLimits",
+        "offeredAtSetup",
+        "catalogProvider",
+        "asksBeforeEveryTool"
+      ]
+    },
+    "AgentAccountKind": {
+      "type": "string",
+      "enum": ["default", "folder", "apiKey"],
+      "description": "Default is the sign-in the agent finds on its own; folder is a sign-in kept in a folder of its own; apiKey is a key Nessa keeps."
     },
     "AgentsListed": {
       "type": "object",

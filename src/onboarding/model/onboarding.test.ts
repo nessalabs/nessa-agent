@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
-  AGENT_CHOICES,
-  SETUP_AGENTS,
+  agentChoices,
+  setupAgents,
   agentChoice,
   agentReadiness,
   isChoosable,
@@ -181,19 +181,19 @@ describe("first-run setup", () => {
   })
 
   it("offers Claude first and marks every listed agent honestly", () => {
-    expect(AGENT_CHOICES.map((choice) => choice.id)).toEqual([
+    expect(agentChoices().map((choice) => choice.id)).toEqual([
       "claude",
       "codex",
       "opencode",
       "kiro",
     ])
-    expect(AGENT_CHOICES.map((choice) => choice.name)).toEqual([
+    expect(agentChoices().map((choice) => choice.name)).toEqual([
       "Claude",
       "Codex",
       "OpenCode",
       "Kiro",
     ])
-    expect(AGENT_CHOICES.every((choice) => choice.supported)).toBe(true)
+    expect(agentChoices().every((choice) => choice.supported)).toBe(true)
   })
 
   it("treats readiness as authoritative for every agent setup lists", () => {
@@ -217,7 +217,7 @@ describe("first-run setup", () => {
       opencode: "ready",
     })
     expect(agentChoice("opencode")?.supported).toBe(true)
-    expect(SETUP_AGENTS.map((choice) => choice.id)).toEqual(["claude", "codex"])
+    expect(setupAgents().map((choice) => choice.id)).toEqual(["claude", "codex"])
     expect(chooseAgent(picking, "opencode").agent).toBeUndefined()
   })
 })

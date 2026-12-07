@@ -277,6 +277,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "agents.describe": {
+    "readOnly": true,
+    "destructive": false
+  },
   "agents.setNativeHooks": {
     "readOnly": false,
     "destructive": false

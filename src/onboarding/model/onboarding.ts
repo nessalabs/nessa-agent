@@ -1,3 +1,4 @@
+import type { AgentDescription, AgentsDescribeResult } from "@nessa/client"
 import type { LingerView } from "./linger"
 
 /** First-run setup: which agent runs a conversation, and how far setup has got.
@@ -10,8 +11,8 @@ import type { LingerView } from "./linger"
  * gateway's answer, asked for separately and never inferred from a choice.
  */
 
-/** An agent Nessa can be set up against. */
-export type AgentId = "claude" | "codex" | "opencode" | "kiro"
+/** An agent Nessa can be set up against: a name the gateway described. */
+export type AgentId = string
 
 /**
  * What stands between an agent and running, as its runtime reports it.
@@ -56,60 +57,69 @@ export interface AgentChoice {
   id: AgentId
   /** Product name, as a person would say it. */
   name: string
-  /** False while Nessa has no adapter for this agent at all, whatever is
-   * installed. That is a different thing from an adapter that cannot run yet,
-   * and it is the only one that will not change by signing in. */
+  /** Every agent the gateway describes has an adapter in its build. An id
+   * nobody described has no choice at all, which `agentReadiness` reports as
+   * `not-supported`. */
   supported: boolean
   /** Whether first-run setup offers it. An agent can run here and still not be
    * one setup puts in front of somebody new. */
   offeredAtSetup: boolean
+  /** Every fact the gateway gave for it. */
+  description: AgentDescription
 }
 
-/** The agents offered at first run, in presentation order.
+let described: readonly AgentChoice[] = Object.freeze([])
+const watchers = new Set<() => void>()
+
+/**
+ * Keep the gateway's description of every agent its build knows, in its order.
  *
- * All three have an adapter now, so none is listed as unavailable. What is left
- * between an entry and being chosen is what this machine reports about it —
- * installed, signed in — which is a different answer and one somebody can act
- * on. `supported` stays, because the day a fourth agent is listed before its
- * adapter exists it is the only honest thing to say about it.
- *
- * OpenCode comes last because the order is the order someone reads, and the two
- * agents ahead of it are the ones a person is most likely to already have. It
- * is not offered at setup for now: Nessa is not supporting it for new setups,
- * and setup shows a Local AI that is coming in its place. It stays listed here
- * so a machine already set up on it keeps its name everywhere else.
+ * The gateway is the one authority for which agents exist and what each one
+ * needs; the panel keeps only the newest answer it was given.
  */
-export const AGENT_CHOICES: readonly AgentChoice[] = Object.freeze([
-  Object.freeze({
-    id: "claude" as const,
-    name: "Claude",
-    supported: true,
-    offeredAtSetup: true,
-  }),
-  Object.freeze({
-    id: "codex" as const,
-    name: "Codex",
-    supported: true,
-    offeredAtSetup: true,
-  }),
-  Object.freeze({
-    id: "opencode" as const,
-    name: "OpenCode",
-    supported: true,
-    offeredAtSetup: false,
-  }),
-  Object.freeze({
-    id: "kiro" as const,
-    name: "Kiro",
-    supported: true,
-    offeredAtSetup: false,
-  }),
-])
+export function learnAgents(answer: AgentsDescribeResult): void {
+  described = Object.freeze(
+    answer.agents.map((description) =>
+      Object.freeze({
+        id: description.name,
+        name: description.displayName,
+        supported: true,
+        offeredAtSetup: description.offeredAtSetup,
+        description,
+      }),
+    ),
+  )
+  for (const watcher of watchers) watcher()
+}
+
+/** Be told each time the description changes. Returns the way to stop. */
+export function subscribeAgents(watcher: () => void): () => void {
+  watchers.add(watcher)
+  return () => watchers.delete(watcher)
+}
+
+/** The described agents, in the gateway's order. Empty until it answered. */
+export function agentChoices(): readonly AgentChoice[] {
+  return described
+}
 
 /** The agents first-run setup lists, in the same order. */
-export const SETUP_AGENTS: readonly AgentChoice[] = Object.freeze(
-  AGENT_CHOICES.filter((choice) => choice.offeredAtSetup),
-)
+export function setupAgents(): readonly AgentChoice[] {
+  return described.filter((choice) => choice.offeredAtSetup)
+}
+
+/** The described agents that ask before every tool call, which team profiles
+ * and terminal programs run. */
+export function toolAskingAgents(): readonly AgentId[] {
+  return described
+    .filter((choice) => choice.description.asksBeforeEveryTool)
+    .map((choice) => choice.id)
+}
+
+/** The agent whose models the catalog lists under `provider`. */
+export function agentForCatalogProvider(provider: string): AgentId | undefined {
+  return described.find((choice) => choice.description.catalogProvider === provider)?.id
+}
 
 /** Ordered first-run steps. `done` means the panel shows the conversation.
  *
@@ -188,7 +198,7 @@ export function beginOnboarding(): OnboardingState {
 
 /** Look up a listed agent. Unknown identities have no choice to return. */
 export function agentChoice(id: AgentId): AgentChoice | undefined {
-  return AGENT_CHOICES.find((choice) => choice.id === id)
+  return described.find((choice) => choice.id === id)
 }
 
 /**

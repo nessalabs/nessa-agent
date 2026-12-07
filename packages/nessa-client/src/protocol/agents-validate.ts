@@ -1,7 +1,13 @@
-import { InstallableAgent, NativeHooksAgent, bounds } from "../generated/product.js"
+import {
+  AgentAccountKind,
+  InstallableAgent,
+  NativeHooksAgent,
+  bounds,
+} from "../generated/product.js"
 import type {
   AgentInstallOptionsResult,
   AgentInstallResult,
+  AgentsDescribeResult,
   AgentsListResult,
   AgentsSetNativeHooksResult,
   ApprovalModeChoice,
@@ -50,8 +56,7 @@ function hooksChoice(value: unknown): "off" | "on" {
 export function agentsList(value: unknown): AgentsListResult {
   const result = object(value)
   const hooks = object(result.nativeHooks)
-  hooksChoice(hooks.claude)
-  hooksChoice(hooks.codex)
+  for (const agent of Object.values(NativeHooksAgent)) hooksChoice(hooks[agent])
   if (!Array.isArray(result.agents) || result.agents.length > bounds.maxConfiguredAgents)
     throw new Error("Invalid configured agents")
   const agents = new Set<string>()
@@ -166,4 +171,40 @@ export function agentInstallRequestId(value: string): string {
   )
     throw new Error("Invalid agent installation request ID")
   return value
+}
+
+const accountKinds = new Set<string>(Object.values(AgentAccountKind))
+
+/** Validate the agents this gateway's build knows before any surface reads
+ * their facts. */
+export function agentsDescribe(value: unknown): AgentsDescribeResult {
+  const result = object(value)
+  if (!Array.isArray(result.agents) || !result.agents.length)
+    throw new Error("Invalid agent descriptions")
+  const names = new Set<string>()
+  for (const entry of result.agents) {
+    const agent = object(entry)
+    const name = text(agent, "name", 32)
+    if (names.has(name)) throw new Error("Repeated agent description")
+    names.add(name)
+    text(agent, "displayName", 64)
+    text(agent, "terminalSignIn", 256)
+    text(agent, "catalogProvider", 64)
+    if (
+      !Array.isArray(agent.accountKinds) ||
+      !agent.accountKinds.length ||
+      agent.accountKinds.some((kind) => !accountKinds.has(kind as string)) ||
+      (agent.credential !== "native" && agent.credential !== "kept") ||
+      [
+        "needsSignIn",
+        "nativeHooks",
+        "hasMock",
+        "usageLimits",
+        "offeredAtSetup",
+        "asksBeforeEveryTool",
+      ].some((fact) => typeof agent[fact] !== "boolean")
+    )
+      throw new Error("Invalid agent description")
+  }
+  return value as AgentsDescribeResult
 }

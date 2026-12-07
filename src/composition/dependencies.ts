@@ -15,6 +15,7 @@ import { createSessionHandle } from "../session/adapters/client/handle"
 import { connectDevSession } from "../session/adapters/client/dev-session"
 import type { ConversationEffects } from "../conversation/application/ports"
 import { assignedAgentReadiness, httpAgentReadiness } from "../onboarding/adapters/agents"
+import { learnAgents } from "../onboarding/model/onboarding"
 import { loadAssignedGatewayEndpoint, loadChosenAgent, onSetupRecorded } from "../host"
 import type { AgentReadinessSource } from "../onboarding/application/ports"
 import { hasNativeHost } from "../host"
@@ -108,6 +109,14 @@ export function createDependencies(
   // conversation UI nor its gateway adapter reads `Date.now()` itself. It is a
   // steady wall timeline, so a countdown does not jump with an OS clock change.
   const now = options.now ?? monotonicWallClock()
+  const describeAgents = () =>
+    void session
+      .get()
+      ?.agents.describe()
+      .then(learnAgents)
+      .catch(() => undefined)
+  session.subscribe(describeAgents)
+  describeAgents()
   return {
     agentInstallations: gatewayAgentInstallations(
       () => session.get()?.agents,

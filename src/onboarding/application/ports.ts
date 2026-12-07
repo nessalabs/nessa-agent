@@ -32,8 +32,8 @@ export interface AgentReadinessSource {
   read(): Promise<AgentReadinessAnswer>
 }
 
-/** Agents whose API keys the native host explicitly knows how to store. */
-export type ApiKeyAgent = Extract<AgentId, "claude" | "opencode" | "kiro">
+/** An agent whose API key the native host stores: one whose credential is kept. */
+export type ApiKeyAgent = AgentId
 
 /** Confirmed secure-store effect and its independent audit delivery. */
 export type AgentApiKeySave =

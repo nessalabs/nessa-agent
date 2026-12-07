@@ -1,5 +1,5 @@
 import { NessaRpcError } from "@nessa/client"
-import type { AgentsApi } from "@nessa/client"
+import type { AgentsApi, InstallableAgent as InstallableAgentName } from "@nessa/client"
 import type {
   AgentInstallations,
   InstallationOutcome,
@@ -25,7 +25,7 @@ export function gatewayAgentInstallations(
         .catch(() => undefined)
       if (!api) return { status: "failed", reason: "unavailable" }
       try {
-        const result = await api.install(agent, requestId())
+        const result = await api.install(agent as InstallableAgentName, requestId())
         if (result.agent !== agent) return { status: "failed", reason: "not-confirmed" }
         return { status: "installed", cleanupPending: result.cleanupPending }
       } catch (error) {

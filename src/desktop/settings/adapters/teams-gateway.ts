@@ -5,6 +5,7 @@
  * shows the gateway's reason (`teams/ui/refusal-text.ts`) and reads again.
  * Nothing here decides whether a change is allowed.
  */
+import type { ProfileDraft as WireProfileDraft } from "@nessa/client"
 import { personName } from "../../../conversation"
 import {
   groupRefusal,
@@ -151,7 +152,7 @@ export function teamsGateway({
         ...(draft.id ? { profileId: draft.id } : {}),
         ownerId: teamId,
         name: draft.name,
-        agent: draft.agent,
+        agent: draft.agent as WireProfileDraft["agent"],
         model: draft.model,
         approvalMode: draft.access,
       })

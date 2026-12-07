@@ -1,6 +1,7 @@
 import type {
   AgentInstallOptionsResult,
   AgentInstallResult,
+  AgentsDescribeResult,
   AgentsListResult,
   AgentsSetNativeHooksResult,
   InstallableAgent,
@@ -12,6 +13,7 @@ import {
   agentInstallOptions,
   agentInstallResult,
   agentInstallRequestId,
+  agentsDescribe,
   agentsList,
   agentsSetNativeHooks,
   nativeHooksRequestId,
@@ -22,6 +24,9 @@ import { checkedRequests } from "./checked-requests.js"
 export type AgentsApi = {
   /** Read the gateway's current choices. Each model carries its verified presets. */
   list(): Promise<AgentsListResult>
+  /** Read every agent this gateway's build knows, with its facts, in listing
+   * order. Surfaces read agent facts only from this answer. */
+  describe(): Promise<AgentsDescribeResult>
   /** Read supported native downloads and current managed installation state. */
   installOptions(): Promise<AgentInstallOptionsResult>
   /** Download the pinned runtime on explicit request. A lost response does not
@@ -61,6 +66,8 @@ export function createAgentsApi(port: RpcRequester): AgentsApi {
           { atLeastMs: 46 * 60 * 1000 },
         ),
       ),
+    describe: async () =>
+      agentsDescribe(await session.request(ProductMethod.AgentsDescribe, {})),
     list: async () => agentsList(await session.request(ProductMethod.AgentsList, {})),
     setNativeHooks: async (agent, enabled, requestId) =>
       agentsSetNativeHooks(

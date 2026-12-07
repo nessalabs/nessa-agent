@@ -398,6 +398,7 @@ export {
   validUploadedFileName,
 } from "./protocol/attachment-validate.js"
 export { clientDueAtMs, deadlinePendingLine } from "./protocol/deadline-pending.js"
+export { agentsDescribe } from "./protocol/agents-validate.js"
 export type {
   ConversationView,
   ConversationEarlier,
@@ -414,6 +415,9 @@ export type {
   AgentInstallOptionsResult,
   AgentInstallResult,
   AgentsListResult,
+  AgentsDescribeResult,
+  AgentDescription,
+  AgentAccountKind,
   ConversationSetApprovalModeResult,
   ConversationListResult,
   ConversationObserveCursor,
