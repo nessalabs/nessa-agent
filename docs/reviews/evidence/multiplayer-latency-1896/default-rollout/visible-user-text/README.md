@@ -35,3 +35,9 @@ Repeat five times in independent workers per route. The release rollup uses near
 ## Scripted reply and recovery
 
 Three fresh sessions per route delivered all 18 scripted reply chunks through LivePage. The first visible reply ranged from 506–608 ms direct and 470–510 ms through the relay. The largest adjacent paint gaps were 294 and 225 ms respectively. A separate link-loss experiment restored all 18 missing messages, each visible once. Each recovered marker arrived via an authorized Product record request. The intentionally live-only carrier assertion returned exit 1 on those recovery runs. The original exits, emission brackets and offline timing boundaries are preserved. [Owner, stream and recovery results](owner-stream-reconnect.md) · [Nine raw reports and commands](owner-stream-reconnect.tar.gz)
+
+## Hot chat during a new share
+
+On the combined production code, four independent sessions per condition measured 289.60 ms p95 without the new grant and 273.57 ms during the new grant (0.945×). All four foreground messages painted while the cold tail was still absent from peer SQLite. Each copy eventually retained all 24 completed historical turns in order. Each new history had 28–29 Product page requests. These small cohorts supplement the 1,000-send ordinary-route measurements. [Combined-build raw sessions](grant-overlap.tar.gz) · [Scheduling change and baseline](https://github.com/nessalabs/nessa-agent/pull/1930)
+
+The separate follow-scheduling workload painted all 72 foreground messages within 500 ms with one, eight, or nine already-followed chats. The 50-viewer fanout workload recorded all 3,256 eligible healthy viewer receipts, and the unrelated chat had zero projection rebuilds. [Following and catch-up](https://github.com/nessalabs/nessa-agent/pull/1929) · [Slow-viewer fanout](https://github.com/nessalabs/nessa-agent/pull/1924)
