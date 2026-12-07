@@ -71,7 +71,6 @@ export async function chatLink(port, { rttMs, megabits }) {
   await once(server, "listening")
   return {
     address: "127.0.0.1:" + server.address().port,
-    // Closing existing sockets and refusing new ones keeps the entire burst offline.
     setOnline(value) {
       online = value
       if (!online) for (const socket of sockets) socket.destroy()

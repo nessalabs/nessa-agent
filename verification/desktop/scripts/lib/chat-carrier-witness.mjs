@@ -1,7 +1,5 @@
 import { stripVTControlCharacters } from "node:util"
 
-// One conversation is measured per session. Preserve follower log order because an
-// arm and the previous commit can share a millisecond in the gateway timestamps.
 function deliveryEvents(gateway, conversation) {
   const events = []
   for (const raw of gateway.log().split("\n")) {

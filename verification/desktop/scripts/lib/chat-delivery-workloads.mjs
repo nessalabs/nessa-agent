@@ -36,8 +36,6 @@ export const streamScenario = {
   ],
 }
 
-// Bound each emission at the agent's output recorder on this computer's monotonic clock.
-// Partial JSON lines wait for their newline. Every turn uses distinct markers.
 export async function observeStream(viewer, directory, markers) {
   for (const [slot, marker] of Object.entries(markers))
     await viewer.evaluate(armPaint, {
@@ -89,7 +87,6 @@ export async function observeStream(viewer, directory, markers) {
     }
     previous = start
   }
-  // The generic user-message measurement may already be waiting for a paint.
   let pollingError
   const timer = setInterval(() => {
     try {
