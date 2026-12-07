@@ -2575,6 +2575,7 @@ async fn apply_launch_sources(
     }
     let caller = LaunchSourceCaller::of(state, session);
     let command = launch_sources_command(&caller.principal_id, &params.request_id);
+    let _one_at_a_time = state.agents.restart_commands.lock().await;
     if state
         .agents
         .restart
@@ -9646,6 +9647,24 @@ mod tests {
         }
 
         #[tokio::test]
+        async fn a_set_with_a_request_id_outside_the_schema_bounds_is_refused() {
+            let setup = setup(false, None);
+            let session = authenticate(&setup.state).await;
+            for request_id in [
+                String::new(),
+                "x".repeat(MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES + 1),
+            ] {
+                let mut frame = request("set", "agents.setLaunchSource");
+                frame.params =
+                    json!({ "requestId": request_id, "agent": "codex", "source": "mock" });
+                assert_eq!(
+                    code_of(dispatch(&setup.state, &session, frame).await),
+                    "invalid_request"
+                );
+            }
+        }
+
+        #[tokio::test]
         async fn a_gateway_that_cannot_restart_says_so() {
             let setup = setup(true, None);
             assert_eq!(apply(&setup, "r1").await, Err("unsupported".into()));
@@ -9666,6 +9685,22 @@ mod tests {
             let restart = Arc::new(SelfRestart::default());
             let setup = setup(true, Some(restart.clone()));
             assert_eq!(apply(&setup, "r1").await, Ok(true));
+            setup
+                .state
+                .agents
+                .launch_sources
+                .as_ref()
+                .unwrap()
+                .set(LaunchSourceChange {
+                    agent: AgentId::CODEX,
+                    choice: LaunchSourceChoice::Default,
+                    request_id: "set-2".into(),
+                    organization_id: "org".into(),
+                    principal_id: "principal".into(),
+                    surface_id: "surface".into(),
+                    caller_kind: "person".into(),
+                })
+                .unwrap();
             assert_eq!(apply(&setup, "r1").await, Ok(true));
             assert_eq!(
                 phases(&setup),

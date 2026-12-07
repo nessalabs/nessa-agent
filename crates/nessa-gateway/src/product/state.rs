@@ -211,6 +211,10 @@ pub struct AgentRoutes {
     /// The run's own restart, which `agents.applyLaunchSources` schedules.
     /// None where the gateway cannot start itself again.
     pub restart: Option<Arc<crate::core::self_restart::SelfRestart>>,
+    /// One `agents.applyLaunchSources` at a time from its check of the held
+    /// restart to holding it, so two attempts of one command cannot both
+    /// find it unheld and both write a requested record.
+    pub restart_commands: Arc<tokio::sync::Mutex<()>>,
     /// The registry's principal kinds, for the native-hooks audit. None in a
     /// route that has no registry; a change then records `unknown`.
     pub caller_kinds: Option<Arc<dyn crate::agents::application::CallerKindSource>>,
