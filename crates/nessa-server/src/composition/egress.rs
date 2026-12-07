@@ -104,10 +104,12 @@ struct Serving<'a> {
     refusals: Arc<dyn BudgetRefusalWatch>,
 }
 
+#[cfg(unix)]
 pub(super) struct LocalEgress {
     pub(super) base_url: String,
 }
 
+#[cfg(unix)]
 pub(super) fn serve_local(
     config: &Environment,
     scheduler: &dyn Scheduler,
@@ -133,6 +135,7 @@ pub(super) fn serve_local(
     }))
 }
 
+#[cfg(unix)]
 async fn serve_in_process(
     config: Environment,
     place: Place,
@@ -395,6 +398,7 @@ impl Place {
         local_workload(LOCAL_DEPLOYMENT)
     }
 
+    #[cfg(unix)]
     fn bind_local(&self) -> Result<std::net::TcpListener, RunError> {
         let record = gateway_env::egress_listen(&self.namespace);
         let kept = std::fs::read_to_string(&record)
