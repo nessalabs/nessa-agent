@@ -74,8 +74,8 @@ fn a_refusal_names_the_rule_that_was_broken_and_no_other() {
     let nothing = AgentName::parse("").expect_err("an empty name");
     assert_eq!(nothing, NotAnAgentName::Empty);
     assert!(
-        nothing.to_string().contains("opencode"),
-        "an empty name should suggest one: {nothing}"
+        nothing.to_string().contains("agent name is needed"),
+        "an empty name should say one is wanted: {nothing}"
     );
 }
 

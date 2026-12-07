@@ -39,6 +39,7 @@ export const MODELS = {
   codex: "gpt-5.6-terra",
   opencode: "opencode/nemotron-3-ultra-free",
   kiro: "kiro_planner",
+  antigravity: "gemini-4-neon",
 }
 
 /**

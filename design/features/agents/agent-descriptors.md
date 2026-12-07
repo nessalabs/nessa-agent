@@ -73,9 +73,7 @@ Refactor pull request (no behaviour change):
 
 Antigravity pull request (new behaviour, planned with its own model there):
 
-- **AGENT-020**: Antigravity runs through its descriptor, its `VendorWire` (the standard no-op one, named explicitly, unless its wire needs more), fixtures recorded from agy 1.5.25 and a pin.
-  Required scenarios: antigravity-conversation
-- **AGENT-021** [model]: Usage limits per agent account, to be written with its state page and TLA+ model in the Antigravity PR. Round 2 left these open and that PR must settle them: one gateway sequence orders sends (no sandbox clocks); which window or model group a turn uses, and how an error that names none is keyed; whether "newest" or "unknown stays unknown" wins between two errors; ties between snapshots; the reset passing as a transition so exhaustion can end; and one owner for the reset time shared with the existing usage-limit auto-continue in `nessa-conversation/src/application/service/scheduled_messages.rs`.
+AGENT-020 (the agent) and AGENT-021 (usage limits per agent account) are owned by [antigravity.md](antigravity.md). The questions round 2 left open, which AGENT-021 must settle: one gateway sequence orders sends (no sandbox clocks); which window or model group a turn uses, and how an error that names none is keyed; whether "newest" or "unknown stays unknown" wins between two errors; ties between snapshots; the reset passing as a transition so exhaustion can end; and one owner for the reset time shared with the existing usage-limit auto-continue in `nessa-conversation/src/application/service/scheduled_messages.rs`.
 
 Sign-in evidence keeps its current owner and rules
 (`gateway-agent-sign-in-evidence`); a probe that only finds a credential never

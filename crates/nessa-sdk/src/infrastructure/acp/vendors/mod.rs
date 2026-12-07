@@ -8,6 +8,7 @@
 //! [`BindingRequest`] and calls [`bind`]. Only this module dispatches on the
 //! agent (design/features/agents/agent-descriptors.md, AGENT-006).
 
+pub mod antigravity;
 pub mod claude;
 pub mod codex;
 #[cfg(feature = "fixture-agent")]
@@ -127,6 +128,13 @@ pub(crate) const VENDORS: &[Vendor] = &[
         approval_modes: kiro::Kiro::approval_modes,
         validate_policy: Some(policy_with::<kiro::Kiro>),
     },
+    Vendor {
+        descriptor: &nessa_types::agents::vendors::antigravity::DESCRIPTOR,
+        errors: &antigravity::Antigravity,
+        bind: bind_with::<antigravity::Antigravity>,
+        approval_modes: antigravity::Antigravity::approval_modes,
+        validate_policy: Some(policy_with::<antigravity::Antigravity>),
+    },
     #[cfg(feature = "fixture-agent")]
     Vendor {
         descriptor: &nessa_types::agents::vendors::fixture::DESCRIPTOR,
@@ -174,19 +182,14 @@ fn bind_with<V: VendorWire>(request: BindingRequest) -> Result<Bound, AgentError
         native_hooks,
         state_directory,
     } = request;
-    let mut binding =
-        AcpBinding::<V>::new(config, &model, limits, audit)?.with_state_directory(state_directory);
-    if V::TAKES_SETTINGS {
-        binding = binding
-            .with_approval_mode(approval_mode)?
-            .with_native_hooks(native_hooks);
+    let mut binding = AcpBinding::<V>::new(config, &model, limits, audit)?
+        .with_state_directory(state_directory)
+        .with_approval_mode(approval_mode)?;
+    if V::TAKES_INSTRUCTIONS {
+        binding = binding.with_native_hooks(native_hooks);
         if let Some(prompt) = prompt {
             binding = binding.with_system_prompt(prompt)?;
         }
-    } else if approval_mode != ApprovalMode::Ask {
-        return Err(AgentError::Configuration(
-            "this agent's approval policy is fixed to ask".into(),
-        ));
     }
     let binding = Arc::new(binding);
     Ok(Bound {

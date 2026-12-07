@@ -3438,6 +3438,7 @@ export const InstallableAgent = {
   Codex: "codex",
   Opencode: "opencode",
   Kiro: "kiro",
+  Antigravity: "antigravity",
 } as const
 export type InstallableAgent = (typeof InstallableAgent)[keyof typeof InstallableAgent]
 /** Exact receiver authority and physical stream identity. */
@@ -7787,7 +7788,7 @@ export const bounds = {
   maxSavedTerminalPrograms: 64,
   maxListedCredentials: 1000,
   maxListedDirectoryGrants: 1000,
-  maxConfiguredAgents: 4,
+  maxConfiguredAgents: 5,
   maxToolPolicyPatterns: 16,
   maxToolPatternBytes: 48,
   maxShareGrants: 64,

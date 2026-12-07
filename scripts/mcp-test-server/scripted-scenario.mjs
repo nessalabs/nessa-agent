@@ -795,7 +795,9 @@ export function branchFor(result, cancelled, on) {
 /**
  * The call `agent` announces, and the permission request that names it.
  * Claude's harness names the tool `mcp__<server>__<tool>`; Codex marks an
- * MCP call and puts the server and the tool in `rawInput`.
+ * MCP call and puts the server and the tool in `rawInput`; Antigravity names
+ * it `mcp_<server>_<tool>` in a flat `name`, beside `args`, as `agy` 1.5.25
+ * was recorded doing.
  */
 export function permissionCall(
   agent,
@@ -808,14 +810,25 @@ export function permissionCall(
       : agent === "kiro"
         ? { kiro: { toolName: tool, mcpServerName: server } }
         : { is_mcp_tool_call: true }
-  const toolCall = {
-    toolCallId: id,
-    title,
-    kind: "other",
-    status: "pending",
-    rawInput,
-    _meta: meta,
-  }
+  const toolCall =
+    agent === "antigravity"
+      ? {
+          toolCallId: id,
+          name: `mcp_${server}_${tool}`,
+          args,
+          title,
+          kind: "other",
+          status: "pending",
+          rawInput,
+        }
+      : {
+          toolCallId: id,
+          title,
+          kind: "other",
+          status: "pending",
+          rawInput,
+          _meta: meta,
+        }
   return {
     update: { sessionUpdate: "tool_call", ...toolCall },
     request: (sessionId) => ({ sessionId, toolCall, options: OPTIONS }),

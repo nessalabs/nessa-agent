@@ -51,6 +51,7 @@ fn spec_agent_001_registries_match_descriptors_agent_lists_hold_every_agent() {
         ("AgentsListResult", "agents"),
         ("AgentInstallOptionsResult", "agents"),
         ("AgentsDescribeResult", "agents"),
+        ("AgentsListResult", "launchSources"),
     ] {
         let most = definition(definition_name)["properties"][field]["maxItems"]
             .as_u64()

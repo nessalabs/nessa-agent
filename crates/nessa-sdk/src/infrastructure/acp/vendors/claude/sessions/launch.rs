@@ -33,7 +33,7 @@ impl VendorWire for super::super::Claude {
     ];
     /// Only the harness's own default: it configures no sandbox of its own.
     const SANDBOX_PROFILES: SandboxProfiles = SandboxProfiles::HARNESS_DEFAULT;
-    const TAKES_SETTINGS: bool = true;
+    const TAKES_INSTRUCTIONS: bool = true;
     const PRIVATE_HOME: bool = false;
     const DELETES_IN_CONTEXT: bool = true;
     /// The adapter deletes the session file.

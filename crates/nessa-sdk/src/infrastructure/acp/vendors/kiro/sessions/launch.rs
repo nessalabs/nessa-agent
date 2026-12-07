@@ -88,7 +88,7 @@ impl VendorWire for super::super::Kiro {
     const LAUNCH_VARIABLES: &'static [&'static str] = &[];
     /// Only the harness's own default: it configures no sandbox of its own.
     const SANDBOX_PROFILES: SandboxProfiles = SandboxProfiles::HARNESS_DEFAULT;
-    const TAKES_SETTINGS: bool = false;
+    const TAKES_INSTRUCTIONS: bool = false;
     const PRIVATE_HOME: bool = true;
     const DELETES_IN_CONTEXT: bool = false;
     const DELETED: ProviderSessionDeletion = ProviderSessionDeletion::Acknowledged;

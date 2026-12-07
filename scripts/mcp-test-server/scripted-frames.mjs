@@ -29,7 +29,11 @@ import { TOOLS } from "./server.mjs"
 
 /** The harnesses with recordings. */
 export const AGENTS = ["codex", "claude"]
-export const SCENARIO_AGENTS = [...AGENTS, "opencode", "kiro", "quokka"]
+export const SCENARIO_AGENTS = [...AGENTS, "opencode", "kiro", "antigravity", "quokka"]
+
+/** Antigravity's thinking levels and approval modes, as `agy` 1.5.25 lists them. */
+export const ANTIGRAVITY_THOUGHT_LEVELS = ["low", "medium", "high", "xhigh"]
+export const ANTIGRAVITY_MODES = ["default", "accept-edits", "auto", "plan"]
 
 /** The agents Kiro offers as ACP session modes, as its built-in agents. */
 export const KIRO_AGENTS = ["kiro_default", "kiro_planner", "kiro_guide"]
@@ -87,7 +91,11 @@ export function recordedArguments(agent, recorded) {
  */
 export function harnessInfo(agent) {
   if (agent === "quokka") return { name: "Quokka ACP", version: "1.0.0" }
-  const pinned = { opencode: "OpenCode", kiro: "Kiro CLI Agent" }
+  const pinned = {
+    opencode: "OpenCode",
+    kiro: "Kiro CLI Agent",
+    antigravity: "Antigravity ACP Server",
+  }
   if (Object.hasOwn(pinned, agent)) {
     const file = join(repoRoot, "crates/nessa-agent-install/data/agent-releases.json")
     const versions = new Set(
@@ -134,6 +142,7 @@ const OPTIONS = {
   claude: { model: null, mode: null, effort: "thought_level" },
   opencode: { model: "model", mode: "mode" },
   kiro: { mode: "mode" },
+  antigravity: { model: "model", thought_level: "thought_level", mode: "mode" },
   quokka: {},
 }
 const OPENCODE_MODES = [
@@ -171,7 +180,11 @@ export const configOptions = (agent, values) =>
           ? OPENCODE_MODES
           : agent === "kiro" && id === "mode"
             ? KIRO_AGENTS.map((agent) => ({ value: agent, name: agent }))
-            : [{ value, name: value }],
+            : agent === "antigravity" && id !== "model"
+              ? (id === "mode" ? ANTIGRAVITY_MODES : ANTIGRAVITY_THOUGHT_LEVELS).map(
+                  (choice) => ({ value: choice, name: choice }),
+                )
+              : [{ value, name: value }],
   }))
 
 /**
@@ -185,6 +198,8 @@ export const configOptions = (agent, values) =>
 export function initialOptions(agent, env, params) {
   if (agent === "opencode") return { model: "opencode/big-pickle", mode: "build" }
   if (agent === "kiro") return { mode: "kiro_default" }
+  if (agent === "antigravity")
+    return { model: "gemini-4-neon", thought_level: "high", mode: "default" }
   if (agent === "quokka") return {}
   if (agent === "codex") {
     const config = JSON.parse(env.CODEX_CONFIG ?? "{}")
@@ -200,7 +215,7 @@ export function initialOptions(agent, env, params) {
 export function setOption(agent, values, configId, value) {
   if (!Object.hasOwn(OPTIONS[agent], configId)) return null
   if (
-    (agent === "opencode" || agent === "kiro") &&
+    ["opencode", "kiro", "antigravity"].includes(agent) &&
     !configOptions(agent, values)
       .find(({ id }) => id === configId)
       .options.some((choice) => choice.value === value)

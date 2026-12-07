@@ -7,8 +7,10 @@ use super::local::AgentLaunchFiles;
 use crate::agents::application::ProbeFailure;
 use nessa_protocol::agents::AgentId;
 
+pub(crate) mod antigravity;
 pub(crate) mod claude;
 pub(crate) mod codex;
+pub(crate) mod keychain;
 
 pub(crate) type VendorStore = fn(Option<&AgentLaunchFiles>) -> Result<bool, ProbeFailure>;
 
@@ -21,8 +23,8 @@ pub(crate) type VendorStore = fn(Option<&AgentLaunchFiles>) -> Result<bool, Prob
 /// Where one agent keeps its sign-in.
 #[derive(Clone)]
 pub(crate) struct SignIn {
-    /// The agent's own credentials file, when this host has somewhere to look.
-    pub(crate) credentials: Option<PathBuf>,
+    /// The agent's own credentials file.
+    pub(crate) credentials: CredentialsFile,
     /// The agent's own account store, asked the agent's own way — a keychain
     /// item for one agent, the agent's own command-line status for another.
     /// `None` for an agent that keeps its sign-in nowhere but the two sources
@@ -37,13 +39,31 @@ pub(crate) struct SignIn {
     pub(crate) vendor_version: Option<fn() -> Option<String>>,
 }
 
+/// Where an agent writes its credentials file on this host.
+#[derive(Clone)]
+pub(crate) enum CredentialsFile {
+    /// The agent keeps no credentials file, so there is no file to ask about.
+    NotUsed,
+    /// The agent keeps one, and this host has nowhere it could be (no home
+    /// directory): a question that could not be asked.
+    Nowhere,
+    /// The agent keeps one at this path.
+    At(PathBuf),
+}
+
+impl CredentialsFile {
+    pub(crate) fn found(path: Option<PathBuf>) -> Self {
+        path.map_or(Self::Nowhere, Self::At)
+    }
+}
+
 /// Where every agent that keeps a sign-in of its own on this machine keeps it.
 pub(crate) fn sign_ins() -> HashMap<AgentId, SignIn> {
     HashMap::from([
         (
             AgentId::CLAUDE,
             SignIn {
-                credentials: claude::probe::credentials_path(),
+                credentials: CredentialsFile::found(claude::probe::credentials_path()),
                 vendor_store: Some(|_| claude::probe::keychain_sign_in()),
                 vendor_version: Some(claude::probe::keychain_version),
             },
@@ -51,9 +71,17 @@ pub(crate) fn sign_ins() -> HashMap<AgentId, SignIn> {
         (
             AgentId::CODEX,
             SignIn {
-                credentials: codex::credentials_path(),
+                credentials: CredentialsFile::found(codex::credentials_path()),
                 vendor_store: Some(codex::sign_in),
                 vendor_version: None,
+            },
+        ),
+        (
+            AgentId::ANTIGRAVITY,
+            SignIn {
+                credentials: CredentialsFile::NotUsed,
+                vendor_store: Some(|_| antigravity::sign_in()),
+                vendor_version: Some(antigravity::version),
             },
         ),
     ])

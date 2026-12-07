@@ -53,6 +53,7 @@ mod support;
 mod tools;
 
 mod agents;
+mod antigravity;
 
 mod model_steering;
 mod model_switch;

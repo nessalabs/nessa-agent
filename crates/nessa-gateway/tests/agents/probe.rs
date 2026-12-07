@@ -65,7 +65,7 @@ fn agent_probe(
         sign_in: HashMap::from([(
             agent,
             SignIn {
-                credentials: credentials.map(Path::to_path_buf),
+                credentials: CredentialsFile::found(credentials.map(Path::to_path_buf)),
                 vendor_store,
                 vendor_version: None,
             },
@@ -401,7 +401,7 @@ fn readiness_and_launch_agree_on_every_canonical_source_state() {
             sign_in: HashMap::from([(
                 AgentId::CLAUDE,
                 SignIn {
-                    credentials: None,
+                    credentials: CredentialsFile::Nowhere,
                     vendor_store: Some(signed_in),
                     vendor_version: None,
                 },
@@ -444,7 +444,7 @@ fn readiness_and_agent_start_read_one_substituted_credential_port() {
         sign_in: HashMap::from([(
             AgentId::CLAUDE,
             SignIn {
-                credentials: None,
+                credentials: CredentialsFile::Nowhere,
                 vendor_store: None,
                 vendor_version: None,
             },
@@ -534,4 +534,36 @@ fn a_credential_nessa_stores_is_versioned_by_its_digest() {
         .unwrap();
     assert_ne!(first, second);
     assert!(!format!("{first:?}").contains("one"));
+}
+
+#[test]
+fn an_agent_without_a_credentials_file_is_answered_by_its_own_store() {
+    fn signed_out(_: Option<&AgentLaunchFiles>) -> Result<bool, ProbeFailure> {
+        Ok(false)
+    }
+    fn signed_in(_: Option<&AgentLaunchFiles>) -> Result<bool, ProbeFailure> {
+        Ok(true)
+    }
+    fn unknown(_: Option<&AgentLaunchFiles>) -> Result<bool, ProbeFailure> {
+        Err(ProbeFailure::NothingToAsk)
+    }
+    for (store, answer) in [
+        (signed_out as VendorStore, Ok(false)),
+        (signed_in as VendorStore, Ok(true)),
+        (unknown as VendorStore, Err(ProbeFailure::NothingToAsk)),
+    ] {
+        let probe = LocalAgentProbe {
+            launch_files: HashMap::new(),
+            credentials: Arc::new(Credentials(Ok(None))),
+            sign_in: HashMap::from([(
+                AgentId::ANTIGRAVITY,
+                SignIn {
+                    credentials: CredentialsFile::NotUsed,
+                    vendor_store: Some(store),
+                    vendor_version: None,
+                },
+            )]),
+        };
+        assert_eq!(probe.authenticated(AgentId::ANTIGRAVITY), answer);
+    }
 }

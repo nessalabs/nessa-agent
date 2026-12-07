@@ -186,12 +186,14 @@ describe("first-run setup", () => {
       "codex",
       "opencode",
       "kiro",
+      "antigravity",
     ])
     expect(agentChoices().map((choice) => choice.name)).toEqual([
       "Claude",
       "Codex",
       "OpenCode",
       "Kiro",
+      "Antigravity",
     ])
     expect(agentChoices().every((choice) => choice.supported)).toBe(true)
   })
@@ -217,7 +219,11 @@ describe("first-run setup", () => {
       opencode: "ready",
     })
     expect(agentChoice("opencode")?.supported).toBe(true)
-    expect(setupAgents().map((choice) => choice.id)).toEqual(["claude", "codex"])
+    expect(setupAgents().map((choice) => choice.id)).toEqual([
+      "claude",
+      "codex",
+      "antigravity",
+    ])
     expect(chooseAgent(picking, "opencode").agent).toBeUndefined()
   })
 })

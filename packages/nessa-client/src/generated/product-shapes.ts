@@ -1144,7 +1144,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   AgentInstallOffer:
     '{"type":["object"],"additionalProperties":false,"properties":{"agent":{"$ref":"InstallableAgent"},"version":{"type":["string"],"minLength":1,"x-utf8MaxBytes":128},"archiveBytes":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"installed":{"type":["boolean"]}},"required":["agent","version","archiveBytes","installed"]}',
   AgentInstallOptionsResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"agents":{"type":["array"],"items":{"$ref":"AgentInstallOffer"},"maxItems":4}},"required":["agents"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"agents":{"type":["array"],"items":{"$ref":"AgentInstallOffer"},"maxItems":5}},"required":["agents"]}',
   AgentInstallParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"agent":{"$ref":"InstallableAgent"},"requestId":{"type":["string"],"minLength":1,"x-utf8MaxBytes":256}},"required":["agent","requestId"]}',
   AgentInstallResult:
@@ -1162,7 +1162,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   AgentsDescribeResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"agents":{"type":["array"],"items":{"$ref":"AgentDescription"},"maxItems":64}},"required":["agents"]}',
   AgentsListResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"agents":{"type":["array"],"items":{"$ref":"AgentOption"},"maxItems":4},"nativeHooks":{"$ref":"AgentsNativeHooks"},"launchSources":{"type":["array"],"items":{"$ref":"AgentLaunchSourceChoice"},"maxItems":4}},"required":["agents","nativeHooks","launchSources"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"agents":{"type":["array"],"items":{"$ref":"AgentOption"},"maxItems":5},"nativeHooks":{"$ref":"AgentsNativeHooks"},"launchSources":{"type":["array"],"items":{"$ref":"AgentLaunchSourceChoice"},"maxItems":5}},"required":["agents","nativeHooks","launchSources"]}',
   AgentsListed:
     '{"type":["object"],"additionalProperties":false,"properties":{"subscriptionId":{"$ref":"ConversationSubscriptionId"},"catalog":{"$ref":"AgentsListResult"}},"required":["subscriptionId","catalog"]}',
   AgentsNativeHooks:
@@ -1916,7 +1916,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"digest":{"type":["string"],"minLength":71,"maxLength":71,"pattern":"^sha256:[0-9a-f]{64}$"},"mimeType":{"type":["string"],"enum":["image/png","image/jpeg","image/gif","image/webp"]},"size":{"type":["integer"],"minimum":1,"maximum":5242880}},"required":["digest","mimeType","size"]}',
   IncomingElicitationSupport:
     '{"type":["string"],"enum":["unknown","unsupported","supported_with_correlated_round_trip"]}',
-  InstallableAgent: '{"type":["string"],"enum":["claude","codex","opencode","kiro"]}',
+  InstallableAgent:
+    '{"type":["string"],"enum":["claude","codex","opencode","kiro","antigravity"]}',
   InstalledApp:
     '{"type":["object"],"additionalProperties":false,"properties":{"appId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"packageVersion":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"conversations":{"type":["integer"],"minimum":0},"running":{"type":["integer"],"minimum":0}},"required":["appId","packageVersion"]}',
   Issue:

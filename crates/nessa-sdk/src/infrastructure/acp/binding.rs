@@ -76,10 +76,11 @@ pub(crate) trait VendorWire: Clone + Send + Sync + 'static {
     /// The sandbox profiles this binding can set up; a lease that asks for
     /// any other is refused, never run under a weaker one.
     const SANDBOX_PROFILES: SandboxProfiles;
-    /// Whether presets other than Ask, an effort level, a system prompt and
-    /// the agent's own hooks can be given to it. Without them it runs in Ask
-    /// under its own instructions.
-    const TAKES_SETTINGS: bool;
+    /// Whether a system prompt and the agent's own hooks can be given to it.
+    /// Without them it runs under its own instructions. Which presets it
+    /// takes is [`Self::approval_modes`]'s answer, and which effort levels is
+    /// its [`Self::capabilities`]'; neither is decided here.
+    const TAKES_INSTRUCTIONS: bool;
     /// Whether every process starts in a private home of its own.
     const PRIVATE_HOME: bool;
     /// Whether a session kept in another home can be deleted by naming that
@@ -278,10 +279,10 @@ impl<V: VendorWire> AcpBinding<V> {
     ///
     /// # Errors
     /// Returns [`AgentError::Unsupported`] for an agent that does not
-    /// [take settings](VendorWire::TAKES_SETTINGS): it would drop the text in
+    /// [take instructions](VendorWire::TAKES_INSTRUCTIONS): it would drop the text in
     /// silence.
     pub fn with_system_prompt(mut self, prompt: SystemPrompt) -> Result<Self, AgentError> {
-        if !V::TAKES_SETTINGS {
+        if !V::TAKES_INSTRUCTIONS {
             return Err(AgentError::Unsupported(format!(
                 "{} cannot be given a system prompt",
                 V::DESCRIPTOR.display_name
@@ -469,18 +470,6 @@ impl<V: VendorWire> AgentProvider for AcpBinding<V> {
     ) -> Result<Arc<dyn AgentProvider>, AgentError> {
         if V::model_change_context(self).is_none() {
             return Err(AgentError::Unsupported("model change configuration".into()));
-        }
-        if !V::TAKES_SETTINGS {
-            if mode != Some(ApprovalMode::Ask) || effort.is_some() {
-                return Err(AgentError::Configuration(format!(
-                    "{} runs in Ask with no effort level",
-                    V::DESCRIPTOR.display_name
-                )));
-            }
-            return Ok(Arc::new(Self {
-                traces: traces.unwrap_or_else(|| self.traces.clone()),
-                ..self.clone()
-            }));
         }
         let approval_mode = mode.ok_or_else(|| {
             AgentError::Configuration("model change omitted approval mode".into())

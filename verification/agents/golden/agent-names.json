@@ -18,5 +18,10 @@
     "name": "kiro",
     "needsSignIn": true,
     "providerName": "kiro-acp"
+  },
+  {
+    "name": "antigravity",
+    "needsSignIn": true,
+    "providerName": "antigravity-acp"
   }
 ]
