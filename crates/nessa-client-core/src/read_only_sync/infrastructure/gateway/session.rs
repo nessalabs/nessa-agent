@@ -698,6 +698,11 @@ impl Session {
     pub(crate) fn into_product_channel(mut self) -> (Channel, ProductSessionReady) {
         (self.socket.take().expect("connected channel"), self.ready)
     }
+    #[cfg(feature = "joined-record-pilot")]
+    pub(super) fn is_connected(&self) -> bool {
+        self.socket.is_some()
+    }
+
     pub(crate) fn ready(&self) -> &ProductSessionReady {
         &self.ready
     }

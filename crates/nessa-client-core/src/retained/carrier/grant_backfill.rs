@@ -1,10 +1,11 @@
 //! Bounded Product transcript fetches for the retained grant writer.
 use super::super::{
     connect_reader, failure, Arc, AtomicBool, CachedProgress, ConversationId, CopyStop,
-    GatewayConnection, GatewayError, Id, ReadFailure, ReadStop, ReaderAccess, RetainedCache,
-    Stopping, HANDSHAKE_MS,
+    GatewayConnection, GatewayError, GrantLiveSelection, Id, ReadFailure, ReadStop, ReaderAccess,
+    RetainedCache, Stopping, HANDSHAKE_MS,
 };
 use super::grant_live::PendingPage;
+use crate::read_only_sync::application::Cancellation;
 use nessa_protocol::product_contract::generated::RecordReadErrorCode;
 use nessa_sync::replication::{
     application::{RecordSource, SyncError},
@@ -166,46 +167,8 @@ impl<'scope> ProductBackfill<'scope> {
             if Some(stream) == selected {
                 return Ok(None);
             }
-            let fetched = match outcome {
-                Ok(Fetched::Withdrawn) if cache.grant_page_is_current(&pending)? => {
-                    return Ok(Some((stream.to_owned(), CopyStop::Gone)));
-                }
-                Err(error) if cache.grant_page_is_current(&pending)? => return Err(error),
-                Ok(Fetched::Withdrawn) | Err(_) => {
-                    return Ok(cache
-                        .has_live_grant(&pending.request.scope)?
-                        .then(|| (stream.to_owned(), CopyStop::More)));
-                }
-                Ok(fetched) => fetched,
-            };
-            let head = match &fetched {
-                Fetched::Page(page) => page.request.target,
-                Fetched::AtHead { head, .. } => *head,
-                Fetched::Withdrawn => unreachable!(),
-            };
-            let position =
-                match cache.publish_grant_plan(&pending, follow_stop, |expected| match fetched {
-                    Fetched::Page(page) => {
-                        let target = page.request.target;
-                        let request = pending.request.for_target(target);
-                        let plan = validate_page(expected, &request, page, pending.limits)
-                            .map_err(SyncError::Validation)?;
-                        Ok((target, Some(plan)))
-                    }
-                    Fetched::AtHead { head, .. } => Ok((head, None)),
-                    Fetched::Withdrawn => unreachable!(),
-                }) {
-                    Ok(position) => position,
-                    Err(ReadFailure::Refused) => return Ok(None),
-                    Err(error) => return Err(error),
-                };
-            cache.progressed |= position.is_some();
-            let copied = if position.unwrap_or(pending.request.after) < head {
-                CopyStop::More
-            } else {
-                CopyStop::Held
-            };
-            Ok(Some((stream.to_owned(), copied)))
+            finish_held_page(cache, &pending, outcome, follow_stop)
+                .map(|result| result.map(|copied| (stream.to_owned(), copied)))
         })();
         if handled.is_ok() {
             self.pending = None;
@@ -245,24 +208,123 @@ impl Drop for ProductBackfill<'_> {
     }
 }
 
+const FOCUSED_RECOVERY_PAGES: usize = 4;
+
+pub(in crate::retained) fn recover_focused(
+    cache: &mut RetainedCache,
+    connection: &GatewayConnection,
+    epoch: u64,
+    focus: &GrantLiveSelection,
+    ending: &Stopping,
+) -> Result<(), ReadFailure> {
+    for _ in 0..FOCUSED_RECOVERY_PAGES {
+        if ending.cancelled() {
+            return Err(ReadFailure::Stopped);
+        }
+        if focus.lifetime.is_stopped() {
+            break;
+        }
+        let Some(pending) = cache.prepare_grant_page(&focus.scope)? else {
+            break;
+        };
+        let fetched = fetch_held(connection, epoch, &pending);
+        if matches!(
+            &fetched,
+            Err(FetchFailure::Gateway(GatewayError::Record(_)))
+        ) && connection.is_connected()
+        {
+            break;
+        }
+        let fetched = fetched.map_err(FetchFailure::read_failure);
+        let _read =
+            (!Arc::ptr_eq(&ending.stop, &focus.lifetime)).then(|| ending.stop.publication_lock());
+        if ending.cancelled() {
+            return Err(ReadFailure::Stopped);
+        }
+        if focus.lifetime.is_stopped() {
+            break;
+        }
+        match finish_held_page(cache, &pending, fetched, &focus.lifetime) {
+            Ok(Some(CopyStop::More)) => {}
+            Ok(_) => break,
+            Err(ReadFailure::Stopped) if !ending.stop.is_stopped() => break,
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+fn finish_held_page(
+    cache: &mut RetainedCache,
+    pending: &PendingPage,
+    outcome: Result<Fetched, ReadFailure>,
+    stop: &ReadStop,
+) -> Result<Option<CopyStop>, ReadFailure> {
+    let fetched = match outcome {
+        Ok(Fetched::Withdrawn) if cache.grant_page_is_current(pending)? => {
+            return Ok(Some(CopyStop::Gone));
+        }
+        Err(error) if cache.grant_page_is_current(pending)? => return Err(error),
+        Ok(Fetched::Withdrawn) | Err(_) => {
+            return Ok(cache
+                .has_live_grant(&pending.request.scope)?
+                .then_some(CopyStop::More));
+        }
+        Ok(fetched) => fetched,
+    };
+    let head = match &fetched {
+        Fetched::Page(page) => page.request.target,
+        Fetched::AtHead { head, .. } => *head,
+        Fetched::Withdrawn => unreachable!(),
+    };
+    let position = match cache.publish_grant_plan(pending, stop, |expected| match fetched {
+        Fetched::Page(page) => {
+            let target = page.request.target;
+            let request = pending.request.for_target(target);
+            let plan = validate_page(expected, &request, page, pending.limits)
+                .map_err(SyncError::Validation)?;
+            Ok((target, Some(plan)))
+        }
+        Fetched::AtHead { head, .. } => Ok((head, None)),
+        Fetched::Withdrawn => unreachable!(),
+    }) {
+        Ok(position) => position,
+        Err(ReadFailure::Refused) => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    cache.progressed |= position.is_some();
+    let copied = if position.unwrap_or(pending.request.after) < head {
+        CopyStop::More
+    } else {
+        CopyStop::Held
+    };
+    Ok(Some(copied))
+}
+
+enum FetchFailure {
+    Gateway(GatewayError),
+    Read(ReadFailure),
+}
+
+impl FetchFailure {
+    fn read_failure(self) -> ReadFailure {
+        match self {
+            Self::Gateway(error) => failure(error),
+            Self::Read(error) => error,
+        }
+    }
+}
+
 fn fetch(
     connection: &GatewayConnection,
     epoch: u64,
     pending: &ProductRead,
 ) -> Result<Fetched, ReadFailure> {
-    let (receiver, conversation, saved, limits) = match pending {
-        ProductRead::Held(pending) => {
-            let scope = &pending.request.scope;
-            let conversation =
-                ConversationId::new(scope.stream().as_str()).map_err(|_| ReadFailure::Protocol)?;
-            (
-                scope.receiver().clone(),
-                conversation,
-                Some((scope, pending.request.after)),
-                pending.limits,
-            )
-        }
-        ProductRead::Grant(pending) => (
+    match pending {
+        ProductRead::Held(pending) => fetch_held(connection, epoch, pending),
+        ProductRead::Grant(pending) => fetch_records(
+            connection,
+            epoch,
             pending.receiver.clone(),
             pending.conversation.clone(),
             pending
@@ -271,20 +333,51 @@ fn fetch(
                 .map(|saved| (&saved.scope, saved.downloaded)),
             pending.limits,
         ),
-    };
+    }
+    .map_err(FetchFailure::read_failure)
+}
+
+fn fetch_held(
+    connection: &GatewayConnection,
+    epoch: u64,
+    pending: &PendingPage,
+) -> Result<Fetched, FetchFailure> {
+    let scope = &pending.request.scope;
+    let conversation = ConversationId::new(scope.stream().as_str())
+        .map_err(|_| FetchFailure::Read(ReadFailure::Protocol))?;
+    fetch_records(
+        connection,
+        epoch,
+        scope.receiver().clone(),
+        conversation,
+        Some((scope, pending.request.after)),
+        pending.limits,
+    )
+}
+
+fn fetch_records(
+    connection: &GatewayConnection,
+    epoch: u64,
+    receiver: Id,
+    conversation: ConversationId,
+    saved: Option<(&Scope, u64)>,
+    limits: Limits,
+) -> Result<Fetched, FetchFailure> {
     let mut source = connection.records(receiver, epoch, conversation);
-    let discovery = connection.run(|| source.discover()).map_err(failure)?;
+    let discovery = connection
+        .run(|| source.discover())
+        .map_err(FetchFailure::Gateway)?;
     let (scope, head) = match (discovery.result, discovery.outcome.failure) {
         (_, Some(GatewayError::Record(RecordReadErrorCode::WrongOwner))) => {
             return Ok(Fetched::Withdrawn)
         }
-        (_, Some(error)) | (Some(Err(error)), None) => return Err(failure(error)),
+        (_, Some(error)) | (Some(Err(error)), None) => return Err(FetchFailure::Gateway(error)),
         (Some(Ok(result)), None) => result,
-        (None, None) => return Err(ReadFailure::Protocol),
+        (None, None) => return Err(FetchFailure::Read(ReadFailure::Protocol)),
     };
     let after = match saved {
         Some((expected, after)) if scope == *expected && head >= after => after,
-        Some(_) => return Err(ReadFailure::ResetRequired),
+        Some(_) => return Err(FetchFailure::Read(ReadFailure::ResetRequired)),
         None => 0,
     };
     if head == after {
@@ -298,11 +391,13 @@ fn fetch(
         max_record_bytes: limits.max_record_bytes(),
     }
     .for_target(head);
-    let attempt = connection.run(|| source.page(&request)).map_err(failure)?;
+    let attempt = connection
+        .run(|| source.page(&request))
+        .map_err(FetchFailure::Gateway)?;
     match (attempt.result, attempt.outcome.failure) {
-        (_, Some(error)) => Err(failure(error)),
+        (_, Some(error)) => Err(FetchFailure::Gateway(error)),
         (Some(Ok(page)), None) if page.request == request => Ok(Fetched::Page(page)),
-        _ => Err(ReadFailure::Protocol),
+        _ => Err(FetchFailure::Read(ReadFailure::Protocol)),
     }
 }
 

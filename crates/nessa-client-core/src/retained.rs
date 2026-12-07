@@ -249,6 +249,20 @@ pub struct ReaderAccess<'a> {
     pub client_id: &'a str,
 }
 
+/// Local selection for a retained peer read.
+pub struct FollowedRead<'a> {
+    /// Which granted transcripts the peer keeps.
+    pub rule: &'a FollowRule,
+    /// The peer is returning from a lost connection.
+    pub recovering: bool,
+}
+
+struct ReadSelection<'a> {
+    follow: Option<&'a FollowRule>,
+    #[cfg(feature = "joined-record-pilot")]
+    focus: Option<&'a GrantLiveSelection>,
+}
+
 /// What one read did.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ReadReport {
@@ -1263,8 +1277,19 @@ impl RetainedCache {
         max_withdrawn: usize,
         withdrawn: &mut Vec<String>,
     ) -> Result<ReadReport, ReadFailure> {
-        self.read_in(access, stop, budget, max_withdrawn, withdrawn, None)
-            .0
+        self.read_in(
+            access,
+            stop,
+            budget,
+            max_withdrawn,
+            withdrawn,
+            ReadSelection {
+                follow: None,
+                #[cfg(feature = "joined-record-pilot")]
+                focus: None,
+            },
+        )
+        .0
     }
 
     /// Read like [`Self::read`], and keep a transcript only for a conversation
@@ -1274,6 +1299,9 @@ impl RetainedCache {
     /// gateway no longer grants). A rule cannot add a chat the gateway did
     /// not grant: the catalogue is still what the gateway serves.
     ///
+    /// On recovery, the held transcript for the selected grant can read
+    /// a bounded prefix after the catalogue's scope and head are checked.
+    ///
     /// The boolean is true when a page was kept and the read then failed
     /// because the cache is full, could not be written, or the connection
     /// was lost. The error still stands. The caller tells subscribers the
@@ -1281,14 +1309,30 @@ impl RetainedCache {
     pub fn read_followed(
         &mut self,
         access: ReaderAccess<'_>,
-        follow: &FollowRule,
+        follow: FollowedRead<'_>,
         stop: &Arc<ReadStop>,
         budget: Duration,
         max_withdrawn: usize,
         withdrawn: &mut Vec<String>,
     ) -> (Result<ReadReport, ReadFailure>, bool) {
-        let (result, progressed) =
-            self.read_in(access, stop, budget, max_withdrawn, withdrawn, Some(follow));
+        #[cfg(feature = "joined-record-pilot")]
+        let focus = self
+            .grant_live
+            .as_ref()
+            .filter(|_| follow.recovering)
+            .and_then(|select| select());
+        let (result, progressed) = self.read_in(
+            access,
+            stop,
+            budget,
+            max_withdrawn,
+            withdrawn,
+            ReadSelection {
+                follow: Some(follow.rule),
+                #[cfg(feature = "joined-record-pilot")]
+                focus: focus.as_ref(),
+            },
+        );
         let retained = retained_page(&result, progressed);
         (result, retained)
     }
@@ -2398,7 +2442,7 @@ impl RetainedCache {
         budget: Duration,
         max_withdrawn: usize,
         withdrawn: &mut Vec<String>,
-        follow: Option<&FollowRule>,
+        selection: ReadSelection<'_>,
     ) -> (Result<ReadReport, ReadFailure>, bool) {
         let receiver = access.receiver.to_owned();
         let ending = Arc::new(Stopping::new(
@@ -2411,7 +2455,14 @@ impl RetainedCache {
         let before = withdrawn.len();
         self.progressed = false;
         let offline = Arc::new(AtomicBool::new(false));
-        let result = self.read_inner(access, &ending, &offline, max_withdrawn, withdrawn, follow);
+        let result = self.read_inner(
+            access,
+            &ending,
+            &offline,
+            max_withdrawn,
+            withdrawn,
+            selection,
+        );
         let progressed = self.progressed || withdrawn.len() > before;
         let end = read_end(result, stop.is_stopped(), ending.spent(), progressed);
         let result = match away(end, offline.load(Ordering::SeqCst)) {
@@ -2436,8 +2487,9 @@ impl RetainedCache {
         offline: &Arc<AtomicBool>,
         max_withdrawn: usize,
         withdrawn: &mut Vec<String>,
-        follow: Option<&FollowRule>,
+        selection: ReadSelection<'_>,
     ) -> Result<ReadReport, ReadFailure> {
+        let follow = selection.follow;
         let receiver = Id::new(access.receiver).map_err(|_| ReadFailure::Protocol)?;
         // Local retention choice is independent of remote availability.
         if let (Some(rule), Some(scope)) = (follow, self.catalogue_scope(&receiver)?) {
@@ -2477,6 +2529,30 @@ impl RetainedCache {
         {
             return Err(ReadFailure::ResetRequired);
         }
+        #[cfg(feature = "joined-record-pilot")]
+        let focused_failure = match (saved.as_ref(), follow, selection.focus) {
+            (Some(_), Some(rule), Some(focus))
+                if focus.scope.receiver() == &receiver
+                    && focus.scope.origin() == scope.origin()
+                    && focus.scope.access_epoch() == scope.access_epoch()
+                    && rule.contains(focus.scope.stream().as_str()) =>
+            {
+                match carrier::grant_backfill::recover_focused(
+                    self,
+                    &connection,
+                    epoch,
+                    focus,
+                    ending,
+                ) {
+                    Ok(()) => None,
+                    Err(error) if holds_back(error) => Some(error),
+                    Err(error) => return Err(error),
+                }
+            }
+            _ => None,
+        };
+        #[cfg(not(feature = "joined-record-pilot"))]
+        let focused_failure = None;
         let walk = self
             .cache
             .retained_walk(&receiver, scope.origin(), scope.stream())
@@ -2488,8 +2564,11 @@ impl RetainedCache {
                 Some(rule) => rule.covers(live.iter().map(|id| id.as_str())),
             };
             if covered {
+                if let Some(error) = focused_failure {
+                    return Err(error);
+                }
                 return Ok(ReadReport {
-                    moved: false,
+                    moved: self.progressed,
                     complete: true,
                     conversations: live.len(),
                 });
@@ -2517,9 +2596,11 @@ impl RetainedCache {
             .ok()
             .flatten();
         self.progressed |= applied != saved;
-        let attempt = attempt.map_err(failure)?;
+        let catalogue_failure =
+            |error| read_failure_with_held_storage(failure(error), focused_failure);
+        let attempt = attempt.map_err(catalogue_failure)?;
         let (catalogue_complete, held_back) = match (attempt.result, attempt.outcome.failure) {
-            (_, Some(error)) => return Err(failure(error)),
+            (_, Some(error)) => return Err(catalogue_failure(error)),
             (Some(Ok(run)), None) => (run.complete, None),
             (Some(Err(CatalogueError::Store(CatalogueStoreError::ResetRequired))), None) => {
                 return Err(ReadFailure::ResetRequired)
@@ -2540,7 +2621,7 @@ impl RetainedCache {
         let ids = self.live(&scope)?;
         let each = read_each(
             ids,
-            held_back,
+            held_read_failure(focused_failure, held_back),
             max_withdrawn,
             &mut Each {
                 reader: self,
@@ -2908,14 +2989,9 @@ fn read_each(
             None => {}
             Some(failure) if holds_back(failure) => {
                 complete = false;
-                if held != Some(ReadFailure::Quota) {
-                    held = Some(failure);
-                }
+                held = held_read_failure(held, Some(failure));
             }
-            Some(failure @ (ReadFailure::Stopped | ReadFailure::Unreachable)) => {
-                return Err(held.unwrap_or(failure))
-            }
-            Some(failure) => return Err(failure),
+            Some(failure) => return Err(read_failure_with_held_storage(failure, held)),
         }
     }
     held.map_or(Ok(complete), Err)
@@ -2937,6 +3013,24 @@ fn retained_page(result: &Result<ReadReport, ReadFailure>, progressed: bool) -> 
 /// A cache failure the rest of a read's withdrawals still go ahead past.
 fn holds_back(failure: ReadFailure) -> bool {
     matches!(failure, ReadFailure::Quota | ReadFailure::Cache)
+}
+
+fn read_failure_with_held_storage(failure: ReadFailure, held: Option<ReadFailure>) -> ReadFailure {
+    match failure {
+        ReadFailure::Stopped | ReadFailure::Unreachable => held.unwrap_or(failure),
+        _ => failure,
+    }
+}
+
+fn held_read_failure(
+    earlier: Option<ReadFailure>,
+    later: Option<ReadFailure>,
+) -> Option<ReadFailure> {
+    if earlier == Some(ReadFailure::Quota) {
+        earlier
+    } else {
+        later.or(earlier)
+    }
 }
 
 /// The cache, over one read's connection.
