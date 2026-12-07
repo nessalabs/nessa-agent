@@ -41,4 +41,11 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
         sandbox_egress: None,
         terminal_program: None,
     },
+    mark: "opencode",
+    figure: None,
+    sign_in_art: "opencode",
+    key_hint: Some(
+        "OpenCode connects through Zen using your API key. Depending on the configured model, messages may be metered.",
+    ),
+    terminal_apps: &[],
 };

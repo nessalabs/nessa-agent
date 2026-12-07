@@ -47,4 +47,9 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
             name: "claude code",
         }),
     },
+    mark: "claude",
+    figure: Some("clawd"),
+    sign_in_art: "claude",
+    key_hint: None,
+    terminal_apps: &["claude", "claude-code"],
 };

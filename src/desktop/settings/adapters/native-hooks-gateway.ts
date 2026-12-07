@@ -1,9 +1,11 @@
 /**
- * Claude and Codex native-hook choices, for Settings › Native hooks: the window's
- * client (`client.agents`) read into two switches. OpenCode is not a choice.
+ * Native-hook choices, for Settings › Native hooks: the window's client
+ * (`client.agents`) read into one switch for each described agent whose own
+ * hooks a person may allow.
  * Who may change the choice is the gateway's to say, by its answers.
  */
 import type { AgentsApi, NativeHooksAgent } from "@nessa/client"
+import { agentChoices, type AgentId } from "../../../onboarding/model/onboarding"
 
 /** What Settings asks of the window's gateway client. */
 export interface NativeHooksClient {
@@ -11,20 +13,28 @@ export interface NativeHooksClient {
 }
 
 /** The choice for one harness the caller can change. */
-export type NativeHooksAgentName = NativeHooksAgent
+export type NativeHooksAgentName = AgentId
 
-/** What the next process start of Claude and Codex will do. True allows hooks. */
-export interface NativeHooksChoice {
-  readonly claude: boolean
-  readonly codex: boolean
-  /** False when that agent is not in the catalog. Absent means it is. */
-  readonly claudeConfigured?: boolean
-  readonly codexConfigured?: boolean
-}
+/** What the next process start of each such agent will do. True allows hooks. */
+export type NativeHooksChoice = Readonly<Record<NativeHooksAgentName, boolean>>
 
-/** A read, or the word that it could not be done. */
+/** A read, or the word that it could not be done. `unconfigured` names the
+ * agents the catalog does not run here. */
 export type NativeHooksRead =
-  { readonly ok: true; readonly choice: NativeHooksChoice } | { readonly ok: false }
+  | {
+      readonly ok: true
+      readonly choice: NativeHooksChoice
+      readonly unconfigured?: readonly NativeHooksAgentName[]
+    }
+  | { readonly ok: false }
+
+/** The described agents whose own hooks a person may allow, in listing order. */
+export function nativeHooksAgents(): readonly {
+  readonly id: AgentId
+  readonly name: string
+}[] {
+  return agentChoices().filter((choice) => choice.description.nativeHooks)
+}
 
 /** A change, or the word that it could not be done. */
 export type NativeHooksWrite =
@@ -50,13 +60,14 @@ export interface NativeHooksGateway {
  * The stored choice, and whether each harness is in the catalog. `list()`
  * has already checked the result against the protocol, so this only reads it.
  */
-function selection(listed: Awaited<ReturnType<AgentsApi["list"]>>): NativeHooksChoice {
+function selection(listed: Awaited<ReturnType<AgentsApi["list"]>>): NativeHooksRead {
   const names = new Set(listed.agents.map((agent) => agent.agent))
+  const stored: Readonly<Record<string, string>> = { ...listed.nativeHooks }
+  const agents = nativeHooksAgents().map((agent) => agent.id)
   return {
-    claude: listed.nativeHooks.claude === "on",
-    codex: listed.nativeHooks.codex === "on",
-    claudeConfigured: names.has("claude"),
-    codexConfigured: names.has("codex"),
+    ok: true,
+    choice: Object.fromEntries(agents.map((agent) => [agent, stored[agent] === "on"])),
+    unconfigured: agents.filter((agent) => !names.has(agent)),
   }
 }
 
@@ -68,7 +79,7 @@ export function nativeHooksGateway(options: {
     read: async () => {
       try {
         const listed = await agents().then((api) => api.list())
-        return { ok: true, choice: selection(listed) }
+        return selection(listed)
       } catch {
         return { ok: false }
       }
@@ -76,7 +87,7 @@ export function nativeHooksGateway(options: {
     set: async (agent, enabled, requestId) => {
       try {
         const result = await agents().then((api) =>
-          api.setNativeHooks(agent, enabled, requestId),
+          api.setNativeHooks(agent as NativeHooksAgent, enabled, requestId),
         )
         return { ok: true, agent: result.agent, enabled: result.enabled }
       } catch {

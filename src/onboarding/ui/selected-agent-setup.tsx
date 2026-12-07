@@ -51,12 +51,6 @@ const readinessText = (name: string): Record<AgentReadiness, string> => ({
   unknown: `Couldn’t check ${name}.`,
 })
 
-const keyHints: Partial<Record<ApiKeyAgent, string>> = {
-  opencode:
-    "OpenCode connects through Zen using your API key. Depending on the configured model, messages may be metered.",
-  kiro: "Kiro signs in with an API key from your Kiro account.",
-}
-
 function keptKey(choice: AgentChoice): boolean {
   return choice.description.credential === "kept"
 }
@@ -231,7 +225,7 @@ function SelectedSetup({
           <AgentApiKeyForm
             agent={keyAgent}
             agentName={name}
-            hint={keyHints[keyAgent]}
+            hint={choice.description.keyHint}
             onSave={credentials.save}
             onSaved={check}
           />

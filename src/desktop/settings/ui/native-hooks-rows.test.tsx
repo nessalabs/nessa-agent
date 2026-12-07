@@ -115,9 +115,8 @@ it("keeps the stored choice when the agent is not in the catalog", async () => {
         choice: {
           claude: true,
           codex: false,
-          claudeConfigured: false,
-          codexConfigured: true,
         },
+        unconfigured: ["claude"],
       }),
     set: () => Promise.resolve({ ok: false }),
   }

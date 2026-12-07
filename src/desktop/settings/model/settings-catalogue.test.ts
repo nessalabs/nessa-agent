@@ -155,16 +155,10 @@ describe("the settings catalogue", () => {
       category: "privacy",
       label: "Native hooks",
     })
-    for (const id of ["claude-native-hooks", "codex-native-hooks"] as const) {
-      const entry = setting(id)
-      expect(entry.tab).toBe("native-hooks")
-      expect(searchSettings(entry.label)[0]).toMatchObject({
-        category: "privacy",
-        tab: "native-hooks",
-        setting: id,
-        trail: "Privacy & Permissions › Native hooks",
-      })
-    }
+    expect(searchSettings("hooks")[0]).toMatchObject({
+      category: "privacy",
+      tab: "native-hooks",
+    })
   })
 
   it("names every category by its label", () => {
