@@ -111,9 +111,12 @@ the old admin as Active, and would refuse the recovery.
 ## How long a lagging org serves a removed person
 
 An org stops serving a person as soon as it applies the revision that took
-them out. Until then it keeps serving them. That time is bounded by the
+them out. Until then it keeps serving them. Cross-org work is bounded by the
 view's maximum age: past it, the org refuses all cross-org work. The
-[view](view.md) owns that rule.
+[view](view.md) owns that rule. Its own members are not bounded by age: an
+org that cannot reach the enterprise keeps serving them until it applies a
+newer view or its admin ends the membership locally. Contracts rule 6 owns
+these bounds.
 
 ## First sign-in
 

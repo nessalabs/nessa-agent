@@ -32,8 +32,8 @@ as several entries forever.
 - **ENTID-004** [property]: The person rule (bind, rename, suspend, restore, remove, recover admin) answers by its stated order from every reachable record over a small domain of people, bindings and standings.
 - **ENTID-005**: A first sign-in at any organization of an enterprise binds the person through the enterprise; a second organization sees the same person id, name and email; two organizations binding the same pair at once get one person.
   Required scenarios: first-sign-in-binds, second-org-same-person, racing-binds-one-person, roster-invite-by-email, token-claim-membership
-- **ENTID-006**: Removing a person ends their member sessions, the statements their home organizations sign for them, and their visitor sessions, everywhere within the view's maximum age plus the statement lifetime.
-  Required scenarios: remove-ends-member-session, remove-ends-visitor-session, suspend-then-restore
+- **ENTID-006**: Removing a person ends their visitor sessions and the statements their home organizations sign for them everywhere within the view's maximum age plus the statement lifetime, and ends their member sessions at each organization when it applies the removal: within the view's maximum age plus 5 minutes while it reaches the authority, and otherwise at its next applied view or when its admin ends the membership locally (contracts rule 6).
+  Required scenarios: remove-ends-member-session, remove-ends-visitor-session, remove-while-org-disconnected, suspend-then-restore
 - **ENTID-007**: Renaming, removing and restoring a person are enterprise-admin calls; inviting, setting a role and reading membership stay organization-admin calls; a non-admin is refused each.
   Required scenarios: rename-by-enterprise-admin, rename-by-org-admin-refused, set-role-by-org-admin, recover-org-admin
 - **ENTID-008**: The four sign-in sources keep their meaning: a WorkOS feed and a Cognito listing sync once at the enterprise and write only standing, never a role; a roster invite binds an email to an enterprise person at first sign-in; a token claim still decides membership at the organization.
