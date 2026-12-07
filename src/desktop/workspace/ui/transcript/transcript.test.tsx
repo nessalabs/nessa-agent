@@ -426,6 +426,37 @@ describe("a transcript", () => {
     expect(host.querySelector("[data-usage-stop] button")).toBeNull()
   })
 
+  it("[USAGE-007|test|chat-line-in-transcript] a thread report whose turn stopped at a cost limit shows the line", async () => {
+    await shown(fakeSource(), {
+      ...conversation,
+      messages: [
+        {
+          id: "m1",
+          role: "user",
+          at: 1,
+          parts: [
+            {
+              kind: "text",
+              text: "[Thread report] Thread t1 finished the turn you sent it (execution x1): completed.\n\nIts reply:\nDone.",
+            },
+          ],
+          agent: { conversationId: "t1", executionId: "x1" },
+          terminal: {
+            status: "failed",
+            costLimit: { scope: "organization", period: "day" },
+          },
+        },
+      ],
+      approvals: [],
+    })
+    expect(host.querySelector('[data-role="thread-report"]')).not.toBeNull()
+    expect(
+      host.querySelector(
+        '[data-role="thread-report"] [data-usage-stop="organization"] span',
+      )?.textContent,
+    ).toBe("This organization reached its cost limit.")
+  })
+
   it("shows the gateway's interaction notice in its own words", async () => {
     await shown(fakeSource(), {
       ...conversation,

@@ -141,6 +141,9 @@ export const Message = memo(function Message({
           {message.retry?.phase === "failed" ? (
             <FailedRow sessionId={sessionId} failed={message.retry} />
           ) : null}
+          {message.terminal && !message.terminal.onMessage ? (
+            <TurnTerminalMark terminal={message.terminal} />
+          ) : null}
         </div>
       )
     return (
