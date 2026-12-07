@@ -16,7 +16,10 @@ use nessa_protocol::{
         domain::ConversationId,
         read_scope::{validate_passive_read_selector, ReadRefusal},
     },
-    pairing::wire::{RecordCarrierMode, RecordCarrierOpen},
+    pairing::{
+        socket::LiveRecordDeadline,
+        wire::{RecordCarrierMode, RecordCarrierOpen},
+    },
     product::generated::{
         product_method::{CONVERSATION_RECORDS_HEAD, CONVERSATION_RECORDS_PAGE},
         MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS,
@@ -91,6 +94,7 @@ pub(in crate::product) fn serve(
         mode,
         pair,
         uncertain: &uncertain,
+        live_deadline: None,
     };
     let mut operations = probe;
     if operations.authorize_operation(&scope, RecordOperation::Head)
@@ -114,7 +118,17 @@ pub(in crate::product) fn serve(
     } else {
         None
     };
-    let mut transport = selection.accept()?;
+    let (mut transport, live_deadline) = if live {
+        let (transport, deadline) = selection.accept_live()?;
+        (transport, Some(deadline))
+    } else {
+        (selection.accept()?, None)
+    };
+    let probe = Probe {
+        live_deadline: live_deadline.as_ref(),
+        ..probe
+    };
+    let mut operations = probe;
     // The bounded Bind already checks Head policy before the physical read
     // and before release. Its source matches the selector to the physical
     // identity; the selector is not itself an origin assertion.
@@ -185,6 +199,7 @@ struct Probe<'a> {
     mode: RecordCarrierMode,
     pair: bool,
     uncertain: &'a Cell<bool>,
+    live_deadline: Option<&'a LiveRecordDeadline>,
 }
 
 // The binary codec keeps this view through bounded encoding, then drops it
@@ -321,7 +336,16 @@ impl RecordOperationAuthorizer for Probe<'_> {
             })
             .await
         }) {
-            Ok(Ok(_)) => Access::Allowed(scope.clone()),
+            Ok(Ok(_)) => {
+                if matches!(operation, RecordOperation::Page)
+                    && self
+                        .live_deadline
+                        .is_some_and(|deadline| deadline.renew().is_err())
+                {
+                    return Access::Unverifiable;
+                }
+                Access::Allowed(scope.clone())
+            }
             Ok(Err(error)) => access_refused(error),
             Err(_) => Access::Unverifiable,
         }
