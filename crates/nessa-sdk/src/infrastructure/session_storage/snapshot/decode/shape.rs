@@ -6,7 +6,7 @@ use crate::application::agent_execution::executions::{
 };
 use crate::application::agent_execution::sessions::{
     ArtifactName, ArtifactRecord, CurrentLease, HandoffId, HandoffRecord, HostMark,
-    LeaseRecord as SavedLeaseRecord, NoteId, NoteRecord, NoteText, PlanSteps,
+    HostTurnOutcome, LeaseRecord as SavedLeaseRecord, NoteId, NoteRecord, NoteText, PlanSteps,
 };
 use crate::domain::agent_execution::{
     executions::{AgentSource, ExecutionId, GrantInitiator, QueueOrderChange, SharedInitiator},
@@ -80,6 +80,8 @@ pub(super) enum Shape {
     Handoffs,
     Handoff,
     Plan,
+    TurnOutcomes,
+    TurnOutcome,
     HandoffKind,
     HandoffFork,
     HandoffSwitch,
@@ -226,6 +228,10 @@ impl Shape {
             (Plan, "turn") => Text(ExecutionId::MAX_BYTES),
             (Plan, "sequence") => Number,
             (Plan, "steps") => Text(PlanSteps::MAX_BYTES),
+            (Snapshot, "turn_outcomes") => TurnOutcomes,
+            (Semantic, "TurnOutcome") => TurnOutcome,
+            (TurnOutcome, "turn") => Text(ExecutionId::MAX_BYTES),
+            (TurnOutcome, "outcome") => Text(HostTurnOutcome::MAX_BYTES.div_ceil(3) * 4),
             (Snapshot, "handoffs") => Handoffs,
             (Semantic, "Handoff") => Handoff,
             (Handoff, "id") => Text(HandoffId::MAX_BYTES),
@@ -430,6 +436,7 @@ impl Shape {
             Handoff => matches!(key, "id" | "kind" | "actor" | "at_ms" | "after_execution"),
             HandoffKind => matches!(key, "Switch" | "Fork"),
             Plan => matches!(key, "turn" | "sequence" | "steps"),
+            TurnOutcome => matches!(key, "turn" | "outcome"),
             HandoffFork => matches!(key, "source" | "history"),
             Carried => matches!(key, "turns" | "omitted"),
             HandoffSwitch => matches!(key, "before" | "after"),
@@ -470,6 +477,7 @@ impl Shape {
             Self::Unreleased => Self::ArtifactFile,
             Self::Notes => Self::Note,
             Self::Handoffs => Self::Handoff,
+            Self::TurnOutcomes => Self::TurnOutcome,
             Self::CarriedTurns => Self::CarriedTurn,
             Self::NoteIds => Self::Text(NoteId::MAX_BYTES),
             Self::FinalizedComponents => Self::FinalizedComponent,
@@ -492,7 +500,7 @@ impl Shape {
         match self {
             Self::FixedBytes(length) => length,
             Self::Number | Self::GroupCheckpoint | Self::SaveIdentity => 0,
-            Self::Invocations | Self::QueueHistory => usize::MAX,
+            Self::Invocations | Self::QueueHistory | Self::TurnOutcomes => usize::MAX,
             Self::Events => MAX_RETAINED_OUTPUT_EVENTS,
             Self::SemanticChanges => 262_144 + 16 * 1024,
             Self::Hooks => 128,

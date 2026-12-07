@@ -3215,6 +3215,10 @@
           "$ref": "#/$defs/ConversationUsageLimit",
           "description": "A provider usage limit on this failed turn. Absent when the turn did not end in one. autoResuming is present only after a continuation has been scheduled."
         },
+        "budgetExhausted": {
+          "$ref": "#/$defs/ConversationBudgetExhausted",
+          "description": "A cost-limit refusal on this failed turn. Absent otherwise. Sibling of usageLimit."
+        },
         "turnFacts": {
           "$ref": "#/$defs/ConversationTurnFacts",
           "description": "The turn record's facts. Present on the messages of a turn in a group-owned conversation."

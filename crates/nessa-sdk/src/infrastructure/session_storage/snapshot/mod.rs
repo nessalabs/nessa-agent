@@ -31,6 +31,7 @@ mod scheduling;
 mod semantic;
 mod settlement;
 mod tools;
+mod turn_outcomes;
 pub(super) use crate::application::agent_execution::sessions::validation::validate;
 pub(super) use semantic::{
     decode_batch as decode_semantic_batch, encode_batch as encode_semantic_batch, read_batch,

@@ -554,7 +554,9 @@ impl ConversationService {
         !unsettled
     }
 
-    /// Whether `turn` is resumed, left ended, or cannot be decided now. The
+    /// Whether `turn` is resumed, left ended, or cannot be decided now. A
+    /// turn its host recorded an outcome for (a budget refusal) is left
+    /// ended: its host already decided how it ends. Otherwise the
     /// owner's turn is always resumed. A share grant's only while the grant
     /// still admits it as a fresh turn of its would be, with its revision
     /// held across the resume as a fresh turn holds it across its enqueue: a
@@ -570,6 +572,20 @@ impl ConversationService {
         turn: &OwedTurn,
         non_default_mode: bool,
     ) -> Decision {
+        let ended_by_host = live
+            .agent
+            .session_manager()
+            .snapshot()
+            .await
+            .is_some_and(|snapshot| {
+                snapshot
+                    .turn_outcomes
+                    .iter()
+                    .any(|record| &record.turn == turn.execution_id())
+            });
+        if ended_by_host {
+            return Decision::Decline;
+        }
         let grant = match turn.initiation().initiator() {
             Initiator::Owner | Initiator::Agent(_) => return Decision::Resume(None),
             Initiator::Shared(person) => {

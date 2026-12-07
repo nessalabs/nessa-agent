@@ -8,6 +8,7 @@ import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as usageReconcile } from "./probes/usage-reconcile.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as egressLedgerHold } from "./probes/egress-ledger-hold.mjs"
+import { probes as budgetExhausted } from "./probes/budget-exhausted.mjs"
 import { probes as modelAccountKeys } from "./probes/model-account-keys.mjs"
 import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
 import { probes as githubAppRegistration } from "./probes/github-app-registration.mjs"
@@ -32,6 +33,7 @@ const probes = [
   ...usageReconcile,
   ...hostedRestore,
   ...egressLedgerHold,
+  ...budgetExhausted,
   ...modelAccountKeys,
   ...githubInstallationTokens,
   ...githubAppRegistration,
@@ -56,6 +58,7 @@ const pages = [
   "services/gateway/cost-limits.md",
   "services/gateway/usage-reconcile.md",
   "services/gateway/egress-ledger-hold.md",
+  "services/gateway/budget-exhausted.md",
   "services/gateway/model-account-keys.md",
   "services/gateway/github-installation-tokens.md",
   "services/gateway/github-app-registration.md",

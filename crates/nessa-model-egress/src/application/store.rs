@@ -148,6 +148,18 @@ pub trait TurnRevocations: Send + Sync + 'static {
     ) -> Result<Option<BudgetRefusal>, EgressStoreError>;
 }
 
+#[async_trait]
+pub trait BudgetRefusalWatch: Send + Sync + 'static {
+    async fn refused(&self, conversation: &str, turn: &str, refusal: &BudgetRefusal);
+}
+
+pub struct NoRefusalWatch;
+
+#[async_trait]
+impl BudgetRefusalWatch for NoRefusalWatch {
+    async fn refused(&self, _conversation: &str, _turn: &str, _refusal: &BudgetRefusal) {}
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BudgetRefusal {
     pub scope: BudgetScope,

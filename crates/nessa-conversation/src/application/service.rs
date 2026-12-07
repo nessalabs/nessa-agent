@@ -47,6 +47,8 @@ mod terminals;
 mod thread_report_admission;
 mod thread_reports;
 mod turn_origins;
+mod turn_outcomes;
+pub use turn_outcomes::TurnOutcomeWrite;
 mod workspace_windows;
 use self::mutation::SubmissionPermit;
 use super::background_tasks::BackgroundTarget;

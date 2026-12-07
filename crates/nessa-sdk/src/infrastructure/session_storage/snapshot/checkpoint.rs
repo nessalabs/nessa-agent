@@ -66,6 +66,9 @@ struct SnapshotCodec<I, Q> {
     /// Absent before the agent recorded a plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     plan: Option<super::plans::WirePlan>,
+    /// Absent before a host recorded why a turn ended.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    turn_outcomes: Vec<super::turn_outcomes::WireTurnOutcome>,
     /// Absent while no removed file still owes a release.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     unreleased: Vec<WireArtifactFile>,
@@ -98,6 +101,11 @@ impl Serialize for SnapshotRef<'_> {
             notes: value.notes.iter().map(WireNote::from).collect(),
             handoffs: value.handoffs.iter().map(WireHandoff::from).collect(),
             plan: value.plan.as_ref().map(super::plans::WirePlan::from),
+            turn_outcomes: value
+                .turn_outcomes
+                .iter()
+                .map(super::turn_outcomes::WireTurnOutcome::from)
+                .collect(),
             unreleased: value
                 .unreleased
                 .iter()
@@ -210,6 +218,11 @@ impl Snapshot {
                 .map(WireHandoff::decode)
                 .collect::<Result<_, _>>()?,
             plan: value.plan.map(super::plans::WirePlan::decode).transpose()?,
+            turn_outcomes: value
+                .turn_outcomes
+                .into_iter()
+                .map(super::turn_outcomes::WireTurnOutcome::decode)
+                .collect::<Result<_, _>>()?,
             unreleased: value
                 .unreleased
                 .into_iter()
@@ -266,6 +279,7 @@ pub(crate) fn history_fixture(count: usize) -> SessionSnapshot {
         handoffs: Vec::new(),
         notes: Vec::new(),
         plan: None,
+        turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
     }
 }

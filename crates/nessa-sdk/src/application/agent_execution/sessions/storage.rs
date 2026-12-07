@@ -458,6 +458,9 @@ pub struct SessionSnapshot {
     /// The agent's plan, as a turn's agent last recorded it, or `None`
     /// before any was recorded. Each [`SessionChange::Plan`] replaces it.
     pub plan: Option<super::PlanRecord>,
+    /// Why turns ended, as their host recorded it, oldest first: at most one
+    /// per turn, never replaced.
+    pub turn_outcomes: Vec<super::TurnOutcomeRecord>,
     /// Files whose records were removed and whose hold is still to be let go
     /// of, oldest first, at most [`ArtifactRecord::MAX_PER_CONVERSATION`].
     /// [`SessionChange::ArtifactRemoved`] adds each file it leaves with no
@@ -617,6 +620,10 @@ pub enum SessionChange {
     /// Checked against the snapshot before it is committed and again when it
     /// is read back: its turn is held and it is the next one recorded.
     Plan(super::PlanRecord),
+    /// Why a turn ended, as its host found it. Checked against the snapshot
+    /// before it is committed and again when it is read back: its turn is
+    /// held and has no outcome yet.
+    TurnOutcome(super::TurnOutcomeRecord),
 }
 impl SessionSnapshot {
     pub(crate) fn retained_bytes(&self) -> usize {
@@ -1420,6 +1427,7 @@ mod committed_tests {
             artifacts: Vec::new(),
             handoffs: Vec::new(),
             plan: None,
+            turn_outcomes: Vec::new(),
             unreleased: Vec::new(),
             notes: Vec::new(),
         };

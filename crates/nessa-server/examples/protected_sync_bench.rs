@@ -1087,6 +1087,7 @@ fn seed(
             unreleased: Vec::new(),
             handoffs: Vec::new(),
             notes: Vec::new(),
+            turn_outcomes: Vec::new(),
         };
         let mut binding = lease.load().await.unwrap().binding().clone();
         let mut units = vec![SessionSaveUnit::new(vec![SessionChange::Opened {

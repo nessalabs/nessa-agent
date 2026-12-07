@@ -1233,6 +1233,8 @@ export interface ConversationMessage {
   requiredWorkFailed?: boolean
   /** A provider usage limit on this failed turn. Absent when the turn did not end in one. autoResuming is present only after a continuation has been scheduled. */
   usageLimit?: ConversationUsageLimit
+  /** A cost-limit refusal on this failed turn. Absent otherwise. Sibling of usageLimit. */
+  budgetExhausted?: ConversationBudgetExhausted
   /** The turn record's facts. Present on the messages of a turn in a group-owned conversation. */
   turnFacts?: ConversationTurnFacts
   /** Execution that consumed this injected steering input; its shared reply answers this input. */
