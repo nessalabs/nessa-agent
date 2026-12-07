@@ -429,7 +429,8 @@ jobs:
           key: ghostty-${{ runner.os }}-${{ hashFiles('crates/nessa-gateway/Cargo.toml', 'scripts/terminal/ghostty.sh') }}
       - id: gateway-build
         run: |
-          eval "$(scripts/terminal/ghostty.sh)"
+          ghostty="$(scripts/terminal/ghostty.sh)"
+          eval "$ghostty"
           cargo build -p nessa-terminal-helper --features engine
           scripts/terminal/assert-server-omits-ghostty.sh
           cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
@@ -576,7 +577,8 @@ jobs:
           key: ghostty-${{ runner.os }}-${{ hashFiles('crates/nessa-gateway/Cargo.toml', 'scripts/terminal/ghostty.sh') }}
       - id: gateway-build
         run: |
-          eval "$(scripts/terminal/ghostty.sh)"
+          ghostty="$(scripts/terminal/ghostty.sh)"
+          eval "$ghostty"
           cargo build -p nessa-terminal-helper --features engine
           scripts/terminal/assert-server-omits-ghostty.sh
           cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
