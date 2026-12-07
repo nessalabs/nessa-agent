@@ -144,7 +144,10 @@ async function play(host, step, say, cloud) {
     const before = (await named(g1Name)).length
     await host.call("fault", { hide: g1Name })
     const unlisted = await host.call("create", g1)
-    if (unlisted.error !== "refused:KeyRetired" || (await named(g1Name)).length !== before)
+    if (
+      unlisted.error !== "refused:KeyRetired" ||
+      (await named(g1Name)).length !== before
+    )
       say(
         `a destroyed key whose sandbox was not listed was not refused by its key: ${JSON.stringify(unlisted)}`,
       )

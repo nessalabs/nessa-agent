@@ -8,8 +8,10 @@ const witness = (claim) => (spec) =>
 
 const scope = (claim) => (spec) =>
   replaceOnce(spec, "\nControlScope == TRUE", `\nControlScope == ${claim}`)
-const both = (...changes) => (spec) =>
-  changes.reduce((changed, change) => change(changed), spec)
+const both =
+  (...changes) =>
+  (spec) =>
+    changes.reduce((changed, change) => change(changed), spec)
 
 const document = "gateway-sandbox-boat-key"
 
