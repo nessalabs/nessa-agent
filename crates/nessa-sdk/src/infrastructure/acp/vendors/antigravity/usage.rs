@@ -17,7 +17,6 @@ use std::pin::Pin;
 use std::process::Stdio;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
-use tokio::process::Command;
 use tokio::sync::watch;
 
 /// How long a turn waits for Google's answer before its limit stays Unknown.
@@ -29,16 +28,23 @@ type Settled = watch::Receiver<Option<Answer>>;
 /// the read is killed exactly when the last one left.
 type Read = Arc<watch::Sender<Option<Answer>>>;
 
-/// The read in flight for each account, keyed by the `HOME` agy finds its
-/// login through.
-static IN_FLIGHT: LazyLock<Mutex<HashMap<OsString, Read>>> = LazyLock::new(Default::default);
+/// The read in flight for each exact command: program, arguments and
+/// environment, `HOME` (where agy finds its login) among them. Two turns join
+/// one read only when they would run the same command, so they get the answer
+/// either would have got.
+static IN_FLIGHT: LazyLock<Mutex<HashMap<Command, Read>>> = LazyLock::new(Default::default);
 
-/// One account's usage read.
-pub(super) struct AgyUsage {
+/// The usage command, whole.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Command {
     program: PathBuf,
     arguments: Vec<OsString>,
     environment: Vec<(OsString, OsString)>,
-    account: OsString,
+}
+
+/// One account's usage read.
+pub(super) struct AgyUsage {
+    command: Command,
 }
 
 impl AgyUsage {
@@ -53,46 +59,46 @@ impl AgyUsage {
             .chain(&config.credential_environment)
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
-        let account = environment
-            .iter()
-            .rev()
-            .find(|(key, _)| key == "HOME")
-            .map(|(_, value)| value.clone())
-            .unwrap_or_default();
         let mut arguments: Vec<OsString> = config.command_arguments().map(OsString::from).collect();
         if arguments.last().is_some_and(|last| last == "acp") {
             arguments.pop();
         }
         arguments.extend(["usage", "--output-format", "json"].map(OsString::from));
         Self {
-            program: config.executable.executable().to_path_buf(),
-            arguments,
-            environment,
-            account,
+            command: Command {
+                program: config.executable.executable().to_path_buf(),
+                arguments,
+                environment,
+            },
         }
     }
 
-    /// The account's read in flight, or a new one.
+    /// The command's read in flight, or a new one.
     fn join(&self) -> Settled {
         let mut in_flight = IN_FLIGHT
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(read) = in_flight.get(&self.account) {
+        if let Some(read) = in_flight.get(&self.command) {
             return read.subscribe();
         }
         let (answer, settled) = watch::channel(None);
         let answer: Read = Arc::new(answer);
-        in_flight.insert(self.account.clone(), answer.clone());
-        let mut command = Command::new(&self.program);
+        in_flight.insert(self.command.clone(), answer.clone());
+        let mut command = tokio::process::Command::new(&self.command.program);
         command
-            .args(&self.arguments)
+            .args(&self.command.arguments)
             .env_clear()
-            .envs(self.environment.iter().map(|(key, value)| (key, value)))
+            .envs(
+                self.command
+                    .environment
+                    .iter()
+                    .map(|(key, value)| (key, value)),
+            )
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .kill_on_drop(true);
-        let account = self.account.clone();
+        let key = self.command.clone();
         tokio::spawn(async move {
             let read = tokio::select! {
                 output = command.output() => output
@@ -108,10 +114,10 @@ impl AgyUsage {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             if in_flight
-                .get(&account)
+                .get(&key)
                 .is_some_and(|read| Arc::ptr_eq(read, &answer))
             {
-                in_flight.remove(&account);
+                in_flight.remove(&key);
             }
         });
         settled

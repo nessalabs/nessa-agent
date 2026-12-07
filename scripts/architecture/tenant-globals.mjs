@@ -212,6 +212,12 @@ export const TENANT_GLOBALS = {
       "the process's cap on threads held by stuck file reads; one deployment's hung mount takes from every deployment's",
     ),
   },
+  "crates/nessa-sdk/src/infrastructure/acp/vendors/antigravity/usage.rs": {
+    IN_FLIGHT: cache(
+      "LazyLock<Mutex<HashMap<Command, Read>>>",
+      "agy usage reads in flight, keyed by the whole command (program, arguments, environment); deployments share a read only when they would run the same command, so each gets the answer its own read would have; nothing is kept once it settles",
+    ),
+  },
   "crates/nessa-sdk/src/infrastructure/acp/sessions/binding.rs": {
     NEXT_LAUNCH_ID: numbers("AtomicU64", "numbers launches in diagnostics only"),
   },

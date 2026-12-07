@@ -45,8 +45,10 @@ modelCheck:
 [An Antigravity usage limit](antigravity-usage-limits.md) decides the reset
 from one `agy usage --output-format json` read. Each read refreshes the quota
 summary at Google, so chats on the same account that hit the limit together
-share one read. The account is the agent's launch environment (`HOME`), so the
-usage port keys the read in flight by it and keeps nothing once it settles.
+share one read. The account is the agent's launch environment (`HOME`
+among it), so the usage port keys the read in flight by the whole command
+(program, arguments, environment): turns share a read only when they would
+run the same command. It keeps nothing once the read settles.
 
 ```mermaid
 stateDiagram-v2
