@@ -18,6 +18,7 @@ import { selectWidgetOpenElsewhere } from "../../adapters/store/selectors"
 import { useInlineWidgetHost } from "../../adapters/store/widget-hosts"
 import { InlineWidget, type WidgetRef } from "../../../widgets"
 import { handoffLine } from "../../model/handoff"
+import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
 import { paneItemKey, widgetItem } from "../../model/pane-item"
 import {
   groupSteps,
@@ -142,7 +143,7 @@ export const Message = memo(function Message({
             <FailedRow sessionId={sessionId} failed={message.retry} />
           ) : null}
           {message.terminal && !message.terminal.onMessage ? (
-            <TurnTerminalMark terminal={message.terminal} />
+            <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />
           ) : null}
         </div>
       )
@@ -180,7 +181,7 @@ export const Message = memo(function Message({
           <FailedRow sessionId={sessionId} failed={message.retry} />
         ) : null}
         {message.terminal && !message.terminal.onMessage ? (
-          <TurnTerminalMark terminal={message.terminal} />
+          <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />
         ) : null}
       </div>
     )
@@ -274,7 +275,7 @@ export const Message = memo(function Message({
         })}
       </div>
       {message.terminal && !message.terminal.onMessage ? (
-        <TurnTerminalMark terminal={message.terminal} />
+        <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />
       ) : null}
     </div>
   )
@@ -317,8 +318,16 @@ function UserCaption({ message }: { message: TurnMessage }) {
   return <MessageCaption entries={entries} details={retry.details} />
 }
 
-function TurnTerminalMark({ terminal }: { terminal: TurnTerminal }) {
+function TurnTerminalMark({
+  sessionId,
+  terminal,
+}: {
+  sessionId: string
+  terminal: TurnTerminal
+}) {
   const usage = useUsageAccess()
+  const changes =
+    usage === "open" && parseQualifiedId(sessionId).gatewayId === LOCAL_GATEWAY_ID
   if (terminal.costLimit)
     return (
       <div
@@ -329,7 +338,7 @@ function TurnTerminalMark({ terminal }: { terminal: TurnTerminal }) {
         <span className="workspace-turn-terminal-error">
           {costLimitWords(terminal.costLimit.scope)}
         </span>
-        {usage === "open" ? (
+        {changes ? (
           <button
             type="button"
             className="workspace-turn-terminal-action"

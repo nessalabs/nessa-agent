@@ -35,6 +35,8 @@ import { spoken } from "./said"
 import { QuestionCard } from "./question-card"
 import { standInLines, Transcript } from "./transcript"
 import { LimitsContext } from "../../../settings/ui/teams-context"
+import { qualifyEntityId } from "../../model/gateway-id"
+import { Message } from "./message"
 import { noLimits, type LimitsRead } from "../../../settings/ui/use-limits"
 
 class Observer {
@@ -455,6 +457,33 @@ describe("a transcript", () => {
         '[data-role="thread-report"] [data-usage-stop="organization"] span',
       )?.textContent,
     ).toBe("This organization reached its cost limit.")
+  })
+
+  it("[USAGE-007|test|chat-line-in-transcript] a chat on another gateway shows the line without Change limit", async () => {
+    await act(async () =>
+      root.render(
+        <LimitsContext.Provider value={noLimits}>
+          <Message
+            sessionId={qualifyEntityId("box-1", "b")}
+            isNew={false}
+            message={{
+              id: "m2",
+              role: "agent",
+              at: 2,
+              parts: [],
+              terminal: {
+                status: "failed",
+                costLimit: { scope: "team", period: "month" },
+              },
+            }}
+          />
+        </LimitsContext.Provider>,
+      ),
+    )
+    expect(host.querySelector("[data-usage-stop] span")?.textContent).toBe(
+      "This team reached its cost limit.",
+    )
+    expect(host.querySelector("[data-usage-stop] button")).toBeNull()
   })
 
   it("shows the gateway's interaction notice in its own words", async () => {
