@@ -490,10 +490,21 @@ async function openSession(params, sessionId, opening) {
       cwd: typeof params.cwd === "string" ? params.cwd : "",
       systemPrompt:
         typeof params._meta?.systemPrompt === "string" ? params._meta.systemPrompt : "",
+      accountFolder: accountFolder(agent, process.env),
     },
   })
   if (agent === "kiro") return { sessionId, ...kiroSession(values) }
   return { sessionId, configOptions: configOptions(agent, values) }
+}
+
+/**
+ * The account folder this process was launched with: the agent's own home
+ * variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), or `default` when the launch
+ * left it to the agent, so a check can say which account a turn ran on.
+ */
+function accountFolder(agentName, env) {
+  const variable = { claude: "CLAUDE_CONFIG_DIR", codex: "CODEX_HOME" }[agentName]
+  return (variable && env[variable]) || "default"
 }
 
 function sessionModel(params) {

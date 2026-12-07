@@ -20,6 +20,8 @@
 //! The lower edge is separate from vendor sign-in discovery: it defines a
 //! Nessa-owned source and the one launched provider composition builds.
 //! Its macOS reader refuses any read that would require keychain UI.
+/// The agent accounts store.
+pub mod accounts;
 mod agent_credentials;
 #[cfg(target_os = "macos")]
 mod agent_credentials_macos;

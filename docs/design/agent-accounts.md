@@ -353,6 +353,25 @@ Every new product method names `result` in `manifest.json`.
 | 3 Desktop | mock first (emil-design-eng skill), then Settings › Accounts rows for Claude and Codex, composer account row when an agent has two or more, sign-in card names the account and signs that one in, limit row names the account | 0, mock approved; merges last |
 | 4 Later | OpenCode and Kiro as key accounts, limit windows per account | 3 |
 
+Phase 0 as built:
+
+- `nessa_types::agents::accounts`: `AgentAccountId` (`default` or `acct_` and
+  ten base32 characters), `AccountPresence`, and `admissible(presence,
+  signed_in, purpose)`, tested against the models' rule for every input.
+  `OpeningPurpose` names all nine purposes (`Delete` is erase, `StatusProbe`
+  is status); `AccountRef::Registered` holds an `AgentAccountId`.
+- The three models share one `Admissible` block word for word
+  (`scripts/state-docs/account-view.test.mjs`).
+- `nessa_gateway::agents::domain::accounts::AgentAccount`: the row, with the
+  descriptor's account kinds and an owner only for added accounts.
+- Store: `agents/infrastructure/accounts/schema.sql` (rows, ids never reused,
+  labels unique per agent and owner while removing, per-person defaults
+  cleared by marking removing, process records that keep their row).
+- Wire: the `AgentAccount*` shapes in `protocol/product/v1.json`. The
+  `agentAccount.*` methods join `manifest.json` in phase 1 with their
+  handlers; `conversation.switchAgent` gains `account` in phase 2.
+- Fixture: the scripted agent says `${session.accountFolder}` back.
+
 Stress steps (one file each in `verification/desktop/scripts/stress-steps/`):
 `agentAccounts` (two folder accounts, each chat launches with its own folder,
 removal suspends an idle chat and waits for a running one, a harness from

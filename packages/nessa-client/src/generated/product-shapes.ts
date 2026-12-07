@@ -5,7 +5,20 @@ export type ProductShapeName =
   | "Agent37ErrorCode"
   | "Agent37SaveParams"
   | "Agent37Status"
+  | "AgentAccount"
+  | "AgentAccountAddParams"
+  | "AgentAccountId"
   | "AgentAccountKind"
+  | "AgentAccountListResult"
+  | "AgentAccountRemoveParams"
+  | "AgentAccountRenameParams"
+  | "AgentAccountSetDefaultParams"
+  | "AgentAccountSetKeyParams"
+  | "AgentAccountSignIn"
+  | "AgentAccountSignInCommandParams"
+  | "AgentAccountSignInCommandResult"
+  | "AgentAccountState"
+  | "AgentAccountVariable"
   | "AgentDescription"
   | "AgentInstallOffer"
   | "AgentInstallOptionsResult"
@@ -1094,7 +1107,31 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"key":{"type":["string"],"minLength":1,"maxLength":512}},"required":["key"]}',
   Agent37Status:
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"type":["string"],"enum":["locked","disconnected","connected"]},"template":{"type":["string"]}},"required":["state"]}',
+  AgentAccount:
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"$ref":"AgentAccountId"},"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"label":{"type":["string"],"minLength":1,"maxLength":40,"x-utf8MaxBytes":40},"kind":{"$ref":"AgentAccountKind"},"state":{"$ref":"AgentAccountState"},"signIn":{"$ref":"AgentAccountSignIn"},"loginExpiresAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"isDefault":{"type":["boolean"]},"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["id","agent","label","kind","state","signIn","isDefault","revision"]}',
+  AgentAccountAddParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"label":{"type":["string"],"minLength":1,"maxLength":40,"x-utf8MaxBytes":40},"kind":{"$ref":"AgentAccountKind"}},"required":["requestId","agent","label","kind"]}',
+  AgentAccountId:
+    '{"type":["string"],"pattern":"^(default|acct_[a-z2-7]{10})$","minLength":7,"maxLength":15,"x-utf8MaxBytes":15}',
   AgentAccountKind: '{"type":["string"],"enum":["default","folder","apiKey"]}',
+  AgentAccountListResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"accounts":{"type":["array"],"items":{"$ref":"AgentAccount"},"maxItems":256}},"required":["accounts"]}',
+  AgentAccountRemoveParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"$ref":"AgentAccountId"},"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"expectedRevision":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["id","agent","expectedRevision"]}',
+  AgentAccountRenameParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"$ref":"AgentAccountId"},"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"label":{"type":["string"],"minLength":1,"maxLength":40,"x-utf8MaxBytes":40},"expectedRevision":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["id","agent","label","expectedRevision"]}',
+  AgentAccountSetDefaultParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"$ref":"AgentAccountId"},"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32}},"required":["id","agent"]}',
+  AgentAccountSetKeyParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"$ref":"AgentAccountId"},"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"key":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"expectedRevision":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["id","agent","key","expectedRevision"]}',
+  AgentAccountSignIn: '{"type":["string"],"enum":["signedIn","signedOut","unknown"]}',
+  AgentAccountSignInCommandParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"$ref":"AgentAccountId"},"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32}},"required":["id","agent"]}',
+  AgentAccountSignInCommandResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"program":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"args":{"type":["array"],"items":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"maxItems":16},"environment":{"type":["array"],"items":{"$ref":"AgentAccountVariable"},"maxItems":8}},"required":["program","args","environment"]}',
+  AgentAccountState: '{"type":["string"],"enum":["active","removing"]}',
+  AgentAccountVariable:
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"value":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096}},"required":["name","value"]}',
   AgentDescription:
     '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"displayName":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"needsSignIn":{"type":["boolean"]},"accountKinds":{"type":["array"],"items":{"$ref":"AgentAccountKind"},"minItems":1,"maxItems":3,"uniqueItems":true},"credential":{"type":["string"],"enum":["native","kept"]},"nativeHooks":{"type":["boolean"]},"hasMock":{"type":["boolean"]},"terminalSignIn":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"usageLimits":{"type":["boolean"]},"offeredAtSetup":{"type":["boolean"]},"catalogProvider":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"asksBeforeEveryTool":{"type":["boolean"]}},"required":["name","displayName","needsSignIn","accountKinds","credential","nativeHooks","hasMock","terminalSignIn","usageLimits","offeredAtSetup","catalogProvider","asksBeforeEveryTool"]}',
   AgentInstallOffer:

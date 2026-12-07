@@ -3358,6 +3358,115 @@ impl AgentAccountKind {
         }
     }
 }
+pub type AgentAccountId = String;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentAccountState {
+    #[serde(rename = "active")]
+    Active,
+    #[serde(rename = "removing")]
+    Removing,
+}
+impl AgentAccountState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Active => "active",
+            Self::Removing => "removing",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentAccountSignIn {
+    #[serde(rename = "signedIn")]
+    SignedIn,
+    #[serde(rename = "signedOut")]
+    SignedOut,
+    #[serde(rename = "unknown")]
+    Unknown,
+}
+impl AgentAccountSignIn {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SignedIn => "signedIn",
+            Self::SignedOut => "signedOut",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentAccount {
+    pub id: AgentAccountId,
+    pub agent: String,
+    pub label: String,
+    pub kind: AgentAccountKind,
+    pub state: AgentAccountState,
+    pub sign_in: AgentAccountSignIn,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_expires_at: Option<u64>,
+    pub is_default: bool,
+    pub revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentAccountListResult {
+    pub accounts: Vec<AgentAccount>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentAccountAddParams {
+    pub request_id: String,
+    pub agent: String,
+    pub label: String,
+    pub kind: AgentAccountKind,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentAccountRenameParams {
+    pub id: AgentAccountId,
+    pub agent: String,
+    pub label: String,
+    pub expected_revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentAccountRemoveParams {
+    pub id: AgentAccountId,
+    pub agent: String,
+    pub expected_revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentAccountSignInCommandParams {
+    pub id: AgentAccountId,
+    pub agent: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentAccountSignInCommandResult {
+    pub program: String,
+    pub args: Vec<String>,
+    pub environment: Vec<AgentAccountVariable>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentAccountVariable {
+    pub name: String,
+    pub value: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentAccountSetKeyParams {
+    pub id: AgentAccountId,
+    pub agent: String,
+    pub key: String,
+    pub expected_revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentAccountSetDefaultParams {
+    pub id: AgentAccountId,
+    pub agent: String,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentsListed {
