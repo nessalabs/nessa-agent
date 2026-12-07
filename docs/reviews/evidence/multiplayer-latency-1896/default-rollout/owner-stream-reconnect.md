@@ -1,4 +1,4 @@
-# Final desktop owner, reply stream, and reconnect cohorts
+# Owner, reply stream and reconnect before the user-message animation change
 
 Measured the integrated candidate `6eec0eabe5f14fadc9fca0b484c8c0ca4a6574a4`.
 Gateway executable SHA-256 `da2309d52e99c8de8c790866336c61faad601ba86bd713935c0b9c1688dd8ab7`.
@@ -82,3 +82,5 @@ MCP_LIVE_NESSA=/path/to/nessa node verification/desktop/scripts/two-window-chat.
 Run five independent owner workers. Repeat both retained commands with
 `--transport relay` using fresh output paths. All measured cohorts were
 run sequentially within each worker.
+
+[Per-session reports and commands](owner-stream-reconnect.tar.gz)
