@@ -75,6 +75,7 @@ use nessa_auth::{
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_client_core::retained::{
     FollowRule, ReadFailure, ReadReport, ReadStop, ReaderAccess, ReaderRole, RetainedCache,
+    TranscriptAdvanced,
 };
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -164,6 +165,8 @@ impl Default for PollPolicy {
 /// sides of the turn.
 pub struct PollInputs {
     pub policy: PollPolicy,
+    /// Wakes a conversation view when its retained transcript advances.
+    pub transcript_advanced: Option<TranscriptAdvanced>,
     pub wall: Arc<dyn WallClock>,
     pub entropy: EnrollmentEntropySource,
 }
@@ -887,6 +890,7 @@ impl Shared {
             self.inputs.policy.read_budget,
         );
         let commands = self.commands.clone();
+        let transcript_advanced = self.inputs.transcript_advanced.clone();
         let (live_tx, mut live_rx) = tokio::sync::mpsc::channel(1);
         let (audit_tx, mut audit_rx) = tokio::sync::mpsc::unbounded_channel();
         let (work, withdrawn) = spawn_read(move |withdrawn| {
@@ -917,6 +921,9 @@ impl Shared {
                 Ok(cache) => cache,
                 Err(failure) => return fail(failure),
             };
+            if let Some(notify) = transcript_advanced {
+                cache.on_transcript_advanced(notify);
+            }
             // The list and an open read the catalogue: its title and agent.
             // The follow then stays up, and does not write that catalogue.
             // Withdrawals found while filling the catalogue are not audited

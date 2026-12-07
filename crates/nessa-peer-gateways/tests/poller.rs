@@ -980,6 +980,7 @@ async fn local_follow_recovery_audits_deletion_even_when_directory_sync_fails() 
     let shared = Shared {
         commands: commands.clone(),
         inputs: PollInputs {
+            transcript_advanced: None,
             policy: POLICY,
             wall: Arc::new(Ticks(AtomicU64::new(1))),
             entropy: Arc::new(|| {

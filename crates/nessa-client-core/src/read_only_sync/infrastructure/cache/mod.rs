@@ -29,6 +29,7 @@ mod rows;
 pub use records::RecordCommitIntent;
 #[cfg(all(feature = "joined-record-pilot", not(feature = "test-support")))]
 pub(crate) use records::RecordCommitIntent;
+pub use records::TranscriptAdvanced;
 pub(crate) use records::{EarlierFold, ReadOnlyCache};
 
 #[cfg(test)]

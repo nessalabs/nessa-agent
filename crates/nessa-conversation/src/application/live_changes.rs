@@ -1,8 +1,7 @@
-//! Wakes a reader of a conversation's view when a live fact that is not a
-//! committed record changed: the agent's opening, a slot let go, the summary
-//! (the view's title), an approval-mode change, an MCP App's pending reviews.
-//! Committed records wake readers through the SDK's own watch; this owns only
-//! what the records do not say.
+//! Wakes a reader of a conversation's view for live facts such as an agent
+//! opening, an approval-mode change, or an MCP App's pending reviews. It also
+//! wakes the reader when a retained conversation's transcript advances in the
+//! peer cache. The SDK's record watch covers locally committed records.
 //!
 //! A change is a counter bump on a `tokio::sync::watch` value, so publishing
 //! never waits for a reader and many changes before a read collapse into one.

@@ -117,6 +117,7 @@ pub use crate::read_only_sync::application::held_file::Pause;
 pub use crate::read_only_sync::application::held_file::{
     FetchFiles, FileStep, KeepRefusal, OutputFound,
 };
+pub use crate::read_only_sync::infrastructure::cache::TranscriptAdvanced;
 pub use active::RetainedDeviceReader;
 pub use artifact::{
     artifact_name_accepted, local_held_file, local_held_outcome, ArtifactFault, ArtifactFaultKind,
@@ -889,6 +890,11 @@ pub struct RetainedCache {
     progressed: bool,
 }
 impl RetainedCache {
+    /// Reports each newly committed semantic advance to the observer of this cache.
+    pub fn on_transcript_advanced(&mut self, notify: TranscriptAdvanced) {
+        self.cache.on_transcript_advanced(notify);
+    }
+
     /// Drive one local-fixture record page through the existing retained pass
     /// and private SQLite owner.
     #[cfg(feature = "test-support")]

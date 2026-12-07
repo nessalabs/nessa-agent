@@ -97,6 +97,13 @@ Opt-in. Not part of `run-all`. The contract is
   _Check:_ `lib/stress-followers.test.mjs` includes late, missing, empty, terminal,
   shared-deadline and late-open controls; `conversation-stress.mjs` uses it.
 
+- [ ] **An open peer transcript shows a follow-up.** Open the granted chat
+  after the first copy. Append one marked message on the grantor and confirm
+  the retained cache stores it once. The follower's open transcript shows
+  that exact message once without reopening the chat. Unsharing removes
+  the chat from the follower's list.
+  _Check:_ `conversation-stress.mjs --only sharedChat` in Chromium and WebKit.
+
 - [ ] **Native paired catalogue stress uses the actual protected product child.**
   `conversation-stress.mjs` runs `native_paired_catalogue_stress` while its window,
   background conversations and followers remain active. `--pairedCatalogues` is

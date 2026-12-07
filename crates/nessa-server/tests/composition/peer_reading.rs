@@ -813,6 +813,7 @@ impl Reader {
         PeerPoller::start(
             self.peers.clone(),
             PollInputs {
+                transcript_advanced: None,
                 policy,
                 wall: Arc::new(SystemClock),
                 entropy: entropy(),
