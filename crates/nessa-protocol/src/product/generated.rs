@@ -8708,6 +8708,10 @@ pub const MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS: usize = 1;
 /// Published bound from the product schema.
 pub const MAX_NATIVE_HOOKS_REQUEST_ID_BYTES: usize = 256;
 /// Published bound from the product schema.
+pub const MIN_LAUNCH_SOURCE_REQUEST_ID_CHARACTERS: usize = 1;
+/// Published bound from the product schema.
+pub const MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES: usize = 256;
+/// Published bound from the product schema.
 pub const MAX_PHYSICAL_RECORD_PAYLOAD_BYTES: usize = 65546;
 /// Published bound from the product schema.
 pub const MAX_RECORD_PAGE_RECORDS: usize = 16;

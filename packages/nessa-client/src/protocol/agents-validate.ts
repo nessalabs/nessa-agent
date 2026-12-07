@@ -133,9 +133,9 @@ export function agentsSetLaunchSource(value: unknown): AgentsSetLaunchSourceResu
 export function launchSourceRequestId(value: string): string {
   if (
     typeof value !== "string" ||
-    !value ||
     !wellFormedText(value) ||
-    utf8.encode(value).byteLength > 256
+    Array.from(value).length < bounds.minLaunchSourceRequestIdCharacters ||
+    utf8.encode(value).byteLength > bounds.maxLaunchSourceRequestIdBytes
   )
     throw new Error("Invalid launch source request ID")
   return value

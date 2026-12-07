@@ -7796,6 +7796,8 @@ export const bounds = {
   maxAgentInstallRequestIdBytes: 256,
   minNativeHooksRequestIdCharacters: 1,
   maxNativeHooksRequestIdBytes: 256,
+  minLaunchSourceRequestIdCharacters: 1,
+  maxLaunchSourceRequestIdBytes: 256,
   maxSavedTerminalPrograms: 64,
   maxListedCredentials: 1000,
   maxListedDirectoryGrants: 1000,
