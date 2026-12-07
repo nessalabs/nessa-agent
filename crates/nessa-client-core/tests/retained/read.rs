@@ -975,8 +975,32 @@ fn open_cache(clock: Arc<dyn MonotonicClock>) -> (tempfile::TempDir, RetainedCac
 #[cfg(feature = "joined-record-pilot")]
 #[tokio::test]
 async fn a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages() {
+    warm_focused_read(None).await;
+}
+
+#[cfg(feature = "joined-record-pilot")]
+#[tokio::test]
+async fn a_catalogue_refresh_continues_only_when_the_record_refusal_keeps_its_connection() {
+    use nessa_protocol::product::generated::product_method;
+
+    for method in [
+        product_method::CONVERSATION_RECORDS_HEAD,
+        product_method::CONVERSATION_RECORDS_PAGE,
+    ] {
+        for refusal in [
+            RecordReadErrorCode::SourcePreparing,
+            RecordReadErrorCode::WrongOwner,
+            RecordReadErrorCode::Forbidden,
+        ] {
+            warm_focused_read(Some((method, refusal))).await;
+        }
+    }
+}
+
+#[cfg(feature = "joined-record-pilot")]
+async fn warm_focused_read(refused: Option<(&'static str, RecordReadErrorCode)>) {
     use crate::read_only_sync::infrastructure::{
-        cache::fixtures::{plan, source_long_pending_records},
+        cache::fixtures::{plan, source_long_pending_records, source_records},
         gateway::tests::session::{connect, peer, request, send, PeerSocket},
     };
     use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
@@ -1034,8 +1058,13 @@ async fn a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages(
         respond(socket, &ask, reply["payload"].clone());
     }
 
+    let connection_closed = refused.is_some_and(|(_, code)| code == RecordReadErrorCode::Forbidden);
     let (root, mut cache) = open_cache(Arc::new(Still));
-    let (source, mut records) = source_long_pending_records(root.path()).await;
+    let (source, mut records) = if refused.is_some() {
+        source_records(root.path()).await
+    } else {
+        source_long_pending_records(root.path()).await
+    };
     let receiver = Id::new("receiver").unwrap();
     let origin = Id::new("gateway").unwrap();
     let epoch = Id::new("epoch-3").unwrap();
@@ -1051,7 +1080,9 @@ async fn a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages(
         record.scope = scope.clone();
     }
     let head = records.last().unwrap().position;
-    assert!(head > 6);
+    if refused.is_none() {
+        assert!(head > 6);
+    }
     cache
         .cache
         .apply(plan(&scope, 0, vec![records.remove(0)]))
@@ -1090,8 +1121,9 @@ async fn a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages(
     };
     cache.select_live_grants(move || Some(selection.clone()));
 
-    let next_record = records[4].clone();
+    let next_record = records.get(4).cloned();
     let first_scope = scope.clone();
+    let catalogue_scope = catalogue.clone();
     let (endpoint, gateway) = peer(move |socket| {
         let first = request(socket);
         assert_eq!(first.method, product_method::CONVERSATION_CATALOGUE_HEAD);
@@ -1100,14 +1132,58 @@ async fn a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages(
             &first,
             json!({"scope": wire_scope(&catalogue), "head":"2"}),
         );
-        for (after, record) in (1..=4).zip(records) {
-            answer_record_head(socket, &first_scope, head);
-            answer_page(socket, after, record);
+        if let Some((method, error)) = refused {
+            if method == product_method::CONVERSATION_RECORDS_PAGE {
+                answer_record_head(socket, &first_scope, head);
+            }
+            let failed = request(socket);
+            assert_eq!(failed.method, method);
+            send(
+                socket,
+                OutgoingMessage::Response(ResponseFrame::failure(
+                    &failed.id,
+                    error.as_str(),
+                    "one conversation",
+                )),
+            );
+        } else {
+            for (after, record) in (1..=4).zip(records) {
+                answer_record_head(socket, &first_scope, head);
+                answer_page(socket, after, record);
+            }
         }
+        if connection_closed {
+            assert!(request_quiet(socket).is_none());
+            return;
+        }
+        for _ in 0..2 {
+            let metadata = request(socket);
+            assert_eq!(metadata.method, product_method::CONVERSATION_CATALOGUE_HEAD);
+            respond(
+                socket,
+                &metadata,
+                json!({"scope": wire_scope(&catalogue), "head":"2"}),
+            );
+        }
+        let manifest = request(socket);
+        assert_eq!(
+            manifest.method,
+            product_method::CONVERSATION_CATALOGUE_MANIFEST
+        );
+        respond(
+            socket,
+            &manifest,
+            json!({"request": manifest.params["request"], "entries": [], "hasMore": false}),
+        );
         let metadata = request(socket);
         assert_eq!(metadata.method, product_method::CONVERSATION_CATALOGUE_HEAD);
+        respond(
+            socket,
+            &metadata,
+            json!({"scope": wire_scope(&catalogue), "head":"2"}),
+        );
     });
-    let _ = cache.read_followed(
+    let (outcome, _) = cache.read_followed(
         endpoint.reader_access(),
         FollowedRead {
             rule: &rule,
@@ -1119,11 +1195,26 @@ async fn a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages(
         &mut Vec::new(),
     );
     gateway.join().unwrap();
-    assert_eq!(cache.transcript_progress(&scope).unwrap().downloaded, 5);
+    let progress = CatalogueStore::progress(&mut cache.cache, &catalogue_scope)
+        .unwrap()
+        .unwrap();
+    if connection_closed {
+        assert_eq!(outcome, Err(ReadFailure::Refused));
+        assert_eq!(progress.completed, 0);
+    } else {
+        assert!(outcome.unwrap().complete);
+        assert_eq!(progress.completed, 1);
+    }
     assert_eq!(
         cache.cache.grant_cursor(receiver.as_str()).unwrap(),
         Some(("grant-log".to_owned(), 1))
     );
+    let advanced = cache.transcript_progress(&scope).unwrap().downloaded;
+    if refused.is_some() {
+        assert_eq!(advanced, 1);
+        return;
+    }
+    assert_eq!(advanced, 5);
 
     let conversation = ConversationId::new(scope.stream().as_str()).unwrap();
     let next_scope = scope.clone();
@@ -1132,7 +1223,7 @@ async fn a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages(
         for _ in 0..4 {
             answer_record_head(socket, &next_scope, head);
         }
-        answer_page(socket, 5, next_record);
+        answer_page(socket, 5, next_record.unwrap());
         wait.recv_timeout(Duration::from_secs(3)).unwrap();
     });
     let connection = GatewayConnection::new(connect(&endpoint));

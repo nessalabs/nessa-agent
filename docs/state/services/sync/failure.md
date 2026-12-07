@@ -5,7 +5,7 @@ kind: guide
 status: mixed
 summary: Which sync failures keep the copy, which drop the connection, and who is allowed to try again.
 parent: sync
-sourceRevision: "2532abac1029039f5e1eff0fee58792c81cdf697"
+sourceRevision: "47a3ed71bb59efceca06c39ec5d79801a98ca9c2"
 sources:
   - crates/nessa-client-core/src/read_only_sync/application/driver.rs
   - crates/nessa-client-core/src/read_only_sync/application/follow.rs
@@ -90,9 +90,11 @@ When the returning peer has a focused transcript with a saved checkpoint and
 grant, it checks the catalogue's scope and head, then asks for up to four
 transcript pages on that authenticated connection. Each fetch asks for
 current record access. Before saving, the retained writer checks the same
-grant and checkpoint under the current read and view lifetimes. The catalogue
-then refreshes its metadata, its record walk resumes from durable positions,
-and grant replay still owns withdrawals and its own cursor.
+grant and checkpoint under the current read and view lifetimes. A
+conversation-specific refusal that leaves the connection up ends this early
+copy and lets the catalogue refresh finish on that connection. The normal
+walk resumes at durable record positions, and grant replay advances its own
+cursor.
 
 The source checkpoint covers peer retry admission, pinned status, the
 bounded transcript recovery, and the handoff to the catalogue and grant
