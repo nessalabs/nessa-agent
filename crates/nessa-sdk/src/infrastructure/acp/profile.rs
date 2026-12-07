@@ -1,5 +1,5 @@
 use super::sessions::AcpConfig;
-use super::wire::VendorWire;
+use super::wire::ErrorReading;
 use crate::application::agent_execution::agents::AgentError;
 use crate::application::agent_execution::executions::ExecutionRequest;
 use crate::application::agent_execution::providers::{
@@ -49,7 +49,7 @@ pub(crate) trait AcpProfile: Send + Sync + 'static {
         None
     }
     /// The agent's wire: how it reports sign-in failures and usage limits.
-    fn wire(&self) -> &'static dyn VendorWire;
+    fn errors(&self) -> &'static dyn ErrorReading;
     /// Whether user-configured executable hooks are proven disabled.
     ///
     /// Unknown until this profile has a checked answer. Unsupported once it

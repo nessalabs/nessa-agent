@@ -74,7 +74,7 @@ async fn opened_files(
     config.execution_timeout = limit;
     config.max_frame_bytes = 128 * 1024;
     let clock = manual_clock(&mut config);
-    let provider = ClaudeAcpProvider::new(
+    let provider = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),

@@ -247,7 +247,7 @@ async fn compiled_binding_opens_and_restores_with_the_pinned_binary() {
     .unwrap();
     let model = ModelMetadata::try_from(catalog.select("opencode", "opencode/big-pickle").unwrap())
         .unwrap();
-    let binding = OpencodeAcpProvider::new(
+    let binding = AcpBinding::<Opencode>::new(
         config,
         &model,
         TokenLimits::new(128_000, 32_000).unwrap(),
@@ -940,7 +940,7 @@ async fn opencode_execution_deadline_retains_runtime_cause_and_correlation() {
     let limit = Duration::from_secs(1);
     config.execution_timeout = Some(limit);
     let clock = manual_clock(&mut config);
-    let binding = OpencodeAcpProvider::new(
+    let binding = AcpBinding::<Opencode>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),

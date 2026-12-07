@@ -403,9 +403,9 @@ combinations, boolean feature restrictions, configuration and input budget
 boundaries, error diagnostics, and snapshot isolation.
 
 Shared ACP execution infrastructure lives in `infrastructure/acp`, with provider
-profiles injected by `infrastructure::acp::vendors::claude::sessions::ClaudeAcpProvider`,
-`infrastructure::acp::vendors::codex::sessions::CodexAcpProvider` and
-`infrastructure::acp::vendors::opencode::sessions::OpencodeAcpProvider`.
+profiles injected by `infrastructure::acp::vendors::claude::sessions::AcpBinding<Claude>`,
+`infrastructure::acp::vendors::codex::sessions::AcpBinding<Codex>` and
+`infrastructure::acp::vendors::opencode::sessions::AcpBinding<Opencode>`.
 `infrastructure::acp::sessions::AcpConfig` supplies
 common launch and runtime limits, and the `infrastructure::clock::Clock` they
 are measured on. JSON-RPC framing reuses the pinned event-stream

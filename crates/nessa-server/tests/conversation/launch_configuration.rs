@@ -26,8 +26,9 @@ use nessa_sdk::domain::{
     model_metadata::entities::ModelMetadata,
 };
 use nessa_sdk::infrastructure::{
+    acp::binding::AcpBinding,
     acp::sessions::{McpServerList, StandInSessions},
-    acp::vendors::claude::sessions::ClaudeAcpProvider,
+    acp::vendors::claude::Claude,
 };
 use std::{
     collections::{BTreeMap, HashMap},
@@ -451,7 +452,7 @@ async fn a_tools_disabled_agent_opens_and_deletes_with_a_server_saved() {
         acp.arguments = std::iter::once(fixtures.join(handler).into_os_string())
             .chain(arguments.iter().map(OsString::from))
             .collect();
-        ClaudeAcpProvider::new(
+        AcpBinding::<Claude>::new(
             acp,
             &anthropic_model(),
             TokenLimits::new(900, 100).unwrap(),

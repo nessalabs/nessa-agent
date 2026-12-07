@@ -14,7 +14,7 @@ use std::path::Path;
 
 /// The prior agent is a separate provider namespace with the same local ACP
 /// fixture transport. Its actual invocations are retained across the switch.
-struct PriorProvider(ClaudeAcpProvider);
+struct PriorProvider(AcpBinding<Claude>);
 impl AgentProvider for PriorProvider {
     fn identity(&self) -> ProviderIdentity {
         let identity = self.0.identity();
@@ -31,8 +31,8 @@ impl AgentProvider for PriorProvider {
     }
 }
 
-fn provider(config: AcpConfig, model: &ModelMetadata) -> ClaudeAcpProvider {
-    ClaudeAcpProvider::new(
+fn provider(config: AcpConfig, model: &ModelMetadata) -> AcpBinding<Claude> {
+    AcpBinding::<Claude>::new(
         config,
         model,
         TokenLimits::new(900, 100).unwrap(),

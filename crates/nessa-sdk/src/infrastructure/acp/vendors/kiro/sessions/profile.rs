@@ -9,7 +9,7 @@ use crate::domain::model_metadata::value_objects::EffortLevel;
 use crate::infrastructure::acp::fields::string;
 use crate::infrastructure::acp::profile::AcpProfile;
 use crate::infrastructure::acp::sessions::AcpConfig;
-use crate::infrastructure::acp::wire::VendorWire;
+use crate::infrastructure::acp::wire::ErrorReading;
 use crate::infrastructure::json_rpc::protocol;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -21,7 +21,7 @@ pub(super) const VERSION: &str = "3.8.0";
 const SET_MODE: &str = "session/set_mode";
 
 #[derive(Clone)]
-pub(super) struct KiroProfile {
+pub(crate) struct KiroProfile {
     agent: String,
     heard: Option<String>,
     tools: HashMap<String, ObservedTool>,
@@ -67,7 +67,7 @@ fn current_agent(result: &Value) -> Option<&str> {
 }
 
 impl AcpProfile for KiroProfile {
-    fn wire(&self) -> &'static dyn VendorWire {
+    fn errors(&self) -> &'static dyn ErrorReading {
         &super::super::Kiro
     }
 

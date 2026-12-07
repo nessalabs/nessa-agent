@@ -1,7 +1,7 @@
 //! Claude provider configuration and tool schemas for the shared ACP runtime.
 //!
 //! ```text
-//! sessions::ClaudeAcpProvider -> Claude profile -> shared ACP sessions
+//! sessions::AcpBinding<Claude> -> Claude profile -> shared ACP sessions
 //!                                    |
 //!                                    v
 //!                              tools wire mapping
@@ -12,21 +12,16 @@ mod errors;
 pub mod sessions;
 pub(crate) mod tools;
 
-use super::{bound, BindingRequest, Bound};
-use crate::application::agent_execution::agents::AgentError;
 use crate::application::agent_execution::agents::UsageLimit;
-use crate::application::agent_execution::providers::ApprovalModeChoice;
 use crate::infrastructure::acp::executions::usage_limit::UsageLimitFrame;
-use crate::infrastructure::acp::wire::VendorWire;
+use crate::infrastructure::acp::wire::ErrorReading;
 use serde_json::Value;
 
 /// Claude's wire: its own sign-in and usage-limit reports.
-pub(crate) struct Claude;
+#[derive(Clone, Copy, Debug)]
+pub struct Claude;
 
-impl VendorWire for Claude {
-    fn approval_modes(&self, model_id: &str) -> &'static [ApprovalModeChoice] {
-        sessions::ClaudeAcpProvider::approval_modes(model_id)
-    }
+impl ErrorReading for Claude {
     fn sign_in_error(&self, code: i64, data: Option<&Value>) -> bool {
         errors::sign_in(code, data)
     }
@@ -39,28 +34,4 @@ impl VendorWire for Claude {
             .and_then(|meta| meta.get(errors::RATE_LIMIT_META))
             .filter(|value| value.is_object())
     }
-}
-
-/// Build this agent's binding from `request`.
-pub(super) fn bind(request: BindingRequest) -> Result<Bound, AgentError> {
-    let BindingRequest {
-        config,
-        model,
-        limits,
-        audit,
-        native_hooks,
-        prompt,
-        approval_mode,
-        ..
-    } = request;
-    let mut binding = sessions::ClaudeAcpProvider::new(config, &model, limits, audit)?
-        .with_approval_mode(approval_mode)?
-        .with_native_hooks(native_hooks);
-    if let Some(prompt) = prompt {
-        binding = binding.with_system_prompt(prompt);
-    }
-    Ok(bound(
-        sessions::ClaudeAcpProvider::SANDBOX_PROFILES,
-        binding,
-    ))
 }

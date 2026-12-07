@@ -1,7 +1,7 @@
 //! Opencode provider configuration and tool translation for the shared ACP runtime.
 //!
 //! ```text
-//! sessions::OpencodeAcpProvider -> Opencode profile -> shared ACP sessions
+//! sessions::AcpBinding<Opencode> -> Opencode profile -> shared ACP sessions
 //!                                       |
 //!                                 tools wire mapping
 //! ```
@@ -29,7 +29,7 @@
 //! the host. It offers its session mode as an ACP config option and its
 //! permission policy as configuration; this binding pins both — the mode to
 //! `plan` (see `sessions::profile`) and the policy to a read-only one supplied
-//! at launch (see `SESSION_POLICY` in `sessions::binding`). The second is the
+//! at launch (see `SESSION_POLICY` in `sessions::launch`). The second is the
 //! one that bounds the session. `plan` only denies edits.
 //!
 //! What has been observed of Opencode, and what has not, because the two are
@@ -49,21 +49,16 @@
 pub mod sessions;
 pub(crate) mod tools;
 
-use super::{bound, fixed_ask, BindingRequest, Bound};
-use crate::application::agent_execution::agents::AgentError;
 use crate::application::agent_execution::agents::UsageLimit;
-use crate::application::agent_execution::providers::ApprovalModeChoice;
 use crate::infrastructure::acp::executions::usage_limit::UsageLimitFrame;
-use crate::infrastructure::acp::wire::{StandardAcp, VendorWire};
+use crate::infrastructure::acp::wire::{ErrorReading, StandardAcp};
 use serde_json::Value;
 
 /// OpenCode's wire: plain ACP errors, and its one fixed preset.
-pub(crate) struct Opencode;
+#[derive(Clone, Copy, Debug)]
+pub struct Opencode;
 
-impl VendorWire for Opencode {
-    fn approval_modes(&self, _model_id: &str) -> &'static [ApprovalModeChoice] {
-        sessions::OpencodeAcpProvider::approval_modes()
-    }
+impl ErrorReading for Opencode {
     fn sign_in_error(&self, code: i64, data: Option<&Value>) -> bool {
         StandardAcp.sign_in_error(code, data)
     }
@@ -73,32 +68,4 @@ impl VendorWire for Opencode {
     fn rate_limit_report<'a>(&self, update: &'a Value) -> Option<&'a Value> {
         StandardAcp.rate_limit_report(update)
     }
-}
-
-/// Build this agent's binding from `request`.
-pub(super) fn bind(request: BindingRequest) -> Result<Bound, AgentError> {
-    let BindingRequest {
-        config,
-        model,
-        limits,
-        audit,
-        approval_mode,
-        state_directory,
-        ..
-    } = request;
-    fixed_ask(approval_mode)?;
-    let binding = sessions::OpencodeAcpProvider::new(config, &model, limits, audit)?
-        .with_session_database(state_directory.join("sessions.sqlite3"));
-    Ok(bound(
-        sessions::OpencodeAcpProvider::SANDBOX_PROFILES,
-        binding,
-    ))
-}
-
-pub(super) fn validate_policy(
-    model: &crate::domain::model_metadata::entities::ModelMetadata,
-    limits: crate::domain::common::value_objects::TokenLimits,
-    tools_enabled: bool,
-) -> Result<(), AgentError> {
-    sessions::OpencodeAcpProvider::validate_policy(model, limits, tools_enabled, true)
 }

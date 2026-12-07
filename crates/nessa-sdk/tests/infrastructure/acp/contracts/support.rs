@@ -13,10 +13,11 @@ pub(super) use crate::domain::agent_execution::{
 };
 pub(super) use crate::domain::common::value_objects::TokenLimits;
 pub(super) use crate::domain::model_metadata::entities::ModelMetadata;
+pub(super) use crate::infrastructure::acp::binding::AcpBinding;
 pub(super) use crate::infrastructure::acp::sessions::AcpConfig;
-pub(super) use crate::infrastructure::acp::vendors::claude::sessions::ClaudeAcpProvider;
-pub(super) use crate::infrastructure::acp::vendors::codex::sessions::CodexAcpProvider;
-pub(super) use crate::infrastructure::acp::vendors::opencode::sessions::OpencodeAcpProvider;
+pub(super) use crate::infrastructure::acp::vendors::claude::Claude;
+pub(super) use crate::infrastructure::acp::vendors::codex::Codex;
+pub(super) use crate::infrastructure::acp::vendors::opencode::Opencode;
 pub(super) use crate::infrastructure::clock::manual::{ManualClock, Wait};
 pub(super) use std::{
     collections::BTreeMap,
@@ -172,11 +173,12 @@ pub(super) fn test_acp_binding_with_audit(
     mode: &str,
     capacity: usize,
     audit: Arc<RecordingAudit>,
-) -> (TempDir, ClaudeAcpProvider) {
+) -> (TempDir, AcpBinding<Claude>) {
     let (root, config, model) = test_acp_configuration(mode, capacity);
     (
         root,
-        ClaudeAcpProvider::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit).unwrap(),
+        AcpBinding::<Claude>::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit)
+            .unwrap(),
     )
 }
 
@@ -194,12 +196,13 @@ pub(super) fn test_acp_binding_on_clock(
     mode: &str,
     audit: Arc<RecordingAudit>,
     execution_timeout: Option<Duration>,
-) -> (TempDir, ClaudeAcpProvider, Arc<ManualClock>) {
+) -> (TempDir, AcpBinding<Claude>, Arc<ManualClock>) {
     let (root, mut config, model) = test_acp_configuration(mode, 16);
     config.execution_timeout = execution_timeout;
     let clock = manual_clock(&mut config);
     let binding =
-        ClaudeAcpProvider::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit).unwrap();
+        AcpBinding::<Claude>::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit)
+            .unwrap();
     (root, binding, clock)
 }
 pub(super) fn test_acp_configuration(
@@ -274,11 +277,11 @@ pub(super) fn test_acp_configuration(
     };
     (root, config, model)
 }
-pub(super) fn test_acp_binding(mode: &str, capacity: usize) -> (TempDir, ClaudeAcpProvider) {
+pub(super) fn test_acp_binding(mode: &str, capacity: usize) -> (TempDir, AcpBinding<Claude>) {
     let (root, config, model) = test_acp_configuration(mode, capacity);
     (
         root,
-        ClaudeAcpProvider::new(
+        AcpBinding::<Claude>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -326,11 +329,11 @@ pub(super) fn codex_configuration(
     (root, config, model)
 }
 
-pub(super) fn test_codex_binding(mode: &str, capacity: usize) -> (TempDir, CodexAcpProvider) {
+pub(super) fn test_codex_binding(mode: &str, capacity: usize) -> (TempDir, AcpBinding<Codex>) {
     let (root, config, model) = codex_configuration(mode, capacity);
     (
         root,
-        CodexAcpProvider::new(
+        AcpBinding::<Codex>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -433,7 +436,10 @@ pub(super) fn opencode_configuration(
     (root, config, model)
 }
 
-pub(super) fn test_opencode_binding(mode: &str, capacity: usize) -> (TempDir, OpencodeAcpProvider) {
+pub(super) fn test_opencode_binding(
+    mode: &str,
+    capacity: usize,
+) -> (TempDir, AcpBinding<Opencode>) {
     test_opencode_binding_with_audit(mode, capacity, Arc::new(RecordingAudit::default()))
 }
 
@@ -447,14 +453,14 @@ pub(super) fn test_opencode_binding_with_audit(
     mode: &str,
     capacity: usize,
     audit: Arc<RecordingAudit>,
-) -> (TempDir, OpencodeAcpProvider) {
+) -> (TempDir, AcpBinding<Opencode>) {
     let (root, config, model) = opencode_configuration(mode, capacity);
-    let sessions = root.path().join("opencode-sessions.sqlite3");
+    let sessions = root.path().join("opencode-state");
     (
         root,
-        OpencodeAcpProvider::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit)
+        AcpBinding::<Opencode>::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit)
             .unwrap()
-            .with_session_database(sessions),
+            .with_state_directory(sessions),
     )
 }
 
@@ -468,7 +474,7 @@ pub(super) fn test_opencode_binding_with_audit(
 pub(super) fn test_opencode_binding_on_a_model_that_takes_images(
     mode: &str,
     capacity: usize,
-) -> (TempDir, OpencodeAcpProvider) {
+) -> (TempDir, AcpBinding<Opencode>) {
     test_opencode_binding_on_a_model_that_takes_images_from(mode, capacity, None)
 }
 
@@ -483,7 +489,7 @@ pub(super) fn test_opencode_binding_on_a_model_that_takes_images_from(
     mode: &str,
     capacity: usize,
     images: Option<Arc<dyn UserImageSource>>,
-) -> (TempDir, OpencodeAcpProvider) {
+) -> (TempDir, AcpBinding<Opencode>) {
     let (root, mut config, model) = opencode_configuration(mode, capacity);
     config.images = images;
     let model = ModelMetadata::try_from(ModelMetadataDto {
@@ -522,7 +528,7 @@ pub(super) fn test_opencode_binding_on_a_model_that_takes_images_from(
     .unwrap();
     (
         root,
-        OpencodeAcpProvider::new(
+        AcpBinding::<Opencode>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),

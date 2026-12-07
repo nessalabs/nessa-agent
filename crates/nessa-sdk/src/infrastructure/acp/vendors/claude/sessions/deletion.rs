@@ -6,50 +6,6 @@
 //! file. A successful answer is therefore reported as
 //! [`ProviderSessionDeletion::Deleted`]. The exchange itself is the shared ACP
 //! one.
-use super::binding::ClaudeAcpProvider;
-use crate::application::agent_execution::providers::{
-    ProviderSessionDeleter, ProviderSessionDeletion, ProviderSessionDeletionFuture,
-};
-use crate::domain::agent_execution::sessions::ExecutionSessionId;
-use crate::infrastructure::acp::sessions::deletion::{self as acp_deletion, AcpSessionDeletion};
-use std::{future::Future, pin::Pin};
-
-impl ProviderSessionDeleter for ClaudeAcpProvider {
-    fn delete_session(&self, session: ExecutionSessionId) -> ProviderSessionDeletionFuture<'_> {
-        Box::pin(async move {
-            let answer = acp_deletion::delete_session(
-                self.process_factory(),
-                self.config().clone(),
-                // Deleting is Nessa's housekeeping, not a run of the agent, so
-                // it keeps hooks suppressed whatever the switch says.
-                &self.profile_allowing(false),
-                &session,
-                self.deletions(),
-            )
-            .await?;
-            Ok(match answer {
-                AcpSessionDeletion::Acknowledged => ProviderSessionDeletion::Deleted,
-                AcpSessionDeletion::NotListed => ProviderSessionDeletion::NotListed,
-                AcpSessionDeletion::NotAdvertised => ProviderSessionDeletion::NotSupported,
-            })
-        })
-    }
-    fn delete_session_in(
-        &self,
-        session: ExecutionSessionId,
-        environment: Vec<(std::ffi::OsString, std::ffi::OsString)>,
-    ) -> ProviderSessionDeletionFuture<'_> {
-        let there = self.in_context(environment);
-        Box::pin(async move { there.delete_session(session).await })
-    }
-    fn settled(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
-        Box::pin(self.deletions().settled(self.config()))
-    }
-    fn cleanup_outstanding(&self) -> bool {
-        self.deletions().outstanding()
-    }
-}
-
 #[cfg(all(test, unix))]
 mod tests {
     use super::super::profile::ClaudeProfile;

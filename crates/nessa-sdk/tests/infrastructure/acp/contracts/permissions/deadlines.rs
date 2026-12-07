@@ -247,7 +247,7 @@ async fn a_wall_clock_no_client_can_read_leaves_the_review_to_a_person() {
     let (root, mut config, model) = test_acp_configuration("permission", 16);
     let clock = Arc::new(ManualClock::at_unix_ms(MAX_DEADLINE_DUE_MS));
     config.clock = clock.clone();
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -498,7 +498,7 @@ async fn a_configured_read_deadline_replaces_the_standard_allow() {
     )
     .unwrap();
     let clock = manual_clock(&mut config);
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -573,7 +573,7 @@ async fn an_admitted_command_outlives_a_deadline_batch_that_stops() {
     let (root, mut config, model) = test_acp_configuration("permission", 16);
     config.execution_timeout = None;
     let clock = manual_clock(&mut config);
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -636,7 +636,7 @@ async fn a_failed_answer_audit_still_denies_and_the_turn_continues() {
     let (root, mut config, model) = test_acp_configuration("permission-deadline", 16);
     config.execution_timeout = None;
     let clock = manual_clock(&mut config);
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -868,7 +868,7 @@ async fn a_provider_cancelled_turn_forgets_the_armed_deadline() {
     // the provider is still alive when that wait runs out.
     config.shutdown_grace = Duration::from_secs(60);
     let clock = manual_clock(&mut config);
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -934,7 +934,7 @@ async fn close_during_a_pending_request_forgets_the_deadline() {
     // the provider is still alive when that wait runs out.
     config.shutdown_grace = Duration::from_secs(60);
     let clock = manual_clock(&mut config);
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -1010,7 +1010,8 @@ async fn stopping_a_turn_during_a_pending_request_holds_the_next_prompt() {
     config.refusal = ConfiguredRefusal::stopping(StopKind::EndTurn, super::stopping_rule());
     let clock = manual_clock(&mut config);
     let binding =
-        ClaudeAcpProvider::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit).unwrap();
+        AcpBinding::<Claude>::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit)
+            .unwrap();
     let mut opened = super::open_that_stops(&binding, Arc::new(RecordingAudit::default())).await;
     let first = start(&opened, "write").await;
     let mut armed = false;
@@ -1231,7 +1232,7 @@ async fn a_review_due_during_another_settlement_keeps_its_queued_answer() {
     config.execution_timeout = None;
     let clock = manual_clock(&mut config);
     assert!(audit.clock.set(clock.clone()).is_ok());
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -1307,7 +1308,7 @@ async fn codex_prefers_decline_and_says_when_only_cancel_is_offered() {
         let (root, mut config, model) = codex_configuration(mode, 16);
         config.execution_timeout = None;
         let clock = manual_clock(&mut config);
-        let binding = CodexAcpProvider::new(
+        let binding = AcpBinding::<Codex>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -1413,7 +1414,7 @@ async fn a_person_choosing_codex_cancel_ends_the_turn_and_leaves_the_session_ope
     let (root, mut config, model) = codex_configuration("deadline-cancel-only", 16);
     config.execution_timeout = None;
     let clock = manual_clock(&mut config);
-    let binding = CodexAcpProvider::new(
+    let binding = AcpBinding::<Codex>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -1493,7 +1494,7 @@ async fn a_codex_review_declined_with_cancel_ends_the_turn_and_leaves_the_sessio
     let (root, mut config, model) = codex_configuration("declined-cancel-only", 16);
     config.execution_timeout = None;
     let clock = manual_clock(&mut config);
-    let binding = CodexAcpProvider::new(
+    let binding = AcpBinding::<Codex>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -1554,7 +1555,7 @@ async fn a_person_choosing_codex_decline_then_an_unasked_cancel_ends_the_session
     let _slot = process_test_slot().await;
     let (root, mut config, model) = codex_configuration("deadline-decline-unasked-cancel", 16);
     config.execution_timeout = None;
-    let binding = CodexAcpProvider::new(
+    let binding = AcpBinding::<Codex>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -1621,7 +1622,7 @@ async fn an_allow_named_cancel_then_an_unasked_cancel_ends_the_session() {
     let _slot = process_test_slot().await;
     let (root, mut config, model) = codex_configuration("deadline-allow-named-cancel", 16);
     config.execution_timeout = None;
-    let binding = CodexAcpProvider::new(
+    let binding = AcpBinding::<Codex>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),

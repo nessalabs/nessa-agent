@@ -25,7 +25,7 @@ struct NativeBindingProfile {
     timing: ModelChangeTiming,
 }
 impl AcpProfile for NativeBindingProfile {
-    fn wire(&self) -> &'static dyn crate::infrastructure::acp::wire::VendorWire {
+    fn errors(&self) -> &'static dyn crate::infrastructure::acp::wire::ErrorReading {
         &crate::infrastructure::acp::wire::StandardAcp
     }
     fn supports_steering(&self, value: &Value) -> bool {
@@ -105,7 +105,7 @@ impl AcpProfile for NativeBindingProfile {
 }
 #[derive(Clone)]
 struct NativeBindingProvider {
-    inner: ClaudeAcpProvider,
+    inner: AcpBinding<Claude>,
     timing: ModelChangeTiming,
     audit: Arc<RecordingAudit>,
 }
@@ -150,11 +150,11 @@ impl AgentProvider for NativeBindingProvider {
     fn open(&self, request: ProviderOpenRequest) -> ProviderOpenFuture<'_> {
         Box::pin(async move {
             binding::open(
-                self.inner.process_factory(),
+                self.inner.process_factory(Default::default()),
                 self.inner.config().clone(),
                 self.inner.capabilities().clone(),
                 NativeBindingProfile {
-                    inner: self.inner.profile_allowing(false),
+                    inner: self.inner.suppressed_profile(),
                     timing: self.timing,
                 },
                 self.audit.clone(),
@@ -182,7 +182,7 @@ async fn model_aware_native(timing: ModelChangeTiming, output: u32) {
     let audit = Arc::new(RecordingAudit::default());
     let make = |model: &ModelMetadata, output| {
         Arc::new(NativeBindingProvider {
-            inner: ClaudeAcpProvider::new(
+            inner: AcpBinding::<Claude>::new(
                 config.clone(),
                 model,
                 TokenLimits::new(900, output).unwrap(),
@@ -321,7 +321,7 @@ async fn image_handoff(queued: bool, timing: ModelChangeTiming, output: u32, sto
     let audit = Arc::new(RecordingAudit::default());
     let make = |model: &ModelMetadata, output| {
         Arc::new(NativeBindingProvider {
-            inner: ClaudeAcpProvider::new(
+            inner: AcpBinding::<Claude>::new(
                 config.clone(),
                 model,
                 TokenLimits::new(900, output).unwrap(),

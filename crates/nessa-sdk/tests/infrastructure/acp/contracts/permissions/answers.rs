@@ -72,7 +72,8 @@ async fn fixture_on(
         config.clock = clock;
     }
     let binding =
-        ClaudeAcpProvider::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit).unwrap();
+        AcpBinding::<Claude>::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit)
+            .unwrap();
     let mut opened = binding
         .open(ProviderOpenRequest::without_startup_control(None))
         .await
@@ -708,7 +709,7 @@ async fn failed_answer_drains_a_distinct_admitted_cancellation_before_bulk_close
         });
         let (root, mut config, model) = test_acp_configuration("permission-pair", 16);
         config.execution_timeout = None;
-        let binding = ClaudeAcpProvider::new(
+        let binding = AcpBinding::<Claude>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -841,7 +842,7 @@ async fn admitted_answer_failures_retain_both_orders_and_confirmed_process_clean
         });
         let (root, mut config, model) = test_acp_configuration("permission-pair-write-failure", 16);
         config.execution_timeout = None;
-        let binding = ClaudeAcpProvider::new(
+        let binding = AcpBinding::<Claude>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -952,7 +953,7 @@ async fn agent_acp_permission_query_does_not_wait_behind_consumed_answer_audit()
     });
     let (root, mut config, model) = test_acp_configuration("permission", 16);
     config.execution_timeout = None;
-    let provider = ClaudeAcpProvider::new(
+    let provider = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -1071,7 +1072,7 @@ async fn remembered_choices_confirm_the_original_answer_and_map_only_the_wire_op
         config.shutdown_grace = Duration::from_secs(2);
         config.execution_timeout = None;
         config.permission_rules = rules.clone();
-        let binding = ClaudeAcpProvider::new(
+        let binding = AcpBinding::<Claude>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -1164,7 +1165,7 @@ async fn a_failed_selection_audit_leaves_the_remembered_rule() {
     config.shutdown_grace = Duration::from_secs(2);
     config.execution_timeout = None;
     config.permission_rules = rules.clone();
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -1240,7 +1241,8 @@ async fn a_settled_rule_is_not_withdrawn_when_the_answer_audit_fails() {
     config.execution_timeout = None;
     config.permission_rules = rules.clone();
     let binding =
-        ClaudeAcpProvider::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit).unwrap();
+        AcpBinding::<Claude>::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit)
+            .unwrap();
     let mut opened = binding
         .open(ProviderOpenRequest::without_startup_control(None))
         .await
@@ -1304,7 +1306,7 @@ async fn agent_with_live_allow(hook: Arc<dyn InvocationHook>) -> (TempDir, Agent
     config.shutdown_grace = Duration::from_secs(2);
     config.execution_timeout = None;
     config.permission_rules = rules;
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),

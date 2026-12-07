@@ -8,7 +8,7 @@ permissions, prompts, and shared transport contracts.
 
 The host loads its model catalog and supplies a selected `ModelMetadata`, explicit
 `TokenLimits`, `infrastructure::acp::sessions::AcpConfig`, and an injected
-`Arc<dyn ExecutionAudit>` to `ClaudeAcpProvider::new`. The factory is
+`Arc<dyn ExecutionAudit>` to `AcpBinding<Claude>::new`. The factory is
 immutable. `Agent::prepare(provider, manager, audit)` loads durable evidence. A separate attributed attachment opens a new provider context or resumes
 the context saved under the manager's local session key. There are no global
 backend handles, environment reads in the adapter, or fallback models.
@@ -21,7 +21,7 @@ request IDs stay in infrastructure.
 
 ```text
 host -> Agent(provider, SessionManager)
-          |-> ClaudeAcpProvider -> ProviderSession -> ACP worker
+          |-> AcpBinding<Claude> -> ProviderSession -> ACP worker
           |-> SessionManager -> SessionStorageLease
           |-> hooks + optional UI subscribers
 ```
@@ -148,7 +148,7 @@ provider compatibility beyond the dated checks below.
 
 ## Deleting a session
 
-`ClaudeAcpProvider` implements `ProviderSessionDeleter`. The adapter advertises
+`AcpBinding<Claude>` implements `ProviderSessionDeleter`. The adapter advertises
 `sessionCapabilities.delete`; on `session/delete` it tears down any live query
 for the session and deletes the Claude Code session file, so a successful answer
 is reported as `ProviderSessionDeletion::Deleted`. The exchange opens its own
