@@ -8,7 +8,7 @@ shaped the follower gateway's native transport to the origin.
 
 ## Default desktop measurements
 
-The default rollout was measured again with the integrated grant scheduler and with the user-message animation change. [Default-carrier control](default-rollout/matched-main.md) · [Direct and relay with the new grant scheduler](default-rollout/integrated-retained.md) · [Owner, reply stream and reconnect before the animation change](default-rollout/owner-stream-reconnect.md)
+The final two-window send-to-visible p95 was 274 ms on the owner, 304 ms on retained direct, and 298 ms on forced relay. All 3,000 messages arrived within five seconds. [Final measurements and reproduction](default-rollout/visible-user-text/README.md) [Default-carrier control](default-rollout/matched-main.md) · [Direct and relay with the new grant scheduler](default-rollout/integrated-retained.md) · [Owner, reply stream and reconnect before the animation change](default-rollout/owner-stream-reconnect.md)
 
 ## Results
 
