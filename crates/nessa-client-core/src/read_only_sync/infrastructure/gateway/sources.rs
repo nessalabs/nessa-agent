@@ -207,21 +207,24 @@ impl GatewayConnection {
         })?)
     }
     /// One grant frame, or `None` when the feed is idle. The socket stays up.
-    pub(crate) fn poll_grant(&self) -> Result<Option<super::session::GrantDelivery>, GatewayError> {
+    pub(crate) fn poll_grant(
+        &self,
+        wait_ms: u64,
+    ) -> Result<Option<super::session::GrantDelivery>, GatewayError> {
         settled(self.run(|| {
             self.0
                 .try_borrow_mut()
                 .map_err(|_| GatewayError::Busy)?
-                .poll_grant()
+                .poll_grant(wait_ms)
         })?)
     }
     /// One chat view, or `None` when that feed is idle. The socket stays up.
-    pub(crate) fn poll_view(&self) -> Result<Option<Wait>, GatewayError> {
+    pub(crate) fn poll_view(&self, wait_ms: u64) -> Result<Option<Wait>, GatewayError> {
         settled(self.run(|| {
             self.0
                 .try_borrow_mut()
                 .map_err(|_| GatewayError::Busy)?
-                .poll_view()
+                .poll_view(wait_ms)
         })?)
     }
     /// Wait for the subscription's next view or end as its own operation.

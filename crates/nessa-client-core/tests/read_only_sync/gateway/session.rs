@@ -362,6 +362,21 @@ pub(crate) fn peer(script: impl FnOnce(&mut PeerSocket) + Send + 'static) -> (En
         script(socket);
     })
 }
+
+fn authenticate_peer(socket: &mut PeerSocket) {
+    challenge(socket);
+    let authentication = request(socket);
+    assert_eq!(authentication.method, product_method::SESSION_AUTHENTICATE);
+    assert_eq!(authentication.params["nonce"], "nonce");
+    assert_eq!(authentication.params["credential"], "credential");
+    assert_eq!(authentication.params["client"]["id"], "example");
+    assert_eq!(authentication.params["surface"]["kind"], "cli");
+    assert_eq!(authentication.params["surface"]["instance"], "example");
+    send(
+        socket,
+        OutgoingMessage::Response(ResponseFrame::success(&authentication.id, &ready()).unwrap()),
+    );
+}
 fn policy() -> GatewayPolicy {
     let budget_ms = u64::try_from(TEST_IO_BUDGET.as_millis()).unwrap();
     GatewayPolicy::new(budget_ms, budget_ms, 2).unwrap()

@@ -5,7 +5,7 @@ import { createInterface } from "node:readline"
 import { exited } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 import { chatLink } from "./chat-link.mjs"
 import { closeAfterFailure } from "./cli.mjs"
-import { grantChat } from "./grant-chat.mjs"
+import { grantChats } from "./grant-chat.mjs"
 
 async function startRelay(binary) {
   const relay = spawn(binary, ["relay", "serve", "--listen", "127.0.0.1:0"], {
@@ -67,7 +67,7 @@ export async function startChatRecordRoute({ transport, binary, nativePort, netw
       ...(relay ? { relay: "127.0.0.1:" + relay.port } : {}),
     },
     close: async () => relay?.close(),
-    async openFollower({ follower, grantor, id }) {
+    async openFollower({ follower, grantor, ids }) {
       const link = await chatLink(relay?.port ?? nativePort, network)
       let enrollment
       try {
@@ -75,10 +75,10 @@ export async function startChatRecordRoute({ transport, binary, nativePort, netw
         const address = enrollment?.address ?? link.address
         const relayAddress = relay ? link.address : undefined
         const enrolled = {}
-        await grantChat(
+        const credentialId = await grantChats(
           follower,
           { client: grantor, address, relay: relayAddress },
-          id,
+          ids,
           enrolled,
           {
             waitMs: relay ? 95_000 : undefined,
@@ -116,7 +116,13 @@ export async function startChatRecordRoute({ transport, binary, nativePort, netw
           }
         }
         await check()
-        return { peerKey: enrolled.peerKey, link, check, close: () => link.close() }
+        return {
+          peerKey: enrolled.peerKey,
+          credentialId,
+          link,
+          check,
+          close: () => link.close(),
+        }
       } catch (error) {
         return closeAfterFailure(error, async () => {
           try {
