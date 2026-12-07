@@ -358,30 +358,16 @@ try {
     ),
   )
   assert.equal(steered.executionId, steerExecutionId)
-  assert.equal(steered.disposition, "injected")
-  const correlated = await viewWith(
-    client,
-    (view) =>
-      view.messages.some(
-        (message) =>
-          message.executionId === steerExecutionId &&
-          message.steeringTarget === answerExecutionId,
-      ),
-    "steering correlation to the active execution",
+  assert.equal(
+    steered.disposition,
+    "queued",
+    "a message sent while the agent waits on a review is the next prompt, not a steer (MIDTURN-002)",
   )
   assert.equal(
-    correlated.messages.find((message) => message.executionId === steerExecutionId)
-      ?.status,
-    "injected",
-  )
-  assert.equal(
-    evidenceFor(
-      readEvidence(evidencePath),
-      "steer",
-      providerSessionId,
-      steerExecutionId,
-    )[0]?.activeExpectedExecutionId,
-    answerExecutionId,
+    evidenceFor(readEvidence(evidencePath), "steer", providerSessionId, steerExecutionId)
+      .length,
+    0,
+    "nothing is steered into a turn that waits on a review",
   )
 
   const answered = await proxy.guard(
@@ -404,6 +390,24 @@ try {
           message.executionId === answerExecutionId && message.status === "completed",
       ),
     "answered execution completion",
+  )
+  const steerRan = await viewWith(
+    client,
+    (view) =>
+      view.messages.some(
+        (message) =>
+          message.executionId === steerExecutionId && message.status === "completed",
+      ),
+    "the message sent during the review runs as its own turn",
+  )
+  const steerMessage = steerRan.messages.find(
+    (message) => message.executionId === steerExecutionId,
+  )
+  assert.equal(steerMessage?.steeringTarget, undefined)
+  assert.equal(
+    evidenceFor(readEvidence(evidencePath), "prompt", providerSessionId, steerExecutionId)
+      .length,
+    1,
   )
   const providerAnswers = evidenceFor(
     readEvidence(evidencePath),

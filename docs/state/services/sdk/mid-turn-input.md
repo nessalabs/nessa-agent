@@ -114,6 +114,21 @@ Nothing above it sends ACP frames.
 A restart costs a few seconds, and only follows Stop after a steer or a rare
 race at the end of a turn.
 
+### How a reader sees a message's ending
+
+The model gives a message that joined a turn its ending when that turn ends
+(`Settle` makes it `Answered` or `Cancelled` with the turn). The conversation
+view records that ending once, on the turn: the message keeps the status
+`injected` and names the turn it joined (`steeringTarget`), and its ending is
+that turn's. No `turn.ended` event is written for it. So a reader asks one
+question, "has the turn that answers this message ended?", and never waits
+for an ending of the message's own. The verification scripts ask it through
+one function, `answeringTurn` / `messageEnded` in
+`scripts/mcp-test-server/evidence.mjs`; a message that joined a turn still
+running, or one the view no longer lists, has not ended. A message sent while
+the agent waits on a review is not steered (rule 2): the gateway answers it
+`queued`, and it runs as its own turn after the review.
+
 ## States and events
 
 ```mermaid
