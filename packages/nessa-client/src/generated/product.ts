@@ -7151,7 +7151,7 @@ export interface ConversationSandbox {
   /** Present exactly while state is waking: how long after sinceMs the controller waits for the runner before it gives the wake up. */
   wakeBudgetMs?: number
 }
-/** Bind a team-owned conversation to a profile its owning group may use (owned by that group or by the organization). Applies from the next turn; a running turn keeps the agent, model and payer it started with. A conversation owned by a person cannot be bound: personal chats keep their own agent and subscription. */
+/** Bind a team-owned conversation to a profile its owning group may use (owned by that group or by the organization). Applies from the next turn; a running turn keeps the agent, model and payer it started with. A conversation owned by a person cannot be bound: personal chats keep their own agent and subscription. A retry returns the original applied result. Reusing a request ID for a different conversation, profile or binding condition is an idempotency conflict. */
 export interface ConversationSetProfileParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
@@ -7159,6 +7159,8 @@ export interface ConversationSetProfileParams {
   requestId: string
   /** A profile id. */
   profileId: string
+  /** For an implicit composer default, bind only if the conversation is still unbound. An existing binding is kept and the result is applied: false. Omit or pass false for an explicit choice. */
+  ifUnbound?: boolean
 }
 /** Who a turn ran for and who paid, fixed in the turn record when the turn started; a successor turn after a leader change carries its predecessor's facts unchanged. Present on the turn's messages in a group-owned conversation. */
 export interface ConversationTurnFacts {

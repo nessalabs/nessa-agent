@@ -1867,14 +1867,20 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         return Promise.reject(error)
       }
       const profileId = message.profileId
+      const profileRequestId = profileId
+        ? (message.profileRequestId ?? crypto.randomUUID())
+        : undefined
       const open = async (live: () => boolean) => {
         await create(live)
         if (profileId) {
-          await dispatch(live, (connected) => {
+          const result = await dispatch(live, (connected) => {
             if (!connected.team) throw new WorkspaceSourceError("not-supported")
-            return connected.team.setProfile(sessionId, profileId)
+            return connected.team.setProfile(sessionId, profileId, {
+              requestId: profileRequestId,
+              ifUnbound: message.profileIfUnbound,
+            })
           })
-          message.onProfileBound?.()
+          message.onProfileBindingResult?.(result.applied)
         }
       }
       const create = async (live: () => boolean) => {

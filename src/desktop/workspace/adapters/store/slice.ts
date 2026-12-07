@@ -3,9 +3,9 @@ import type { TerminalEntry } from "../../model/terminal"
 import type { ModelChoice } from "../../model/model-choice"
 import type { FailureDiagnostic } from "../../model/failure"
 import {
-  boundBySend,
   readByChannel,
   pickAfterRead,
+  type ChatProfilePick,
   type ChatProfilesRead,
 } from "../../model/team-chat-profile"
 /**
@@ -429,32 +429,27 @@ const workspaceSlice = createSlice({
               ),
             }
           : payload.read
-      state.chatProfiles[sessionId] = read
+      state.chatProfiles[sessionId] = prior?.bindingAcknowledged
+        ? { ...read, bindingAcknowledged: true }
+        : read
       if (read.kind !== "read") return
-      const kept = pickAfterRead(state.profilePicks[sessionId], read.value)
+      const kept = pickAfterRead(state.profilePicks[sessionId]?.profileId, read.value)
       if (kept === undefined) delete state.profilePicks[sessionId]
-      else state.profilePicks[sessionId] = kept
     },
-    profileBound: (
+    profileBindingAnswered: (
       state,
-      { payload }: PayloadAction<{ sessionId: string; profileId: string }>,
+      { payload }: PayloadAction<{ sessionId: string; requestId: string }>,
     ) => {
-      const { sessionId, profileId } = payload
-      delete state.chatProfileReads[sessionId]
-      const read = state.chatProfiles[sessionId]
-      if (read?.kind === "read")
-        state.chatProfiles[sessionId] = {
-          kind: "read",
-          value: boundBySend(read.value, profileId),
-        }
-      if (state.profilePicks[sessionId] === profileId)
+      const { sessionId, requestId } = payload
+      state.chatProfiles[sessionId] = { kind: "failed", bindingAcknowledged: true }
+      if (state.profilePicks[sessionId]?.requestId === requestId)
         delete state.profilePicks[sessionId]
     },
     profilePicked: (
       state,
-      { payload }: PayloadAction<{ sessionId: string; profileId: string }>,
+      { payload }: PayloadAction<{ sessionId: string; pick: ChatProfilePick }>,
     ) => {
-      state.profilePicks[payload.sessionId] = payload.profileId
+      state.profilePicks[payload.sessionId] = payload.pick
     },
     chooseModel: (state, { payload }: Payload<{ sessionId: string; model: ModelRef }>) =>
       sessions.chooseModel(state, payload),

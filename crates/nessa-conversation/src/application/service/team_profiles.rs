@@ -1,7 +1,8 @@
 use super::turn_origins::TurnOrigin;
-use super::{ChannelError, ConversationCaller, ConversationError, ConversationService};
+use super::{supervised, ChannelError, ConversationCaller, ConversationError, ConversationService};
 use crate::application::agent_profiles::{
-    profile_for_turn, AgentProfile, BindingApplied, TeamProfiles, TurnProfileRefusal,
+    profile_for_turn, AgentProfile, BindingApplied, BindingRequest, TeamProfiles,
+    TurnProfileRefusal,
 };
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
@@ -54,6 +55,15 @@ pub(super) struct ProfileMoves {
 fn unavailable(error: TeamStoreError) -> ConversationError {
     tracing::warn!(%error, "team profiles could not be read or saved");
     ConversationError::Unavailable
+}
+
+fn binding_result(result: BindingApplied) -> Result<bool, ConversationError> {
+    match result {
+        BindingApplied::Committed => Ok(true),
+        BindingApplied::Unchanged => Ok(false),
+        BindingApplied::RequestReused => Err(ConversationError::IdempotencyConflict),
+        BindingApplied::ProfileGone => Err(ConversationError::ProfileNotUsable),
+    }
 }
 
 impl ConversationService {
@@ -123,10 +133,28 @@ impl ConversationService {
         id: ConversationId,
         caller: ConversationCaller,
         profile: ProfileId,
+        if_unbound: bool,
+    ) -> Result<bool, ConversationError> {
+        let service = self.clone();
+        supervised(async move {
+            service
+                .set_profile_admitted(id, caller, profile, if_unbound)
+                .await
+        })
+        .await
+    }
+
+    async fn set_profile_admitted(
+        &self,
+        id: ConversationId,
+        caller: ConversationCaller,
+        profile: ProfileId,
+        if_unbound: bool,
     ) -> Result<bool, ConversationError> {
         let _admission = self.admit().await?;
         caller.actor()?;
         let team = self.team_profiles().ok_or(ConversationError::Unavailable)?;
+        let _mode = self.inner.records.mode_changes().lock(&id).await;
         let _steady = self.inner.owner_moves.steady().await;
         let record = crate::application::load_conversation(self.inner.metadata.as_ref(), &id)
             .await?
@@ -137,6 +165,19 @@ impl ConversationService {
             .map_err(ConversationError::from)?;
         if record.deletion().is_some() {
             return Err(ConversationError::Deleted);
+        }
+        let request = BindingRequest {
+            principal: caller.principal_id.clone(),
+            id: caller.action_id.clone(),
+            if_unbound,
+        };
+        if let Some(reply) = team
+            .bindings
+            .binding_reply(&caller.organization_id, &id, &profile, &request)
+            .await
+            .map_err(unavailable)?
+        {
+            return binding_result(reply);
         }
         let set = team
             .profiles
@@ -164,19 +205,18 @@ impl ConversationService {
             Some(false) => return Err(ConversationError::ProfileNotUsable),
             None => return Err(ConversationError::Unavailable),
         }
-        let before = team.bindings.bound(&id).await.map_err(unavailable)?;
-        if before.as_ref() == Some(&profile) {
-            return Ok(false);
-        }
-        match team
+        let result = team
             .bindings
-            .bind(&caller.organization_id, &id, &profile, &chosen.owner)
+            .bind(
+                &caller.organization_id,
+                &id,
+                &profile,
+                &chosen.owner,
+                Some(&request),
+            )
             .await
-            .map_err(unavailable)?
-        {
-            BindingApplied::Committed => Ok(true),
-            BindingApplied::ProfileGone => Err(ConversationError::ProfileNotUsable),
-        }
+            .map_err(unavailable)?;
+        binding_result(result)
     }
 
     pub(super) async fn turn_profile(
@@ -457,11 +497,12 @@ impl ConversationService {
         for (id, profile, owner) in &moves.bind {
             match team
                 .bindings
-                .bind(&caller.organization_id, id, profile, owner)
+                .bind(&caller.organization_id, id, profile, owner, None)
                 .await
                 .map_err(|_| ChannelError::Unavailable)?
             {
-                BindingApplied::Committed => {}
+                BindingApplied::Committed | BindingApplied::Unchanged => {}
+                BindingApplied::RequestReused => return Err(ChannelError::Unavailable),
                 BindingApplied::ProfileGone => return Err(ChannelError::ProfileNotUsable),
             }
         }
@@ -538,7 +579,7 @@ impl ConversationService {
             None => return Err(ConversationError::Unavailable),
         }
         team.bindings
-            .bind(organization, created, &bound, &profile.owner)
+            .bind(organization, created, &bound, &profile.owner, None)
             .await
             .map_err(unavailable)?;
         Ok(())
@@ -547,9 +588,14 @@ impl ConversationService {
     pub(super) async fn forget_profile(
         &self,
         id: &ConversationId,
+        organization: &OrganizationId,
     ) -> Result<(), ConversationError> {
         match self.team_profiles() {
-            Some(team) => team.bindings.unbind(id).await.map_err(unavailable),
+            Some(team) => team
+                .bindings
+                .erase(organization, id)
+                .await
+                .map_err(unavailable),
             None => Ok(()),
         }
     }

@@ -159,6 +159,49 @@ async fn spec_tprof_004_registry_access() {
 }
 
 #[tokio::test]
+async fn profile_binding_requests_keep_their_outcome_and_respect_an_existing_choice() {
+    let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
+    let first = profile(1, "team");
+    let second = profile(2, "team");
+    save(&team, MembershipRole::Admin, &first).await.unwrap();
+    let chat = stored_owned(&team.stored, "org", ("group", "team"), 1, false, |n| n + 1)
+        .pop()
+        .unwrap();
+    let service = &team.stored.service;
+    let bind = |request: &str, profile: &AgentProfile, if_unbound| {
+        let mut caller = owner();
+        caller.action_id = request.to_owned();
+        service.set_profile(chat.clone(), caller, profile.id.clone(), if_unbound)
+    };
+    let bound = || crate::application::agent_profiles::ProfileBindings::bound(&*team.store, &chat);
+
+    assert_eq!(bound().await.unwrap(), None);
+    assert!(bind("first-bind", &first, true).await.unwrap());
+    assert!(!bind("same-profile", &first, false).await.unwrap());
+    save(&team, MembershipRole::Admin, &second).await.unwrap();
+    assert!(bind("later-pick", &second, false).await.unwrap());
+    assert!(bind("first-bind", &first, true).await.unwrap());
+    assert!(!bind("same-profile", &first, false).await.unwrap());
+    assert!(!bind("stale-default", &first, true).await.unwrap());
+    assert_eq!(bound().await.unwrap(), Some(second.id.clone()));
+    assert!(matches!(
+        bind("stale-default", &first, false).await,
+        Err(ConversationError::IdempotencyConflict)
+    ));
+    assert_eq!(bound().await.unwrap(), Some(second.id.clone()));
+    assert!(bind("new-pick", &first, false).await.unwrap());
+    assert!(bind("other-pick", &second, false).await.unwrap());
+    assert!(bind("new-pick", &first, false).await.unwrap());
+    assert_eq!(bound().await.unwrap(), Some(second.id.clone()));
+    crate::application::agent_profiles::ProfileBindings::unbind(&*team.store, &chat)
+        .await
+        .unwrap();
+    assert!(!bind("stale-default", &first, true).await.unwrap());
+    assert_eq!(bound().await.unwrap(), None);
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn spec_tprof_003_bind_usable() {
     let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
     let ours = profile(1, "team");
@@ -178,7 +221,9 @@ async fn spec_tprof_003_bind_usable() {
         let profile = profile.id.clone();
         let service = &team.stored.service;
         async move {
-            match service.set_profile(id, owner(), profile).await {
+            let mut caller = owner();
+            caller.action_id = uuid::Uuid::new_v4().to_string();
+            match service.set_profile(id, caller, profile, false).await {
                 Ok(applied) => Ok(applied),
                 Err(ConversationError::ProfileNotUsable) => Err("profile_not_usable"),
                 Err(other) => panic!("{other:?}"),
@@ -266,7 +311,7 @@ async fn spec_tprof_003_profiles_for_a_chat() {
     assert_eq!(before.bound, None);
     team.stored
         .service
-        .set_profile(chat.clone(), owner(), org.id.clone())
+        .set_profile(chat.clone(), owner(), org.id.clone(), false)
         .await
         .unwrap();
     assert_eq!(read(&chat).await.bound, Some(org.id.clone()));
@@ -477,7 +522,7 @@ async fn spec_tprof_003_inherit_profile() {
         .unwrap();
     let service = &team.stored.service;
     service
-        .set_profile(source.clone(), owner(), ours.id.clone())
+        .set_profile(source.clone(), owner(), ours.id.clone(), false)
         .await
         .unwrap();
     for created in [&fork, &own, &elsewhere] {
@@ -525,7 +570,7 @@ async fn spec_tprof_003_transfer_moves_then_binds() {
         .unwrap();
     let service = &team.stored.service;
     service
-        .set_profile(chat.clone(), owner(), ours.id.clone())
+        .set_profile(chat.clone(), owner(), ours.id.clone(), false)
         .await
         .unwrap();
     let organization = OrganizationId::new("org").unwrap();
@@ -660,7 +705,7 @@ async fn spec_conn_008_profile_stand_ins() {
         TeamSession::Team(Vec::new())
     );
     service
-        .set_profile(chat.clone(), owner(), ours.id.clone())
+        .set_profile(chat.clone(), owner(), ours.id.clone(), false)
         .await
         .unwrap();
     assert_eq!(
@@ -805,7 +850,7 @@ async fn spec_conn_011_github_connectors_of_the_profile() {
         .unwrap();
     let service = &team.stored.service;
     service
-        .set_profile(chat.clone(), owner(), chosen.id.clone())
+        .set_profile(chat.clone(), owner(), chosen.id.clone(), false)
         .await
         .unwrap();
     let audit = Arc::new(UseAudit::default());

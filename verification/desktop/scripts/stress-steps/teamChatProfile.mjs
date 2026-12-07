@@ -23,7 +23,7 @@ export const plan = {
   knob: "teamChatProfiles",
   needs: ["modelProvider"],
   default: 1,
-  what: "team chats pick a profile in the window: a profile added from the team's page in Settings › Teams (Add profile, its sheet's name, agent and model) is listed by the gateway for the team; in a project the team owns, a new chat with that one profile shows it on the composer and its first message runs bound to it; with a second profile a new chat shows none, Send opens the profile menu instead of sending, and the profile picked there sends the message bound to it",
+  what: "team chats pick a profile in the window: a profile added from the team's page in Settings › Teams (Add profile, its sheet's name, agent and model) is listed by the gateway for the team; in a project the team owns, a new chat with that one profile shows it on the composer and its first message runs bound to it; a chat that still shows that sole default keeps a binding made by another client; with a second profile a new chat shows none, Send opens the profile menu instead of sending, and the profile picked there sends the message bound to it",
   after: 322,
 }
 
@@ -119,7 +119,7 @@ export default async function teamChatProfileStep(run, step, failures) {
     const boundTo = async (conversationId) =>
       (await admin.team.profilesFor({ conversationId })).conversationProfileId
     const home = () => page.locator(`${css.focusedPane} ${css.paneHome}`)
-    const chip = () => home().locator("[data-profile-picker]")
+    const chip = () => page.locator(css.focusedPane).locator("[data-profile-picker]")
 
     await home().locator(css.field).waitFor({ timeout: 15_000 })
     const preselected = await waitFor(
@@ -145,14 +145,88 @@ export default async function teamChatProfileStep(run, step, failures) {
     if ((await boundTo(oneId)) !== first.profileId)
       failures.push("the team chat with one profile did not run bound to it")
 
-    const { revision } = await admin.team.profiles(team.groupId)
-    const second = await admin.team.saveProfile(revision, {
-      ownerId: team.groupId,
-      name: `${base} second`,
-      agent: first.agent,
-      model: first.model,
+    await page.keyboard.press(keys.newSession)
+    await chip().waitFor({ timeout: 10_000 })
+    if (
+      !(await waitFor(
+        async () => (await chip().getAttribute("aria-label")) === `Profile: ${firstName}`,
+        10_000,
+      ))
+    ) {
+      failures.push("the draft did not show its sole default before another choice")
+      return
+    }
+
+    let second
+    let racedId
+    const placeTeammateChoice = `__nessaStressProfileChoice${step.index}`
+    await page.exposeFunction(placeTeammateChoice, async (conversationId) => {
+      try {
+        const { revision } = await admin.team.profiles(team.groupId)
+        second = await admin.team.saveProfile(revision, {
+          ownerId: team.groupId,
+          name: `${base} second`,
+          agent: first.agent,
+          model: first.model,
+        })
+        made.profiles.push(second.profileId)
+        const choice = await admin.team.setProfile(conversationId, second.profileId)
+        if (choice.applied) racedId = conversationId
+      } catch (error) {
+        failures.push(`the other client's profile choice failed: ${error.code ?? error}`)
+      }
     })
-    made.profiles.push(second.profileId)
+    const restore = await page.evaluateHandle((place) => {
+      const send = WebSocket.prototype.send
+      const restore = () => {
+        WebSocket.prototype.send = send
+      }
+      WebSocket.prototype.send = function (data) {
+        let frame
+        try {
+          frame = JSON.parse(String(data))
+        } catch {
+          return send.call(this, data)
+        }
+        if (frame?.method !== "conversation.setProfile") return send.call(this, data)
+        restore()
+        void globalThis[place](frame.params.conversationId).then(() =>
+          send.call(this, data),
+        )
+      }
+      return restore
+    }, placeTeammateChoice)
+    const stale = prompt(run, STRESS.reply, step, " cached default")
+    let staleId
+    try {
+      await home().locator(css.field).fill(stale)
+      await home()
+        .getByRole(...composerControls.send)
+        .click({ timeout: 10_000 })
+      staleId = await waitFor(() => selectedStressConversation(page, stale), 30_000)
+      if (staleId) await waitFor(() => racedId === staleId, 15_000)
+    } finally {
+      await restore.evaluate((restore) => restore())
+      await restore.dispose()
+    }
+    if (!second || !staleId || racedId !== staleId) {
+      failures.push(
+        "the other client did not bind the draft before its default reached the gateway",
+      )
+      return
+    }
+    await settled(run, staleId, new Set(), stale, "completed", failures)
+    if ((await boundTo(staleId)) !== second.profileId)
+      failures.push("Send with a stale default replaced the other client's profile")
+    if (
+      !(await waitFor(
+        async () =>
+          (await chip().getAttribute("aria-label")) === `Profile: ${base} second`,
+        10_000,
+      ))
+    )
+      failures.push("the composer did not show the profile kept by the gateway")
+    await shoot("kept")
 
     await page.keyboard.press(keys.newSession)
     await home().locator(css.field).waitFor({ timeout: 15_000 })

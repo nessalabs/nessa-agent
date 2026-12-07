@@ -18145,7 +18145,7 @@
     "ConversationSetProfileParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Bind a team-owned conversation to a profile its owning group may use (owned by that group or by the organization). Applies from the next turn; a running turn keeps the agent, model and payer it started with. A conversation owned by a person cannot be bound: personal chats keep their own agent and subscription.",
+      "description": "Bind a team-owned conversation to a profile its owning group may use (owned by that group or by the organization). Applies from the next turn; a running turn keeps the agent, model and payer it started with. A conversation owned by a person cannot be bound: personal chats keep their own agent and subscription. A retry returns the original applied result. Reusing a request ID for a different conversation, profile or binding condition is an idempotency conflict.",
       "properties": {
         "conversationId": {
           "type": "string",
@@ -18167,6 +18167,10 @@
           "minLength": 13,
           "maxLength": 13,
           "description": "A profile id."
+        },
+        "ifUnbound": {
+          "type": "boolean",
+          "description": "For an implicit composer default, bind only if the conversation is still unbound. An existing binding is kept and the result is applied: false. Omit or pass false for an explicit choice."
         }
       },
       "required": ["conversationId", "requestId", "profileId"]
