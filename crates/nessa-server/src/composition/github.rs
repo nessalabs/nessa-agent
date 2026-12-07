@@ -4,13 +4,13 @@
 //!
 //! `NESSA_GITHUB_APP` names a file describing another app in place of the
 //! released one, so the stress check can point a gateway at a fake GitHub on
-//! this machine. What such a file may say is [`GithubApp::parse`]'s; this
+//! this machine. What such a file may say is [`crate::github::infrastructure::GithubApp::parse`]'s; this
 //! only reads it.
 use std::{path::Path, sync::Arc};
 
 use super::local_auth::{conversation_root, SystemClock};
 use crate::github::application::GithubConnections;
-use crate::github::infrastructure::{DurableGithubAudit, GithubApp, GithubHttps, GithubTokenVault};
+use crate::github::infrastructure::{DurableGithubAudit, GithubHttps, GithubTokenVault};
 use crate::product::GithubRoutes;
 use crate::timer::TokioTimer;
 
@@ -36,7 +36,7 @@ pub(super) async fn compose(
         tracing::error!("a plaintext GitHub sign-in could not be removed");
         return None;
     }
-    let app = configured_app()?;
+    let app = super::github_app::configured_app()?;
     let install_url = app.install_url();
     let Some(api) = GithubHttps::new(app.clone()) else {
         tracing::error!("GitHub sign-in is off this run: no HTTPS client could be built");
@@ -97,24 +97,4 @@ pub(super) async fn compose(
         }),
         connections,
     })
-}
-
-pub(super) fn configured_app() -> Option<GithubApp> {
-    match std::env::var_os("NESSA_GITHUB_APP") {
-        None => Some(GithubApp::released()),
-        Some(path) => match std::fs::read(&path).map(|bytes| GithubApp::parse(&bytes)) {
-            Ok(Ok(app)) => Some(app),
-            Ok(Err(problem)) => {
-                tracing::error!(
-                    ?problem,
-                    "GitHub sign-in is off this run: NESSA_GITHUB_APP does not describe an app"
-                );
-                None
-            }
-            Err(error) => {
-                tracing::error!(%error, "GitHub sign-in is off this run: NESSA_GITHUB_APP could not be read");
-                None
-            }
-        },
-    }
 }

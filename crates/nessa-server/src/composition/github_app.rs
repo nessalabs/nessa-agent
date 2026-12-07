@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::github::application::{
     AppRegistrations, GithubAppApi, GithubAppRegistry, GithubInstallationTokens, RegistrationSite,
 };
-use crate::github::infrastructure::{AppInstallationTokens, GithubHttps, RsaAppJwt};
+use crate::github::infrastructure::{AppInstallationTokens, GithubApp, GithubHttps, RsaAppJwt};
 use url::Url;
 
 #[derive(Clone)]
@@ -19,7 +19,7 @@ impl TeamGithubApp {
         secrets: Option<&super::stores::secrets::DeploymentSecrets>,
     ) -> Option<Self> {
         let registry: Arc<dyn GithubAppRegistry> = Arc::new(secrets?.clone());
-        let app = super::github::configured_app()?;
+        let app = configured_app()?;
         let github = app.web_url.clone();
         let api: Arc<dyn GithubAppApi> = Arc::new(GithubHttps::new(app)?);
         let tokens = Arc::new(AppInstallationTokens::new(
@@ -49,5 +49,27 @@ impl TeamGithubApp {
             self.registry.clone(),
             audit,
         )
+    }
+}
+
+/// The GitHub App this run uses: the released one, or the one
+/// `NESSA_GITHUB_APP` describes. `None`, logged, when that file is unusable.
+pub(super) fn configured_app() -> Option<GithubApp> {
+    match std::env::var_os("NESSA_GITHUB_APP") {
+        None => Some(GithubApp::released()),
+        Some(path) => match std::fs::read(&path).map(|bytes| GithubApp::parse(&bytes)) {
+            Ok(Ok(app)) => Some(app),
+            Ok(Err(problem)) => {
+                tracing::error!(
+                    ?problem,
+                    "GitHub sign-in is off this run: NESSA_GITHUB_APP does not describe an app"
+                );
+                None
+            }
+            Err(error) => {
+                tracing::error!(%error, "GitHub sign-in is off this run: NESSA_GITHUB_APP could not be read");
+                None
+            }
+        },
     }
 }
