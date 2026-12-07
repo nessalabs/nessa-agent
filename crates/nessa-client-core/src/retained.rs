@@ -89,6 +89,7 @@ pub(crate) use relay::race;
 pub(crate) use relay::TokioJoinedDial;
 use relay::{connect_any, dial_with_relay, relay_leg, RelayRoute};
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::io::{self, ErrorKind, Read, Result as IoResult, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::path::Path;
@@ -187,6 +188,7 @@ const RECORD_PAGES: usize = 16;
 const GRANT_IDLE_WAIT_MS: u64 = 200;
 const FOLLOW_GRANT_WAIT_MS: u64 = 20;
 const VIEW_PROBE_MS: u64 = 1;
+const CHAT_OPEN_BACKOFF_MS: u64 = 10_000;
 /// How long connecting and authenticating may take, in milliseconds.
 const HANDSHAKE_MS: u64 = 5_000;
 /// Bytes of grant entries held while an incomplete snapshot is assembled.
@@ -913,6 +915,12 @@ struct FollowedChat {
     pending: bool,
 }
 
+#[derive(Default)]
+struct FollowedChats {
+    views: Vec<FollowedChat>,
+    retry_at_ms: HashMap<String, u64>,
+}
+
 fn native_follow_chat_slots(live_reader: bool) -> usize {
     NATIVE_CONNECTION_CAPACITY.saturating_sub(1 + usize::from(live_reader))
 }
@@ -1267,8 +1275,7 @@ impl RetainedCache {
         let mut staged: Vec<nessa_protocol::product::generated::GrantFrameEntry> = Vec::new();
         let mut staged_bytes = 0_usize;
         let mut staged_snapshot: Option<String> = None;
-        let mut chats: Vec<FollowedChat> = Vec::new();
-        let mut live = LiveFollow::new();
+        let mut chats = FollowedChats::default();
         let mut synced = false;
         let mut catch_up = 0_usize;
         loop {
@@ -1288,22 +1295,22 @@ impl RetainedCache {
                 .as_ref()
                 .map(|selected| selected.scope.stream().as_str().to_owned());
             let chat_slots = native_follow_chat_slots(focused.is_some());
-            if chats.len() > chat_slots {
+            if chats.views.len() > chat_slots {
                 let index = chats
+                    .views
                     .iter()
                     .rposition(|chat| {
                         !chat.pending && Some(chat.conversation.as_str()) != focused.as_deref()
                     })
                     .or_else(|| {
-                        chats.iter().rposition(|chat| {
+                        chats.views.iter().rposition(|chat| {
                             Some(chat.conversation.as_str()) != focused.as_deref()
                         })
                     })
-                    .unwrap_or(chats.len() - 1);
-                let quiet = chats.remove(index);
-                live.close(&quiet.conversation);
+                    .unwrap_or(chats.views.len() - 1);
+                chats.views.remove(index);
             }
-            let ready_lane = !chats.is_empty() || focused.is_some();
+            let ready_lane = !chats.views.is_empty() || focused.is_some();
             let grant_wait = if ready_lane {
                 FOLLOW_GRANT_WAIT_MS
             } else {
@@ -1316,14 +1323,9 @@ impl RetainedCache {
                     if synced && selector.is_some() {
                         self.service_live_grant(workers, access, selected, &mut scheduled, budget)?;
                         if let Some(selected) = &scheduled {
-                            chats.retain(|chat| {
-                                if selected.owns(&chat.conversation) {
-                                    live.close(&chat.conversation);
-                                    false
-                                } else {
-                                    true
-                                }
-                            });
+                            chats
+                                .views
+                                .retain(|chat| !selected.owns(&chat.conversation));
                         }
                     }
                     let id = Id::new(&receiver).map_err(|_| ReadFailure::Protocol)?;
@@ -1331,8 +1333,7 @@ impl RetainedCache {
                         &connection,
                         &id,
                         access.access_epoch,
-                        &mut live,
-                        &mut chats,
+                        &mut chats.views,
                         withdrawn,
                         &mut on_withdrawn,
                     )?;
@@ -1351,7 +1352,6 @@ impl RetainedCache {
                             ending,
                             &offline,
                             &present,
-                            &mut live,
                             &mut chats,
                             focused.as_deref(),
                         );
@@ -1360,7 +1360,7 @@ impl RetainedCache {
                             &id,
                             access.access_epoch,
                             &present,
-                            &chats,
+                            &chats.views,
                             &mut catch_up,
                             withdrawn,
                             &mut on_withdrawn,
@@ -1445,13 +1445,12 @@ impl RetainedCache {
                     selected.retire();
                 }
             }
-            chats.retain(|chat| {
-                let keep = !removed.contains(&chat.conversation);
-                if !keep {
-                    live.close(&chat.conversation);
-                }
-                keep
-            });
+            chats
+                .views
+                .retain(|chat| !removed.contains(&chat.conversation));
+            for id in &removed {
+                chats.retry_at_ms.remove(id);
+            }
             let mut fresh = Vec::new();
             for id in removed {
                 // A replacement lists only the grants that remain. One missing
@@ -1502,7 +1501,10 @@ impl RetainedCache {
             let copied = last_present_ids(&ordered);
             for (conversation, _, _) in &present {
                 if copied.iter().any(|id| id == conversation)
-                    || chats.iter().any(|chat| &chat.conversation == conversation)
+                    || chats
+                        .views
+                        .iter()
+                        .any(|chat| &chat.conversation == conversation)
                 {
                     continue;
                 }
@@ -1522,7 +1524,6 @@ impl RetainedCache {
                 ending,
                 &offline,
                 &present,
-                &mut live,
                 &mut chats,
                 focused.as_deref(),
             );
@@ -1540,8 +1541,7 @@ impl RetainedCache {
                 &connection,
                 &id,
                 access.access_epoch,
-                &mut live,
-                &mut chats,
+                &mut chats.views,
                 withdrawn,
                 &mut on_withdrawn,
             )?;
@@ -1622,63 +1622,65 @@ impl RetainedCache {
         ending: &Arc<Stopping>,
         offline: &Arc<AtomicBool>,
         present: &[(String, String, i64)],
-        live: &mut LiveFollow,
-        chats: &mut Vec<FollowedChat>,
+        chats: &mut FollowedChats,
         focused: Option<&str>,
     ) {
         let chat_slots = native_follow_chat_slots(focused.is_some());
+        if chats.views.len() >= chat_slots {
+            return;
+        }
         let is_focused = |conversation: &str| Some(conversation) == focused;
         let ordered = present
             .iter()
             .filter(|(id, _, _)| is_focused(id))
             .chain(present.iter().filter(|(id, _, _)| !is_focused(id)));
-        for (conversation, _, _) in ordered {
-            if live.open_ids().iter().any(|id| id == conversation) {
-                continue;
+        let now = self.clock.elapsed_ms();
+        let Some((conversation, _, _)) = ordered
+            .filter(|(id, _, _)| !chats.views.iter().any(|chat| &chat.conversation == id))
+            .find(|(id, _, _)| chats.retry_at_ms.get(id).is_none_or(|retry| *retry <= now))
+        else {
+            return;
+        };
+        let Ok(id) = ConversationId::new(conversation) else {
+            return;
+        };
+        let session = match self.open_session(access, ending, offline) {
+            Ok(session) => session,
+            Err(error) => {
+                chats.retry_at_ms.insert(
+                    conversation.clone(),
+                    self.clock.elapsed_ms().saturating_add(CHAT_OPEN_BACKOFF_MS),
+                );
+                tracing::debug!(
+                    conversation,
+                    ?error,
+                    "retained Product chat connection ended"
+                );
+                return;
             }
-            if live.open_ids().len() >= chat_slots {
-                break;
+        };
+        let connection = GatewayConnection::new(session);
+        match connection.subscribe(&id) {
+            Ok(subscribed)
+                if matches!(
+                    subscribed.first,
+                    crate::read_only_sync::application::follow::Wait::View { .. }
+                ) =>
+            {
+                chats.retry_at_ms.remove(conversation);
+                tracing::debug!(conversation, "retained Product chat opened");
+                chats.views.push(FollowedChat {
+                    connection,
+                    conversation: conversation.clone(),
+                    pending: true,
+                });
             }
-            let _ = live.open(conversation);
-            let Ok(conversation_id) = ConversationId::new(conversation) else {
-                live.close(conversation);
-                continue;
-            };
-            let session = match self.open_session(access, ending, offline) {
-                Ok(session) => session,
-                Err(error) => {
-                    tracing::debug!(
-                        conversation,
-                        ?error,
-                        "retained Product chat connection ended"
-                    );
-                    live.close(conversation);
-                    continue;
-                }
-            };
-            let connection = GatewayConnection::new(session);
-            match connection.subscribe(&conversation_id) {
-                Ok(subscribed) => match subscribed.first {
-                    crate::read_only_sync::application::follow::Wait::Ended(_) => {
-                        live.close(conversation);
-                    }
-                    crate::read_only_sync::application::follow::Wait::View { .. } => {
-                        tracing::debug!(conversation, "retained Product chat opened");
-                        chats.push(FollowedChat {
-                            connection,
-                            conversation: conversation.clone(),
-                            pending: true,
-                        });
-                    }
-                },
-                Err(error) => {
-                    tracing::debug!(
-                        conversation,
-                        ?error,
-                        "retained Product chat subscribe ended"
-                    );
-                    live.close(conversation);
-                }
+            result => {
+                chats.retry_at_ms.insert(
+                    conversation.clone(),
+                    self.clock.elapsed_ms().saturating_add(CHAT_OPEN_BACKOFF_MS),
+                );
+                tracing::debug!(conversation, error = ?result.err(), "retained Product chat subscribe ended");
             }
         }
     }
@@ -1741,7 +1743,6 @@ impl RetainedCache {
         records: &GatewayConnection,
         receiver: &Id,
         epoch: u64,
-        live: &mut LiveFollow,
         chats: &mut Vec<FollowedChat>,
         withdrawn: &mut Vec<String>,
         on_withdrawn: &mut impl FnMut(&[String]),
@@ -1757,8 +1758,7 @@ impl RetainedCache {
                     chats[index].pending = true;
                 }
                 Ok(Some(crate::read_only_sync::application::follow::Wait::Ended(_))) => {
-                    let chat = chats.remove(index);
-                    live.close(&chat.conversation);
+                    chats.remove(index);
                     continue;
                 }
                 Ok(None) => {}
@@ -1781,8 +1781,7 @@ impl RetainedCache {
             on_withdrawn,
         )?;
         if copied == CopyStop::Gone {
-            let chat = chats.remove(index);
-            live.close(&chat.conversation);
+            chats.remove(index);
             return Ok(true);
         }
         chats[index].pending = copied == CopyStop::More;

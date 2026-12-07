@@ -38,6 +38,8 @@ const { values } = parseArgs({
     "retained-chats": { type: "string", default: "1" },
     "background-notes": { type: "string", default: "0" },
     "selected-live": { type: "boolean", default: false },
+    "cold-product": { type: "boolean", default: false },
+    "idle-ms": { type: "string", default: "0" },
   },
 })
 const route = values.route
@@ -46,6 +48,8 @@ const sessions = Number(values.sessions)
 const retainedChats = Number(values["retained-chats"])
 const backgroundNotes = Number(values["background-notes"])
 const selectedLive = values["selected-live"]
+const coldProduct = values["cold-product"]
+const idleMs = Number(values["idle-ms"])
 if (
   !["owner", "retained"].includes(route) ||
   !Number.isSafeInteger(samples) ||
@@ -55,11 +59,13 @@ if (
   ![1, 8, 9].includes(retainedChats) ||
   ![0, 64].includes(backgroundNotes) ||
   (backgroundNotes > 0 && retainedChats < 8) ||
-  (route === "owner" && (retainedChats !== 1 || selectedLive)) ||
+  ![0, 30000].includes(idleMs) ||
+  (idleMs > 0 && (route !== "retained" || process.platform !== "linux")) ||
+  (route === "owner" && (retainedChats !== 1 || selectedLive || coldProduct)) ||
   !values.output
 )
   throw new Error(
-    "Use --route owner|retained --output PATH [--samples 1000 --sessions 3 --binary-revision SHA] [--retained-chats 1|8|9 --background-notes 0|64 --selected-live]",
+    "Use --route owner|retained --output PATH [--samples 1000 --sessions 3 --binary-revision SHA] [--retained-chats 1|8|9 --background-notes 0|64 --selected-live --cold-product --idle-ms 0|30000]",
   )
 const agent = "claude"
 const binary = resolve(process.env.MCP_LIVE_NESSA ?? join(repoRoot, "target/debug/nessa"))
@@ -84,6 +90,8 @@ const report = {
   retainedChats: route === "retained" ? retainedChats : null,
   backgroundNotes,
   selectedLive,
+  coldProduct,
+  idleMs,
   plannedSamples: samples,
   plannedSessions: sessions,
   sessions: [],
@@ -383,10 +391,11 @@ async function runSession(browser, stack, nativePort, number, total) {
       )
       close.push(() => viewer.close())
       if (native) {
-        const expected =
-          1 +
-          Math.min(7 - Number(selectedLive), ids.length - Number(selectedLive)) +
-          Number(selectedLive)
+        const expected = coldProduct
+          ? 1 + Number(selectedLive)
+          : 1 +
+            Math.min(7 - Number(selectedLive), ids.length - Number(selectedLive)) +
+            Number(selectedLive)
         if (!(await waitFor(() => link.active() >= expected, 60_000))) {
           session.activeShapedConnections = link.active()
           throw new Error(
@@ -418,6 +427,26 @@ async function runSession(browser, stack, nativePort, number, total) {
       session.shapedConnections = link.count()
       if (!session.shapedConnections)
         throw new Error("No connection used the measured link")
+      if (idleMs) {
+        const pid = viewerGateway.server.pid
+        const cpuTicks = () => {
+          const stats = readFileSync("/proc/" + pid + "/stat", "utf8")
+          const fields = stats.slice(stats.lastIndexOf(")") + 2).split(" ")
+          return Number(fields[11]) + Number(fields[12])
+        }
+        const start = performance.now()
+        const ticks = cpuTicks()
+        const wire = link.bytes()
+        await sleep(idleMs)
+        const after = link.bytes()
+        session.idle = {
+          elapsedMs: performance.now() - start,
+          cpuTicks: cpuTicks() - ticks,
+          toOriginBytes: after.toOrigin - wire.toOrigin,
+          fromOriginBytes: after.fromOrigin - wire.fromOrigin,
+        }
+        save()
+      }
       const background = backgroundNotes ? ids[0] : null
       const wave = background ? "chat1898-background-" + randomUUID() : null
       let publishWave
