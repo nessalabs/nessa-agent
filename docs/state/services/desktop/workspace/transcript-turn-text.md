@@ -39,7 +39,7 @@ modelCheck:
 
 A long chat is drawn from two sources: the live view, which lists the newest
 turns and can start partway through its first one, and turns read earlier by
-place ([Lay out the whole chat and read its turns where the reader is](transcript-paging.md)).
+place ([Show a chat from its newest turn and read older turns as the reader nears them](transcript-paging.md)).
 They used to be joined by rules for each way the view could move. A view whose
 start moved forward inside a turn, with nothing read of that turn yet, threw
 away the text between the two starts. A head read landing after that joined
@@ -59,7 +59,7 @@ the turns held, cut by bytes against the new frame:
   exactly where the view begins. This holds only when the shown text reaches
   the new start; a turn still running may have grown past what was shown, and
   a piece that stops short would leave a hole, so nothing is held and the
-  stand-in reads the head again.
+  head is read again.
 - A head read from the gateway ends where the view starts even on a part's
   edge of a running turn: a page is current text, not text shown earlier.
 - A turn the frame does not list, before its first turn or between two it
@@ -86,7 +86,7 @@ A turn whose tool rows a frame had to cut to fit, and every turn of a frame
 that says it left something out, is not taken from that frame: what was held
 of it is let go too, and it is read whole. A page that brings a whole turn held already replaces it
 when it says something else of it. A place a page could not hold, as a page
-cut short says, is given up: no stand-in asks for it again, and the chat says
+cut short says, is given up: it is not asked for again, and the chat says
 something was left out.
 
 What was shown is always the held piece joined to the frame before, so a cut
@@ -94,7 +94,7 @@ never depends on whether anything was held.
 
 A read for a turn's head asks for the text before the point its known text
 starts at. The page is joined only if that point is still where the known text
-starts when it lands; otherwise it is dropped, and the stand-in asks again after a pause: a read
+starts when it lands; otherwise it is dropped, and it is asked for again after a pause: a read
 that changes nothing held is no progress, so it is not asked again at once. A
 read for a turn not shown at all is cut against the frame it lands in, like
 any held text.
@@ -107,7 +107,7 @@ they land.
 stateDiagram-v2
  [*] --> Shown
  Shown --> Shown: A frame lists less / what it no longer lists is held, cut at its start
- Shown --> Reading: A stand-in or head is drawn / ask before where its known text starts
+ Shown --> Reading: The reader nears the first turn shown / ask before where its known text starts
  Reading --> Shown: Page lands where its turn's text starts / joined, cut against the frame
  Reading --> Shown: Page lands elsewhere or for a history let go / dropped
  Shown --> Shown: Another incarnation or a refusal / history let go

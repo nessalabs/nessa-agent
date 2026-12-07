@@ -109,13 +109,11 @@ export const screens = [
       await scroller.evaluate((element) => {
         element.scrollTop = Math.max(0, element.scrollTop - element.clientHeight * 3)
       })
-      await page.locator(css.unreadTurn).first().waitFor()
-      await page.locator(`${css.transcriptToTop}:not([aria-hidden="true"])`).waitFor()
+      await page.waitForTimeout(300)
       const box = await scroller.boundingBox()
       if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     },
     sources: [
-      "src/desktop/ui/skeleton.",
       "src/desktop/workspace/ui/transcript/",
       "src/desktop/workspace/adapters/in-memory/seeded-workspace.ts",
       "nessa-ui-revision",
