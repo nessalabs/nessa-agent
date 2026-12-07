@@ -28,6 +28,9 @@ The standalone reader services ready views between its record pages. The grant c
 complete frame whose copies reached their heads. The record checkpoint marks
 the prefix already copied for each conversation. The Product grant subscription
 sends its frames from the opening cursor, or sends a replacement snapshot.
+The origin identifies a grant revision with its journal sequence. A matching
+nonzero revision, capabilities and stream incarnation can carry a copy forward
+when successive frames repeat that grant.
 
 | Current state | Input | Effects | Next state | Check |
 |---|---|---|---|---|

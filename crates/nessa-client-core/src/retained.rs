@@ -952,8 +952,6 @@ impl PendingGrant {
             .into_iter()
             .filter(|entry| !same_incarnation || !current.contains(entry))
             .map(|grant| {
-                // A nonzero policy revision is the origin's grant journal sequence.
-                // The same entry can recur in newer frames from the opening cursor.
                 if let Some(index) = previous.iter().position(|copy| {
                     grant.2 > 0 && copy.grant == grant && copy.status != CopyStop::Gone
                 }) {
@@ -1492,10 +1490,6 @@ impl RetainedCache {
                     }
                 };
                 if !changed.complete {
-                    // `replaces` describes the whole snapshot, not each page.
-                    // A later page of the same snapshot appends. A new snapshot
-                    // starts the staging buffer over. The cursor stays until a
-                    // complete frame is stored.
                     stage_grant_page(
                         &mut staged,
                         &mut staged_bytes,
@@ -1531,8 +1525,6 @@ impl RetainedCache {
                     .position
                     .parse()
                     .map_err(|_| ReadFailure::Protocol)?;
-                // A revoke lands even when a later copy cannot. The cursor stays,
-                // so the addition is asked again.
                 let removed = self
                     .cache
                     .withdraw_grant_entries(&receiver, changed.replaces, &ordered)
@@ -1555,9 +1547,6 @@ impl RetainedCache {
                 }
                 let mut fresh = Vec::new();
                 for id in removed {
-                    // A replacement lists only the grants that remain. One missing
-                    // from it was revoked. A chat the follow rule skips is still
-                    // present in the frame, so it is not reported as a revoke.
                     if revoked_by_gateway(&id, changed.replaces, &entries) {
                         fresh.push(id);
                     }
