@@ -4580,3 +4580,59 @@ fn spec_ttoken_012_a_refused_team_turn_shows_budget_exhausted_in_place_of_its_ow
     completed.scheduling[2].cause = SchedulingCause::ExecutionSettled;
     assert_eq!(read(completed, outcome.encode()).budget_exhausted, None);
 }
+
+/// A steering message shows where its reply is (target and offset) exactly
+/// while it is injected: a steer that waits or fell back to a turn of its own
+/// shows neither, though its offset was saved at admission. A stop after
+/// injection leaves it injected. Every stage, with and without a later stop,
+/// is read on open.
+#[test]
+fn a_steering_message_shows_its_target_and_offset_only_while_injected() {
+    let stages = [
+        InvocationStage::Queued,
+        InvocationStage::Running,
+        InvocationStage::Injected,
+        InvocationStage::Settled,
+        InvocationStage::Cancelled,
+    ];
+    for stage in stages {
+        for stopped_after in [false, true] {
+            let mut record = scheduled("execution", stage, Some("active-turn"));
+            if stopped_after {
+                let mut stop = record.scheduling.last().unwrap().clone();
+                stop.before = Some(stage);
+                stop.stage = InvocationStage::Cancelled;
+                stop.cause = SchedulingCause::Withdrawn;
+                stop.actor = Some(record.actor.clone());
+                record.scheduling.push(stop);
+            }
+            let mut opened = empty_history();
+            let mut preceding = review_snapshot(Vec::new()).invocations.remove(0);
+            preceding.request.execution_id = ExecutionId::new("active-turn").unwrap();
+            opened.invocations.push(preceding);
+            opened.invocations.push(record);
+            let view = opened_on(&opened).read();
+            let message = view
+                .messages
+                .iter()
+                .find(|message| message.execution_id == "execution")
+                .expect("message");
+            let injected = message.status == ConversationMessageStatus::Injected;
+            assert_eq!(
+                injected,
+                stage == InvocationStage::Injected,
+                "{stage:?} stopped {stopped_after}"
+            );
+            assert_eq!(
+                message.steering_target.is_some(),
+                injected,
+                "{stage:?} stopped {stopped_after}: target"
+            );
+            assert_eq!(
+                message.steering_offset.is_some(),
+                injected,
+                "{stage:?} stopped {stopped_after}: offset"
+            );
+        }
+    }
+}
