@@ -100,9 +100,9 @@ work:
 modelCheck:
   sourceRevision: "cf177f7e809decf513ef09754bfcb1931671c3d2"
   checker: tlc-1.7.4
-  date: 2026-12-07T01:05:33.674Z
+  date: 2026-12-07T04:59:54.641Z
   config: tla/services/gateway/AgentAccountSignIn.cfg
-  modelDigest: 67d50b9ec029a792f21b5b91e4d0daf672ccfe79f279eeca11f09d4a8d2aa63f
+  modelDigest: cdb845c4df56484bfea0c3b5057a6033e55f824e5dd0a8ccbbe08ad4c8204217
   states: 1817
   held:
     - TypeOK
@@ -133,7 +133,7 @@ answers once per agent.
 
 | Fact | Owner | Keyed by |
 | --- | --- | --- |
-| Whether a status check may run for an account | the account registry's admission, purpose `status` ([the plan](../../../design/agent-accounts.md#admission-leases-and-processes)) | agent and account |
+| Whether a status check may run for an account | the account registry's admission, purpose `status` ([the plan](../../../design/agent-accounts.md#admission-leases-and-processes)); the model uses the account view's `Admissible` block it shares word for word with the registry and chat models | agent and account |
 | Whether an account has a login, and when it expires | the agent's status check, run with that account's environment | agent and account |
 | The account's sign-in version | the account's own credential stamp; for an API key account, its own keychain item's stamp | agent and account |
 | Which stored credential an account reads | Nessa's credential source, read per account | agent and account |

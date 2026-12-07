@@ -170,8 +170,8 @@ model:
     GoBusy: "The next turn goes busy on the harness it checked earlier."
     Suspend: "The conversation service suspends an idle harness on the removed
       account; its process ends and its lease and record go."
-    EndOld: "The start ends a process group an older gateway run recorded, and
-      deletes its record."
+    EndOld: "While starting, before it serves, the gateway ends a process group an
+      older gateway run recorded, and deletes its record."
     RenameRead: "The person reads the account and its revision."
     Rename: "The rename commits the new label and moves the revision."
     RefuseRename: "The revision moved or the label is taken, so the rename is refused."
@@ -190,9 +190,9 @@ model:
 modelCheck:
   sourceRevision: "cf177f7e809decf513ef09754bfcb1931671c3d2"
   checker: tlc-1.7.4
-  date: 2026-12-07T01:39:28.619Z
+  date: 2026-12-07T04:59:55.878Z
   config: tla/services/gateway/AgentAccounts.cfg
-  modelDigest: 075e188c1930ed53ce922bc29f4e48b1e699a31a891f401a1786058b19eda5e4
+  modelDigest: 9d5f289f7df4a5adbc2457a0baf3f0a2bc17e79f283beaaf80a9ed27563f1a22
   states: 1970
   held:
     - TypeOK
@@ -374,10 +374,16 @@ account, grants the lease, and writes the durable process record, in one step
 under the same lock that marks an account removing. The record is written
 before the process starts, and gains the process group once it is spawned.
 
-The admission answers yes only while the row is active, with one exception:
-the removal's own logout runs on a removing row. Every other purpose but the
-eraser, a status check and the logout also needs the account signed in; this
-page has no sign-in, and the sign-in page owns that part.
+The admission's answer is `Admissible(presence, signedIn, purpose)`, written
+once in an "account view" block that this model,
+[a chat's account](conversation-account.md) and
+[an account's sign-in](agent-account-sign-in.md) share word for word
+(`scripts/state-docs/account-view.test.mjs` fails if they drift). It answers
+yes while the account is active, with one exception: the removal's own logout,
+the one purpose admitted on a removing row. A turn, resume, read, delivery,
+app call or warm-up also needs the account signed in; the eraser and a status
+check do not. This model keeps no sign-in state and passes "signed in" as
+true; the sign-in page owns that part.
 
 If the check and the grant were two steps, a removal could mark the account
 between them, and the opening would then hold a lease on an account that is
@@ -533,7 +539,8 @@ plain safety rule so their runs end with a named result.
 - Ending a process group at start ends every process in it. A harness that
   started its own separate group is not covered; the plan's harnesses do not.
 - A terminal sign-in makes the folder again only between the row delete and
-  the sweep after the removal. One still open after that sweep would leave a
+  the sweep after the removal, and, after the sweep, only for one account
+  after the model's one crash (to keep the state space in bounds). One still open after that sweep would leave a
   folder with no row until the next start sweep; nothing opens it, because
   the account id is never reused. The person is told to sign out in that
   agent if they had a sign-in open.

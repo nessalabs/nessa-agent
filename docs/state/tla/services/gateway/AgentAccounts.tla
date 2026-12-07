@@ -20,6 +20,17 @@ SweepAtStart == TRUE      \* FALSE: the gateway serves before the start sweep, a
 SweepAfterRemoval == TRUE \* FALSE: a removal finishes without sweeping its account's folder path again
 SweepOwnPath == TRUE      \* FALSE: the sweep after a removal deletes every account folder that has no row
 
+\* BEGIN account view (agent-accounts.md, "One account view, one admission rule").
+\* The same lines are in AgentAccounts, ConversationAccount and
+\* AgentAccountSignIn; scripts/state-docs/account-view.test.mjs checks they agree.
+Presences == {"active", "removing", "gone"}
+SignInPurposes == {"turn", "resume", "read", "delivery", "app", "warmup"}
+Purposes == SignInPurposes \cup {"erase", "status", "logout"}
+Admissible(presence, signedIn, purpose) ==
+  \/ presence = "active" /\ purpose # "logout" /\ (purpose \in SignInPurposes => signedIn)
+  \/ presence = "removing" /\ purpose = "logout"
+\* END account view
+
 Accts == {Acct1, Acct2}
 Ids == {Default} \cup Accts
 Labels == {"p", "w", "x"}
@@ -86,7 +97,9 @@ Alive(l) == lpc[l] \in {"Busy", "Warm", "Stray", "Lost"}
 Leased(a) == \E l \in Opens : Target(l) = a /\ Held(l)
 Running(a) == \E l \in Opens : Target(l) = a /\ Alive(l)
 OldRunning(a) == \E l \in Opens : Target(l) = a /\ lpc[l] = "Lost"
-Admitted(l) == row[Target(l)] = "Active"
+Presence(a) == CASE row[a] = "Active" -> "active" [] row[a] = "Removing" -> "removing" [] OTHER -> "gone"
+\* The registry model keeps no sign-in state; the sign-in model owns it.
+Admitted(l) == Admissible(Presence(Target(l)), TRUE, Kind(l))
 LabelFree(a, x) == ~LabelCheck \/ \A b \in Ids \ {a} : row[b] = "None" \/ label[b] # x
 Gone(a) == rm[a] \in {"Deleted", "Removed"}
 LateLogin(a) == a = Acct1 /\ crashes = 1
@@ -206,6 +219,7 @@ Suspend(l) ==
 \* way a process from before the restart ends in this model.
 EndOld(l) ==
   /\ ReapOld
+  /\ ReapBeforeServe => starting
   /\ lpc[l] = "Lost"
   /\ lpc' = [lpc EXCEPT ![l] = "Ended"]
   /\ UNCHANGED <<row, folder, label, rev, add, rm, granted, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
@@ -253,6 +267,7 @@ MarkRemoving(a) ==
 Logout(a) ==
   /\ Serving
   /\ rm[a] = "Waiting"
+  /\ Admissible(Presence(a), TRUE, "logout")
   /\ WaitLeases => ~Leased(a)
   /\ ~ReapOld => ~OldRunning(a)
   /\ rm' = [rm EXCEPT ![a] = "LoggedOut"]

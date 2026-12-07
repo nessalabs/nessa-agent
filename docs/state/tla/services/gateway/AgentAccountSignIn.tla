@@ -3,6 +3,17 @@ EXTENDS Naturals, FiniteSets
 
 CONSTANTS MaxTurns, MaxSettles, MaxVersion, MaxEvents
 
+\* BEGIN account view (agent-accounts.md, "One account view, one admission rule").
+\* The same lines are in AgentAccounts, ConversationAccount and
+\* AgentAccountSignIn; scripts/state-docs/account-view.test.mjs checks they agree.
+Presences == {"active", "removing", "gone"}
+SignInPurposes == {"turn", "resume", "read", "delivery", "app", "warmup"}
+Purposes == SignInPurposes \cup {"erase", "status", "logout"}
+Admissible(presence, signedIn, purpose) ==
+  \/ presence = "active" /\ purpose # "logout" /\ (purpose \in SignInPurposes => signedIn)
+  \/ presence = "removing" /\ purpose = "logout"
+\* END account view
+
 Accounts == {"personal", "work", "key"}
 Kind == [personal |-> "default", work |-> "folder", key |-> "apiKey"]
 NessaItem == TRUE
@@ -86,7 +97,8 @@ ProbeWith(a, s) ==
     \/ Kind[a] # "default" /\ CredentialWith(a, s) = "nessa"
     \/ login[ProbeHome(a)] # "none"
 
-StatusAdmitted(a) == present[a]
+\* Removal is one step here, so an account is active or gone.
+StatusAdmitted(a) == Admissible(IF present[a] THEN "active" ELSE "gone", FALSE, "status")
 
 ProbeSaysSignedIn(a) == StatusAdmitted(a) /\ ProbeWith(a, NessaItem)
 

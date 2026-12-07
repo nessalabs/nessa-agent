@@ -24,6 +24,17 @@ ForkRefusesGone == TRUE          \* FALSE: a fork whose source account the rule 
 KeepWords == TRUE                \* FALSE: a refused or given-up switch opening clears the words a refused send kept
 TransferWhenIdle == TRUE         \* FALSE: an owner transfer that keeps the account goes through while a turn runs or is owed
 
+\* BEGIN account view (agent-accounts.md, "One account view, one admission rule").
+\* The same lines are in AgentAccounts, ConversationAccount and
+\* AgentAccountSignIn; scripts/state-docs/account-view.test.mjs checks they agree.
+Presences == {"active", "removing", "gone"}
+SignInPurposes == {"turn", "resume", "read", "delivery", "app", "warmup"}
+Purposes == SignInPurposes \cup {"erase", "status", "logout"}
+Admissible(presence, signedIn, purpose) ==
+  \/ presence = "active" /\ purpose # "logout" /\ (purpose \in SignInPurposes => signedIn)
+  \/ presence = "removing" /\ purpose = "logout"
+\* END account view
+
 Agents == {"g1", "g2"}
 Accounts == {"a1", "a2", "b1"}
 AgentOf == [a \in Accounts |-> IF a = "b1" THEN "g2" ELSE "g1"]
@@ -155,9 +166,10 @@ ControlScope ==
 
 Pending == {v \in Vers : status[v] = "pending"}
 NoPending == Pending = {}
-Admits(a) == ~AdmitChecksAccount \/ Ready(a)
-EraserAdmits(a) ==
-  ~AdmitChecksAccount \/ IF EraserNeedsRowOnly THEN Active(a) ELSE Ready(a)
+Presence(a) == IF Active(a) THEN "active" ELSE acct[a]
+AdmitsFor(a, purpose) == ~AdmitChecksAccount \/ Admissible(Presence(a), Ready(a), purpose)
+Admits(a) == AdmitsFor(a, "turn")
+EraserAdmits(a) == AdmitsFor(a, IF EraserNeedsRowOnly THEN "erase" ELSE "turn")
 Between == turn = "idle" /\ side = "none" /\ ~admitting
 Quiet == chat = "live" /\ Between /\ NoPending
 Leased(a) ==
@@ -349,7 +361,7 @@ Deliver ==
 
 Read ==
   /\ Quiet
-  /\ ~ReadUsesAdmission \/ Admits(committed)
+  /\ ~ReadUsesAdmission \/ AdmitsFor(committed, "read")
   /\ side' = "reading" /\ sideOn' = committed
   /\ badOpen' = (badOpen \/ ~Ready(committed))
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,

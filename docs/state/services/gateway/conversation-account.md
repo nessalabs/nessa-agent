@@ -9,10 +9,12 @@ summary: "Each chat runs on one committed agent account. One rule, account_for,
   switch, profile, owner transfer, fork), and every change goes through the
   switch journal between turns. The chat's history decides whether a switch
   happened; an opening is given up only after its process is confirmed stopped.
-  Every opening starts only through the one admission, and a send's admission
-  and launch hold the same lock a suspension takes. The eraser needs the
-  account's row, not a sign-in, and a deleted chat on a removed account settles
-  as erased. A usage limit only names the account."
+  Every opening starts only through the one admission, whose answer is the
+  account view's Admissible(presence, signedIn, purpose) shared with the
+  registry and sign-in models, and a send's admission and launch hold the same
+  lock a suspension takes. The eraser needs the account's row, not a sign-in,
+  and a deleted chat on a removed account settles as erased. A usage limit only
+  names the account."
 sources:
   - docs/design/agent-accounts.md
   - docs/design/conversation-handoffs.md
@@ -240,9 +242,9 @@ work:
 modelCheck:
   sourceRevision: "cf177f7e809decf513ef09754bfcb1931671c3d2"
   checker: tlc-1.7.4
-  date: 2026-12-07T01:55:21.004Z
+  date: 2026-12-07T04:59:56.993Z
   config: tla/services/gateway/ConversationAccount.cfg
-  modelDigest: af1960934f278ed2a825de6161df685b8fb4718af58b476d947216133d659ae6
+  modelDigest: ae8261fb7ae768cebf49f563950ac6f99777d9818348db82488e3eff584eed5e
   states: 1943
   held:
     - TypeOK
@@ -612,12 +614,3 @@ stood beside the history as a second authority for whether a switch happened;
 that a next turn could race a suspension; and that a change of agent was never
 explored for a group chat or with a scheduled continuation. Each is fixed
 above and has a control or a witness.
-
-## Open questions for the plan
-
-- The plan should say that an owner transfer is refused while a switch is
-  pending, and that a transfer's rebind is retried rather than given up (see
-  "When the agent or the owner changes").
-- Whether the sign-in card offers to send the interrupted turn's words again
-  after a sign-in refusal is not decided; the model keeps words only for a
-  send refused before launch.
