@@ -1254,6 +1254,17 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   `activity`, `decided`. Rule:
   [issue-decision-answer](../../docs/state/services/desktop/workspace/issue-decision-answer.md).
 
+## Shared work
+
+- [ ] A directly shared issue keeps its unsent comment through a gateway
+  disconnect and reconnect. The comment can be posted once the gateway is back.
+- [ ] A chat link in that issue opens the chat on the gateway that shared it.
+- [ ] Linked organization members are named even when local IDs collide.
+- [ ] Updating a different gateway's share snapshot leaves the open project's
+  task feed at one subscription.
+
+_Check:_ `shared-work.mjs` drives all four in Chromium and WebKit.
+
 ## Issues: project tabs
 
 - [ ] **A project opens on its lead.** A single click on a project row shows

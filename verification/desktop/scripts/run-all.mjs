@@ -53,6 +53,7 @@ const functional = [
   "panel-list-follow",
   "linked-devices",
   "share-dialog",
+  "shared-work",
   "session-rows",
   "settings-page",
   "widgets",

@@ -21,11 +21,13 @@ export function SharedIssue({
   issueId,
   gatewayId,
   share: opened,
+  onOpenChat,
   onClose,
 }: {
   issueId: string
   gatewayId?: string
   share: Share | undefined
+  onOpenChat: (sessionId: string) => void
   onClose: () => void
 }) {
   const work = { kind: "issue", id: issueId } as const
@@ -82,7 +84,7 @@ export function SharedIssue({
             onRefused={(error) => {
               if (lostAccess(error)) refuse()
             }}
-            onOpenThread={() => undefined}
+            onOpenThread={onOpenChat}
             onOpenIssue={() => undefined}
           />
         </IssuePage>

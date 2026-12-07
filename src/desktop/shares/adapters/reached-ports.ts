@@ -26,10 +26,12 @@ export interface ReachedClients<W extends GuestSource> {
    * it: its registry entry and the window's client there. `last` is the
    * entry last found, which the window may reach again.
    */
-  organization(
-    last?: string,
-  ): Promise<
-    | { readonly gatewayId: string; readonly client: NessaClient }
+  organization(last?: string): Promise<
+    | {
+        readonly gatewayId: string
+        readonly organizationId: string
+        readonly client: NessaClient
+      }
     | "unlinked"
     | "unreachable"
   >
@@ -89,10 +91,13 @@ export function reachedPorts<W extends GuestSource>(
       if (url === undefined) return "unreachable"
       return {
         id: `${found.gatewayId}#${clientId(found.client)}#${clientId(laptop)}`,
+        organizationId: found.organizationId,
         offers: async () => {
           const { gatewayKey: own } = await laptop.org.linkStatus()
           const { offers } = await found.client.shares.offers()
-          return { offers: offers.filter((offer) => offer.gatewayKey !== own) }
+          return {
+            offers: offers.filter((offer) => offer.gatewayKey !== own),
+          }
         },
         reaches: (changed) =>
           guestReaches({
