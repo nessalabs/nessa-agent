@@ -8,8 +8,6 @@
 //! Nothing here reads a secret. `find-generic-password` without `-w` prints the
 //! item's attributes and never its data, so the server never handles the token
 //! and the keychain never prompts to release one.
-// A process adapter: it starts and holds subprocesses for a port its caller
-// owns (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
 
 #[cfg(target_os = "macos")]
