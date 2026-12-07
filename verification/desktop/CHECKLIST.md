@@ -1337,8 +1337,8 @@ _Check:_ `shared-work.mjs` drives all four in Chromium and WebKit.
   "done/total". _Check:_ stress step `turnProgress`.
 - [ ] **A task page reads like the mock.** A task with no comments goes from
   the owner row straight to Comments and the comment box, with no "No comments
-  yet." line, and the box sits flush under the header; with comments it sits
-  on the rail. The Comment button never looks disabled: an empty send puts the
+  yet." line, and the box keeps the rail's column (34px in) whatever the rail
+  holds, so it never jumps. The Comment button never looks disabled: an empty send puts the
   caret in the box. _Check:_ `task-page-shots.mjs --mock <project tabs mock>`
   (new, comments, Activity, dark and light, beside the mock).
 

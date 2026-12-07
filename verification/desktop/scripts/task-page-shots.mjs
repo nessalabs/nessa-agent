@@ -27,8 +27,8 @@ and beside-<state>.png for the dark shots.
 
 Checks, per state:
   quiet       no "No comments yet." line; the comment box's button never
-              looks disabled; the box sits under the header, not off the rail
-              when there is nothing on the rail`,
+              looks disabled; the box keeps the rail's column (34px in),
+              whether or not the rail has anything on it`,
 }
 
 const size = { width: 1440, height: 900 }
@@ -106,8 +106,8 @@ async function quiet(page) {
   if (facts.emptyLine) throw new Error('the page shows "No comments yet."')
   if (facts.disabled || facts.opacity < 1)
     throw new Error(`the comment button looks disabled: ${JSON.stringify(facts)}`)
-  if (facts.rail === 0 && Math.abs(facts.offset) > 1)
-    throw new Error(`the comment box sits off an empty rail: ${JSON.stringify(facts)}`)
+  if (Math.abs(facts.offset - 34) > 1)
+    throw new Error(`the comment box left the rail's column: ${JSON.stringify(facts)}`)
   return facts
 }
 
