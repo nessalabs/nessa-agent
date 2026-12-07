@@ -67,19 +67,33 @@ Two vendor features are deliberately not used:
 
 ## The model
 
+Two rules carry the design. Each fact has one owner.
+
+1. **The account registry owns every process that touches an account
+   folder.** A harness, the eraser, a status check and a logout all start
+   through one admission that checks the account and takes a lease. Nothing
+   else opens a folder.
+2. **One function decides a chat's account.** Every path that sets a chat's
+   owner, agent or account (create, switch, profile, owner transfer, fork, a
+   thread an agent starts) asks the same rule and goes through the switch
+   journal. No path writes the account by itself.
+
 ### Agent account
 
 | Field | Meaning |
 | --- | --- |
 | `id` | `acct_` + 10 base32 characters, or `default` |
 | `agent` | `claude` or `codex` (OpenCode and Kiro in phase 4) |
-| `owner` | the person who added it; only their own chats may run on it |
-| `label` | what the person calls it ("Personal", "Work"); unique per agent |
+| `owner` | the person who added it; only chats that person owns may run on it |
+| `label` | what the person calls it ("Personal", "Work"); unique per agent and owner |
 | `kind` | `default`, `folder` or `apiKey` |
+| `state` | `active` or `removing` |
 | `revision` | moves on every committed change of the account |
 
-- `default` is today's behaviour exactly: the gateway's inherited home and
-  login variables. It always exists, cannot be removed, and can be renamed.
+- `default` is today's behaviour: the gateway's inherited home and login
+  variables, and Nessa's stored credential. It always exists, cannot be
+  removed, and can be renamed. It is the only account a group-owned chat may
+  use.
 - `folder` gets a directory Nessa creates with mode 0700 under the gateway's
   data directory: `accounts/<agent>/<id>/`. The person never sees or types the
   path. Its login is whatever the agent's own login wrote there.
@@ -88,87 +102,147 @@ Two vendor features are deliberately not used:
   key by writing it in plain text into `CODEX_HOME/auth.json`, so a Codex key
   stays on the `default` account as today.
 
-One owner: the gateway's **account registry** (`nessa-gateway::agents::accounts`).
-It decides what accounts exist, makes and deletes folders, and answers which
-environment an account launches with. Its rows live in the gateway's local
-store. No secret is in a row.
+The **account registry** (`nessa-gateway::agents::accounts`) owns rows,
+folders, keys and admission. Its rows live in the gateway's local store, with
+no secret in a row. It is the only writer and deleter of an account's keychain
+item; phase 1 moves the desktop's Claude key save (`save_api_key.rs`) onto
+`agentAccount.setKey`, after checking why that save was put in the desktop
+(Keychain access prompts are the likely reason).
 
 Name check: `ModelAccount` (team API keys behind the egress) and
 `AgentProfile` (team chat presets) already exist. This is `AgentAccount`,
-wire prefix `agentAccount.*`, and it is personal and per gateway.
+wire prefix `agentAccount.*`, and it is personal.
 
-### Where an account lives
+### Where an account can run
 
-An account belongs to the gateway it was made on. A personal subscription
-login therefore stays on the person's own machine. A Cloud Box or another
-gateway has its own accounts; signing in there happens inside that box, and
-phase 3 shows that case without a Terminal button.
+An account belongs to the gateway it was made on and to the person who made
+it. A personal subscription login therefore stays on that person's machine
+and under that person's chats.
+
+- A group-owned or shared chat, and every chat on a team gateway, runs on
+  `default` only (and the team's model accounts behind it).
+- A chat whose harness runs on another host (a sandbox runner, a Cloud Box, an
+  SSH host) may use `default` or a Claude `apiKey` account. A folder does not
+  exist there, and a host's own `apiKeyHelper` outranks a folder login.
+- Signing a folder account in on a remote machine would need a relayed
+  device-code login. That waits on Anthropic's answer above.
+
+### Admission, leases and processes
+
+Every opening goes through one admission in the registry:
+`admit(account, purpose)` with purpose `turn`, `resume`, `read`, `delivery`,
+`app`, `erase`, `status` or `logout`.
+
+- It answers yes only while the row is `active`, and for every purpose but
+  `erase`, `status` and `logout`, only while the account is signed in. The
+  eraser needs the folder, not a login.
+- On yes it takes a lease and writes a durable **process record** before the
+  process starts: account, purpose, gateway run id, and once spawned the
+  process group id and start time.
+- When the process ends, the lease and the record go.
+- At start, before serving anything, the registry reads records from older
+  gateway runs. Harnesses are their own process group (`process_group(0)`)
+  and can outlive a killed gateway. For each record whose group still runs
+  with the same start time, the registry ends that group, then deletes the
+  record. "No process from before the restart" is therefore something the
+  gateway does, not something it waits for.
+
+A running turn's slot belongs to the conversation service. The registry never
+ends a busy harness. To end idle harnesses it asks the conversation service,
+which suspends through the same submission lock a send takes
+(`stop_and_release(..., AgentEnd::Suspend)`), so a next turn and a suspension
+cannot both win.
 
 ### Sign-in state
 
-Not stored. The registry asks the agent itself, with the account's
-environment:
+The registry asks the agent itself, through an admitted `status` process with
+the account's environment and the CLI the pinned harness ships:
 
-- Claude: `claude auth status` (exit code, `authMethod`, `loginExpiresAt`) run
-  with `CLAUDE_CONFIG_DIR` set, using the CLI that the pinned harness ships.
-- Codex: `codex login status` with `CODEX_HOME` set (already done today for
-  the one home).
+- Claude: `claude auth status` (exit code, and `loginExpiresAt` when the
+  shipped CLI has it; phase 1 checks this).
+- Codex: `codex login status` with `CODEX_HOME` set.
 - `apiKey`: the key exists.
 
-The existing refused-sign-in evidence (`RefusedSignIns`) is keyed by agent
-today. It becomes keyed by `(agent, account)`, so a refused Work login never
-marks Personal as signed out, and signing in to Personal never clears Work's
-card.
+Status checks share the existing single probe slot and its 5 second deadline.
+
+Refused-sign-in evidence (`RefusedSignIns`) is keyed by `(agent, account)`. A
+settled turn reports its account. A result for a removed account is ignored,
+and removal drops that account's evidence. So a refused Work login never marks
+Personal signed out, and signing in to Personal never clears Work's card.
+
+An account's sign-in version is its own credential stamp: the folder's
+`.credentials.json` modified time, or on macOS the modified date of the
+Keychain item keyed to that folder (as `keychain_version` reads it today); for
+`apiKey`, the keychain item's stamp; for `default`, today's `sign_in_version`.
+A revoked login cannot refresh, so its stamp does not move until someone
+signs in. The stamp can also move for other reasons (a successful refresh,
+an MCP sign-in stored in the same place). Then the card clears early and comes
+back on the next refused turn; it never stays up after a real sign-in.
+
+Setup (`GET /onboarding/agents`) keeps asking about the `default` account.
+Settings › Accounts shows every account.
 
 ### Launch
 
-The conversation's account is resolved at every harness open, like its model.
-`provider_for_fixed` takes the account and builds the environment:
+The launch identity is `(agent, account, model)`. It is a parameter of
+`ConversationAgentSource` and of the one provider builder, which the agent-core
+refactor introduces. Every place that builds a launch takes it:
+`provider_for_fixed`, `provider_for_managed_adapter`, `resolve`, the
+`resolve_for` default shortcut, `resolve_placed`/`resolve_briefed`, the
+eraser (`erase_with`/`erase_in`; `ProviderSessionEraser::erase` gains the
+identity), and the readiness probes (`managed_evidence`, `observe_keyed`).
 
-| Kind | Vendor home variable | Login variables (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CODEX_API_KEY`, `OPENAI_API_KEY`) |
-| --- | --- | --- |
-| `default` | inherited, as today | inherited, as today |
-| `folder` | the account's folder | all removed, so the folder's login is the one used (Claude ranks environment keys above `/login`) |
-| `apiKey` (Claude) | a fresh empty folder per account, so no stray login is read | only the account's key |
+| Kind | Vendor home variable | Login variables (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CODEX_API_KEY`, `OPENAI_API_KEY`) | Nessa's stored credential |
+| --- | --- | --- | --- |
+| `default` | inherited, as today | inherited, as today | today's items |
+| `folder` | the account's folder | all removed (Claude ranks them above `/login`) | none |
+| `apiKey` (Claude) | a fresh empty folder per account | only the account's key | its own item |
 
-Nessa's own stored credential (`AgentCredentialSource`, injected at every
-open by `CredentialedClaudeProvider`) is read per account: `default` reads
-today's items, `apiKey` reads its own item, `folder` reads none. Without that,
-a stored key would outrank the folder's login and a Work chat would run on
-the default key.
-
-Five places build a provider today (`provider_for_fixed`,
-`provider_for_managed_adapter`, `resolve`, the `resolve_for` default
-shortcut, `resolve_placed`/`resolve_briefed`), and readiness is cloned from
-the default. The account becomes a parameter of `ConversationAgentSource` and
-of the one provider builder, so the compiler makes every path take it. This
-lands inside the agent-core refactor if that refactor goes first.
-
-Every opening, not only a turn, goes through one admission that checks the
-account and takes a lease: a turn, a resume after restart, a read, a
-scheduled delivery, an app call, and the eraser that deletes a chat's native
-session (which lives in that account's folder).
+`AgentCredentialSource::read` takes the account. Without that, a stored key
+would outrank the folder's login and a Work chat would run on the default key.
 
 ### A chat's account
 
-- `Conversation.account` sits beside `agent` and `model`, never null; old
-  stores are reset, not migrated (alpha rule).
-- A project's `ChannelDefaults` gains one default account per agent. A new
-  chat takes it; with none set it takes `default`.
-- A scheduled usage-limit continuation records the account it was blocked on.
+`Conversation.account` sits beside `agent` and `model`, never null. Old stores
+are reset, not migrated (alpha rule). The deletion record (`deletions`) and
+the scheduled continuation also record the account.
+
+The one rule, `account_for(owner, agent, requested)`:
+
+- A `requested` account is kept only if it is active, belongs to `agent`, and
+  `owner` is the person who owns it.
+- Otherwise the answer is the owner's default for `agent`: the person's own
+  default account per agent (kept per person, not in `ChannelDefaults`), or
+  `default` for a group owner.
+
+Who calls it:
+
+| Path | `requested` | Applied |
+| --- | --- | --- |
+| New chat | the person's default for the agent | at create |
+| Switch from the composer | the picked account | through the switch journal, between turns |
+| Change of agent, team profile (`conversation.setProfile`) | none | through the switch journal |
+| Owner transfer (`owner.transfer`) | the chat's account | through the switch journal; a move to a group lands on `default` |
+| Fork, a thread an agent starts | the source chat's account | at create; refused with `account_unavailable` instead of falling back |
 
 ### Switching account
 
-A switch is the existing handoff (`service/handoffs.rs`), generalised from
-"another agent" to "another agent or account". The pending row names
-`(agent, model, account)`, and the rule `prior <> requested` compares all
-three. It applies only between turns: the slot is idle, the old harness is
-suspended, and the next opening runs the pending target with the chat's
-history handed over. A new folder has no native session to resume, so the
-handoff is the only correct path even for the same agent.
+A switch is the existing handoff (`service/handoffs.rs`), generalised. The
+pending row and `same_request` name `(agent, model, account)`. `switch`
+refuses only when agent and account are both unchanged (a model change alone
+stays `setModel`), and the `agent_switches` CHECK compares agent and account.
+It applies only between turns: the slot is idle, the old harness is
+suspended, and the next opening runs the target with the chat's history
+handed over. A new folder has no native session to resume (the restoration
+fingerprint already hashes `CLAUDE_CONFIG_DIR`/`CODEX_HOME`), so the handoff
+is the only correct path even for the same agent.
+
+The history decides whether a switch happened, as today. An opening is given
+up only after its process is confirmed stopped, so no late answer can arrive
+after the journal moved on.
 
 A turn never silently runs on another account. If the chat's account was
-removed, or is signed out, the turn is refused before launch with
+removed or is signed out, the opening is refused before launch with
 `account_unavailable` or the sign-in card, and nothing runs.
 
 ### Usage limits
@@ -177,113 +251,39 @@ removed, or is signed out, the turn is refused before launch with
 which account hit its limit and when it resets, and nothing more. Nessa never
 moves a chat to another account, and the limit row does not offer one: a
 one-tap move to a second subscription at the moment a limit hits reads as
-getting round the limit. The person can still change the chat's account from
-the composer's account row at any time, which is the same switch. Switching
-cancels the turn's scheduled continuation.
+getting round the limit. The person can change the chat's account from the
+composer at any time, which is the same switch, and switching cancels the
+turn's scheduled continuation. The scheduled row's stale-work token is agent,
+model and account; selection invalidation gains an account kind. A
+continuation whose account was removed or signed out before it is due is
+refused at delivery and shows the same card a send would.
 
-### Removing an account
+### Adding, signing in, removing
 
-Allowed for any account but `default`. The registry marks it removing, so no
-new opening may take it. It suspends the account's idle harnesses (a harness
-stays alive between turns and is not parked while someone follows the chat),
-waits only for running turns, runs the agent's own logout with its
-environment (best effort, so the Keychain entry goes too), then deletes the
-folder and the row. After a restart it carries on only once the durable
-process-use evidence shows no harness from before the restart still runs on
-the folder (harnesses are their own process group and can outlive a killed
-gateway). Chats on it keep the id and refuse their next turn
-with `account_unavailable` and an offer to pick another account.
-
-## Decisions the models forced
-
-Writing the three models turned up gaps in the first draft. These are the
-answers, and the pages model them.
-
-Registry:
-
-- The start sweep of orphan folders runs before the gateway serves any
-  request, so it can never race an add.
-- A row left `removing` by a restart carries on removing at the next start.
-  The agent's logout must be safe to run twice.
-- A removing account's label stays taken until its row is deleted.
-- An `apiKey` account's empty folder and keychain item go with the same
-  removal.
-- If the agent's own logout fails, removal still deletes the folder, and the
-  answer says the vendor's stored login may remain (the person can sign out
-  in that agent). Nessa never edits the Keychain itself.
-- Leases live in memory. Harness processes run in the gateway's process scope
-  and end with it; phase 1 must confirm no harness outlives a gateway exit,
-  since a removal after restart assumes no live lease.
-- An opening holds a lease from admission until its process ends.
-
-A chat's account:
-
-- A switch's version is its request id, which the handoff id is already made
-  from. An opening's answer for any other version is dropped.
-- A scheduled continuation keeps its account. If that account is removed or
-  signed out before it is due, delivery is refused and the chat shows the
-  same card a send would.
-- The scheduled row's stale-work token is agent, model and account. Selection
-  invalidation gains an account kind.
-- `switch` today refuses `record.agent() == Some(agent)`. It becomes a
-  refusal only when agent, model and account are all unchanged.
-
-Sign-in:
-
-- A settled turn reports its account, so evidence is filed under
-  `(agent, account)`. A turn result for a removed account is ignored, and
-  removal drops that account's evidence.
-- An account's sign-in version is: for `folder`, a digest of the agent's own
-  status answer (`claude auth status` JSON or `codex login status`) together
-  with the folder's credentials file stamp; for `apiKey`, the keychain item's
-  digest; for `default`, today's `sign_in_version`.
-- Setup (`GET /onboarding/agents`) keeps asking about the `default` account
-  only. Settings › Accounts shows every account.
-- Status checks of several accounts run concurrently, at most four at a time,
-  each sharing in-flight work and keeping the existing 5 second deadline.
-
-## Review round 1
-
-An independent review of the plan and models against the source found these.
-Where this section disagrees with text above, this section wins.
-
-- **Owner.** An account belongs to the person who added it. Only a
-  conversation owned by that person may run on a `folder` or `apiKey`
-  account. A group-owned or shared chat, and any chat on a team gateway,
-  runs on `default` (or the team's model accounts) only. A project's default
-  account is kept per person, not in `ChannelDefaults`, so a shared project
-  never puts one member's subscription under another member's chat.
-- **When the agent changes, the account follows the person.** A switch of
-  agent, a team profile (`conversation.setProfile`), or a model change that
-  crosses agents resolves the account to that person's default for the new
-  agent. A fork and a thread an agent starts take the source chat's account,
-  and are refused with `account_unavailable` if it is gone.
-- **The switch row carries the account.** `agent_switches` and
-  `same_request` gain the account; the CHECK compares agent and account.
-- **Sign-in version.** A digest of `claude auth status` moves on every token
-  refresh and does not move when the same account signs in again with no
-  file. The version is the account's own credential stamp instead: the
-  folder's `.credentials.json` mtime, or on macOS the modified date of the
-  Keychain item keyed to that folder, the way `keychain_version` reads it
-  today. `claude auth status` is used only for the yes or no and for
-  `loginExpiresAt`, and only after phase 1 checks the CLI the harness ships
-  has it.
-- **Status checks** share the existing single probe slot; there is no
-  separate limit of four.
-- **Sign-in command.** `agentAccount.signInCommand` answers the bundled CLI's
-  path and the canonical folder path, byte for byte the spelling the probe and
-  the vendor keyring use. The desktop escapes twice (a shell word inside an
-  AppleScript string) and a test covers a path with spaces and quotes.
-- **One writer for keys.** API keys stay written by the desktop
-  (`save_api_key.rs`), now per account item. `agentAccount.setKey` is dropped.
-- **Remote gateways** (Cloud Box, SSH hosts) offer only `default` and Claude
-  `apiKey` accounts in this plan. Signing a folder account in on a remote
-  machine needs a relayed device-code login, which waits on Anthropic's
-  answer below.
-- **Models.** Removal liveness (removal completes once turns end, with
-  fairness on suspend and end), process alive kept apart from lease held,
-  sign-out during a running turn, non-turn openings and the eraser, and a
-  second account that is launched and removed are added to the models.
+- **Add.** The folder is made before the row commits. A crash between leaves
+  an orphan folder. The registry sweeps folders with no row at start, before
+  serving, and after every removal.
+- **Sign in.** `agentAccount.signInCommand` answers only for an active
+  `folder` account on the local gateway: the bundled CLI's path and the
+  canonical folder path, byte for byte the spelling the probe and the vendor
+  keyring use. The desktop runs it in Terminal, escaping twice (a shell word
+  inside an AppleScript string), with a test for a path with spaces and
+  quotes. That Terminal login is the person's own process and takes no lease.
+- **Remove.** Not allowed for `default`. The registry marks the row
+  `removing` (its label stays taken), so admission refuses new openings. It
+  asks the conversation service to suspend idle harnesses on that account,
+  waits for running turns and other leases, runs an admitted `logout` (safe
+  to run twice; if it fails, the answer says the vendor's stored login may
+  remain), deletes the folder and the keychain item, deletes the row, and
+  sweeps. A row left `removing` by a restart carries on after the start-up
+  process sweep. If the person's Terminal login is still running during a
+  removal, it can leave a vendor login keyed to the deleted path; the
+  post-removal sweep deletes a recreated folder, and the answer tells the
+  person to sign out in that agent if they had a sign-in open.
+- Chats on a removed account keep its id and refuse their next opening with
+  `account_unavailable` and an offer to pick another account. A deleted chat
+  on a removed account settles its erasure as done, since the folder that
+  held its native session is gone.
 
 ## Wire
 
@@ -294,8 +294,9 @@ Where this section disagrees with text above, this section wins.
 | `agentAccount.rename {id, label, expectedRevision}` | the account | |
 | `agentAccount.remove {id, expectedRevision}` | `removing`, then a change event when gone | |
 | `agentAccount.signInCommand {id}` | program and environment for the desktop to run | local gateway only; the desktop quotes it |
+| `agentAccount.setKey {id, key, expectedRevision}` | | Claude `apiKey` accounts; the registry is the only keychain writer |
+| `agentAccount.setDefault {agent, id}` | | the person's own default per agent |
 | `conversation.switchAgent` | gains optional `account` | same-agent account switch allowed |
-| `channel.setDefaults` | gains `accounts` | |
 
 Every new product method names `result` in `manifest.json`.
 
@@ -304,15 +305,16 @@ Every new product method names `result` in `manifest.json`.
 | Phase | Scope | Depends on |
 | --- | --- | --- |
 | 0 Contracts | this page, the three state pages and their models and controls, domain types, wire schema, store schema, stress fixture (scripted agent reports which account folder it launched with) | none |
-| 1 Gateway | registry and store, folders, per-account probe, launch seam, leases, removal, refused sign-in keyed by account, `agentAccount.*` | 0 |
-| 2 Conversation | `Conversation.account`, per-person defaults, owner check, switch generalised (agent, profile, fork, child threads), refusal before any opening, usage-limit account, scheduled continuation keeps account | 0 (merges after 1) |
+| 1 Gateway | registry and store, folders, admission with durable process records and the start-up process sweep, per-account status checks, launch identity through every builder (on the agent-core refactor), credentials by account, removal, refused sign-in keyed by account, `agentAccount.*` | 0, agent-core refactor |
+| 2 Conversation | `Conversation.account`, `account_for` and every caller (create, switch, profile, owner transfer, fork, child threads), per-person defaults, suspension on the registry's request, refusal before any opening, deletions and scheduled continuation record the account, usage-limit account | 0 (merges after 1) |
 | 3 Desktop | mock first (emil-design-eng skill), then Settings › Accounts rows for Claude and Codex, composer account row when an agent has two or more, sign-in card names the account and signs that one in, limit row names the account | 0, mock approved; merges last |
 | 4 Later | OpenCode and Kiro as key accounts, limit windows per account | 3 |
 
 Stress steps (one file each in `verification/desktop/scripts/stress-steps/`):
 `agentAccounts` (two folder accounts, each chat launches with its own folder,
-removal waits for a running chat), `accountSwitch` (switch between turns,
-history carried, a stale switch answer dropped), `accountSignIn` (Work
+removal suspends an idle chat and waits for a running one, a harness from
+before a restart is ended at start), `accountSwitch` (switch between turns,
+history carried; a group chat stays on `default`; owner transfer rebinds), `accountSignIn` (Work
 refused, Personal still ready, card names Work), `accountLimit` (the limit row names the account; a switch from the
 composer cancels the scheduled continuation).
 
@@ -327,3 +329,20 @@ composer cancels the scheduled continuation).
   readiness and refused-sign-in evidence keyed by account; replaces
   [agent sign-in evidence](../state/services/gateway/agent-sign-in-evidence.md)
   when phase 1 lands.
+
+## Review history
+
+- Round 1 (independent): Nessa's stored credential overriding folder logins,
+  Codex key accounts, personal accounts under group chats, removal waiting on
+  idle harnesses, harnesses outliving the gateway, a vacuous admission rule,
+  non-turn openings, incomplete builder list, switch/fork/profile missing the
+  account, an unsound sign-in version, sign-in command path spelling, two key
+  writers, remote gateways, a switch offered on the limit row.
+- Round 2 (independent): no durable per-account process record; owner
+  transfer; eraser admission and settling on a removed account; two
+  authorities for whether a switch happened; folder processes without a
+  lease; stamp moves for reasons other than sign-in; eraser and probes
+  missing from the builder list; chats on other hosts; key deletion writer;
+  next turn racing a suspension. The structural causes were that several
+  processes touched an account folder outside one owner, and several paths
+  wrote a chat's account. The two rules at the top of "The model" fix both.
