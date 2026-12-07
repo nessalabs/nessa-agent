@@ -791,6 +791,9 @@ impl GatewayStream for Socket {
 #[cfg(feature = "joined-record-pilot")]
 #[path = "retained/carrier.rs"]
 mod carrier;
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub use carrier::grant_live::CapturedLiveGrant;
 #[cfg(feature = "joined-record-pilot")]
 pub use carrier::grant_live::GrantLiveSelection;
 #[cfg(feature = "joined-record-pilot")]

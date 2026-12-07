@@ -124,9 +124,30 @@ struct ReceivedPage {
     page: OpenedPage,
 }
 
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub struct CapturedLiveGrant(ReceivedPage);
+
+#[cfg(feature = "test-support")]
+impl CapturedLiveGrant {
+    #[doc(hidden)]
+    pub fn target(&self) -> u64 {
+        self.0.page.target
+    }
+
+    #[doc(hidden)]
+    pub fn publish(
+        self,
+        cache: &mut RetainedCache,
+        lifetime: &ReadStop,
+    ) -> Result<bool, ReadFailure> {
+        cache.publish_grant_page(self.0, lifetime)
+    }
+}
+
 enum LiveReadEvent {
     Accepted,
-    Page(ReceivedPage),
+    Page(Box<ReceivedPage>),
     Failed(ReadFailure),
 }
 
@@ -211,7 +232,7 @@ impl GrantLiveWorker {
             }
             Ok(LiveReadEvent::Page(received)) => {
                 self.armed = false;
-                cache.publish_grant_page(received, lifetime)?
+                cache.publish_grant_page(*received, lifetime)?
             }
             Ok(LiveReadEvent::Failed(error)) => return Err(error),
             Err(TryRecvError::Empty) => false,
@@ -244,7 +265,10 @@ fn receive_pages(
     let (mut authorizer, mut source) = session.live_parts();
     for pending in requests {
         let received = receive_page(&mut authorizer, &mut source, pending)?;
-        if replies.try_send(LiveReadEvent::Page(received)).is_err() {
+        if replies
+            .try_send(LiveReadEvent::Page(Box::new(received)))
+            .is_err()
+        {
             break;
         }
     }
@@ -315,13 +339,7 @@ impl RetainedCache {
         scope: &Scope,
         stop: Arc<ReadStop>,
         budget: Duration,
-    ) -> Result<
-        (
-            u64,
-            impl FnOnce(&mut Self, &ReadStop) -> Result<bool, ReadFailure> + use<>,
-        ),
-        ReadFailure,
-    > {
+    ) -> Result<CapturedLiveGrant, ReadFailure> {
         let pending = self
             .prepare_grant_page(scope)?
             .ok_or(ReadFailure::Refused)?;
@@ -337,13 +355,7 @@ impl RetainedCache {
         let (mut authorizer, mut source) = session.live_parts();
         let received = receive_page(&mut authorizer, &mut source, pending);
         let _ = session.close();
-        let received = received?;
-        Ok((
-            received.page.target,
-            move |cache: &mut Self, lifetime: &ReadStop| {
-                cache.publish_grant_page(received, lifetime)
-            },
-        ))
+        received.map(CapturedLiveGrant)
     }
 
     fn prepare_grant_page(&mut self, scope: &Scope) -> Result<Option<PendingPage>, ReadFailure> {
