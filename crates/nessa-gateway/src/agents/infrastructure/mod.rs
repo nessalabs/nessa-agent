@@ -29,9 +29,9 @@ mod launched_credentials;
 mod local;
 mod native_hooks;
 pub(crate) mod vendors;
-#[cfg(unix)]
-pub use vendors::claude::credentialed::CredentialedClaudeProvider;
 pub use agent_credentials::LocalAgentCredentials;
 pub use launched_credentials::LaunchedAgentCredentials;
 pub use local::{AgentLaunchFiles, LocalAgentProbe};
 pub use native_hooks::NativeHooksPreferences;
+#[cfg(unix)]
+pub use vendors::claude::credentialed::CredentialedClaudeProvider;
