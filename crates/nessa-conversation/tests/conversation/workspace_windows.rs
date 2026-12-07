@@ -122,6 +122,15 @@ fn a_window_that_reconnects_is_one_window_not_two() {
     drop(stale);
 }
 
+async fn next_focus(
+    focus: &WindowFocus,
+    previous: Option<ConversationId>,
+) -> Option<ConversationId> {
+    tokio::time::timeout(std::time::Duration::from_secs(2), focus.changed(&previous))
+        .await
+        .unwrap()
+}
+
 #[tokio::test]
 async fn window_focus_tracks_replacement_and_withdrawal_on_its_own_slot() {
     let windows = WorkspaceWindows::new();
@@ -161,18 +170,18 @@ async fn window_focus_tracks_replacement_and_withdrawal_on_its_own_slot() {
     assert_eq!(other.current(), Some(b.clone()));
 
     first.publish(A, 1, Some(layout(0, WindowShowing::Panes)));
-    assert_eq!(focus.changed(&None).await, Some(a.clone()));
+    assert_eq!(next_focus(&focus, None).await, Some(a.clone()));
     first.publish(A, 2, Some(layout(1, WindowShowing::Panes)));
-    assert_eq!(focus.changed(&Some(a)).await, Some(b.clone()));
+    assert_eq!(next_focus(&focus, Some(a.clone())).await, Some(b.clone()));
 
     first.publish(A, 3, Some(layout(1, WindowShowing::Agents)));
-    assert_eq!(focus.changed(&Some(b.clone())).await, None);
+    assert_eq!(next_focus(&focus, Some(b.clone())).await, None);
     first.publish(A, 4, Some(layout(1, WindowShowing::Panes)));
     assert_eq!(focus.current(), other.current());
 
     let replacement = windows.open(org, principal).0;
     replacement.publish(A, 5, Some(layout(1, WindowShowing::Panes)));
-    assert_eq!(focus.changed(&Some(b.clone())).await, None);
+    assert_eq!(next_focus(&focus, Some(b.clone())).await, None);
     assert!(
         !first
             .publish(A, 4, Some(layout(0, WindowShowing::Panes)))
@@ -182,7 +191,7 @@ async fn window_focus_tracks_replacement_and_withdrawal_on_its_own_slot() {
 
     let newest = replacement.focus();
     drop(replacement);
-    assert_eq!(newest.changed(&Some(b.clone())).await, None);
+    assert_eq!(next_focus(&newest, Some(b.clone())).await, None);
     assert_eq!(other.current(), Some(b));
 }
 
