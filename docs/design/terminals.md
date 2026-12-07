@@ -239,6 +239,13 @@ the [program resume] protocol (OSC 7577, revision 0.5). It is off until the
 person turns it on in Settings › Terminal › Resume, and then only programs a
 rule allows come back.
 
+The gateway owns the saved command and its audit. The kept helper retries a
+program's clear on gateway reconnect until the gateway confirms the saved file
+is gone. Reconciliation runs before adoption reads the saved command. If the
+program reports a new save while the clear is outstanding, the helper holds
+that report in memory, retries the clear, and forwards the save after the
+matching acknowledgement.
+
 - **Token.** While resume is on, each new terminal's shell gets
   `OSC7577_TOKEN` (64 hex, one per terminal). Only that first process gets it;
   a report is signed `sha256(body ":" token)`. Root never gets one.

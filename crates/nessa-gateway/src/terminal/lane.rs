@@ -108,6 +108,14 @@ impl LaneEngine {
         self.inner.apply_frame(epoch, message);
     }
 
+    pub(super) fn is_current_frame(&self, epoch: u64) -> bool {
+        self.inner.is_current_frame(epoch)
+    }
+
+    pub(super) fn acknowledge_resume_clear(&self, epoch: u64, id: String, token: u64) {
+        self.inner.acknowledge_resume_clear(epoch, id, token);
+    }
+
     pub(super) fn mark_saturated(&self, epoch: u64, id: &str, connection: u64, view: &str) {
         self.inner.mark_saturated(epoch, id, connection, view);
     }

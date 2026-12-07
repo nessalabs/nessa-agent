@@ -208,6 +208,9 @@ pub trait ResumeStore: Send + Sync {
     fn save_settings(&self, settings: &ResumeSettings) -> Result<(), String>;
     /// Every saved terminal that can be read.
     fn saved(&self) -> Vec<SavedTerminal>;
+    fn saved_file_absent(&self, id: &str) -> Result<bool, String> {
+        Ok(!self.saved().iter().any(|terminal| terminal.id == id))
+    }
     fn save(&self, terminal: &SavedTerminal) -> Result<(), String>;
     /// Forget `id`'s record; forgetting one not kept is not an error.
     fn remove(&self, id: &str) -> Result<(), String>;
@@ -482,6 +485,16 @@ impl ResumeStore for FileResumeStore {
             .collect();
         saved.sort_by_key(|terminal| terminal.record.saved_at_ms);
         saved
+    }
+
+    fn saved_file_absent(&self, id: &str) -> Result<bool, String> {
+        let path = self.record(id).ok_or("invalid id")?;
+        let _held = self.hold()?;
+        match std::fs::symlink_metadata(path) {
+            Ok(_) => Ok(false),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
+            Err(error) => Err(error.to_string()),
+        }
     }
 
     fn save(&self, terminal: &SavedTerminal) -> Result<(), String> {

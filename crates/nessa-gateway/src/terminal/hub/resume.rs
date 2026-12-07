@@ -140,6 +140,43 @@ impl TerminalHub {
         }
     }
 
+    pub(super) fn helper_resume_clear(&self, id: &str, epoch: u64, token: u64) {
+        let _hold = self.resume.as_ref().map(|resume| resume.hold());
+        {
+            let mut hub = self.lock();
+            if hub.restoring.contains(id) {
+                hub.deferred.push((
+                    id.to_owned(),
+                    DeferredDuringRestore::ResumeClear { epoch, token },
+                ));
+                return;
+            }
+        }
+        let cleared = self.resume.as_ref().map_or(Ok(true), |resume| {
+            self.apply_record(id, super::super::record::RecordEvent::ResumeClear)?;
+            resume
+                .store
+                .saved_file_absent(id)
+                .map_err(TerminalError::Storage)
+        });
+        if matches!(cleared, Ok(true)) {
+            self.lock().unresolved_resume_clears.remove(id);
+            if let Some(facts) = &self.facts {
+                facts.acknowledge_resume_clear(epoch, id.to_owned(), token);
+            }
+        } else {
+            self.lock().unresolved_resume_clears.insert(id.to_owned());
+            if let Err(error) = cleared {
+                tracing::warn!(
+                    target: "nessa::terminal",
+                    terminal = %id,
+                    ?error,
+                    "program resume clear is still pending"
+                );
+            }
+        }
+    }
+
     /// The gateway is stopping: every terminal is about to end with it, and
     /// none of that is the person ending a program, so nothing kept goes.
     pub fn freeze(&self) {
@@ -699,7 +736,11 @@ impl TerminalHub {
             .saved()
             .into_iter()
             .find(|saved| saved.id == id)?;
-        if self.lock().omitted.contains(&saved.id) {
+        let unavailable = {
+            let hub = self.lock();
+            hub.omitted.contains(&saved.id) || hub.unresolved_resume_clears.contains(&saved.id)
+        };
+        if unavailable {
             return None;
         }
         let ended = {

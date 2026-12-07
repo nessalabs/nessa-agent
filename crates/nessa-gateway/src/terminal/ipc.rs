@@ -105,6 +105,14 @@ pub enum HelperMessage {
         id: String,
         change: ResumeChange,
     },
+    ResumeClear {
+        id: String,
+        token: u64,
+    },
+    ResumeCleared {
+        id: String,
+        token: u64,
+    },
     Fail {
         id: String,
     },
@@ -151,6 +159,8 @@ pub fn session_id(message: &HelperMessage) -> Option<&str> {
         | HelperMessage::ThreadEnded { id }
         | HelperMessage::ProgramStatus { id, .. }
         | HelperMessage::Resume { id, .. }
+        | HelperMessage::ResumeClear { id, .. }
+        | HelperMessage::ResumeCleared { id, .. }
         | HelperMessage::Fail { id } => Some(id),
         HelperMessage::Ready | HelperMessage::Inventory { .. } | HelperMessage::Shutdown => None,
     }

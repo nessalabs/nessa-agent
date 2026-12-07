@@ -436,5 +436,14 @@ mod unix_stub {
 
 #[cfg(unix)]
 fn main() {
+    #[cfg(feature = "terminal-engine")]
+    if std::env::args_os().next().is_some_and(|program| {
+        std::path::Path::new(&program)
+            .file_name()
+            .is_some_and(|name| name == "native-helper")
+    }) {
+        nessa_gateway::terminal::engine_main();
+        return;
+    }
     unix_stub::main();
 }

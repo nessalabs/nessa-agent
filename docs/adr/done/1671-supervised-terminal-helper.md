@@ -115,17 +115,15 @@ the size. Clients still receive `terminal.output` row frames. Raw PTY
 bytes do not cross the gateway.
 
 The helper's session record is the log. It holds the start spec, whether
-the program is running or has exited, the program status, and the current
-resume command. A save, a forget, an exit, or a status change writes that
-record whether or not a server is connected. The socket is not the log.
-Nothing is queued there for a server that has not finished the handshake.
+the program is running or has exited and its program status. The helper tracks
+unacknowledged program clears independently of these pump records. The gateway
+owns the durable resume command and its audit.
 
-On accept the helper queues `Ready`, then pages of a snapshot of that
-record, and only then publishes the outbox. A later event is appended
-after those pages, so it cannot arrive before `Ready` or before the
-snapshot. The server inserts a missing row, or reconciles a row it already
-has, on the reader thread, in the same step as the last page, and before
-it tells anyone the helper is ready. `resume_saved` runs only after that.
+On accept the helper queues `Ready`, outstanding clears, then snapshot pages
+before publishing the outbox. Later events follow those pages. The gateway
+applies replayed clears on the lane even for ids absent from inventory. On the
+last page the lane reconciles existing rows and binds missing rows before
+signalling readiness. `resume_saved` runs only after that.
 It may open only an id the snapshot does not contain. An id the snapshot
 lists as exited is not started. An id the helper still has but could not
 fit in one frame is listed as omitted on the completing page. That page is
@@ -208,11 +206,11 @@ this one commits or rolls back.
 | Size, attach, detach | Terminal | The view and the cached size change only after the frame is queued. A refused enqueue leaves them. |
 | Close, forget | Terminal, then the gateway store | The close intent, with that person, is committed before the shell is killed. The file is removed when the shell is gone, with that same person. A refused close clears the intent and leaves the file. An unknown outcome leaves the intent, and the next inventory retries the kill. A forget or a disable is only the gateway commit. |
 
-On every completed inventory the lane binds the rows, then applies the frames that follow. An intent that is still open retries its helper effect from that inventory. There is no second copy to reconcile.
+On every reconnect the lane applies the replayed clears, binds inventory rows, then applies the later live frames. An intent that is still open retries its helper effect from that inventory. There is no second copy to reconcile.
 
 ### One store
 
-The gateway store is the only saved-command store, the same place main keeps those files. The helper runs shells and reports facts: inventory, output, title, exit, and the command a shell reported. It keeps no saved-command record, no revision, and no forget protocol. A reported command is forwarded and then forgotten by the helper.
+The gateway store is the only saved-command store, the same place main keeps those files. The helper runs shells and reports facts: inventory, output, title, exit, and the command a shell reported. The helper retains a program clear until the gateway acknowledges durable absence. A later save waits in memory behind the clear and retries its token on the connected link. The matching acknowledgement releases the save.
 
 A save is one commit in the gateway store. The commit writes the record and the audit, or it writes neither. A failed commit leaves no file, and there is nothing on the helper for a later reconnect to recreate. Turning resume off is the same kind of commit: the settings, the removed files, and the person's audit land together. There is no helper tell, so that commit cannot come back unknown.
 
@@ -284,6 +282,8 @@ One terminal has one intent. A close is terminal.
 | The gateway stops before the transaction finishes | The file store restores the journal's prior file contents and audit length before serving the reopened store. |
 | A second explicit close joins an unresolved close and that attempt is refused | Keep the first attempt's intent. The refusal is evidence about the second attempt. |
 | Termination is observed and the audit commit fails | Keep the file and separately record the observed cleanup as a pending forget when the store can still write settings. Recovery retries the original cleanup and keeps its attribution. |
+| A program clears resume while the gateway is disconnected, or the clear or its reply is lost | Keep the clear in the helper until the gateway acknowledges the saved file is absent. Replay before the inventory, even when the pump has ended or the row is omitted. The gateway fences unresolved clears from cold restoration. |
+| A program saves again after a clear | Hold the latest report in helper memory until the matching clear acknowledgement. A newer clear supersedes the previous clear and drops its queued save. The gateway remains the durable owner. |
 | The helper link fails with a retry outstanding | The new link may retry from its own inventory. Replies from the old link cannot settle the new link's retry. |
 | A close reaches a helper pump that still owns a session | Keep the record in inventory while the pump applies the close. Acknowledge on the original socket after the pump releases its ownership. |
 | The helper acknowledges an inventory-triggered close retry | Match the close token on the current link and settle the terminal through the same lifecycle callback as thread end. |
@@ -359,7 +359,7 @@ A close is terminal. Title may become Forget. Forget is not replaced except by t
 
 | Invariant | What it rules out |
 | --- | --- |
-| The helper stores no saved command, no revision, and no forget protocol. | A revision race, a forget acknowledgement, a pending forget against a helper copy, or a reconnect that recreates a save the file commit rejected. |
+| Saved commands and their audit live in the gateway store. The helper retains unacknowledged program clears and holds a later save behind its clear token. | Losing a clear on disconnect, replaying it over a newer save, or recreating a save the gateway rejected. |
 | The initiator is on the intent in the commit that records the action, before the helper effect, and completion does not change it. | Reconstructing the person from the phase, from a pending entry written after the outcome, or from a reconnect that substitutes the gateway. |
 | The reader forwards every frame in arrival order and does not look a destination up. | An exit dropped because the row was not bound yet. A frame the reader routed or discarded. |
 | The lane does not wait for a helper reply, and no lock is held across a wait on the lane. | An open, a close, a rename, or a restoration that holds the lane, or holds the resume lock, while the acknowledgement or the callback that needs that lane sits behind it. |
@@ -473,11 +473,10 @@ the row, so a later adoption cannot `bind` a pump that has ended.
 contains. A later snapshot is a new hook call, and it reconciles. An
 engine that never calls the hook is applied by that waiting call, once.
 
-A reported command is a fact, not a second store. The helper forwards it
-when a server is connected and does not keep it. The gateway store decides
-whether the file is written. The records lock still covers an exit, a
-program status, and a pump thread ending, from the change through the
-enqueue of that notification. The lock is not held across a socket write.
+The gateway store decides whether a report writes a file. The helper holds
+the records lock from a program status, exit, pump end, or resume report through
+its enqueue or clear tracking. The helper also holds that lock when publishing a
+snapshot and its outstanding clears. A socket write runs outside that lock.
 
 An inventory row whose program has already exited is the program-exit row.
 The gateway is not freezing, so it drops that id's OSC 7577 record and does
@@ -612,8 +611,10 @@ does not adopt it. A server exit is not that loss.
 | H17 | Running | One encoded frame exceeds 64 KiB | Ended | That session fails. The writer is not wedged and the helper stays up. The miss is not treated as a successful write or as an absent session |
 | H18 | Detached or Ready | A program writes more than the PTY buffer while no client is reading | Same state | The helper is still reading, so the write completes |
 | H19 | Detached, program then exits | Next server's inventory | Ended, resume record dropped | The row carries the exit. The gateway drops the OSC 7577 record and does not start the program. `resume_saved` does not skip it as if it were still running |
-| H20 | Detached | Status or exit | Detached | The helper records the fact. Nothing is queued on a socket that has no reader. A reported command is forwarded when a server is connected, and the helper does not store it |
-| H21 | Detached | Next server accepts | Starting | `Ready`, then snapshot pages, then the outbox. A later event follows the snapshot |
+| H20 | Detached | Status or exit | Detached | The helper records the fact. The next inventory carries the current status or exit for a retained pump |
+| H21 | Detached | Next server accepts | Starting | `Ready`, then outstanding program clears, then snapshot pages. Later events follow the snapshot |
+| H21a | Ready or Detached | Explicit program clear, rejected owner report, or owner disappearance | Clear pending | Keep the token independently of the pump. A pending clear can replay after a lost frame or reply. |
+| H21b | A clear is pending | A newer save or clear arrives | Latest report is ordered behind or supersedes the clear | Stage the latest save until the matching reply. A newer clear drops the staged save. An older or repeated reply leaves the current clear alone. |
 | H22 | Starting, last inventory page | Rows registered | Ready | A described id is a row before the next frame is read. An omitted id is held and is not started. `resume_saved` has not run yet |
 | H23 | Ready, socket dropped, same server | Inventory complete | Ready | Views this server still has are attached again. A row that already existed is reconciled from the snapshot before ready is signaled, including a program status the record cleared. A started row the snapshot neither describes nor omits is gone. The replacement socket has its own epoch. A failure or a frame from the socket that dropped does not mark the replacement dead and is not accepted |
 | H24 | Ready, or the socket is being replaced | Person closes a session | Row stays, or the row is gone | The row is gone only after the helper record no longer has the session. A close the record did not take fails and leaves the row |
@@ -650,11 +651,11 @@ A control request is queued, acknowledged, failed, or timed out.
 | The serving process does not construct a runtime or a Ghostty terminal. | `Runtime::new` and `GhosttyTerminalFactory` exist only in the helper binary. The server resolve does not enable pty-runtime's `ghostty` feature. |
 | One helper process per gateway, one generation accepted for that process. | One kept name. A second server gets busy and does not spawn. Bodies with another generation are dropped. A new process picks a new generation. Each socket on that process has its own epoch. A failure or a frame from the previous socket does not mark the replacement dead and is not accepted. |
 | A server exit does not kill the helper or its shells, and the next server does not start those shells again. | The socket closes before `Leave`, and `Leave` sends no `Close`. The launch spec has no parent pid. A refused connection is not a readiness error. `resume_saved` runs after the rows exist and opens only an id that is absent and not already exited. An omitted id is not absent. `Open` of a live id is refused and does not finish it. |
-| A fact the helper has recorded is in the snapshot or in a frame after `Ready`, and the row exists before that frame is read. | The record change and its notification are enqueued before the records lock is released. The outbox is published only after `Ready` and the snapshot are queued, and that publish holds the records lock until those pages are queued. The reader registers rows before it signals ready and before it reads the next frame. A resume command the helper was not told about does not clear one the server kept. A recorded forget does. |
+| A fact the helper has recorded is in the snapshot or in a frame after `Ready`, and session-bound frames follow inventory. | The record change and its notification are enqueued before the records lock is released. The outbox is published only after `Ready`, outstanding program clears, and the snapshot are queued, and that publish holds the records lock until those pages are queued. The reader registers rows before it signals ready and before it reads the next frame. A resume command the helper was not told about does not clear one the server kept. A recorded forget does. |
 | Resume notifications for a session follow that session's record, including the resume state in a snapshot. | The records lock is held from the resume change through the enqueue of the matching notification. A snapshot takes the records lock before the link-slot lock and enqueues its pages before releasing the records lock. The link slot is never taken before the records lock. The records lock is not held across a socket write. |
-| A close the helper did not take is not success, and a forget is a gateway commit. | The server drops a row only after the helper drops the session, or when the snapshot no longer has that id. The saved file is removed by the gateway commit that names the person on the intent. The helper stores no saved command. The session record exists before the session thread can report, and a later pump store does not mark it running. |
+| A close the helper did not take is not success, and a forget is a gateway commit. | The server drops a row only after the helper drops the session, or when the snapshot no longer has that id. The saved file is removed by the gateway commit that names the person on the intent. The gateway holds the durable saved command. The session record exists before the session thread can report, and a later pump store does not mark it running. |
 | A paste is delivered in order or it is not success. | Input frames are queued together when they fit in the data queue. A later frame is not queued after an earlier one was dropped. The call fails when the writer is closed or the frames were not queued. A multi-thread runtime waits off the worker, bounded by the open wait. A current-thread runtime worker rejects instead of waiting. |
-| A report while resume is off does not come back. | The gateway store ignores the report. The helper does not store it, so a later inventory cannot recreate it. |
+| A report while resume is off does not come back. | The gateway checks retention when a save arrives. Inventory carries no command. |
 | A described session's program status is the helper record's, including when it is empty. | Reconciling a running row copies `program_status` whether or not it is present. An empty value clears the status the hub was showing. |
 | A data-queue frame the caller treats as done is queued, or the call fails. | Attach, detach, resize, history, and input wait for a slot on the data queue, bounded by the open wait, off a multi-thread worker. A current-thread worker rejects instead of waiting. The output destination is registered before `Attach` can be taken by the writer, and removed if the frame is not queued. The hub's view and the cached size change only after the call succeeds. A rejected resize leaves the cached size, so the same fit is sent again. Those frames stay behind input already queued. The supervisor lock is not held while waiting for room. |
 | A redraw request is kept until the helper can receive it. | When a view cannot take a frame, `Saturated` is sent on the control queue. A full data queue does not drop it. If the writer is gone, the request stays on the session until a writer can take it. |

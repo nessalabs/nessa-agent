@@ -4,8 +4,8 @@
 \* can adopt it. An owed shell belongs to Guardian after the helper process
 \* is gone. The next helper does not adopt that shell.
 EXTENDS Naturals
-VARIABLES gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept
-vars == <<gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept>>
+VARIABLES gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept, resume
+vars == <<gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept, resume>>
 
 Init ==
   /\ gateway = "down"
@@ -18,6 +18,8 @@ Init ==
   /\ reply = "none"
   /\ epoch = 0
   /\ kept = FALSE
+  /\ resume = [current |-> 0, pending |-> 0, committed |-> 0,
+                 disk |-> FALSE, staged |-> FALSE, released |-> FALSE, inspected |-> 0, fenced |-> FALSE]
 
 \* The server process comes up when no helper is waiting to be adopted.
 Boot ==
@@ -25,6 +27,7 @@ Boot ==
   /\ helper \in {"down", "crashed"}
   /\ gateway' = "up"
   /\ UNCHANGED <<helper, session, shell, owed, viewTold, model, reply, epoch, kept>>
+  /\ UNCHANGED resume
 
 \* This server spawns a helper. A detached helper is adopted, not spawned.
 Start ==
@@ -35,12 +38,14 @@ Start ==
   /\ helper' = "starting"
   /\ epoch' = epoch + 1
   /\ UNCHANGED <<gateway, session, shell, owed, viewTold, model, reply, kept>>
+  /\ UNCHANGED resume
 
 Ready ==
   /\ gateway = "up"
   /\ helper = "starting"
   /\ helper' = "ready"
   /\ UNCHANGED <<gateway, session, shell, owed, viewTold, model, reply, epoch, kept>>
+  /\ UNCHANGED resume
 
 Open ==
   /\ gateway = "up"
@@ -54,6 +59,7 @@ Open ==
   /\ reply' = "helper"
   /\ kept' = FALSE
   /\ UNCHANGED <<gateway, helper, owed, epoch>>
+  /\ UNCHANGED resume
 
 Opened ==
   /\ helper = "ready"
@@ -63,6 +69,7 @@ Opened ==
   /\ session' = "running"
   /\ kept' = TRUE
   /\ UNCHANGED <<gateway, helper, shell, owed, viewTold, model, reply, epoch>>
+  /\ UNCHANGED resume
 
 Finish ==
   /\ helper \in {"ready", "detached"}
@@ -74,6 +81,7 @@ Finish ==
   /\ reply' = "none"
   /\ kept' = FALSE
   /\ UNCHANGED <<gateway, helper, owed, epoch>>
+  /\ resume' = [resume EXCEPT !.staged = FALSE, !.released = FALSE]
 
 \* The server exits. The helper and a running session stay.
 Leave ==
@@ -82,6 +90,7 @@ Leave ==
   /\ gateway' = "down"
   /\ helper' = "detached"
   /\ UNCHANGED <<session, shell, owed, viewTold, model, reply, epoch, kept>>
+  /\ resume' = [resume EXCEPT !.inspected = 0, !.fenced = FALSE]
 
 \* The next server takes the same process back. It does not spawn.
 Adopt ==
@@ -90,6 +99,8 @@ Adopt ==
   /\ gateway' = "up"
   /\ helper' = "ready"
   /\ UNCHANGED <<session, shell, owed, viewTold, model, reply, epoch, kept>>
+  /\ resume' = [resume EXCEPT !.inspected = resume.pending,
+                             !.fenced = (resume.pending > resume.committed)]
 
 \* The process is gone. A live shell becomes owed to Guardian. The model is gone.
 \* A connected server keeps an ended row. A server that is away does not.
@@ -104,11 +115,14 @@ Crash ==
   /\ session' = IF gateway = "up" /\ session \in {"starting", "running"} THEN "ended" ELSE "absent"
   /\ viewTold' = IF gateway = "up" /\ session \in {"starting", "running"} THEN TRUE ELSE viewTold
   /\ UNCHANGED <<gateway, epoch>>
+  /\ resume' = [resume EXCEPT !.current = 0, !.pending = 0, !.committed = 0,
+                             !.staged = FALSE, !.released = FALSE, !.inspected = 0]
 
 Sweep ==
   /\ owed = TRUE
   /\ owed' = FALSE
   /\ UNCHANGED <<gateway, helper, session, shell, viewTold, model, reply, epoch, kept>>
+  /\ UNCHANGED resume
 
 Restart ==
   /\ gateway = "up"
@@ -116,10 +130,50 @@ Restart ==
   /\ session \notin {"starting", "running"}
   /\ helper' = "restarting"
   /\ UNCHANGED <<gateway, session, shell, owed, viewTold, model, reply, epoch, kept>>
+  /\ UNCHANGED resume
+
+\* Keep the latest clear even when the detached pump disappears.
+ClearReport ==
+  /\ session = "running"
+  /\ helper \in {"ready", "detached"}
+  /\ resume.current < 2
+  /\ resume' = [resume EXCEPT !.current = @ + 1, !.pending = resume.current + 1,
+                             !.staged = FALSE, !.released = FALSE]
+  /\ UNCHANGED <<gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept>>
+
+SaveReport ==
+  /\ session = "running"
+  /\ IF resume.pending # 0
+        THEN resume' = [resume EXCEPT !.staged = TRUE]
+        ELSE /\ helper = "ready"
+             /\ resume' = [resume EXCEPT !.disk = TRUE]
+  /\ UNCHANGED <<gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept>>
+
+\* Can repeat after delivery or acknowledgement is lost, before adoption.
+CommitClear ==
+  /\ helper \in {"ready", "detached"}
+  /\ resume.pending # 0
+  /\ resume' = [resume EXCEPT !.disk = FALSE, !.committed = resume.pending, !.fenced = FALSE]
+  /\ UNCHANGED <<gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept>>
+
+\* Older and duplicate acknowledgements stutter. A released save may be lost.
+AckClear ==
+  /\ resume.pending # 0
+  /\ resume.pending = resume.committed
+  /\ resume' = [resume EXCEPT !.pending = 0, !.released = resume.staged, !.staged = FALSE]
+  /\ UNCHANGED <<gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept>>
+
+DeliverSave ==
+  /\ session = "running"
+  /\ helper = "ready"
+  /\ resume.released
+  /\ resume' = [resume EXCEPT !.released = FALSE, !.disk = TRUE]
+  /\ UNCHANGED <<gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept>>
 
 Next ==
   \/ Boot \/ Start \/ Ready \/ Open \/ Opened \/ Finish
   \/ Leave \/ Adopt \/ Crash \/ Sweep \/ Restart
+  \/ ClearReport \/ SaveReport \/ CommitClear \/ AckClear \/ DeliverSave
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==
@@ -169,4 +223,12 @@ KeptMeansAlive ==
 DetachedKeepsSession ==
   helper = "detached" /\ session = "running" =>
     shell = "live" /\ model = 1 /\ reply = "helper" /\ gateway = "down" /\ kept
+CommittedClearHasNoFile ==
+  resume.pending # 0 /\ resume.pending = resume.committed => ~resume.disk
+
+LaterSaveWaitsForAck ==
+  /\ resume.staged => resume.pending # 0
+  /\ resume.released => resume.pending = 0
+AdoptionFencesFailedClear ==
+  resume.inspected > resume.committed => resume.fenced
 =============================================================================

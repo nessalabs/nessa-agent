@@ -52,6 +52,7 @@ struct Hub {
     /// opens until it is reopened.
     closed: bool,
     omitted: HashSet<String>,
+    unresolved_resume_clears: HashSet<String>,
     /// Restores whose open has not committed. Lane callbacks for these ids
     /// wait here instead of taking the resume lock the open no longer holds.
     restoring: HashSet<String>,
@@ -61,6 +62,10 @@ struct Hub {
 #[derive(Clone)]
 enum DeferredDuringRestore {
     Resume(ResumeChange),
+    ResumeClear {
+        epoch: u64,
+        token: u64,
+    },
     Ended {
         status: Option<i32>,
         program_status: Option<ProgramStatus>,
@@ -654,7 +659,14 @@ impl TerminalHub {
 
     fn apply_forwarded(&self, epoch: u64, message: HelperMessage) {
         if let Some(facts) = &self.facts {
-            facts.apply_frame(epoch, message);
+            match message {
+                HelperMessage::ResumeClear { id, token } => {
+                    if facts.is_current_frame(epoch) {
+                        self.helper_resume_clear(&id, epoch, token);
+                    }
+                }
+                message => facts.apply_frame(epoch, message),
+            }
         }
     }
 
@@ -1189,10 +1201,11 @@ impl TerminalHub {
             };
             let id = session.id.clone();
             let _retention = self.resume.as_ref().map(|resume| resume.hold());
+            let clear_unresolved = self.lock().unresolved_resume_clears.contains(&id);
             let kept = self
                 .resume
                 .as_ref()
-                .filter(|resume| resume.settings().enabled)
+                .filter(|resume| resume.settings().enabled && !clear_unresolved)
                 .and_then(|resume| {
                     resume
                         .store
@@ -1915,6 +1928,9 @@ impl TerminalHub {
         for event in deferred {
             match event {
                 DeferredDuringRestore::Resume(change) => self.resume_changed(id, change, 0),
+                DeferredDuringRestore::ResumeClear { epoch, token } => {
+                    self.helper_resume_clear(id, epoch, token);
+                }
                 DeferredDuringRestore::Ended {
                     status,
                     program_status,

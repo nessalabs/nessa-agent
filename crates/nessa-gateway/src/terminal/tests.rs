@@ -68,6 +68,7 @@ struct FakeEngine {
     frames: Mutex<Option<FrameHook>>,
     applied_output: std::sync::atomic::AtomicUsize,
     applied_control: std::sync::atomic::AtomicUsize,
+    acknowledged_clears: Mutex<Vec<(u64, String, u64)>>,
     saturated: std::sync::atomic::AtomicUsize,
     saturated_views: Mutex<Vec<(u64, String)>>,
 }
@@ -79,6 +80,17 @@ struct RenamePause {
 }
 
 impl TerminalEngine for FakeEngine {
+    fn is_current_frame(&self, epoch: u64) -> bool {
+        epoch == 1
+    }
+
+    fn acknowledge_resume_clear(&self, epoch: u64, id: String, token: u64) {
+        self.acknowledged_clears
+            .lock()
+            .unwrap()
+            .push((epoch, id, token));
+    }
+
     fn start(
         &self,
         id: &str,
@@ -3009,6 +3021,60 @@ fn an_unresolved_close_refuses_a_rename_and_a_later_exit_keeps_that_person() {
     assert_eq!(forget.cause, ResumeCause::Person);
     assert_eq!(forget.initiator, "org:ana");
     assert_eq!(forget.target, "t_kept");
+}
+
+#[test]
+fn a_replayed_clear_with_a_failed_audit_fences_restore_until_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(FileResumeStore::new(dir.path().to_owned()));
+    let (hub, engine) = resuming(store.clone());
+    let frames = engine.frames.lock().unwrap().clone().unwrap();
+    let clear = || HelperMessage::ResumeClear {
+        id: "t_kept".into(),
+        token: 9,
+    };
+    let audit_path = dir.path().join("audit.jsonl");
+    let original_audit = dir.path().join("original-audit.jsonl");
+    std::fs::rename(&audit_path, &original_audit).unwrap();
+    std::fs::create_dir(&audit_path).unwrap();
+
+    frames(1, clear());
+    hub.finish_lane();
+    assert_eq!(store.saved().len(), 1);
+    assert!(engine.acknowledged_clears.lock().unwrap().is_empty());
+    assert_eq!(
+        hub.resume_saved(&Here),
+        0,
+        "failed clear must fence an absent row"
+    );
+
+    std::fs::remove_dir(&audit_path).unwrap();
+    std::fs::rename(original_audit, &audit_path).unwrap();
+    frames(0, clear());
+    hub.finish_lane();
+    assert_eq!(
+        store.saved().len(),
+        1,
+        "an old link cannot clear the record"
+    );
+    frames(1, clear());
+    frames(1, clear());
+    hub.finish_lane();
+    assert!(store.saved().is_empty());
+    assert_eq!(
+        engine.acknowledged_clears.lock().unwrap().as_slice(),
+        [(1, "t_kept".into(), 9), (1, "t_kept".into(), 9)]
+    );
+    let rows: Vec<ResumeAudit> = std::fs::read_to_string(audit_path)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str::<ResumeAudit>(line).unwrap())
+        .filter(|row| row.fact == ResumeFact::Forget)
+        .collect();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].fact, ResumeFact::Forget);
+    assert_eq!(rows[0].cause, ResumeCause::Helper);
+    assert_eq!(rows[0].initiator, "program");
 }
 
 #[test]

@@ -69,6 +69,12 @@ pub trait TerminalEngine: Send + Sync {
     /// [`TerminalEngine::note_inventory_applied`] before it reads the next one.
     fn on_inventory(&self, _hook: super::ipc::InventoryHook) {}
 
+    fn is_current_frame(&self, _epoch: u64) -> bool {
+        false
+    }
+
+    fn acknowledge_resume_clear(&self, _epoch: u64, _id: String, _token: u64) {}
+
     /// The lane has finished the inventory input. Publish ready.
     fn note_inventory_applied(&self) {}
 

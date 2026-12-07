@@ -561,6 +561,19 @@ impl TerminalEngine for SupervisedEngine {
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(hook);
     }
 
+    fn is_current_frame(&self, epoch: u64) -> bool {
+        self.supervisor.lock().link == epoch
+    }
+
+    fn acknowledge_resume_clear(&self, epoch: u64, id: String, token: u64) {
+        let state = self.supervisor.lock();
+        if state.link == epoch {
+            if let Some(writer) = &state.writer {
+                writer.push_control(HelperMessage::ResumeCleared { id, token });
+            }
+        }
+    }
+
     fn apply_frame(&self, epoch: u64, message: HelperMessage) {
         self.supervisor.on_message(epoch, message);
     }

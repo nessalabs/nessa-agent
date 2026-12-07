@@ -78,12 +78,23 @@ struct Link {
 
 struct LinkSlot {
     outbox: Option<Arc<Outbox>>,
+    next_clear: u64,
+    clears: HashMap<String, PendingClear>,
+}
+
+struct PendingClear {
+    token: u64,
+    save: Option<ResumeChange>,
 }
 
 impl Link {
     fn new() -> Self {
         Self {
-            slot: Mutex::new(LinkSlot { outbox: None }),
+            slot: Mutex::new(LinkSlot {
+                outbox: None,
+                next_clear: 0,
+                clears: HashMap::new(),
+            }),
             #[cfg(test)]
             before_send: Mutex::new(None),
         }
@@ -104,10 +115,70 @@ impl Link {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         outbox.push(Item::Control(HelperMessage::Ready));
+        for (id, clear) in &slot.clears {
+            outbox.push(Item::Control(HelperMessage::ResumeClear {
+                id: id.clone(),
+                token: clear.token,
+            }));
+        }
         for page in pages {
             outbox.push(Item::Control(page));
         }
         slot.outbox = Some(outbox);
+    }
+
+    fn resume(&self, id: &str, change: ResumeChange) {
+        let mut slot = self.slot.lock().unwrap_or_else(|error| error.into_inner());
+        let message = match change {
+            ResumeChange::Forget => {
+                slot.next_clear += 1;
+                let token = slot.next_clear;
+                slot.clears
+                    .insert(id.to_owned(), PendingClear { token, save: None });
+                HelperMessage::ResumeClear {
+                    id: id.to_owned(),
+                    token,
+                }
+            }
+            change => match slot.clears.get_mut(id) {
+                Some(clear) => {
+                    clear.save = Some(change);
+                    HelperMessage::ResumeClear {
+                        id: id.to_owned(),
+                        token: clear.token,
+                    }
+                }
+                None => HelperMessage::Resume {
+                    id: id.to_owned(),
+                    change,
+                },
+            },
+        };
+        if let Some(outbox) = &slot.outbox {
+            outbox.push(Item::Control(message));
+        }
+    }
+
+    fn cleared(&self, id: String, token: u64) {
+        let mut slot = self.slot.lock().unwrap_or_else(|error| error.into_inner());
+        if slot
+            .clears
+            .get(&id)
+            .is_none_or(|clear| clear.token != token)
+        {
+            return;
+        }
+        let clear = slot.clears.remove(&id).expect("clear token matched");
+        if let (Some(change), Some(outbox)) = (clear.save, &slot.outbox) {
+            outbox.push(Item::Control(HelperMessage::Resume { id, change }));
+        }
+    }
+
+    fn forget_staged_save(&self, id: &str) {
+        let mut slot = self.slot.lock().unwrap_or_else(|error| error.into_inner());
+        if let Some(clear) = slot.clears.get_mut(id) {
+            clear.save = None;
+        }
     }
 
     fn clear(&self) {
@@ -182,23 +253,16 @@ impl EngineEvents for HelperEvents {
     }
 
     fn resume(&self, terminal: &str, change: ResumeChange, _revision: u64) {
-        let known = self
-            .records
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .contains_key(terminal);
-        if !known {
-            return;
+        let records = pumps(&self.records);
+        if records.contains_key(terminal) {
+            self.link.resume(terminal, change);
         }
-        self.send(HelperMessage::Resume {
-            id: terminal.to_owned(),
-            change,
-        });
     }
 
     fn thread_ended(&self, terminal: &str) {
         let mut records = pumps(&self.records);
         let record = records.remove(terminal);
+        self.link.forget_staged_save(terminal);
         if let Some(record) = record {
             for (outbox, token) in record.closing {
                 if let Some(outbox) = outbox.upgrade() {
@@ -445,6 +509,7 @@ fn dispatch(
     message: HelperMessage,
 ) {
     match message {
+        HelperMessage::ResumeCleared { id, token } => link.cleared(id, token),
         HelperMessage::Open { id, spec } => {
             let spec = *spec;
             if !begin_record(sessions, &id, spec.clone()) {
@@ -865,6 +930,105 @@ mod record_order {
                 .map(|identity| identity.title.as_str()),
             Some("logs")
         );
+    }
+
+    #[test]
+    fn a_clear_replays_before_inventory_and_holds_later_saves_for_its_ack() {
+        let records = Arc::new(Mutex::new(HashMap::new()));
+        let link = Arc::new(Link::new());
+        let events = HelperEvents {
+            records: Arc::clone(&records),
+            link: Arc::clone(&link),
+        };
+        let connect = || {
+            let outbox = Arc::new(super::Outbox {
+                items: Mutex::new(std::collections::VecDeque::new()),
+                wake: std::sync::Condvar::new(),
+            });
+            link.publish(&records, 1, Arc::clone(&outbox));
+            outbox
+        };
+        let next = |outbox: &super::Outbox| match outbox.try_pop() {
+            Some(super::Item::Control(message)) => Some(message),
+            None => None,
+            _ => panic!("expected control frame"),
+        };
+        let save = ResumeChange::Saved(AcceptedRecord {
+            pid: 7,
+            started: None,
+            uid: 1,
+            argv: vec!["nvim".into()],
+            cwd: None,
+            owner_cwd: None,
+            time: 1,
+        });
+        assert!(begin_record(&records, "t", spec(None)));
+        let first = connect();
+        assert_eq!(next(&first), Some(HelperMessage::Ready));
+        assert!(matches!(
+            next(&first),
+            Some(HelperMessage::Inventory { .. })
+        ));
+        events.resume("t", ResumeChange::Forget, 0);
+        let Some(HelperMessage::ResumeClear {
+            token: first_token, ..
+        }) = next(&first)
+        else {
+            panic!("expected clear before transport failure");
+        };
+        events.resume("t", save.clone(), 0);
+        assert_eq!(
+            next(&first),
+            Some(HelperMessage::ResumeClear {
+                id: "t".into(),
+                token: first_token,
+            })
+        );
+        assert_eq!(next(&first), None);
+        link.clear();
+        events.resume("t", save.clone(), 0);
+        events.resume("t", ResumeChange::Forget, 0);
+        events.resume("t", save.clone(), 0);
+
+        let replacement = connect();
+        assert_eq!(next(&replacement), Some(HelperMessage::Ready));
+        let Some(HelperMessage::ResumeClear { id, token }) = next(&replacement) else {
+            panic!("replayed clear must precede inventory");
+        };
+        assert_eq!(id, "t");
+        assert_ne!(token, first_token);
+        assert!(matches!(
+            next(&replacement),
+            Some(HelperMessage::Inventory { .. })
+        ));
+        link.cleared(id.clone(), first_token);
+        assert_eq!(next(&replacement), None);
+        link.cleared(id.clone(), token);
+        link.cleared(id.clone(), token);
+        assert_eq!(
+            next(&replacement),
+            Some(HelperMessage::Resume {
+                id: id.clone(),
+                change: save.clone()
+            })
+        );
+        assert_eq!(next(&replacement), None);
+
+        link.clear();
+        events.resume("t", ResumeChange::Forget, 0);
+        events.resume("t", save, 0);
+        events.thread_ended("t");
+        let replacement = connect();
+        assert_eq!(next(&replacement), Some(HelperMessage::Ready));
+        let Some(HelperMessage::ResumeClear { id, token }) = next(&replacement) else {
+            panic!("a retired pump still owes its clear");
+        };
+        assert!(matches!(
+            next(&replacement),
+            Some(HelperMessage::Inventory { sessions, .. }) if sessions.is_empty()
+        ));
+        link.cleared(id, token);
+        assert_eq!(next(&replacement), None);
     }
 
     #[test]

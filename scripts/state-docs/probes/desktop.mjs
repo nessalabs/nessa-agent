@@ -692,6 +692,33 @@ export const probes = [
   })),
   {
     document: "desktop-terminal-helper",
+    name: "Adopt with an unresolved clear and allow restoration",
+    expectedRules: ["AdoptionFencesFailedClear"],
+    mutate: (spec) =>
+      spec.replace("!.fenced = (resume.pending > resume.committed)", "!.fenced = FALSE"),
+  },
+  {
+    document: "desktop-terminal-helper",
+    name: "Let a new save overtake an unacknowledged clear",
+    expectedRules: ["CommittedClearHasNoFile"],
+    mutate: (spec) =>
+      spec.replace(
+        "THEN resume' = [resume EXCEPT !.staged = TRUE]",
+        "THEN resume' = [resume EXCEPT !.disk = TRUE]",
+      ),
+  },
+  {
+    document: "desktop-terminal-helper",
+    name: "Release a queued save on an older acknowledgement",
+    expectedRules: ["LaterSaveWaitsForAck"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ resume.pending = resume.committed\n  /\\ resume' = [resume EXCEPT !.pending = 0, !.released = resume.staged, !.staged = FALSE]",
+        "/\\ resume' = [resume EXCEPT !.released = resume.staged, !.staged = FALSE]",
+      ),
+  },
+  {
+    document: "desktop-terminal-helper",
     name: "Hand the next helper the shell Guardian still owns",
     expectedRules: ["ShellOwned"],
     mutate: (spec) =>

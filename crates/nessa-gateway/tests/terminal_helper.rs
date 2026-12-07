@@ -641,3 +641,168 @@ fn percentile(samples: &[u128], pct: usize) -> u128 {
     samples.sort_unstable();
     samples[samples.len() * pct / 100]
 }
+
+#[cfg(feature = "terminal-engine")]
+#[test]
+fn a_detached_native_clear_survives_adoption_and_cold_restart() {
+    use nessa_gateway::terminal::{Processes, ResumeRule, RuleAction, SystemTerminalHost};
+    use std::io::Read;
+    use std::net::Shutdown;
+
+    fn wait_until(mut ready: impl FnMut() -> bool, description: &str) {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while !ready() {
+            assert!(Instant::now() < deadline, "{description}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("helper.sock");
+    let program = dir.path().join("native-helper");
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_terminal-helper-stub"), &program).unwrap();
+    let script = dir.path().join("report.py");
+    std::fs::write(
+        &script,
+        r#"
+import hashlib
+import os
+import pathlib
+import time
+
+def report(value):
+    body = f'pid={os.getpid()}:time={int(time.time())}:{value}'
+    mac = hashlib.sha256(f'{body}:{os.environ["OSC7577_TOKEN"]}'.encode()).hexdigest()
+    os.write(1, f'\x1b]7577;{body}:mac={mac}\x07'.encode())
+
+pathlib.Path('pid').write_text(str(os.getpid()))
+while not pathlib.Path('save').exists():
+    time.sleep(0.02)
+report('argv=L2Jpbi9zbGVlcA==,NjA=')
+while not pathlib.Path('clear').exists():
+    time.sleep(0.02)
+report('clear=1')
+# Block until the native pump has consumed the PTY bytes preceding this output.
+for _ in range(128):
+    os.write(1, b'x' * 1023 + b'\n')
+pathlib.Path('cleared').touch()
+while True:
+    time.sleep(1)
+"#,
+    )
+    .unwrap();
+
+    let store_path = dir.path().join("resume");
+    let store = Arc::new(FileResumeStore::new(store_path.clone()));
+    store
+        .save_settings(&ResumeSettings {
+            enabled: true,
+            rules: vec![ResumeRule {
+                program: "/bin/sleep".into(),
+                folder: None,
+                args: vec![],
+                action: RuleAction::Allow,
+            }],
+        })
+        .unwrap();
+    let make_hub = |engine: Arc<SupervisedEngine>| {
+        TerminalHub::with_resume(
+            Some(engine),
+            Arc::new(SystemTerminalClock),
+            Some(ResumeParts {
+                store: Arc::new(FileResumeStore::new(store_path.clone())),
+                processes: Arc::new(SystemProcesses),
+            }),
+        )
+    };
+    let engine = SupervisedEngine::spawn_kept(socket.clone(), program.clone());
+    let hub = make_hub(engine.clone());
+    let mut open = request(dir.path(), "detached-clear");
+    let owner = open.owner.clone();
+    open.kind = TerminalKind::Run {
+        command: "python3 ./report.py; :".into(),
+    };
+    let (link, signals) = hub.connect(owner.clone());
+    let entry = link.open(open, "/bin/sh".into()).unwrap();
+    std::fs::write(dir.path().join("save"), b"").unwrap();
+    wait_until(
+        || store.saved().iter().any(|saved| saved.id == entry.id),
+        "initial command was saved",
+    );
+    let helper_pid = engine.helper_process_id().unwrap();
+    let shell_pid = std::fs::read_to_string(dir.path().join("pid")).unwrap();
+    drop(signals);
+    drop(link);
+    drop(hub);
+    drop(engine);
+
+    let mut probe = UnixStream::connect(&socket).unwrap();
+    probe
+        .set_read_timeout(Some(Duration::from_secs(15)))
+        .unwrap();
+    assert_eq!(
+        ipc::read_frame(&mut probe).unwrap().message,
+        HelperMessage::Ready
+    );
+    probe.shutdown(Shutdown::Write).unwrap();
+    probe.read_to_end(&mut Vec::new()).unwrap();
+    std::fs::write(dir.path().join("clear"), b"").unwrap();
+    wait_until(
+        || dir.path().join("cleared").exists(),
+        "native pump consumed the detached clear",
+    );
+    assert!(process_exists(&shell_pid));
+    assert_eq!(store.saved().len(), 1);
+
+    let engine = SupervisedEngine::spawn_kept(socket.clone(), program.clone());
+    let hub = make_hub(engine.clone());
+    assert!(hub.restore_when_ready(Duration::from_secs(30)));
+    assert_eq!(engine.helper_process_id(), Some(helper_pid));
+    let (link, signals) = hub.connect(owner.clone());
+    assert!(link
+        .list()
+        .unwrap()
+        .iter()
+        .any(|row| row.id == entry.id && row.ended.is_none()));
+    let retained_after_adoption = store.saved();
+    assert!(process_exists(&shell_pid));
+    drop(signals);
+    drop(link);
+    drop(hub);
+    drop(engine);
+
+    let mut old = UnixStream::connect(&socket).unwrap();
+    old.set_read_timeout(Some(Duration::from_secs(15))).unwrap();
+    let ready = ipc::read_frame(&mut old).unwrap();
+    ipc::write_frame(&mut old, ready.generation, &HelperMessage::Shutdown).unwrap();
+    old.read_to_end(&mut Vec::new()).unwrap();
+    let shell_pid = shell_pid.parse().unwrap();
+    wait_until(
+        || {
+            SystemProcesses.facts(shell_pid).is_none()
+                && SystemProcesses.facts(helper_pid).is_none()
+        },
+        "old native helper and shell stopped",
+    );
+
+    let engine = SupervisedEngine::spawn(dir.path().join("cold.sock"), program);
+    let hub = make_hub(engine.clone());
+    assert!(hub.restore_when_ready(Duration::from_secs(30)));
+    assert_ne!(engine.helper_process_id(), Some(helper_pid));
+    assert_eq!(
+        hub.resume_saved(&SystemTerminalHost),
+        0,
+        "cold restart relaunched the cleared command"
+    );
+    assert!(retained_after_adoption.is_empty());
+    let audit = std::fs::read_to_string(store_path.join("audit.jsonl")).unwrap();
+    let clears: Vec<ResumeAudit> = audit
+        .lines()
+        .map(|line| serde_json::from_str::<ResumeAudit>(line).unwrap())
+        .filter(|row| row.fact == ResumeFact::Forget)
+        .collect();
+    assert_eq!(clears.len(), 1);
+    assert_eq!(clears[0].target, entry.id);
+    assert_eq!(clears[0].initiator, "program");
+    assert_eq!(clears[0].cause, ResumeCause::Helper);
+}
