@@ -191,9 +191,9 @@ model:
 modelCheck:
   sourceRevision: "cf177f7e809decf513ef09754bfcb1931671c3d2"
   checker: tlc-1.7.4
-  date: 2026-12-07T19:19:32.412Z
+  date: 2026-12-07T19:42:28.385Z
   config: tla/services/gateway/AgentAccounts.cfg
-  modelDigest: 66c32fe1dcf8f1ff9c83e48ce45d4fe39ea27d6f1e3d6b6eecdeb80f0921309d
+  modelDigest: ce23266fd0e47b9eda02a2f7d9c1e85b2b7e73479645b6d4706b25c720dbb895
   states: 1976
   held:
     - TypeOK
@@ -581,6 +581,7 @@ plain safety rule so their runs end with a named result.
 | `GoBusy`: a removal marks the account and suspends the harness between a next turn's check and going busy | `SubmissionLock` | Check the account for the next turn, then go busy in a later step | `LeaseOnlyFromActive` |
 | `Logout`: the removal runs while a chat still runs on the account | `WaitLeases` | Log out and delete the folder without waiting for leases | `FolderGoneOnlyWithoutLeases` |
 | `Crash`: the gateway is killed and its harness keeps running with no lease, and the start cannot confirm its group ended | `HoldUnconfirmed` | Forget an older run's group the start could not confirm ended | `CleanupOnlyWithoutProcesses` |
+| `Crash`: the gateway stops, the task owning a running harness is cancelled and drops its lease | `KeepOnStop` | Delete the record of a process whose lease a stop dropped while it ran | `CleanupOnlyWithoutProcesses` |
 | `Crash`: a harness from before the restart never exits by itself | `ReapOld` | Trust that harnesses from before a restart exit by themselves | `RemovalNeverStuck` |
 | `End`: a turn ends and a followed chat keeps its harness alive, idle, holding the lease | `SuspendIdle` | Wait for idle harnesses to end by themselves instead of suspending them | `RemovalNeverStuck` |
 | `Suspend`: a removal reaches for a harness on another account | `PerAccount` | Suspend every idle harness of the agent, not only those on the removed account | `OtherAccountUntouched` |
@@ -612,6 +613,7 @@ its control attacks. Many controls also break `ProcessHasFolder`,
 | Check the account for the next turn, then go busy in a later step | `LeaseOnlyFromActive` |
 | Log out and delete the folder without waiting for leases | `FolderGoneOnlyWithoutLeases` |
 | Forget an older run's group the start could not confirm ended | `CleanupOnlyWithoutProcesses` |
+| Delete the record of a process whose lease a stop dropped while it ran | `CleanupOnlyWithoutProcesses` |
 | Trust that harnesses from before a restart exit by themselves | `RemovalNeverStuck` |
 | Wait for idle harnesses to end by themselves instead of suspending them | `RemovalNeverStuck` |
 | Suspend every idle harness of the agent, not only those on the removed account | `OtherAccountUntouched` |

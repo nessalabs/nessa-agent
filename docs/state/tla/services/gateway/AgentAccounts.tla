@@ -10,6 +10,7 @@ SubmissionLock == TRUE    \* FALSE: a next turn checks the account, then goes bu
 WaitLeases == TRUE        \* FALSE: a removal logs out and deletes the folder without waiting for leases
 ReapOld == TRUE           \* FALSE: the start leaves old harnesses to exit by themselves and a removal waits for their records
 HoldUnconfirmed == TRUE   \* FALSE: an older run's group the start could not confirm ended is forgotten, and its account admits openings again
+KeepOnStop == TRUE        \* FALSE: a stop that drops a running process's lease deletes its record, so the next start does not know the process
 SuspendIdle == TRUE       \* FALSE: a removal waits for idle harnesses to end by themselves instead of suspending them
 PerAccount == TRUE        \* FALSE: a removal suspends every idle harness of the agent, not only those on its account
 FolderFirst == TRUE       \* FALSE: an add commits the row before it makes the folder
@@ -320,13 +321,15 @@ SweepAfter(a) ==
   /\ rm' = [rm EXCEPT ![a] = "Removed"]
   /\ UNCHANGED <<row, label, rev, add, lpc, granted, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
 
-\* The gateway is killed. Leases live in memory and are gone. A harness is
-\* its own process group, so its process can outlive the gateway; its
-\* process record stays in the store.
+\* The gateway is killed or stops. Leases live in memory and are gone. A
+\* harness is its own process group, so its process can outlive the gateway;
+\* its process record stays in the store. A stop drops each lease, and a
+\* dropped lease deletes its record only once its group is confirmed gone,
+\* so a stop leaves the same records a kill does.
 Crash ==
   /\ crashes = 0
   /\ lpc' = [l \in Opens |->
-       CASE lpc[l] \in {"Busy", "Warm"} -> "Lost"
+       CASE lpc[l] \in {"Busy", "Warm"} -> IF KeepOnStop THEN "Lost" ELSE "Stray"
          [] lpc[l] = "Checked" -> "Ended"
          [] OTHER -> lpc[l]]
   /\ taking' = [l \in Opens |-> FALSE]

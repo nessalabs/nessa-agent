@@ -6,7 +6,9 @@
 //! ```text
 //! admit(agent, account, purpose) ─[lock]─▶ presence ─▶ admissible? ─▶ record ─▶ lease
 //! lease.spawned(group)           ──▶ record names group and start ──▶ child runs
-//! lease dropped                  ─[lock]─▶ record deleted, lease count down
+//! lease dropped                  ──▶ group still runs? end it ─[lock]─▶ lease count down
+//!                                    ──▶ confirmed gone? delete the record
+//!                                    : keep it and hold its account
 //! start                          ──▶ every record of an older run: end its group if still
 //!                                    that group ──▶ confirmed gone? delete the record
 //!                                    : keep it and hold its account ──▶ folder sweep
@@ -226,6 +228,7 @@ impl AgentAccounts {
             agent,
             account: account.clone(),
             sequence,
+            spawned: None,
         })
     }
 
@@ -312,17 +315,40 @@ impl AgentAccounts {
         Ok(())
     }
 
-    fn release(&self, agent: AgentId, account: &AgentAccountId, sequence: i64) {
-        {
-            let mut leases = self.leases.lock();
-            let key = (agent, account.clone());
-            if let Some(count) = leases.counts.get_mut(&key) {
-                *count -= 1;
-                if *count == 0 {
-                    leases.counts.remove(&key);
-                }
+    fn release(
+        &self,
+        agent: AgentId,
+        account: &AgentAccountId,
+        sequence: i64,
+        spawned: Option<(u32, u64)>,
+    ) {
+        let groups = &self.admission.groups;
+        let left = spawned.filter(|&(group, started)| {
+            groups.still_runs(group, started) && groups.end(group, started) == GroupEnd::Unconfirmed
+        });
+        let mut leases = self.leases.lock();
+        let key = (agent, account.clone());
+        if let Some(count) = leases.counts.get_mut(&key) {
+            *count -= 1;
+            if *count == 0 {
+                leases.counts.remove(&key);
             }
         }
+        if let Some((group, started)) = left {
+            tracing::warn!(
+                agent = agent.name(),
+                group,
+                "a released process group could not be confirmed gone; \
+                 its record stays and its account admits nothing until it is"
+            );
+            leases.held.entry(key).or_default().push(HeldGroup {
+                sequence,
+                group,
+                started,
+            });
+            return;
+        }
+        drop(leases);
         if self.admission.records.forget(sequence).is_err() {
             tracing::warn!(
                 agent = agent.name(),
@@ -333,13 +359,17 @@ impl AgentAccounts {
     }
 }
 
-/// One admitted process's hold on its account. Dropping it, once the
-/// process has ended, deletes the record and gives the lease back.
+/// One admitted process's hold on its account. Dropping it gives the lease
+/// back. The record goes only once its group is confirmed gone: a lease
+/// dropped while its group still runs (a stop that cancels the task owning
+/// it) ends the group, and if that cannot be confirmed the record stays for
+/// the next start and the account is held as for an older run's group.
 pub struct AccountLease {
     registry: Arc<AgentAccounts>,
     agent: AgentId,
     account: AgentAccountId,
     sequence: i64,
+    spawned: Option<(u32, u64)>,
 }
 
 impl OpeningLease for AccountLease {
@@ -348,6 +378,7 @@ impl OpeningLease for AccountLease {
             code: ACCOUNT_STORE_UNAVAILABLE,
         };
         let started = self.registry.admission.groups.started(group).unwrap_or(0);
+        self.spawned = Some((group, started));
         self.registry
             .admission
             .records
@@ -359,7 +390,7 @@ impl OpeningLease for AccountLease {
 impl Drop for AccountLease {
     fn drop(&mut self) {
         self.registry
-            .release(self.agent, &self.account, self.sequence);
+            .release(self.agent, &self.account, self.sequence, self.spawned);
     }
 }
 

@@ -74,6 +74,12 @@ export const probes = [
   },
   {
     document,
+    name: "Delete the record of a process whose lease a stop dropped while it ran",
+    expectedRules: ["CleanupOnlyWithoutProcesses"],
+    mutate: (spec) => scope(flip(spec, "KeepOnStop"), restart),
+  },
+  {
+    document,
     name: "Trust that harnesses from before a restart exit by themselves",
     expectedRules: ["RemovalNeverStuck"],
     mutate: (spec) => safetyOnly(scope(flip(spec, "ReapOld"), restart)),

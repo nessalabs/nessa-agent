@@ -1169,3 +1169,54 @@ fn a_group_not_confirmed_gone_keeps_its_record_and_holds_only_its_account() {
     );
     drop(mine);
 }
+
+#[test]
+fn a_lease_dropped_while_its_group_runs_keeps_the_record_until_the_group_is_gone() {
+    let shared = Shared::default();
+    let groups = Groups::default();
+    let registry = Arc::new(registry_in_run(&shared, &groups, "7/run-1"));
+    let made = registry
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1"))
+        .expect("add");
+    let mut ended = registry
+        .admit(AgentId::CODEX, made.id(), OpeningPurpose::Turn)
+        .expect("admitted");
+    groups.world().leaders.insert(300, 5);
+    ended.spawned(300).expect("recorded");
+    drop(ended);
+    assert_eq!(groups.world().ended, vec![300], "a running group is ended");
+    assert!(
+        shared.world().processes.is_empty(),
+        "a group confirmed gone loses its record"
+    );
+    let mut stuck = registry
+        .admit(AgentId::CODEX, made.id(), OpeningPurpose::Turn)
+        .expect("admitted");
+    {
+        let mut world = groups.world();
+        world.leaders.insert(301, 6);
+        world.stuck.insert(301);
+    }
+    stuck.spawned(301).expect("recorded");
+    drop(stuck);
+    assert_eq!(shared.world().processes.len(), 1, "the record stays");
+    assert_eq!(
+        registry
+            .admit(AgentId::CODEX, made.id(), OpeningPurpose::Turn)
+            .err()
+            .map(|refusal| refusal.code),
+        Some(ACCOUNT_UNAVAILABLE),
+        "its account admits nothing while the group may run"
+    );
+    {
+        let mut world = groups.world();
+        world.stuck.remove(&301);
+        world.leaders.remove(&301);
+    }
+    drop(
+        registry
+            .admit(AgentId::CODEX, made.id(), OpeningPurpose::Turn)
+            .expect("admitted once the group is gone"),
+    );
+    assert!(shared.world().processes.is_empty(), "the kept record went");
+}
