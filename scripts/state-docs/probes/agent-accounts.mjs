@@ -1,8 +1,7 @@
 const replaceOnce = (spec, from, to) =>
   spec.split(from).length === 2 ? spec.replace(from, to) : spec
 
-const flip = (spec, flag) =>
-  replaceOnce(spec, `\n${flag} == TRUE`, `\n${flag} == FALSE`)
+const flip = (spec, flag) => replaceOnce(spec, `\n${flag} == TRUE`, `\n${flag} == FALSE`)
 
 const baseScope = [
   "\nControlScope ==",
@@ -12,8 +11,7 @@ const baseScope = [
   '  /\\ (rpc = "Idle" \\/ lpc[Status] = "Idle")',
 ].join("\n")
 
-const scope = (spec, bound) =>
-  replaceOnce(spec, baseScope, `\nControlScope == ${bound}`)
+const scope = (spec, bound) => replaceOnce(spec, baseScope, `\nControlScope == ${bound}`)
 
 const noCrash = "crashes = 0"
 const noRename = 'rpc = "Idle"'
@@ -150,29 +148,29 @@ export const probes = [
     document,
     name: "Witness: a removal waits for the eraser's lease",
     expectedRules: ["Witness"],
-    mutate: (spec) =>
-      witness(spec, '~(rm[Acct1] = "Waiting" /\\ lpc[Eraser] = "Busy")'),
+    mutate: (spec) => witness(spec, '~(rm[Acct1] = "Waiting" /\\ lpc[Eraser] = "Busy")'),
   },
   {
     document,
     name: "Witness: a removal waits for a status check's lease",
     expectedRules: ["Witness"],
-    mutate: (spec) =>
-      witness(spec, '~(rm[Acct2] = "Waiting" /\\ lpc[Status] = "Busy")'),
+    mutate: (spec) => witness(spec, '~(rm[Acct2] = "Waiting" /\\ lpc[Status] = "Busy")'),
   },
   {
     document,
     name: "Witness: the start ends a harness from before the restart, then a removal completes",
     expectedRules: ["Witness"],
     mutate: (spec) =>
-      witness(spec, '~(crashes = 1 /\\ lpc[Harness] = "Ended" /\\ rm[Acct2] = "Removed")'),
+      witness(
+        spec,
+        '~(crashes = 1 /\\ lpc[Harness] = "Ended" /\\ rm[Acct2] = "Removed")',
+      ),
   },
   {
     document,
     name: "Witness: a terminal sign-in makes the folder of a removed account again",
     expectedRules: ["Witness"],
-    mutate: (spec) =>
-      witness(spec, '~(rm[Acct2] = "Deleted" /\\ folder[Acct2])'),
+    mutate: (spec) => witness(spec, '~(rm[Acct2] = "Deleted" /\\ folder[Acct2])'),
   },
   {
     document,
@@ -188,7 +186,6 @@ export const probes = [
     document,
     name: "Witness: a rename is applied and the eraser runs on the renamed account",
     expectedRules: ["Witness"],
-    mutate: (spec) =>
-      witness(spec, '~(ranswer = "applied" /\\ lpc[Eraser] = "Busy")'),
+    mutate: (spec) => witness(spec, '~(ranswer = "applied" /\\ lpc[Eraser] = "Busy")'),
   },
 ]

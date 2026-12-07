@@ -10,7 +10,11 @@ const witness = (spec, claim) =>
 const narrow = (spec, from, extra) => replaceOnce(spec, from, `${from} /\\ ${extra}`)
 
 const profileOnly = (spec) =>
-  narrow(spec, "Switch(g, b) ==\n  /\\ <<g, AccountFor(owner, g, b)>> # <<agent, committed>>", "g = agent")
+  narrow(
+    spec,
+    "Switch(g, b) ==\n  /\\ <<g, AccountFor(owner, g, b)>> # <<agent, committed>>",
+    "g = agent",
+  )
 
 const document = "gateway-conversation-account"
 
@@ -180,7 +184,10 @@ export const probes = [
     name: "Witness: a chat moves to a group and back to the person, staying on the default account",
     expectedRules: ["Witness"],
     mutate: (spec) =>
-      witness(spec, '~(moves = 2 /\\ owner = "person" /\\ born = "a2" /\\ committed = "a1")'),
+      witness(
+        spec,
+        '~(moves = 2 /\\ owner = "person" /\\ born = "a2" /\\ committed = "a1")',
+      ),
   },
   {
     document,
@@ -225,7 +232,7 @@ export const probes = [
     document,
     name: "Witness: a fork of a chat whose account is gone is refused",
     expectedRules: ["Witness"],
-    mutate: (spec) => witness(spec, '~(forkSrc # None /\\ forkAcct = None)'),
+    mutate: (spec) => witness(spec, "~(forkSrc # None /\\ forkAcct = None)"),
   },
   {
     document,

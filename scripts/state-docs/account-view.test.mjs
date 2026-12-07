@@ -16,7 +16,9 @@ const tla = (path) =>
   )
 
 const view = (path) => {
-  const match = tla(path).match(/^\\\* BEGIN account view[\s\S]*?^\\\* END account view$/m)
+  const match = tla(path).match(
+    /^\\\* BEGIN account view[\s\S]*?^\\\* END account view$/m,
+  )
   assert.ok(match, `${path} has no account view block`)
   return match[0]
 }
