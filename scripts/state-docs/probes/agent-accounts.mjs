@@ -9,6 +9,8 @@ const baseScope = [
   '  /\\ (crashes = 0 \\/ rpc = "Idle")',
   '  /\\ (crashes = 0 \\/ lpc[Status] = "Idle")',
   '  /\\ (rpc = "Idle" \\/ lpc[Status] = "Idle")',
+  '  /\\ (starting \\/ lpc[Harness] # "Lost")',
+  '  /\\ (starting \\/ lpc[Eraser] # "Lost" \\/ (lpc[Harness] \\in {"Idle", "Ended"} /\\ add[Acct2] \\in {"Idle", "Committed"} /\\ rm[Acct2] = "Idle"))',
 ].join("\n")
 
 const scope = (spec, bound) => replaceOnce(spec, baseScope, `\nControlScope == ${bound}`)
@@ -66,9 +68,9 @@ export const probes = [
   },
   {
     document,
-    name: "Serve before ending the process groups of older gateway runs",
+    name: "Forget an older run's group the start could not confirm ended",
     expectedRules: ["CleanupOnlyWithoutProcesses"],
-    mutate: (spec) => scope(flip(spec, "ReapBeforeServe"), restart),
+    mutate: (spec) => scope(flip(spec, "HoldUnconfirmed"), restart),
   },
   {
     document,
@@ -155,6 +157,12 @@ export const probes = [
     name: "Witness: a removal waits for a status check's lease",
     expectedRules: ["Witness"],
     mutate: (spec) => witness(spec, '~(rm[Acct2] = "Waiting" /\\ lpc[Status] = "Busy")'),
+  },
+  {
+    document,
+    name: "Witness: the gateway serves while a group from before the restart is not yet confirmed gone",
+    expectedRules: ["Witness"],
+    mutate: (spec) => witness(spec, '~(crashes = 1 /\\ ~starting /\\ lpc[Eraser] = "Lost")'),
   },
   {
     document,

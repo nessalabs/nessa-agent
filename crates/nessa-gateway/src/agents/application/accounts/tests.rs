@@ -318,6 +318,8 @@ impl AccountProcessRecords for Shared {
             .filter(|(_, record)| record.run != run)
             .map(|(&sequence, record)| ProcessRecord {
                 sequence,
+                agent: record.agent,
+                account: record.account.clone(),
                 run: record.run.clone(),
                 spawned: record.spawned,
             })
@@ -335,6 +337,8 @@ struct GroupWorld {
     leaders: std::collections::BTreeMap<u32, u64>,
     orphaned: BTreeSet<u32>,
     ended: Vec<u32>,
+    /// Groups that ignore the signal, as a process in uninterruptible I/O.
+    stuck: BTreeSet<u32>,
 }
 
 impl Groups {
@@ -357,11 +361,15 @@ impl ProcessGroups for Groups {
             None => world.orphaned.contains(&group),
         }
     }
-    fn end(&self, group: u32) {
+    fn end(&self, group: u32, _started: u64) -> GroupEnd {
         let mut world = self.world();
+        world.ended.push(group);
+        if world.stuck.contains(&group) {
+            return GroupEnd::Unconfirmed;
+        }
         world.leaders.remove(&group);
         world.orphaned.remove(&group);
-        world.ended.push(group);
+        GroupEnd::Gone
     }
 }
 
@@ -1097,4 +1105,67 @@ fn a_change_whose_record_cannot_be_written_is_not_made() {
     assert!(!mine
         .iter()
         .any(|view| view.account.label().as_str() == "Home"));
+}
+
+#[test]
+fn a_group_not_confirmed_gone_keeps_its_record_and_holds_only_its_account() {
+    let shared = Shared::default();
+    let groups = Groups::default();
+    let before = Arc::new(registry_in_run(&shared, &groups, "7/run-1"));
+    let made = before
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1"))
+        .expect("add");
+    let mut lease = before
+        .admit(AgentId::CODEX, made.id(), OpeningPurpose::Turn)
+        .expect("admitted");
+    {
+        let mut world = groups.world();
+        world.leaders.insert(201, 5);
+        world.stuck.insert(201);
+    }
+    lease.spawned(201).expect("recorded");
+    std::mem::forget(lease);
+    let after = Arc::new(registry_in_run(&shared, &groups, "7/run-2"));
+    assert_eq!(groups.world().ended, vec![201]);
+    assert_eq!(
+        after
+            .admit(AgentId::CODEX, made.id(), OpeningPurpose::Turn)
+            .err()
+            .map(|refusal| refusal.code),
+        Some(ACCOUNT_UNAVAILABLE),
+        "its account admits nothing while the old group may run"
+    );
+    let default = AgentAccountId::default_account();
+    drop(
+        after
+            .admit(AgentId::CODEX, &default, OpeningPurpose::Turn)
+            .expect("another account is served"),
+    );
+    let runs = |shared: &Shared| -> Vec<String> {
+        shared
+            .world()
+            .processes
+            .values()
+            .map(|record| record.run.clone())
+            .collect()
+    };
+    assert_eq!(
+        runs(&shared),
+        vec!["7/run-1".to_owned()],
+        "the record is kept"
+    );
+    {
+        let mut world = groups.world();
+        world.stuck.remove(&201);
+        world.leaders.remove(&201);
+    }
+    let mine = after
+        .admit(AgentId::CODEX, made.id(), OpeningPurpose::Turn)
+        .expect("admitted once the old group is gone");
+    assert_eq!(
+        runs(&shared),
+        vec!["7/run-2".to_owned()],
+        "the old record went"
+    );
+    drop(mine);
 }

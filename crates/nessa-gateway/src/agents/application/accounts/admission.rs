@@ -8,8 +8,16 @@
 //! lease.spawned(group)           ──▶ record names group and start ──▶ child runs
 //! lease dropped                  ─[lock]─▶ record deleted, lease count down
 //! start                          ──▶ every record of an older run: end its group if still
-//!                                    that group ──▶ delete the record ──▶ folder sweep
+//!                                    that group ──▶ confirmed gone? delete the record
+//!                                    : keep it and hold its account ──▶ folder sweep
+//! admit on a held account        ─[lock]─▶ held group gone? forget it : refuse
 //! ```
+//!
+//! A group the start cannot confirm gone (a process can sit in
+//! uninterruptible I/O past the wait) keeps its record, so the next start
+//! tries again, and its account admits nothing, not even a removal's logout,
+//! until an admission finds that group gone (`HoldUnconfirmed`). Every other
+//! account is served as usual.
 //!
 //! The check, the record and the lease count change under one lock. The
 //! registry is the only writer of an account's state, and marking an account
@@ -35,6 +43,8 @@ pub const ACCOUNT_STORE_UNAVAILABLE: &str = "account_store_unavailable";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProcessRecord {
     pub sequence: i64,
+    pub agent: AgentId,
+    pub account: AgentAccountId,
     /// The gateway run that wrote it.
     pub run: String,
     /// The process group and its leader's start time, once it was spawned.
@@ -84,16 +94,43 @@ pub trait ProcessGroups: Send + Sync {
     /// or the leader has exited and a member started at or after it still
     /// runs. An unknown start (`0`) is never taken as still running.
     fn still_runs(&self, group: u32, started: u64) -> bool;
-    /// End every process in `group`.
-    fn end(&self, group: u32);
+    /// End every process in `group`, recorded with its leader started at
+    /// `started`, and wait a bounded time for it to be gone.
+    fn end(&self, group: u32, started: u64) -> GroupEnd;
 }
 
-/// Openings that hold each account now, in the gateway's memory.
+/// What ending a process group found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupEnd {
+    /// The group no longer runs.
+    Gone,
+    /// The signal could not be sent, or the group still ran when the wait
+    /// ran out.
+    Unconfirmed,
+}
+
+/// A group an older run left that the start could not confirm gone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct HeldGroup {
+    sequence: i64,
+    group: u32,
+    started: u64,
+}
+
+/// The registry's in-memory admission state, under one lock: the openings
+/// that hold each account now, and the older runs' groups that hold one.
 #[derive(Default)]
-pub(super) struct Leases(Mutex<BTreeMap<(AgentId, AgentAccountId), usize>>);
+pub(super) struct LeaseState {
+    counts: BTreeMap<(AgentId, AgentAccountId), usize>,
+    held: BTreeMap<(AgentId, AgentAccountId), Vec<HeldGroup>>,
+}
+
+/// [`LeaseState`] behind its lock.
+#[derive(Default)]
+pub(super) struct Leases(Mutex<LeaseState>);
 
 impl Leases {
-    pub(super) fn lock(&self) -> MutexGuard<'_, BTreeMap<(AgentId, AgentAccountId), usize>> {
+    pub(super) fn lock(&self) -> MutexGuard<'_, LeaseState> {
         self.0.lock().unwrap_or_else(|poison| poison.into_inner())
     }
 }
@@ -167,7 +204,7 @@ impl AgentAccounts {
             .records
             .presence(agent, account)
             .map_err(unavailable)?;
-        if !admissible(presence, true, purpose) {
+        if !admissible(presence, true, purpose) || self.still_held(&mut leases, agent, account) {
             return Err(OpeningRefusal {
                 code: ACCOUNT_UNAVAILABLE,
             });
@@ -183,7 +220,7 @@ impl AgentAccounts {
                 admitted_at_ms: (self.admission.now_ms)(),
             })
             .map_err(unavailable)?;
-        *leases.entry((agent, account.clone())).or_default() += 1;
+        *leases.counts.entry((agent, account.clone())).or_default() += 1;
         Ok(AccountLease {
             registry: self.clone(),
             agent,
@@ -192,27 +229,82 @@ impl AgentAccounts {
         })
     }
 
+    /// Whether a group an older run left on `account` may still run. One
+    /// found gone is forgotten here, its record with it.
+    fn still_held(
+        &self,
+        leases: &mut LeaseState,
+        agent: AgentId,
+        account: &AgentAccountId,
+    ) -> bool {
+        let key = (agent, account.clone());
+        let Some(held) = leases.held.get_mut(&key) else {
+            return false;
+        };
+        held.retain(|old| {
+            if self.admission.groups.still_runs(old.group, old.started) {
+                return true;
+            }
+            if self.admission.records.forget(old.sequence).is_err() {
+                tracing::warn!(
+                    agent = agent.name(),
+                    sequence = old.sequence,
+                    "a gone group's record could not be deleted; the next start drops it"
+                );
+            }
+            false
+        });
+        if held.is_empty() {
+            leases.held.remove(&key);
+            false
+        } else {
+            true
+        }
+    }
+
     /// How many openings hold `account` now.
     pub fn leases_on(&self, agent: AgentId, account: &AgentAccountId) -> usize {
         self.leases
             .lock()
+            .counts
             .get(&(agent, account.clone()))
             .copied()
             .unwrap_or(0)
     }
 
     /// End every process group an older gateway run of this boot recorded
-    /// that still runs, then delete its record. A record from an earlier
-    /// boot, or from a run whose boot is unknown, names no process that can
-    /// still run, so it is only deleted. Runs at start, before serving.
+    /// that still runs, and delete its record once it is gone. A group not
+    /// confirmed gone keeps its record and holds its account. A record from
+    /// an earlier boot, or from a run whose boot is unknown, names no
+    /// process that can still run, so it is only deleted. Runs at start,
+    /// before serving.
     pub(super) fn end_older_processes(&self) -> Result<(), AccountCommandError> {
         let records = &self.admission.records;
+        let groups = &self.admission.groups;
         let boot = boot_of(&self.admission.gateway_run);
+        let mut leases = self.leases.lock();
         for record in records.left_by_other_runs(&self.admission.gateway_run)? {
             let this_boot = boot.is_some() && boot_of(&record.run) == boot;
             if let (true, Some((group, started))) = (this_boot, record.spawned) {
-                if self.admission.groups.still_runs(group, started) {
-                    self.admission.groups.end(group);
+                if groups.still_runs(group, started)
+                    && groups.end(group, started) == GroupEnd::Unconfirmed
+                {
+                    tracing::warn!(
+                        agent = record.agent.name(),
+                        group,
+                        "a process group an older run left could not be confirmed gone; \
+                         its account admits nothing until it is"
+                    );
+                    leases
+                        .held
+                        .entry((record.agent, record.account))
+                        .or_default()
+                        .push(HeldGroup {
+                            sequence: record.sequence,
+                            group,
+                            started,
+                        });
+                    continue;
                 }
             }
             records.forget(record.sequence)?;
@@ -224,10 +316,10 @@ impl AgentAccounts {
         {
             let mut leases = self.leases.lock();
             let key = (agent, account.clone());
-            if let Some(count) = leases.get_mut(&key) {
+            if let Some(count) = leases.counts.get_mut(&key) {
                 *count -= 1;
                 if *count == 0 {
-                    leases.remove(&key);
+                    leases.counts.remove(&key);
                 }
             }
         }

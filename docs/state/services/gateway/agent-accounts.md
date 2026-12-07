@@ -170,8 +170,9 @@ model:
     GoBusy: "The next turn goes busy on the harness it checked earlier."
     Suspend: "The conversation service suspends an idle harness on the removed
       account; its process ends and its lease and record go."
-    EndOld: "While starting, before it serves, the gateway ends a process group an
-      older gateway run recorded, and deletes its record."
+    EndOld: "The gateway ends a process group an older gateway run recorded and
+      deletes its record once the group is confirmed gone: while starting, or
+      later when a removal's logout asks to open the account."
     RenameRead: "The person reads the account and its revision."
     Rename: "The rename commits the new label and moves the revision."
     RefuseRename: "The revision moved or the label is taken, so the rename is refused."
@@ -190,10 +191,10 @@ model:
 modelCheck:
   sourceRevision: "cf177f7e809decf513ef09754bfcb1931671c3d2"
   checker: tlc-1.7.4
-  date: 2026-12-07T04:59:55.878Z
+  date: 2026-12-07T19:19:32.412Z
   config: tla/services/gateway/AgentAccounts.cfg
-  modelDigest: 9d5f289f7df4a5adbc2457a0baf3f0a2bc17e79f283beaaf80a9ed27563f1a22
-  states: 1970
+  modelDigest: 66c32fe1dcf8f1ff9c83e48ce45d4fe39ea27d6f1e3d6b6eecdeb80f0921309d
+  states: 1976
   held:
     - TypeOK
     - LeaseOnlyFromActive
@@ -511,7 +512,10 @@ a rename is not explored together with a crash, and the status check is not
 explored together with a crash or with a rename. A crash with an opening
 that ends on its own is still explored through the eraser, and a status
 check during a removal and after a row delete is explored without a crash.
-These are bounds on the search, not claims about the product.
+After a crash, only the eraser's group is explored staying alive past the
+start (with the harness idle or ended and the other account left alone
+meanwhile); the harness's group is always ended at start. These are bounds
+on the search, not claims about the product.
 
 `CHECK_DEADLOCK` is off because every run ends: once all openings and
 removals are done nothing is left to do, and that is the intended end, not a
@@ -545,8 +549,12 @@ plain safety rule so their runs end with a named result.
   whose members started later would be taken for the old one. Within one
   boot that needs the id to wrap around while the gateway is down, which the
   model treats as not happening.
-- Ending a process group at start ends every process in it. A harness that
-  started its own separate group is not covered; the plan's harnesses do not.
+- Ending a process group ends every process in it, but the start cannot
+  always confirm it in time (a process can sit in uninterruptible I/O). A
+  group not confirmed gone keeps its record, its account admits nothing
+  (not even a removal's logout) until a later look finds it gone, and the
+  gateway still serves every other account. A harness that started its own
+  separate group is not covered; the plan's harnesses do not.
 - A terminal sign-in makes the folder again only between the row delete and
   the sweep after the removal, and, after the sweep, only for one account
   after the model's one crash (to keep the state space in bounds). One still open after that sweep would leave a
@@ -572,7 +580,7 @@ plain safety rule so their runs end with a named result.
 | `Check`: a status check opens the folder of an account being removed | `StatusAdmission` | Let a status check open the folder of any account id it was given | `NoProcessOnGoneFolder` |
 | `GoBusy`: a removal marks the account and suspends the harness between a next turn's check and going busy | `SubmissionLock` | Check the account for the next turn, then go busy in a later step | `LeaseOnlyFromActive` |
 | `Logout`: the removal runs while a chat still runs on the account | `WaitLeases` | Log out and delete the folder without waiting for leases | `FolderGoneOnlyWithoutLeases` |
-| `Crash`: the gateway is killed and its harness keeps running with no lease | `ReapBeforeServe` | Serve before ending the process groups of older gateway runs | `CleanupOnlyWithoutProcesses` |
+| `Crash`: the gateway is killed and its harness keeps running with no lease, and the start cannot confirm its group ended | `HoldUnconfirmed` | Forget an older run's group the start could not confirm ended | `CleanupOnlyWithoutProcesses` |
 | `Crash`: a harness from before the restart never exits by itself | `ReapOld` | Trust that harnesses from before a restart exit by themselves | `RemovalNeverStuck` |
 | `End`: a turn ends and a followed chat keeps its harness alive, idle, holding the lease | `SuspendIdle` | Wait for idle harnesses to end by themselves instead of suspending them | `RemovalNeverStuck` |
 | `Suspend`: a removal reaches for a harness on another account | `PerAccount` | Suspend every idle harness of the agent, not only those on the removed account | `OtherAccountUntouched` |
@@ -603,7 +611,7 @@ its control attacks. Many controls also break `ProcessHasFolder`,
 | Let a status check open the folder of any account id it was given | `NoProcessOnGoneFolder` |
 | Check the account for the next turn, then go busy in a later step | `LeaseOnlyFromActive` |
 | Log out and delete the folder without waiting for leases | `FolderGoneOnlyWithoutLeases` |
-| Serve before ending the process groups of older gateway runs | `CleanupOnlyWithoutProcesses` |
+| Forget an older run's group the start could not confirm ended | `CleanupOnlyWithoutProcesses` |
 | Trust that harnesses from before a restart exit by themselves | `RemovalNeverStuck` |
 | Wait for idle harnesses to end by themselves instead of suspending them | `RemovalNeverStuck` |
 | Suspend every idle harness of the agent, not only those on the removed account | `OtherAccountUntouched` |
@@ -618,15 +626,16 @@ its control attacks. Many controls also break `ProcessHasFolder`,
 | Witness: one account is removed while a harness on the other runs | `Witness` |
 | Witness: a removal waits for the eraser's lease | `Witness` |
 | Witness: a removal waits for a status check's lease | `Witness` |
+| Witness: the gateway serves while a group from before the restart is not yet confirmed gone | `Witness` |
 | Witness: the start ends a harness from before the restart, then a removal completes | `Witness` |
 | Witness: a terminal sign-in makes the folder of a removed account again | `Witness` |
 | Witness: a crash leaves an orphan folder, the start sweeps it, and another account is added | `Witness` |
 | Witness: a rename is applied and the eraser runs on the renamed account | `Witness` |
 
-The counterexamples show the windows each control attacks. Serving first: the
-eraser is running, the gateway is killed, the start sweeps folders and
-serves, a remove marks the account, and the logout runs while the old eraser
-still reads the folder. Trusting old harnesses: the same restart, then the
+The counterexamples show the windows each control attacks. Forgetting an
+unconfirmed group: the eraser is running, the gateway is killed, the start
+cannot confirm its group ended and serves, a remove marks the account, and
+the logout runs while the old eraser still reads the folder. Trusting old harnesses: the same restart, then the
 removal waits on an old process that nothing will end. The next-turn control:
 the turn checks the account, a remove marks it, and the turn goes busy on a
 removing account. The status control: a remove marks the account and logs

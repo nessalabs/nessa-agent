@@ -504,7 +504,8 @@ mod admission;
 use admission::Leases;
 pub use admission::{
     gateway_run, purpose_name, AccountGate, AccountLease, AccountProcessRecords, AdmissionParts,
-    NewProcessRecord, ProcessGroups, ProcessRecord, ACCOUNT_STORE_UNAVAILABLE, ACCOUNT_UNAVAILABLE,
+    GroupEnd, NewProcessRecord, ProcessGroups, ProcessRecord, ACCOUNT_STORE_UNAVAILABLE,
+    ACCOUNT_UNAVAILABLE,
 };
 
 #[cfg(test)]

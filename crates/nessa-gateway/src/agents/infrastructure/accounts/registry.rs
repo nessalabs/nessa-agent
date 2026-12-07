@@ -5,8 +5,8 @@ use super::open;
 use crate::agents::application::{
     purpose_name, AccountChange, AccountEvidence, AccountFolders, AccountIds,
     AccountProcessRecords, AccountStoreFailed, AccountView, AddedRequest, AgentAccountStore,
-    ChangedBy, DefaultSet, FolderEntry, FolderFailed, Inserted, NewProcessRecord, ProcessGroups,
-    ProcessRecord, Renamed, MAX_OWN_ACCOUNTS,
+    ChangedBy, DefaultSet, FolderEntry, FolderFailed, GroupEnd, Inserted, NewProcessRecord,
+    ProcessGroups, ProcessRecord, Renamed, MAX_OWN_ACCOUNTS,
 };
 use crate::agents::domain::accounts::{AccountLabel, AccountState, AgentAccount};
 use nessa_auth::domain::PrincipalId;
@@ -576,8 +576,8 @@ impl AccountProcessRecords for SqliteAgentAccounts {
         let connection = self.connection();
         let mut statement = connection
             .prepare(
-                "SELECT sequence, process_group, process_start, gateway_run FROM agent_account_processes \
-                 WHERE gateway_run <> ?1 ORDER BY sequence",
+                "SELECT sequence, process_group, process_start, gateway_run, agent, account \
+                 FROM agent_account_processes WHERE gateway_run <> ?1 ORDER BY sequence",
             )
             .map_err(failed)?;
         let rows = statement
@@ -587,12 +587,14 @@ impl AccountProcessRecords for SqliteAgentAccounts {
                     row.get::<_, Option<i64>>(1)?,
                     row.get::<_, Option<i64>>(2)?,
                     row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, String>(5)?,
                 ))
             })
             .map_err(failed)?;
         let mut records = Vec::new();
         for row in rows {
-            let (sequence, group, started, run) = row.map_err(failed)?;
+            let (sequence, group, started, run, agent, account) = row.map_err(failed)?;
             let spawned = match (group, started) {
                 (Some(group), Some(started)) => Some((
                     u32::try_from(group).map_err(failed)?,
@@ -602,6 +604,8 @@ impl AccountProcessRecords for SqliteAgentAccounts {
             };
             records.push(ProcessRecord {
                 sequence,
+                agent: AgentId::parse(&agent).ok_or(AccountStoreFailed)?,
+                account: AgentAccountId::parse(&account).map_err(failed)?,
                 run,
                 spawned,
             });
@@ -639,20 +643,40 @@ impl ProcessGroups for SystemProcessGroups {
     }
 
     #[cfg(unix)]
-    fn end(&self, group: u32) {
-        if let Ok(group) = libc::pid_t::try_from(group) {
-            if group > 1 {
-                // SAFETY: killpg only sends a signal to the named group.
-                unsafe {
-                    libc::killpg(group, libc::SIGKILL);
-                }
+    fn end(&self, group: u32, started: u64) -> GroupEnd {
+        let Some(target) = libc::pid_t::try_from(group).ok().filter(|group| *group > 1) else {
+            return GroupEnd::Unconfirmed;
+        };
+        // SAFETY: killpg only sends a signal to the named group.
+        let sent = unsafe { libc::killpg(target, libc::SIGKILL) } == 0;
+        if !sent && std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH) {
+            return GroupEnd::Unconfirmed;
+        }
+        for _ in 0..END_CHECKS {
+            if !self.still_runs(group, started) {
+                return GroupEnd::Gone;
             }
+            nessa_timer::clock::os::sleep(END_CHECK_EVERY);
+        }
+        if self.still_runs(group, started) {
+            GroupEnd::Unconfirmed
+        } else {
+            GroupEnd::Gone
         }
     }
 
     #[cfg(not(unix))]
-    fn end(&self, _group: u32) {}
+    fn end(&self, _group: u32, _started: u64) -> GroupEnd {
+        GroupEnd::Unconfirmed
+    }
 }
+
+/// How often, and how many times, ending a group looks whether it is gone:
+/// two seconds in all, once per group an older run left, before serving.
+#[cfg(unix)]
+const END_CHECK_EVERY: std::time::Duration = std::time::Duration::from_millis(20);
+#[cfg(unix)]
+const END_CHECKS: u32 = 100;
 
 /// The processes whose process group is `group`.
 #[cfg(target_os = "linux")]
