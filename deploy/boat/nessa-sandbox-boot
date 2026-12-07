@@ -1,0 +1,38 @@
+#!/bin/sh
+set -eu
+
+delivered="${NESSA_BOOT_DELIVERED:-/home/user/.nessa/boot.env}"
+kept="${NESSA_BOOT_KEPT:-/etc/nessa/boot.env}"
+runner="${NESSA_RUNNER:-/usr/local/bin/nessa-sandbox-runner}"
+patience="${NESSA_BOOT_WAIT_SECONDS:-120}"
+
+umask 077
+if [ ! -f "$kept" ]; then
+  waited=0
+  size=-1
+  while :; do
+    now="$(stat -c %s "$delivered" 2>/dev/null || echo -1)"
+    if [ "$now" -gt 0 ] && [ "$now" = "$size" ]; then
+      break
+    fi
+    if [ "$waited" -ge "$patience" ]; then
+      echo "nessa-sandbox-boot: no boot file at $delivered after ${patience}s" >&2
+      exit 1
+    fi
+    size="$now"
+    sleep 1
+    waited=$((waited + 1))
+  done
+  mkdir -p "$(dirname "$kept")"
+  cp "$delivered" "$kept.new"
+  chmod 0600 "$kept.new"
+  mv "$kept.new" "$kept"
+fi
+rm -f "$delivered"
+rmdir "$(dirname "$delivered")" 2>/dev/null || true
+
+set -a
+# shellcheck source=/dev/null
+. "$kept"
+set +a
+exec "$runner" "$@"
