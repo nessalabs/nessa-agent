@@ -1,0 +1,60 @@
+# Boat sandbox provider: a team sandbox on Boat
+
+## User intent
+
+An organization that hosts its gateway on AWS (or anywhere) can run each team
+chat's sandbox on Boat instead of on its own EC2 instances, which can cost
+much less. Everything else stays where it is: the gateway, its database, the
+blob store and the key service. The gateway asks for the sandbox through the
+`SandboxProvider` port, exactly as it does on EC2 and Fly, and the answer has
+to be safe to ask for again: a lost answer or a second caller must never leave
+two sandboxes for one instance key, and a destroyed key must stay destroyed.
+A sandbox wakes when an agent works in its chat and sleeps when idle, keeping
+its files. The organization holds one Boat API key; the gateway keeps it
+sealed with its key service and never writes it anywhere a sandbox, a log or
+a stack can read it.
+
+The create order is the SandboxBoatKey model
+(`docs/state/services/gateway/sandbox-boat-key.md`). The pieces every tagged
+cloud adapter shares are in `crates/nessa-sandbox/src/infrastructure/tagged.rs`.
+
+## Requirements
+
+- **BSBX-001** [model]: An instance key has at most one live sandbox at Boat, however many creates race, however late the listing is and whichever answers are lost, because every create for the key carries `key.name()` as its Idempotency-Key. Creates that answer a sandbox answer the same one; a create Boat answers for another body reads the key again; a destroyed key answers `KeyRetired`, because a destroy labels every sandbox `nessa_retired` before Boat deletes it and the sandbox Boat answers is read before it is believed.
+  Model rules: gateway-sandbox-boat-key#AtMostOneLive, gateway-sandbox-boat-key#AnswersAgree, gateway-sandbox-boat-key#NoDeadAnswer, gateway-sandbox-boat-key#NoCreateAfterRetire, gateway-sandbox-boat-key#RetiredAnswered
+  Required scenarios: racing-creates-make-one-sandbox, a-retry-with-another-body-answers-the-first-sandbox, a-replayed-retired-sandbox-is-retired, a-replayed-deleted-sandbox-is-retired, a-sandbox-being-deleted-reads-gone
+- **BSBX-002**: The provider keeps the provider contract every `SandboxProvider` keeps (create, restore, stop, start, state, snapshot, destroy, list), run through the real adapter and the real Boat client against a server that speaks Boat's API.
+  Required scenarios: the-provider-contract
+- **BSBX-003**: Only a sandbox that carries the label `nessa_key` is a team sandbox. The account's other sandboxes (a person's own, an image build) are not listed, stopped or deleted.
+  Required scenarios: the-accounts-other-sandboxes-are-not-team-sandboxes
+- **BSBX-004**: Every field of the spec reaches the sandbox or the create is refused before any secret is read: the image is the Boat named snapshot made from it (none is `ImageNotAdmitted`), the size is a Boat machine type of the configured table and the disk no larger than that type's (`SizeNotOffered`), and the egress rules are the sandbox's Boat network policy, which Boat enforces outside the sandbox (a rule Boat cannot express is `EgressUnenforceable`).
+  Required scenarios: every-spec-field-reaches-the-sandbox-or-is-refused, an-image-with-no-snapshot-is-not-admitted, a-size-outside-the-table-is-refused, an-egress-rule-boat-cannot-enforce-is-refused
+- **BSBX-005**: A failed call reads as what a retry may assume. A call that was not sent, a rate limit and a refusal Boat documents as making nothing are `Unavailable`; a lost answer or a 5xx after a change is `Uncertain`; a quota answer is the `Quota` refusal; a refused key is `Unavailable` and says so.
+  Required scenarios: every-failed-change-reads-as-what-a-retry-may-assume, a-refused-key-is-unavailable
+- **BSBX-006**: The adapter signs in with the organization's one Boat API key, read through the `BoatKeys` port on each call, so a rotated key is used at once. With no key set every call is `Unavailable` and makes nothing. The key reaches no label, answer, sandbox or log line.
+  Required scenarios: no-key-makes-nothing, a-rotated-key-is-used-at-once, the-key-is-never-shown
+- **BSBX-007**: The runner's environment reaches it as one boot file in the create's `files` and nowhere else the adapter writes: not in a label, Boat's `env`, an answer or a log line. The file is the one boot environment format (`infrastructure/boot_environment.rs`), each name passes `EnvName`, and the image's boot script moves it root-only before the runner starts.
+  Required scenarios: the-environment-is-one-boot-file, secrets-are-never-shown
+- **BSBX-008**: A snapshot is taken through the `RunnerArchives` port into the upload the caller supplied, as on EC2, and the adapter declares `SnapshotMode::RunnerUpload`.
+  Required scenarios: a-snapshot-goes-into-the-supplied-upload
+- **BSBX-009**: A start resumes an archived sandbox and a stop archives it, keeping its disk; neither touches another generation's sandbox. A start of a sandbox that is being deleted is `NotFound`.
+  Required scenarios: a-stop-keeps-the-disk-and-a-start-resumes-it, a-start-of-a-retired-key-is-not-found
+
+## Plan
+
+- [x] `model` SandboxBoatKey with negative controls for the Idempotency-Key, the read of the answered sandbox and the retired label.
+- [ ] `client` The Boat client (boat-client-rs, vendored by workspace-sdk) carries create name, labels, files and network, sandbox labels, list filters and update labels.
+- [ ] `shared` `infrastructure/tagged.rs` and `infrastructure/boot_environment.rs`: what Fly, EC2 and Boat share, owned once.
+- [ ] `adapter` `BoatSandboxProvider`, `FakeBoat`, the provider contract.
+- [ ] `stress` step `sandboxBoat` on `local_sandbox_host --boat-fake`.
+- [ ] `gateway` `NESSA_SANDBOX_PROVIDER=boat` in the hosted composition; the key as a sealed deployment secret, set by an administrator.
+- [ ] `image` `deploy/boat` makes the Boat named snapshot from the sandbox image, with the boot unit.
+- [ ] `live` A run against a real Boat account (real-account issue #1859): the boot unit on first boot and on resume, a repeated Idempotency-Key with another body and after deletion, machine type sizes, the network policy.
+
+## Adversarial review
+
+Pending.
+
+## Verification
+
+Pending.
