@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
 
+use nessa_types::agents::AgentId;
+
 use crate::spec::{
-    literal, placeholder, plain, proxy_environment, value, AgentLaunchSpec, LaunchAgent,
-    LaunchPart, NativeHome, Placeholder, SessionSettings, CLAUDE_ACP_VERSION, HELPER_TTL_MS,
-    TOKEN_HELPER_VARIABLE,
+    literal, placeholder, plain, proxy_environment, value, AgentLaunchSpec, EgressProvider,
+    LaunchAgent, LaunchPart, NativeHome, Placeholder, SessionSettings, CLAUDE_ACP_VERSION,
+    HELPER_TTL_MS, TOKEN_HELPER_VARIABLE,
 };
 
 pub(crate) fn spec() -> AgentLaunchSpec {
@@ -25,11 +27,11 @@ pub(crate) fn spec() -> AgentLaunchSpec {
         ),
     ]);
     AgentLaunchSpec {
-        agent: LaunchAgent::Claude,
+        agent: LaunchAgent::listed(&KIND),
         version: CLAUDE_ACP_VERSION.to_owned(),
         executable: "/opt/nessa/agents/claude/claude-agent-acp".to_owned(),
         arguments: Vec::new(),
-        provider: LaunchAgent::Claude.provider(),
+        provider: EgressProvider::Anthropic,
         identity_environment: BTreeMap::from([
             (
                 "ANTHROPIC_BASE_URL".to_owned(),
@@ -56,3 +58,9 @@ pub(crate) fn spec() -> AgentLaunchSpec {
         fingerprint: String::new(),
     }
 }
+
+pub(crate) const KIND: super::SandboxKind = super::SandboxKind {
+    agent: AgentId::Claude,
+    provider: EgressProvider::Anthropic,
+    spec,
+};

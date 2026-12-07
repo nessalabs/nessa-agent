@@ -96,7 +96,7 @@ fn codex_limit(data: Option<&Value>, diagnostic: Option<ProviderDiagnostic>) -> 
         return None;
     }
     Some(UsageLimit::unknown(
-        UsageLimitProvider::Codex,
+        UsageLimitProvider::of(nessa_types::agents::AgentId::Codex),
         UsageLimitKind::Unspecified,
         diagnostic,
     ))
@@ -115,7 +115,7 @@ fn claude_limit(
     let meta = observed.and_then(|observed| observed.claude.as_ref());
     if error_kind == Some("billing_error") || error_kind == Some("account_on_hold") {
         return Some(UsageLimit::user_action(
-            UsageLimitProvider::Claude,
+            UsageLimitProvider::of(nessa_types::agents::AgentId::Claude),
             UsageLimitKind::Unspecified,
             diagnostic,
         ));
@@ -132,7 +132,7 @@ fn claude_limit(
         .any(|prefix| message.starts_with(prefix))
     {
         return Some(UsageLimit::user_action(
-            UsageLimitProvider::Claude,
+            UsageLimitProvider::of(nessa_types::agents::AgentId::Claude),
             UsageLimitKind::Unspecified,
             diagnostic,
         ));
@@ -149,14 +149,14 @@ fn claude_limit(
 fn merge_claude(meta: Option<&Value>, diagnostic: Option<ProviderDiagnostic>) -> UsageLimit {
     let Some(meta) = meta else {
         return UsageLimit::unknown(
-            UsageLimitProvider::Claude,
+            UsageLimitProvider::of(nessa_types::agents::AgentId::Claude),
             UsageLimitKind::Unspecified,
             diagnostic,
         );
     };
     if user_action_meta(meta) {
         return UsageLimit::user_action(
-            UsageLimitProvider::Claude,
+            UsageLimitProvider::of(nessa_types::agents::AgentId::Claude),
             kind_of(meta.get("rateLimitType").and_then(Value::as_str)),
             diagnostic,
         );
@@ -176,19 +176,24 @@ fn merge_claude(meta: Option<&Value>, diagnostic: Option<ProviderDiagnostic>) ->
         .filter_map(|(kind, instant)| absolute_reset_ms(instant).map(|instant| (kind, instant)))
         .collect();
     if let Some((kind, resets_at_ms)) = parsed.into_iter().max_by_key(|(_, instant)| *instant) {
-        return UsageLimit::timed_reset(UsageLimitProvider::Claude, kind, resets_at_ms, diagnostic);
+        return UsageLimit::timed_reset(
+            UsageLimitProvider::of(nessa_types::agents::AgentId::Claude),
+            kind,
+            resets_at_ms,
+            diagnostic,
+        );
     }
     if meta.get("status").and_then(Value::as_str) == Some("rejected")
         || meta.get("overageStatus").and_then(Value::as_str) == Some("rejected")
     {
         return UsageLimit::unknown(
-            UsageLimitProvider::Claude,
+            UsageLimitProvider::of(nessa_types::agents::AgentId::Claude),
             kind_of(meta.get("rateLimitType").and_then(Value::as_str)),
             diagnostic,
         );
     }
     UsageLimit::unknown(
-        UsageLimitProvider::Claude,
+        UsageLimitProvider::of(nessa_types::agents::AgentId::Claude),
         UsageLimitKind::Unspecified,
         diagnostic,
     )
@@ -267,7 +272,10 @@ mod tests {
     fn codex_usage_limit_is_unknown_and_keeps_no_invented_reset() {
         let data = json!({"codexErrorInfo": "usageLimitExceeded", "message": "limit"});
         let limit = codex(frame(-32603, Some("limit"), Some(&data), None)).unwrap();
-        assert_eq!(limit.provider(), UsageLimitProvider::Codex);
+        assert_eq!(
+            limit.provider(),
+            UsageLimitProvider::of(nessa_types::agents::AgentId::Codex)
+        );
         assert_eq!(
             limit.recovery(),
             crate::application::agent_execution::agents::UsageLimitRecovery::Unknown

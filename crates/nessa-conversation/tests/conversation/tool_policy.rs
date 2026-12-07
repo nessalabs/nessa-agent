@@ -1,5 +1,6 @@
 use super::*;
 use crate::domain::{ToolPolicy, ToolPreset, ToolRules};
+use nessa_types::agents::AgentId;
 
 fn evaluator() -> CedarToolPolicyEvaluator {
     CedarToolPolicyEvaluator::new().expect("the checked-in bundle validates")
@@ -37,10 +38,10 @@ fn rules(allow: &[&str], deny: &[&str]) -> ToolPolicy {
 #[test]
 fn the_owner_calls_any_tool() {
     for (source, name) in [
-        (ToolSource::Claude, "Write"),
-        (ToolSource::Codex, "execute"),
+        (ToolSource::Agent(AgentId::Claude), "Write"),
+        (ToolSource::Agent(AgentId::Codex), "execute"),
         (ToolSource::Gateway, "run"),
-        (ToolSource::Claude, "mcp__docs__delete"),
+        (ToolSource::Agent(AgentId::Claude), "mcp__docs__delete"),
     ] {
         assert_eq!(
             evaluator()
@@ -56,10 +57,10 @@ fn the_owner_calls_any_tool() {
 fn read_only_tools_allows_only_named_readers() {
     let policy = ToolPolicy::preset(ToolPreset::ReadOnlyTools);
     for (source, name) in [
-        (ToolSource::Claude, "Read"),
-        (ToolSource::Claude, "Grep"),
-        (ToolSource::Claude, "ToolSearch"),
-        (ToolSource::Codex, "read"),
+        (ToolSource::Agent(AgentId::Claude), "Read"),
+        (ToolSource::Agent(AgentId::Claude), "Grep"),
+        (ToolSource::Agent(AgentId::Claude), "ToolSearch"),
+        (ToolSource::Agent(AgentId::Codex), "read"),
     ] {
         assert_eq!(
             under(&policy, source, name),
@@ -68,18 +69,18 @@ fn read_only_tools_allows_only_named_readers() {
         );
     }
     for (source, name) in [
-        (ToolSource::Claude, "Write"),
-        (ToolSource::Claude, "Bash"),
-        (ToolSource::Claude, "mcp__docs__search"),
-        (ToolSource::Codex, "execute"),
+        (ToolSource::Agent(AgentId::Claude), "Write"),
+        (ToolSource::Agent(AgentId::Claude), "Bash"),
+        (ToolSource::Agent(AgentId::Claude), "mcp__docs__search"),
+        (ToolSource::Agent(AgentId::Codex), "execute"),
         // Codex names its web search by this kind too.
-        (ToolSource::Codex, "search"),
+        (ToolSource::Agent(AgentId::Codex), "search"),
         (ToolSource::Gateway, "run"),
         (ToolSource::Gateway, "artifacts_publish"),
         // A name means something only next to its source.
-        (ToolSource::Claude, "read"),
-        (ToolSource::Codex, "Read"),
-        (ToolSource::OpenCode, "read"),
+        (ToolSource::Agent(AgentId::Claude), "read"),
+        (ToolSource::Agent(AgentId::Codex), "Read"),
+        (ToolSource::Agent(AgentId::Opencode), "read"),
     ] {
         assert_eq!(under(&policy, source, name), refused(&[]), "{name}");
     }
@@ -89,14 +90,14 @@ fn read_only_tools_allows_only_named_readers() {
 fn no_shell_allows_named_readers_and_editors_and_no_command() {
     let policy = ToolPolicy::preset(ToolPreset::NoShell);
     assert_eq!(
-        under(&policy, ToolSource::Claude, "Read"),
+        under(&policy, ToolSource::Agent(AgentId::Claude), "Read"),
         allowed(&["tool.reads"])
     );
     for (source, name) in [
-        (ToolSource::Claude, "Edit"),
-        (ToolSource::Claude, "WebFetch"),
-        (ToolSource::Codex, "edit"),
-        (ToolSource::Codex, "search"),
+        (ToolSource::Agent(AgentId::Claude), "Edit"),
+        (ToolSource::Agent(AgentId::Claude), "WebFetch"),
+        (ToolSource::Agent(AgentId::Codex), "edit"),
+        (ToolSource::Agent(AgentId::Codex), "search"),
         (ToolSource::Gateway, "artifacts_fetch"),
     ] {
         assert_eq!(
@@ -106,12 +107,12 @@ fn no_shell_allows_named_readers_and_editors_and_no_command() {
         );
     }
     for (source, name) in [
-        (ToolSource::Claude, "Bash"),
-        (ToolSource::Codex, "execute"),
+        (ToolSource::Agent(AgentId::Claude), "Bash"),
+        (ToolSource::Agent(AgentId::Codex), "execute"),
         (ToolSource::Gateway, "run"),
         // A tool nothing lists may run a command, so it is refused.
-        (ToolSource::Claude, "mcp__nessa__run"),
-        (ToolSource::Codex, "other"),
+        (ToolSource::Agent(AgentId::Claude), "mcp__nessa__run"),
+        (ToolSource::Agent(AgentId::Codex), "other"),
     ] {
         assert_eq!(under(&policy, source, name), refused(&[]), "{name}");
     }
@@ -124,20 +125,20 @@ fn a_deferred_tool_is_loaded_then_judged_on_its_own() {
     // is decided by its own name.
     let no_shell = ToolPolicy::preset(ToolPreset::NoShell);
     assert_eq!(
-        under(&no_shell, ToolSource::Claude, "ToolSearch"),
+        under(&no_shell, ToolSource::Agent(AgentId::Claude), "ToolSearch"),
         allowed(&["tool.reads"])
     );
     assert_eq!(
-        under(&no_shell, ToolSource::Claude, "WebFetch"),
+        under(&no_shell, ToolSource::Agent(AgentId::Claude), "WebFetch"),
         allowed(&["tool.edits"])
     );
     let read_only = ToolPolicy::preset(ToolPreset::ReadOnlyTools);
     assert_eq!(
-        under(&read_only, ToolSource::Claude, "ToolSearch"),
+        under(&read_only, ToolSource::Agent(AgentId::Claude), "ToolSearch"),
         allowed(&["tool.reads"])
     );
     assert_eq!(
-        under(&read_only, ToolSource::Claude, "WebFetch"),
+        under(&read_only, ToolSource::Agent(AgentId::Claude), "WebFetch"),
         refused(&[])
     );
 }
@@ -151,7 +152,7 @@ fn ask_everything_and_all_allow_every_tool_under_their_own_id() {
         let policy = ToolPolicy::preset(preset);
         assert_eq!(under(&policy, ToolSource::Gateway, "run"), allowed(&[id]));
         assert_eq!(
-            under(&policy, ToolSource::Claude, "mcp__x__y"),
+            under(&policy, ToolSource::Agent(AgentId::Claude), "mcp__x__y"),
             allowed(&[id])
         );
     }
@@ -161,30 +162,41 @@ fn ask_everything_and_all_allow_every_tool_under_their_own_id() {
 fn a_deny_pattern_wins_over_an_allow_pattern() {
     let policy = rules(&["Read", "mcp__docs__*"], &["mcp__docs__delete*"]);
     assert_eq!(
-        under(&policy, ToolSource::Claude, "Read"),
+        under(&policy, ToolSource::Agent(AgentId::Claude), "Read"),
         allowed(&["tool.rules.allow.0"])
     );
     assert_eq!(
-        under(&policy, ToolSource::Claude, "mcp__docs__search"),
+        under(
+            &policy,
+            ToolSource::Agent(AgentId::Claude),
+            "mcp__docs__search"
+        ),
         allowed(&["tool.rules.allow.1"])
     );
     assert_eq!(
-        under(&policy, ToolSource::Claude, "mcp__docs__delete_page"),
+        under(
+            &policy,
+            ToolSource::Agent(AgentId::Claude),
+            "mcp__docs__delete_page"
+        ),
         refused(&["tool.rules.deny.0"])
     );
     // Allow patterns name what is allowed: anything else is refused.
-    assert_eq!(under(&policy, ToolSource::Claude, "Write"), refused(&[]));
+    assert_eq!(
+        under(&policy, ToolSource::Agent(AgentId::Claude), "Write"),
+        refused(&[])
+    );
 }
 
 #[test]
 fn deny_patterns_alone_leave_every_other_tool_allowed() {
     let policy = rules(&[], &["Bash", "Web*"]);
     assert_eq!(
-        under(&policy, ToolSource::Claude, "Write"),
+        under(&policy, ToolSource::Agent(AgentId::Claude), "Write"),
         allowed(&["tool.rules.unlisted"])
     );
     assert_eq!(
-        under(&policy, ToolSource::Claude, "WebFetch"),
+        under(&policy, ToolSource::Agent(AgentId::Claude), "WebFetch"),
         refused(&["tool.rules.deny.1"])
     );
     assert_eq!(
@@ -197,7 +209,7 @@ fn deny_patterns_alone_leave_every_other_tool_allowed() {
 fn a_star_matches_any_run_of_characters_anywhere() {
     let policy = rules(&["R*d", "*_list", "*"], &[]);
     assert_eq!(
-        under(&policy, ToolSource::Claude, "Read"),
+        under(&policy, ToolSource::Agent(AgentId::Claude), "Read"),
         allowed(&["tool.rules.allow.0", "tool.rules.allow.2"])
     );
     assert_eq!(
@@ -205,8 +217,14 @@ fn a_star_matches_any_run_of_characters_anywhere() {
         allowed(&["tool.rules.allow.1", "tool.rules.allow.2"])
     );
     let exact = rules(&["Read"], &[]);
-    assert_eq!(under(&exact, ToolSource::Claude, "Reader"), refused(&[]));
-    assert_eq!(under(&exact, ToolSource::Claude, "read"), refused(&[]));
+    assert_eq!(
+        under(&exact, ToolSource::Agent(AgentId::Claude), "Reader"),
+        refused(&[])
+    );
+    assert_eq!(
+        under(&exact, ToolSource::Agent(AgentId::Claude), "read"),
+        refused(&[])
+    );
 }
 
 #[test]
@@ -214,7 +232,7 @@ fn a_deny_pattern_of_stars_alone_denies_every_tool() {
     for pattern in ["*", "**"] {
         let policy = rules(&["Read"], &[pattern]);
         assert_eq!(
-            under(&policy, ToolSource::Claude, "Read"),
+            under(&policy, ToolSource::Agent(AgentId::Claude), "Read"),
             refused(&["tool.rules.deny.0"]),
             "{pattern}"
         );
@@ -225,14 +243,17 @@ fn a_deny_pattern_of_stars_alone_denies_every_tool() {
 fn a_pattern_matches_characters_not_bytes() {
     let policy = rules(&["outil_é*", "工具"], &[]);
     assert_eq!(
-        under(&policy, ToolSource::Claude, "outil_écrire"),
+        under(&policy, ToolSource::Agent(AgentId::Claude), "outil_écrire"),
         allowed(&["tool.rules.allow.0"])
     );
     assert_eq!(
-        under(&policy, ToolSource::Claude, "工具"),
+        under(&policy, ToolSource::Agent(AgentId::Claude), "工具"),
         allowed(&["tool.rules.allow.1"])
     );
-    assert_eq!(under(&policy, ToolSource::Claude, "outil_e"), refused(&[]));
+    assert_eq!(
+        under(&policy, ToolSource::Agent(AgentId::Claude), "outil_e"),
+        refused(&[])
+    );
 }
 
 #[test]
@@ -251,7 +272,7 @@ fn a_policy_that_errors_makes_the_decision_unavailable() {
     assert_eq!(
         evaluator.evaluate(
             ToolInitiator::Owner,
-            ToolCall::new(ToolSource::Claude, "Read")
+            ToolCall::new(ToolSource::Agent(AgentId::Claude), "Read")
         ),
         Err(ToolPolicyUnavailable)
     );
@@ -268,14 +289,14 @@ fn a_pattern_is_text_never_policy_syntax() {
     ] {
         let policy = rules(&[pattern], &[]);
         assert_eq!(
-            under(&policy, ToolSource::Claude, "Write"),
+            under(&policy, ToolSource::Agent(AgentId::Claude), "Write"),
             refused(&[]),
             "{pattern}"
         );
         let literal = pattern.replace('*', "");
         if !pattern.contains('*') {
             assert_eq!(
-                under(&policy, ToolSource::Claude, &literal),
+                under(&policy, ToolSource::Agent(AgentId::Claude), &literal),
                 allowed(&["tool.rules.allow.0"]),
                 "{pattern}"
             );
@@ -292,7 +313,7 @@ fn a_grant_named_like_syntax_is_still_one_grant() {
                 grant: r#"a" } permit(principal, action, resource); //"#,
                 policy: &policy,
             },
-            ToolCall::new(ToolSource::Claude, "Write"),
+            ToolCall::new(ToolSource::Agent(AgentId::Claude), "Write"),
         )
         .unwrap();
     assert_eq!(decision, refused(&[]));
@@ -331,7 +352,7 @@ fn one_evaluator_decides_each_grant_by_the_rules_it_holds_now() {
         evaluator
             .evaluate(
                 ToolInitiator::Grant { grant, policy },
-                ToolCall::new(ToolSource::Claude, "Bash"),
+                ToolCall::new(ToolSource::Agent(AgentId::Claude), "Bash"),
             )
             .expect("evaluated")
     };
@@ -363,9 +384,9 @@ mod golden;
 #[test]
 fn spec_agent_003_golden_unchanged_permission_rule_sources() {
     let sources: Vec<serde_json::Value> = [
-        ToolSource::Claude,
-        ToolSource::Codex,
-        ToolSource::OpenCode,
+        ToolSource::Agent(AgentId::Claude),
+        ToolSource::Agent(AgentId::Codex),
+        ToolSource::Agent(AgentId::Opencode),
         ToolSource::Gateway,
     ]
     .into_iter()

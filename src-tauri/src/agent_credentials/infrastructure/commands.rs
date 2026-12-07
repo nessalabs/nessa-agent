@@ -75,12 +75,7 @@ fn request(label: &str, agent: &str, key: String) -> Result<SaveRequest, SaveAge
         panel::SETUP_WINDOW => CredentialSaveCaller::Setup,
         _ => return Err(SaveAgentApiKeyFailure::UntrustedCaller),
     };
-    let agent = match agent {
-        "claude" => CredentialAgent::Claude,
-        "opencode" => CredentialAgent::Opencode,
-        "kiro" => CredentialAgent::Kiro,
-        _ => return Err(SaveAgentApiKeyFailure::UnsupportedAgent),
-    };
+    let agent = CredentialAgent::named(agent).ok_or(SaveAgentApiKeyFailure::UnsupportedAgent)?;
     Ok(SaveRequest {
         caller,
         agent,
@@ -213,16 +208,12 @@ mod tests {
             agent: CredentialAgent,
         ) -> Result<CredentialSaveTarget, CredentialStoreFailure> {
             let namespace = CredentialNamespace::new("prod".into(), None).unwrap();
-            let account = match agent {
-                CredentialAgent::Claude => "prod:claude-api-key",
-                CredentialAgent::Opencode => "prod:opencode-api-key",
-                CredentialAgent::Kiro => "prod:kiro-api-key",
-            };
+            let account = format!("prod:{}-api-key", agent.as_str());
             CredentialSaveTarget::new(
                 agent,
                 namespace,
                 "so.nessa.agent-credentials".into(),
-                account.into(),
+                account,
             )
             .map_err(|_| CredentialStoreFailure::Invalid)
         }
@@ -310,7 +301,7 @@ mod tests {
         assert!(matches!(response.status, SaveStatus::Saved));
         assert_eq!(
             store.0.lock().unwrap().as_slice(),
-            &[(CredentialAgent::Claude, "private".into())]
+            &[(CredentialAgent::named("claude").unwrap(), "private".into())]
         );
         assert_eq!(*audit.records.lock().unwrap(), vec!["intent", "outcome"]);
     }

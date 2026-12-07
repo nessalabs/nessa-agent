@@ -56,8 +56,7 @@ use std::{
 /// The choice file, the flags launches read, and the audit port.
 pub struct NativeHooksPreferences {
     directory: PathBuf,
-    claude: Arc<AtomicBool>,
-    codex: Arc<AtomicBool>,
+    flags: Flags,
     gate: Arc<Mutex<()>>,
     audit: Arc<dyn NativeHooksAudit>,
     sync: DirectorySync,
@@ -110,8 +109,7 @@ impl NativeHooksPreferences {
         };
         Ok(Arc::new(Self {
             directory,
-            claude: Arc::new(AtomicBool::new(stored.claude())),
-            codex: Arc::new(AtomicBool::new(stored.codex())),
+            flags: Flags::new(stored),
             gate: Arc::new(Mutex::new(())),
             audit,
             sync,
@@ -134,20 +132,17 @@ impl NativeHooksPreferences {
 
     /// The choice in effect now.
     pub fn selection(&self) -> NativeHooksSelection {
-        NativeHooksSelection::new(
-            self.claude.load(Ordering::Relaxed),
-            self.codex.load(Ordering::Relaxed),
-        )
+        self.flags.selection()
     }
 
-    /// The flag a Claude or Codex process start reads. OpenCode is not
-    /// represented. Each start reads [`NativeHooksSwitch::allowed`] once.
-    pub fn switch(&self, agent: NativeHooksAgent) -> NativeHooksSwitch {
-        let flag = match agent {
-            NativeHooksAgent::Claude => self.claude.clone(),
-            NativeHooksAgent::Codex => self.codex.clone(),
-        };
-        NativeHooksSwitch::from_shared(flag)
+    /// The flag a process start of `agent` reads; off for good for an agent
+    /// whose hooks always stay off. Each start reads
+    /// [`NativeHooksSwitch::allowed`] once.
+    pub fn switch(&self, agent: nessa_types::agents::AgentId) -> NativeHooksSwitch {
+        match NativeHooksAgent::of(agent) {
+            Some(agent) => NativeHooksSwitch::from_shared(self.flags.shared(agent)),
+            None => NativeHooksSwitch::off(),
+        }
     }
 
     /// Record the request, write the file, then record the outcome.
@@ -164,15 +159,14 @@ impl NativeHooksPreferences {
         change: NativeHooksChange,
     ) -> Result<NativeHooksSelection, NativeHooksError> {
         let directory = self.directory.clone();
-        let claude = self.claude.clone();
-        let codex = self.codex.clone();
+        let flags = self.flags.clone();
         let audit = self.audit.clone();
         let gate = self.gate.clone();
         let sync = self.sync;
         let changes = self.changes.clone();
         tokio::task::spawn_blocking(move || {
             let _guard = gate.lock().unwrap_or_else(|error| error.into_inner());
-            let result = set_blocking(directory, claude, codex, audit, sync, change);
+            let result = set_blocking(directory, flags, audit, sync, change);
             // Inside the task, so a caller that stops waiting still wakes
             // the readers of a flag this command moved.
             changes.send_modify(|count| *count += 1);
@@ -187,8 +181,7 @@ impl NativeHooksPreferences {
 
 fn set_blocking(
     directory: PathBuf,
-    claude: Arc<AtomicBool>,
-    codex: Arc<AtomicBool>,
+    flags: Flags,
     audit: Arc<dyn NativeHooksAudit>,
     sync: DirectorySync,
     change: NativeHooksChange,
@@ -199,13 +192,7 @@ fn set_blocking(
     // back file may be in place without its directory sync.
     let settled = settle_pending(&directory, sync);
     if let Ok(Some(selection)) | Err((selection, _)) = &settled {
-        store(
-            &claude,
-            &codex,
-            NativeHooksAgent::Claude,
-            selection.claude(),
-        );
-        store(&claude, &codex, NativeHooksAgent::Codex, selection.codex());
+        flags.store_all(*selection);
     }
     if let Err((_, error)) = settled {
         return Err(error);
@@ -218,9 +205,9 @@ fn set_blocking(
     if already_recorded(&directory, &change)? {
         sync(&directory).map_err(|_| NativeHooksError::Storage)?;
         sync(&audit_directory(&directory)).map_err(|_| NativeHooksError::Audit)?;
-        return Ok(selection_of(&claude, &codex));
+        return Ok(flags.selection());
     }
-    let current = flag(&claude, &codex, change.agent);
+    let current = flags.get(change.agent);
     // A retry finishes only the change its first attempt started. Once the
     // switch has moved since then, the before value in its requested record
     // no longer describes this change, so the retry fails and a new request
@@ -233,9 +220,9 @@ fn set_blocking(
     audit.record(&change.evidence(NativeHooksPhase::Requested, before, None))?;
     if current == change.enabled {
         audit.record(&change.evidence(NativeHooksPhase::Outcome, before, Some(current)))?;
-        return Ok(selection_of(&claude, &codex));
+        return Ok(flags.selection());
     }
-    let updated = selection_of(&claude, &codex).with(change.agent, change.enabled);
+    let updated = flags.selection().with(change.agent, change.enabled);
     // Name the change before the file moves, so a gateway that stops before
     // the outcome is recorded puts the file back at its next start.
     let pending = PendingChoice {
@@ -278,7 +265,7 @@ fn set_blocking(
         match already_recorded(&directory, &change) {
             Ok(true) => {
                 let durable = sync(&audit_directory(&directory)).is_ok();
-                store(&claude, &codex, change.agent, change.enabled && durable);
+                flags.store(change.agent, change.enabled && durable);
                 return Err(error);
             }
             Ok(false) => {}
@@ -286,7 +273,7 @@ fn set_blocking(
             // so neither the file nor its revert is known to match the audit.
             // The marker stays, and until it settles that harness is off.
             Err(_) => {
-                store(&claude, &codex, change.agent, false);
+                flags.store(change.agent, false);
                 return Err(error);
             }
         }
@@ -299,7 +286,7 @@ fn set_blocking(
         }
         return Err(error);
     }
-    store(&claude, &codex, change.agent, change.enabled);
+    flags.store(change.agent, change.enabled);
     // A file whose directory did not sync could still lose its rename in a
     // crash, so the marker stays until a later settlement writes the
     // recorded choice again and syncs it. A marker that cannot be removed
@@ -307,7 +294,7 @@ fn set_blocking(
     if written.is_ok() && !clear_pending(&directory, sync) {
         return Err(NativeHooksError::Storage);
     }
-    written.map(|()| selection_of(&claude, &codex))
+    written.map(|()| flags.selection())
 }
 
 /// How far a failed publication got.
@@ -320,25 +307,50 @@ enum Publication {
     Unconfirmed,
 }
 
-fn flag(claude: &AtomicBool, codex: &AtomicBool, agent: NativeHooksAgent) -> bool {
-    match agent {
-        NativeHooksAgent::Claude => claude.load(Ordering::Relaxed),
-        NativeHooksAgent::Codex => codex.load(Ordering::Relaxed),
+/// One flag for each harness a person may let run its own hooks, shared
+/// with the process starts that read it.
+#[derive(Clone)]
+struct Flags(Arc<[(NativeHooksAgent, Arc<AtomicBool>)]>);
+
+impl Flags {
+    fn new(selection: NativeHooksSelection) -> Self {
+        Self(
+            selection
+                .choices()
+                .map(|(agent, enabled)| (agent, Arc::new(AtomicBool::new(enabled))))
+                .collect(),
+        )
     }
-}
 
-fn store(claude: &AtomicBool, codex: &AtomicBool, agent: NativeHooksAgent, enabled: bool) {
-    match agent {
-        NativeHooksAgent::Claude => claude.store(enabled, Ordering::Relaxed),
-        NativeHooksAgent::Codex => codex.store(enabled, Ordering::Relaxed),
-    };
-}
+    fn shared(&self, agent: NativeHooksAgent) -> Arc<AtomicBool> {
+        self.0
+            .iter()
+            .find(|(each, _)| *each == agent)
+            .map(|(_, flag)| flag.clone())
+            .unwrap_or_default()
+    }
 
-fn selection_of(claude: &AtomicBool, codex: &AtomicBool) -> NativeHooksSelection {
-    NativeHooksSelection::new(
-        claude.load(Ordering::Relaxed),
-        codex.load(Ordering::Relaxed),
-    )
+    fn get(&self, agent: NativeHooksAgent) -> bool {
+        self.shared(agent).load(Ordering::Relaxed)
+    }
+
+    fn store(&self, agent: NativeHooksAgent, enabled: bool) {
+        self.shared(agent).store(enabled, Ordering::Relaxed);
+    }
+
+    fn store_all(&self, selection: NativeHooksSelection) {
+        for (agent, enabled) in selection.choices() {
+            self.store(agent, enabled);
+        }
+    }
+
+    fn selection(&self) -> NativeHooksSelection {
+        self.0
+            .iter()
+            .fold(NativeHooksSelection::off(), |selection, (agent, flag)| {
+                selection.with(*agent, flag.load(Ordering::Relaxed))
+            })
+    }
 }
 
 /// The written choice is about 30 bytes. Reading stops past this, so a
@@ -370,9 +382,9 @@ fn read_choice(path: &Path) -> NativeHooksSelection {
     selection_from_stored(&bytes)
 }
 
-/// Read a stored document. Anything that is not a boolean under `claude` or
-/// `codex` is off. Unknown keys are ignored. A document that is not an object,
-/// is not JSON, or names `claude` or `codex` twice is off: a repeated key has
+/// Read a stored document. Anything that is not a boolean under a harness's
+/// name is off. Unknown keys are ignored. A document that is not an object,
+/// is not JSON, or names a harness twice is off: a repeated key has
 /// no single answer, and a parser that keeps the last one could turn hooks on.
 fn selection_from_stored(bytes: &[u8]) -> NativeHooksSelection {
     let mut reader = serde_json::Deserializer::from_slice(bytes);
@@ -397,26 +409,21 @@ impl<'de> Visitor<'de> for StoredChoice {
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut members: A) -> Result<Self::Value, A::Error> {
-        let mut claude = None;
-        let mut codex = None;
+        let mut selection = NativeHooksSelection::off();
+        let mut seen = Vec::new();
         while let Some(key) = members.next_key::<String>()? {
-            let slot = if key == NativeHooksAgent::Claude.name() {
-                &mut claude
-            } else if key == NativeHooksAgent::Codex.name() {
-                &mut codex
-            } else {
+            let Some(agent) = NativeHooksAgent::named(&key) else {
                 members.next_value::<IgnoredAny>()?;
                 continue;
             };
-            if slot.is_some() {
+            if seen.contains(&agent) {
                 return Err(de::Error::custom(format_args!("duplicate `{key}`")));
             }
-            *slot = Some(members.next_value::<Value>()?.as_bool().unwrap_or(false));
+            seen.push(agent);
+            let enabled = members.next_value::<Value>()?.as_bool().unwrap_or(false);
+            selection = selection.with(agent, enabled);
         }
-        Ok(NativeHooksSelection::new(
-            claude.unwrap_or(false),
-            codex.unwrap_or(false),
-        ))
+        Ok(selection)
     }
 }
 
@@ -428,7 +435,10 @@ fn write_choice(
     publish(
         directory,
         CHOICE,
-        &json!({"claude": selection.claude(), "codex": selection.codex()}),
+        &selection
+            .choices()
+            .map(|(agent, enabled)| (agent.name().to_owned(), Value::Bool(enabled)))
+            .collect::<serde_json::Map<_, _>>(),
         sync,
     )
 }
@@ -500,9 +510,8 @@ fn settle_pending(
         }
     };
     let stored = read_choice(&directory.join(CHOICE));
-    let agent = match pending.outcome.target.agent.as_str() {
-        "claude" => NativeHooksAgent::Claude,
-        _ => NativeHooksAgent::Codex,
+    let Some(agent) = NativeHooksAgent::named(&pending.outcome.target.agent) else {
+        return put_back(directory, NativeHooksSelection::off(), sync);
     };
     let outcome = audit_record(directory, &pending.outcome.record_id);
     let agreed = match read_bounded(&outcome) {
@@ -612,11 +621,7 @@ fn read_pending(path: &Path) -> Result<Option<PendingChoice>, ()> {
     // for the outcome the marker describes: an outcome phase that records
     // the choice the command asked for.
     let outcome = &pending.outcome;
-    let agent = match outcome.target.agent.as_str() {
-        "claude" => NativeHooksAgent::Claude,
-        "codex" => NativeHooksAgent::Codex,
-        _ => return Err(()),
-    };
+    let agent = NativeHooksAgent::named(&outcome.target.agent).ok_or(())?;
     let named = record_name(
         agent,
         &outcome.initiator.principal_id,
@@ -887,6 +892,14 @@ fn agrees(destination: &Path, expected: &StoredRecord) -> Result<bool, NativeHoo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn claude() -> NativeHooksAgent {
+        NativeHooksAgent::named("claude").unwrap()
+    }
+
+    fn codex() -> NativeHooksAgent {
+        NativeHooksAgent::named("codex").unwrap()
+    }
     struct FixedClock;
     impl Clock for FixedClock {
         fn unix_milliseconds(&self) -> u64 {
@@ -904,7 +917,9 @@ mod tests {
         );
         assert_eq!(
             selection_from_stored(br#"{"claude":true,"codex":false}"#),
-            NativeHooksSelection::new(true, false)
+            NativeHooksSelection::off()
+                .with(claude(), true)
+                .with(codex(), false)
         );
     }
 
@@ -921,7 +936,9 @@ mod tests {
         // A repeated key that is not a harness changes nothing.
         assert_eq!(
             selection_from_stored(br#"{"other":1,"other":2,"codex":true}"#),
-            NativeHooksSelection::new(false, true)
+            NativeHooksSelection::off()
+                .with(claude(), false)
+                .with(codex(), true)
         );
     }
 
@@ -959,14 +976,14 @@ mod tests {
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         let selection = preferences
-            .set(change(NativeHooksAgent::Claude, true, "request-1"))
+            .set(change(claude(), true, "request-1"))
             .await
             .unwrap();
-        assert!(selection.claude());
-        assert!(!selection.codex());
-        assert!(preferences.switch(NativeHooksAgent::Claude).allowed());
+        assert!(selection.get(claude()));
+        assert!(!selection.get(codex()));
+        assert!(preferences.switch(claude().agent()).allowed());
         preferences
-            .set(change(NativeHooksAgent::Claude, true, "request-1"))
+            .set(change(claude(), true, "request-1"))
             .await
             .unwrap();
         let audit = directory.join("audit").join("native-hooks");
@@ -996,7 +1013,9 @@ mod tests {
         let stored = std::fs::read_to_string(directory.join("native-hooks.json")).unwrap();
         assert_eq!(
             selection_from_stored(stored.as_bytes()),
-            NativeHooksSelection::new(true, false)
+            NativeHooksSelection::off()
+                .with(claude(), true)
+                .with(codex(), false)
         );
     }
 
@@ -1014,7 +1033,7 @@ mod tests {
             NativeHooksPreferences::open_with(root.path().join("data"), Arc::new(PanickingAudit))
                 .unwrap();
         let error = preferences
-            .set(change(NativeHooksAgent::Claude, true, "request-crash"))
+            .set(change(claude(), true, "request-crash"))
             .await
             .unwrap_err();
         assert_eq!(error, NativeHooksError::Interrupted);
@@ -1030,11 +1049,11 @@ mod tests {
         });
         let preferences = NativeHooksPreferences::open_with(directory.clone(), audit).unwrap();
         let error = preferences
-            .set(change(NativeHooksAgent::Codex, true, "request-2"))
+            .set(change(codex(), true, "request-2"))
             .await
             .unwrap_err();
         assert_eq!(error, NativeHooksError::Audit);
-        assert!(!preferences.selection().codex());
+        assert!(!preferences.selection().get(codex()));
         assert!(!directory.join("native-hooks.json").exists());
     }
 
@@ -1049,13 +1068,13 @@ mod tests {
         let preferences =
             NativeHooksPreferences::open_with(directory.clone(), audit.clone()).unwrap();
         let error = preferences
-            .set(change(NativeHooksAgent::Codex, true, "request-3"))
+            .set(change(codex(), true, "request-3"))
             .await
             .unwrap_err();
         assert_eq!(error, NativeHooksError::Audit);
-        assert!(!preferences.switch(NativeHooksAgent::Codex).allowed());
+        assert!(!preferences.switch(codex().agent()).allowed());
         let stored = std::fs::read_to_string(directory.join("native-hooks.json")).unwrap();
-        assert!(!selection_from_stored(stored.as_bytes()).codex());
+        assert!(!selection_from_stored(stored.as_bytes()).get(codex()));
         assert_eq!(audit.records.lock().unwrap().len(), 1);
         assert_eq!(
             audit.records.lock().unwrap()[0].phase,
@@ -1070,7 +1089,7 @@ mod tests {
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         preferences
-            .set(change(NativeHooksAgent::Claude, true, "seed"))
+            .set(change(claude(), true, "seed"))
             .await
             .unwrap();
         let path = directory.join("native-hooks.json");
@@ -1131,16 +1150,16 @@ mod tests {
         });
         let preferences = NativeHooksPreferences::open_with(directory.clone(), audit).unwrap();
         let error = preferences
-            .set(change(NativeHooksAgent::Claude, true, "request-4"))
+            .set(change(claude(), true, "request-4"))
             .await
             .unwrap_err();
         assert_eq!(error, NativeHooksError::Audit);
-        assert!(!preferences.selection().claude());
+        assert!(!preferences.selection().get(claude()));
         let selection = preferences
-            .set(change(NativeHooksAgent::Claude, true, "request-4"))
+            .set(change(claude(), true, "request-4"))
             .await
             .unwrap();
-        assert!(selection.claude());
+        assert!(selection.get(claude()));
         let audit_dir = directory.join("audit").join("native-hooks");
         let requested = std::fs::read_dir(&audit_dir)
             .unwrap()
@@ -1180,27 +1199,27 @@ mod tests {
         let preferences =
             NativeHooksPreferences::open_syncing(directory.clone(), audit, unsynced).unwrap();
         let error = preferences
-            .set(change(NativeHooksAgent::Claude, true, "request-unsynced"))
+            .set(change(claude(), true, "request-unsynced"))
             .await
             .unwrap_err();
         assert_eq!(error, NativeHooksError::Storage);
         let stored = std::fs::read_to_string(directory.join("native-hooks.json")).unwrap();
-        assert!(selection_from_stored(stored.as_bytes()).claude());
+        assert!(selection_from_stored(stored.as_bytes()).get(claude()));
         // The rename could still be lost, so the change stays pending.
         assert!(directory.join(PENDING).exists());
         // The running switch agrees with the file the next start will load.
-        assert!(preferences.selection().claude());
-        assert!(preferences.switch(NativeHooksAgent::Claude).allowed());
+        assert!(preferences.selection().get(claude()));
+        assert!(preferences.switch(claude().agent()).allowed());
         let reloaded =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         assert_eq!(reloaded.selection(), preferences.selection());
         // A retry is not acknowledged until the directory sync succeeds.
-        let retry = change(NativeHooksAgent::Claude, true, "request-unsynced");
+        let retry = change(claude(), true, "request-unsynced");
         assert_eq!(
             preferences.set(retry.clone()).await.unwrap_err(),
             NativeHooksError::Storage
         );
-        assert!(reloaded.set(retry).await.unwrap().claude());
+        assert!(reloaded.set(retry).await.unwrap().get(claude()));
     }
 
     /// Publishes every record, then reports the outcome record as failed: the
@@ -1249,20 +1268,16 @@ mod tests {
         let preferences = NativeHooksPreferences::open_with(directory.clone(), audit).unwrap();
         assert_eq!(
             preferences
-                .set(change(
-                    NativeHooksAgent::Claude,
-                    true,
-                    "request-unreadable-outcome"
-                ))
+                .set(change(claude(), true, "request-unreadable-outcome"))
                 .await
                 .unwrap_err(),
             NativeHooksError::Audit
         );
-        assert!(!preferences.selection().claude());
+        assert!(!preferences.selection().get(claude()));
         assert!(directory.join(PENDING).exists());
         let stored = std::fs::read_to_string(directory.join(CHOICE)).unwrap();
         assert!(
-            selection_from_stored(stored.as_bytes()).claude(),
+            selection_from_stored(stored.as_bytes()).get(claude()),
             "not reverted"
         );
     }
@@ -1280,13 +1295,13 @@ mod tests {
         });
         let preferences = NativeHooksPreferences::open_with(directory.clone(), audit).unwrap();
         let error = preferences
-            .set(change(NativeHooksAgent::Codex, true, "request-unconfirmed"))
+            .set(change(codex(), true, "request-unconfirmed"))
             .await
             .unwrap_err();
         assert_eq!(error, NativeHooksError::Audit);
-        assert!(preferences.selection().codex());
+        assert!(preferences.selection().get(codex()));
         let stored = std::fs::read_to_string(directory.join("native-hooks.json")).unwrap();
-        assert!(selection_from_stored(stored.as_bytes()).codex());
+        assert!(selection_from_stored(stored.as_bytes()).get(codex()));
         // The record's directory is not confirmed, so the marker stays. A
         // start that cannot sync that directory keeps the marker, and keeps
         // that harness off until the record is durable.
@@ -1297,15 +1312,15 @@ mod tests {
             audit_unsynced,
         )
         .unwrap();
-        assert!(!restarted.selection().codex());
+        assert!(!restarted.selection().get(codex()));
         assert!(directory.join(PENDING).exists());
         // The retry syncs it, meets the outcome record, and reports the
         // choice it records.
         let selection = preferences
-            .set(change(NativeHooksAgent::Codex, true, "request-unconfirmed"))
+            .set(change(codex(), true, "request-unconfirmed"))
             .await
             .unwrap();
-        assert!(selection.codex());
+        assert!(selection.get(codex()));
         assert!(!directory.join(PENDING).exists());
     }
 
@@ -1315,7 +1330,7 @@ mod tests {
         let directory = root.path().join("data");
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
-        let retry = change(NativeHooksAgent::Claude, true, "request-oversized");
+        let retry = change(claude(), true, "request-oversized");
         preferences.set(retry.clone()).await.unwrap();
         let outcome = record_path(&directory, &retry, NativeHooksPhase::Outcome);
         // Still the same valid record, padded past what any record needs.
@@ -1334,7 +1349,7 @@ mod tests {
         let directory = root.path().join("data");
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
-        let retry = change(NativeHooksAgent::Claude, true, "request-bare");
+        let retry = change(claude(), true, "request-bare");
         preferences.set(retry.clone()).await.unwrap();
         let outcome = record_path(&directory, &retry, NativeHooksPhase::Outcome);
         // The four fields a retry once looked at, and nothing that says who
@@ -1353,18 +1368,8 @@ mod tests {
     #[test]
     fn ids_that_contain_the_separator_name_separate_records() {
         assert_ne!(
-            record_name(
-                NativeHooksAgent::Claude,
-                "a:b",
-                "c",
-                NativeHooksPhase::Outcome
-            ),
-            record_name(
-                NativeHooksAgent::Claude,
-                "a",
-                "b:c",
-                NativeHooksPhase::Outcome
-            ),
+            record_name(claude(), "a:b", "c", NativeHooksPhase::Outcome),
+            record_name(claude(), "a", "b:c", NativeHooksPhase::Outcome),
         );
     }
 
@@ -1397,14 +1402,14 @@ mod tests {
             }),
         )
         .unwrap();
-        let retry = change(NativeHooksAgent::Codex, true, "request-crash");
+        let retry = change(codex(), true, "request-crash");
         assert_eq!(
             crashed.set(retry.clone()).await.unwrap_err(),
             NativeHooksError::Interrupted
         );
         let stored = std::fs::read_to_string(directory.join("native-hooks.json")).unwrap();
         assert!(
-            selection_from_stored(stored.as_bytes()).codex(),
+            selection_from_stored(stored.as_bytes()).get(codex()),
             "published"
         );
         // The next start loads the choice the audit last recorded, not the file.
@@ -1413,12 +1418,12 @@ mod tests {
         assert_eq!(restarted.selection(), NativeHooksSelection::off());
         let stored = std::fs::read_to_string(directory.join("native-hooks.json")).unwrap();
         assert!(
-            !selection_from_stored(stored.as_bytes()).codex(),
+            !selection_from_stored(stored.as_bytes()).get(codex()),
             "put back"
         );
         assert!(!directory.join(PENDING).exists());
         // The same command can then finish.
-        assert!(restarted.set(retry).await.unwrap().codex());
+        assert!(restarted.set(retry).await.unwrap().get(codex()));
         assert!(!directory.join(PENDING).exists());
     }
 
@@ -1437,7 +1442,7 @@ mod tests {
             }),
         )
         .unwrap();
-        let turned_on = change(NativeHooksAgent::Claude, true, "request-contradicted");
+        let turned_on = change(claude(), true, "request-contradicted");
         crashed.set(turned_on.clone()).await.unwrap_err();
         // A complete record under the outcome's name that records a different
         // change: the same id and phase, but Claude turned off.
@@ -1457,7 +1462,7 @@ mod tests {
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         assert_eq!(restarted.selection(), NativeHooksSelection::off());
         let stored = std::fs::read_to_string(directory.join(CHOICE)).unwrap();
-        assert!(!selection_from_stored(stored.as_bytes()).claude());
+        assert!(!selection_from_stored(stored.as_bytes()).get(claude()));
         assert!(!directory.join(PENDING).exists());
     }
 
@@ -1467,7 +1472,7 @@ mod tests {
         let directory = root.path().join("data");
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
-        let done = change(NativeHooksAgent::Claude, true, "request-unreadable");
+        let done = change(claude(), true, "request-unreadable");
         preferences.set(done.clone()).await.unwrap();
         let outcome = StoredRecord::new(
             &done.evidence(NativeHooksPhase::Outcome, false, Some(true)),
@@ -1489,16 +1494,16 @@ mod tests {
         std::fs::create_dir(&path).unwrap();
         let restarted =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
-        assert!(!restarted.selection().claude());
+        assert!(!restarted.selection().get(claude()));
         assert!(directory.join(PENDING).exists());
         let stored = std::fs::read_to_string(directory.join(CHOICE)).unwrap();
         assert!(
-            selection_from_stored(stored.as_bytes()).claude(),
+            selection_from_stored(stored.as_bytes()).get(claude()),
             "neither kept nor put back"
         );
         assert_eq!(
             restarted
-                .set(change(NativeHooksAgent::Codex, true, "request-meanwhile"))
+                .set(change(codex(), true, "request-meanwhile"))
                 .await
                 .unwrap_err(),
             NativeHooksError::Audit
@@ -1530,16 +1535,12 @@ mod tests {
         .unwrap();
         assert_eq!(
             preferences
-                .set(change(
-                    NativeHooksAgent::Codex,
-                    true,
-                    "request-unsynced-revert"
-                ))
+                .set(change(codex(), true, "request-unsynced-revert"))
                 .await
                 .unwrap_err(),
             NativeHooksError::Audit
         );
-        assert!(!preferences.selection().codex());
+        assert!(!preferences.selection().get(codex()));
         // A crash could still undo the rename, so the marker that puts the
         // file back stays.
         assert!(directory.join(PENDING).exists());
@@ -1578,17 +1579,13 @@ mod tests {
         )
         .unwrap();
         let result = preferences
-            .set(change(
-                NativeHooksAgent::Claude,
-                true,
-                "request-stuck-marker",
-            ))
+            .set(change(claude(), true, "request-stuck-marker"))
             .await;
         std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700)).unwrap();
         assert_eq!(result.unwrap_err(), NativeHooksError::Storage);
         // The outcome is recorded, so the flag follows it while the marker
         // waits for the next settlement.
-        assert!(preferences.selection().claude());
+        assert!(preferences.selection().get(claude()));
         assert!(directory.join(PENDING).exists());
     }
 
@@ -1599,16 +1596,18 @@ mod tests {
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         preferences
-            .set(change(NativeHooksAgent::Claude, true, "request-on"))
+            .set(change(claude(), true, "request-on"))
             .await
             .unwrap();
-        let off = change(NativeHooksAgent::Claude, false, "request-off");
+        let off = change(claude(), false, "request-off");
         preferences.set(off.clone()).await.unwrap();
         // A crash undid the rename of the off file and the marker's removal.
         // The outcome record, which synced, says off.
         write_choice(
             &directory,
-            &NativeHooksSelection::new(true, false),
+            &NativeHooksSelection::off()
+                .with(claude(), true)
+                .with(codex(), false),
             sync_directory,
         )
         .unwrap();
@@ -1622,9 +1621,9 @@ mod tests {
         publish(&directory, PENDING, &pending, sync_directory).unwrap();
         let restarted =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
-        assert!(!restarted.selection().claude());
+        assert!(!restarted.selection().get(claude()));
         let stored = std::fs::read_to_string(directory.join(CHOICE)).unwrap();
-        assert!(!selection_from_stored(stored.as_bytes()).claude());
+        assert!(!selection_from_stored(stored.as_bytes()).get(claude()));
         assert!(!directory.join(PENDING).exists());
     }
 
@@ -1635,7 +1634,7 @@ mod tests {
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         preferences
-            .set(change(NativeHooksAgent::Claude, true, "request-on"))
+            .set(change(claude(), true, "request-on"))
             .await
             .unwrap();
         drop(preferences);
@@ -1651,16 +1650,16 @@ mod tests {
         )
         .unwrap();
         crashed
-            .set(change(NativeHooksAgent::Claude, false, "request-off"))
+            .set(change(claude(), false, "request-off"))
             .await
             .unwrap_err();
         // The requested record says hooks were on, so they go back on.
         let restarted =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
-        assert!(restarted.selection().claude());
+        assert!(restarted.selection().get(claude()));
         // A marker that claims hooks were on, with no requested record behind
         // it, puts them back off.
-        let forged = change(NativeHooksAgent::Codex, false, "request-forged");
+        let forged = change(codex(), false, "request-forged");
         publish(
             &directory,
             PENDING,
@@ -1676,8 +1675,8 @@ mod tests {
         .unwrap();
         let forged_start =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
-        assert!(!forged_start.selection().codex());
-        assert!(forged_start.selection().claude());
+        assert!(!forged_start.selection().get(codex()));
+        assert!(forged_start.selection().get(claude()));
         assert!(!directory.join(PENDING).exists());
     }
 
@@ -1687,7 +1686,7 @@ mod tests {
         let directory = root.path().join("data");
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
-        let done = change(NativeHooksAgent::Claude, true, "request-settled");
+        let done = change(claude(), true, "request-settled");
         preferences.set(done.clone()).await.unwrap();
         // A gateway that stopped after the outcome and before clearing the
         // marker leaves this behind.
@@ -1701,7 +1700,7 @@ mod tests {
         publish(&directory, PENDING, &pending, sync_directory).unwrap();
         let restarted =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
-        assert!(restarted.selection().claude());
+        assert!(restarted.selection().get(claude()));
         assert!(!directory.join(PENDING).exists());
     }
 
@@ -1712,15 +1711,11 @@ mod tests {
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         preferences
-            .set(change(
-                NativeHooksAgent::Claude,
-                true,
-                "request-before-damage",
-            ))
+            .set(change(claude(), true, "request-before-damage"))
             .await
             .unwrap();
         let mut outcome = StoredRecord::new(
-            &change(NativeHooksAgent::Claude, true, "request-before-damage").evidence(
+            &change(claude(), true, "request-before-damage").evidence(
                 NativeHooksPhase::Outcome,
                 false,
                 Some(true),
@@ -1742,14 +1737,10 @@ mod tests {
         let again = NativeHooksPreferences::open(directory, Arc::new(FixedClock)).unwrap();
         assert_eq!(again.selection(), NativeHooksSelection::off());
         assert!(again
-            .set(change(
-                NativeHooksAgent::Codex,
-                true,
-                "request-after-damage"
-            ))
+            .set(change(codex(), true, "request-after-damage"))
             .await
             .unwrap()
-            .codex());
+            .get(codex()));
     }
 
     #[tokio::test]
@@ -1759,7 +1750,7 @@ mod tests {
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         preferences
-            .set(change(NativeHooksAgent::Claude, true, "request-before-dir"))
+            .set(change(claude(), true, "request-before-dir"))
             .await
             .unwrap();
         std::fs::create_dir(directory.join(PENDING)).unwrap();
@@ -1771,10 +1762,10 @@ mod tests {
         assert!(directory.join(SET_ASIDE).is_dir());
         // The next change can publish its own marker.
         assert!(restarted
-            .set(change(NativeHooksAgent::Codex, true, "request-after-dir"))
+            .set(change(codex(), true, "request-after-dir"))
             .await
             .unwrap()
-            .codex());
+            .get(codex()));
     }
 
     #[tokio::test]
@@ -1784,13 +1775,13 @@ mod tests {
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         preferences
-            .set(change(NativeHooksAgent::Claude, true, "request-real"))
+            .set(change(claude(), true, "request-real"))
             .await
             .unwrap();
         // The requested record of that change exists and reads back, but it
         // is not an outcome, so it cannot settle anything.
         let requested = StoredRecord::new(
-            &change(NativeHooksAgent::Claude, true, "request-real").evidence(
+            &change(claude(), true, "request-real").evidence(
                 NativeHooksPhase::Requested,
                 false,
                 None,
@@ -1836,13 +1827,13 @@ mod tests {
             NativeHooksPreferences::open_syncing(directory.clone(), audit, audit_unsynced).unwrap();
         assert_eq!(
             preferences
-                .set(change(NativeHooksAgent::Codex, true, "request-not-durable"))
+                .set(change(codex(), true, "request-not-durable"))
                 .await
                 .unwrap_err(),
             NativeHooksError::Audit
         );
         // A crash could still lose the record, so no start runs with hooks.
-        assert!(!preferences.selection().codex());
+        assert!(!preferences.selection().get(codex()));
         assert!(directory.join(PENDING).exists());
     }
 
@@ -1865,7 +1856,7 @@ mod tests {
         let directory = root.path().join("data");
         let first = NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         first
-            .set(change(NativeHooksAgent::Claude, true, "request-on"))
+            .set(change(claude(), true, "request-on"))
             .await
             .unwrap();
         // Already on: this request only records, and its outcome is lost.
@@ -1882,7 +1873,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             failing
-                .set(change(NativeHooksAgent::Claude, true, "request-noop"))
+                .set(change(claude(), true, "request-noop"))
                 .await
                 .unwrap_err(),
             NativeHooksError::Audit
@@ -1890,22 +1881,22 @@ mod tests {
         // Another client turns hooks off.
         let later = NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         assert!(!later
-            .set(change(NativeHooksAgent::Claude, false, "request-off"))
+            .set(change(claude(), false, "request-off"))
             .await
             .unwrap()
-            .claude());
+            .get(claude()));
         // The retry's requested record says hooks were on before it; they
         // are off now, so it cannot finish that change.
         assert_eq!(
             later
-                .set(change(NativeHooksAgent::Claude, true, "request-noop"))
+                .set(change(claude(), true, "request-noop"))
                 .await
                 .unwrap_err(),
             NativeHooksError::Audit
         );
-        assert!(!later.selection().claude());
+        assert!(!later.selection().get(claude()));
         let restarted = NativeHooksPreferences::open(directory, Arc::new(FixedClock)).unwrap();
-        assert!(!restarted.selection().claude());
+        assert!(!restarted.selection().get(claude()));
     }
 
     #[tokio::test]
@@ -1923,7 +1914,7 @@ mod tests {
             }),
         )
         .unwrap();
-        let retry = change(NativeHooksAgent::Codex, true, "request-audit-unsynced");
+        let retry = change(codex(), true, "request-audit-unsynced");
         assert_eq!(
             first.set(retry.clone()).await.unwrap_err(),
             NativeHooksError::Audit
@@ -1942,7 +1933,7 @@ mod tests {
             NativeHooksError::Audit
         );
         let synced = NativeHooksPreferences::open(directory, Arc::new(FixedClock)).unwrap();
-        assert!(synced.set(retry).await.unwrap().codex());
+        assert!(synced.set(retry).await.unwrap().get(codex()));
     }
 
     /// Notes what a process start would read while the outcome is recorded.
@@ -1975,13 +1966,13 @@ mod tests {
             });
             let preferences =
                 NativeHooksPreferences::open_with(root.path().join("data"), audit.clone()).unwrap();
-            *audit.switch.lock().unwrap() = Some(preferences.switch(NativeHooksAgent::Codex));
+            *audit.switch.lock().unwrap() = Some(preferences.switch(codex().agent()));
             let result = preferences
-                .set(change(NativeHooksAgent::Codex, true, "request-ordered"))
+                .set(change(codex(), true, "request-ordered"))
                 .await;
             assert_eq!(*audit.seen.lock().unwrap(), Some(false));
             assert_eq!(result.is_ok(), !fail);
-            assert_eq!(preferences.selection().codex(), !fail);
+            assert_eq!(preferences.selection().get(codex()), !fail);
         }
     }
 
@@ -1992,17 +1983,17 @@ mod tests {
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         preferences
-            .set(change(NativeHooksAgent::Codex, true, "request-5"))
+            .set(change(codex(), true, "request-5"))
             .await
             .unwrap();
         let error = preferences
-            .set(change(NativeHooksAgent::Codex, false, "request-5"))
+            .set(change(codex(), false, "request-5"))
             .await
             .unwrap_err();
         assert_eq!(error, NativeHooksError::Audit);
-        assert!(preferences.selection().codex());
+        assert!(preferences.selection().get(codex()));
         let stored = std::fs::read_to_string(directory.join("native-hooks.json")).unwrap();
-        assert!(selection_from_stored(stored.as_bytes()).codex());
+        assert!(selection_from_stored(stored.as_bytes()).get(codex()));
         let records = std::fs::read_dir(directory.join("audit").join("native-hooks")).unwrap();
         assert_eq!(records.count(), 2);
     }
@@ -2014,7 +2005,7 @@ mod tests {
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         preferences
-            .set(change(NativeHooksAgent::Claude, true, "request-6"))
+            .set(change(claude(), true, "request-6"))
             .await
             .unwrap();
         let audit_dir = directory.join("audit").join("native-hooks");
@@ -2026,8 +2017,8 @@ mod tests {
             }
         }
         let loaded = NativeHooksPreferences::open(directory, Arc::new(FixedClock)).unwrap();
-        assert!(loaded.selection().claude());
-        assert!(!loaded.selection().codex());
+        assert!(loaded.selection().get(claude()));
+        assert!(!loaded.selection().get(codex()));
     }
 
     #[tokio::test]
@@ -2036,7 +2027,7 @@ mod tests {
         let directory = root.path().join("data");
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
-        let mut requested = change(NativeHooksAgent::Codex, true, "request-agent");
+        let mut requested = change(codex(), true, "request-agent");
         requested.caller_kind = "agent".into();
         preferences.set(requested).await.unwrap();
         let audit = directory.join("audit").join("native-hooks");
@@ -2150,27 +2141,34 @@ mod tests {
         let preferences = NativeHooksPreferences::open_with(directory.clone(), audit).unwrap();
         let _restore = RestoreMode(directory.clone());
         let error = preferences
-            .set(change(NativeHooksAgent::Codex, true, "request-7"))
+            .set(change(codex(), true, "request-7"))
             .await
             .unwrap_err();
         assert_eq!(error, NativeHooksError::Audit);
         // No outcome was recorded, so process starts keep the earlier choice.
-        assert!(!preferences.selection().codex());
+        assert!(!preferences.selection().get(codex()));
         std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700)).unwrap();
         let stored = std::fs::read_to_string(directory.join("native-hooks.json")).unwrap();
-        assert!(selection_from_stored(stored.as_bytes()).codex());
+        assert!(selection_from_stored(stored.as_bytes()).get(codex()));
         assert!(directory.join(PENDING).exists());
         // The next command, for the other harness, first puts Codex back:
         // its own marker must not replace one that still has work to do.
         let selection = preferences
-            .set(change(NativeHooksAgent::Claude, true, "request-8"))
+            .set(change(claude(), true, "request-8"))
             .await
             .unwrap();
-        assert_eq!(selection, NativeHooksSelection::new(true, false));
+        assert_eq!(
+            selection,
+            NativeHooksSelection::off()
+                .with(claude(), true)
+                .with(codex(), false)
+        );
         let stored = std::fs::read_to_string(directory.join(CHOICE)).unwrap();
         assert_eq!(
             selection_from_stored(stored.as_bytes()),
-            NativeHooksSelection::new(true, false)
+            NativeHooksSelection::off()
+                .with(claude(), true)
+                .with(codex(), false)
         );
         assert!(!directory.join(PENDING).exists());
     }

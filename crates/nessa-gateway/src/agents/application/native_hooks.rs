@@ -1,77 +1,89 @@
-//! The choice to let Claude or Codex run its own hooks, and the evidence of
+//! The choice to let an agent run its own hooks, and the evidence of
 //! changing it.
 //!
 //! ```text
 //! change -> requested evidence -> file -> outcome evidence
 //! ```
 //!
-//! The arrow is the write. OpenCode is not a choice here. The file, how it is
+//! The arrow is the write. An agent whose descriptor says no is not a choice
+//! here. The file, how it is
 //! stored, and the audit adapter live in infrastructure; this module owns the
 //! selection and the evidence the adapter is given.
 
-/// A harness whose own hooks the caller can allow.
-///
-/// OpenCode is absent on purpose. Its launch stays suppressed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NativeHooksAgent {
-    /// Claude Code.
-    Claude,
-    /// Codex.
-    Codex,
-}
+/// A harness whose own hooks the caller can allow: an agent whose
+/// descriptor says a person may.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct NativeHooksAgent(nessa_types::agents::AgentId);
 
 impl NativeHooksAgent {
+    /// The choice for `agent`, or nothing when its hooks always stay off.
+    pub fn of(agent: nessa_types::agents::AgentId) -> Option<Self> {
+        agent.descriptor().native_hooks.then_some(Self(agent))
+    }
+
+    /// The choice for the agent known by `name`, or nothing.
+    pub fn named(name: &str) -> Option<Self> {
+        Self::of(nessa_types::agents::AgentId::parse(name)?)
+    }
+
+    /// Every agent a person may let run its own hooks, in listing order.
+    pub fn all() -> impl Iterator<Item = Self> {
+        nessa_types::agents::AgentId::ALL
+            .iter()
+            .copied()
+            .filter_map(Self::of)
+    }
+
+    /// The agent this choice is about.
+    pub fn agent(self) -> nessa_types::agents::AgentId {
+        self.0
+    }
+
     /// The agent name on the wire and in the stored file.
     pub fn name(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Codex => "codex",
-        }
+        self.0.name()
+    }
+
+    fn bit(self) -> u32 {
+        let position = nessa_types::agents::AgentId::ALL
+            .iter()
+            .position(|agent| *agent == self.0)
+            .unwrap_or_default();
+        1 << position
     }
 }
 
 /// What the next launch of each opted-in harness will do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NativeHooksSelection {
-    claude: bool,
-    codex: bool,
+    allowed: u32,
 }
 
 impl NativeHooksSelection {
-    /// A choice for each harness. True omits that harness's suppression request.
-    pub fn new(claude: bool, codex: bool) -> Self {
-        Self { claude, codex }
-    }
-
-    /// Both harnesses keep today's suppression.
+    /// Every harness keeps today's suppression.
     pub fn off() -> Self {
-        Self::new(false, false)
+        Self { allowed: 0 }
     }
 
-    /// Whether Claude omits its suppression request.
-    pub fn claude(self) -> bool {
-        self.claude
-    }
-
-    /// Whether Codex omits its suppression request.
-    pub fn codex(self) -> bool {
-        self.codex
-    }
-
-    /// The choice for one harness.
+    /// The choice for one harness. True omits that harness's suppression
+    /// request.
     pub fn get(self, agent: NativeHooksAgent) -> bool {
-        match agent {
-            NativeHooksAgent::Claude => self.claude,
-            NativeHooksAgent::Codex => self.codex,
-        }
+        self.allowed & agent.bit() != 0
     }
 
     /// A selection with one harness changed.
     pub fn with(self, agent: NativeHooksAgent, enabled: bool) -> Self {
-        match agent {
-            NativeHooksAgent::Claude => Self::new(enabled, self.codex),
-            NativeHooksAgent::Codex => Self::new(self.claude, enabled),
-        }
+        let allowed = if enabled {
+            self.allowed | agent.bit()
+        } else {
+            self.allowed & !agent.bit()
+        };
+        Self { allowed }
+    }
+
+    /// Each harness and its choice, in listing order.
+    pub fn choices(self) -> impl Iterator<Item = (NativeHooksAgent, bool)> {
+        NativeHooksAgent::all().map(move |agent| (agent, self.get(agent)))
     }
 }
 
@@ -135,7 +147,7 @@ pub struct NativeHooksEvidence {
 /// One command to change one harness.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NativeHooksChange {
-    /// Claude or Codex.
+    /// The harness to change.
     pub agent: NativeHooksAgent,
     /// True omits suppression on the next launch.
     pub enabled: bool,

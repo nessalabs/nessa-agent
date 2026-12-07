@@ -8,8 +8,11 @@
 //! the agent; a new agent is one more module under `vendors/` and one more
 //! entry in the list (design/features/agents/agent-descriptors.md).
 
+mod agent_id;
 /// The descriptor of every agent Nessa can run, one module each.
 pub mod vendors;
+
+pub use agent_id::AgentId;
 
 /// One agent's facts, every one stated: a descriptor is built field by
 /// field, never from another descriptor or a default.
@@ -18,7 +21,8 @@ pub struct AgentDescriptor {
     /// The one name the agent is known by outside the server: configuration,
     /// the wire and stored conversation records.
     pub name: &'static str,
-    /// The name a person reads.
+    /// The name a person reads, which is also how a saved usage limit names
+    /// the agent: changing it changes stored records.
     pub display_name: &'static str,
     /// The provider name its binding records in a session's history.
     pub provider_name: &'static str,
@@ -28,6 +32,46 @@ pub struct AgentDescriptor {
     pub account_kinds: &'static [AccountKind],
     /// The command of its mock agent, when one exists.
     pub mock_command: Option<&'static str>,
+    /// Who keeps the credential it runs with.
+    pub credential: Credential,
+    /// Whether a person may let it run its own hooks; when not, every launch
+    /// asks it to skip them.
+    pub native_hooks: bool,
+    /// Whether it asks before every tool call it makes, so a tool policy can
+    /// judge each one; an agent that runs the tools it trusts without asking
+    /// is not held to one.
+    pub asks_before_every_tool: bool,
+    /// Whether it asks before every command it runs, too, rather than running
+    /// commands in a sandbox of its own: only then can a turn of it keep a
+    /// folder grant.
+    pub asks_before_every_command: bool,
+    /// The command a person types in a terminal to sign the agent in.
+    pub terminal_sign_in: &'static str,
+}
+
+/// Who keeps the credential an agent runs with.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Credential {
+    /// The agent keeps its own sign-in; Nessa stores none for it.
+    Native,
+    /// Nessa keeps one in the keychain; standalone, these variables of the
+    /// gateway's own environment hold it, in the order they are read.
+    Kept {
+        /// Each variable and what its value is.
+        environment: &'static [(&'static str, AgentCredentialKind)],
+    },
+}
+
+/// The provider meaning of a credential's private text.
+///
+/// Provider adapters must preserve this distinction when selecting the child
+/// process environment variable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AgentCredentialKind {
+    /// A provider API key.
+    ApiKey,
+    /// A vendor OAuth token.
+    OAuthToken,
 }
 
 /// What an agent account is.

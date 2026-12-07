@@ -140,20 +140,14 @@ mod tests {
                 .resolved_namespace
                 .clone()
                 .unwrap_or_else(|| CredentialNamespace::new("prod".into(), None).unwrap());
-            let account = match agent {
-                CredentialAgent::Claude => "prod:claude-api-key",
-                CredentialAgent::Opencode => "prod:opencode-api-key",
-                CredentialAgent::Kiro => "prod:kiro-api-key",
-            };
+            let account = format!("prod:{}-api-key", agent.as_str());
             CredentialSaveTarget::new(
                 agent,
                 namespace,
                 self.resolved_service
                     .clone()
                     .unwrap_or_else(|| "so.nessa.agent-credentials".into()),
-                self.resolved_account
-                    .clone()
-                    .unwrap_or_else(|| account.into()),
+                self.resolved_account.clone().unwrap_or(account),
             )
             .map_err(|_| CredentialStoreFailure::Invalid)
         }
@@ -234,7 +228,7 @@ mod tests {
             &Ids,
             audit,
             CredentialSaveCaller::Setup,
-            CredentialAgent::Claude,
+            CredentialAgent::named("claude").unwrap(),
             b"private".to_vec(),
         )
     }
@@ -273,7 +267,7 @@ mod tests {
     #[test]
     fn requested_agent_must_match_the_resolved_target_before_admission() {
         let store = Store {
-            resolved_agent: Some(CredentialAgent::Opencode),
+            resolved_agent: Some(CredentialAgent::named("opencode").unwrap()),
             ..Store::default()
         };
         let audit = Audit::default();
@@ -322,7 +316,10 @@ mod tests {
         let store = Store::default();
         let audit = Audit::default();
 
-        for agent in [CredentialAgent::Claude, CredentialAgent::Opencode] {
+        for agent in [
+            CredentialAgent::named("claude").unwrap(),
+            CredentialAgent::named("opencode").unwrap(),
+        ] {
             assert_eq!(
                 save_api_key(
                     &store,
@@ -339,8 +336,14 @@ mod tests {
         assert_eq!(
             *audit.intents.lock().unwrap(),
             vec![
-                (CredentialAgent::Claude, "prod:claude-api-key".into()),
-                (CredentialAgent::Opencode, "prod:opencode-api-key".into()),
+                (
+                    CredentialAgent::named("claude").unwrap(),
+                    "prod:claude-api-key".into()
+                ),
+                (
+                    CredentialAgent::named("opencode").unwrap(),
+                    "prod:opencode-api-key".into()
+                ),
             ]
         );
     }
@@ -355,7 +358,7 @@ mod tests {
             &Ids,
             &audit,
             CredentialSaveCaller::Setup,
-            CredentialAgent::Claude,
+            CredentialAgent::named("claude").unwrap(),
             b"   ".to_vec(),
         );
         assert_eq!(
@@ -381,7 +384,7 @@ mod tests {
                 &Ids,
                 &audit,
                 CredentialSaveCaller::Setup,
-                CredentialAgent::Claude,
+                CredentialAgent::named("claude").unwrap(),
                 "é".repeat(8192).into_bytes(),
             ),
             Ok(CredentialSaveResult::Saved)
@@ -393,7 +396,7 @@ mod tests {
                 &Ids,
                 &audit,
                 CredentialSaveCaller::Setup,
-                CredentialAgent::Claude,
+                CredentialAgent::named("claude").unwrap(),
                 "é".repeat(8193).into_bytes(),
             ),
             Ok(CredentialSaveResult::Refused {

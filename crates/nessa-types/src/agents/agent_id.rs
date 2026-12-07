@@ -1,4 +1,4 @@
-use nessa_types::agents::{vendors, AgentDescriptor};
+use super::{vendors, AgentDescriptor};
 
 /// A coding agent Nessa knows by name.
 ///
@@ -6,9 +6,13 @@ use nessa_types::agents::{vendors, AgentDescriptor};
 /// is not one the server has an opinion about — it is one Nessa cannot drive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum AgentId {
+    /// The agent its descriptor in `vendors` describes.
     Claude,
+    /// The agent its descriptor in `vendors` describes.
     Codex,
+    /// The agent its descriptor in `vendors` describes.
     Opencode,
+    /// The agent its descriptor in `vendors` describes.
     Kiro,
 }
 

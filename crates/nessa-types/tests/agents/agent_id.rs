@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn the_agents_are_the_descriptor_list_in_its_order() {
     let named: Vec<&str> = AgentId::ALL.iter().map(|agent| agent.name()).collect();
-    let listed: Vec<&str> = nessa_types::agents::all()
+    let listed: Vec<&str> = crate::agents::all()
         .iter()
         .map(|agent| agent.name)
         .collect();

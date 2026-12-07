@@ -1,4 +1,4 @@
-use crate::agents::{AccountKind, AgentDescriptor};
+use crate::agents::{AccountKind, AgentCredentialKind, AgentDescriptor, Credential};
 
 /// Claude's facts.
 pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
@@ -11,5 +11,15 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
         AccountKind::Folder,
         AccountKind::ApiKey,
     ],
+    credential: Credential::Kept {
+        environment: &[
+            ("ANTHROPIC_API_KEY", AgentCredentialKind::ApiKey),
+            ("CLAUDE_CODE_OAUTH_TOKEN", AgentCredentialKind::OAuthToken),
+        ],
+    },
     mock_command: Some("mock-claude"),
+    native_hooks: true,
+    asks_before_every_tool: true,
+    asks_before_every_command: true,
+    terminal_sign_in: "claude auth login",
 };

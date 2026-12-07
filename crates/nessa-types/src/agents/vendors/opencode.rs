@@ -1,4 +1,4 @@
-use crate::agents::{AccountKind, AgentDescriptor};
+use crate::agents::{AccountKind, AgentDescriptor, Credential};
 
 /// OpenCode's facts.
 pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
@@ -7,5 +7,10 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     provider_name: "opencode-acp",
     needs_sign_in: true,
     account_kinds: &[AccountKind::Default],
+    credential: Credential::Kept { environment: &[] },
     mock_command: Some("mock-opencode"),
+    native_hooks: false,
+    asks_before_every_tool: false,
+    asks_before_every_command: false,
+    terminal_sign_in: "opencode auth login",
 };

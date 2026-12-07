@@ -35,7 +35,7 @@ fn value(parts: &[LaunchPart]) -> LaunchValue {
 
 fn claude_launch() -> AgentLaunchSpec {
     AgentLaunchSpec {
-        agent: LaunchAgent::Claude,
+        agent: LaunchAgent::named("claude").unwrap(),
         version: "0.76.0".to_owned(),
         executable: "/opt/nessa/agents/claude/bin/claude-code-acp".to_owned(),
         arguments: Vec::new(),
@@ -86,7 +86,7 @@ fn claude_launch() -> AgentLaunchSpec {
 
 fn codex_launch() -> AgentLaunchSpec {
     AgentLaunchSpec {
-        agent: LaunchAgent::Codex,
+        agent: LaunchAgent::named("codex").unwrap(),
         version: "1.12.0".to_owned(),
         executable: "/opt/nessa/agents/codex/bin/codex-acp".to_owned(),
         provider: EgressProvider::Openai,

@@ -126,14 +126,10 @@ pub struct DriveDecision {
 }
 
 /// The tool source of a conversation's agent, or `None` for an agent whose
-/// calls are not all asked about: OpenCode and Kiro run the tools they trust
-/// without asking, so a policy could judge only some of their calls.
+/// calls are not all asked about: an agent that runs the tools it trusts
+/// without asking could have only some of its calls judged.
 pub fn checked_source(agent: AgentId) -> Option<ToolSource> {
-    match agent {
-        AgentId::Claude => Some(ToolSource::Claude),
-        AgentId::Codex => Some(ToolSource::Codex),
-        AgentId::Opencode | AgentId::Kiro => None,
-    }
+    ToolSource::of(agent)
 }
 
 /// The most policies one conversation keeps for its admitted Drive turns.
@@ -417,15 +413,15 @@ pub fn directory_subject(initiation: &Initiation) -> Option<DirectorySubject> {
 }
 
 /// Whether a turn `grant` sends on `source` is held to a folder grant its
-/// harness cannot keep. Only Claude asks before every command; Codex runs
-/// commands in its own sandbox without asking, so a constrained subject's
-/// turn is refused on it, and on any other harness.
+/// harness cannot keep. A harness that runs commands in its own sandbox
+/// without asking cannot keep one, so a constrained subject's turn is
+/// refused on it.
 pub fn folder_grant_unkept(
     directory: &DirectoryAccess,
     grant: &str,
     source: Option<ToolSource>,
 ) -> bool {
-    source != Some(ToolSource::Claude)
+    !source.is_some_and(ToolSource::keeps_folder_grants)
         && DirectorySubject::new(DirectorySubjectKind::Receiver, grant.to_owned())
             .map_or(true, |subject| directory.constrained(&subject))
 }

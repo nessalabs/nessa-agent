@@ -4,11 +4,6 @@ use serde_json::{json, Map, Value};
 #[path = "../../../verification/agents/golden.rs"]
 mod golden;
 
-const KINDS: [(&str, LaunchAgent); 2] = [
-    ("claude", LaunchAgent::Claude),
-    ("codex", LaunchAgent::Codex),
-];
-
 fn slot(slot: Placeholder) -> String {
     format!("<{slot:?}>")
 }
@@ -16,7 +11,8 @@ fn slot(slot: Placeholder) -> String {
 #[test]
 fn spec_agent_003_golden_unchanged_sandbox_launch() {
     let mut kinds = Map::new();
-    for (name, kind) in KINDS {
+    for kind in LaunchAgent::all() {
+        let name = kind.agent().name();
         let spec = launch_spec(kind);
         kinds.insert(
             name.to_owned(),

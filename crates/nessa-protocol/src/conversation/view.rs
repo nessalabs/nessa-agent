@@ -401,14 +401,14 @@ pub struct ConversationEarlier {
     pub truncated: bool,
 }
 
-/// Which harness reported a usage limit. OpenCode is not a value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ConversationUsageLimitProvider {
-    /// Claude ACP.
-    Claude,
-    /// Codex ACP.
-    Codex,
+/// Which harness reported a usage limit, sent as its agent name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConversationUsageLimitProvider(pub crate::agents::AgentId);
+
+impl Serialize for ConversationUsageLimitProvider {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.0.name())
+    }
 }
 
 /// How a published usage limit can end.

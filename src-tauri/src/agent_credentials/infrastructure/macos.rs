@@ -70,12 +70,15 @@ mod tests {
             CredentialNamespace::new("ci".into(), Some("one".into())).unwrap(),
         );
         assert_eq!(
-            store.target_for(CredentialAgent::Claude).unwrap().account(),
+            store
+                .target_for(CredentialAgent::named("claude").unwrap())
+                .unwrap()
+                .account(),
             "ci:one:claude-api-key"
         );
         assert_eq!(
             store
-                .target_for(CredentialAgent::Opencode)
+                .target_for(CredentialAgent::named("opencode").unwrap())
                 .unwrap()
                 .account(),
             "ci:one:opencode-api-key"
@@ -94,7 +97,9 @@ mod tests {
         let item = format!("boundary-{}-{nonce}", process::id());
         let namespace = CredentialNamespace::new("ci".into(), Some(item)).unwrap();
         let store = LocalAgentCredentialStore::new(namespace);
-        let target = store.target_for(CredentialAgent::Claude).unwrap();
+        let target = store
+            .target_for(CredentialAgent::named("claude").unwrap())
+            .unwrap();
         let key =
             AgentCredential::new(AgentCredentialKind::ApiKey, b"disposable-key".to_vec()).unwrap();
 

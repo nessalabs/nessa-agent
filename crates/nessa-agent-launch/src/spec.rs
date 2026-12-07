@@ -1,28 +1,68 @@
 use std::collections::BTreeMap;
 
+use nessa_types::agents::AgentId;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum LaunchAgent {
-    Claude,
-    Codex,
-}
+#[derive(Clone, Copy)]
+pub struct LaunchAgent(&'static crate::vendors::SandboxKind);
 
 impl LaunchAgent {
+    pub fn of(agent: AgentId) -> Option<Self> {
+        crate::vendors::sandbox_kind(agent).map(Self)
+    }
+
     pub fn named(name: &str) -> Option<Self> {
-        match name {
-            "claude" => Some(Self::Claude),
-            "codex" => Some(Self::Codex),
-            _ => None,
-        }
+        AgentId::parse(name).and_then(Self::of)
+    }
+
+    pub fn all() -> impl Iterator<Item = Self> {
+        crate::vendors::SANDBOX_KINDS.iter().map(Self)
+    }
+
+    pub(crate) const fn listed(kind: &'static crate::vendors::SandboxKind) -> Self {
+        Self(kind)
+    }
+
+    pub fn agent(self) -> AgentId {
+        self.0.agent
     }
 
     pub fn provider(self) -> EgressProvider {
-        match self {
-            Self::Claude => EgressProvider::Anthropic,
-            Self::Codex => EgressProvider::Openai,
-        }
+        self.0.provider
+    }
+}
+
+impl PartialEq for LaunchAgent {
+    fn eq(&self, other: &Self) -> bool {
+        self.agent() == other.agent()
+    }
+}
+
+impl Eq for LaunchAgent {}
+
+impl std::hash::Hash for LaunchAgent {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.agent().hash(state);
+    }
+}
+
+impl std::fmt::Debug for LaunchAgent {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.agent().name())
+    }
+}
+
+impl Serialize for LaunchAgent {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.agent().name())
+    }
+}
+
+impl<'de> Deserialize<'de> for LaunchAgent {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        Self::named(&name)
+            .ok_or_else(|| serde::de::Error::custom(format!("no sandbox launch for agent {name}")))
     }
 }
 
@@ -140,11 +180,7 @@ pub fn proxy_environment() -> BTreeMap<String, LaunchValue> {
 }
 
 pub fn launch_spec(agent: LaunchAgent) -> AgentLaunchSpec {
-    let spec = match agent {
-        LaunchAgent::Claude => crate::vendors::claude::spec(),
-        LaunchAgent::Codex => crate::vendors::codex::spec(),
-    };
-    with_fingerprint(spec)
+    with_fingerprint((agent.0.spec)())
 }
 
 fn with_fingerprint(mut spec: AgentLaunchSpec) -> AgentLaunchSpec {

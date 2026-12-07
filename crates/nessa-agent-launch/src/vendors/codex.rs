@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
 
+use nessa_types::agents::AgentId;
+
 use crate::spec::{
-    literal, placeholder, plain, proxy_environment, value, AgentLaunchSpec, LaunchAgent,
-    LaunchPart, NativeHome, Placeholder, SessionSettings, CODEX_ACP_VERSION, CODEX_DELIVERY,
-    HELPER_TTL_MS,
+    literal, placeholder, plain, proxy_environment, value, AgentLaunchSpec, EgressProvider,
+    LaunchAgent, LaunchPart, NativeHome, Placeholder, SessionSettings, CODEX_ACP_VERSION,
+    CODEX_DELIVERY, HELPER_TTL_MS,
 };
 
 pub(crate) fn spec() -> AgentLaunchSpec {
@@ -17,11 +19,11 @@ pub(crate) fn spec() -> AgentLaunchSpec {
     ]);
     let auth_command = placeholder(Placeholder::TokenHelper);
     AgentLaunchSpec {
-        agent: LaunchAgent::Codex,
+        agent: LaunchAgent::listed(&KIND),
         version: CODEX_ACP_VERSION.to_owned(),
         executable: "/opt/nessa/agents/codex/codex-acp".to_owned(),
         arguments: Vec::new(),
-        provider: LaunchAgent::Codex.provider(),
+        provider: EgressProvider::Openai,
         identity_environment: BTreeMap::from([(
             native_home.variable.clone(),
             plain(&native_home.path),
@@ -42,3 +44,9 @@ pub(crate) fn spec() -> AgentLaunchSpec {
         fingerprint: String::new(),
     }
 }
+
+pub(crate) const KIND: super::SandboxKind = super::SandboxKind {
+    agent: AgentId::Codex,
+    provider: EgressProvider::Openai,
+    spec,
+};

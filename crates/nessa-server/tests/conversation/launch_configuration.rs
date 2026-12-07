@@ -556,11 +556,11 @@ async fn turning_the_switch_on_reaches_the_next_claude_and_codex_provider() {
 
     for (agent, request_id) in [
         (
-            crate::agents::application::NativeHooksAgent::Claude,
+            crate::agents::application::NativeHooksAgent::named("claude").unwrap(),
             "claude-on",
         ),
         (
-            crate::agents::application::NativeHooksAgent::Codex,
+            crate::agents::application::NativeHooksAgent::named("codex").unwrap(),
             "codex-on",
         ),
     ] {
@@ -779,8 +779,8 @@ fn a_coordinators_job_is_told_after_the_channel_and_before_its_style() {
 fn a_team_launch_removes_every_credential_a_personal_launch_passes_on() {
     use nessa_agent_launch::spec::{launch_spec, LaunchAgent};
     for (agent, launched) in [
-        (AgentId::Claude, LaunchAgent::Claude),
-        (AgentId::Codex, LaunchAgent::Codex),
+        (AgentId::Claude, LaunchAgent::named("claude").unwrap()),
+        (AgentId::Codex, LaunchAgent::named("codex").unwrap()),
     ] {
         let removed = launch_spec(launched).removed_credentials;
         for name in super::credential_names(agent) {

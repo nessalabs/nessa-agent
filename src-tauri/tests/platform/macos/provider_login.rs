@@ -2,10 +2,12 @@ use super::*;
 #[test]
 fn each_provider_opens_its_own_login_without_external_command_text() {
     assert!(MacosProviderLogin.available());
-    assert!(script(Provider::Claude).contains("claude auth login"));
-    assert!(script(Provider::Codex).contains("codex login"));
-    assert!(script(Provider::Opencode).contains("opencode auth login"));
-    assert!(script(Provider::Kiro).contains("kiro-cli login"));
+    assert!(script(Provider(nessa_types::agents::AgentId::Claude)).contains("claude auth login"));
+    assert!(script(Provider(nessa_types::agents::AgentId::Codex)).contains("codex login"));
+    assert!(
+        script(Provider(nessa_types::agents::AgentId::Opencode)).contains("opencode auth login")
+    );
+    assert!(script(Provider(nessa_types::agents::AgentId::Kiro)).contains("kiro-cli login"));
 }
 
 #[test]

@@ -178,8 +178,10 @@ async fn a_turn_runs_through_the_sandbox_and_ends_with_the_runners_cleanup() {
     assert_eq!(launch.binding["ANTHROPIC_MODEL"], "claude-sonnet");
     assert_eq!(
         launch.agent.executable,
-        nessa_agent_launch::spec::launch_spec(nessa_agent_launch::spec::LaunchAgent::Claude)
-            .executable
+        nessa_agent_launch::spec::launch_spec(
+            nessa_agent_launch::spec::LaunchAgent::named("claude").unwrap()
+        )
+        .executable
     );
 
     process.input.write_all(b"ping").await.unwrap();

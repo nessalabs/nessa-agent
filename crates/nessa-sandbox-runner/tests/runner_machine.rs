@@ -56,7 +56,7 @@ fn launch(run: &str, epoch: u64) -> LeaderFrame {
         run: run.to_owned(),
         cmd_epoch: epoch,
         conversation: "c".to_owned(),
-        agent: launch_spec(LaunchAgent::Claude),
+        agent: launch_spec(LaunchAgent::named("claude").unwrap()),
         binding: BTreeMap::new(),
     }))
 }

@@ -1109,7 +1109,6 @@ pub(super) mod build {
         AgentId, AgentRuntime, AgentsConfig, CredentialedClaudeProvider, ProviderDependencies,
         RunError, ValidatedKeyedPolicy,
     };
-    use crate::agents::application::NativeHooksAgent;
     use crate::conversation::{
         application::ProviderSessionEraser,
         infrastructure::{
@@ -1484,7 +1483,7 @@ pub(super) mod build {
                 .map_err(failed)?
                 .with_approval_mode(approval_mode)
                 .map_err(failed)?
-                .with_native_hooks(dependencies.native_hooks.switch(NativeHooksAgent::Claude)),
+                .with_native_hooks(dependencies.native_hooks.switch(agent)),
             ),
             AgentId::Codex => bound(
                 CodexAcpProvider::SANDBOX_PROFILES,
@@ -1493,7 +1492,7 @@ pub(super) mod build {
                     .with_system_prompt(prompt)
                     .with_approval_mode(approval_mode)
                     .map_err(failed)?
-                    .with_native_hooks(dependencies.native_hooks.switch(NativeHooksAgent::Codex)),
+                    .with_native_hooks(dependencies.native_hooks.switch(agent)),
             ),
             // No prompt, because there is nowhere to put one that Opencode can
             // be shown to read: its binding offers no `with_system_prompt` for

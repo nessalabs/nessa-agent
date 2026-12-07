@@ -8,5 +8,8 @@ description = "Names and bounds the SDK, the protocol and the gateway all use: n
 
 [dependencies]
 
+[dev-dependencies]
+serde_json = "1"
+
 [lints]
 workspace = true

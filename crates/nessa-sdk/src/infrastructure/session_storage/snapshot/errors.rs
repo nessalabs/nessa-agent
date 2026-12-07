@@ -27,25 +27,32 @@ impl<'de> Deserialize<'de> for SavedProviderDiagnostic {
             .map_err(de::Error::custom)
     }
 }
-#[derive(Serialize, Deserialize)]
-pub(super) enum SavedUsageLimitProvider {
-    Claude,
-    Codex,
+/// A usage limit's agent, saved as its display name.
+pub(super) struct SavedUsageLimitProvider(UsageLimitProvider);
+impl Serialize for SavedUsageLimitProvider {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.0.agent().descriptor().display_name)
+    }
+}
+impl<'de> Deserialize<'de> for SavedUsageLimitProvider {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let saved = String::deserialize(deserializer)?;
+        nessa_types::agents::AgentId::ALL
+            .iter()
+            .copied()
+            .find(|agent| agent.descriptor().display_name == saved)
+            .map(|agent| Self(UsageLimitProvider::of(agent)))
+            .ok_or_else(|| de::Error::custom(format_args!("unknown usage limit agent `{saved}`")))
+    }
 }
 impl From<SavedUsageLimitProvider> for UsageLimitProvider {
     fn from(value: SavedUsageLimitProvider) -> Self {
-        match value {
-            SavedUsageLimitProvider::Claude => Self::Claude,
-            SavedUsageLimitProvider::Codex => Self::Codex,
-        }
+        value.0
     }
 }
 impl From<UsageLimitProvider> for SavedUsageLimitProvider {
     fn from(value: UsageLimitProvider) -> Self {
-        match value {
-            UsageLimitProvider::Claude => Self::Claude,
-            UsageLimitProvider::Codex => Self::Codex,
-        }
+        Self(value)
     }
 }
 #[derive(Serialize, Deserialize)]

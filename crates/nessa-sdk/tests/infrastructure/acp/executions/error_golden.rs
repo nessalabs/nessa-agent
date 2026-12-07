@@ -2,7 +2,7 @@
 //! error reader gives it today.
 use super::usage_limit::ObservedRateLimit;
 use super::worker::provider_failure_with;
-use crate::application::agent_execution::agents::{AgentError, UsageLimitProvider};
+use crate::application::agent_execution::agents::AgentError;
 use crate::infrastructure::acp::profile::ErrorWire;
 use crate::infrastructure::json_rpc::RpcError;
 use serde_json::{json, Map, Value};
@@ -24,10 +24,7 @@ fn answer(error: &AgentError) -> Value {
         }),
         AgentError::UsageLimitReached(limit) => json!({
             "usageLimit": {
-                "provider": match limit.provider() {
-                    UsageLimitProvider::Claude => "claude",
-                    UsageLimitProvider::Codex => "codex",
-                },
+                "provider": limit.provider().agent().name(),
                 "kind": format!("{:?}", limit.kind()),
                 "recovery": format!("{:?}", limit.recovery()),
                 "resetsAtMs": limit.resets_at_ms(),

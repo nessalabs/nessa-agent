@@ -2560,7 +2560,7 @@ fn authentication_recovery_keeps_independent_required_work_failure() {
 #[test]
 fn a_usage_limit_is_published_without_the_provider_failure_sentence() {
     let limit = nessa_sdk::application::agent_execution::agents::UsageLimit::timed_reset(
-        UsageLimitProvider::Claude,
+        UsageLimitProvider::of(nessa_protocol::agents::AgentId::Claude),
         UsageLimitKind::FiveHour,
         1_800_000_000_000,
         Some(ProviderDiagnostic::new("You've hit your limit")),
@@ -2590,7 +2590,9 @@ fn a_usage_limit_is_published_without_the_provider_failure_sentence() {
     let usage = message.usage_limit.as_ref().expect("usage limit");
     assert_eq!(
         usage.provider,
-        nessa_protocol::conversation::view::ConversationUsageLimitProvider::Claude
+        nessa_protocol::conversation::view::ConversationUsageLimitProvider(
+            nessa_protocol::agents::AgentId::Claude
+        )
     );
     assert_eq!(
         usage.recovery,
@@ -2669,14 +2671,16 @@ fn a_usage_limit_in_a_later_aggregate_error_is_published_without_a_provider_repo
     let usage = message.usage_limit.as_ref().expect("usage limit");
     assert_eq!(
         usage.provider,
-        nessa_protocol::conversation::view::ConversationUsageLimitProvider::Claude
+        nessa_protocol::conversation::view::ConversationUsageLimitProvider(
+            nessa_protocol::agents::AgentId::Claude
+        )
     );
     assert_eq!(message.required_work_failed, Some(true));
 }
 
 fn weekly_limit() -> nessa_sdk::application::agent_execution::agents::UsageLimit {
     nessa_sdk::application::agent_execution::agents::UsageLimit::unknown(
-        UsageLimitProvider::Claude,
+        UsageLimitProvider::of(nessa_protocol::agents::AgentId::Claude),
         UsageLimitKind::Unspecified,
         Some(ProviderDiagnostic::new("You've hit your weekly limit")),
     )

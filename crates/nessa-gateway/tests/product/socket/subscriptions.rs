@@ -4943,7 +4943,7 @@ impl CatalogFixture {
     async fn switch(&self, on: bool) {
         self.hooks
             .set(crate::agents::application::NativeHooksChange {
-                agent: crate::agents::application::NativeHooksAgent::Claude,
+                agent: crate::agents::application::NativeHooksAgent::named("claude").unwrap(),
                 enabled: on,
                 request_id: format!("request-{on}"),
                 organization_id: "organization".into(),
