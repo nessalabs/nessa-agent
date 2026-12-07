@@ -470,7 +470,7 @@ impl Placed {
                     uploads: hosted.uploads.clone(),
                     template: hosted.template.clone(),
                     timing: settings.timing,
-                    mcp_stand_in: PathBuf::from(nessa_protocol::mcp_stand_in::IMAGE_PATH),
+                    mcp_stand_in: settings.mcp_stand_in.clone(),
                     hosted: Some(hosted),
                     model_egress: None,
                 })

@@ -78,6 +78,7 @@ pub struct HostedSandboxes {
     pub image: nessa_sandbox::ImageRef,
     pub blobs: BlobSettings,
     pub fake_keys: Option<FakeAwsKeys>,
+    pub mcp_stand_in: PathBuf,
     pub timing: SandboxTimingConfig,
 }
 
@@ -447,7 +448,7 @@ fn load_hosted(
     );
     const FAKE: EnvironmentError =
         EnvironmentError::Backend(
-            "NESSA_EC2_ENDPOINT, NESSA_BOAT_ENDPOINT, NESSA_BLOB_ENDPOINT and the NESSA_AWS_ keys need NESSA_STAGE=ci, and the keys come as a pair",
+            "NESSA_EC2_ENDPOINT, NESSA_BOAT_ENDPOINT, NESSA_BLOB_ENDPOINT, NESSA_SANDBOX_MCP_STAND_IN and the NESSA_AWS_ keys need NESSA_STAGE=ci, and the keys come as a pair",
         );
     const OTHER_PROVIDER: EnvironmentError = EnvironmentError::Backend(
         "the NESSA_EC2_ names go with NESSA_SANDBOX_PROVIDER=ec2 and the NESSA_BOAT_ names with boat",
@@ -479,6 +480,15 @@ fn load_hosted(
         }),
         (None, None) => None,
         _ => return Err(FAKE),
+    };
+    let mcp_stand_in = match fake(key::SANDBOX_MCP_STAND_IN)? {
+        Some(path) if std::path::Path::new(&path).is_absolute() => PathBuf::from(path),
+        Some(_) => {
+            return Err(EnvironmentError::Backend(
+                "NESSA_SANDBOX_MCP_STAND_IN must be an absolute path",
+            ));
+        }
+        None => PathBuf::from(nessa_protocol::mcp_stand_in::IMAGE_PATH),
     };
     let blob_prefix = required(key::BLOB_PREFIX)?;
     if !blob_prefix.ends_with('/') || blob_prefix.starts_with('/') {
@@ -540,6 +550,7 @@ fn load_hosted(
             endpoint: fake(key::BLOB_ENDPOINT)?,
         },
         fake_keys,
+        mcp_stand_in,
         timing: load_sandbox_timing(source)?,
     })
 }
@@ -978,6 +989,7 @@ mod tests {
                 image: image(),
                 blobs: blobs(),
                 fake_keys: None,
+                mcp_stand_in: PathBuf::from(nessa_protocol::mcp_stand_in::IMAGE_PATH),
                 timing: SandboxTimingConfig::default(),
             })))
         );
@@ -1050,6 +1062,7 @@ mod tests {
                 image: image(),
                 blobs: blobs(),
                 fake_keys: None,
+                mcp_stand_in: PathBuf::from(nessa_protocol::mcp_stand_in::IMAGE_PATH),
                 timing: SandboxTimingConfig::default(),
             })))
         );
@@ -1059,16 +1072,28 @@ mod tests {
             cell().set(key::BOAT_ENDPOINT, "http://127.0.0.1:1"),
             cell().set(key::EC2_SUBNETS, "subnet-a"),
             cell().set(key::EC2_REGION, "us-east-1"),
+            cell().set(key::SANDBOX_MCP_STAND_IN, "/opt/stand-in"),
+            cell()
+                .set(STAGE, "ci")
+                .set(key::SANDBOX_MCP_STAND_IN, "stand-in"),
         ] {
             assert!(Environment::load(&refused).is_err());
         }
-        assert!(Environment::load(
+        let faked = Environment::load(
             &cell()
                 .set(STAGE, "ci")
                 .set(key::BOAT_ENDPOINT, "http://127.0.0.1:1")
                 .set(key::BLOB_ENDPOINT, "http://127.0.0.1:1")
+                .set(key::SANDBOX_MCP_STAND_IN, "/build/nessa-mcp-stand-in"),
         )
-        .is_ok());
+        .unwrap();
+        let Some(SandboxProviderConfig::Hosted(hosted)) = faked.sandbox_provider() else {
+            panic!("a faked Boat cell is hosted");
+        };
+        assert_eq!(
+            hosted.mcp_stand_in,
+            PathBuf::from("/build/nessa-mcp-stand-in")
+        );
     }
 
     #[test]

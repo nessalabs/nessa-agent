@@ -293,6 +293,7 @@ export async function startHostedCell({ scratch, runner }) {
       NESSA_EC2_LAUNCH_TEMPLATE: CELL.launchTemplate,
       NESSA_EC2_SUBNETS: "subnet-0stress",
       NESSA_SANDBOX_IMAGE: CELL.image,
+      NESSA_BLOB_REGION: CELL.region,
       NESSA_BLOB_BUCKET: CELL.bucket,
       NESSA_BLOB_PREFIX: CELL.prefix,
       NESSA_BLOB_ENDPOINT: bucket.endpoint,
