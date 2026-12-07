@@ -30,7 +30,7 @@ pub(super) fn reader_thread() -> bool {
     READER.get()
 }
 
-#[cfg_attr(not(unix), allow(dead_code, reason = "used only by Unix-only callers"))]
+#[cfg(unix)]
 pub(super) fn enter_reader() {
     READER.set(true);
 }
@@ -73,8 +73,8 @@ pub(super) fn drain(hub: &TerminalHub) {
 /// would be queued behind the job that is waiting for it. The check runs
 /// in every build: a debug or test build panics, and a release build
 /// returns [`super::TerminalError::Unavailable`] without waiting.
+#[cfg(any(unix, test))]
 #[must_use = "a lane wait is refused"]
-#[cfg_attr(not(unix), allow(dead_code, reason = "used only by Unix-only callers"))]
 pub(super) fn refuse_wait() -> Result<(), super::TerminalError> {
     if !on_this_thread() {
         return Ok(());

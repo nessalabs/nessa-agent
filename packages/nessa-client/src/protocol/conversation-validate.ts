@@ -56,6 +56,7 @@ import {
   validSize,
 } from "./attachment-validate.js"
 import { approvalModeChoices } from "./agents-validate.js"
+import { mismatch, productShape } from "./product-shape.js"
 import { boundedName } from "./mcp-app-validate.js"
 import { canonicalBase64, decimal } from "./passive-read-validate.js"
 
@@ -473,6 +474,18 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
       }
       if (limit.autoResuming !== undefined && typeof limit.autoResuming !== "boolean")
         throw new Error("Conversation usage limit has invalid autoResuming")
+      const planShape = productShape("ConversationUsageLimit")?.properties ?? {}
+      for (const field of ["planName", "upgradeUrl"] as const) {
+        const rule = planShape[field]
+        if (
+          limit[field] !== undefined &&
+          (rule === undefined ||
+            mismatch(limit[field], rule, `ConversationUsageLimit.${field}`) !== undefined)
+        )
+          throw new Error(`Conversation usage limit has an invalid ${field}`)
+      }
+      if (limit.upgradeUrl !== undefined && limit.planName === undefined)
+        throw new Error("Conversation usage limit has an upgradeUrl without a plan")
     }
     if (
       message.requiredWorkFailed !== undefined &&

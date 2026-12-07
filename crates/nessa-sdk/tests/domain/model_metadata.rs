@@ -270,7 +270,11 @@ fn provider_names_parse_into_the_closed_provider_set() {
         ModelProvider::try_from("anthropic").unwrap().as_str(),
         "anthropic"
     );
-    assert!(ModelProvider::try_from("gemini").is_err());
+    assert_eq!(
+        ModelProvider::try_from("gemini").unwrap().as_str(),
+        "gemini"
+    );
+    assert!(ModelProvider::try_from("mistral").is_err());
 }
 
 #[test]

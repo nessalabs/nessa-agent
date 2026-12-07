@@ -39,6 +39,9 @@ impl ErrorReading for Kiro {
     fn usage_limit(&self, frame: &UsageLimitFrame<'_>) -> Option<UsageLimit> {
         StandardAcp.usage_limit(frame)
     }
+    fn reads_usage(&self, _frame: &UsageLimitFrame<'_>) -> bool {
+        false
+    }
     fn rate_limit_report<'a>(&self, update: &'a Value) -> Option<&'a Value> {
         StandardAcp.rate_limit_report(update)
     }

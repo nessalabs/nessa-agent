@@ -104,12 +104,12 @@ struct Serving<'a> {
     refusals: Arc<dyn BudgetRefusalWatch>,
 }
 
-#[cfg_attr(not(unix), allow(dead_code, reason = "used only by Unix-only callers"))]
+#[cfg(unix)]
 pub(super) struct LocalEgress {
     pub(super) base_url: String,
 }
 
-#[cfg_attr(not(unix), allow(dead_code, reason = "used only by Unix-only callers"))]
+#[cfg(unix)]
 pub(super) fn serve_local(
     config: &Environment,
     scheduler: &dyn Scheduler,
@@ -135,7 +135,7 @@ pub(super) fn serve_local(
     }))
 }
 
-#[cfg_attr(not(unix), allow(dead_code, reason = "used only by Unix-only callers"))]
+#[cfg(unix)]
 async fn serve_in_process(
     config: Environment,
     place: Place,
@@ -398,7 +398,7 @@ impl Place {
         local_workload(LOCAL_DEPLOYMENT)
     }
 
-    #[cfg_attr(not(unix), allow(dead_code, reason = "used only by Unix-only callers"))]
+    #[cfg(unix)]
     fn bind_local(&self) -> Result<std::net::TcpListener, RunError> {
         let record = gateway_env::egress_listen(&self.namespace);
         let kept = std::fs::read_to_string(&record)

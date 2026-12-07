@@ -16,7 +16,7 @@
       }
     ],
     "text": "Port `ConversationStore`, P2-3",
-    "note": "Starts after phase 8 and #1695 merge. Unfinished marks, deletion tombstones, mode/model/agent-switch rows, thread-closed marks are fenced writes (`apply(scope, rev, write_set)`). `token_usage` rows are split out to P2-5 (see S1b). Store has no OS lock today; on the leader that is fine.",
+    "note": "Starts after phase 8 and #1695 merge. Unfinished marks, deletion tombstones, mode/model/agent-switch rows, thread-closed marks are fenced writes (`apply(scope, rev, write_set)`). `token_usage` was deleted by P2-5 (S1b retired; usage is the egress ledger, N-P5-1). Store has no OS lock today; on the leader that is fine.",
     "added_sites": "P2-0"
   },
   {

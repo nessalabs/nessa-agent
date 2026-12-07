@@ -429,6 +429,8 @@ fn limit_message(execution_id: &str) -> ConversationMessage {
             recovery: ConversationUsageLimitRecovery::TimedReset,
             resets_at_ms: Some(1_700_000_000_000),
             auto_resuming: None,
+            plan_name: None,
+            upgrade_url: None,
         }),
         parts: Vec::new(),
         steering_offset: None,

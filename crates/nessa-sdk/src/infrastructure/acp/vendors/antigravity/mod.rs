@@ -11,7 +11,7 @@
 //! login stays where `agy` keeps it: the process runs with the person's own
 //! home, and nothing here reads it.
 
-use crate::application::agent_execution::agents::{AgentError, UsageLimit};
+use crate::application::agent_execution::agents::{AccountPlan, AgentError, UsageLimit};
 use crate::application::agent_execution::executions::ExecutionRequest;
 use crate::application::agent_execution::providers::{
     ApprovalMode, ApprovalModeChoice, HarnessHost, HarnessLaunch, ModelChangeTiming,
@@ -29,7 +29,7 @@ use crate::domain::model_metadata::value_objects::{
     EffortLevel, Modalities, ModelFeatures, ModelProvider,
 };
 use crate::infrastructure::acp::binding::{AcpBinding, LaunchHooks, VendorWire};
-use crate::infrastructure::acp::executions::usage_limit::UsageLimitFrame;
+use crate::infrastructure::acp::executions::usage_limit::{UsageLimitFrame, UsageRead};
 use crate::infrastructure::acp::fields::string;
 use crate::infrastructure::acp::profile::AcpProfile;
 use crate::infrastructure::acp::sessions::{configuration, identity, thought_level, AcpConfig};
@@ -40,7 +40,9 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, ffi::OsString, path::Path, sync::Arc};
 
 mod launch;
+mod limits;
 mod tools;
+mod usage;
 
 /// The harness name and version this profile was written against, checked
 /// at `initialize`; the pinned release is the same version.
@@ -65,7 +67,8 @@ const AUTO: ApprovalModeChoice = ApprovalModeChoice {
         "Antigravity changes files and runs safe commands, and asks before anything it cannot undo.",
 };
 
-/// Antigravity's wire: standard ACP, with its signed-out error.
+/// Antigravity's wire: standard ACP, with its signed-out error and its usage
+/// limits ([`limits`]).
 #[derive(Clone, Copy, Debug)]
 pub struct Antigravity;
 
@@ -74,7 +77,10 @@ impl ErrorReading for Antigravity {
         code == SIGNED_OUT
     }
     fn usage_limit(&self, frame: &UsageLimitFrame<'_>) -> Option<UsageLimit> {
-        StandardAcp.usage_limit(frame)
+        limits::usage_limit(frame)
+    }
+    fn reads_usage(&self, frame: &UsageLimitFrame<'_>) -> bool {
+        limits::reads_usage(frame)
     }
     fn rate_limit_report<'a>(&self, update: &'a Value) -> Option<&'a Value> {
         StandardAcp.rate_limit_report(update)
@@ -102,6 +108,19 @@ pub(crate) struct AntigravityProfile {
     /// The MCP servers this session was opened with, which decide how a flat
     /// tool name splits into server and tool ([`tools`]).
     servers: Arc<[String]>,
+    /// The account's plan, from `_meta.antigravity.tier` when the session opened.
+    plan: Option<AccountPlan>,
+    /// The account's usage read; absent for an agent started on another host.
+    usage: Option<Arc<usage::AgyUsage>>,
+}
+
+/// The plan `session/new` or `session/load` reports.
+fn reported_plan(result: &Value) -> Option<AccountPlan> {
+    let tier = result.pointer("/_meta/antigravity/tier")?;
+    AccountPlan::new(
+        tier.get("name")?.as_str()?,
+        tier.get("upgradeUri").and_then(Value::as_str),
+    )
 }
 
 impl AcpProfile for AntigravityProfile {
@@ -114,6 +133,9 @@ impl AcpProfile for AntigravityProfile {
     }
 
     fn for_open(mut self, config: &AcpConfig) -> Self {
+        if self.usage.is_some() {
+            self.usage = Some(Arc::new(usage::AgyUsage::new(config)));
+        }
         self.servers = config
             .mcp_servers
             .current()
@@ -268,6 +290,18 @@ impl AcpProfile for AntigravityProfile {
     }
 
     fn begin_execution(&mut self) {}
+
+    fn session_opened(&mut self, result: &Value) {
+        self.plan = reported_plan(result);
+    }
+
+    fn account_plan(&self) -> Option<AccountPlan> {
+        self.plan.clone()
+    }
+
+    fn usage_port(&self) -> Option<Arc<dyn UsageRead>> {
+        self.usage.clone().map(|usage| usage as Arc<dyn UsageRead>)
+    }
 
     fn tool_call(&mut self, value: &Value) -> Result<ToolCallUpdate, AgentError> {
         tools::tool_call(value, &self.servers)

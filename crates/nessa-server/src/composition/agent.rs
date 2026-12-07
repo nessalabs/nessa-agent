@@ -230,7 +230,10 @@ pub(super) struct AgentRuntime {
     /// Whether this agent runs its mock, the descriptor's `mock_command`
     /// found on the agent's search path, with no account and no credential.
     #[serde(default)]
-    #[cfg_attr(not(unix), allow(dead_code, reason = "used only by Unix-only callers"))]
+    #[cfg_attr(
+        not(unix),
+        expect(dead_code, reason = "non-Unix parses but cannot launch providers")
+    )]
     pub mock: bool,
 }
 
@@ -724,7 +727,6 @@ pub(super) fn providers(
     telemetry: nessa_telemetry::Telemetry,
     agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
     team_homes: Option<PathBuf>,
-    gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
 ) -> Result<ConfiguredAgents, RunError> {
     let configured: HashSet<_> = config
         .agents()
@@ -765,7 +767,7 @@ pub(super) fn providers(
         telemetry,
         agent_clock,
         team_homes,
-        gate,
+        gate: Arc::new(nessa_types::agents::launch::AdmitAll),
         started_sources: started_sources.clone(),
     };
     for (agent, runtime) in config.agents() {
@@ -1637,7 +1639,6 @@ pub(super) mod build {
                 approval_mode,
                 native_hooks: dependencies.native_hooks.switch(agent),
                 state_directory,
-                admission: None,
             },
             (started == StartedSource::Default).then(|| dependencies.credentials.clone()),
         )

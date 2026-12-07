@@ -43,7 +43,6 @@ import { probes as guestBridge } from "./probes/guest-bridge.mjs"
 import { probes as conversationStoreReset } from "./probes/conversation-store-reset.mjs"
 import { probes as remoteHost } from "./probes/remote-host.mjs"
 import { probes as sshWeb } from "./probes/ssh-web.mjs"
-import { probes as tokenUsageLedger } from "./probes/token-usage-ledger.mjs"
 import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
@@ -66,6 +65,7 @@ import { probes as egressLedgerHold } from "./probes/egress-ledger-hold.mjs"
 import { probes as budgetExhausted } from "./probes/budget-exhausted.mjs"
 import { probes as modelAccountKeys } from "./probes/model-account-keys.mjs"
 import { probes as agentAccounts } from "./probes/agent-accounts.mjs"
+import { probes as antigravityLimit } from "./probes/antigravity-limit.mjs"
 import { probes as conversationAccount } from "./probes/conversation-account.mjs"
 import { probes as agentAccountSignIn } from "./probes/agent-account-sign-in.mjs"
 import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
@@ -141,7 +141,6 @@ const probes = [
   ...conversationStoreReset,
   ...remoteHost,
   ...sshWeb,
-  ...tokenUsageLedger,
   ...hostBundle,
   ...cloudBoxInstall,
   ...browserTabPreview,
@@ -164,6 +163,7 @@ const probes = [
   ...budgetExhausted,
   ...modelAccountKeys,
   ...agentAccounts,
+  ...antigravityLimit,
   ...conversationAccount,
   ...agentAccountSignIn,
   ...githubInstallationTokens,

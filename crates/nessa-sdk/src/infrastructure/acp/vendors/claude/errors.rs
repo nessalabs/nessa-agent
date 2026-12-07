@@ -18,12 +18,6 @@ pub(super) const RATE_LIMIT_META: &str = "_claude/rateLimit";
 /// Agent SDK 0.3.257 `SDKAssistantMessageError` values that a new sign-in fixes.
 const CLAUDE_SIGN_IN_KINDS: &[&str] = &["authentication_failed", "oauth_org_not_allowed"];
 
-/// Unix milliseconds for 2024-01-01T00:00:00Z.
-const EARLIEST_RESET_MS: u64 = 1_704_067_200_000;
-
-/// Unix milliseconds for 2100-01-01T00:00:00Z.
-const LATEST_RESET_MS: u64 = 4_102_444_800_000;
-
 /// A number below this is Unix seconds. At and above it, Unix milliseconds.
 const MILLISECOND_THRESHOLD: u64 = 100_000_000_000;
 
@@ -203,7 +197,5 @@ fn absolute_reset_ms(value: Option<&Value>) -> Option<u64> {
     } else {
         number
     };
-    (EARLIEST_RESET_MS..=LATEST_RESET_MS)
-        .contains(&millis)
-        .then_some(millis)
+    crate::infrastructure::acp::executions::usage_limit::kept_reset(millis)
 }

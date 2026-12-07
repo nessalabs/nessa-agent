@@ -95,7 +95,9 @@ import { parseArgs } from "node:util"
 
 import {
   AGENTS,
+  ANTIGRAVITY_TIER,
   CLAUDE_CALL_ID,
+  antigravityUsage,
   SCENARIO_AGENTS,
   callFrames,
   configOptions,
@@ -138,6 +140,7 @@ try {
       "native-context-workspace": { type: "string" },
       refusals: { type: "string" },
       "holds-asks": { type: "boolean" },
+      "output-format": { type: "string" },
     },
     allowPositionals: true,
   })
@@ -156,6 +159,14 @@ const {
   positionals,
 } = parsed
 const [agent, tool, ...rest] = positionals
+if (agent === "antigravity" && positionals.length > 1 && positionals.at(-1) === "usage") {
+  if (parsed.values["output-format"] !== "json") {
+    process.stderr.write("scripted-agent: agy usage answers only --output-format json\n")
+    process.exit(2)
+  }
+  process.stdout.write(`${JSON.stringify(antigravityUsage(Date.now()))}\n`)
+  process.exit(0)
+}
 if (
   !(scenarioPath ? SCENARIO_AGENTS : AGENTS).includes(agent) ||
   rest.length > 0 ||
@@ -497,6 +508,12 @@ async function openSession(params, sessionId, opening) {
     },
   })
   if (agent === "kiro") return { sessionId, ...kiroSession(values) }
+  if (agent === "antigravity")
+    return {
+      sessionId,
+      configOptions: configOptions(agent, values),
+      _meta: { antigravity: { tier: ANTIGRAVITY_TIER } },
+    }
   return { sessionId, configOptions: configOptions(agent, values) }
 }
 

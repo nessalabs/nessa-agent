@@ -95,6 +95,8 @@ flowchart TB
 ## Browse flows
 
 - [Usage limits and scheduled continuation](usage-limit-continuation.md)
+- [An Antigravity usage limit](antigravity-usage-limits.md)
+- [One agy usage read per account](antigravity-usage-read.md)
 
 - [A conversation opens its selected provider](a-conversation-opens-its-selected-provider.md)
 - [An admitted message streams through the SDK and settles](an-admitted-message-streams-through-the-sdk-and-settles.md)

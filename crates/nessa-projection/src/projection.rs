@@ -746,6 +746,11 @@ fn conversation_usage_limit(limit: &UsageLimit) -> ConversationUsageLimit {
         },
         resets_at_ms: limit.resets_at_ms(),
         auto_resuming: None,
+        plan_name: limit.plan().map(|plan| plan.name().to_owned()),
+        upgrade_url: limit
+            .plan()
+            .and_then(|plan| plan.upgrade_url())
+            .map(str::to_owned),
     }
 }
 

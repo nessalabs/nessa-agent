@@ -394,6 +394,8 @@ export default async function cloudboxStep(run, step, failures) {
     for (const entry of expectedRefusals)
       harmlessConsole.splice(harmlessConsole.indexOf(entry), 1)
     await run.client.boat.disconnect().catch(() => {})
+    if (await page.locator(css.settings).count())
+      await closeSettings(page).catch(() => {})
     await run.exclusive(() => backToMain(run))
   }
 }

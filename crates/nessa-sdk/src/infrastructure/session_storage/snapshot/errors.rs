@@ -1,7 +1,7 @@
 use crate::application::agent_execution::agents::{
-    AgentError, AgentStartupContext, AgentStartupPhase, AgentStartupStep, AttachmentFailureCode,
-    AttachmentPhase, ProviderDiagnostic, UsageLimit, UsageLimitKind, UsageLimitProvider,
-    UsageLimitRecovery,
+    AccountPlan, AgentError, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
+    AttachmentFailureCode, AttachmentPhase, ProviderDiagnostic, UsageLimit, UsageLimitKind,
+    UsageLimitProvider, UsageLimitRecovery,
 };
 use crate::application::agent_execution::hooks::{HookError, HookFailure};
 use crate::application::agent_execution::providers::{
@@ -55,6 +55,28 @@ impl From<UsageLimitProvider> for SavedUsageLimitProvider {
         Self(value)
     }
 }
+/// The account's plan saved with a usage limit.
+#[derive(Serialize, Deserialize)]
+pub(super) struct SavedAccountPlan {
+    name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    upgrade_url: Option<String>,
+}
+impl SavedAccountPlan {
+    fn restore(self) -> Result<AccountPlan, StorageError> {
+        AccountPlan::new(&self.name, self.upgrade_url.as_deref())
+            .ok_or_else(|| StorageError::Corrupt("a saved plan has no name".into()))
+    }
+}
+impl From<&AccountPlan> for SavedAccountPlan {
+    fn from(plan: &AccountPlan) -> Self {
+        Self {
+            name: plan.name().to_owned(),
+            upgrade_url: plan.upgrade_url().map(str::to_owned),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 pub(super) enum SavedUsageLimitKind {
     FiveHour,
@@ -278,6 +300,18 @@ impl From<Hook> for HookFailure {
         }
     }
 }
+/// A saved usage limit.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SavedUsageLimit {
+    provider: SavedUsageLimitProvider,
+    kind: SavedUsageLimitKind,
+    recovery: SavedUsageLimitRecovery,
+    resets_at_ms: Option<u64>,
+    diagnostic: Option<SavedProviderDiagnostic>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    plan: Option<SavedAccountPlan>,
+}
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) enum SavedError {
@@ -353,13 +387,8 @@ pub(super) enum SavedError {
     AuthenticationRequired {
         diagnostic: Option<SavedProviderDiagnostic>,
     },
-    UsageLimitReached {
-        provider: SavedUsageLimitProvider,
-        kind: SavedUsageLimitKind,
-        recovery: SavedUsageLimitRecovery,
-        resets_at_ms: Option<u64>,
-        diagnostic: Option<SavedProviderDiagnostic>,
-    },
+    /// Boxed: the same JSON as a struct variant, without growing every error.
+    UsageLimitReached(Box<SavedUsageLimit>),
     Provider {
         code: i64,
         diagnostic: Option<SavedProviderDiagnostic>,
@@ -611,22 +640,27 @@ impl TryFrom<SavedError> for AgentError {
             SavedError::AuthenticationRequired { diagnostic } => Self::AuthenticationRequired {
                 diagnostic: diagnostic.map(|value| value.0),
             },
-            SavedError::UsageLimitReached {
-                provider,
-                kind,
-                recovery,
-                resets_at_ms,
-                diagnostic,
-            } => Self::UsageLimitReached(
-                UsageLimit::restore(
-                    provider.into(),
-                    kind.into(),
-                    recovery.into(),
+            SavedError::UsageLimitReached(saved) => {
+                let SavedUsageLimit {
+                    provider,
+                    kind,
+                    recovery,
                     resets_at_ms,
-                    diagnostic.map(|value| value.0),
+                    diagnostic,
+                    plan,
+                } = *saved;
+                Self::UsageLimitReached(
+                    UsageLimit::restore(
+                        provider.into(),
+                        kind.into(),
+                        recovery.into(),
+                        resets_at_ms,
+                        diagnostic.map(|value| value.0),
+                    )
+                    .map_err(|reason| StorageError::Corrupt(reason.into()))?
+                    .with_plan(plan.map(SavedAccountPlan::restore).transpose()?),
                 )
-                .map_err(|reason| StorageError::Corrupt(reason.into()))?,
-            ),
+            }
             SavedError::Provider { code, diagnostic } => Self::Provider {
                 code,
                 diagnostic: diagnostic.map(|value| value.0),
@@ -758,13 +792,16 @@ impl From<AgentError> for SavedError {
             AgentError::AuthenticationRequired { diagnostic } => Self::AuthenticationRequired {
                 diagnostic: diagnostic.map(SavedProviderDiagnostic),
             },
-            AgentError::UsageLimitReached(limit) => Self::UsageLimitReached {
-                provider: limit.provider().into(),
-                kind: limit.kind().into(),
-                recovery: limit.recovery().into(),
-                resets_at_ms: limit.resets_at_ms(),
-                diagnostic: limit.diagnostic().cloned().map(SavedProviderDiagnostic),
-            },
+            AgentError::UsageLimitReached(limit) => {
+                Self::UsageLimitReached(Box::new(SavedUsageLimit {
+                    provider: limit.provider().into(),
+                    kind: limit.kind().into(),
+                    recovery: limit.recovery().into(),
+                    resets_at_ms: limit.resets_at_ms(),
+                    diagnostic: limit.diagnostic().cloned().map(SavedProviderDiagnostic),
+                    plan: limit.plan().map(SavedAccountPlan::from),
+                }))
+            }
             AgentError::Provider { code, diagnostic } => Self::Provider {
                 code,
                 diagnostic: diagnostic.map(SavedProviderDiagnostic),

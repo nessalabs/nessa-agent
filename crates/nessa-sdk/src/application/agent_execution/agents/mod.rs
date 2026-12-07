@@ -74,6 +74,8 @@ pub use scheduling::{
     AdmissionEvidence, AdmissionEvidenceFailure, QueueAdmission, QueueRemoval, QueueReorder,
     SteeringDelivery, SteeringEvidence,
 };
-pub use usage_limit::{UsageLimit, UsageLimitKind, UsageLimitProvider, UsageLimitRecovery};
+pub use usage_limit::{
+    AccountPlan, UsageLimit, UsageLimitKind, UsageLimitProvider, UsageLimitRecovery,
+};
 
 mod models;

@@ -434,5 +434,26 @@
     "message": "bad params",
     "data": null,
     "observed": null
+  },
+  {
+    "name": "agy-quota",
+    "code": -32603,
+    "message": "You have exhausted your quota on this model.",
+    "data": null,
+    "observed": null
+  },
+  {
+    "name": "agy-five-hour",
+    "code": -32603,
+    "message": "5-hour usage limit reached",
+    "data": null,
+    "observed": null
+  },
+  {
+    "name": "agy-third-party",
+    "code": -32603,
+    "message": "5-hour third-party usage limit reached",
+    "data": null,
+    "observed": null
   }
 ]

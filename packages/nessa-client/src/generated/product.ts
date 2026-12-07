@@ -1186,14 +1186,18 @@ export interface AttachmentWriteResult {
 }
 /** A provider usage limit on a failed turn. resetsAtMs is present only for a timed reset whose instant parsed. autoResuming is present only when this gateway has accepted a one-shot continuation for the turn. */
 export interface ConversationUsageLimit {
-  /** The harness that reported the limit. OpenCode is not a value. */
-  provider: "claude" | "codex"
+  /** The harness that reported the limit. Agents that report no usage limits are not values. */
+  provider: "claude" | "codex" | "antigravity"
   /** How the limit can end. timed_reset carries resetsAtMs. user_action needs the person and never carries a reset. unknown is a usage limit with no trustworthy reset. */
   recovery: "timed_reset" | "user_action" | "unknown"
   /** Absolute Unix milliseconds when a timed reset ends, kept only inside 2024-01-01 through 2100-01-01 UTC. */
   resetsAtMs?: number
   /** True only when a continuation for this turn is scheduled or being delivered and the gateway preference is on. */
   autoResuming?: boolean
+  /** The plan of the account that hit the limit, as the agent reported it (AGENT-021). */
+  planName?: string
+  /** Where the person can upgrade that plan: an https URL with a host, printable ASCII only. This pattern is the one rule; the SDK's AccountPlan::upgrade_url_kept matches it (cases in protocol/product/samples/upgrade-urls.json). Present only with planName. */
+  upgradeUrl?: string
 }
 /** One bounded conversation turn; omitted older text is indicated by the enclosing truncated flag. */
 export interface ConversationMessage {

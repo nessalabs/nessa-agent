@@ -159,7 +159,7 @@ Options:
   --agent claude|codex|opencode|kiro|antigravity
                         the harness protocol (default: claude); OpenCode and
                         Kiro run only providerConversation with Ask-only access,
-                        Antigravity with ask-auto
+                        Antigravity that and usageLimit with ask-auto
   --model <id>          explicit scripted model; defaults to the shared agent fixture
   --accessScenario full|ask-only|ask-auto
                         full requires advertised Ask/Auto/Full; ask-only requires
@@ -355,14 +355,18 @@ async function startStack(options) {
   const ownScenario = { opencode: "ask-only", kiro: "ask-only", antigravity: "ask-auto" }[
     profile.agent
   ]
+  const ownSteps =
+    profile.agent === "antigravity"
+      ? ["providerConversation", "usageLimit"]
+      : ["providerConversation"]
   if (
     ownScenario &&
     (profile.scenario !== ownScenario ||
-      selected.some((step) => step.kind !== "providerConversation") ||
+      selected.some((step) => !ownSteps.includes(step.kind)) ||
       knobs.parallel > 0)
   )
     throw new CannotRun(
-      `${profile.agent} requires --only providerConversation --accessScenario ${ownScenario} --parallel 0`,
+      `${profile.agent} requires --only ${ownSteps.join(",")} --accessScenario ${ownScenario} --parallel 0`,
     )
   if (selected.some((step) => step.kind === "inputFiles")) phoneFilesVerifier()
   if (selected.some((step) => step.kind === "pairedCatalogue"))

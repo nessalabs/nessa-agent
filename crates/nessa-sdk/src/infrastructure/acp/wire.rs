@@ -22,6 +22,11 @@ pub(crate) trait ErrorReading: Send + Sync + 'static {
     /// reported earlier on the same turn; `None` is a plain failure. ACP's
     /// `-32000` is not asked here.
     fn usage_limit(&self, frame: &UsageLimitFrame<'_>) -> Option<UsageLimit>;
+    /// Whether the limit [`Self::usage_limit`] read from `frame` needs the
+    /// agent's own usage read before it is final, because the error carries no
+    /// window or reset. The worker then reads once and asks
+    /// [`Self::usage_limit`] again with the answer.
+    fn reads_usage(&self, frame: &UsageLimitFrame<'_>) -> bool;
     /// The rate-limit report a `usage_update` carries, kept for
     /// [`Self::usage_limit`] until the turn settles.
     fn rate_limit_report<'a>(&self, update: &'a Value) -> Option<&'a Value>;
@@ -40,6 +45,9 @@ impl ErrorReading for StandardAcp {
     }
     fn usage_limit(&self, _frame: &UsageLimitFrame<'_>) -> Option<UsageLimit> {
         None
+    }
+    fn reads_usage(&self, _frame: &UsageLimitFrame<'_>) -> bool {
+        false
     }
     fn rate_limit_report<'a>(&self, _update: &'a Value) -> Option<&'a Value> {
         None
