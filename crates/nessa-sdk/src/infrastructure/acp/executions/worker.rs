@@ -4063,7 +4063,9 @@ impl<P: AcpProfile> Worker<P> {
     }
     /// A usage limit made final ([AGENT-021]): when the agent's error carries
     /// no window, the agent's own usage read, made once and bounded, decides
-    /// the reset; the limit then names the account's plan. Any other failure
+    /// the reset; the limit then names the account's plan. A session close or
+    /// a lost consumer during the read drops this turn's wait (the read goes
+    /// on for any other waiter) and keeps the limit Unknown. Any other failure
     /// is returned as it is.
     ///
     /// [AGENT-021]: ../../../../../../docs/state/services/sdk/runtime/antigravity-usage-limits.md
@@ -4089,8 +4091,14 @@ impl<P: AcpProfile> Worker<P> {
             .usage_port()
             .filter(|_| wire.reads_usage(&frame(None, None)));
         let usage: Option<Value> = match port {
-            Some(port) => port.read().await,
-            None => None,
+            Some(port) if self.close_requested.borrow().is_none() => {
+                tokio::select! { biased;
+                    _ = self.close_requested.changed() => None,
+                    _ = self.events.closed() => None,
+                    usage = port.read() => usage,
+                }
+            }
+            _ => None,
         };
         let now_ms = self.config.clock.unix_ms_at(self.config.clock.now());
         let limit = usage

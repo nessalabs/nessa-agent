@@ -3119,8 +3119,9 @@
         "upgradeUrl": {
           "type": "string",
           "maxLength": 512,
-          "pattern": "^https://[^/\\s]",
-          "description": "Where the person can upgrade that plan; only an https URL. Present only with planName."
+          "x-utf8MaxBytes": 512,
+          "pattern": "^https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:[/?#][!-~]*)?$",
+          "description": "Where the person can upgrade that plan: an https URL with a host, printable ASCII only. This pattern is the one rule; the SDK's AccountPlan::upgrade_url_kept matches it (cases in protocol/product/samples/upgrade-urls.json). Present only with planName."
         }
       },
       "required": ["provider", "recovery"]

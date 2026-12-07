@@ -305,7 +305,7 @@ it("says scheduling failed once the confirmed preference is on and nothing is au
   expect(detail()).toBe("Scheduling failed.")
 })
 
-it("spec_agent_021_antigravity_limit_plan_row names the plan and opens only an https upgrade link", () => {
+it("spec_agent_021_antigravity_limit_plan_row names the plan and opens its upgrade link", () => {
   act(() => {
     render(
       <UsageLimitCard
@@ -327,10 +327,7 @@ it("spec_agent_021_antigravity_limit_plan_row names the plan and opens only an h
 
   act(() => {
     render(
-      <UsageLimitCard
-        limit={{ ...limit, planName: "Google AI Pro", upgradeUrl: "javascript:alert(1)" }}
-        enabled={false}
-      />,
+      <UsageLimitCard limit={{ ...limit, planName: "Google AI Pro" }} enabled={false} />,
     )
   })
   expect(host.querySelector("[data-usage-limit-plan]")?.textContent).toBe("Google AI Pro")

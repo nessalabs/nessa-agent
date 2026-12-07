@@ -21,7 +21,7 @@ export type UsageLimitNotice = {
   readonly autoResuming?: boolean
   /** The plan of the account that hit the limit, when the agent reports one. */
   readonly planName?: string
-  /** Where the person can upgrade that plan. Shown only when it is https. */
+  /** Where the person can upgrade that plan, as the client validated it. */
   readonly upgradeUrl?: string
 }
 
@@ -30,19 +30,12 @@ export const USAGE_LIMIT_TITLE = "Usage limit reached"
 export const USAGE_LIMIT_UPGRADE = "Upgrade"
 
 /**
- * The upgrade link the card may open: the gateway sends only https, and the
- * card checks again, so nothing else is ever a link.
+ * The upgrade link the card may open. The client let it in only when it
+ * matched the wire's one upgrade-link rule (`ConversationUsageLimit.upgradeUrl`),
+ * so the card does not judge it again.
  */
 export function usageLimitUpgradeUrl(limit: UsageLimitNotice): string | undefined {
-  const url = limit.upgradeUrl
-  if (limit.planName === undefined || url === undefined) return undefined
-  try {
-    return new URL(url).protocol === "https:" && /^https:\/\/[^/\s]/.test(url)
-      ? url
-      : undefined
-  } catch {
-    return undefined
-  }
+  return limit.planName === undefined ? undefined : limit.upgradeUrl
 }
 
 export const USAGE_LIMIT_TOGGLE = "Auto-continue this project's threads when limits reset"

@@ -132,3 +132,21 @@ fn the_recorded_usage_answer_reads() {
         "nothing is at zero in the recorded answer"
     );
 }
+
+#[test]
+fn the_upgrade_link_rule_is_the_wire_pattern() {
+    let cases: Value = serde_json::from_str(include_str!(
+        "../../../../../../protocol/product/samples/upgrade-urls.json"
+    ))
+    .unwrap();
+    for (key, kept) in [("kept", true), ("refused", false)] {
+        for url in cases[key].as_array().unwrap() {
+            let url = url.as_str().unwrap();
+            assert_eq!(
+                crate::application::agent_execution::agents::AccountPlan::upgrade_url_kept(url),
+                kept,
+                "{url}"
+            );
+        }
+    }
+}

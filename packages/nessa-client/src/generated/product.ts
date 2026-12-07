@@ -1196,7 +1196,7 @@ export interface ConversationUsageLimit {
   autoResuming?: boolean
   /** The plan of the account that hit the limit, as the agent reported it (AGENT-021). */
   planName?: string
-  /** Where the person can upgrade that plan; only an https URL. Present only with planName. */
+  /** Where the person can upgrade that plan: an https URL with a host, printable ASCII only. This pattern is the one rule; the SDK's AccountPlan::upgrade_url_kept matches it (cases in protocol/product/samples/upgrade-urls.json). Present only with planName. */
   upgradeUrl?: string
 }
 /** One bounded conversation turn; omitted older text is indicated by the enclosing truncated flag. */

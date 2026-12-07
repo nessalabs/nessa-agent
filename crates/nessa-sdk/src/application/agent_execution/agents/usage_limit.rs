@@ -81,14 +81,34 @@ impl AccountPlan {
         })
     }
 
-    /// Whether `url` is a link the limit row may open: `https`, a host, no
-    /// spaces or control characters, inside the length bound.
+    /// Whether `url` is a link the limit row may open. The wire's
+    /// `ConversationUsageLimit.upgradeUrl` pattern is the rule: `https`, an
+    /// ASCII host, an optional port, then printable ASCII only, at most
+    /// [`Self::MAX_URL_BYTES`]; `protocol/product/samples/upgrade-urls.json`
+    /// holds the cases both sides are tested on.
     pub fn upgrade_url_kept(url: &str) -> bool {
+        let Some(rest) = url.strip_prefix("https://") else {
+            return false;
+        };
+        let host_end = rest.find([':', '/', '?', '#']).unwrap_or(rest.len());
+        let (host, rest) = rest.split_at(host_end);
+        let rest = match rest.strip_prefix(':') {
+            Some(port) => {
+                let digits = port.find(['/', '?', '#']).unwrap_or(port.len());
+                if !(1..=5).contains(&digits) || !port[..digits].bytes().all(|b| b.is_ascii_digit())
+                {
+                    return false;
+                }
+                &port[digits..]
+            }
+            None => rest,
+        };
         url.len() <= Self::MAX_URL_BYTES
-            && url
-                .strip_prefix("https://")
-                .is_some_and(|rest| !rest.is_empty() && !rest.starts_with('/'))
-            && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+            && !host.is_empty()
+            && host
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+            && rest.bytes().all(|b| (b'!'..=b'~').contains(&b))
     }
 
     /// The plan's name, such as "Google AI Pro".
