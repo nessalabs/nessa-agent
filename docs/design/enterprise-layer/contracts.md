@@ -66,15 +66,18 @@ Invite              { id: InviteId, enterprise, organization_name, issued_by: Pe
                       expires_at_ms, state: Open | Used | Withdrawn | Expired }
 Acceptance          { invite: InviteId, organization, current_enterprise: EnterpriseId,
                       keys, origin, proof }
+ShareSubject        Person(PersonId) | Team { organization: OrganizationId, group: GroupId }
 OrgPublication      { organization, revision: u64, policy: Option<OrgPolicy>,
                       members: [PersonId], admins: [PersonId], teams: [{ group: GroupId, name }],
-                      needs: [PersonId] }
+                      team_members: [{ group: GroupId, members: [PersonId] }],
+                      needs: [ShareSubject], keys: [DeviceKey], origin: Option<ServedOrigin> }
 Membership          { person: PersonId, organization: OrganizationId }
 EnterpriseView      { enterprise, revision, issued_at_ms, max_age_ms,
                       identity: IdentitySource, policy: OrgPolicy (default),
                       orgs: [OrgEntry], people: [PersonRecord], memberships: [Membership],
                       teams: [{ organization, group, name }],
-                      offers: [{ resource_org, person, offer_revision }], signature }
+                      team_members: [{ organization, group, members: [PersonId] }],
+                      offers: [{ resource_org, subject: ShareSubject, offer_revision }], signature }
 VisitorStatement    a new `StatementKind::VisitorSession` of the Track G `OrgStatement`
                     (the `GuestSession` body is unchanged):
                     { person: PersonId, window_key: DeviceKey, toward: OrganizationId,
@@ -86,8 +89,16 @@ VisitorStatement    a new `StatementKind::VisitorSession` of the Track G `OrgSta
 `needs` lists every person and team the organization shares with, so a share
 keeps working after the subject's organization hides. A need is accepted only
 while the enterprise holds a live offer from that organization to that person
-or team; it lapses when the offer is withdrawn. For an accepted team need, the
-team's organization publishes the team's members. `view_revision` in a statement is for the journal only;
+or team; it lapses when the offer is withdrawn.
+
+Team needs: the enterprise tells each organization which of its own teams some
+other organization holds an accepted team need for (in that organization's own
+view, as `offers` whose subject is one of its teams). The organization then
+publishes those teams' current members in `team_members`, and only those
+teams. `view_for(X)` sends X the `team_members` of every team in X's accepted
+needs, and the membership rows of those members for the team's organization,
+whether that organization is Listed or Hidden. A team need for a team whose
+organization publishes no `team_members` entry grants nothing. `view_revision` in a statement is for the journal only;
 no admission check reads it. B keeps the newest statement it accepted per
 (signer, person), by `registry_revision`, and drops an older one, so a
 replayed statement cannot bring back a team the home organization removed.
@@ -103,7 +114,7 @@ Each is one pure function in `nessa-enterprise::domain`, called by every
 adapter inside its transaction.
 
 - `decide(record, expected_revision, change) -> Committed(record') | Conflict | Refused(reason)`. Order: conflict, not an admin, organization not free, invite spent or expired, acceptance stale, last enterprise admin, committed. An acceptance is void once its invite is used, withdrawn or expired, or once it no longer names the organization's current enterprise. An organization that leaves or is removed goes through Leaving, and becomes an enterprise of one in the commit that finishes the leave.
-- `view_for(record, org) -> EnterpriseView`. Sends a person record to X if the person is a member of X, or of a Joined Listed organization, or is in X's accepted needs. Sends a membership row for X, for Listed organizations, and for Hidden organizations only for people in X's needs. Never sends a Hidden organization's team names to another organization. A Hidden organization's own entry (name, keys, state) is always sent.
+- `view_for(record, org) -> EnterpriseView`. Sends a person record to X if the person is a member of X, or of a Joined Listed organization, or is in X's accepted needs as a person or as a member of a needed team. Sends a membership row for X, for Listed organizations, and for Hidden organizations only for those needed people. Never sends a Hidden organization's team names to another organization. A Hidden organization's own entry (name, keys, state) is always sent.
 - `accept_needs(record, org, needs)` keeps a need only while the record holds a live offer from that organization to that person or team.
 - `apply_view(held, incoming, pinned_keys, now) -> Applied | Dropped(reason)`. Applies only a view signed by a pinned key, or a key rotated in by a statement the pinned key signed, with a higher revision, or the same revision and a later `issued_at`.
 - `fresh(held, now) = now - held.issued_at <= held.max_age`.
@@ -156,7 +167,7 @@ organization statement for calls that act for the organization.
 - `enterprise.publish { publication }`
 - `enterprise.join { acceptance }`, `enterprise.leave { organization }`
 - `enterprise.person.bind { binding, email? }` (first sign-in)
-- `enterprise.offer { person, offerRevision }`, `enterprise.withdrawOffer { person, offerRevision }`
+- `enterprise.offer { subject, offerRevision }`, `enterprise.withdrawOffer { subject, offerRevision }`, where `subject` is a `ShareSubject`
 - `enterprise.admin { session, change }`: an enterprise admin's change, relayed by their own organization gateway with their session. There is no separate admin sign-in.
 
 ## 7. Product methods
