@@ -11,18 +11,19 @@ export NESSA_SANDBOX='sbx-a'
 EOF
 cat > "$t/runner" <<'EOF'
 #!/bin/sh
-printf '%s|%s|%s\n' "$*" "$NESSA_SANDBOX" "$NESSA_BOOTSTRAP_TOKEN"
+printf '%s|%s|%s|%s\n' "$*" "$NESSA_SANDBOX" "$NESSA_BOOTSTRAP_TOKEN" "$(umask)"
 EOF
 chmod +x "$t/runner"
 boot() {
+  umask 022
   env NESSA_BOOT_DELIVERED="$t/home/.nessa/boot.env" NESSA_BOOT_KEPT="$t/etc/boot.env" \
     NESSA_RUNNER="$t/runner" NESSA_BOOT_WAIT_SECONDS=3 sh "$here/nessa-sandbox-boot" run
 }
 fail() { echo "boot-test: $1" >&2; exit 1; }
 # shellcheck disable=SC2016
-want='run|sbx-a|it'"'"'s $HOME `x` secret'
+want='run|sbx-a|it'"'"'s $HOME `x` secret|0022'
 
-[ "$(boot)" = "$want" ] || fail "the first boot did not hand the runner the delivered environment"
+[ "$(boot)" = "$want" ] || fail "the first boot did not hand the runner the delivered environment and the caller's umask"
 [ ! -e "$t/home/.nessa" ] || fail "the first boot left the delivered file where the sandbox user can read it"
 [ "$(stat -c %a "$t/etc/boot.env")" = 600 ] || fail "the kept file is not private"
 [ "$(boot)" = "$want" ] || fail "a resume did not start the runner from the kept file"

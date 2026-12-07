@@ -6,7 +6,6 @@ kept="${NESSA_BOOT_KEPT:-/etc/nessa/boot.env}"
 runner="${NESSA_RUNNER:-/usr/local/bin/nessa-sandbox-runner}"
 patience="${NESSA_BOOT_WAIT_SECONDS:-120}"
 
-umask 077
 if [ ! -f "$kept" ]; then
   waited=0
   size=-1
@@ -24,7 +23,7 @@ if [ ! -f "$kept" ]; then
     waited=$((waited + 1))
   done
   mkdir -p "$(dirname "$kept")"
-  cp "$delivered" "$kept.new"
+  (umask 077 && cp "$delivered" "$kept.new")
   chmod 0600 "$kept.new"
   mv "$kept.new" "$kept"
 fi

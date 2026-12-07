@@ -27,8 +27,7 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
-umask 077
-printf 'Authorization: Bearer %s\n' "$BOAT_API_KEY" > "$work/authorization"
+(umask 077 && printf 'Authorization: Bearer %s\n' "$BOAT_API_KEY" > "$work/authorization")
 unset BOAT_API_KEY
 
 boat() {
@@ -53,6 +52,8 @@ docker cp "$container:/usr/local/bin/nessa-sandbox-runner" "$work/payload/usr/lo
 docker cp "$container:/usr/local/bin/node" "$work/payload/usr/local/bin/"
 docker cp "$container:/usr/local/lib/node_modules" "$work/payload/usr/local/lib/node_modules"
 docker rm "$container" > /dev/null
+chmod 0755 "$work/payload" "$work/payload/usr" "$work/payload/usr/local" \
+  "$work/payload/usr/local/bin" "$work/payload/usr/local/lib" "$work/payload/opt"
 tar -czf "$work/payload.tar.gz" -C "$work/payload" --owner=0 --group=0 .
 sum="$(sha256sum "$work/payload.tar.gz" | cut -d ' ' -f 1)"
 
