@@ -290,14 +290,18 @@ impl World {
     }
 
     fn admission(&self, controller: &Arc<SandboxController>) -> RunnerAdmission {
-        RunnerAdmission::new(
+        let admission = RunnerAdmission::new(
             controller.clone(),
             Arc::new(SecretWorkloadIssuer::new(self.secrets.clone())),
             AdoptionConfig {
                 proxy: "https://egress.acme.example".to_owned(),
                 idle_report_ms: 30_000,
             },
-        )
+        );
+        match &self.meter {
+            Some(meter) => admission.metered(meter.clone(), self.provider.capabilities().kind),
+            None => admission,
+        }
     }
 
     fn advance(&self, by: Duration) {
@@ -334,6 +338,7 @@ impl World {
             credential: Secret(environment[BOOTSTRAP_TOKEN].clone()),
             adopted: None,
             runs: Vec::new(),
+            timings: nessa_protocol::sandbox_runner::HelloTimings::default(),
         }
     }
 }
@@ -1475,15 +1480,50 @@ async fn a_wake_a_sleep_and_the_next_wake_are_each_measured_once() {
     );
     world.boot(&first).await;
     world.advance(Duration::from_millis(1_200));
-    admission.admit(&world.hello(&first, 1)).await.unwrap();
+    let phase = |phase, millis| SandboxMeasure::WakePhase {
+        provider,
+        phase,
+        millis,
+    };
+    let timed = |nonce| {
+        let mut hello = world.hello(&first, nonce);
+        hello.timings = nessa_protocol::sandbox_runner::HelloTimings {
+            setup_ms: 700,
+            restore_ms: 500,
+            dial_ms: 40,
+        };
+        hello
+    };
+    let mut foreign = timed(1);
+    foreign.protocol = "another build".to_owned();
+    assert!(admission.admit(&foreign).await.is_err());
     assert_eq!(
         measured.take(),
-        vec![SandboxMeasure::WakePhase {
+        vec![SandboxMeasure::HelloRefused {
             provider,
-            phase: WakePhase::Hello,
-            millis: 1_200,
+            reason: RefusedReason::ProtocolMismatch,
         }]
     );
+    admission.admit(&timed(1)).await.unwrap();
+    assert_eq!(
+        measured.take(),
+        vec![
+            phase(WakePhase::Hello, 1_200),
+            phase(WakePhase::RunnerSetup, 700),
+            phase(WakePhase::Restore, 500),
+            phase(WakePhase::Dial, 40),
+        ]
+    );
+    let mut again = timed(1);
+    again.adopted = Some(1);
+    admission.admit(&again).await.unwrap();
+    assert_eq!(
+        measured.take(),
+        vec![],
+        "a hello of a runner already adopted is no wake"
+    );
+    admission.adopted_after(15);
+    assert_eq!(measured.take(), vec![phase(WakePhase::Adopt, 15)]);
     link.connect(&first);
     world.advance(Duration::from_secs(90));
     let snapshot = controller.sleep(CHAT, person(), &link).await.unwrap();

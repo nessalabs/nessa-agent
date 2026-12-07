@@ -102,6 +102,7 @@ impl BackgroundRunner for Runner {
 fn outcome(cause: TaskCause) -> TaskOutcome {
     TaskOutcome {
         cause,
+        ran_in: crate::domain::TaskPlace::Local,
         scope: Some(42),
         process: Some(43),
         os_pid: Some(44),

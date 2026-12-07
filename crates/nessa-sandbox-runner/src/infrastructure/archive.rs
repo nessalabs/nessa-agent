@@ -76,10 +76,42 @@ pub fn live_tree_digest(paths: &RunnerPaths) -> io::Result<[u8; 32]> {
     Ok(tree_digest(entries))
 }
 
-pub fn workspace_digest(paths: &RunnerPaths) -> io::Result<[u8; 32]> {
-    let mut entries = Vec::new();
-    walk(&paths.workspace(), "workspace", &mut entries)?;
-    Ok(tree_digest(entries))
+pub fn workspace_stamp(paths: &RunnerPaths) -> io::Result<[u8; 32]> {
+    let root = paths.workspace();
+    let mut hasher = Sha256::new();
+    let mut stamped = Vec::new();
+    let mut pending = vec![root];
+    while let Some(path) = pending.pop() {
+        let metadata = match fs::symlink_metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+        if metadata.is_dir() {
+            for child in fs::read_dir(&path)? {
+                pending.push(child?.path());
+            }
+        }
+        let mut entry = Sha256::new();
+        entry.update(path.as_os_str().as_encoded_bytes());
+        for fact in [
+            u64::from(metadata.mode()),
+            metadata.size(),
+            metadata.mtime() as u64,
+            metadata.mtime_nsec() as u64,
+            metadata.ctime() as u64,
+            metadata.ctime_nsec() as u64,
+            metadata.ino(),
+        ] {
+            entry.update(fact.to_be_bytes());
+        }
+        stamped.push(<[u8; 32]>::from(entry.finalize()));
+    }
+    stamped.sort_unstable();
+    for entry in stamped {
+        hasher.update(entry);
+    }
+    Ok(hasher.finalize().into())
 }
 
 fn walk(root: &Path, prefix: &str, entries: &mut Vec<TreeEntry>) -> io::Result<()> {

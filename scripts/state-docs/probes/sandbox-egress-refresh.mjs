@@ -41,6 +41,12 @@ export const probes = [
   },
   {
     document,
+    name: "Skip a refresh by comparing less than a derivation reads",
+    expectedRules: ["InputAfterItsPolicy"],
+    mutate: off("CompareAll"),
+  },
+  {
+    document,
     name: "Witness: a second turn's input is sent",
     expectedRules: ["Witness"],
     mutate: witness("sent < 2"),
