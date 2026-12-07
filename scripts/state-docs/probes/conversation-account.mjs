@@ -7,9 +7,44 @@ const flip = (spec, flag, from, to) =>
 const witness = (spec, claim) =>
   replaceOnce(spec, "\nWitness == TRUE", `\nWitness == ${claim}`)
 
+const narrow = (spec, from, extra) => replaceOnce(spec, from, `${from} /\\ ${extra}`)
+
+const profileOnly = (spec) =>
+  narrow(spec, "Switch(g, b) ==\n  /\\ <<g, AccountFor(owner, g, b)>> # <<agent, committed>>", "g = agent")
+
 const document = "gateway-conversation-account"
 
 export const probes = [
+  {
+    document,
+    name: "Let account_for keep a person's own account for a group owner",
+    expectedRules: ["AccountOwnedByChatOwner"],
+    mutate: (spec) => flip(spec, "RuleChecksOwner", "TRUE", "FALSE"),
+  },
+  {
+    document,
+    name: "Let account_for keep a requested account of another agent",
+    expectedRules: ["AccountOfChatAgent"],
+    mutate: (spec) => flip(spec, "RuleChecksAgent", "TRUE", "FALSE"),
+  },
+  {
+    document,
+    name: "Let account_for keep a requested account that is removing or gone",
+    expectedRules: ["RulePicksActiveAccount"],
+    mutate: (spec) => flip(spec, "RuleChecksActive", "TRUE", "FALSE"),
+  },
+  {
+    document,
+    name: "Transfer the chat to a group without rebinding its account",
+    expectedRules: ["AccountOwnedByChatOwner"],
+    mutate: (spec) => flip(spec, "TransferRebinds", "TRUE", "FALSE"),
+  },
+  {
+    document,
+    name: "Give up a transfer's rebind like a switch the person asked for",
+    expectedRules: ["AccountOwnedByChatOwner"],
+    mutate: (spec) => flip(spec, "RebindRetries", "TRUE", "FALSE"),
+  },
   {
     document,
     name: "Accept a switch while a turn runs",
@@ -24,38 +59,61 @@ export const probes = [
   },
   {
     document,
-    name: "Settle the pending switch on any opening's answer, whatever version it names",
-    expectedRules: ["StaleAnswerDropped"],
-    mutate: (spec) => flip(spec, "CheckVersion", "TRUE", "FALSE"),
+    name: "Give up a switch while its opening is still in flight, write a second switch, then let the first opening save its handoff",
+    expectedRules: ["AccountAgreesWithHistory"],
+    mutate: (spec) =>
+      narrow(
+        flip(spec, "StopFirst", "TRUE", "FALSE"),
+        "Land(v) ==\n  /\\ v \\in inflight",
+        '(status[v] = "notApplied" => ver = 2)',
+      ),
   },
   {
     document,
     name: "Start an opening without asking whether its account is there and signed in",
-    expectedRules: ["OpensOnlyOnReadyAccount", "NoLeaseOnGoneAccount"],
+    expectedRules: ["OpensOnlyWhenAdmitted", "NoLeaseOnGoneAccount"],
     mutate: (spec) => flip(spec, "AdmitChecksAccount", "TRUE", "FALSE"),
   },
   {
     document,
     name: "Open the chat's agent for a read or a resume without going through the admission",
-    expectedRules: ["OpensOnlyOnReadyAccount", "NoLeaseOnGoneAccount"],
+    expectedRules: ["OpensOnlyWhenAdmitted", "NoLeaseOnGoneAccount"],
     mutate: (spec) => flip(spec, "ReadUsesAdmission", "TRUE", "FALSE"),
   },
   {
     document,
     name: "Erase a deleted chat's native session without going through the admission",
-    expectedRules: ["OpensOnlyOnReadyAccount", "NoLeaseOnGoneAccount"],
+    expectedRules: ["OpensOnlyWhenAdmitted", "NoLeaseOnGoneAccount"],
     mutate: (spec) => flip(spec, "EraserUsesAdmission", "TRUE", "FALSE"),
   },
   {
     document,
+    name: "Admit the eraser only while the account is signed in",
+    expectedRules: ["DeletionNeverStuck"],
+    mutate: (spec) => flip(spec, "EraserNeedsRowOnly", "TRUE", "FALSE"),
+  },
+  {
+    document,
+    name: "Keep a deleted chat on a removed account waiting for an eraser",
+    expectedRules: ["DeletionNeverStuck"],
+    mutate: (spec) => flip(spec, "GoneSettles", "TRUE", "FALSE"),
+  },
+  {
+    document,
+    name: "Admit a send, then launch it in a later step a suspension can come between",
+    expectedRules: ["OpensOnlyWhenAdmitted", "NoLeaseOnGoneAccount"],
+    mutate: (spec) => flip(spec, "OneLock", "TRUE", "FALSE"),
+  },
+  {
+    document,
     name: "Run a turn on another signed-in account when the chat's own cannot run",
-    expectedRules: ["TurnRunsOnCommittedAccount", "ScheduledFollowsAccount"],
-    mutate: (spec) => flip(spec, "Fallback", "FALSE", "TRUE"),
+    expectedRules: ["TurnRunsOnCommittedAccount"],
+    mutate: (spec) => flip(spec, "NoFallback", "TRUE", "FALSE"),
   },
   {
     document,
     name: "Move the chat to another signed-in account when a usage limit is hit",
-    expectedRules: ["OnlyPersonChangesAccount"],
+    expectedRules: ["OnlyJournalChangesAccount", "AccountAgreesWithHistory"],
     mutate: (spec) => flip(spec, "PersonPicks", "TRUE", "FALSE"),
   },
   {
@@ -66,19 +124,7 @@ export const probes = [
   },
   {
     document,
-    name: "Keep the old agent's account when the chat's agent changes",
-    expectedRules: ["AccountOfChatAgent"],
-    mutate: (spec) => flip(spec, "FollowsAgent", "TRUE", "FALSE"),
-  },
-  {
-    document,
-    name: "Let a group chat take a person's own account",
-    expectedRules: ["AccountOwnedByChatOwner"],
-    mutate: (spec) => flip(spec, "OwnerCheck", "TRUE", "FALSE"),
-  },
-  {
-    document,
-    name: "Make a fork on the default account when the source chat's account is gone",
+    name: "Make a fork on the rule's fallback when it does not keep the source chat's account",
     expectedRules: ["ForkKeepsSourceAccount"],
     mutate: (spec) => flip(spec, "ForkRefusesGone", "TRUE", "FALSE"),
   },
@@ -103,13 +149,27 @@ export const probes = [
   },
   {
     document,
-    name: "Witness: an older switch's opening is still out when a newer switch applies",
+    name: "Witness: a switch is given up after its opening stopped, and a newer switch applies",
+    expectedRules: ["Witness"],
+    mutate: (spec) =>
+      witness(spec, '~(status[1] = "notApplied" /\\ status[2] = "applied")'),
+  },
+  {
+    document,
+    name: "Witness: a chat moves from a person to a group, its account is rebound to the default, and the next turn runs there",
     expectedRules: ["Witness"],
     mutate: (spec) =>
       witness(
         spec,
-        '~(\\E v \\in inflight : status[v] = "notApplied" /\\ \\E w \\in Vers : w > v /\\ status[w] = "applied")',
+        '~(moves = 1 /\\ owner = "group" /\\ born = "a2" /\\ committed = "a1" /\\ turn = "running")',
       ),
+  },
+  {
+    document,
+    name: "Witness: a chat moves to a group and back to the person, staying on the default account",
+    expectedRules: ["Witness"],
+    mutate: (spec) =>
+      witness(spec, '~(moves = 2 /\\ owner = "person" /\\ born = "a2" /\\ committed = "a1")'),
   },
   {
     document,
@@ -128,7 +188,27 @@ export const probes = [
     document,
     name: "Witness: a change of agent lands the chat on that agent's default account",
     expectedRules: ["Witness"],
-    mutate: (spec) => witness(spec, '~(agent = "g2" /\\ committed = "b1")'),
+    mutate: (spec) => witness(profileOnly(spec), '~(agent = "g2" /\\ committed = "b1")'),
+  },
+  {
+    document,
+    name: "Witness: a group chat changes agent twice and lands on each agent's default account",
+    expectedRules: ["Witness"],
+    mutate: (spec) =>
+      witness(
+        profileOnly(spec),
+        '~(owner = "group" /\\ moves = 0 /\\ status[1] = "applied" /\\ status[2] = "applied" /\\ agent = "g1" /\\ committed = "a1")',
+      ),
+  },
+  {
+    document,
+    name: "Witness: a change of agent after a usage limit cancels the scheduled continuation",
+    expectedRules: ["Witness"],
+    mutate: (spec) =>
+      witness(
+        profileOnly(spec),
+        '~(sched = "cancelled" /\\ agent = "g2" /\\ AgentOf[schedAcct] = "g1")',
+      ),
   },
   {
     document,
@@ -138,8 +218,28 @@ export const probes = [
   },
   {
     document,
-    name: "Witness: a removal completes once nothing runs on the account, and the deleted chat is erased",
+    name: "Witness: a deleted chat on a signed-out account is erased",
     expectedRules: ["Witness"],
-    mutate: (spec) => witness(spec, '~(\\E a \\in Accounts : acct[a] = "gone") /\\ chat # "erased"'),
+    mutate: (spec) =>
+      witness(
+        narrow(spec, 'SignOut(a) ==\n  /\\ acct[a] = "ready"', 'chat = "live"'),
+        '~(chat = "erased" /\\ acct[committed] = "signedOut")',
+      ),
+  },
+  {
+    document,
+    name: "Witness: a deleted chat on a removed account settles as erased",
+    expectedRules: ["Witness"],
+    mutate: (spec) => witness(spec, '~(chat = "erased" /\\ acct[committed] = "gone")'),
+  },
+  {
+    document,
+    name: "Witness: a removal suspends the chat's idle harness and completes",
+    expectedRules: ["Witness"],
+    mutate: (spec) =>
+      witness(
+        narrow(spec, "Remove(a) ==\n  /\\ a \\in Personal /\\ Active(a)", "warm"),
+        '~(acct["a2"] = "gone" /\\ committed = "a2" /\\ chat = "live" /\\ ver = 0)',
+      ),
   },
 ]

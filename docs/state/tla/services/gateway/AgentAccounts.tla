@@ -1,39 +1,48 @@
 ---------------------------- MODULE AgentAccounts ----------------------------
 EXTENDS Naturals
 
-CONSTANTS Default, Acct1, Acct2, Harness, Eraser, None
+CONSTANTS Default, Acct1, Acct2, Harness, Eraser, Status, None
 
-AtomicLease == TRUE     \* FALSE: a launch checks the account is active, then takes its lease in a later step
-OneAdmission == TRUE    \* FALSE: the eraser opens the account's folder without the admission a turn goes through
-WaitLeases == TRUE      \* FALSE: a removal logs out and deletes the folder without waiting for leases
-UseEvidence == TRUE     \* FALSE: after a restart a removal carries on without waiting for harnesses from before it
-SuspendIdle == TRUE     \* FALSE: a removal waits for idle harnesses to end by themselves instead of suspending them
-PerAccount == TRUE      \* FALSE: a removal suspends every idle harness of the agent, not only those on its account
-FolderFirst == TRUE     \* FALSE: an add commits the row before it makes the folder
-CheckRevision == TRUE   \* FALSE: a rename commits without comparing the revision it read
-ProtectDefault == TRUE  \* FALSE: the default account can be removed like any other
-LabelCheck == TRUE      \* FALSE: an add or a rename does not check the label is free
-SweepAtStart == TRUE    \* FALSE: the gateway serves before the start sweep, and the sweep may run later
+AtomicLease == TRUE       \* FALSE: a launch checks the account is active, then takes its lease in a later step
+OneAdmission == TRUE      \* FALSE: the eraser opens the account's folder without the admission a turn goes through
+StatusAdmission == TRUE   \* FALSE: a status check opens the folder of any account id it was given, without the admission
+SubmissionLock == TRUE    \* FALSE: a next turn checks the account, then goes busy in a later step
+WaitLeases == TRUE        \* FALSE: a removal logs out and deletes the folder without waiting for leases
+ReapOld == TRUE           \* FALSE: the start leaves old harnesses to exit by themselves and a removal waits for their records
+ReapBeforeServe == TRUE   \* FALSE: the gateway serves before it has ended the process groups of older runs
+SuspendIdle == TRUE       \* FALSE: a removal waits for idle harnesses to end by themselves instead of suspending them
+PerAccount == TRUE        \* FALSE: a removal suspends every idle harness of the agent, not only those on its account
+FolderFirst == TRUE       \* FALSE: an add commits the row before it makes the folder
+CheckRevision == TRUE     \* FALSE: a rename commits without comparing the revision it read
+ProtectDefault == TRUE    \* FALSE: the default account can be removed like any other
+LabelCheck == TRUE        \* FALSE: an add or a rename does not check the label is free
+SweepAtStart == TRUE      \* FALSE: the gateway serves before the start sweep, and the sweep may run later
+SweepAfterRemoval == TRUE \* FALSE: a removal finishes without sweeping its account's folder path again
+SweepOwnPath == TRUE      \* FALSE: the sweep after a removal deletes every account folder that has no row
 
 Accts == {Acct1, Acct2}
 Ids == {Default} \cup Accts
 Labels == {"p", "w", "x"}
 AddLabel(a) == IF a = Acct1 THEN "w" ELSE "x"
 NewLabel == "x"
-Opens == {Harness, Eraser}
-Target(l) == IF l = Harness THEN Acct2 ELSE Acct1
-Kind(l) == IF l = Eraser THEN "erase" ELSE "turn"
+Opens == {Harness, Eraser, Status}
+Target(l) == IF l = Eraser THEN Acct1 ELSE Acct2
+Kind(l) == CASE l = Eraser -> "erase" [] l = Status -> "status" [] OTHER -> "turn"
 
 RowStates == {"None", "Active", "Removing"}
 AddStates == {"Idle", "FolderMade", "RowOnly", "Committed", "Refused", "Orphaned", "Swept"}
-RemoveStates == {"Idle", "Waiting", "LoggedOut", "Removed"}
+RemoveStates == {"Idle", "Waiting", "LoggedOut", "Deleted", "Removed"}
 OpenStates == {"Idle", "Checked", "Busy", "Warm", "Stray", "Lost", "Suspended", "Ended"}
 
-VARIABLES row, folder, label, rev, add, rm, lpc, granted, used, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting
+VARIABLES row, folder, label, rev, add, rm, lpc, granted, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting
 
-vars == <<row, folder, label, rev, add, rm, lpc, granted, used, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
+vars == <<row, folder, label, rev, add, rm, lpc, granted, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
 
-ControlScope == crashes <= 1
+ControlScope ==
+  /\ crashes <= 1
+  /\ (crashes = 0 \/ rpc = "Idle")
+  /\ (crashes = 0 \/ lpc[Status] = "Idle")
+  /\ (rpc = "Idle" \/ lpc[Status] = "Idle")
 
 TypeOK ==
   /\ row \in [Ids -> RowStates]
@@ -44,7 +53,7 @@ TypeOK ==
   /\ rm \in [Ids -> RemoveStates]
   /\ lpc \in [Opens -> OpenStates]
   /\ granted \in [Opens -> RowStates \cup {None}]
-  /\ used \in [Opens -> BOOLEAN]
+  /\ taking \in [Opens -> BOOLEAN]
   /\ rpc \in {"Idle", "Read", "Done"}
   /\ rexp \in Nat
   /\ rseen \in RowStates \X (Labels \cup {None})
@@ -62,7 +71,7 @@ Init ==
   /\ rm = [a \in Ids |-> "Idle"]
   /\ lpc = [l \in Opens |-> "Idle"]
   /\ granted = [l \in Opens |-> None]
-  /\ used = [l \in Opens |-> FALSE]
+  /\ taking = [l \in Opens |-> FALSE]
   /\ rpc = "Idle"
   /\ rexp = 0
   /\ rseen = <<"None", None>>
@@ -76,9 +85,10 @@ Held(l) == lpc[l] \in {"Busy", "Warm"}
 Alive(l) == lpc[l] \in {"Busy", "Warm", "Stray", "Lost"}
 Leased(a) == \E l \in Opens : Target(l) = a /\ Held(l)
 Running(a) == \E l \in Opens : Target(l) = a /\ Alive(l)
-OldUse(a) == \E l \in Opens : Target(l) = a /\ used[l] /\ ~Held(l)
+OldRunning(a) == \E l \in Opens : Target(l) = a /\ lpc[l] = "Lost"
 Admitted(l) == row[Target(l)] = "Active"
 LabelFree(a, x) == ~LabelCheck \/ \A b \in Ids \ {a} : row[b] = "None" \/ label[b] # x
+Gone(a) == rm[a] \in {"Deleted", "Removed"}
 
 MakeFolder(a) ==
   /\ Serving
@@ -86,7 +96,7 @@ MakeFolder(a) ==
   /\ FolderFirst => LabelFree(a, AddLabel(a))
   /\ folder' = [folder EXCEPT ![a] = TRUE]
   /\ add' = [add EXCEPT ![a] = IF FolderFirst THEN "FolderMade" ELSE "Committed"]
-  /\ UNCHANGED <<row, label, rev, rm, lpc, granted, used, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
+  /\ UNCHANGED <<row, label, rev, rm, lpc, granted, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
 
 CommitRow(a) ==
   /\ Serving
@@ -96,7 +106,7 @@ CommitRow(a) ==
   /\ label' = [label EXCEPT ![a] = AddLabel(a)]
   /\ rev' = [rev EXCEPT ![a] = rev[a] + 1]
   /\ add' = [add EXCEPT ![a] = IF FolderFirst THEN "Committed" ELSE "RowOnly"]
-  /\ UNCHANGED <<folder, rm, lpc, granted, used, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
+  /\ UNCHANGED <<folder, rm, lpc, granted, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
 
 RefuseAdd(a) ==
   /\ Serving
@@ -104,10 +114,10 @@ RefuseAdd(a) ==
   /\ ~LabelFree(a, AddLabel(a))
   /\ folder' = [folder EXCEPT ![a] = FALSE]
   /\ add' = [add EXCEPT ![a] = "Refused"]
-  /\ UNCHANGED <<row, label, rev, rm, lpc, granted, used, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
+  /\ UNCHANGED <<row, label, rev, rm, lpc, granted, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
 
 \* A turn's opening. The admission checks the account is active, takes the
-\* lease and records the process use durably before the harness starts.
+\* lease and writes the durable process record before the harness starts.
 Launch(l) ==
   /\ Serving
   /\ Kind(l) = "turn"
@@ -115,15 +125,13 @@ Launch(l) ==
   /\ Admitted(l)
   /\ lpc' = [lpc EXCEPT ![l] = IF AtomicLease THEN "Busy" ELSE "Checked"]
   /\ granted' = [granted EXCEPT ![l] = IF AtomicLease THEN row[Target(l)] ELSE None]
-  /\ used' = [used EXCEPT ![l] = AtomicLease]
-  /\ UNCHANGED <<row, folder, label, rev, add, rm, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
+  /\ UNCHANGED <<row, folder, label, rev, add, rm, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
 
 Grant(l) ==
   /\ lpc[l] = "Checked"
   /\ lpc' = [lpc EXCEPT ![l] = "Busy"]
   /\ granted' = [granted EXCEPT ![l] = row[Target(l)]]
-  /\ used' = [used EXCEPT ![l] = TRUE]
-  /\ UNCHANGED <<row, folder, label, rev, add, rm, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
+  /\ UNCHANGED <<row, folder, label, rev, add, rm, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
 
 \* The eraser deletes a chat's native session, which lives in the account's
 \* folder. It is an opening like a turn and goes through the same admission.
@@ -134,42 +142,72 @@ Erase(l) ==
   /\ IF OneAdmission THEN Admitted(l) ELSE row[Target(l)] # "None"
   /\ lpc' = [lpc EXCEPT ![l] = IF OneAdmission THEN "Busy" ELSE "Stray"]
   /\ granted' = [granted EXCEPT ![l] = IF OneAdmission THEN row[Target(l)] ELSE None]
-  /\ used' = [used EXCEPT ![l] = OneAdmission]
-  /\ UNCHANGED <<row, folder, label, rev, add, rm, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
+  /\ UNCHANGED <<row, folder, label, rev, add, rm, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
+
+\* A status check runs the agent's own status command with the account's
+\* environment. It is an opening too and takes the same admission.
+Check(l) ==
+  /\ Serving
+  /\ Kind(l) = "status"
+  /\ lpc[l] = "Idle"
+  /\ IF StatusAdmission THEN Admitted(l) ELSE folder[Target(l)] /\ add[Target(l)] = "Committed"
+  /\ lpc' = [lpc EXCEPT ![l] = IF StatusAdmission THEN "Busy" ELSE "Stray"]
+  /\ granted' = [granted EXCEPT ![l] = IF StatusAdmission THEN row[Target(l)] ELSE None]
+  /\ UNCHANGED <<row, folder, label, rev, add, rm, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
 
 \* A turn ends and its harness stays alive, idle, holding the lease. An
-\* eraser's process ends with its work.
+\* eraser's or a status check's process ends with its work, and its lease
+\* and record go.
 End(l) ==
   /\ lpc[l] \in {"Busy", "Stray"}
   /\ lpc' = [lpc EXCEPT ![l] = IF lpc[l] = "Busy" /\ Kind(l) = "turn" THEN "Warm" ELSE "Ended"]
-  /\ used' = [used EXCEPT ![l] = lpc[l] = "Busy" /\ Kind(l) = "turn"]
-  /\ UNCHANGED <<row, folder, label, rev, add, rm, granted, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
+  /\ UNCHANGED <<row, folder, label, rev, add, rm, granted, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
 
+\* The next turn takes the idle harness under the conversation service's
+\* submission lock, the same lock a suspension takes.
 NextTurn(l) ==
   /\ Serving
+  /\ SubmissionLock
   /\ lpc[l] = "Warm"
   /\ Admitted(l)
   /\ lpc' = [lpc EXCEPT ![l] = "Busy"]
-  /\ UNCHANGED <<row, folder, label, rev, add, rm, granted, used, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
+  /\ granted' = [granted EXCEPT ![l] = row[Target(l)]]
+  /\ UNCHANGED <<row, folder, label, rev, add, rm, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
 
-\* A removal ends the idle harnesses on its account: their process ends,
-\* the lease drops and the use record is released.
+NextCheck(l) ==
+  /\ Serving
+  /\ ~SubmissionLock
+  /\ lpc[l] = "Warm"
+  /\ ~taking[l]
+  /\ Admitted(l)
+  /\ taking' = [taking EXCEPT ![l] = TRUE]
+  /\ UNCHANGED <<row, folder, label, rev, add, rm, lpc, granted, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
+
+GoBusy(l) ==
+  /\ taking[l]
+  /\ lpc' = [lpc EXCEPT ![l] = "Busy"]
+  /\ granted' = [granted EXCEPT ![l] = row[Target(l)]]
+  /\ taking' = [taking EXCEPT ![l] = FALSE]
+  /\ UNCHANGED <<row, folder, label, rev, add, rm, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
+
+\* A removal asks the conversation service to suspend the idle harnesses on
+\* its account: their process ends, and the lease and record go.
 Suspend(l) ==
   /\ Serving
   /\ SuspendIdle
   /\ lpc[l] = "Warm"
   /\ IF PerAccount THEN row[Target(l)] = "Removing" ELSE \E a \in Accts : row[a] = "Removing"
   /\ lpc' = [lpc EXCEPT ![l] = "Suspended"]
-  /\ used' = [used EXCEPT ![l] = FALSE]
-  /\ UNCHANGED <<row, folder, label, rev, add, rm, granted, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
+  /\ UNCHANGED <<row, folder, label, rev, add, rm, granted, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
 
-\* A harness from before a restart exits, and the start sees its use
-\* record's process gone and releases it.
-Exit(l) ==
+\* At start the registry reads the process records of older gateway runs,
+\* ends each group that still runs, and deletes the record. It is the only
+\* way a process from before the restart ends in this model.
+EndOld(l) ==
+  /\ ReapOld
   /\ lpc[l] = "Lost"
   /\ lpc' = [lpc EXCEPT ![l] = "Ended"]
-  /\ used' = [used EXCEPT ![l] = FALSE]
-  /\ UNCHANGED <<row, folder, label, rev, add, rm, granted, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
+  /\ UNCHANGED <<row, folder, label, rev, add, rm, granted, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
 
 RenameRead ==
   /\ Serving
@@ -178,7 +216,7 @@ RenameRead ==
   /\ rpc' = "Read"
   /\ rexp' = rev[Acct1]
   /\ rseen' = <<row[Acct1], label[Acct1]>>
-  /\ UNCHANGED <<row, folder, label, rev, add, rm, lpc, granted, used, rreplaced, ranswer, crashes, starting>>
+  /\ UNCHANGED <<row, folder, label, rev, add, rm, lpc, granted, taking, rreplaced, ranswer, crashes, starting>>
 
 RenameOk == (~CheckRevision \/ rev[Acct1] = rexp) /\ row[Acct1] # "None" /\ LabelFree(Acct1, NewLabel)
 
@@ -190,14 +228,14 @@ Rename ==
   /\ rev' = [rev EXCEPT ![Acct1] = rev[Acct1] + 1]
   /\ rpc' = "Done"
   /\ ranswer' = "applied"
-  /\ UNCHANGED <<row, folder, add, rm, lpc, granted, used, rexp, rseen, crashes, starting>>
+  /\ UNCHANGED <<row, folder, add, rm, lpc, granted, taking, rexp, rseen, crashes, starting>>
 
 RefuseRename ==
   /\ rpc = "Read"
   /\ ~RenameOk
   /\ rpc' = "Done"
   /\ ranswer' = "refused"
-  /\ UNCHANGED <<row, folder, label, rev, add, rm, lpc, granted, used, rexp, rseen, rreplaced, crashes, starting>>
+  /\ UNCHANGED <<row, folder, label, rev, add, rm, lpc, granted, taking, rexp, rseen, rreplaced, crashes, starting>>
 
 MarkRemoving(a) ==
   /\ Serving
@@ -207,15 +245,17 @@ MarkRemoving(a) ==
   /\ row' = [row EXCEPT ![a] = "Removing"]
   /\ rev' = [rev EXCEPT ![a] = rev[a] + 1]
   /\ rm' = [rm EXCEPT ![a] = "Waiting"]
-  /\ UNCHANGED <<folder, label, add, lpc, granted, used, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
+  /\ UNCHANGED <<folder, label, add, lpc, granted, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
 
+\* The removal's own logout. It is the one opening admitted on a removing
+\* row, and it runs only when no other lease is left on the account.
 Logout(a) ==
   /\ Serving
   /\ rm[a] = "Waiting"
   /\ WaitLeases => ~Leased(a)
-  /\ UseEvidence => ~OldUse(a)
+  /\ ~ReapOld => ~OldRunning(a)
   /\ rm' = [rm EXCEPT ![a] = "LoggedOut"]
-  /\ UNCHANGED <<row, folder, label, rev, add, lpc, granted, used, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
+  /\ UNCHANGED <<row, folder, label, rev, add, lpc, granted, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
 
 \* The folder is deleted, then the row. A crash between the two leaves a
 \* removing row with no folder, which nothing can open and the next start
@@ -227,56 +267,87 @@ Delete(a) ==
   /\ row' = [row EXCEPT ![a] = "None"]
   /\ label' = [label EXCEPT ![a] = None]
   /\ rev' = [rev EXCEPT ![a] = rev[a] + 1]
+  /\ rm' = [rm EXCEPT ![a] = "Deleted"]
+  /\ UNCHANGED <<add, lpc, granted, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
+
+\* A sign-in the person ran in a terminal for this account is still open and
+\* writes its login, which makes the deleted folder path again.
+Recreate(a) ==
+  /\ a \in Accts
+  /\ rm[a] = "Deleted"
+  /\ ~folder[a]
+  /\ folder' = [folder EXCEPT ![a] = TRUE]
+  /\ UNCHANGED <<row, label, rev, add, rm, lpc, granted, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
+
+\* After a removal the registry sweeps the removed account's folder path,
+\* which now has no row.
+SweepAfter(a) ==
+  /\ Serving
+  /\ rm[a] = "Deleted"
+  /\ folder' = [b \in Ids |->
+       IF ~SweepAfterRemoval THEN folder[b]
+       ELSE IF b = a \/ (~SweepOwnPath /\ b \in Accts /\ row[b] = "None") THEN FALSE
+       ELSE folder[b]]
   /\ rm' = [rm EXCEPT ![a] = "Removed"]
-  /\ UNCHANGED <<add, lpc, granted, used, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
+  /\ UNCHANGED <<row, label, rev, add, lpc, granted, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
 
 \* The gateway is killed. Leases live in memory and are gone. A harness is
-\* its own process group, so its process can outlive the gateway; its use
-\* record stays in the store.
+\* its own process group, so its process can outlive the gateway; its
+\* process record stays in the store.
 Crash ==
   /\ crashes = 0
   /\ lpc' = [l \in Opens |->
-       CASE lpc[l] \in {"Busy", "Warm", "Stray"} -> "Lost"
+       CASE lpc[l] \in {"Busy", "Warm"} -> "Lost"
          [] lpc[l] = "Checked" -> "Ended"
          [] OTHER -> lpc[l]]
+  /\ taking' = [l \in Opens |-> FALSE]
   /\ add' = [a \in Accts |-> IF add[a] = "FolderMade" THEN "Orphaned" ELSE add[a]]
   /\ rm' = [a \in Ids |-> IF rm[a] = "LoggedOut" THEN "Waiting" ELSE rm[a]]
   /\ rpc' = IF rpc = "Read" THEN "Done" ELSE rpc
   /\ crashes' = crashes + 1
   /\ starting' = TRUE
-  /\ UNCHANGED <<row, folder, label, rev, granted, used, rexp, rseen, rreplaced, ranswer>>
+  /\ UNCHANGED <<row, folder, label, rev, granted, rexp, rseen, rreplaced, ranswer>>
 
+\* The start sweep deletes every account folder that has no row, after the
+\* older runs' process groups are ended and before the gateway serves.
 Sweep ==
   /\ starting
+  /\ ReapOld /\ ReapBeforeServe => \A l \in Opens : lpc[l] # "Lost"
   /\ folder' = [a \in Ids |-> IF a \in Accts /\ row[a] = "None" THEN FALSE ELSE folder[a]]
   /\ add' = [a \in Accts |-> IF add[a] = "Orphaned" THEN "Swept" ELSE add[a]]
+  /\ rm' = [a \in Ids |-> IF rm[a] = "Deleted" THEN "Removed" ELSE rm[a]]
   /\ starting' = FALSE
-  /\ UNCHANGED <<row, label, rev, rm, lpc, granted, used, rpc, rexp, rseen, rreplaced, ranswer, crashes>>
+  /\ UNCHANGED <<row, label, rev, lpc, granted, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes>>
 
 Next ==
   \/ Crash \/ Sweep \/ RenameRead \/ Rename \/ RefuseRename
-  \/ \E a \in Accts : MakeFolder(a) \/ CommitRow(a) \/ RefuseAdd(a)
-  \/ \E a \in Ids : MarkRemoving(a) \/ Logout(a) \/ Delete(a)
-  \/ \E l \in Opens : Launch(l) \/ Grant(l) \/ Erase(l) \/ End(l) \/ NextTurn(l) \/ Suspend(l) \/ Exit(l)
+  \/ \E a \in Accts : MakeFolder(a) \/ CommitRow(a) \/ RefuseAdd(a) \/ Recreate(a)
+  \/ \E a \in Ids : MarkRemoving(a) \/ Logout(a) \/ Delete(a) \/ SweepAfter(a)
+  \/ \E l \in Opens :
+       \/ Launch(l) \/ Grant(l) \/ Erase(l) \/ Check(l) \/ End(l)
+       \/ NextTurn(l) \/ NextCheck(l) \/ GoBusy(l) \/ Suspend(l) \/ EndOld(l)
 
 Spec ==
   /\ Init
   /\ [][Next]_vars
-  /\ \A l \in Opens : WF_vars(End(l)) /\ WF_vars(Suspend(l)) /\ WF_vars(Exit(l))
-  /\ \A a \in Ids : WF_vars(Logout(a)) /\ WF_vars(Delete(a))
+  /\ \A l \in Opens : WF_vars(End(l)) /\ WF_vars(Suspend(l)) /\ WF_vars(EndOld(l)) /\ WF_vars(GoBusy(l))
+  /\ \A a \in Ids : WF_vars(Logout(a)) /\ WF_vars(Delete(a)) /\ WF_vars(SweepAfter(a))
   /\ WF_vars(Sweep)
 
 LeaseOnlyFromActive ==
   \A l \in Opens : lpc[l] = "Busy" => granted[l] = "Active"
 
 FolderGoneOnlyWithoutLeases ==
-  \A a \in Ids : rm[a] \in {"LoggedOut", "Removed"} => ~Leased(a)
+  \A a \in Ids : rm[a] \in {"LoggedOut", "Deleted", "Removed"} => ~Leased(a)
 
 CleanupOnlyWithoutProcesses ==
-  \A a \in Ids : rm[a] \in {"LoggedOut", "Removed"} => ~Running(a)
+  \A a \in Ids : rm[a] \in {"LoggedOut", "Deleted", "Removed"} => ~Running(a)
 
 ProcessHasFolder ==
   \A l \in Opens : Alive(l) => folder[Target(l)]
+
+NoProcessOnGoneFolder ==
+  \A l \in Opens : Alive(l) => row[Target(l)] # "None"
 
 OtherAccountUntouched ==
   \A l \in Opens : lpc[l] = "Suspended" => row[Target(l)] \in {"Removing", "None"}
@@ -291,20 +362,24 @@ LabelsUnique ==
   \A a, b \in Ids : (a # b /\ row[a] # "None" /\ row[b] # "None") => label[a] # label[b]
 
 OrphanNeverReferenced ==
-  \A a \in Accts : add[a] \in {"Orphaned", "Swept"} => (row[a] = "None" /\ ~Running(a))
+  \A a \in Accts : (add[a] \in {"Orphaned", "Swept"} \/ Gone(a)) => (row[a] = "None" /\ ~Running(a))
+
+GoneFolderSwept ==
+  \A a \in Accts : rm[a] = "Removed" => ~folder[a]
 
 RenameSawCurrent ==
   ranswer = "applied" => rreplaced = rseen
 
 \* A safety stand-in for RemovalCompletes: a waiting removal always has a
-\* step that fairness makes happen, a running opening that ends, an idle
-\* harness to suspend, an old harness that exits, the start sweep, or its
-\* own logout.
+\* step that fairness makes happen: a running opening that ends, a next turn
+\* that goes busy, an idle harness to suspend, an old process group the start
+\* ends, the start sweep, or its own logout.
 RemovalNeverStuck ==
   \A a \in Accts : rm[a] = "Waiting" =>
     \/ starting
     \/ ENABLED Logout(a)
-    \/ \E l \in Opens : Target(l) = a /\ (lpc[l] \in {"Busy", "Stray", "Lost"} \/ ENABLED Suspend(l))
+    \/ \E l \in Opens : Target(l) = a /\
+         (lpc[l] \in {"Busy", "Stray"} \/ taking[l] \/ ENABLED Suspend(l) \/ ENABLED EndOld(l))
 
 RemovalCompletes ==
   \A a \in Accts : rm[a] = "Waiting" ~> rm[a] = "Removed"

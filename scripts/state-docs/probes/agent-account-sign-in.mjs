@@ -3,10 +3,10 @@ const replaceOnce = (spec, from, to) =>
 
 const flag = (spec, name) => replaceOnce(spec, `\n${name} == TRUE`, `\n${name} == FALSE`)
 
-const noRefreshAfter = (spec) =>
-  replaceOnce(spec, "\nControlScope == TRUE", '\nControlScope == statusMark["personal"] = 0')
+const oneEvent = (spec) =>
+  replaceOnce(spec, "\nControlScope == TRUE", "\nControlScope == events < MaxEvents")
 
-const narrowed = (spec, name) => noRefreshAfter(flag(spec, name))
+const narrowed = (spec, name) => oneEvent(flag(spec, name))
 
 const witness = (spec, claim) =>
   replaceOnce(spec, "\nWitness == TRUE", `\nWitness == ${claim}`)
@@ -14,76 +14,84 @@ const witness = (spec, claim) =>
 const stillRefused =
   'StillRefused(a) == evidence[a].kind = "refused" /\\ evidence[a].ver = Version(a)'
 
+const document = "gateway-agent-account-sign-in"
+
 export const probes = [
   {
-    document: "gateway-agent-account-sign-in",
+    document,
     name: "Keep sign-in evidence per agent, not per account",
     expectedRules: ["OtherAccountUnaffected"],
     mutate: (spec) => narrowed(spec, "KeyByAccount"),
   },
   {
-    document: "gateway-agent-account-sign-in",
+    document,
     name: "Let signing in to one account move every account's version",
     expectedRules: ["OtherAccountUnaffected"],
-    mutate: (spec) => narrowed(spec, "VersionByAccount"),
+    mutate: (spec) => flag(spec, "VersionByAccount"),
   },
   {
-    document: "gateway-agent-account-sign-in",
+    document,
     name: "Take the version from a digest of the agent's status answer",
-    expectedRules: ["RefusedUnchangedMeansNeeds", "SignInClears"],
-    mutate: (spec) => narrowed(spec, "VersionFromStamp"),
+    expectedRules: ["SignInClears"],
+    mutate: (spec) => flag(spec, "VersionFromStamp"),
   },
   {
-    document: "gateway-agent-account-sign-in",
+    document,
+    name: "Take an API key account's version from the agent's stored item",
+    expectedRules: ["SignInClears", "OtherAccountUnaffected"],
+    mutate: (spec) => flag(spec, "KeyVersionOwnItem"),
+  },
+  {
+    document,
     name: "Ask readiness with one account's environment for every account",
     expectedRules: ["ProbeReadsOwnAccount"],
     mutate: (spec) => flag(spec, "ProbeByAccount"),
   },
   {
-    document: "gateway-agent-account-sign-in",
+    document,
     name: "Read Nessa's stored credential by agent for every account",
-    expectedRules: ["FolderUsesOwnLogin"],
+    expectedRules: ["FolderUsesOwnLogin", "KeyUsesOwnItem"],
     mutate: (spec) => narrowed(spec, "StoredByAccount"),
   },
   {
-    document: "gateway-agent-account-sign-in",
+    document,
     name: "Keep a removed account's evidence",
     expectedRules: ["RemovedAccountIgnored"],
-    mutate: (spec) => narrowed(spec, "DropOnRemove"),
+    mutate: (spec) => flag(spec, "DropOnRemove"),
   },
   {
-    document: "gateway-agent-account-sign-in",
+    document,
     name: "Take a turn result that arrives after its account was removed",
     expectedRules: ["RemovedAccountIgnored"],
-    mutate: (spec) => narrowed(spec, "IgnoreRemoved"),
+    mutate: (spec) => flag(spec, "IgnoreRemoved"),
   },
   {
-    document: "gateway-agent-account-sign-in",
+    document,
     name: "Let whichever same-moment report arrives first stand",
     expectedRules: ["SameMomentWorkedWins"],
     mutate: (spec) => flag(spec, "WorkedWinsTie"),
   },
   {
-    document: "gateway-agent-account-sign-in",
+    document,
     name: "Let an older turn's report replace a newer one",
     expectedRules: ["KeepsNewest"],
-    mutate: (spec) => narrowed(spec, "NewerOnly"),
+    mutate: (spec) => flag(spec, "NewerOnly"),
   },
   {
-    document: "gateway-agent-account-sign-in",
+    document,
     name: "Keep saying sign in after the account signed in again",
     expectedRules: ["SignInClears"],
     mutate: (spec) =>
       replaceOnce(spec, stillRefused, 'StillRefused(a) == evidence[a].kind = "refused"'),
   },
   {
-    document: "gateway-agent-account-sign-in",
+    document,
     name: "Ignore sign-in refusals",
     expectedRules: ["RefusedUnchangedMeansNeeds"],
     mutate: (spec) => replaceOnce(spec, stillRefused, "StillRefused(a) == FALSE"),
   },
   {
-    document: "gateway-agent-account-sign-in",
+    document,
     name: "Witness: one account needs signing in while the other is ready",
     expectedRules: ["Witness"],
     mutate: (spec) =>
@@ -93,27 +101,57 @@ export const probes = [
       ),
   },
   {
-    document: "gateway-agent-account-sign-in",
-    name: "Witness: a token refresh leaves a standing refusal in place",
+    document,
+    name: "Witness: a refresh that moved the stamp leaves a later refusal standing",
     expectedRules: ["Witness"],
     mutate: (spec) =>
       witness(
         spec,
-        '~(evidence["personal"].kind = "refused" /\\ statusMark["personal"] > 0 /\\ Readiness("personal") = "needs")',
+        '~(cause["personal"] = "refresh" /\\ evidence["personal"].kind = "refused" /\\ Readiness("personal") = "needs")',
       ),
   },
   {
-    document: "gateway-agent-account-sign-in",
+    document,
+    name: "Witness: an MCP sign-in clears the card early while the login is still revoked",
+    expectedRules: ["Witness"],
+    mutate: (spec) =>
+      witness(
+        spec,
+        '~(cause["personal"] = "other" /\\ login["personal"] = "revoked" /\\ evidence["personal"].kind = "refused" /\\ Readiness("personal") = "ready")',
+      ),
+  },
+  {
+    document,
+    name: "Witness: the card comes back on the next refused turn after an MCP sign-in",
+    expectedRules: ["Witness"],
+    mutate: (spec) =>
+      witness(
+        spec,
+        '~(cause["personal"] = "other" /\\ evidence["personal"].kind = "refused" /\\ evidence["personal"].runStamp = stamp["personal"] /\\ Readiness("personal") = "needs")',
+      ),
+  },
+  {
+    document,
     name: "Witness: signing the same account in again clears its card",
     expectedRules: ["Witness"],
     mutate: (spec) =>
       witness(
         spec,
-        '~(evidence["personal"].kind = "refused" /\\ stamp["personal"] > evidence["personal"].seen /\\ Readiness("personal") = "ready")',
+        '~(cause["personal"] = "signIn" /\\ evidence["personal"].kind = "refused" /\\ stamp["personal"] > evidence["personal"].seen /\\ Readiness("personal") = "ready")',
       ),
   },
   {
-    document: "gateway-agent-account-sign-in",
+    document,
+    name: "Witness: replacing a refused API key clears its card",
+    expectedRules: ["Witness"],
+    mutate: (spec) =>
+      witness(
+        spec,
+        '~(cause["key"] = "signIn" /\\ evidence["key"].kind = "refused" /\\ stamp["key"] > evidence["key"].seen /\\ Readiness("key") = "ready")',
+      ),
+  },
+  {
+    document,
     name: "Witness: a turn result arrives after its account was removed",
     expectedRules: ["Witness"],
     mutate: (spec) =>

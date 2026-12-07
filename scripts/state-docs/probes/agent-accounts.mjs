@@ -4,11 +4,23 @@ const replaceOnce = (spec, from, to) =>
 const flip = (spec, flag) =>
   replaceOnce(spec, `\n${flag} == TRUE`, `\n${flag} == FALSE`)
 
+const baseScope = [
+  "\nControlScope ==",
+  "  /\\ crashes <= 1",
+  '  /\\ (crashes = 0 \\/ rpc = "Idle")',
+  '  /\\ (crashes = 0 \\/ lpc[Status] = "Idle")',
+  '  /\\ (rpc = "Idle" \\/ lpc[Status] = "Idle")',
+].join("\n")
+
 const scope = (spec, bound) =>
-  replaceOnce(spec, "\nControlScope == crashes <= 1", `\nControlScope == ${bound}`)
+  replaceOnce(spec, baseScope, `\nControlScope == ${bound}`)
 
 const noCrash = "crashes = 0"
 const noRename = 'rpc = "Idle"'
+const noStatus = 'lpc[Status] = "Idle"'
+const steady = `${noCrash} /\\ ${noStatus}`
+const quiet = `${noCrash} /\\ ${noRename} /\\ ${noStatus}`
+const restart = `crashes <= 1 /\\ ${noRename} /\\ ${noStatus}`
 
 const safetyOnly = (spec) =>
   replaceOnce(
@@ -27,67 +39,97 @@ export const probes = [
     document,
     name: "Check the account is active, then take the lease in a later step",
     expectedRules: ["LeaseOnlyFromActive"],
-    mutate: (spec) => scope(flip(spec, "AtomicLease"), noCrash),
+    mutate: (spec) => scope(flip(spec, "AtomicLease"), quiet),
   },
   {
     document,
     name: "Open the eraser without the admission a turn goes through",
     expectedRules: ["CleanupOnlyWithoutProcesses"],
-    mutate: (spec) => scope(flip(spec, "OneAdmission"), noCrash),
+    mutate: (spec) => scope(flip(spec, "OneAdmission"), steady),
+  },
+  {
+    document,
+    name: "Let a status check open the folder of any account id it was given",
+    expectedRules: ["NoProcessOnGoneFolder"],
+    mutate: (spec) => scope(flip(spec, "StatusAdmission"), `${noCrash} /\\ ${noRename}`),
+  },
+  {
+    document,
+    name: "Check the account for the next turn, then go busy in a later step",
+    expectedRules: ["LeaseOnlyFromActive"],
+    mutate: (spec) => scope(flip(spec, "SubmissionLock"), quiet),
   },
   {
     document,
     name: "Log out and delete the folder without waiting for leases",
     expectedRules: ["FolderGoneOnlyWithoutLeases"],
-    mutate: (spec) => scope(flip(spec, "WaitLeases"), noCrash),
+    mutate: (spec) => scope(flip(spec, "WaitLeases"), steady),
   },
   {
     document,
-    name: "Carry on a removal after a restart without waiting for harnesses from before it",
+    name: "Serve before ending the process groups of older gateway runs",
     expectedRules: ["CleanupOnlyWithoutProcesses"],
-    mutate: (spec) => scope(flip(spec, "UseEvidence"), `crashes <= 1 /\\ ${noRename}`),
+    mutate: (spec) => scope(flip(spec, "ReapBeforeServe"), restart),
+  },
+  {
+    document,
+    name: "Trust that harnesses from before a restart exit by themselves",
+    expectedRules: ["RemovalNeverStuck"],
+    mutate: (spec) => safetyOnly(scope(flip(spec, "ReapOld"), restart)),
   },
   {
     document,
     name: "Wait for idle harnesses to end by themselves instead of suspending them",
     expectedRules: ["RemovalNeverStuck"],
-    mutate: (spec) => safetyOnly(scope(flip(spec, "SuspendIdle"), noCrash)),
+    mutate: (spec) => safetyOnly(scope(flip(spec, "SuspendIdle"), steady)),
   },
   {
     document,
     name: "Suspend every idle harness of the agent, not only those on the removed account",
     expectedRules: ["OtherAccountUntouched"],
-    mutate: (spec) => scope(flip(spec, "PerAccount"), noCrash),
+    mutate: (spec) => scope(flip(spec, "PerAccount"), steady),
   },
   {
     document,
     name: "Commit the row before making the folder",
     expectedRules: ["ActiveRowHasFolder"],
-    mutate: (spec) => scope(flip(spec, "FolderFirst"), noCrash),
+    mutate: (spec) => scope(flip(spec, "FolderFirst"), quiet),
   },
   {
     document,
     name: "Remove the default account like any other",
     expectedRules: ["DefaultNeverRemoved"],
-    mutate: (spec) => scope(flip(spec, "ProtectDefault"), noCrash),
+    mutate: (spec) => scope(flip(spec, "ProtectDefault"), quiet),
   },
   {
     document,
     name: "Rename without comparing the revision it read",
     expectedRules: ["RenameSawCurrent"],
-    mutate: (spec) => scope(flip(spec, "CheckRevision"), noCrash),
+    mutate: (spec) => scope(flip(spec, "CheckRevision"), steady),
   },
   {
     document,
     name: "Add or rename without checking the label is free",
     expectedRules: ["LabelsUnique"],
-    mutate: (spec) => scope(flip(spec, "LabelCheck"), noCrash),
+    mutate: (spec) => scope(flip(spec, "LabelCheck"), steady),
   },
   {
     document,
     name: "Serve before the start sweep, so the sweep may run later",
     expectedRules: ["ActiveRowHasFolder"],
-    mutate: (spec) => scope(flip(spec, "SweepAtStart"), `crashes <= 1 /\\ ${noRename}`),
+    mutate: (spec) => scope(flip(spec, "SweepAtStart"), restart),
+  },
+  {
+    document,
+    name: "Finish a removal without sweeping its folder path again",
+    expectedRules: ["GoneFolderSwept"],
+    mutate: (spec) => scope(flip(spec, "SweepAfterRemoval"), quiet),
+  },
+  {
+    document,
+    name: "Sweep every account folder that has no row after a removal",
+    expectedRules: ["ActiveRowHasFolder"],
+    mutate: (spec) => scope(flip(spec, "SweepOwnPath"), quiet),
   },
   {
     document,
@@ -112,13 +154,24 @@ export const probes = [
   },
   {
     document,
-    name: "Witness: after a restart a removal waits for a harness from before it, with no lease left",
+    name: "Witness: a removal waits for a status check's lease",
     expectedRules: ["Witness"],
     mutate: (spec) =>
-      witness(
-        spec,
-        '~(rm[Acct2] = "Waiting" /\\ ~starting /\\ lpc[Harness] = "Lost" /\\ ~Leased(Acct2))',
-      ),
+      witness(spec, '~(rm[Acct2] = "Waiting" /\\ lpc[Status] = "Busy")'),
+  },
+  {
+    document,
+    name: "Witness: the start ends a harness from before the restart, then a removal completes",
+    expectedRules: ["Witness"],
+    mutate: (spec) =>
+      witness(spec, '~(crashes = 1 /\\ lpc[Harness] = "Ended" /\\ rm[Acct2] = "Removed")'),
+  },
+  {
+    document,
+    name: "Witness: a terminal sign-in makes the folder of a removed account again",
+    expectedRules: ["Witness"],
+    mutate: (spec) =>
+      witness(spec, '~(rm[Acct2] = "Deleted" /\\ folder[Acct2])'),
   },
   {
     document,

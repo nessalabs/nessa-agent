@@ -222,7 +222,7 @@ Who calls it:
 | New chat | the person's default for the agent | at create |
 | Switch from the composer | the picked account | through the switch journal, between turns |
 | Change of agent, team profile (`conversation.setProfile`) | none | through the switch journal |
-| Owner transfer (`owner.transfer`) | the chat's account | through the switch journal; a move to a group lands on `default` |
+| Owner transfer (`owner.transfer`) | the chat's account | through the switch journal; a move to a group lands on `default`. A transfer is refused while a switch is pending, and its rebind is retried until it applies (never given up like a person's switch), so a group chat is never left on a personal account |
 | Fork, a thread an agent starts | the source chat's account | at create; refused with `account_unavailable` instead of falling back |
 
 ### Switching account
@@ -262,7 +262,9 @@ refused at delivery and shows the same card a send would.
 
 - **Add.** The folder is made before the row commits. A crash between leaves
   an orphan folder. The registry sweeps folders with no row at start, before
-  serving, and after every removal.
+  serving. After a removal it sweeps only the removed account's own path:
+  sweeping every folder without a row would delete the folder of an add still
+  in flight.
 - **Sign in.** `agentAccount.signInCommand` answers only for an active
   `folder` account on the local gateway: the bundled CLI's path and the
   canonical folder path, byte for byte the spelling the probe and the vendor
@@ -275,7 +277,7 @@ refused at delivery and shows the same card a send would.
   waits for running turns and other leases, runs an admitted `logout` (safe
   to run twice; if it fails, the answer says the vendor's stored login may
   remain), deletes the folder and the keychain item, deletes the row, and
-  sweeps. A row left `removing` by a restart carries on after the start-up
+  sweeps its own path. A row left `removing` by a restart carries on after the start-up
   process sweep. If the person's Terminal login is still running during a
   removal, it can leave a vendor login keyed to the deleted path; the
   post-removal sweep deletes a recreated folder, and the answer tells the
