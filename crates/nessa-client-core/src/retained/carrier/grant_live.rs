@@ -23,6 +23,7 @@ pub struct GrantLiveSelection {
 pub(in crate::retained) struct GrantLiveSchedule {
     selection: GrantLiveSelection,
     worker: Option<GrantLiveWorker>,
+    retry_at_ms: Option<u64>,
 }
 
 impl GrantLiveSchedule {
@@ -32,6 +33,7 @@ impl GrantLiveSchedule {
 
     pub(in crate::retained) fn retire(&mut self) {
         self.worker = None;
+        self.retry_at_ms = None;
     }
 }
 
@@ -59,29 +61,41 @@ impl RetainedCache {
             if !self.has_live_grant(&selected.scope)? {
                 return Ok(());
             }
-            let stop = ReadStop::new();
-            let worker = GrantLiveWorker::start(
-                workers,
-                self,
-                access,
-                selected.scope.clone(),
-                stop,
-                budget,
-            )?;
             *schedule = Some(GrantLiveSchedule {
                 selection: selected,
-                worker: Some(worker),
+                worker: None,
+                retry_at_ms: Some(self.clock.elapsed_ms()),
             });
         }
         let Some(running) = schedule.as_mut() else {
             return Ok(());
         };
+        if running
+            .retry_at_ms
+            .is_some_and(|retry| self.clock.elapsed_ms() >= retry)
+        {
+            running.retry_at_ms = None;
+            if !self.has_live_grant(&running.selection.scope)? {
+                return Ok(());
+            }
+            running.worker = Some(GrantLiveWorker::start(
+                workers,
+                self,
+                access,
+                running.selection.scope.clone(),
+                ReadStop::new(),
+                budget,
+            )?);
+        }
         if let Some(worker) = running.worker.as_mut() {
             match worker.tick(self, &running.selection.scope, &running.selection.lifetime) {
                 Ok(advanced) => self.progressed |= advanced,
                 Err(error) => {
                     tracing::debug!(?error, "selected retained live route ended");
                     running.retire();
+                    if error == ReadFailure::Unreachable {
+                        running.retry_at_ms = Some(self.clock.elapsed_ms().saturating_add(500));
+                    }
                 }
             }
         }
