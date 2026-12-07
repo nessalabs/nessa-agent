@@ -2,7 +2,7 @@
  * The provider marks, as their published icon sets draw them.
  *
  * Claude and Codex are reproduced exactly as the design system's
- * model-picker icons ship them; OpenCode and Kiro exactly as the LobeHub icon
+ * model-picker icons ship them; OpenCode, Kiro and Antigravity (one colour) exactly as the LobeHub icon
  * set (MIT) ships them. None is redrawn here: an approximated logo
  * misrepresents the provider it names, so an agent whose mark no set ships
  * gets a monogram instead. `path` is the one-colour drawing, in `fill`, which is
@@ -45,5 +45,9 @@ export const MARKS: Readonly<Record<string, Mark>> = Object.freeze({
         fill: "#000",
       },
     ]),
+  }),
+  antigravity: Object.freeze({
+    path: "M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z",
+    fill: "currentColor",
   }),
 })
