@@ -7,6 +7,7 @@ use crate::domain::effective_capabilities::value_objects::EffectiveCapabilities;
 use crate::infrastructure::acp::fields::string;
 use crate::infrastructure::acp::profile::AcpProfile;
 use crate::infrastructure::acp::sessions::{configuration, AcpConfig};
+use crate::infrastructure::acp::wire::VendorWire;
 use crate::infrastructure::json_rpc::protocol;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -94,6 +95,10 @@ impl OpencodeProfile {
 }
 
 impl AcpProfile for OpencodeProfile {
+    fn wire(&self) -> &'static dyn VendorWire {
+        &super::super::Opencode
+    }
+
     // `supports_steering` is left at its default. Opencode's `initialize`
     // advertises no steering extension, and the trait's contract is that a
     // profile opts in to one it has verified rather than out of one it has not.

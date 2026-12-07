@@ -3,18 +3,11 @@
 use super::usage_limit::ObservedRateLimit;
 use super::worker::provider_failure_with;
 use crate::application::agent_execution::agents::AgentError;
-use crate::infrastructure::acp::profile::ErrorWire;
+use crate::infrastructure::acp::vendors::VENDORS;
 use crate::infrastructure::json_rpc::RpcError;
 use serde_json::{json, Map, Value};
 
 use crate::golden;
-
-const AGENTS: &[(&str, Option<ErrorWire>)] = &[
-    ("claude", Some(ErrorWire::Claude)),
-    ("codex", Some(ErrorWire::Codex)),
-    ("opencode", None),
-    ("kiro", None),
-];
 
 fn answer(error: &AgentError) -> Value {
     match error {
@@ -42,14 +35,14 @@ fn answer(error: &AgentError) -> Value {
 fn spec_agent_003_golden_unchanged_error_classification() {
     let frames = golden::golden_input("error-frames.json");
     let mut by_agent = Map::new();
-    for (agent, wire) in AGENTS {
+    for vendor in VENDORS {
         let mut answers = Map::new();
         for frame in frames.as_array().unwrap() {
             let observed = frame
                 .get("observed")
                 .filter(|value| !value.is_null())
                 .map(|meta| ObservedRateLimit {
-                    claude: Some(meta.clone()),
+                    reported: Some(meta.clone()),
                 });
             let error = provider_failure_with(
                 "prompt",
@@ -59,11 +52,11 @@ fn spec_agent_003_golden_unchanged_error_classification() {
                     data: frame.get("data").filter(|value| !value.is_null()).cloned(),
                 },
                 observed.as_ref(),
-                *wire,
+                vendor.wire,
             );
             answers.insert(frame["name"].as_str().unwrap().to_owned(), answer(&error));
         }
-        by_agent.insert((*agent).to_owned(), Value::Object(answers));
+        by_agent.insert(vendor.descriptor.name.to_owned(), Value::Object(answers));
     }
     golden::assert_golden("error-classification.json", &Value::Object(by_agent));
 }

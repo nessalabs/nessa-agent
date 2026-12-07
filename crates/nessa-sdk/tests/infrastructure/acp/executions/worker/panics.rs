@@ -392,6 +392,9 @@ struct PanicProfile {
     startup: bool,
 }
 impl AcpProfile for PanicProfile {
+    fn wire(&self) -> &'static dyn crate::infrastructure::acp::wire::VendorWire {
+        &crate::infrastructure::acp::wire::StandardAcp
+    }
     fn validate_initialize(&self, value: &Value) -> Result<(), AgentError> {
         self.inner.validate_initialize(value)
     }

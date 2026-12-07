@@ -9,6 +9,7 @@ use crate::domain::model_metadata::value_objects::EffortLevel;
 use crate::infrastructure::acp::fields::string;
 use crate::infrastructure::acp::profile::AcpProfile;
 use crate::infrastructure::acp::sessions::AcpConfig;
+use crate::infrastructure::acp::wire::VendorWire;
 use crate::infrastructure::json_rpc::protocol;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -66,6 +67,10 @@ fn current_agent(result: &Value) -> Option<&str> {
 }
 
 impl AcpProfile for KiroProfile {
+    fn wire(&self) -> &'static dyn VendorWire {
+        &super::super::Kiro
+    }
+
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
         if result.pointer("/agentInfo/name").and_then(Value::as_str) != Some(HARNESS)
             || result.pointer("/agentInfo/version").and_then(Value::as_str) != Some(VERSION)

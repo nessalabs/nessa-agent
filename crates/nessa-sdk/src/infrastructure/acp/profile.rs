@@ -1,4 +1,5 @@
 use super::sessions::AcpConfig;
+use super::wire::VendorWire;
 use crate::application::agent_execution::agents::AgentError;
 use crate::application::agent_execution::executions::ExecutionRequest;
 use crate::application::agent_execution::providers::{
@@ -11,21 +12,6 @@ use crate::domain::agent_execution::tools::ToolCallUpdate;
 use crate::domain::effective_capabilities::value_objects::EffectiveCapabilities;
 use crate::domain::model_metadata::value_objects::EffortLevel;
 use serde_json::Value;
-
-/// Which pinned harness's prompt-error wire this profile has been checked
-/// against: how that harness marks a sign-in failure and a usage limit on a
-/// prompt error beyond ACP's own `-32000`.
-///
-/// OpenCode and any other profile have none. A prompt error is then a generic
-/// provider failure, unless it is ACP's `-32000`, even when its fields match a
-/// Claude or Codex sign-in failure or limit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ErrorWire {
-    /// Claude ACP 0.76.0 and Agent SDK 0.3.257.
-    Claude,
-    /// Codex ACP 1.12.0. The reset is not on this wire.
-    Codex,
-}
 
 /// Infrastructure strategy for differences between ACP implementations.
 /// Standard ACP transport and domain execution rules stay in the shared runtime.
@@ -62,13 +48,8 @@ pub(crate) trait AcpProfile: Send + Sync + 'static {
     fn native_hooks_launch(&self) -> Option<(&'static str, bool)> {
         None
     }
-    /// The prompt-error wire this profile has been verified against.
-    ///
-    /// The default is none. A custom profile does not inherit Claude's or
-    /// Codex's classifiers because an error field happened to match.
-    fn error_wire(&self) -> Option<ErrorWire> {
-        None
-    }
+    /// The agent's wire: how it reports sign-in failures and usage limits.
+    fn wire(&self) -> &'static dyn VendorWire;
     /// Whether user-configured executable hooks are proven disabled.
     ///
     /// Unknown until this profile has a checked answer. Unsupported once it

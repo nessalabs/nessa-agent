@@ -23,7 +23,8 @@ use crate::domain::agent_execution::prompts::SystemPrompt;
 use crate::domain::common::value_objects::TokenLimits;
 use crate::domain::model_metadata::entities::ModelMetadata;
 use crate::infrastructure::acp::sessions::AcpConfig;
-use nessa_types::agents::AgentId;
+use crate::infrastructure::acp::wire::VendorWire;
+use nessa_types::agents::{AgentDescriptor, AgentId};
 use std::{path::PathBuf, sync::Arc};
 
 /// Everything a binding is built from. A request can be kept and bound again,
@@ -66,77 +67,57 @@ pub struct Bound {
 
 /// Build `agent`'s binding from `request`.
 pub fn bind(agent: AgentId, request: BindingRequest) -> Result<Bound, AgentError> {
-    let BindingRequest {
-        config,
-        model,
-        limits,
-        audit,
-        prompt,
-        approval_mode,
-        native_hooks,
-        state_directory,
-    } = request;
-    match agent {
-        AgentId::Claude => {
-            let mut binding =
-                claude::sessions::ClaudeAcpProvider::new(config, &model, limits, audit)?
-                    .with_approval_mode(approval_mode)?
-                    .with_native_hooks(native_hooks);
-            if let Some(prompt) = prompt {
-                binding = binding.with_system_prompt(prompt);
-            }
-            Ok(bound(
-                claude::sessions::ClaudeAcpProvider::SANDBOX_PROFILES,
-                binding,
-            ))
-        }
-        AgentId::Codex => {
-            let mut binding =
-                codex::sessions::CodexAcpProvider::new(config, &model, limits, audit)?
-                    .with_approval_mode(approval_mode)?
-                    .with_native_hooks(native_hooks);
-            if let Some(prompt) = prompt {
-                binding = binding.with_system_prompt(prompt);
-            }
-            Ok(bound(
-                codex::sessions::CodexAcpProvider::SANDBOX_PROFILES,
-                binding,
-            ))
-        }
-        AgentId::Opencode => {
-            fixed_ask(approval_mode)?;
-            let binding =
-                opencode::sessions::OpencodeAcpProvider::new(config, &model, limits, audit)?
-                    .with_session_database(state_directory.join("sessions.sqlite3"));
-            Ok(bound(
-                opencode::sessions::OpencodeAcpProvider::SANDBOX_PROFILES,
-                binding,
-            ))
-        }
-        AgentId::Kiro => {
-            fixed_ask(approval_mode)?;
-            let binding = kiro::sessions::KiroAcpProvider::new(config, &model, limits, audit)?
-                .with_state_directory(state_directory);
-            Ok(bound(
-                kiro::sessions::KiroAcpProvider::SANDBOX_PROFILES,
-                binding,
-            ))
-        }
-    }
+    (vendor(agent).bind)(request)
 }
 
 /// The approval presets `agent`'s binding has verified for the catalog model
 /// `model_id`, in the order a person is offered them.
 pub fn approval_modes(agent: AgentId, model_id: &str) -> &'static [ApprovalModeChoice] {
-    match agent {
-        AgentId::Claude => claude::sessions::ClaudeAcpProvider::approval_modes(model_id),
-        AgentId::Codex => codex::sessions::CodexAcpProvider::approval_modes(model_id),
-        AgentId::Opencode => opencode::sessions::OpencodeAcpProvider::approval_modes(),
-        AgentId::Kiro => kiro::sessions::KiroAcpProvider::approval_modes(),
-    }
+    vendor(agent).wire.approval_modes(model_id)
 }
 
-fn fixed_ask(approval_mode: ApprovalMode) -> Result<(), AgentError> {
+/// One agent's descriptor, its wire and how its binding is built.
+pub(crate) struct Vendor {
+    /// The agent's facts.
+    pub(crate) descriptor: &'static AgentDescriptor,
+    /// Where the agent's wire differs from plain ACP.
+    pub(crate) wire: &'static dyn VendorWire,
+    bind: fn(BindingRequest) -> Result<Bound, AgentError>,
+}
+
+/// Every agent this SDK can bind, one entry for each descriptor.
+pub(crate) const VENDORS: &[Vendor] = &[
+    Vendor {
+        descriptor: &nessa_types::agents::vendors::claude::DESCRIPTOR,
+        wire: &claude::Claude,
+        bind: claude::bind,
+    },
+    Vendor {
+        descriptor: &nessa_types::agents::vendors::codex::DESCRIPTOR,
+        wire: &codex::Codex,
+        bind: codex::bind,
+    },
+    Vendor {
+        descriptor: &nessa_types::agents::vendors::opencode::DESCRIPTOR,
+        wire: &opencode::Opencode,
+        bind: opencode::bind,
+    },
+    Vendor {
+        descriptor: &nessa_types::agents::vendors::kiro::DESCRIPTOR,
+        wire: &kiro::Kiro,
+        bind: kiro::bind,
+    },
+];
+
+fn vendor(agent: AgentId) -> &'static Vendor {
+    let name = agent.descriptor().name;
+    VENDORS
+        .iter()
+        .find(|vendor| vendor.descriptor.name == name)
+        .expect("every descriptor has a vendor entry")
+}
+
+pub(super) fn fixed_ask(approval_mode: ApprovalMode) -> Result<(), AgentError> {
     if approval_mode == ApprovalMode::Ask {
         Ok(())
     } else {
@@ -146,7 +127,7 @@ fn fixed_ask(approval_mode: ApprovalMode) -> Result<(), AgentError> {
     }
 }
 
-fn bound<B: AgentProvider + ProviderSessionDeleter + 'static>(
+pub(super) fn bound<B: AgentProvider + ProviderSessionDeleter + 'static>(
     sandbox: SandboxProfiles,
     binding: B,
 ) -> Bound {
@@ -157,3 +138,7 @@ fn bound<B: AgentProvider + ProviderSessionDeleter + 'static>(
         sandbox,
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/infrastructure/acp/vendors.rs"]
+mod tests;

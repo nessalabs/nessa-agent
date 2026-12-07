@@ -11,8 +11,9 @@ use crate::domain::agent_execution::tools::ToolCallUpdate;
 use crate::domain::effective_capabilities::value_objects::EffectiveCapabilities;
 use crate::domain::model_metadata::value_objects::EffortLevel;
 use crate::infrastructure::acp::fields::string;
-use crate::infrastructure::acp::profile::{AcpProfile, ErrorWire};
+use crate::infrastructure::acp::profile::AcpProfile;
 use crate::infrastructure::acp::sessions::{configuration, thought_level, AcpConfig};
+use crate::infrastructure::acp::wire::VendorWire;
 use crate::infrastructure::json_rpc::protocol;
 use serde_json::{json, Value};
 use std::sync::{
@@ -132,8 +133,8 @@ impl CodexProfile {
     }
 }
 impl AcpProfile for CodexProfile {
-    fn error_wire(&self) -> Option<ErrorWire> {
-        Some(ErrorWire::Codex)
+    fn wire(&self) -> &'static dyn VendorWire {
+        &super::super::Codex
     }
 
     /// Codex steers by queue, not natively, although its adapter advertises the

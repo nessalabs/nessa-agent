@@ -25,6 +25,9 @@ struct NativeBindingProfile {
     timing: ModelChangeTiming,
 }
 impl AcpProfile for NativeBindingProfile {
+    fn wire(&self) -> &'static dyn crate::infrastructure::acp::wire::VendorWire {
+        &crate::infrastructure::acp::wire::StandardAcp
+    }
     fn supports_steering(&self, value: &Value) -> bool {
         self.inner.supports_steering(value)
     }

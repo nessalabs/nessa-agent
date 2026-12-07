@@ -48,3 +48,49 @@
 //! act.
 pub mod sessions;
 pub(crate) mod tools;
+
+use super::{bound, fixed_ask, BindingRequest, Bound};
+use crate::application::agent_execution::agents::AgentError;
+use crate::application::agent_execution::agents::UsageLimit;
+use crate::application::agent_execution::providers::ApprovalModeChoice;
+use crate::infrastructure::acp::executions::usage_limit::UsageLimitFrame;
+use crate::infrastructure::acp::wire::{StandardAcp, VendorWire};
+use serde_json::Value;
+
+/// OpenCode's wire: plain ACP errors, and its one fixed preset.
+pub(crate) struct Opencode;
+
+impl VendorWire for Opencode {
+    fn approval_modes(&self, _model_id: &str) -> &'static [ApprovalModeChoice] {
+        sessions::OpencodeAcpProvider::approval_modes()
+    }
+    fn sign_in_error(&self, code: i64, data: Option<&Value>) -> bool {
+        StandardAcp.sign_in_error(code, data)
+    }
+    fn usage_limit(&self, frame: &UsageLimitFrame<'_>) -> Option<UsageLimit> {
+        StandardAcp.usage_limit(frame)
+    }
+    fn rate_limit_report<'a>(&self, update: &'a Value) -> Option<&'a Value> {
+        StandardAcp.rate_limit_report(update)
+    }
+}
+
+/// Build this agent's binding from `request`.
+pub(super) fn bind(request: BindingRequest) -> Result<Bound, AgentError> {
+    let BindingRequest {
+        config,
+        model,
+        limits,
+        audit,
+        approval_mode,
+        state_directory,
+        ..
+    } = request;
+    fixed_ask(approval_mode)?;
+    let binding = sessions::OpencodeAcpProvider::new(config, &model, limits, audit)?
+        .with_session_database(state_directory.join("sessions.sqlite3"));
+    Ok(bound(
+        sessions::OpencodeAcpProvider::SANDBOX_PROFILES,
+        binding,
+    ))
+}
