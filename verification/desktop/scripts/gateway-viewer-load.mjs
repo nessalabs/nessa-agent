@@ -47,6 +47,8 @@ const report = { viewers, history, slow: values.slow, rows, complete: false }
 const cleanups = []
 const ENDPOINT = (gateway) => gateway.url.replace(/^http/, "ws")
 const agent = "claude"
+const readTracing = "nessa_gateway::product::conversation=debug"
+process.env.RUST_LOG = [process.env.RUST_LOG || "info", readTracing].join(",")
 
 function cpuTicks(pid) {
   const stats = readFileSync("/proc/" + pid + "/stat", "utf8")
@@ -239,6 +241,8 @@ try {
     hot: reads.filter((line) => line.includes(id)).length - authorReads,
     idle: reads.filter((line) => line.includes(other)).length,
   }
+  if (report.projectionReads.hot <= 0)
+    throw new Error("No hot subscription projection was observed in the gateway trace")
   report.cpuTicks = cpuTicks(stack.gateway.server.pid) - startTicks
   report.idleViews = idle[0].frames - baseIdleFrames
   report.fanout = watchers.map((watcher, index) => ({
