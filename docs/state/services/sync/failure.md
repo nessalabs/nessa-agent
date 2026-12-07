@@ -5,7 +5,7 @@ kind: guide
 status: mixed
 summary: Which sync failures keep the copy, which drop the connection, and who is allowed to try again.
 parent: sync
-sourceRevision: "542f0f7fffdec73a0a6740967446a80c6fa988f5"
+sourceRevision: "0fc7f331daba8e45720481ac8a12bb14f806e14c"
 sources:
   - crates/nessa-client-core/src/read_only_sync/application/driver.rs
   - crates/nessa-client-core/src/read_only_sync/application/follow.rs
@@ -69,6 +69,24 @@ Each `GatewayConnection::run` arms one absolute deadline from the moment that op
 `ResetRequired` from the retained reader means the scope or the head is incompatible with the replica. The peer poller, on `ResetRequired` or `CacheDamaged`, empties that peer's cache and reads once more in the same turn. `CacheUncertain` does not take that branch. It is reported as an unread failure and waits for a later cadence. That later read calls `run_records` again, which starts at `begin_pass` and loads the durable checkpoint.
 
 `CacheError::Uncertain` is how the cache reports a SQLite commit whose outcome it will not claim. The matching library error is `StoreError::Uncertain`. Retrying `step` on the same `Pass` after that error is outside the contract. The driver returns instead.
+
+## Reconnect a focused peer
+
+When the connection drops after a focused shared conversation has synced, the
+peer poller marks the peer unreachable and can try once after 200–300 ms. It
+keeps the original retry due 3–4.5 s after the drop under the default cadence.
+If the early attempt loses the transport, the original retry uses the same due
+time and failure count. A connection that goes quiet during setup is stopped
+when that retry is due. A read slot and the current peer's turn still govern
+when the next attempt can start.
+
+Both attempts check the peer's pinned status before opening a retained read.
+The early attempt applies only to the enrollment that lost its connection and
+requires a focused chat when it takes the turn. A completed snapshot lets the
+follow stay active. An authenticated refusal or terminal enrollment still takes
+the regular refusal or enrollment path. The source checkpoint covers the peer
+poller's admission, pinned status, first snapshot, and retry scheduling.
+[Peer read cadence](../../../design/auth/peer-gateways.md#reading-a-peer)
 
 ## A peer is interrupted while copying a newly shared conversation
 

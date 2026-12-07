@@ -696,6 +696,171 @@ export const probes = [
     expectedRules: [rule],
     mutate: (spec) => spec.replace(from, to),
   })),
+  {
+    document: "desktop-terminal-helper",
+    name: "Adopt with an unresolved clear and allow restoration",
+    expectedRules: ["AdoptionFencesFailedClear"],
+    mutate: (spec) =>
+      spec.replace("!.fenced = (resume.pending > resume.committed)", "!.fenced = FALSE"),
+  },
+  {
+    document: "desktop-terminal-helper",
+    name: "Let a new save overtake an unacknowledged clear",
+    expectedRules: ["CommittedClearHasNoFile"],
+    mutate: (spec) =>
+      spec.replace(
+        "THEN resume' = [resume EXCEPT !.staged = TRUE]",
+        "THEN resume' = [resume EXCEPT !.disk = TRUE]",
+      ),
+  },
+  {
+    document: "desktop-terminal-helper",
+    name: "Release a queued save on an older acknowledgement",
+    expectedRules: ["LaterSaveWaitsForAck"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ resume.pending = resume.committed\n  /\\ resume' = [resume EXCEPT !.pending = 0, !.released = resume.staged, !.staged = FALSE]",
+        "/\\ resume' = [resume EXCEPT !.released = resume.staged, !.staged = FALSE]",
+      ),
+  },
+  {
+    document: "desktop-terminal-helper",
+    name: "Hand the next helper the shell Guardian still owns",
+    expectedRules: ["ShellOwned"],
+    mutate: (spec) =>
+      spec.replace(
+        'helper\' = "restarting"\n  /\\ UNCHANGED <<gateway, session, shell, owed, viewTold, model, reply, epoch, kept>>',
+        'helper\' = "restarting"\n  /\\ shell\' = "live"\n  /\\ UNCHANGED <<gateway, session, owed, viewTold, model, reply, epoch, kept>>',
+      ),
+  },
+  {
+    document: "desktop-terminal-helper",
+    name: "Leave the Ghostty model behind after the helper crashes",
+    expectedRules: ["ModelInHelper"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ shell' = \"none\"\n  /\\ model' = 0\n  /\\ reply' = \"none\"\n  /\\ kept' = FALSE",
+        "/\\ shell' = \"none\"\n  /\\ kept' = FALSE\n  /\\ UNCHANGED <<model, reply>>",
+      ),
+  },
+  {
+    document: "desktop-terminal-helper",
+    name: "End a crashed session without telling its view",
+    expectedRules: ["ViewToldBeforeReady"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ viewTold\' = IF gateway = "up" /\\ session \\in {"starting", "running"} THEN TRUE ELSE viewTold',
+        "/\\ UNCHANGED viewTold",
+      ),
+  },
+  {
+    document: "desktop-terminal-helper",
+    name: "A server exit ends the shell the helper still owns",
+    expectedRules: ["KeptMeansAlive"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ helper\' = "detached"\n  /\\ UNCHANGED <<session, shell, owed, viewTold, model, reply, epoch, kept>>',
+        '/\\ helper\' = "detached"\n  /\\ shell\' = "none"\n  /\\ model\' = 0\n  /\\ UNCHANGED <<session, owed, viewTold, reply, epoch, kept>>',
+      ),
+  },
+  {
+    document: "desktop-terminal-record",
+    name: "Apply an exit before the inventory binds the row",
+    expectedRules: ["NoDroppedExit"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ step = 2\n  /\\ noted = "queued"\n  /\\ bound\n  /\\ noted\' = "applied"\n  /\\ life\' = "ended"',
+        '/\\ step = 1\n  /\\ noted = "queued"\n  /\\ noted\' = "applied"\n  /\\ life\' = life',
+      ),
+  },
+  {
+    document: "desktop-terminal-record",
+    name: "Audit a person's close as the helper",
+    expectedRules: ["PersonSettled"],
+    mutate: (spec) => spec.replace('/\\ audit\' = "person"', '/\\ audit\' = "helper"'),
+  },
+  {
+    document: "desktop-terminal-record",
+    name: "Replace a person's close audit when the exit lands",
+    expectedRules: ["PersonAuditHeld"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ audit\' = IF title = "owed" THEN audit ELSE IF pending = "person" THEN "person" ELSE "helper"',
+        '/\\ audit\' = IF title = "owed" THEN audit ELSE "helper"',
+      ),
+  },
+  {
+    document: "desktop-terminal-record",
+    name: "Replace a close intent with a title",
+    expectedRules: ["CloseDominates"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ pending = "none"\n  /\\ title = "same"',
+        '/\\ pending \\in {"none", "person"}\n  /\\ title = "same"',
+      ),
+  },
+  {
+    document: "desktop-terminal-record",
+    name: "Show an unsaved title before the helper accepts",
+    expectedRules: ["LiveTitleAfterAccept"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ asked' = TRUE\n  /\\ UNCHANGED <<step, bound, life, pending, audit, noted, title, person, file, stop, shown, accepted>>",
+        "/\\ asked' = TRUE\n  /\\ shown' = \"new\"\n  /\\ UNCHANGED <<step, bound, life, pending, audit, noted, title, person, file, stop, accepted>>",
+      ),
+  },
+  {
+    document: "desktop-terminal-record",
+    name: "A resume clear discharges a pending close",
+    expectedRules: ["CloseDischargedOnlyByTermination"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ file\' = "absent"\n  /\\ UNCHANGED <<step, bound, life, pending, audit, noted, title, person, stop, shown, asked, accepted>>',
+        '/\\ file\' = "absent"\n  /\\ pending\' = "none"\n  /\\ UNCHANGED <<step, bound, life, audit, noted, title, person, stop, shown, asked, accepted>>',
+      ),
+  },
+  ...["ResumeOff", "ForgetSaved"].map((action) => ({
+    document: "desktop-terminal-record",
+    name: action + " discharges a pending close",
+    expectedRules: ["CloseDischargedOnlyByTermination"],
+    mutate: (spec) =>
+      spec.replace(
+        new RegExp(
+          `(${action} ==[\\s\\S]*?pending' = )IF pending = "person" THEN "person" ELSE "none"`,
+        ),
+        '$1"none"',
+      ),
+  })),
+  {
+    document: "desktop-terminal-record",
+    name: "An accepted rename leaves a save made during the ask at its old title",
+    expectedRules: ["AcceptedTitleIsSaved"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ savedTitle\' = IF file = "kept" THEN "new" ELSE "absent"',
+        "/\\ UNCHANGED savedTitle",
+      ),
+  },
+  {
+    document: "desktop-terminal-record",
+    name: "Owe a title without the person's audit",
+    expectedRules: ["TitleIntent"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ title = "same"\n  /\\ title\' = "owed"\n  /\\ audit\' = "person"',
+        '/\\ title = "same"\n  /\\ title\' = "owed"\n  /\\ audit\' = "helper"',
+      ),
+  },
+  {
+    document: "desktop-terminal-helper",
+    name: "Adopting the helper rebuilds its Ghostty model",
+    expectedRules: ["KeptMeansAlive"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ helper\' = "ready"\n  /\\ UNCHANGED <<session, shell, owed, viewTold, model, reply, epoch, kept>>',
+        '/\\ helper\' = "ready"\n  /\\ shell\' = "none"\n  /\\ model\' = 0\n  /\\ reply\' = "none"\n  /\\ UNCHANGED <<session, owed, viewTold, epoch, kept>>',
+      ),
+  },
   ...[
     [
       "Nothing holds the scroller's reach between passes",

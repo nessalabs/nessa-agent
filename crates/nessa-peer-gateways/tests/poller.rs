@@ -12,7 +12,6 @@ use crate::infrastructure::{PeerRecords, AUDIT_DEADLINE};
 use futures_util::FutureExt;
 use nessa_auth::application::pairing::{GatewayKeyStore, PrivateKeyMaterial, PrivateStateError};
 use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::PrincipalId;
 use nessa_auth::domain::{
     pairing::{
         AttemptId, AttemptOutcome, ConsentClass, ConsentIntentId, DisclosedConsent, InvitationId,
@@ -20,6 +19,7 @@ use nessa_auth::domain::{
     },
     AudienceId, OrganizationId, Resource, ResourceId,
 };
+use nessa_auth::domain::{CredentialId, PrincipalId};
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -37,31 +37,246 @@ const HIGH: u32 = 400;
 
 #[test]
 fn only_a_synced_focused_follow_gets_one_short_retry_on_transport_loss() {
+    let focus = || Some(public_intent());
     let lost = Unread::Read(ReadFailure::Unreachable);
-    let first = lost.retry_pace(Some(SyncState::Synced), || true);
-    assert_eq!(first, Pace::Reconnect);
+    let first = lost.retry_pace(Some(SyncState::Synced), focus);
+    assert_eq!(first, Pace::Reconnect(public_intent()));
     assert_eq!(
         next_wait(&POLICY, first, 8, MIDDLE, false),
-        (POLICY.interval / 8, 0)
+        (Duration::from_millis(250), 0)
     );
+    for state in [Some(SyncState::Unreachable), None] {
+        assert_eq!(lost.retry_pace(state, focus), Pace::Unreachable);
+    }
     assert_eq!(
-        lost.retry_pace(Some(SyncState::Unreachable), || true),
+        lost.retry_pace(Some(SyncState::Synced), || None),
         Pace::Failed
     );
-    assert_eq!(lost.retry_pace(None, || true), Pace::Failed);
-    assert_eq!(
-        lost.retry_pace(Some(SyncState::Synced), || false),
-        Pace::Failed
-    );
-    for refused in [
-        ReadFailure::Refused,
-        ReadFailure::Quota,
-        ReadFailure::CacheUncertain,
+    for why in [
+        Unread::Read(ReadFailure::Refused),
+        Unread::Read(ReadFailure::Quota),
+        Unread::Read(ReadFailure::CacheUncertain),
+        Unread::Status(NativeClientError::Refused),
+        Unread::Status(NativeClientError::Handshake(
+            PairingCryptoError::InvalidContext,
+        )),
+    ] {
+        for state in [Some(SyncState::Synced), Some(SyncState::Unreachable)] {
+            assert_eq!(why.retry_pace(state, focus), Pace::Failed);
+        }
+    }
+    for failed_status in [
+        NativeClientError::Io(ErrorKind::ConnectionRefused),
+        NativeClientError::Handshake(PairingCryptoError::InvalidProof),
     ] {
         assert_eq!(
-            Unread::Read(refused).retry_pace(Some(SyncState::Synced), || true),
-            Pace::Failed
+            Unread::Status(failed_status).retry_pace(Some(SyncState::Unreachable), focus),
+            Pace::Unreachable
         );
+    }
+}
+
+#[test]
+fn a_focused_peer_retries_early_without_spending_its_original_retry() {
+    let dropped_at = 10_000;
+    for (draw, early_wait, original_wait) in
+        [(LOW, 200, 3_000), (MIDDLE, 250, 3_750), (HIGH, 300, 4_500)]
+    {
+        let mut due = Due::new(dropped_at);
+        let original_at = dropped_at + original_wait;
+        due.reschedule(
+            &POLICY,
+            dropped_at,
+            Pace::Reconnect(public_intent()),
+            || draw,
+        );
+        let attempt_at = due.at;
+        assert_eq!(attempt_at, dropped_at + early_wait);
+        let early = due.start(attempt_at).unwrap();
+        assert_eq!(early.original_at, original_at);
+
+        for (miss, finished_at) in [
+            (Pace::Unreachable, attempt_at + 100),
+            (Pace::ProbeDeferred, original_at),
+        ] {
+            let mut due = Due {
+                reconnect: Some(early),
+                ..Due::new(attempt_at)
+            };
+            due.reschedule(&POLICY, finished_at, miss, || {
+                panic!("keeps the original jitter")
+            });
+            assert_eq!((due.at, due.failures), (original_at, 0));
+            assert!(due.start(original_at).is_none());
+
+            due.reschedule(&POLICY, original_at, Pace::Unreachable, || MIDDLE);
+            assert_eq!((due.at, due.failures), (original_at + 60_000, 1));
+            due.reschedule(&POLICY, due.at, Pace::Unreachable, || MIDDLE);
+            assert_eq!((due.at, due.failures), (original_at + 180_000, 2));
+        }
+    }
+}
+
+#[test]
+fn a_finished_early_attempt_uses_the_regular_cadence() {
+    for (outcome, wait, failures) in [
+        (Pace::Settled, 30_000, 0),
+        (Pace::Waiting, 3_750, 0),
+        (Pace::Failed, 60_000, 1),
+        (Pace::Replaced, 0, 0),
+    ] {
+        let mut due = Due::new(0);
+        due.reschedule(&POLICY, 0, Pace::Reconnect(public_intent()), || MIDDLE);
+        assert!(due.start(250).is_some());
+        due.reschedule(&POLICY, 500, outcome, || MIDDLE);
+        assert_eq!((due.at, due.failures), (500 + wait, failures));
+        assert!(due.start(due.at).is_none());
+    }
+}
+
+#[test]
+fn a_peer_first_admitted_at_the_original_due_time_gets_the_regular_attempt() {
+    let mut due = Due::new(0);
+    due.reschedule(&POLICY, 0, Pace::Reconnect(public_intent()), || MIDDLE);
+    assert!(due.start(3_750).is_none());
+    due.reschedule(&POLICY, 3_750, Pace::Unreachable, || MIDDLE);
+    assert_eq!((due.at, due.failures), (63_750, 1));
+
+    let capped = PollPolicy {
+        backoff_cap: Duration::from_millis(100),
+        ..POLICY
+    };
+    let mut due = Due::new(0);
+    due.reschedule(&capped, 0, Pace::Reconnect(public_intent()), || MIDDLE);
+    assert_eq!(due.at, 100);
+    assert!(due.start(100).is_none());
+}
+
+#[tokio::test]
+async fn an_early_status_handshake_can_close_or_stall_without_spending_the_original_retry() {
+    use tokio::io::AsyncReadExt;
+    for stalls in [false, true] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let clock = Arc::new(Manual(AtomicU64::new(250)));
+        let root = tempfile::tempdir().unwrap();
+        let storage = root.path().join("gateway");
+        let peers = std::path::Path::new("peers");
+        nessa_local_storage::create_directory(&storage).unwrap();
+        nessa_local_storage::create_directory_beneath(&storage, peers).unwrap();
+        let wall = Arc::new(Ticks(AtomicU64::new(1)));
+        let records = Arc::new(
+            PeerRecords::open(
+                &storage,
+                peers,
+                Arc::new(SavedKey),
+                AudienceId::new("gateway").unwrap(),
+                wall.clone(),
+            )
+            .unwrap(),
+        );
+        let peer =
+            NativeIdentity::restore(PrivateKeyMaterial::new(zeroize::Zeroizing::new([8; 32])))
+                .unwrap();
+        let slot = records.enrolling(address, None);
+        let intent = public_intent();
+        slot.save_pending(&saved_key(), &peer.public_spki(), intent, None)
+            .unwrap();
+        slot.save_credential(
+            &CredentialId::new("credential").unwrap(),
+            &ResourceId::new("receiver").unwrap(),
+            intent,
+        )
+        .unwrap();
+        let [PeerEntry::Readable(record)] = <[PeerEntry; 1]>::try_from(records.list().unwrap())
+            .ok()
+            .unwrap()
+        else {
+            panic!("expected a readable active peer");
+        };
+        let entropy: EnrollmentEntropySource =
+            Arc::new(|| Box::new(nessa_auth::adapters::pairing::OsEntropy));
+        let (_stop, stopped) = watch::channel(false);
+        let shared = Shared {
+            commands: Arc::new(PeerCommands::new(
+                records,
+                clock.clone(),
+                Arc::new(FollowEvidence::default()),
+                Arc::new(crate::infrastructure::TcpPeerConnector),
+                entropy.clone(),
+            )),
+            inputs: PollInputs {
+                policy: POLICY,
+                wall,
+                entropy,
+                transcript_advanced: None,
+            },
+            stopped,
+        };
+        let mut due = Due::new(0);
+        due.reschedule(&POLICY, 0, Pace::Reconnect(intent), || MIDDLE);
+        let early = due.start(clock.0.load(Ordering::SeqCst)).unwrap();
+        let cycle = CycleStop::new();
+
+        let (advance, advanced) = tokio::sync::oneshot::channel();
+        let server = async {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            if stalls {
+                socket.read_u8().await.unwrap();
+                clock.0.store(early.original_at, Ordering::SeqCst);
+                let _ = advanced.await;
+            }
+        };
+        let status = async {
+            let mut changes = Vec::new();
+            let result = shared
+                .status(&record, &cycle, &mut changes, Some(early))
+                .await;
+            let _ = advance.send(());
+            assert!(changes.is_empty());
+            result
+        };
+        let (_, status) = tokio::time::timeout(Duration::from_secs(5), async {
+            tokio::join!(server, status)
+        })
+        .await
+        .expect("early status and its worker close");
+        let pace = match status {
+            Some(Err(Unread::ProbeExpired)) if stalls => Pace::ProbeDeferred,
+            Some(Err(
+                why
+                @ Unread::Status(NativeClientError::Handshake(PairingCryptoError::InvalidProof)),
+            )) if !stalls => why.retry_pace(Some(SyncState::Unreachable), || None),
+            _ => panic!("expected early status to expire or return the incomplete TLS proof"),
+        };
+        due.reschedule(&POLICY, clock.0.load(Ordering::SeqCst), pace, || {
+            panic!("keeps the original jitter")
+        });
+        assert_eq!(due.at, early.original_at);
+        assert!(due.start(early.original_at).is_none());
+    }
+}
+
+fn saved_key() -> PrivateKeyMaterial {
+    PrivateKeyMaterial::new(zeroize::Zeroizing::new([9; 32]))
+}
+
+struct SavedKey;
+impl GatewayKeyStore for SavedKey {
+    fn restore_gateway_key(
+        &self,
+        _: &AudienceId,
+        _: &dyn Clock,
+    ) -> Result<Option<PrivateKeyMaterial>, PrivateStateError> {
+        Ok(Some(saved_key()))
+    }
+    fn save_gateway_key(
+        &self,
+        _: &PrivateKeyMaterial,
+        _: &AudienceId,
+        _: &dyn Clock,
+    ) -> Result<(), PrivateStateError> {
+        Err(PrivateStateError::Unavailable)
     }
 }
 
