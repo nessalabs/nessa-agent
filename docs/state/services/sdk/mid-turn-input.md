@@ -21,14 +21,16 @@ model:
   config: tla/services/sdk/MidTurnInput.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-07T05:00:16.452Z
+  date: 2026-12-07T05:06:36.958Z
   config: tla/services/sdk/MidTurnInput.cfg
-  modelDigest: 112021cc3f4f857fa4e8d4d39c9ceaed3a2881b348ce0e3824e80f0c086a14f2
-  states: 1471
+  modelDigest: b3dc7b2b11e1fe6d8fcd088dca4e433a535aecaace63ff24edd217ea5ec4067b
+  states: 962
   held:
     - TypeOK
     - NoFold
     - NoLeak
+    - NoRegive
+    - CancelledNeverRuns
     - AnsweredRan
     - NothingStranded
   broke: []
@@ -80,28 +82,30 @@ Nothing above it sends ACP frames.
      with it.
    - `promptRequired`: the agent took nothing; the message goes as the next
      prompt.
-   - `startedNewTurn`, or `injected` after the turn already ended: the agent
-     has the message, outside any turn Nessa holds. The message is
-     **interrupted** and a restart is owed.
-   - No reply in time: Nessa cannot tell whether the agent has it. The
-     message is interrupted and a restart is owed.
+   - `startedNewTurn`, `injected` after the turn already ended, or no reply
+     in time: the agent may have the message, outside any turn Nessa holds.
+     The message ends **failed**, shown as "may not have reached the agent",
+     and a restart is owed.
 4. **A turn that ends normally answers everything that joined it.** A message
    still waiting to be steered when the turn ends goes as the next prompt.
 5. **Stop ends everything sent into the turn.** The turn and every message
-   that joined it, or waits to, end as cancelled, including one whose steer
-   still waits for its reply. Stop also reaches a steer still waiting after
-   its turn ended. Output that arrives after Stop or with no turn open is
-   dropped, never shown in a later reply and never treated as a broken
-   session.
-6. **When the agent may still hold input Nessa has ended, restart before
-   sending anything else.** A restart is owed after Stop of a turn that had
-   any steer, and in the interrupted cases above. The binding closes the
-   adapter process, which drops whatever it was going to send, and opens the
-   session again from its saved history.
-7. **An interrupted message is never sent again as a prompt.** The agent may
-   already have it in its saved history. After the restart it is resumed the
-   way any interrupted turn is: the SDK's resumption sends a continuation,
-   not the text again, so the message is answered once.
+   that joined it, or waits to, end as cancelled. When the agent may run
+   input past a cancel (a steer still waits for its reply, or Claude was
+   steered in this turn) the binding closes the adapter at once instead of
+   sending `session/cancel`; otherwise it sends the cancel and waits for the
+   prompt answer. Stop also reaches a steer still waiting after its turn
+   ended.
+6. **A restart is owed only when the agent may hold input Nessa has ended:**
+   after the kill in rule 5 (which is the restart) and in the failed cases
+   of rule 3. Reading a question from the agent owes none, nor does Stop of
+   a Codex turn whose steers were all answered. The binding restarts the
+   adapter itself, with no backoff, before it sends anything else, and opens
+   the session again from its saved history.
+7. **A message that may have reached the agent is never sent again.** The
+   agent may already hold it in its saved history, so sending it again
+   would answer it twice.
+8. **Output with no turn open is dropped.** It is never shown in a later
+   reply and never treated as a broken session.
 
 A restart costs a few seconds, and only follows Stop after a steer or a rare
 race at the end of a turn.
@@ -115,11 +119,12 @@ stateDiagram-v2
     Running --> Running: message typed / steer it when nothing is open and no steer waits
     Running --> Running: steer reply injected / message joins the turn
     Running --> Idle: prompt answered / joined messages answered, unsent ones queued
-    Running --> Stopping: Stop / cancel sent, joined messages cancelled, restart owed if any steer
+    Running --> Stopping: Stop, agent cannot outlive a cancel / cancel sent, joined messages cancelled
+    Running --> Idle: Stop, agent may outlive a cancel / adapter closed, joined messages cancelled
     Stopping --> Idle: prompt answered cancelled
-    Idle --> Idle: steer reply started a turn or injected late / message interrupted, restart owed
-    Idle --> Idle: Stop while a steer still waits / message cancelled, restart owed
-    Idle --> Idle: restart owed and nothing waits / agent restarted, pipe dropped, interrupted messages resumed
+    Idle --> Idle: steer reply started a turn, injected late, or timed out / message failed, restart owed
+    Idle --> Idle: Stop while a steer still waits / adapter closed, message cancelled
+    Idle --> Idle: restart owed and nothing waits / agent restarted, pipe dropped
 ```
 
 ## Bounded rule model
@@ -128,36 +133,40 @@ stateDiagram-v2
 (the turn, the steer waiting for its reply, the question it has read, whether
 the turn had a steer, whether a restart is owed) and the adapter's side (what
 it runs, input it has not taken yet, its steer reply) joined by one ordered
-pipe of replies, prompt answers, questions and output. The adapter takes a
-steer and writes its reply in separate steps. `Vendor` picks Claude's or
-Codex's answers. Three messages: the first prompt, one typed at any moment,
-and the next prompt, which is where leaked output would show. Stop can come
-at any moment a turn runs or a steer waits.
+pipe of replies, prompt answers, questions and output. What the agent already
+holds survives a restart, so a message given to it twice is caught. The
+adapter takes a steer and writes its reply in separate steps. `Vendor` picks
+Claude's or Codex's answers. Three messages: the first prompt, one typed at
+any moment, and the next prompt, which is where leaked output would show.
+The person can type or press Stop at any moment.
 
 | Rule | What it says |
 | --- | --- |
 | `NoFold` | Nessa never sends a prompt while the agent still runs a turn. |
 | `NoLeak` | Output Nessa shows in a turn comes from that turn's prompt or a message that joined it. |
+| `NoRegive` | A message the agent may already hold is never given to it again. |
+| `CancelledNeverRuns` | A message shown as cancelled is not waiting in the agent to run, unless the agent's own cancel covers it. |
 | `AnsweredRan` | A message counted as answered was part of a turn the agent finished. |
-| `NothingStranded` | When nothing runs, no steer waits and no restart is owed, every message is answered, cancelled, or queued to be sent. |
+| `NothingStranded` | When nothing runs, no steer waits and no restart is owed, every message is answered, cancelled, failed, or queued to be sent. |
 
 Two simplifications keep the page's check under its 2,000-state bound: the
 pipe holds one item besides the steer reply, and answering a question reaches
 the agent at once. [MidTurnInputWide.tla](../../tla/services/sdk/MidTurnInputWide.tla)
 drops both (a pipe of three, an answer that travels, two messages typed
-during the turn, plus `OneSteerAtATime`) and holds every rule at 11,420 states
-for Claude and 16,813 for Codex, checked with TLC directly:
+during the turn, plus `OneSteerAtATime`) and holds every rule at 3,360
+distinct states for Claude and 7,339 for Codex, checked with TLC directly:
 `java -cp tla2tools.jar tlc2.TLC -config MidTurnInputWide.cfg MidTurnInputWide.tla`
 (set `Vendor` in the config). A step that folds or leaks ends a run, so a
 probe's counterexample stays short.
 
 The probes in `scripts/state-docs/probes/mid-turn-input.mjs` each take one
 rule away and are caught: a prompt while a steer waits, a prompt before the
-owed restart, no restart after Stop of a steered turn, steering into a
-stopping turn, counting a late `injected` as joined, sending a
-`startedNewTurn` message again without a restart, keeping the old pipe after
-a restart, dropping a message still waiting at the end of the turn, dropping
-a `promptRequired` message, and no restart after a steer reply times out.
+owed restart, a plain cancel after Claude was steered, steering into a
+stopping turn, giving a failed message again after the restart, counting a
+late `injected` as joined, sending a `startedNewTurn` message again without
+a restart, keeping the old pipe after a restart, dropping a message still
+waiting at the end of the turn, dropping a `promptRequired` message, and no
+restart after a steer reply times out.
 
 ## Out of scope
 

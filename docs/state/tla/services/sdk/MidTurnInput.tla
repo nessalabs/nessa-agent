@@ -4,20 +4,20 @@ EXTENDS Naturals, Sequences, FiniteSets
 CONSTANTS N, Vendor, Pipe
 VARIABLES st, join, turn, cur, steer, steered, owed, nAsk,
           aAsk, aTurn, aKind, aInputs, aCancelled, aLater, aReply,
-          out, ran, leaked, folded
+          out, ran, leaked, folded, given, regiven
 vars == <<st, join, turn, cur, steer, steered, owed, nAsk,
           aAsk, aTurn, aKind, aInputs, aCancelled, aLater, aReply,
-          out, ran, leaked, folded>>
+          out, ran, leaked, folded, given, regiven>>
 adapterVars == <<aAsk, aTurn, aKind, aInputs, aCancelled, aLater, aReply>>
 Msgs == 1..N
-Ended == {"Answered", "Cancelled"}
-States == {"Unsent", "Queued", "Held", "SteerSent", "Prompted", "Injected", "Interrupted", "Answered", "Cancelled"}
+Ended == {"Answered", "Cancelled", "Failed"}
+States == {"Unsent", "Queued", "Held", "SteerSent", "Prompted", "Injected", "Answered", "Cancelled", "Failed"}
 Init ==
   /\ st = [m \in Msgs |-> IF m # 2 THEN "Queued" ELSE "Unsent"] /\ join = [m \in Msgs |-> 0]
   /\ turn = "Idle" /\ cur = 0 /\ steer = 0 /\ steered = FALSE /\ owed = FALSE /\ nAsk = FALSE
   /\ aAsk = FALSE /\ aTurn = 0 /\ aKind = "none" /\ aInputs = {} /\ aCancelled = FALSE
   /\ aLater = {} /\ aReply = <<>>
-  /\ out = << >> /\ ran = {} /\ leaked = FALSE /\ folded = FALSE
+  /\ out = << >> /\ ran = {} /\ leaked = FALSE /\ folded = FALSE /\ given = {} /\ regiven = FALSE
 Emit(r) == Len(out) < Pipe /\ out' = Append(out, r)
 
 Type(m) ==
@@ -27,6 +27,7 @@ Type(m) ==
        ELSE st' = [st EXCEPT ![m] = "Queued"] /\ UNCHANGED join
   /\ UNCHANGED <<turn, cur, steer, steered, owed, nAsk, out, ran, leaked, folded>>
   /\ UNCHANGED adapterVars
+  /\ UNCHANGED <<given, regiven>>
 
 Dispatch(m) ==
   /\ turn = "Idle" /\ steer = 0 /\ ~owed /\ st[m] = "Queued"
@@ -34,6 +35,7 @@ Dispatch(m) ==
   /\ st' = [st EXCEPT ![m] = "Prompted"] /\ join' = [join EXCEPT ![m] = 0]
   /\ turn' = "Running" /\ cur' = m /\ steered' = FALSE
   /\ folded' = (folded \/ aTurn # 0)
+  /\ given' = given \cup {m} /\ regiven' = (regiven \/ m \in given)
   /\ IF aTurn = 0
        THEN aTurn' = m /\ aKind' = "nessa" /\ aInputs' = {m} /\ aCancelled' = FALSE
        ELSE aInputs' = aInputs \cup {m} /\ UNCHANGED <<aTurn, aKind, aCancelled>>
@@ -44,6 +46,7 @@ SendSteer(m) ==
   /\ st' = [st EXCEPT ![m] = "SteerSent"] /\ steer' = m /\ steered' = TRUE
   /\ UNCHANGED <<join, turn, cur, owed, nAsk, out, ran, leaked, folded>>
   /\ UNCHANGED adapterVars
+  /\ UNCHANGED <<given, regiven>>
 
 TakeSteer ==
   /\ steer # 0 /\ aReply = <<>>
@@ -62,6 +65,8 @@ TakeSteer ==
         /\ aReply' = <<steer, "started">>
         /\ UNCHANGED aLater
   /\ UNCHANGED <<st, join, turn, cur, steer, steered, owed, nAsk, out, ran, leaked, folded, aAsk>>
+  /\ given' = (IF aTurn # 0 \/ Vendor = "codex" THEN given \cup {steer} ELSE given)
+  /\ UNCHANGED regiven
 
 Reply ==
   /\ aReply # <<>>
@@ -69,23 +74,27 @@ Reply ==
   /\ aReply' = <<>>
   /\ UNCHANGED <<st, join, turn, cur, steer, steered, owed, nAsk, ran, leaked, folded,
                  aAsk, aTurn, aKind, aInputs, aCancelled, aLater>>
+  /\ UNCHANGED <<given, regiven>>
 
 AdapterAsk ==
   /\ aTurn # 0 /\ aKind \in {"nessa", "detached"} /\ ~aCancelled /\ ~aAsk
   /\ aAsk' = TRUE /\ Emit([k |-> "ask", id |-> aTurn, v |-> "ask"])
   /\ UNCHANGED <<st, join, turn, cur, steer, steered, owed, nAsk, ran, leaked, folded,
                  aTurn, aKind, aInputs, aCancelled, aLater, aReply>>
+  /\ UNCHANGED <<given, regiven>>
 
 Answer ==
   /\ nAsk /\ nAsk' = FALSE /\ aAsk' = FALSE
   /\ UNCHANGED <<st, join, turn, cur, steer, steered, owed, out, ran, leaked, folded,
                  aTurn, aKind, aInputs, aCancelled, aLater, aReply>>
+  /\ UNCHANGED <<given, regiven>>
 
 Output(src) ==
   /\ src \in aInputs /\ ~aAsk /\ ~(aKind = "nessa" /\ src = aTurn)
   /\ Emit([k |-> "output", id |-> src, v |-> "text"])
   /\ UNCHANGED <<st, join, turn, cur, steer, steered, owed, nAsk, ran, leaked, folded>>
   /\ UNCHANGED adapterVars
+  /\ UNCHANGED <<given, regiven>>
 
 Finish ==
   /\ aTurn # 0 /\ ~aAsk
@@ -99,29 +108,42 @@ Finish ==
        ELSE aTurn' = 0 /\ aKind' = "none" /\ aInputs' = {} /\ UNCHANGED aLater
   /\ aCancelled' = FALSE
   /\ UNCHANGED <<st, join, turn, cur, steer, steered, owed, nAsk, leaked, folded, aAsk, aReply>>
+  /\ UNCHANGED <<given, regiven>>
 
 LaterJoins ==
   /\ Vendor = "claude" /\ aLater # {} /\ ~aAsk /\ ~aCancelled /\ aKind = "nessa"
   /\ aInputs' = aInputs \cup aLater /\ aLater' = {}
   /\ UNCHANGED <<st, join, turn, cur, steer, steered, owed, nAsk, out, ran, leaked, folded,
                  aAsk, aTurn, aKind, aCancelled, aReply>>
+  /\ UNCHANGED <<given, regiven>>
+
+MayOutliveCancel == steer # 0 \/ (Vendor = "claude" /\ steered)
 
 Stop ==
   /\ turn = "Running" \/ (turn = "Idle" /\ steer # 0 /\ st[steer] = "SteerSent")
-  /\ turn' = IF turn = "Running" THEN "Stopping" ELSE turn
   /\ nAsk' = FALSE
-  /\ owed' = (owed \/ steered \/ steer # 0)
-  /\ aCancelled' = (aTurn # 0 /\ aKind # "orphan")
-  /\ st' = [m \in Msgs |-> IF (join[m] = cur /\ st[m] \in {"Held", "SteerSent"}) \/ (m = steer) THEN "Cancelled" ELSE st[m]]
-  /\ UNCHANGED <<join, cur, steer, steered, out, ran, leaked, folded,
-                 aAsk, aTurn, aKind, aInputs, aLater, aReply>>
+  /\ IF MayOutliveCancel
+       THEN /\ turn' = "Idle" /\ cur' = 0 /\ steer' = 0 /\ steered' = FALSE
+            /\ st' = [m \in Msgs |-> IF (m = cur \/ join[m] = cur) /\ cur # 0 /\ st[m] \in {"Prompted", "Injected", "Held", "SteerSent"}
+                                        THEN "Cancelled"
+                                        ELSE IF m = steer THEN "Cancelled" ELSE st[m]]
+            /\ aAsk' = FALSE /\ aTurn' = 0 /\ aKind' = "none" /\ aInputs' = {} /\ aCancelled' = FALSE
+            /\ aLater' = {} /\ aReply' = <<>> /\ out' = << >>
+            /\ UNCHANGED <<join, owed, ran, leaked, folded>>
+       ELSE /\ turn' = "Stopping"
+            /\ aCancelled' = (aTurn # 0 /\ aKind # "orphan")
+            /\ st' = [m \in Msgs |-> IF join[m] = cur /\ st[m] = "Held" THEN "Cancelled" ELSE st[m]]
+            /\ UNCHANGED <<join, cur, steer, steered, owed, out, ran, leaked, folded,
+                           aAsk, aTurn, aKind, aInputs, aLater, aReply>>
+  /\ UNCHANGED <<given, regiven>>
 
 SteerTimeout ==
   /\ steer # 0
-  /\ st' = [st EXCEPT ![steer] = IF @ = "Cancelled" THEN @ ELSE "Interrupted"]
+  /\ st' = [st EXCEPT ![steer] = IF @ = "Cancelled" THEN @ ELSE "Failed"]
   /\ steer' = 0 /\ owed' = TRUE
   /\ UNCHANGED <<join, turn, cur, steered, nAsk, out, ran, leaked, folded>>
   /\ UNCHANGED adapterVars
+  /\ UNCHANGED <<given, regiven>>
 
 Settle(t, how) ==
   [m \in Msgs |-> IF (m = t \/ join[m] = t) /\ st[m] \in {"Prompted", "Injected"} THEN how
@@ -133,8 +155,7 @@ ReadOutput(r) ==
   /\ UNCHANGED <<st, join, turn, cur, steer, steered, owed, nAsk>>
 ReadAsk(r) ==
   /\ nAsk' = (turn = "Running" /\ r.id = cur)
-  /\ owed' = (owed \/ steer # 0)
-  /\ UNCHANGED <<st, join, turn, cur, steer, steered, leaked>>
+  /\ UNCHANGED <<st, join, turn, cur, steer, steered, owed, leaked>>
 ReadResp(r) ==
   /\ turn' = "Idle" /\ cur' = 0
   /\ st' = Settle(cur, IF r.v = "end" /\ turn = "Running" THEN "Answered" ELSE "Cancelled")
@@ -153,7 +174,7 @@ ReadReply(r) ==
                    [] r.v = "promptRequired" ->
                         st' = [st EXCEPT ![s] = "Queued"] /\ join' = [join EXCEPT ![s] = 0] /\ UNCHANGED owed
                    [] OTHER ->
-                        st' = [st EXCEPT ![s] = "Interrupted"] /\ join' = [join EXCEPT ![s] = 0] /\ owed' = TRUE
+                        st' = [st EXCEPT ![s] = "Failed"] /\ join' = [join EXCEPT ![s] = 0] /\ owed' = TRUE
   /\ UNCHANGED <<turn, cur, steered, nAsk, leaked>>
 
 Read ==
@@ -164,14 +185,15 @@ Read ==
          [] r.k = "resp" -> ReadResp(r)
          [] r.k = "reply" -> ReadReply(r)
   /\ UNCHANGED <<ran, folded>> /\ UNCHANGED adapterVars
+  /\ UNCHANGED <<given, regiven>>
 
 Restart ==
   /\ owed /\ turn = "Idle" /\ steer = 0
   /\ owed' = FALSE /\ nAsk' = FALSE /\ steered' = FALSE
-  /\ st' = [m \in Msgs |-> IF st[m] = "Interrupted" THEN "Queued" ELSE st[m]]
   /\ aAsk' = FALSE /\ aTurn' = 0 /\ aKind' = "none" /\ aInputs' = {} /\ aCancelled' = FALSE
   /\ aLater' = {} /\ aReply' = <<>> /\ out' = << >>
-  /\ UNCHANGED <<join, turn, cur, steer, ran, leaked, folded>>
+  /\ UNCHANGED <<st, join, turn, cur, steer, ran, leaked, folded>>
+  /\ UNCHANGED <<given, regiven>>
 
 Next ==
   /\ ~folded /\ ~leaked
@@ -185,6 +207,9 @@ TypeOK ==
   /\ turn \in {"Idle", "Running", "Stopping"} /\ cur \in 0..N /\ steer \in 0..N
 NoFold == ~folded
 NoLeak == ~leaked
+NoRegive == ~regiven
+CancelledNeverRuns ==
+  \A m \in Msgs : st[m] = "Cancelled" => (m \notin aInputs \cup aLater \/ (aCancelled /\ aKind = "nessa"))
 AnsweredRan == \A m \in Msgs : st[m] = "Answered" => m \in ran
 NothingStranded ==
   (turn = "Idle" /\ steer = 0 /\ ~owed) => \A m \in Msgs : st[m] \in Ended \cup {"Unsent", "Queued"}

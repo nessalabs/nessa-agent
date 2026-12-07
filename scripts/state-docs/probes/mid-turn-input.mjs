@@ -17,7 +17,7 @@ export const probes = [
       spec.replace(dispatchGuard, `  /\\ turn = "Idle" /\\ ~owed /\\ st[m] = "Queued"`),
   },
   {
-    document: claude,
+    document: codex,
     name: "Send the next prompt before the owed restart",
     expectedRules: ["NoFold"],
     mutate: (spec) =>
@@ -28,14 +28,29 @@ export const probes = [
   },
   {
     document: claude,
-    name: "Owe no restart when Stop follows an injected steer",
-    expectedRules: ["NoFold"],
+    name: "Only cancel when Stop follows a Claude steer",
+    expectedRules: ["CancelledNeverRuns"],
     mutate: (spec) =>
       spec.replace(
-        `  /\\ owed' = (owed \\/ steered \\/ steer # 0)`,
-        `  /\\ owed' = (owed \\/ steer # 0)`,
+        `MayOutliveCancel == steer # 0 \\/ (Vendor = "claude" /\\ steered)`,
+        `MayOutliveCancel == steer # 0`,
       ),
   },
+  ...both({
+    name: "Send a message that may have reached the agent again after the restart",
+    claude: ["NoRegive"],
+    codex: ["NoRegive"],
+    mutate: (spec) =>
+      spec
+        .replace(
+          `  /\\ owed' = FALSE /\\ nAsk' = FALSE /\\ steered' = FALSE\n`,
+          `  /\\ owed' = FALSE /\\ nAsk' = FALSE /\\ steered' = FALSE\n  /\\ st' = [m \\in Msgs |-> IF st[m] = "Failed" THEN "Queued" ELSE st[m]]\n`,
+        )
+        .replace(
+          `  /\\ UNCHANGED <<st, join, turn, cur, steer, ran, leaked, folded>>`,
+          `  /\\ UNCHANGED <<join, turn, cur, steer, ran, leaked, folded>>`,
+        ),
+  }),
   {
     document: claude,
     name: "Steer a message typed after Stop into the stopping turn",
@@ -71,7 +86,7 @@ export const probes = [
     expectedRules: ["NoFold"],
     mutate: (spec) =>
       spec.replace(
-        `                        st' = [st EXCEPT ![s] = "Interrupted"] /\\ join' = [join EXCEPT ![s] = 0] /\\ owed' = TRUE`,
+        `                        st' = [st EXCEPT ![s] = "Failed"] /\\ join' = [join EXCEPT ![s] = 0] /\\ owed' = TRUE`,
         `                        st' = [st EXCEPT ![s] = "Queued"] /\\ join' = [join EXCEPT ![s] = 0] /\\ UNCHANGED owed`,
       ),
   },
@@ -105,14 +120,14 @@ export const probes = [
         `                        UNCHANGED <<st, join, owed>>`,
       ),
   },
-  ...both({
+  {
+    document: codex,
     name: "Owe no restart when a steer's reply times out",
-    claude: ["NothingStranded"],
-    codex: ["NothingStranded"],
+    expectedRules: ["NoFold", "NoLeak"],
     mutate: (spec) =>
       spec.replace(
         `  /\\ steer' = 0 /\\ owed' = TRUE`,
         `  /\\ steer' = 0 /\\ UNCHANGED owed`,
       ),
-  }),
+  },
 ]

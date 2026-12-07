@@ -16,14 +16,16 @@ model:
   config: tla/services/sdk/MidTurnInputCodex.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-07T05:00:15.464Z
+  date: 2026-12-07T05:06:35.967Z
   config: tla/services/sdk/MidTurnInputCodex.cfg
-  modelDigest: 6d10951b109eabdfe37398165528809c992d67d107f0ecf2713ef037ee9a499a
-  states: 1695
+  modelDigest: def09a484af4e7c19e09966d97c98a24e35422cfc81d8f3bf0cd5a6e10023557
+  states: 1521
   held:
     - TypeOK
     - NoFold
     - NoLeak
+    - NoRegive
+    - CancelledNeverRuns
     - AnsweredRan
     - NothingStranded
   broke: []
@@ -39,6 +41,12 @@ page checks the same model, copied as
 codex-acp answers a steer that finds no running turn by starting a turn of
 its own (`startedNewTurn`). That turn ends with no prompt answer, so Nessa
 cannot tell when the agent is free again, and a prompt sent while it runs
-would be folded into it. The binding therefore marks the message
-interrupted, restarts the agent, and resumes it. The probe that sends the
-message again without a restart breaks `NoFold` here.
+would be folded into it. The binding therefore ends the message as failed
+("may not have reached the agent"), never sends it again, and restarts the
+agent before the next prompt. The probe that sends the message again without
+a restart breaks `NoFold` here.
+
+On Codex, Stop while a steer waits for its reply would also be safe with a
+plain cancel: the late reply owes a restart anyway. The binding still closes
+the adapter at once, so the message shows as cancelled, the way Stop reads
+on Claude, instead of failing a moment later.
