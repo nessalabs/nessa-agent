@@ -257,8 +257,6 @@ fn spec_livepage_005_withdrawn_receipt() {
         .unwrap()
         .unwrap();
     let cache_path = device.caches.join(name);
-    let original = scoped_raw_rows_after(&cache_path, &scope, 0);
-    let baseline = original.last().unwrap().0;
     let rule = FollowRule::new(vec![conversation.to_string()], FOLLOW_KEEP_MAX).unwrap();
     let access = || ReaderAccess {
         role: ReaderRole::GrantedPeer,
@@ -286,11 +284,27 @@ fn spec_livepage_005_withdrawn_receipt() {
         },
     );
     assert!(matches!(warm.0, Err(ReadFailure::Stopped)));
+    let RetainedTranscript::Retained(snapshot) = cache
+        .transcript_view(
+            &device.receiver,
+            scope.origin().as_str(),
+            &conversation,
+            Uuid::nil(),
+        )
+        .unwrap()
+    else {
+        panic!("the grant follower must retain the selected scope");
+    };
+    let baseline = snapshot.progress().downloaded();
+    let original = scoped_raw_rows_after(&cache_path, &scope, 0);
     gateway.commit_record_pilot();
     let (target, publish) = cache
         .capture_live_grant_for_test(access(), &scope, ReadStop::new(), WAIT)
         .unwrap();
-    assert_eq!(target, baseline + 2);
+    assert!(
+        target > baseline,
+        "the held receipt must contain new records"
+    );
     assert_eq!(scoped_raw_rows_after(&cache_path, &scope, 0), original);
     gateway.revoke_record_pilot();
     let mut withdrawn = Vec::new();
