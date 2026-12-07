@@ -90,6 +90,9 @@ export default async function sharedChatStep(run, step, failures) {
     }, 15_000)
     if (!synced)
       throw new Error("the follower did not finish the initial shared chat copy")
+    const pilot = run.desktopLiveRecord
+      ? await armedLivePage(run.stack.gateway.log, grantor.log, opened.id)
+      : undefined
     const marker = `Grantor follow-up ${randomUUID()}`
     await grantor.client.conversation.submit(
       grantor.client.conversation.prepare(opened.id, marker),
@@ -109,6 +112,7 @@ export default async function sharedChatStep(run, step, failures) {
     )
     if (!painted)
       throw new Error("the saved follow-up never appeared once in the open pane")
+    if (pilot) await pilot.paint()
     if (run.evidence)
       await run.page.screenshot({
         path: join(run.evidence, `shared-chat-follow-up-${run.engine}-${step.index}.png`),
@@ -136,6 +140,20 @@ export default async function sharedChatStep(run, step, failures) {
     const grantorView = await grantor.client.conversation.read(opened.id)
     if (JSON.stringify(grantorView).includes(note))
       failures.push("the follower's note was written on the grantor")
+    if (pilot) {
+      await openStressConversation(run.page, run.main.id, run.main.title)
+      const hidden = `Grantor follow-up after leaving the pane ${randomUUID()}`
+      await grantor.client.conversation.submit(
+        grantor.client.conversation.prepare(opened.id, hidden),
+      )
+      const resumed = await waitFor(async () => {
+        const view = await run.client.conversation.read(opened.id)
+        return said(view).includes(hidden) && pilot.productResumed()
+      }, 25_000)
+      if (!resumed)
+        throw new Error("Product did not resume after focus left the warm pane")
+      process.stderr.write("shared chat focus switch restored Product copying\n")
+    }
     await grantor.client.conversation.unshare(opened.id, opened.credentialId)
     const gone = await waitFor(
       async () => (await sessionRow(run.page, opened.id).count()) === 0,
@@ -153,6 +171,39 @@ export default async function sharedChatStep(run, step, failures) {
         failures.push(`linking was not turned back off: ${error.message ?? error}`)
       })
     await grantor.close()
+  }
+}
+
+async function armedLivePage(followerLog, originLog, id) {
+  const lines = (log, message) =>
+    log()
+      .split("\n")
+      .filter((line) => line.includes(id) && line.includes(message))
+  const productRequests = () => lines(originLog, "Product record request").length
+  const liveCommits = () => lines(followerLog, "retained LivePage committed").length
+  const armed = await waitFor(
+    async () =>
+      lines(followerLog, "retained LivePage accepted").some((line) =>
+        line.includes('route="direct"'),
+      ) && lines(followerLog, "retained LivePage arming").length > 0,
+    25_000,
+  )
+  if (!armed) throw new Error("the focused retained chat never armed direct LivePage")
+  const productBefore = productRequests()
+  const liveBefore = liveCommits()
+  return {
+    async paint() {
+      const advanced = await waitFor(async () => liveCommits() > liveBefore, 2_000)
+      const requests = productRequests() - productBefore
+      if (!advanced || requests !== 0)
+        throw new Error(
+          `focus delivery had ${liveCommits() - liveBefore} LivePage commits and ${requests} Product requests`,
+        )
+      process.stderr.write(
+        `shared chat visible paint: ${liveCommits() - liveBefore} LivePage commits, ${requests} Product requests\n`,
+      )
+    },
+    productResumed: () => productRequests() > productBefore,
   }
 }
 
@@ -175,12 +226,20 @@ async function startGrantor(run) {
       model: launch.command.model,
       mcpServers: [],
       signedOut: true,
-      native: { enabled: true, listenAddress: address },
+      native: {
+        enabled: true,
+        listenAddress: address,
+        ...(run.desktopLiveRecord ? { recordCarrier: true } : {}),
+      },
+      environment: run.desktopLiveRecord
+        ? { RUST_LOG: "info,nessa_gateway::product::record_read::dispatch=debug" }
+        : undefined,
     })
     const client = await connectClient(gateway, "shared-chat-grantor", "panel")
     return {
       client,
       address,
+      log: gateway.log,
       close: async () => {
         client.close()
         await gateway.stop()
