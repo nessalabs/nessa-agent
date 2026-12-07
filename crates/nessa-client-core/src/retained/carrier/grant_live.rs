@@ -1,0 +1,390 @@
+use super::*;
+use crate::protected::DeadlineStream;
+use crate::read_only_sync::application::driver::finish_records;
+use crate::retained::CachedProgress;
+use nessa_sync::replication::application::{
+    Access, OpenRecordSource, ReplicaStore, ScopeAuthorizer,
+};
+use nessa_sync::replication::domain::{
+    validate_open_page, Checkpoint, OpenPageRequest, OpenedPage,
+};
+use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
+use std::thread;
+
+/// One explicitly selected held grant and the lifetime of its requesting view.
+#[derive(Clone)]
+pub struct GrantLiveSelection {
+    /// Exact scope selected by the admitted view.
+    pub scope: Scope,
+    /// Closing the selection fences a received page before publication.
+    pub lifetime: Arc<ReadStop>,
+}
+
+pub(in crate::retained) struct GrantLiveSchedule {
+    selection: GrantLiveSelection,
+    worker: Option<GrantLiveWorker>,
+}
+
+impl GrantLiveSchedule {
+    pub(in crate::retained) fn owns(&self, conversation: &str) -> bool {
+        self.selection.scope.stream().as_str() == conversation
+    }
+
+    pub(in crate::retained) fn retire(&mut self) {
+        self.worker = None;
+    }
+}
+
+impl RetainedCache {
+    pub(in crate::retained) fn service_live_grant<'scope, 'env: 'scope>(
+        &mut self,
+        workers: &'scope thread::Scope<'scope, 'env>,
+        access: ReaderAccess<'env>,
+        selected: Option<GrantLiveSelection>,
+        schedule: &mut Option<GrantLiveSchedule>,
+        budget: Duration,
+    ) -> Result<(), ReadFailure> {
+        let Some(selected) = selected.filter(|selected| {
+            !selected.lifetime.is_stopped() && selected.scope.receiver().as_str() == access.receiver
+        }) else {
+            *schedule = None;
+            return Ok(());
+        };
+        let same = schedule.as_ref().is_some_and(|running| {
+            running.selection.scope == selected.scope
+                && Arc::ptr_eq(&running.selection.lifetime, &selected.lifetime)
+        });
+        if !same {
+            *schedule = None;
+            if !self.has_live_grant(&selected.scope)? {
+                return Ok(());
+            }
+            let stop = ReadStop::new();
+            let worker = GrantLiveWorker::start(
+                workers,
+                self,
+                access,
+                selected.scope.clone(),
+                stop,
+                budget,
+            )?;
+            *schedule = Some(GrantLiveSchedule {
+                selection: selected,
+                worker: Some(worker),
+            });
+        }
+        let Some(running) = schedule.as_mut() else {
+            return Ok(());
+        };
+        if let Some(worker) = running.worker.as_mut() {
+            match worker.tick(self, &running.selection.scope, &running.selection.lifetime) {
+                Ok(advanced) => self.progressed |= advanced,
+                Err(error) => {
+                    tracing::debug!(?error, "selected retained live route ended");
+                    running.retire();
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+struct PendingPage {
+    saved: CachedProgress,
+    grant_revision: i64,
+    request: OpenPageRequest,
+    limits: Limits,
+}
+
+struct ReceivedPage {
+    pending: PendingPage,
+    page: OpenedPage,
+}
+
+pub(in crate::retained) struct GrantLiveWorker {
+    stop: Arc<ReadStop>,
+    requests: SyncSender<PendingPage>,
+    replies: Receiver<Result<ReceivedPage, ReadFailure>>,
+    armed: bool,
+}
+
+impl GrantLiveWorker {
+    pub(in crate::retained) fn start<'scope, 'env: 'scope>(
+        workers: &'scope thread::Scope<'scope, 'env>,
+        cache: &RetainedCache,
+        access: ReaderAccess<'env>,
+        scope: Scope,
+        stop: Arc<ReadStop>,
+        budget: Duration,
+    ) -> Result<Self, ReadFailure> {
+        let (requests, incoming) = mpsc::sync_channel(1);
+        let (outgoing, replies) = mpsc::sync_channel(1);
+        let clock = cache.clock.clone();
+        let ended = stop.clone();
+        thread::Builder::new()
+            .name("nessa-retained-live-page".to_owned())
+            .spawn_scoped(workers, move || {
+                let result = (|| {
+                    let (io, _) = RetainedCache::select_record_carrier(
+                        clock,
+                        access,
+                        &scope,
+                        ended,
+                        budget,
+                        RecordCarrierMode::LivePage,
+                    )?;
+                    let session = bind_record(io, &scope)?;
+                    let route = if access.relay.is_some() {
+                        "relay"
+                    } else {
+                        "direct"
+                    };
+                    tracing::info!(
+                        route,
+                        conversation = scope.stream().as_str(),
+                        "retained LivePage accepted"
+                    );
+                    let outcome = receive_pages(&session, incoming, &outgoing);
+                    let _ = session.close();
+                    outcome
+                })();
+                if let Err(error) = result {
+                    let _ = outgoing.try_send(Err(error));
+                }
+            })
+            .map_err(|_| ReadFailure::Unreachable)?;
+        Ok(Self {
+            stop,
+            requests,
+            replies,
+            armed: false,
+        })
+    }
+
+    pub(in crate::retained) fn tick(
+        &mut self,
+        cache: &mut RetainedCache,
+        scope: &Scope,
+        lifetime: &ReadStop,
+    ) -> Result<bool, ReadFailure> {
+        if self.stop.is_stopped() || lifetime.is_stopped() {
+            return Err(ReadFailure::Stopped);
+        }
+        let advanced = match self.replies.try_recv() {
+            Ok(Ok(received)) => {
+                self.armed = false;
+                cache.publish_grant_page(received, lifetime)?
+            }
+            Ok(Err(error)) => return Err(error),
+            Err(TryRecvError::Empty) => false,
+            Err(TryRecvError::Disconnected) => return Err(ReadFailure::Unreachable),
+        };
+        if !self.armed {
+            let Some(pending) = cache.prepare_grant_page(scope)? else {
+                return Err(ReadFailure::Refused);
+            };
+            self.requests
+                .try_send(pending)
+                .map_err(|_| ReadFailure::Unreachable)?;
+            self.armed = true;
+        }
+        Ok(advanced)
+    }
+}
+
+impl Drop for GrantLiveWorker {
+    fn drop(&mut self) {
+        self.stop.stop();
+    }
+}
+
+fn receive_pages(
+    session: &CapabilityRecordSession<RecordIo<DeadlineStream>>,
+    requests: Receiver<PendingPage>,
+    replies: &SyncSender<Result<ReceivedPage, ReadFailure>>,
+) -> Result<(), ReadFailure> {
+    let (mut authorizer, mut source) = session.live_parts();
+    for pending in requests {
+        let received = receive_page(&mut authorizer, &mut source, pending)?;
+        if replies.try_send(Ok(received)).is_err() {
+            break;
+        }
+    }
+    Ok(())
+}
+
+fn receive_page(
+    authorizer: &mut impl ScopeAuthorizer,
+    source: &mut impl OpenRecordSource,
+    pending: PendingPage,
+) -> Result<ReceivedPage, ReadFailure> {
+    match authorizer.authorize(&pending.request.scope) {
+        Access::Allowed(current) if current == pending.request.scope => {}
+        Access::Allowed(_) | Access::IdentityChanged => return Err(ReadFailure::ResetRequired),
+        Access::Denied => return Err(ReadFailure::Refused),
+        Access::InvalidResponse => return Err(ReadFailure::Protocol),
+        Access::Unverifiable => return Err(ReadFailure::Unreachable),
+    }
+    tracing::debug!(
+        conversation = pending.request.scope.stream().as_str(),
+        after = pending.request.after,
+        "retained LivePage arming"
+    );
+    let page = source
+        .open_page(&pending.request)
+        .map_err(|error| bind_failure(RecordSessionError::Source(error)))?;
+    Ok(ReceivedPage { pending, page })
+}
+
+impl RetainedCache {
+    pub(in crate::retained) fn has_live_grant(
+        &mut self,
+        scope: &Scope,
+    ) -> Result<bool, ReadFailure> {
+        self.read_live_grant(scope).map(|current| current.is_some())
+    }
+
+    fn read_live_grant(
+        &mut self,
+        scope: &Scope,
+    ) -> Result<Option<(i64, CachedProgress)>, ReadFailure> {
+        let grants = self
+            .cache
+            .grant_present(scope.receiver().as_str())
+            .map_err(|error| cache_failure(&error))?;
+        let Some((_, _, revision)) = grants
+            .iter()
+            .find(|(conversation, _, _)| conversation == scope.stream().as_str())
+        else {
+            return Ok(None);
+        };
+        match self.cache.retained_transcript_progress(
+            scope.receiver(),
+            scope.origin(),
+            scope.stream(),
+        ) {
+            Ok(Some(saved)) if saved.scope == *scope => Ok(Some((*revision, saved))),
+            Ok(_) | Err(CacheError::Fenced) => Ok(None),
+            Err(error) => Err(cache_failure(&error)),
+        }
+    }
+
+    #[cfg(feature = "test-support")]
+    #[doc(hidden)]
+    pub fn capture_live_grant_for_test(
+        &mut self,
+        access: ReaderAccess<'_>,
+        scope: &Scope,
+        stop: Arc<ReadStop>,
+        budget: Duration,
+    ) -> Result<
+        (
+            u64,
+            impl FnOnce(&mut Self, &ReadStop) -> Result<bool, ReadFailure> + use<>,
+        ),
+        ReadFailure,
+    > {
+        let pending = self
+            .prepare_grant_page(scope)?
+            .ok_or(ReadFailure::Refused)?;
+        let (io, _) = Self::select_record_carrier(
+            self.clock.clone(),
+            access,
+            scope,
+            stop,
+            budget,
+            RecordCarrierMode::LivePage,
+        )?;
+        let session = bind_record(io, scope)?;
+        let (mut authorizer, mut source) = session.live_parts();
+        let received = receive_page(&mut authorizer, &mut source, pending);
+        let _ = session.close();
+        let received = received?;
+        Ok((
+            received.page.target,
+            move |cache: &mut Self, lifetime: &ReadStop| {
+                cache.publish_grant_page(received, lifetime)
+            },
+        ))
+    }
+
+    fn prepare_grant_page(&mut self, scope: &Scope) -> Result<Option<PendingPage>, ReadFailure> {
+        let Some((grant_revision, saved)) = self.read_live_grant(scope)? else {
+            return Ok(None);
+        };
+        let limits = self.policy.suffix_page();
+        let request = OpenPageRequest {
+            scope: scope.clone(),
+            after: saved.downloaded,
+            max_records: limits.max_records(),
+            max_payload_bytes: limits.max_payload_bytes(),
+            max_record_bytes: limits.max_record_bytes(),
+        };
+        Ok(Some(PendingPage {
+            saved,
+            grant_revision,
+            request,
+            limits,
+        }))
+    }
+
+    fn publish_grant_page(
+        &mut self,
+        received: ReceivedPage,
+        stop: &ReadStop,
+    ) -> Result<bool, ReadFailure> {
+        let ReceivedPage { pending, page } = received;
+        let scope = &pending.request.scope;
+        let Some((revision, saved)) = self.read_live_grant(scope)? else {
+            return Err(ReadFailure::Refused);
+        };
+        if revision != pending.grant_revision || saved != pending.saved {
+            return Err(ReadFailure::Refused);
+        }
+        let expected = Checkpoint::new(saved.scope, saved.downloaded);
+        let refused = Cell::new(false);
+        let result = {
+            let mut records = self.cache.records_with_admission(|_| {
+                let gate = stop.publication_lock();
+                if stop.is_stopped() {
+                    refused.set(true);
+                    return Err(CacheError::Unavailable);
+                }
+                Ok(gate)
+            });
+            let page = (|| {
+                let loaded = records.load(scope).map_err(SyncError::Store)?;
+                if loaded.as_ref() != Some(&expected) {
+                    return Err(SyncError::Store(StoreError::Failed));
+                }
+                let (head, plan) =
+                    validate_open_page(&expected, &pending.request, page, pending.limits).map_err(
+                        |error| {
+                            match error {
+                        nessa_sync::replication::domain::ValidationError::HeadBehindProgress => {
+                            SyncError::SourceBehindCheckpoint
+                        }
+                        other => SyncError::Validation(other),
+                    }
+                        },
+                    )?;
+                let position = plan.as_ref().map(|plan| plan.next().position());
+                if let Some(plan) = plan {
+                    records.apply(plan).map_err(SyncError::Store)?;
+                }
+                Ok((head, position))
+            })();
+            finish_records(scope, &mut records, None, page)
+        };
+        let refusal = refused.get().then_some(ReadFailure::Stopped);
+        let position = self.finish_selected_record_read(result, refusal)?;
+        if let Some(position) = position {
+            tracing::debug!(
+                conversation = scope.stream().as_str(),
+                position,
+                "retained LivePage committed"
+            );
+        }
+        Ok(position.is_some())
+    }
+}

@@ -155,3 +155,161 @@ fn spec_livepage_002_refused() {
     exercise(false, true);
     exercise(true, true);
 }
+
+#[test]
+fn spec_livepage_004_grant_control() {
+    use nessa_client_core::retained::{FollowRule, GrantLiveSelection, FOLLOW_KEEP_MAX};
+
+    let directory = tempfile::tempdir().unwrap();
+    let (mut gateway, device) =
+        Device::start_with(directory.path(), Gateway::start_direct_record_pilot);
+    let setup: Setup =
+        serde_json::from_slice(&std::fs::read(device.root.join("setup.json")).unwrap()).unwrap();
+    let conversation = ConversationId::new(&setup.conversation).unwrap();
+    let name = "retained-live-grant.sqlite3";
+    let mut cache = device.cache(name);
+    assert!(
+        completion::finish(|budget| device.read_for(&mut cache, device.address, None, budget, 8))
+            .unwrap()
+            .complete
+    );
+    let scope = cache
+        .held_joined_record_scope(&device.receiver, &conversation)
+        .unwrap()
+        .unwrap();
+    let selection = GrantLiveSelection {
+        scope: scope.clone(),
+        lifetime: ReadStop::new(),
+    };
+    cache.select_live_grants(move || Some(selection.clone()));
+    let rule = FollowRule::new(vec![conversation.to_string()], FOLLOW_KEEP_MAX).unwrap();
+    let pending = device.root.join("live-head.pending");
+    let observed = pending.with_extension("observed");
+    std::fs::write(device.root.join("live-head.pause"), []).unwrap();
+    let stop = ReadStop::new();
+    let (revoked, observe_revoke) = std::sync::mpsc::channel();
+    let mut withdrawn = Vec::new();
+    let mut synced = false;
+    let receipt = std::thread::scope(|threads| {
+        let stop_at_deadline = stop.clone();
+        threads.spawn(move || {
+            wait_for_capture(&observed);
+            gateway.revoke_record_pilot();
+            let result = observe_revoke.recv_timeout(Duration::from_secs(8));
+            stop_at_deadline.stop();
+            assert!(
+                result.is_ok(),
+                "grant control must withdraw while the live source is still held"
+            );
+        });
+        cache.follow_grants(
+            ReaderAccess {
+                role: ReaderRole::GrantedPeer,
+                address: device.address,
+                relay: None,
+                identity: &device.identity,
+                pin: device.pin,
+                credential: &device.credential,
+                receiver: &device.receiver,
+                access_epoch: device.access_epoch,
+                client_id: "live-grant-control",
+            },
+            &rule,
+            &stop,
+            Duration::from_secs(30),
+            1,
+            &mut withdrawn,
+            |_| {
+                let _ = revoked.send(());
+            },
+            |_| {
+                if !synced {
+                    synced = true;
+                    std::fs::write(&pending, []).unwrap();
+                }
+            },
+        )
+    });
+    assert!(matches!(receipt.0, Ok(_) | Err(ReadFailure::Stopped)));
+    assert_eq!(withdrawn, [conversation.to_string()]);
+    assert!(scoped_raw_rows_after(&device.caches.join(name), &scope, 0).is_empty());
+}
+
+#[test]
+fn spec_livepage_005_withdrawn_receipt() {
+    use nessa_client_core::retained::{FollowRule, FOLLOW_KEEP_MAX};
+
+    let directory = tempfile::tempdir().unwrap();
+    let (mut gateway, device) =
+        Device::start_with(directory.path(), Gateway::start_direct_record_pilot);
+    let setup: Setup =
+        serde_json::from_slice(&std::fs::read(device.root.join("setup.json")).unwrap()).unwrap();
+    let conversation = ConversationId::new(&setup.conversation).unwrap();
+    let name = "retained-live-receipt.sqlite3";
+    let mut cache = device.cache(name);
+    assert!(
+        completion::finish(|budget| device.read_for(&mut cache, device.address, None, budget, 8))
+            .unwrap()
+            .complete
+    );
+    let scope = cache
+        .held_joined_record_scope(&device.receiver, &conversation)
+        .unwrap()
+        .unwrap();
+    let cache_path = device.caches.join(name);
+    let original = scoped_raw_rows_after(&cache_path, &scope, 0);
+    let baseline = original.last().unwrap().0;
+    let rule = FollowRule::new(vec![conversation.to_string()], FOLLOW_KEEP_MAX).unwrap();
+    let access = || ReaderAccess {
+        role: ReaderRole::GrantedPeer,
+        address: device.address,
+        relay: None,
+        identity: &device.identity,
+        pin: device.pin,
+        credential: &device.credential,
+        receiver: &device.receiver,
+        access_epoch: device.access_epoch,
+        client_id: "live-grant-receipt",
+    };
+    let stop = ReadStop::new();
+    let warm = cache.follow_grants(
+        access(),
+        &rule,
+        &stop,
+        WAIT,
+        1,
+        &mut Vec::new(),
+        |_| {},
+        |count| {
+            assert_eq!(count, 1);
+            stop.stop();
+        },
+    );
+    assert!(matches!(warm.0, Err(ReadFailure::Stopped)));
+    gateway.commit_record_pilot();
+    let (target, publish) = cache
+        .capture_live_grant_for_test(access(), &scope, ReadStop::new(), WAIT)
+        .unwrap();
+    assert_eq!(target, baseline + 2);
+    assert_eq!(scoped_raw_rows_after(&cache_path, &scope, 0), original);
+    gateway.revoke_record_pilot();
+    let mut withdrawn = Vec::new();
+    let stop = ReadStop::new();
+    let revoke = cache.follow_grants(
+        access(),
+        &rule,
+        &stop,
+        WAIT,
+        1,
+        &mut withdrawn,
+        |_| stop.stop(),
+        |_| {},
+    );
+    assert!(matches!(revoke.0, Ok(_) | Err(ReadFailure::Stopped)));
+    assert_eq!(withdrawn, [conversation.to_string()]);
+    assert_eq!(
+        publish(&mut cache, &ReadStop::new()),
+        Err(ReadFailure::Refused)
+    );
+    assert!(scoped_raw_rows_after(&cache_path, &scope, 0).is_empty());
+}

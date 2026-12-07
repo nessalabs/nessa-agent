@@ -214,6 +214,7 @@ pub struct PeerArtifact<'a> {
 /// What a reader presents and reads as: its key, the gateway key it pinned,
 /// and the credential, receiver and access epoch its latest Active status
 /// named.
+#[derive(Clone, Copy)]
 pub struct ReaderAccess<'a> {
     /// Which existing catalogue selector this authenticated reader uses.
     pub role: ReaderRole,
@@ -791,6 +792,11 @@ impl GatewayStream for Socket {
 #[path = "retained/carrier.rs"]
 mod carrier;
 #[cfg(feature = "joined-record-pilot")]
+pub use carrier::grant_live::GrantLiveSelection;
+#[cfg(feature = "joined-record-pilot")]
+type GrantLiveTarget = Arc<dyn Fn() -> Option<GrantLiveSelection> + Send + Sync>;
+
+#[cfg(feature = "joined-record-pilot")]
 pub use carrier::{LiveRecordDelivery, RetainedLiveRecords};
 
 /// A complete frame continues the staged prefix only when it names the same
@@ -902,11 +908,22 @@ pub struct RetainedCache {
     /// The read in progress has saved something: catalogue or transcript
     /// progress moved, or a conversation was withdrawn.
     progressed: bool,
+    #[cfg(feature = "joined-record-pilot")]
+    grant_live: Option<GrantLiveTarget>,
 }
 impl RetainedCache {
     /// Reports each newly committed semantic advance to the observer of this cache.
     pub fn on_transcript_advanced(&mut self, notify: TranscriptAdvanced) {
         self.cache.on_transcript_advanced(notify);
+    }
+
+    /// Supply the currently leased live grant when this cache follows grants.
+    #[cfg(feature = "joined-record-pilot")]
+    pub fn select_live_grants(
+        &mut self,
+        selected: impl Fn() -> Option<GrantLiveSelection> + Send + Sync + 'static,
+    ) {
+        self.grant_live = Some(Arc::new(selected));
     }
 
     /// Drive one local-fixture record page through the existing retained pass
@@ -1002,6 +1019,8 @@ impl RetainedCache {
             wall,
             clock,
             progressed: false,
+            #[cfg(feature = "joined-record-pilot")]
+            grant_live: None,
         })
     }
 
@@ -1142,16 +1161,22 @@ impl RetainedCache {
                 .elapsed_ms()
                 .saturating_add(u64::try_from(budget.as_millis()).unwrap_or(u64::MAX)),
         ));
-        let result = self.follow_until(
-            access,
-            follow,
-            stop,
-            &ending,
-            max_withdrawn,
-            withdrawn,
-            on_withdrawn,
-            on_synced,
-        );
+        let result = std::thread::scope(|_workers| {
+            self.follow_until(
+                access,
+                follow,
+                stop,
+                &ending,
+                max_withdrawn,
+                withdrawn,
+                on_withdrawn,
+                on_synced,
+                #[cfg(feature = "joined-record-pilot")]
+                _workers,
+                #[cfg(feature = "joined-record-pilot")]
+                budget,
+            )
+        });
         // A budget that cancels the socket is `Stopped` at the stream. The
         // same end as a catalogue read: a caller stop stays stopped, and a
         // spent budget that saved nothing is unreachable.
@@ -1175,9 +1200,9 @@ impl RetainedCache {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn follow_until(
+    fn follow_until<'scope, 'env: 'scope>(
         &mut self,
-        access: ReaderAccess<'_>,
+        access: ReaderAccess<'env>,
         follow: &FollowRule,
         stop: &Arc<ReadStop>,
         ending: &Arc<Stopping>,
@@ -1185,7 +1210,13 @@ impl RetainedCache {
         withdrawn: &mut Vec<String>,
         mut on_withdrawn: impl FnMut(&[String]),
         mut on_synced: impl FnMut(u64),
+        #[cfg(feature = "joined-record-pilot")] workers: &'scope std::thread::Scope<'scope, 'env>,
+        #[cfg(feature = "joined-record-pilot")] budget: Duration,
     ) -> Result<ReadReport, ReadFailure> {
+        #[cfg(feature = "joined-record-pilot")]
+        let selector = self.grant_live.clone();
+        #[cfg(feature = "joined-record-pilot")]
+        let mut scheduled: Option<carrier::grant_live::GrantLiveSchedule> = None;
         let receiver = access.receiver.to_owned();
         let offline = Arc::new(AtomicBool::new(false));
         let session = self.open_session(&access, ending, &offline)?;
@@ -1229,6 +1260,22 @@ impl RetainedCache {
             let delivery = match connection.poll_grant() {
                 Ok(Some(delivery)) => delivery,
                 Ok(None) => {
+                    #[cfg(feature = "joined-record-pilot")]
+                    if let Some(select) = selector.as_ref().filter(|_| synced) {
+                        let selected = select()
+                            .filter(|selected| follow.contains(selected.scope.stream().as_str()));
+                        self.service_live_grant(workers, access, selected, &mut scheduled, budget)?;
+                        if let Some(selected) = &scheduled {
+                            chats.retain(|(_, conversation)| {
+                                if selected.owns(conversation) {
+                                    live.close(conversation);
+                                    false
+                                } else {
+                                    true
+                                }
+                            });
+                        }
+                    }
                     let id = Id::new(&receiver).map_err(|_| ReadFailure::Protocol)?;
                     let mut dropped = self.drain_chats(
                         &connection,
@@ -1241,6 +1288,14 @@ impl RetainedCache {
                     )?;
                     if synced {
                         let present = self.followed_present(&receiver, follow)?;
+                        #[cfg(feature = "joined-record-pilot")]
+                        let present = match &scheduled {
+                            Some(selected) => present
+                                .into_iter()
+                                .filter(|(id, _, _)| !selected.owns(id))
+                                .collect(),
+                            None => present,
+                        };
                         dropped |= self.open_chats(
                             &access,
                             ending,
@@ -1338,6 +1393,12 @@ impl RetainedCache {
                 .cache
                 .withdraw_grant_entries(&receiver, changed.replaces, &ordered)
                 .map_err(|error| cache_failure(&error))?;
+            #[cfg(feature = "joined-record-pilot")]
+            if let Some(selected) = &mut scheduled {
+                if removed.iter().any(|id| selected.owns(id)) {
+                    selected.retire();
+                }
+            }
             let mut fresh = Vec::new();
             for id in removed {
                 // A replacement lists only the grants that remain. One missing
@@ -1370,11 +1431,21 @@ impl RetainedCache {
                 &ordered,
                 withdrawn,
                 &mut on_withdrawn,
+                #[cfg(feature = "joined-record-pilot")]
+                scheduled.as_ref(),
             )?;
             self.cache
                 .commit_grant_entries(&receiver, &changed.cursor.incarnation, position, &ordered)
                 .map_err(|error| cache_failure(&error))?;
             let present = self.followed_present(&receiver, follow)?;
+            #[cfg(feature = "joined-record-pilot")]
+            let present = match &scheduled {
+                Some(selected) => present
+                    .into_iter()
+                    .filter(|(id, _, _)| !selected.owns(id))
+                    .collect(),
+                None => present,
+            };
             let copied = last_present_ids(&ordered);
             for (conversation, _, _) in &present {
                 if copied.iter().any(|id| id == conversation)
@@ -1571,9 +1642,16 @@ impl RetainedCache {
         entries: &[(String, bool, Option<String>, i64)],
         withdrawn: &mut Vec<String>,
         on_withdrawn: &mut impl FnMut(&[String]),
+        #[cfg(feature = "joined-record-pilot")] scheduled: Option<
+            &carrier::grant_live::GrantLiveSchedule,
+        >,
     ) -> Result<(), ReadFailure> {
         let mut last_present = Vec::new();
         for (conversation, absent, _, _) in entries {
+            #[cfg(feature = "joined-record-pilot")]
+            if scheduled.is_some_and(|selected| selected.owns(conversation)) {
+                continue;
+            }
             last_present.retain(|id| id != conversation);
             if !absent {
                 last_present.push(conversation.clone());
@@ -1909,6 +1987,8 @@ impl RetainedCache {
             wall: clocks.0.clone(),
             clock: clocks.1.clone(),
             progressed: false,
+            #[cfg(feature = "joined-record-pilot")]
+            grant_live: None,
         };
         let ending = Arc::new(Stopping::new(
             stop.clone(),
