@@ -94,7 +94,6 @@ impl NativeSessions {
         }
     }
 
-    /// Compose the native carrier and its advertisement from one configuration.
     pub fn with_record_mount(
         mut self,
         configured: Option<bool>,
@@ -108,7 +107,6 @@ impl NativeSessions {
         self
     }
 
-    /// Whether the configured policy mounts a record carrier.
     pub fn record_mounted(&self) -> bool {
         self.state.reads.mounted_record_carrier.is_some()
     }
