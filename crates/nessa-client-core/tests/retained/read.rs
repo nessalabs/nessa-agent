@@ -402,6 +402,19 @@ fn a_held_quota_outranks_another_storage_failure_in_either_order() {
     }
 }
 
+#[test]
+fn a_spent_budget_with_progress_keeps_a_held_storage_failure() {
+    for held in [ReadFailure::Quota, ReadFailure::Cache] {
+        for interrupt in [ReadFailure::Unreachable, ReadFailure::Stopped] {
+            let failure = read_failure_with_held_storage(interrupt, Some(held));
+            assert_eq!(
+                read_end(Err(failure), false, true, true),
+                ReadEnd::Failed(held)
+            );
+        }
+    }
+}
+
 fn progress(completed: u64, generation: u64) -> CatalogueProgress {
     let id = |text: &str| Id::new(text).unwrap();
     CatalogueProgress {
@@ -975,7 +988,7 @@ fn open_cache(clock: Arc<dyn MonotonicClock>) -> (tempfile::TempDir, RetainedCac
 #[cfg(feature = "joined-record-pilot")]
 #[tokio::test]
 async fn a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages() {
-    warm_focused_read(None).await;
+    warm_focused_read(FocusedReadCase::Complete).await;
 }
 
 #[cfg(feature = "joined-record-pilot")]
@@ -992,13 +1005,39 @@ async fn a_catalogue_refresh_continues_only_when_the_record_refusal_keeps_its_co
             RecordReadErrorCode::WrongOwner,
             RecordReadErrorCode::Forbidden,
         ] {
-            warm_focused_read(Some((method, refusal))).await;
+            warm_focused_read(FocusedReadCase::Refused(method, refusal)).await;
         }
     }
 }
 
 #[cfg(feature = "joined-record-pilot")]
-async fn warm_focused_read(refused: Option<(&'static str, RecordReadErrorCode)>) {
+#[tokio::test]
+async fn a_focused_cache_error_outlasts_a_catalogue_disconnect() {
+    warm_focused_read(FocusedReadCase::CatalogueInterrupted {
+        budget_expired: false,
+    })
+    .await;
+}
+
+#[cfg(feature = "joined-record-pilot")]
+#[tokio::test]
+async fn a_focused_cache_error_outlasts_the_catalogue_budget_after_a_page_commits() {
+    warm_focused_read(FocusedReadCase::CatalogueInterrupted {
+        budget_expired: true,
+    })
+    .await;
+}
+
+#[cfg(feature = "joined-record-pilot")]
+#[derive(Clone, Copy)]
+enum FocusedReadCase {
+    Complete,
+    Refused(&'static str, RecordReadErrorCode),
+    CatalogueInterrupted { budget_expired: bool },
+}
+
+#[cfg(feature = "joined-record-pilot")]
+async fn warm_focused_read(case: FocusedReadCase) {
     use crate::read_only_sync::infrastructure::{
         cache::fixtures::{plan, source_long_pending_records, source_records},
         gateway::tests::session::{connect, peer, request, send, PeerSocket},
@@ -1058,9 +1097,9 @@ async fn warm_focused_read(refused: Option<(&'static str, RecordReadErrorCode)>)
         respond(socket, &ask, reply["payload"].clone());
     }
 
-    let connection_closed = refused.is_some_and(|(_, code)| code == RecordReadErrorCode::Forbidden);
-    let (root, mut cache) = open_cache(Arc::new(Still));
-    let (source, mut records) = if refused.is_some() {
+    let clock = Arc::new(Moved(std::sync::atomic::AtomicU64::new(0)));
+    let (root, mut cache) = open_cache(clock.clone());
+    let (source, mut records) = if matches!(case, FocusedReadCase::Refused(..)) {
         source_records(root.path()).await
     } else {
         source_long_pending_records(root.path()).await
@@ -1080,7 +1119,7 @@ async fn warm_focused_read(refused: Option<(&'static str, RecordReadErrorCode)>)
         record.scope = scope.clone();
     }
     let head = records.last().unwrap().position;
-    if refused.is_none() {
+    if !matches!(case, FocusedReadCase::Refused(..)) {
         assert!(head > 6);
     }
     cache
@@ -1121,6 +1160,17 @@ async fn warm_focused_read(refused: Option<(&'static str, RecordReadErrorCode)>)
     };
     cache.select_live_grants(move || Some(selection.clone()));
 
+    if matches!(case, FocusedReadCase::CatalogueInterrupted { .. }) {
+        nessa_local_database::rusqlite::Connection::open(root.path().join("cache/cache.sqlite3"))
+            .unwrap()
+            .execute_batch(
+                "CREATE TRIGGER refuse_third_record BEFORE INSERT ON transcript_records
+                 WHEN NEW.position = X'0000000000000003'
+                 BEGIN SELECT RAISE(ABORT, 'injected write failure'); END;",
+            )
+            .unwrap();
+    }
+
     let next_record = records.get(4).cloned();
     let first_scope = scope.clone();
     let catalogue_scope = catalogue.clone();
@@ -1132,29 +1182,44 @@ async fn warm_focused_read(refused: Option<(&'static str, RecordReadErrorCode)>)
             &first,
             json!({"scope": wire_scope(&catalogue), "head":"2"}),
         );
-        if let Some((method, error)) = refused {
-            if method == product_method::CONVERSATION_RECORDS_PAGE {
-                answer_record_head(socket, &first_scope, head);
+        match case {
+            FocusedReadCase::Refused(method, error) => {
+                if method == product_method::CONVERSATION_RECORDS_PAGE {
+                    answer_record_head(socket, &first_scope, head);
+                }
+                let failed = request(socket);
+                assert_eq!(failed.method, method);
+                send(
+                    socket,
+                    OutgoingMessage::Response(ResponseFrame::failure(
+                        &failed.id,
+                        error.as_str(),
+                        "one conversation",
+                    )),
+                );
+                if error == RecordReadErrorCode::Forbidden {
+                    assert!(request_quiet(socket).is_none());
+                    return;
+                }
             }
-            let failed = request(socket);
-            assert_eq!(failed.method, method);
-            send(
-                socket,
-                OutgoingMessage::Response(ResponseFrame::failure(
-                    &failed.id,
-                    error.as_str(),
-                    "one conversation",
-                )),
-            );
-        } else {
-            for (after, record) in (1..=4).zip(records) {
-                answer_record_head(socket, &first_scope, head);
-                answer_page(socket, after, record);
+            FocusedReadCase::CatalogueInterrupted { budget_expired } => {
+                for (after, record) in (1..=2).zip(records) {
+                    answer_record_head(socket, &first_scope, head);
+                    answer_page(socket, after, record);
+                }
+                let metadata = request(socket);
+                assert_eq!(metadata.method, product_method::CONVERSATION_CATALOGUE_HEAD);
+                if budget_expired {
+                    clock.0.store(5_000, Ordering::SeqCst);
+                }
+                return;
             }
-        }
-        if connection_closed {
-            assert!(request_quiet(socket).is_none());
-            return;
+            FocusedReadCase::Complete => {
+                for (after, record) in (1..=4).zip(records) {
+                    answer_record_head(socket, &first_scope, head);
+                    answer_page(socket, after, record);
+                }
+            }
         }
         for _ in 0..2 {
             let metadata = request(socket);
@@ -1183,7 +1248,7 @@ async fn warm_focused_read(refused: Option<(&'static str, RecordReadErrorCode)>)
             json!({"scope": wire_scope(&catalogue), "head":"2"}),
         );
     });
-    let (outcome, _) = cache.read_followed(
+    let (outcome, retained) = cache.read_followed(
         endpoint.reader_access(),
         FollowedRead {
             rule: &rule,
@@ -1198,23 +1263,37 @@ async fn warm_focused_read(refused: Option<(&'static str, RecordReadErrorCode)>)
     let progress = CatalogueStore::progress(&mut cache.cache, &catalogue_scope)
         .unwrap()
         .unwrap();
-    if connection_closed {
-        assert_eq!(outcome, Err(ReadFailure::Refused));
-        assert_eq!(progress.completed, 0);
-    } else {
-        assert!(outcome.unwrap().complete);
-        assert_eq!(progress.completed, 1);
+    match case {
+        FocusedReadCase::Refused(_, RecordReadErrorCode::Forbidden) => {
+            assert_eq!(outcome, Err(ReadFailure::Refused));
+            assert_eq!(progress.completed, 0);
+        }
+        FocusedReadCase::CatalogueInterrupted { .. } => {
+            assert_eq!(outcome, Err(ReadFailure::Cache));
+            assert!(retained);
+            assert_eq!(progress.completed, 0);
+        }
+        _ => {
+            assert!(outcome.unwrap().complete);
+            assert_eq!(progress.completed, 1);
+        }
     }
     assert_eq!(
         cache.cache.grant_cursor(receiver.as_str()).unwrap(),
         Some(("grant-log".to_owned(), 1))
     );
     let advanced = cache.transcript_progress(&scope).unwrap().downloaded;
-    if refused.is_some() {
-        assert_eq!(advanced, 1);
-        return;
+    match case {
+        FocusedReadCase::Refused(..) => {
+            assert_eq!(advanced, 1);
+            return;
+        }
+        FocusedReadCase::CatalogueInterrupted { .. } => {
+            assert_eq!(advanced, 2);
+            return;
+        }
+        FocusedReadCase::Complete => assert_eq!(advanced, 5),
     }
-    assert_eq!(advanced, 5);
 
     let conversation = ConversationId::new(scope.stream().as_str()).unwrap();
     let next_scope = scope.clone();

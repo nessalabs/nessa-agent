@@ -2596,9 +2596,11 @@ impl RetainedCache {
             .ok()
             .flatten();
         self.progressed |= applied != saved;
-        let attempt = attempt.map_err(failure)?;
+        let catalogue_failure =
+            |error| read_failure_with_held_storage(failure(error), focused_failure);
+        let attempt = attempt.map_err(catalogue_failure)?;
         let (catalogue_complete, held_back) = match (attempt.result, attempt.outcome.failure) {
-            (_, Some(error)) => return Err(failure(error)),
+            (_, Some(error)) => return Err(catalogue_failure(error)),
             (Some(Ok(run)), None) => (run.complete, None),
             (Some(Err(CatalogueError::Store(CatalogueStoreError::ResetRequired))), None) => {
                 return Err(ReadFailure::ResetRequired)
@@ -2989,10 +2991,7 @@ fn read_each(
                 complete = false;
                 held = held_read_failure(held, Some(failure));
             }
-            Some(failure @ (ReadFailure::Stopped | ReadFailure::Unreachable)) => {
-                return Err(held.unwrap_or(failure))
-            }
-            Some(failure) => return Err(failure),
+            Some(failure) => return Err(read_failure_with_held_storage(failure, held)),
         }
     }
     held.map_or(Ok(complete), Err)
@@ -3014,6 +3013,13 @@ fn retained_page(result: &Result<ReadReport, ReadFailure>, progressed: bool) -> 
 /// A cache failure the rest of a read's withdrawals still go ahead past.
 fn holds_back(failure: ReadFailure) -> bool {
     matches!(failure, ReadFailure::Quota | ReadFailure::Cache)
+}
+
+fn read_failure_with_held_storage(failure: ReadFailure, held: Option<ReadFailure>) -> ReadFailure {
+    match failure {
+        ReadFailure::Stopped | ReadFailure::Unreachable => held.unwrap_or(failure),
+        _ => failure,
+    }
 }
 
 fn held_read_failure(
