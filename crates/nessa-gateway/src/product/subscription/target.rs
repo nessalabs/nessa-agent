@@ -48,6 +48,7 @@ use nessa_sdk::application::agent_execution::sessions::{
     ChangeWatchError, ChangeWatchState, CommittedChangeWatch, StorageError,
 };
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::{sync::Arc, time::Duration};
 use tokio::{
     sync::{watch, OwnedSemaphorePermit},
@@ -605,6 +606,7 @@ async fn read_batch(
                 return Err(not_configured());
             }
             (Target::View { conversation, .. }, Some(service)) => {
+                tracing::debug!(%conversation, "subscription view projection requested");
                 // A follower opens nothing (row S26).
                 let read = read_view(
                     state,
@@ -833,6 +835,12 @@ impl Sent {
                 {
                     return Framed::Behind { more };
                 }
+                tracing::debug!(
+                    conversation = view.conversation_id,
+                    subscription = self.id,
+                    position = cursor.position,
+                    "subscription view payload encoded"
+                );
                 let payload = serde_json::to_value(ConversationViewed {
                     subscription_id: self.id.clone(),
                     cursor: cursor.wire(),
@@ -840,6 +848,26 @@ impl Sent {
                 })
                 .expect("generated payload serializes");
                 let key = view_key(&payload["view"]);
+                if tracing::enabled!(
+                    target: "nessa_gateway::product::subscription::fingerprint",
+                    tracing::Level::TRACE
+                ) {
+                    let exact = Sha256::digest(
+                        serde_json::to_vec(&payload["view"]).expect("view payload serializes"),
+                    );
+                    let stable =
+                        Sha256::digest(serde_json::to_vec(&key).expect("view key serializes"));
+                    tracing::trace!(
+                        target: "nessa_gateway::product::subscription::fingerprint",
+                        conversation = payload["view"]["conversationId"].as_str().unwrap_or_default(),
+                        incarnation = %cursor.incarnation,
+                        position = cursor.position,
+                        subscription = self.id,
+                        exact = %format_args!("{exact:x}"),
+                        stable = %format_args!("{stable:x}"),
+                        "subscription view payload fingerprint"
+                    );
+                }
                 Framed::Frame(Frame {
                     name: product_event::CONVERSATION_VIEW,
                     payload,
@@ -1140,6 +1168,15 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
         } else {
             sources.changed().await
         };
+        if let Target::View { conversation, .. } = &target {
+            let cause = match &wake {
+                Wake::Changed => "conversation",
+                Wake::Catalogue => "catalogue",
+                Wake::Shared => "membership",
+                Wake::Closed => "closed",
+            };
+            tracing::debug!(%conversation, subscription = id, cause, "subscription view woke");
+        }
         match wake {
             Wake::Changed => {}
             Wake::Catalogue => {}
