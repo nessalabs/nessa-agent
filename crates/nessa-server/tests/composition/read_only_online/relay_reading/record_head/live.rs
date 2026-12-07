@@ -61,6 +61,20 @@ fn exercise(joined: bool, revoke: bool) {
         access_epoch: device.access_epoch,
         client_id: "live-records",
     };
+    if joined && revoke {
+        let unused = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let unavailable = RelayAddress::try_from(unused.local_addr().unwrap().to_string()).unwrap();
+        drop(unused);
+        let selection = ReaderAccess {
+            address: device.address,
+            relay: Some(&unavailable),
+            ..access()
+        };
+        assert!(matches!(
+            cache.open_live_records(selection, &scope, ReadStop::new(), WAIT),
+            Err(ReadFailure::Unreachable)
+        ));
+    }
     let mut live = cache
         .open_live_records(access(), &scope, ReadStop::new(), WAIT)
         .unwrap();

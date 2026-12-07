@@ -28,8 +28,9 @@ pub struct LiveRecordDelivery {
 
 impl RetainedCache {
     /// Select the bounded live carrier on an explicitly configured peer.
-    /// A refusal never retries on another route. The budget covers the entire
-    /// connection, including TLS, binding, waiting, and publication admission.
+    /// The configured relay takes precedence over the direct address. A refusal
+    /// never selects another route. The budget covers TLS, binding, waiting,
+    /// and publication admission.
     pub fn open_live_records(
         &mut self,
         access: ReaderAccess<'_>,

@@ -7,7 +7,7 @@ use super::{
 };
 use super::{
     failure, DeviceEvidence, GatewayConnector, GatewayStream, MonotonicClock, ReadStop,
-    ReaderAccess, RelayRoute, StoppableConnector, Stopping, HANDSHAKE_MS,
+    ReaderAccess, RelayRoute, SocketRoute, StoppableConnector, Stopping, HANDSHAKE_MS,
     PASSIVE_MIN_REQUEST_TIMEOUT_MS,
 };
 use crate::read_only_sync::infrastructure::gateway::select_native;
@@ -59,7 +59,9 @@ struct ConnectRecord {
 
 impl GatewayConnector for ConnectRecord {
     fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<Box<dyn GatewayStream>> {
-        let socket = self.connector.connect_socket(address, timeout)?;
+        let socket = self
+            .connector
+            .connect_socket(address, timeout, SocketRoute::Selected)?;
         self.interrupt.replace(Some(socket.handle.clone()));
         Ok(Box::new(socket))
     }
