@@ -53,7 +53,7 @@ impl SqliteReader {
         }
         Ok(Connection::open_with_flags(
             &self.path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )?)
     }
 

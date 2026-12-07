@@ -327,3 +327,31 @@ fn spec_dsec_004_a_reader_neither_writes_nor_opens_the_store() {
     assert_eq!(read(&reader), 7);
     assert_eq!(SqlStore::sqlite_fence(&path).unwrap(), 9);
 }
+
+#[cfg(unix)]
+#[test]
+fn spec_dsec_004_a_reader_opens_a_store_under_a_linked_directory_but_not_a_linked_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("linked.sqlite3");
+    let store = SqlStore::sqlite(&path, SCHEMA, epoch(2)).unwrap();
+    store
+        .write(|tx| -> Result<u64, SqlError> {
+            tx.execute("INSERT INTO items(id, n, f) VALUES('l', 5, 0)", params![])
+        })
+        .unwrap();
+    let linked_directory = directory.path().join("through");
+    std::os::unix::fs::symlink(&private, &linked_directory).unwrap();
+    let read = |path: &std::path::Path| -> Result<i64, SqlError> {
+        SqlReader::sqlite(path, SCHEMA).unwrap().read(|tx| {
+            tx.query_one("SELECT n FROM items WHERE id = ?1", params!["l"])?
+                .get(0)
+        })
+    };
+    assert_eq!(read(&linked_directory.join("linked.sqlite3")).unwrap(), 5);
+    let linked_file = private.join("alias.sqlite3");
+    std::os::unix::fs::symlink(&path, &linked_file).unwrap();
+    let refused = read(&linked_file);
+    assert!(matches!(refused, Err(SqlError::Unavailable(_))), "{refused:?}");
+}
