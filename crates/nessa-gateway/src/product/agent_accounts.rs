@@ -99,8 +99,8 @@ pub(super) async fn dispatch(
         }
         .to_owned(),
         active: snapshot.membership.is_active(),
+        surface: snapshot.credential.id().as_str().to_owned(),
     };
-    let owner = caller.principal.clone();
     let answer = match frame.method.as_str() {
         "agentAccount.list" => {
             if frame.params != serde_json::json!({}) {
@@ -125,9 +125,7 @@ pub(super) async fn dispatch(
                 return failure(&id, "invalid_request");
             };
             let add = AddAccount {
-                owner,
-                role: caller.role.clone(),
-                active: caller.active,
+                caller,
                 agent,
                 label: params.label,
                 kind: kind(params.kind),

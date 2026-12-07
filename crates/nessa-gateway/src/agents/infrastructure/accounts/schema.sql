@@ -13,9 +13,7 @@ CREATE TABLE agent_accounts (
     kind TEXT NOT NULL CHECK (kind IN ('default', 'folder', 'apiKey')),
     state TEXT NOT NULL CHECK (state IN ('active', 'removing')),
     revision INTEGER NOT NULL CHECK (revision >= 0),
-    request_id TEXT,
     PRIMARY KEY (agent, id),
-    CHECK (id <> 'default' OR request_id IS NULL),
     CHECK ((id = 'default') = (kind = 'default')),
     CHECK ((id = 'default') = (owner IS NULL)),
     CHECK (id <> 'default' OR state = 'active')
@@ -26,10 +24,6 @@ CREATE UNIQUE INDEX agent_accounts_id ON agent_accounts (id) WHERE id <> 'defaul
 
 -- A removing row keeps its label taken until it is deleted.
 CREATE UNIQUE INDEX agent_accounts_label ON agent_accounts (agent, owner, label)
-    WHERE owner IS NOT NULL;
-
--- An add names itself with a request id; a retry finds the row it made.
-CREATE UNIQUE INDEX agent_accounts_request ON agent_accounts (owner, request_id)
     WHERE owner IS NOT NULL;
 
 -- Ids an add or a removal used: never handed out again.
@@ -58,6 +52,37 @@ WHEN NEW.state = 'removing'
 BEGIN
     DELETE FROM agent_account_defaults WHERE agent = NEW.agent AND account = NEW.id;
 END;
+
+-- One row per change the registry committed, written in the change's own
+-- transaction: who asked, on which surface, and what it was before and
+-- after. Rows are only ever added. An add's row keeps the request as it was
+-- asked; a retry with the same request id is checked against it.
+CREATE TABLE agent_account_changes (
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+    change TEXT NOT NULL CHECK (change IN ('added', 'renamed', 'defaultChosen')),
+    agent TEXT NOT NULL,
+    account TEXT NOT NULL,
+    principal TEXT NOT NULL,
+    role TEXT NOT NULL,
+    surface TEXT NOT NULL,
+    committed_at_ms INTEGER NOT NULL,
+    request_id TEXT,
+    kind TEXT CHECK (kind IN ('folder', 'apiKey')),
+    label_before TEXT,
+    label_after TEXT,
+    revision INTEGER,
+    default_before TEXT,
+    CHECK ((change = 'added') = (request_id IS NOT NULL)),
+    CHECK ((change = 'added') = (kind IS NOT NULL)),
+    CHECK ((change = 'renamed') = (label_before IS NOT NULL)),
+    CHECK ((change = 'renamed') = (revision IS NOT NULL)),
+    CHECK ((change = 'defaultChosen') OR (label_after IS NOT NULL)),
+    CHECK (change = 'defaultChosen' OR default_before IS NULL)
+) STRICT;
+
+-- An add names itself with a request id; a retry finds what it asked.
+CREATE UNIQUE INDEX agent_account_changes_request
+    ON agent_account_changes (principal, request_id) WHERE change = 'added';
 
 -- One row per process admitted on an account, written at admission before
 -- the process starts and deleted when it ends. `process_group` and

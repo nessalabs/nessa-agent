@@ -385,7 +385,15 @@ Phase 1, first part, as built:
   agent's `default` and deletes every account folder with no row before the
   gateway serves; `add` makes a folder account's folder before its row
   commits and deletes only its own folder when the row is refused; a retry
-  with the same request id answers the first account. Rows are scoped to the
+  with the same request id answers the first account, checked against what
+  the first attempt asked for (kept in its change record), so a rename in
+  between does not refuse it and a new label under the old id is refused.
+  Every add, rename and default chosen writes one change record (who asked,
+  their role and credential, what it was before and after, when) in the
+  same transaction as the change; a record that cannot be written rolls the
+  change back, so nothing answers success without its record. The command
+  runs on a blocking thread that finishes whether or not the caller is still
+  connected. Rows are scoped to the
   caller (default plus their own) as an index only: whether a person may
   add, see, rename or choose an account is the Cedar bundle in
   `agents/infrastructure/accounts/cedar` (the owner manages their own;
@@ -393,7 +401,8 @@ Phase 1, first part, as built:
   be free among the person's own rows and the agent's `default`. One person
   adds at most `MAX_OWN_ACCOUNTS`. Writes need `conversation.write`, like a
   person's other own settings.
-- Adapters: `SqliteAgentAccounts` (the store above, plus `request_id`),
+- Adapters: `SqliteAgentAccounts` (the store above, plus the
+  `agent_account_changes` record, only ever added to),
   `DiskAccountFolders` (`accounts/<agent>/<id>/`, mode 0700),
   `RandomAccountIds`.
 - Wire: `agentAccount.list`, `add`, `rename`, `setDefault`. `signIn` reads

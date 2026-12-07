@@ -554,6 +554,9 @@ plain safety rule so their runs end with a named result.
   the account id is never reused. The person is told to sign out in that
   agent if they had a sign-in open.
 - A row that is removing counts for label uniqueness until it is deleted.
+- An add, rename or default chosen commits together with its change record
+  in one store transaction, so the model treats each as one step: no state
+  has the change without its record, or the record without the change.
 - An `apiKey` account's empty folder follows the same lifecycle as a
   `folder` account. The plan names that folder but not who deletes it.
 - A failed logout can leave a system keychain entry for a folder that no longer

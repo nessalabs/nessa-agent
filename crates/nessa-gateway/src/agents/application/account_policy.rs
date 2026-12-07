@@ -67,6 +67,8 @@ pub struct AccountCaller {
     /// `admin` or `member`.
     pub role: String,
     pub active: bool,
+    /// The credential the caller came on, for the change records.
+    pub surface: String,
 }
 
 /// May `caller` do `what` to the account `facts` describe?

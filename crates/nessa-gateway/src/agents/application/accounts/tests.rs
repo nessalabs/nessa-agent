@@ -6,7 +6,9 @@ use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
 struct World {
-    rows: Vec<(AgentAccount, Option<String>)>,
+    rows: Vec<(AgentAccount, ())>,
+    changes: Vec<AccountEvidence>,
+    fail_record: bool,
     defaults: Vec<(PrincipalId, AgentId, AgentAccountId)>,
     folders: BTreeSet<(AgentId, AgentAccountId)>,
     folder_at_insert: Vec<bool>,
@@ -22,6 +24,41 @@ struct Recorded {
     purpose: &'static str,
     run: String,
     spawned: Option<(u32, u64)>,
+}
+
+impl World {
+    fn record(&mut self, evidence: AccountEvidence) -> Result<(), AccountStoreFailed> {
+        if self.fail_record {
+            return Err(AccountStoreFailed);
+        }
+        self.changes.push(evidence);
+        Ok(())
+    }
+
+    fn added_request(&self, owner: &PrincipalId, request_id: &str) -> Option<AddedRequest> {
+        self.changes
+            .iter()
+            .find_map(|evidence| match &evidence.change {
+                AccountChange::Added {
+                    label,
+                    kind,
+                    request_id: asked,
+                } if &evidence.by.principal == owner && asked == request_id => Some(AddedRequest {
+                    agent: evidence.agent,
+                    label: label.clone(),
+                    kind: *kind,
+                    account: evidence.account.clone(),
+                    row: self
+                        .rows
+                        .iter()
+                        .find(|(row, _)| {
+                            row.agent() == evidence.agent && row.id() == &evidence.account
+                        })
+                        .map(|(row, _)| row.clone()),
+                }),
+                _ => None,
+            })
+    }
 }
 
 #[derive(Clone, Default)]
@@ -48,7 +85,7 @@ impl AgentAccountStore for Shared {
             if !present {
                 world
                     .rows
-                    .push((AgentAccount::default_of(agent, label.clone()), None));
+                    .push((AgentAccount::default_of(agent, label.clone()), ()));
             }
         }
         Ok(())
@@ -101,21 +138,14 @@ impl AgentAccountStore for Shared {
         &self,
         owner: &PrincipalId,
         request_id: &str,
-    ) -> Result<Option<AgentAccount>, AccountStoreFailed> {
-        Ok(self
-            .world()
-            .rows
-            .iter()
-            .find(|(row, request)| {
-                row.owner() == Some(owner) && request.as_deref() == Some(request_id)
-            })
-            .map(|(row, _)| row.clone()))
+    ) -> Result<Option<AddedRequest>, AccountStoreFailed> {
+        Ok(self.world().added_request(owner, request_id))
     }
 
     fn insert(
         &self,
         account: &AgentAccount,
-        request_id: &str,
+        evidence: &AccountEvidence,
     ) -> Result<Inserted, AccountStoreFailed> {
         let mut world = self.world();
         let has_folder = world
@@ -125,6 +155,12 @@ impl AgentAccountStore for Shared {
         if world.fail_insert {
             return Err(AccountStoreFailed);
         }
+        let AccountChange::Added { request_id, .. } = &evidence.change else {
+            return Err(AccountStoreFailed);
+        };
+        if let Some(made) = world.added_request(&evidence.by.principal, request_id) {
+            return Ok(Inserted::RequestUsed(made));
+        }
         let taken = world.rows.iter().any(|(row, _)| {
             row.agent() == account.agent()
                 && row.owner() == account.owner()
@@ -133,20 +169,20 @@ impl AgentAccountStore for Shared {
         if taken {
             return Ok(Inserted::LabelTaken);
         }
-        world
-            .rows
-            .push((account.clone(), Some(request_id.to_owned())));
+        world.record(evidence.clone())?;
+        world.rows.push((account.clone(), ()));
         Ok(Inserted::Committed)
     }
 
     fn rename(
         &self,
-        owner: &PrincipalId,
+        by: &ChangedBy,
         agent: AgentId,
         id: &AgentAccountId,
         label: &AccountLabel,
         expected_revision: u64,
     ) -> Result<Renamed, AccountStoreFailed> {
+        let owner = &by.principal;
         let mut world = self.world();
         let Some(index) = world.rows.iter().position(|(row, _)| {
             row.agent() == agent
@@ -160,16 +196,27 @@ impl AgentAccountStore for Shared {
             return Ok(Renamed::RevisionMoved);
         }
         let renamed = row.renamed(label.clone());
+        world.record(AccountEvidence {
+            by: by.clone(),
+            agent,
+            account: id.clone(),
+            change: AccountChange::Renamed {
+                before: row.label().clone(),
+                after: label.clone(),
+                revision: renamed.revision(),
+            },
+        })?;
         world.rows[index].0 = renamed.clone();
         Ok(Renamed::Committed(renamed))
     }
 
     fn set_default(
         &self,
-        owner: &PrincipalId,
+        by: &ChangedBy,
         agent: AgentId,
         id: &AgentAccountId,
     ) -> Result<DefaultSet, AccountStoreFailed> {
+        let owner = &by.principal;
         let mut world = self.world();
         let Some((row, _)) = world.rows.iter().find(|(row, _)| {
             row.agent() == agent
@@ -181,6 +228,17 @@ impl AgentAccountStore for Shared {
         if row.state() != AccountState::Active {
             return Ok(DefaultSet::NotActive);
         }
+        let before = world
+            .defaults
+            .iter()
+            .find(|(person, of, _)| person == owner && *of == agent)
+            .map(|(_, _, id)| id.clone());
+        world.record(AccountEvidence {
+            by: by.clone(),
+            agent,
+            account: id.clone(),
+            change: AccountChange::DefaultChosen { before },
+        })?;
         world
             .defaults
             .retain(|(person, of, _)| !(person == owner && *of == agent));
@@ -402,6 +460,7 @@ fn caller(id: &str) -> AccountCaller {
         principal: person(id),
         role: "member".to_owned(),
         active: true,
+        surface: format!("cred_{id}"),
     }
 }
 
@@ -414,9 +473,7 @@ fn admin(id: &str) -> AccountCaller {
 
 fn add(owner: &str, agent: AgentId, label: &str, kind: AccountKind, request: &str) -> AddAccount {
     AddAccount {
-        owner: person(owner),
-        role: "member".to_owned(),
-        active: true,
+        caller: caller(owner),
         agent,
         label: label.to_owned(),
         kind,
@@ -672,7 +729,7 @@ fn the_policy_decides_who_manages_an_account() {
     };
     assert!(accounts.list(&inactive).expect("list").is_empty());
     let mut refused = add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1");
-    refused.active = false;
+    refused.caller.active = false;
     assert_eq!(accounts.add(refused), Err(AccountCommandError::Forbidden));
     assert!(shared.world().folders.is_empty());
 }
@@ -913,4 +970,131 @@ fn the_start_ends_nothing_an_earlier_boot_recorded() {
     let _after = registry_in_run(&shared, &groups, "7/run-1");
     assert!(groups.world().ended.is_empty());
     assert!(shared.world().processes.is_empty());
+}
+
+#[test]
+fn a_retry_is_checked_against_what_its_first_attempt_asked_even_after_a_rename() {
+    let shared = Shared::default();
+    let accounts = registry(&shared);
+    let asked = add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1");
+    let made = accounts.add(asked.clone()).expect("add");
+    let renamed = accounts
+        .rename(
+            &caller("p1"),
+            AgentId::CODEX,
+            made.id(),
+            "Job",
+            made.revision(),
+        )
+        .expect("rename");
+    assert_eq!(accounts.add(asked), Ok(renamed));
+    assert_eq!(
+        accounts.add(add("p1", AgentId::CODEX, "Job", AccountKind::Folder, "r1")),
+        Err(AccountCommandError::RequestReused)
+    );
+}
+
+#[test]
+fn each_change_records_who_asked_and_what_it_was_before() {
+    let shared = Shared::default();
+    let accounts = registry(&shared);
+    let made = accounts
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1"))
+        .expect("add");
+    accounts
+        .set_default(&caller("p1"), AgentId::CODEX, made.id())
+        .expect("default");
+    let default = AgentAccountId::default_account();
+    accounts
+        .set_default(&caller("p1"), AgentId::CODEX, &default)
+        .expect("back to default");
+    accounts
+        .rename(&admin("p2"), AgentId::CODEX, &default, "Shared", 0)
+        .expect("admin renames the default");
+    let changes = shared.world().changes.clone();
+    let by = |evidence: &AccountEvidence| {
+        (
+            evidence.by.principal.as_str().to_owned(),
+            evidence.by.role.clone(),
+            evidence.by.surface.clone(),
+        )
+    };
+    assert_eq!(changes.len(), 4);
+    assert_eq!(
+        by(&changes[0]),
+        ("p1".into(), "member".into(), "cred_p1".into())
+    );
+    assert_eq!(
+        changes[0].change,
+        AccountChange::Added {
+            label: AccountLabel::parse("Work").unwrap(),
+            kind: AccountKind::Folder,
+            request_id: "r1".to_owned(),
+        }
+    );
+    assert_eq!(
+        changes[1].change,
+        AccountChange::DefaultChosen { before: None }
+    );
+    assert_eq!(
+        changes[2].change,
+        AccountChange::DefaultChosen {
+            before: Some(made.id().clone())
+        }
+    );
+    assert_eq!(
+        by(&changes[3]),
+        ("p2".into(), "admin".into(), "cred_p2".into())
+    );
+    assert_eq!(changes[3].account, default);
+    assert_eq!(
+        changes[3].change,
+        AccountChange::Renamed {
+            before: AccountLabel::parse(DEFAULT_LABEL).unwrap(),
+            after: AccountLabel::parse("Shared").unwrap(),
+            revision: 1,
+        }
+    );
+}
+
+#[test]
+fn a_change_whose_record_cannot_be_written_is_not_made() {
+    let shared = Shared::default();
+    let accounts = registry(&shared);
+    let made = accounts
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1"))
+        .expect("add");
+    shared.world().fail_record = true;
+    assert_eq!(
+        accounts.add(add("p1", AgentId::CODEX, "Home", AccountKind::Folder, "r2")),
+        Err(AccountCommandError::Unavailable)
+    );
+    assert_eq!(
+        accounts.rename(
+            &caller("p1"),
+            AgentId::CODEX,
+            made.id(),
+            "Job",
+            made.revision()
+        ),
+        Err(AccountCommandError::Unavailable)
+    );
+    assert_eq!(
+        accounts.set_default(&caller("p1"), AgentId::CODEX, made.id()),
+        Err(AccountCommandError::Unavailable)
+    );
+    let world = shared.world();
+    assert_eq!(world.changes.len(), 1);
+    assert_eq!(world.folders.len(), 1, "the refused add deleted its folder");
+    drop(world);
+    let mine = accounts.list(&caller("p1")).expect("list");
+    let work = mine
+        .iter()
+        .find(|view| view.account.id() == made.id())
+        .expect("work");
+    assert_eq!(work.account.label().as_str(), "Work");
+    assert!(!work.is_default);
+    assert!(!mine
+        .iter()
+        .any(|view| view.account.label().as_str() == "Home"));
 }

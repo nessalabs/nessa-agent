@@ -15,7 +15,7 @@ import { INSTANCE, explain, prompt, settled } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "agentAccountRounds",
   default: 1,
-  what: "agentAccount.*: every agent lists its default; two Codex folder accounts are added, each with a private folder of its own; a retry of one add answers the same account and a taken label is refused; a rename at a stale revision is refused; a default is set and listed; a chat's harness is admitted with a process record naming its group; after the gateway is killed and started again the accounts and their folders are still there, a folder with no row is gone, and the harness the killed gateway left is ended and its record deleted",
+  what: "agentAccount.*: every agent lists its default; two Codex folder accounts are added, each with a private folder of its own; a retry of one add answers the same account, even after a rename, a reused add id with another label and a taken label are refused; a rename at a stale revision is refused; a default is set and listed; a chat's harness is admitted with a process record naming its group; after the gateway is killed and started again the accounts and their folders are still there, a folder with no row is gone, and the harness the killed gateway left is ended and its record deleted",
   after: 904,
 }
 
@@ -113,7 +113,8 @@ export default async function agentAccountsStep(run, step, failures) {
   const work = await accounts().add("codex", `Work ${round}`, "folder", attempt)
   const retry = await accounts().add("codex", `Work ${round}`, "folder", attempt)
   if (retry.id !== work.id) say(`a retry of one add made a second account`)
-  const home = await accounts().add("codex", `Home ${round}`, "folder", randomUUID())
+  const homeAttempt = randomUUID()
+  const home = await accounts().add("codex", `Home ${round}`, "folder", homeAttempt)
   if (home.id === work.id) say(`two adds answered one account`)
   const taken = await refused(() =>
     accounts().add("codex", `Work ${round}`, "folder", randomUUID()),
@@ -131,6 +132,14 @@ export default async function agentAccountsStep(run, step, failures) {
   )
   if (stale !== "revision_conflict")
     say(`a rename at a stale revision was answered ${stale}`)
+  const late = await accounts().add("codex", `Home ${round}`, "folder", homeAttempt)
+  if (late.id !== home.id || late.label !== `Personal ${round}`)
+    say(`a retry after a rename did not answer the renamed account`)
+  const reused = await refused(() =>
+    accounts().add("codex", `Personal ${round}`, "folder", homeAttempt),
+  )
+  if (reused !== "invalid_request")
+    say(`an add id reused for another label was answered ${reused}`)
   await accounts().setDefault("codex", work.id)
 
   const root = accountsRoot(run.stack.gateway.directory)

@@ -18,11 +18,12 @@ pub use account_policy::{
     AgentAccountManagementPolicyEvaluator, AgentAccountPolicyEvaluator,
 };
 pub use accounts::{
-    gateway_run, purpose_name, AccountCommandError, AccountFolders, AccountGate, AccountIds,
-    AccountLease, AccountProcessRecords, AccountStoreFailed, AccountView, AddAccount,
-    AdmissionParts, AgentAccountStore, AgentAccounts, DefaultSet, FolderEntry, FolderFailed,
-    Inserted, NewProcessRecord, ProcessGroups, ProcessRecord, Renamed, ACCOUNT_STORE_UNAVAILABLE,
-    ACCOUNT_UNAVAILABLE, DEFAULT_LABEL, MAX_OWN_ACCOUNTS,
+    gateway_run, purpose_name, AccountChange, AccountCommandError, AccountEvidence, AccountFolders,
+    AccountGate, AccountIds, AccountLease, AccountProcessRecords, AccountStoreFailed, AccountView,
+    AddAccount, AddedRequest, AdmissionParts, AgentAccountStore, AgentAccounts, ChangedBy,
+    DefaultSet, FolderEntry, FolderFailed, Inserted, NewProcessRecord, ProcessGroups,
+    ProcessRecord, Renamed, ACCOUNT_STORE_UNAVAILABLE, ACCOUNT_UNAVAILABLE, DEFAULT_LABEL,
+    MAX_OWN_ACCOUNTS,
 };
 mod launch_sources;
 pub use launch_sources::{

@@ -15,6 +15,13 @@
 //! folder with no row, which the start sweep deletes before the gateway
 //! serves (`SweepAtStart`). A failed add deletes only its own folder: ids are
 //! never reused, so nothing else can own that path (`SweepOwnPath`).
+//!
+//! Every add, rename and default chosen writes one [`AccountEvidence`] in the
+//! same store transaction as the change: who asked, on which surface, what it
+//! was before and after. A record that cannot be written rolls the change
+//! back, so no change answers success without its record. An add's record is
+//! also what a retry is checked against: it keeps the request as it was asked,
+//! whatever has happened to the account since.
 
 use super::account_policy::{
     AccountCaller, AccountManagement, AccountUseDecision, AccountUseFacts,
@@ -41,6 +48,57 @@ pub struct AccountView {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AccountStoreFailed;
 
+/// Who made a change, and when the registry committed it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangedBy {
+    pub principal: PrincipalId,
+    /// `admin` or `member`, as the policy read it.
+    pub role: String,
+    /// The credential the caller came on.
+    pub surface: String,
+    pub at_ms: i64,
+}
+
+/// What one committed change did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AccountChange {
+    /// An account was added, as the request asked for it.
+    Added {
+        label: AccountLabel,
+        kind: AccountKind,
+        request_id: String,
+    },
+    /// A label changed; `revision` is the account's after the change.
+    Renamed {
+        before: AccountLabel,
+        after: AccountLabel,
+        revision: u64,
+    },
+    /// The person's default for the agent; `before` is `None` when they had
+    /// none of their own.
+    DefaultChosen { before: Option<AgentAccountId> },
+}
+
+/// The record of one change, written with it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountEvidence {
+    pub by: ChangedBy,
+    pub agent: AgentId,
+    pub account: AgentAccountId,
+    pub change: AccountChange,
+}
+
+/// The add a request id made, as it was asked, and its account now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AddedRequest {
+    pub agent: AgentId,
+    pub label: AccountLabel,
+    pub kind: AccountKind,
+    pub account: AgentAccountId,
+    /// The account's row now; `None` once it is gone.
+    pub row: Option<AgentAccount>,
+}
+
 /// What an insert found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Inserted {
@@ -49,8 +107,8 @@ pub enum Inserted {
     LabelTaken,
     /// The person already has [`MAX_OWN_ACCOUNTS`] accounts.
     Full,
-    /// The request id already made this row.
-    RequestUsed(AgentAccount),
+    /// The request id already made an account.
+    RequestUsed(AddedRequest),
 }
 
 /// What a rename found.
@@ -71,7 +129,9 @@ pub enum DefaultSet {
     NotActive,
 }
 
-/// The registry's rows. Only the registry writes them.
+/// The registry's rows and the record of every change to them. Only the
+/// registry writes them. Each change and its [`AccountEvidence`] commit in
+/// one transaction, or neither does.
 pub trait AgentAccountStore: Send + Sync {
     /// `default` for every agent given, made once with `label`.
     fn seed_defaults(
@@ -86,12 +146,12 @@ pub trait AgentAccountStore: Send + Sync {
         owner: &PrincipalId,
         agents: &[AgentId],
     ) -> Result<Vec<AccountView>, AccountStoreFailed>;
-    /// The row `owner`'s add `request_id` made, if any.
+    /// The add `owner`'s `request_id` made, from its record, if any.
     fn added_by(
         &self,
         owner: &PrincipalId,
         request_id: &str,
-    ) -> Result<Option<AgentAccount>, AccountStoreFailed>;
+    ) -> Result<Option<AddedRequest>, AccountStoreFailed>;
     /// The row `owner` could manage: default, or one of their own. An index
     /// for the policy, which decides.
     fn row(
@@ -100,24 +160,28 @@ pub trait AgentAccountStore: Send + Sync {
         agent: AgentId,
         id: &AgentAccountId,
     ) -> Result<Option<AgentAccount>, AccountStoreFailed>;
+    /// Insert `account` with `evidence`, whose change is its
+    /// [`AccountChange::Added`].
     fn insert(
         &self,
         account: &AgentAccount,
-        request_id: &str,
+        evidence: &AccountEvidence,
     ) -> Result<Inserted, AccountStoreFailed>;
-    /// Rename the account `owner` sees, when its revision is still
-    /// `expected_revision`.
+    /// Rename the account `by.principal` sees, when its revision is still
+    /// `expected_revision`, recording the label it had.
     fn rename(
         &self,
-        owner: &PrincipalId,
+        by: &ChangedBy,
         agent: AgentId,
         id: &AgentAccountId,
         label: &AccountLabel,
         expected_revision: u64,
     ) -> Result<Renamed, AccountStoreFailed>;
+    /// Make the account `by.principal`'s default for `agent`, recording the
+    /// default they had.
     fn set_default(
         &self,
-        owner: &PrincipalId,
+        by: &ChangedBy,
         agent: AgentId,
         id: &AgentAccountId,
     ) -> Result<DefaultSet, AccountStoreFailed>;
@@ -190,13 +254,10 @@ impl From<FolderFailed> for AccountCommandError {
     }
 }
 
-/// An add as the caller asked for it.
+/// An add as the caller asked for it. The caller owns the account.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AddAccount {
-    pub owner: PrincipalId,
-    /// The owner's role and standing, for the policy.
-    pub role: String,
-    pub active: bool,
+    pub caller: AccountCaller,
     pub agent: AgentId,
     pub label: String,
     pub kind: AccountKind,
@@ -294,45 +355,62 @@ impl AgentAccounts {
         }
     }
 
+    fn changed_by(&self, caller: &AccountCaller) -> ChangedBy {
+        ChangedBy {
+            principal: caller.principal.clone(),
+            role: caller.role.clone(),
+            surface: caller.surface.clone(),
+            at_ms: (self.admission.now_ms)(),
+        }
+    }
+
     /// Add an account. A retry with the same request id answers the account
-    /// the first attempt made.
+    /// the first attempt made, checked against what that attempt asked for.
     pub fn add(&self, add: AddAccount) -> Result<AgentAccount, AccountCommandError> {
         if !self.agents.contains(&add.agent) {
             return Err(AccountCommandError::KindNotOffered);
         }
         let label = AccountLabel::parse(&add.label)?;
-        let same = |made: &AgentAccount| {
-            made.agent() == add.agent && made.kind() == add.kind && made.label() == &label
-        };
-        let caller = AccountCaller {
-            principal: add.owner.clone(),
-            role: add.role.clone(),
-            active: add.active,
-        };
-        if let Some(made) = self.store.added_by(&add.owner, &add.request_id)? {
-            return if !self.allows(&caller, AccountManagement::Add, &made) {
-                Err(AccountCommandError::Forbidden)
-            } else if same(&made) {
-                Ok(made)
+        let caller = &add.caller;
+        let answer_retry = |made: AddedRequest| {
+            if made.agent != add.agent || made.kind != add.kind || made.label != label {
+                return Err(AccountCommandError::RequestReused);
+            }
+            let row = made.row.ok_or(AccountCommandError::NotFound)?;
+            if self.allows(caller, AccountManagement::Add, &row) {
+                Ok(row)
             } else {
-                Err(AccountCommandError::RequestReused)
-            };
+                Err(AccountCommandError::Forbidden)
+            }
+        };
+        if let Some(made) = self.store.added_by(&caller.principal, &add.request_id)? {
+            return answer_retry(made);
         }
         let account = AgentAccount::added(
             self.ids.next(),
             add.agent,
-            add.owner.clone(),
+            caller.principal.clone(),
             label.clone(),
             add.kind,
         )?;
-        if !self.allows(&caller, AccountManagement::Add, &account) {
+        if !self.allows(caller, AccountManagement::Add, &account) {
             return Err(AccountCommandError::Forbidden);
         }
+        let evidence = AccountEvidence {
+            by: self.changed_by(caller),
+            agent: account.agent(),
+            account: account.id().clone(),
+            change: AccountChange::Added {
+                label: label.clone(),
+                kind: add.kind,
+                request_id: add.request_id.clone(),
+            },
+        };
         let folder = account.kind() == AccountKind::Folder;
         if folder {
             self.folders.make(account.agent(), account.id())?;
         }
-        let inserted = self.store.insert(&account, &add.request_id);
+        let inserted = self.store.insert(&account, &evidence);
         let undo = || {
             if folder {
                 let _ = self.folders.delete(account.agent(), account.id());
@@ -350,11 +428,7 @@ impl AgentAccounts {
             }
             Ok(Inserted::RequestUsed(made)) => {
                 undo();
-                if same(&made) {
-                    Ok(made)
-                } else {
-                    Err(AccountCommandError::RequestReused)
-                }
+                answer_retry(made)
             }
             Err(failed) => {
                 undo();
@@ -374,10 +448,13 @@ impl AgentAccounts {
     ) -> Result<AgentAccount, AccountCommandError> {
         let label = AccountLabel::parse(label)?;
         self.admitted(caller, AccountManagement::Rename, agent, id)?;
-        match self
-            .store
-            .rename(&caller.principal, agent, id, &label, expected_revision)?
-        {
+        match self.store.rename(
+            &self.changed_by(caller),
+            agent,
+            id,
+            &label,
+            expected_revision,
+        )? {
             Renamed::Committed(account) => Ok(account),
             Renamed::NotFound => Err(AccountCommandError::NotFound),
             Renamed::RevisionMoved => Err(AccountCommandError::RevisionMoved),
@@ -393,7 +470,10 @@ impl AgentAccounts {
         id: &AgentAccountId,
     ) -> Result<(), AccountCommandError> {
         self.admitted(caller, AccountManagement::Choose, agent, id)?;
-        match self.store.set_default(&caller.principal, agent, id)? {
+        match self
+            .store
+            .set_default(&self.changed_by(caller), agent, id)?
+        {
             DefaultSet::Committed => Ok(()),
             DefaultSet::NotFound => Err(AccountCommandError::NotFound),
             DefaultSet::NotActive => Err(AccountCommandError::NotActive),

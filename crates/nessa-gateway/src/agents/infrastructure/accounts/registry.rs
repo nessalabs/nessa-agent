@@ -3,9 +3,10 @@
 
 use super::open;
 use crate::agents::application::{
-    purpose_name, AccountFolders, AccountIds, AccountProcessRecords, AccountStoreFailed,
-    AccountView, AgentAccountStore, DefaultSet, FolderEntry, FolderFailed, Inserted,
-    NewProcessRecord, ProcessGroups, ProcessRecord, Renamed, MAX_OWN_ACCOUNTS,
+    purpose_name, AccountChange, AccountEvidence, AccountFolders, AccountIds,
+    AccountProcessRecords, AccountStoreFailed, AccountView, AddedRequest, AgentAccountStore,
+    ChangedBy, DefaultSet, FolderEntry, FolderFailed, Inserted, NewProcessRecord, ProcessGroups,
+    ProcessRecord, Renamed, MAX_OWN_ACCOUNTS,
 };
 use crate::agents::domain::accounts::{AccountLabel, AccountState, AgentAccount};
 use nessa_auth::domain::PrincipalId;
@@ -87,12 +88,7 @@ fn restore(
     state: &str,
     revision: i64,
 ) -> Option<AgentAccount> {
-    let kind = match kind {
-        "default" => AccountKind::Default,
-        "folder" => AccountKind::Folder,
-        "apiKey" => AccountKind::ApiKey,
-        _ => return None,
-    };
+    let kind = kind_named(kind)?;
     let state = match state {
         "active" => AccountState::Active,
         "removing" => AccountState::Removing,
@@ -136,6 +132,113 @@ fn owned_row(
         .optional()
         .map_err(failed)
         .map(Option::flatten)
+}
+
+fn kind_named(kind: &str) -> Option<AccountKind> {
+    match kind {
+        "default" => Some(AccountKind::Default),
+        "folder" => Some(AccountKind::Folder),
+        "apiKey" => Some(AccountKind::ApiKey),
+        _ => None,
+    }
+}
+
+/// Write one change record in the caller's transaction.
+fn record_change(
+    connection: &Connection,
+    evidence: &AccountEvidence,
+) -> Result<(), AccountStoreFailed> {
+    let (change, request_id, kind, before, after, revision, default_before) = match &evidence.change
+    {
+        AccountChange::Added {
+            label,
+            kind,
+            request_id,
+        } => (
+            "added",
+            Some(request_id.as_str()),
+            Some(kind_name(*kind)),
+            None,
+            Some(label.as_str()),
+            None,
+            None,
+        ),
+        AccountChange::Renamed {
+            before,
+            after,
+            revision,
+        } => (
+            "renamed",
+            None,
+            None,
+            Some(before.as_str()),
+            Some(after.as_str()),
+            Some(i64::try_from(*revision).map_err(failed)?),
+            None,
+        ),
+        AccountChange::DefaultChosen { before } => (
+            "defaultChosen",
+            None,
+            None,
+            None,
+            None,
+            None,
+            before.as_ref().map(AgentAccountId::as_str),
+        ),
+    };
+    connection
+        .execute(
+            "INSERT INTO agent_account_changes (change, agent, account, principal, role, \
+             surface, committed_at_ms, request_id, kind, label_before, label_after, revision, \
+             default_before) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+            params![
+                change,
+                evidence.agent.name(),
+                evidence.account.as_str(),
+                evidence.by.principal.as_str(),
+                evidence.by.role,
+                evidence.by.surface,
+                evidence.by.at_ms,
+                request_id,
+                kind,
+                before,
+                after,
+                revision,
+                default_before,
+            ],
+        )
+        .map_err(failed)?;
+    Ok(())
+}
+
+/// What `owner`'s add `request_id` asked for, from its change record.
+fn added_request(
+    connection: &Connection,
+    owner: &PrincipalId,
+    request_id: &str,
+) -> Result<Option<AddedRequest>, AccountStoreFailed> {
+    let asked: Option<(String, String, String, String)> = connection
+        .query_row(
+            "SELECT agent, account, label_after, kind FROM agent_account_changes \
+             WHERE change = 'added' AND principal = ?1 AND request_id = ?2",
+            params![owner.as_str(), request_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .optional()
+        .map_err(failed)?;
+    let Some((agent, account, label, kind)) = asked else {
+        return Ok(None);
+    };
+    let agent = AgentId::parse(&agent).ok_or(AccountStoreFailed)?;
+    let account = AgentAccountId::parse(&account).map_err(failed)?;
+    let row = owned_row(connection, owner, agent, &account)?;
+    Ok(Some(AddedRequest {
+        agent,
+        label: AccountLabel::parse(&label).map_err(failed)?,
+        kind: kind_named(&kind).ok_or(AccountStoreFailed)?,
+        account,
+        row,
+    }))
 }
 
 impl AgentAccountStore for SqliteAgentAccounts {
@@ -204,41 +307,26 @@ impl AgentAccountStore for SqliteAgentAccounts {
         &self,
         owner: &PrincipalId,
         request_id: &str,
-    ) -> Result<Option<AgentAccount>, AccountStoreFailed> {
-        self.connection()
-            .query_row(
-                &format!(
-                    "SELECT {COLUMNS} FROM agent_accounts WHERE owner = ?1 AND request_id = ?2"
-                ),
-                params![owner.as_str(), request_id],
-                read_row,
-            )
-            .optional()
-            .map_err(failed)?
-            .map(|row| row.ok_or(AccountStoreFailed))
-            .transpose()
+    ) -> Result<Option<AddedRequest>, AccountStoreFailed> {
+        added_request(&self.connection(), owner, request_id)
     }
 
     fn insert(
         &self,
         account: &AgentAccount,
-        request_id: &str,
+        evidence: &AccountEvidence,
     ) -> Result<Inserted, AccountStoreFailed> {
+        let AccountChange::Added { request_id, .. } = &evidence.change else {
+            return Err(AccountStoreFailed);
+        };
         let mut connection = self.connection();
         let transaction = connection.transaction().map_err(failed)?;
         let owner = account.owner().ok_or(AccountStoreFailed)?;
-        let made: Option<Option<AgentAccount>> = transaction
-            .query_row(
-                &format!(
-                    "SELECT {COLUMNS} FROM agent_accounts WHERE owner = ?1 AND request_id = ?2"
-                ),
-                params![owner.as_str(), request_id],
-                read_row,
-            )
-            .optional()
-            .map_err(failed)?;
-        if let Some(made) = made {
-            return Ok(Inserted::RequestUsed(made.ok_or(AccountStoreFailed)?));
+        if &evidence.by.principal != owner {
+            return Err(AccountStoreFailed);
+        }
+        if let Some(made) = added_request(&transaction, owner, request_id)? {
+            return Ok(Inserted::RequestUsed(made));
         }
         let label_taken: bool = transaction
             .query_row(
@@ -267,8 +355,8 @@ impl AgentAccountStore for SqliteAgentAccounts {
         }
         let inserted = transaction.execute(
             "INSERT INTO agent_accounts \
-             (agent, id, owner, label, kind, state, revision, request_id) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+             (agent, id, owner, label, kind, state, revision) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 account.agent().name(),
                 account.id().as_str(),
@@ -277,17 +365,17 @@ impl AgentAccountStore for SqliteAgentAccounts {
                 kind_name(account.kind()),
                 state_name(account.state()),
                 i64::try_from(account.revision()).map_err(failed)?,
-                request_id,
             ],
         );
         inserted.map_err(failed)?;
+        record_change(&transaction, evidence)?;
         transaction.commit().map_err(failed)?;
         Ok(Inserted::Committed)
     }
 
     fn rename(
         &self,
-        owner: &PrincipalId,
+        by: &ChangedBy,
         agent: AgentId,
         id: &AgentAccountId,
         label: &AccountLabel,
@@ -295,7 +383,7 @@ impl AgentAccountStore for SqliteAgentAccounts {
     ) -> Result<Renamed, AccountStoreFailed> {
         let mut connection = self.connection();
         let transaction = connection.transaction().map_err(failed)?;
-        let Some(account) = owned_row(&transaction, owner, agent, id)? else {
+        let Some(account) = owned_row(&transaction, &by.principal, agent, id)? else {
             return Ok(Renamed::NotFound);
         };
         if account.revision() != expected_revision {
@@ -331,16 +419,30 @@ impl AgentAccountStore for SqliteAgentAccounts {
                 ],
             )
             .map_err(failed)?;
+        record_change(
+            &transaction,
+            &AccountEvidence {
+                by: by.clone(),
+                agent,
+                account: id.clone(),
+                change: AccountChange::Renamed {
+                    before: account.label().clone(),
+                    after: label.clone(),
+                    revision: renamed.revision(),
+                },
+            },
+        )?;
         transaction.commit().map_err(failed)?;
         Ok(Renamed::Committed(renamed))
     }
 
     fn set_default(
         &self,
-        owner: &PrincipalId,
+        by: &ChangedBy,
         agent: AgentId,
         id: &AgentAccountId,
     ) -> Result<DefaultSet, AccountStoreFailed> {
+        let owner = &by.principal;
         let mut connection = self.connection();
         let transaction = connection.transaction().map_err(failed)?;
         let Some(account) = owned_row(&transaction, owner, agent, id)? else {
@@ -349,6 +451,17 @@ impl AgentAccountStore for SqliteAgentAccounts {
         if account.state() != AccountState::Active {
             return Ok(DefaultSet::NotActive);
         }
+        let before: Option<String> = transaction
+            .query_row(
+                "SELECT account FROM agent_account_defaults WHERE owner = ?1 AND agent = ?2",
+                params![owner.as_str(), agent.name()],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(failed)?;
+        let before = before
+            .map(|before| AgentAccountId::parse(&before).map_err(failed))
+            .transpose()?;
         transaction
             .execute(
                 "INSERT INTO agent_account_defaults (owner, agent, account) VALUES (?1, ?2, ?3) \
@@ -356,6 +469,15 @@ impl AgentAccountStore for SqliteAgentAccounts {
                 params![owner.as_str(), agent.name(), id.as_str()],
             )
             .map_err(failed)?;
+        record_change(
+            &transaction,
+            &AccountEvidence {
+                by: by.clone(),
+                agent,
+                account: id.clone(),
+                change: AccountChange::DefaultChosen { before },
+            },
+        )?;
         transaction.commit().map_err(failed)?;
         Ok(DefaultSet::Committed)
     }

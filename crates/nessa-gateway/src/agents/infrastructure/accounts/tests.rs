@@ -347,14 +347,132 @@ mod registry_adapters {
             principal: person(id),
             role: "member".to_owned(),
             active: true,
+            surface: format!("cred_{id}"),
         }
+    }
+
+    type Change = (String, String, String, Option<String>, Option<String>);
+
+    fn changes(data: &std::path::Path) -> Vec<Change> {
+        let connection =
+            nessa_local_database::rusqlite::Connection::open(agent_accounts_path(data))
+                .expect("read");
+        let mut statement = connection
+            .prepare(
+                "SELECT change, principal, surface, label_before, label_after \
+                 FROM agent_account_changes ORDER BY sequence",
+            )
+            .expect("changes");
+        statement
+            .query_map([], |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                ))
+            })
+            .expect("rows")
+            .collect::<Result<_, _>>()
+            .expect("rows")
+    }
+
+    #[test]
+    fn each_change_commits_with_its_record_or_not_at_all() {
+        let data = tempfile::tempdir().expect("data");
+        let accounts = registry(data.path());
+        let work = accounts.add(add("Work", "r1")).expect("work");
+        let job = accounts
+            .rename(
+                &caller("p1"),
+                AgentId::CODEX,
+                work.id(),
+                "Job",
+                work.revision(),
+            )
+            .expect("rename");
+        assert_eq!(accounts.add(add("Work", "r1")), Ok(job.clone()));
+        assert_eq!(
+            accounts.add(add("Job", "r1")),
+            Err(AccountCommandError::RequestReused)
+        );
+        accounts
+            .set_default(&caller("p1"), AgentId::CODEX, work.id())
+            .expect("default");
+        let some = |text: &str| Some(text.to_owned());
+        assert_eq!(
+            changes(data.path()),
+            vec![
+                (
+                    "added".into(),
+                    "p1".into(),
+                    "cred_p1".into(),
+                    None,
+                    some("Work")
+                ),
+                (
+                    "renamed".into(),
+                    "p1".into(),
+                    "cred_p1".into(),
+                    some("Work"),
+                    some("Job")
+                ),
+                (
+                    "defaultChosen".into(),
+                    "p1".into(),
+                    "cred_p1".into(),
+                    None,
+                    None
+                ),
+            ]
+        );
+        nessa_local_database::rusqlite::Connection::open(agent_accounts_path(data.path()))
+            .expect("open")
+            .execute_batch(
+                "CREATE TRIGGER refuse BEFORE INSERT ON agent_account_changes \
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+            )
+            .expect("trigger");
+        assert_eq!(
+            accounts.add(add("Home", "r2")),
+            Err(AccountCommandError::Unavailable)
+        );
+        assert_eq!(
+            accounts.rename(
+                &caller("p1"),
+                AgentId::CODEX,
+                work.id(),
+                "Again",
+                job.revision()
+            ),
+            Err(AccountCommandError::Unavailable)
+        );
+        let default = AgentAccountId::default_account();
+        assert_eq!(
+            accounts.set_default(&caller("p1"), AgentId::CODEX, &default),
+            Err(AccountCommandError::Unavailable)
+        );
+        let listed = accounts.list(&caller("p1")).expect("list");
+        let codex: Vec<_> = listed
+            .iter()
+            .filter(|view| view.account.agent() == AgentId::CODEX)
+            .map(|view| (view.account.label().as_str().to_owned(), view.is_default))
+            .collect();
+        assert_eq!(
+            codex,
+            vec![("Default".to_owned(), false), ("Job".to_owned(), true)]
+        );
+        assert_eq!(changes(data.path()).len(), 3);
+        let folders = std::fs::read_dir(data.path().join("accounts").join("codex"))
+            .expect("folders")
+            .count();
+        assert_eq!(folders, 1, "the refused add deleted its folder");
     }
 
     fn add(label: &str, request: &str) -> AddAccount {
         AddAccount {
-            owner: person("p1"),
-            role: "member".to_owned(),
-            active: true,
+            caller: caller("p1"),
             agent: AgentId::CODEX,
             label: label.to_owned(),
             kind: AccountKind::Folder,
@@ -445,7 +563,7 @@ mod registry_adapters {
             Err(AccountCommandError::LabelTaken)
         );
         let other = AddAccount {
-            owner: person("p2"),
+            caller: caller("p2"),
             ..add("Theirs", "r3")
         };
         accounts.add(other).expect("p2 adds");

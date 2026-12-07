@@ -147,6 +147,7 @@ mod tests {
             principal: PrincipalId::new(id).unwrap(),
             role: role.to_owned(),
             active,
+            surface: "cred".to_owned(),
         }
     }
 
