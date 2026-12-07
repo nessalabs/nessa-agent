@@ -1,7 +1,7 @@
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_client_core::retained::{GrantLiveSelection, ReadStop};
 use nessa_sync::replication::domain::Scope;
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::watch;
 
 /// The exact peer and retained conversation chosen by an admitted view.
@@ -15,18 +15,45 @@ pub struct PeerLiveRecordSelection {
 
 /// A view's share of the one live record slot.
 pub struct LiveRecordView {
-    _lease: Arc<ViewLease>,
+    slot: Arc<SlotState>,
+    generation: Arc<ReadStop>,
+}
+
+impl Drop for LiveRecordView {
+    fn drop(&mut self) {
+        let mut held = self
+            .slot
+            .lease
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let Some(lease) = held
+            .as_mut()
+            .filter(|lease| Arc::ptr_eq(&lease.lifetime, &self.generation))
+        else {
+            return;
+        };
+        lease.holders -= 1;
+        if lease.holders == 0 {
+            lease.lifetime.stop();
+            *held = None;
+            self.slot.changed();
+        }
+    }
 }
 
 struct ViewLease {
     selected: PeerLiveRecordSelection,
     lifetime: Arc<ReadStop>,
+    holders: usize,
+}
+
+struct SlotState {
+    lease: Mutex<Option<ViewLease>>,
     changes: watch::Sender<u64>,
 }
 
-impl Drop for ViewLease {
-    fn drop(&mut self) {
-        self.lifetime.stop();
+impl SlotState {
+    fn changed(&self) {
         self.changes
             .send_modify(|revision| *revision = revision.wrapping_add(1));
     }
@@ -34,16 +61,17 @@ impl Drop for ViewLease {
 
 pub(super) struct LiveRecordSlot {
     enabled: bool,
-    lease: Mutex<Weak<ViewLease>>,
-    changes: watch::Sender<u64>,
+    state: Arc<SlotState>,
 }
 
 impl LiveRecordSlot {
     pub(super) fn new(enabled: bool) -> Self {
         Self {
             enabled,
-            lease: Mutex::new(Weak::new()),
-            changes: watch::channel(0).0,
+            state: Arc::new(SlotState {
+                lease: Mutex::new(None),
+                changes: watch::channel(0).0,
+            }),
         }
     }
 
@@ -52,37 +80,55 @@ impl LiveRecordSlot {
     }
 
     pub(super) fn changes(&self) -> watch::Receiver<u64> {
-        self.changes.subscribe()
+        self.state.changes.subscribe()
     }
 
     pub(super) fn hold(&self, selected: PeerLiveRecordSelection) -> Option<LiveRecordView> {
         if !self.enabled {
             return None;
         }
-        let mut slot = self.lease.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(lease) = slot.upgrade() {
-            return (lease.selected == selected).then_some(LiveRecordView { _lease: lease });
-        }
-        let lease = Arc::new(ViewLease {
-            selected,
-            lifetime: ReadStop::new(),
-            changes: self.changes.clone(),
-        });
-        *slot = Arc::downgrade(&lease);
-        self.changes
-            .send_modify(|revision| *revision = revision.wrapping_add(1));
-        Some(LiveRecordView { _lease: lease })
+        let mut held = self
+            .state
+            .lease
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let generation = match held.as_mut() {
+            Some(lease) if lease.selected == selected => {
+                lease.holders = lease.holders.checked_add(1)?;
+                lease.lifetime.clone()
+            }
+            Some(_) => return None,
+            None => {
+                let generation = ReadStop::new();
+                *held = Some(ViewLease {
+                    selected,
+                    lifetime: generation.clone(),
+                    holders: 1,
+                });
+                self.state.changed();
+                generation
+            }
+        };
+        Some(LiveRecordView {
+            slot: self.state.clone(),
+            generation,
+        })
     }
 
     pub(super) fn selected(&self, peer: DeviceKey) -> Option<GrantLiveSelection> {
-        let lease = self
+        let held = self
+            .state
             .lease
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .upgrade()?;
-        (lease.selected.peer == peer).then(|| GrantLiveSelection {
+            .unwrap_or_else(PoisonError::into_inner);
+        let lease = held.as_ref().filter(|lease| lease.selected.peer == peer)?;
+        Some(GrantLiveSelection {
             scope: lease.selected.scope.clone(),
             lifetime: lease.lifetime.clone(),
         })
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/live_record.rs"]
+mod tests;
