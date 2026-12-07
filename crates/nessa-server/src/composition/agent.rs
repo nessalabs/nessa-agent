@@ -230,6 +230,7 @@ pub(super) struct AgentRuntime {
     /// Whether this agent runs its mock, the descriptor's `mock_command`
     /// found on the agent's search path, with no account and no credential.
     #[serde(default)]
+    #[cfg_attr(not(unix), allow(dead_code, reason = "used only by Unix-only callers"))]
     pub mock: bool,
 }
 

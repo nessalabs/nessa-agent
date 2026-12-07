@@ -30,6 +30,7 @@ pub(super) fn reader_thread() -> bool {
     READER.get()
 }
 
+#[cfg_attr(not(unix), allow(dead_code, reason = "used only by Unix-only callers"))]
 pub(super) fn enter_reader() {
     READER.set(true);
 }
@@ -73,6 +74,7 @@ pub(super) fn drain(hub: &TerminalHub) {
 /// in every build: a debug or test build panics, and a release build
 /// returns [`super::TerminalError::Unavailable`] without waiting.
 #[must_use = "a lane wait is refused"]
+#[cfg_attr(not(unix), allow(dead_code, reason = "used only by Unix-only callers"))]
 pub(super) fn refuse_wait() -> Result<(), super::TerminalError> {
     if !on_this_thread() {
         return Ok(());
