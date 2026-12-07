@@ -648,8 +648,7 @@ fn peer_earlier(
     after: Option<&ConversationBound>,
 ) -> Result<EarlierHit, ReadFailure> {
     let mut cache = open_cache(records, peer, wall, monotonic)?;
-    let held = cache.conversation_ids(&peer.receiver)?;
-    if !held.iter().any(|held| held == &id.to_string()) {
+    if !cache.has_conversation(&peer.receiver, id)? {
         return Ok(EarlierHit::Elsewhere);
     }
     let Some((origin, _)) = held_place(&mut cache, &peer.receiver, id)? else {
@@ -718,8 +717,7 @@ fn cache_holds(
     id: &ConversationId,
 ) -> Result<bool, ReadFailure> {
     let mut cache = open_cache(records, peer, wall, monotonic)?;
-    let held = cache.conversation_ids(&peer.receiver)?;
-    Ok(held.iter().any(|held| held == &id.to_string()))
+    cache.has_conversation(&peer.receiver, id)
 }
 
 fn shared_range(
@@ -1017,9 +1015,7 @@ fn peer_open(
     live: bool,
 ) -> Result<PeerCopy, ReadFailure> {
     let mut cache = open_cache(records, peer, wall, monotonic)?;
-    let held = cache.conversation_ids(&peer.receiver)?;
-    let name = id.to_string();
-    if !held.iter().any(|held| held == &name) {
+    if !cache.has_conversation(&peer.receiver, id)? {
         return Ok(PeerCopy::Absent);
     }
     if !project {
@@ -1080,36 +1076,15 @@ fn selection_for(
     stream: &str,
     id: &ConversationId,
 ) -> Result<Option<ConversationSelectionView>, ReadFailure> {
-    let mut after: Option<EntryKey> = None;
-    while let Some(page) = cache.catalogue_page(
-        receiver,
-        origin,
-        stream,
-        after.as_ref(),
-        MAX_CATALOGUE_ENTRIES,
-    )? {
-        for entry in page.entries() {
-            let Some(metadata) = entry.metadata() else {
-                continue;
-            };
-            if metadata.id() != id {
-                continue;
-            }
-            let Some(agent) = metadata.agent() else {
-                return Ok(None);
-            };
-            return Ok(Some(ConversationSelectionView {
-                agent,
-                model: metadata.model().as_str().to_owned(),
-                approval_mode: metadata.approval_mode(),
-            }));
-        }
-        let Some(next) = page.next().cloned() else {
-            return Ok(None);
-        };
-        after = Some(next);
-    }
-    Ok(None)
+    let entry = cache.catalogue_entry(receiver, origin, stream, id)?;
+    let Some(metadata) = entry.as_ref().and_then(RetainedCatalogueEntry::metadata) else {
+        return Ok(None);
+    };
+    Ok(metadata.agent().map(|agent| ConversationSelectionView {
+        agent,
+        model: metadata.model().as_str().to_owned(),
+        approval_mode: metadata.approval_mode(),
+    }))
 }
 
 fn project_transcript(
