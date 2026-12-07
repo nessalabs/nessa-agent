@@ -426,11 +426,61 @@ async fn interrupted_grant_copy_reuses_the_saved_record_prefix_and_grant_cursor(
                 &mut |_| {},
             )
             .unwrap();
-        let ProductRead::Grant(resumed) = requests.try_recv().unwrap() else {
-            panic!("the fresh frame resumes the staged grant");
-        };
-        assert_eq!(resumed.saved.as_ref().unwrap().downloaded, first.position);
+        let mut after = first.position;
+        for record in &records[1..] {
+            let resumed = requests.try_recv().unwrap();
+            let ProductRead::Grant(ref pending) = resumed else {
+                panic!("the fresh frame resumes the staged grant");
+            };
+            assert_eq!(pending.saved.as_ref().unwrap().downloaded, after);
+            let page = Page {
+                request: OpenPageRequest {
+                    scope: scope.clone(),
+                    after,
+                    max_records: pending.limits.max_records(),
+                    max_payload_bytes: pending.limits.max_payload_bytes(),
+                    max_record_bytes: pending.limits.max_record_bytes(),
+                }
+                .for_target(head),
+                records: vec![record.clone()],
+            };
+            assert!(replies
+                .try_send(WorkerReply::Read(Box::new((
+                    resumed,
+                    Ok(Fetched::Page(page))
+                ))))
+                .is_ok());
+            reopened
+                .service_grant_copy(
+                    workers,
+                    access,
+                    &stop,
+                    &mut frame,
+                    &mut backfill,
+                    &mut Vec::new(),
+                    &mut |_| {},
+                )
+                .unwrap();
+            after = record.position;
+        }
+        assert!(frame.next_copy().is_none());
+        let saved = reopened.cache.cached_progress(&scope).unwrap().unwrap();
+        assert_eq!(saved.downloaded, head);
+        assert_eq!(saved.applied, head);
     });
+    let stored = nessa_local_database::rusqlite::Connection::open_with_flags(
+        &path,
+        nessa_local_database::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap();
+    let count: i64 = stored
+        .query_row(
+            "SELECT COUNT(*) FROM transcript_records WHERE receiver = ?1 AND stream = ?2",
+            [receiver, conversation],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(usize::try_from(count).unwrap(), records.len());
     drop(endpoint);
     gateway.join().unwrap();
 }
