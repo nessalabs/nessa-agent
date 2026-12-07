@@ -516,6 +516,14 @@ jobs:
           sudo env "PATH=$PATH" "HOME=$HOME" node verification/desktop/scripts/conversation-stress.mjs --channel bundled "${zero[@]}" --sandboxEgresses 1 --teammatePlants 1 --evidence "$evidence" --out "$evidence/result.json" 2>&1 | tee "$evidence.log"
           sudo chown -R "$(id -u):$(id -g)" "$STRESS_EVIDENCE" "$HOME"
         timeout-minutes: 15
+      - name: Keep each run's results for the rule coverage page
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: stress-results-${{ strategy.job-index }}
+          path: ${{ env.STRESS_EVIDENCE }}/**/result.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Keep the evidence of a failed run
         if: failure()
         uses: actions/upload-artifact@v4
@@ -1390,10 +1398,63 @@ jobs:
         continue-on-error: true
         timeout-minutes: 12
         env:
-          SPEC_TEST_REF: 83f742e073ab89790447842e18c6a984d7097c0d
+          SPEC_TEST_REF: 11353a679285f891ff6844ca4e9580279846914e
           REVISION: ${{ github.sha }}
           PROBES: probes.json
+          EVIDENCE_DIR: ${{ runner.temp }}/rule-evidence
         run: scripts/spec-evidence.sh
+      - name: Keep the rule evidence for the rule coverage page
+        if: ${{ !cancelled() && steps.scope.outputs.evidence == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rule-evidence
+          path: ${{ runner.temp }}/rule-evidence/*.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Advisory and not required: which written rules today's stress runs and the
+  # rule evidence back, as one page in the run summary. It waits for every
+  # stress shard, so it cannot live in a job that already exists; it builds
+  # nothing (verification/eval/rule-coverage/README.md).
+  rule-coverage:
+    name: Rule coverage page (advisory)
+    needs: [conversation-stress, state-models]
+    if: ${{ !cancelled() && needs.conversation-stress.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    # A checkout, a pipx install of spec-test and a page: about two minutes.
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: stress-results-*
+          path: ${{ runner.temp }}/stress-results
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: rule-evidence
+          path: ${{ runner.temp }}/rule-evidence
+      - name: Write the rule coverage page
+        env:
+          SPEC_TEST_REF: 11353a679285f891ff6844ca4e9580279846914e
+          REVISION: ${{ github.sha }}
+          STRESS_RESULTS: ${{ runner.temp }}/stress-results
+          RULE_EVIDENCE: ${{ runner.temp }}/rule-evidence
+          PAGE: ${{ runner.temp }}/rule-coverage.md
+        run: |
+          verification/eval/rule-coverage/run.sh
+          cat "$PAGE" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: rule-coverage
+          path: ${{ runner.temp }}/rule-coverage.md
+          if-no-files-found: ignore
+          retention-days: 30
 
   # A skipped required check counts as a pass. scripts/ci-result.mjs is what
   # refuses that: every job above has to have run and passed, except that a

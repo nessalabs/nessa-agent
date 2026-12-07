@@ -1,0 +1,845 @@
+use super::*;
+use crate::domain::ChannelId;
+use nessa_auth::domain::{AppNamespace, GroupId, OwnerRef};
+
+#[derive(Clone, Copy)]
+enum Ends {
+    Never,
+    Passed,
+    Later,
+}
+
+#[derive(Clone, Copy)]
+enum Asker {
+    Person(&'static str),
+    Elsewhere(&'static str),
+    OtherApp(&'static str),
+    Turn(&'static str, bool),
+}
+
+#[derive(Clone, Copy)]
+enum Grantee {
+    Nobody,
+    Person(&'static str),
+    Team,
+}
+
+#[derive(Clone, Copy)]
+struct Row {
+    scenario: &'static str,
+    asker: Asker,
+    action: AccessAction,
+    deleted: bool,
+    share: Option<(ShareRole, Ends)>,
+    api_key: Option<bool>,
+    asked_of: Option<&'static str>,
+    grantee: Grantee,
+    subject: &'static str,
+    channel: bool,
+    today: bool,
+}
+
+const ASK: Row = Row {
+    scenario: "",
+    asker: Asker::Person("kai"),
+    action: AccessAction::Read,
+    deleted: false,
+    share: None,
+    api_key: None,
+    asked_of: None,
+    grantee: Grantee::Nobody,
+    subject: "kai",
+    channel: false,
+    today: false,
+};
+
+const fn kai(scenario: &'static str, action: AccessAction, role: ShareRole) -> Row {
+    Row {
+        scenario,
+        action,
+        share: Some((role, Ends::Never)),
+        api_key: Some(true),
+        ..ASK
+    }
+}
+
+const fn owner(scenario: &'static str, action: AccessAction) -> Row {
+    Row {
+        scenario,
+        asker: Asker::Person("boss"),
+        action,
+        ..ASK
+    }
+}
+
+const ROWS: &[Row] = &[
+    Row {
+        grantee: Grantee::Person("kai"),
+        today: true,
+        ..owner("owner-shares", AccessAction::ShareGrant)
+    },
+    Row {
+        grantee: Grantee::Team,
+        today: true,
+        ..owner("owner-shares", AccessAction::ShareGrant)
+    },
+    Row {
+        grantee: Grantee::Person("boss"),
+        ..owner("owner-shares", AccessAction::ShareGrant)
+    },
+    Row {
+        asker: Asker::Elsewhere("boss"),
+        grantee: Grantee::Person("kai"),
+        ..owner("owner-shares", AccessAction::ShareGrant)
+    },
+    Row {
+        asker: Asker::OtherApp("boss"),
+        grantee: Grantee::Person("kai"),
+        ..owner("owner-shares", AccessAction::ShareGrant)
+    },
+    Row {
+        today: true,
+        ..owner("owner-shares", AccessAction::ShareManage)
+    },
+    Row {
+        asker: Asker::Elsewhere("boss"),
+        ..owner("owner-shares", AccessAction::ShareManage)
+    },
+    Row {
+        asker: Asker::OtherApp("boss"),
+        ..owner("owner-shares", AccessAction::ShareManage)
+    },
+    Row {
+        asker: Asker::Elsewhere("boss"),
+        ..owner("owner-shares", AccessAction::Unshare)
+    },
+    Row {
+        asker: Asker::OtherApp("boss"),
+        ..owner("owner-shares", AccessAction::Shares)
+    },
+    Row {
+        grantee: Grantee::Person("ana"),
+        ..kai(
+            "sharee-cannot-share",
+            AccessAction::ShareGrant,
+            ShareRole::Use,
+        )
+    },
+    kai(
+        "sharee-cannot-share",
+        AccessAction::ShareManage,
+        ShareRole::Use,
+    ),
+    kai("sharee-cannot-share", AccessAction::Unshare, ShareRole::Use),
+    Row {
+        deleted: true,
+        grantee: Grantee::Person("kai"),
+        ..owner("deleted-chat", AccessAction::ShareGrant)
+    },
+    Row {
+        deleted: true,
+        today: true,
+        ..owner("deleted-chat", AccessAction::ShareManage)
+    },
+    Row {
+        deleted: true,
+        today: true,
+        ..owner("deleted-chat", AccessAction::Unshare)
+    },
+    Row {
+        today: true,
+        ..kai("reads-while-it-lasts", AccessAction::Read, ShareRole::Read)
+    },
+    Row {
+        today: true,
+        ..kai(
+            "reads-while-it-lasts",
+            AccessAction::ArtifactRead,
+            ShareRole::Read,
+        )
+    },
+    Row {
+        share: Some((ShareRole::Read, Ends::Later)),
+        today: true,
+        ..kai("reads-while-it-lasts", AccessAction::Read, ShareRole::Read)
+    },
+    Row {
+        share: Some((ShareRole::Read, Ends::Passed)),
+        ..kai("reads-while-it-lasts", AccessAction::Read, ShareRole::Read)
+    },
+    Row {
+        deleted: true,
+        ..kai("reads-while-it-lasts", AccessAction::Read, ShareRole::Read)
+    },
+    Row {
+        asker: Asker::Elsewhere("kai"),
+        ..kai("reads-while-it-lasts", AccessAction::Read, ShareRole::Read)
+    },
+    Row {
+        asker: Asker::OtherApp("kai"),
+        ..kai("reads-while-it-lasts", AccessAction::Read, ShareRole::Read)
+    },
+    Row {
+        asker: Asker::Person("ana"),
+        ..kai("reads-while-it-lasts", AccessAction::Read, ShareRole::Read)
+    },
+    kai("nothing-past-reading", AccessAction::Act, ShareRole::Use),
+    kai("nothing-past-reading", AccessAction::Share, ShareRole::Use),
+    kai("nothing-past-reading", AccessAction::Shares, ShareRole::Use),
+    Row {
+        today: true,
+        ..kai(
+            "comment-needs-comment",
+            AccessAction::Comment,
+            ShareRole::Comment,
+        )
+    },
+    Row {
+        today: true,
+        api_key: Some(false),
+        ..kai(
+            "comment-needs-comment",
+            AccessAction::Comment,
+            ShareRole::Use,
+        )
+    },
+    kai(
+        "comment-needs-comment",
+        AccessAction::Comment,
+        ShareRole::Read,
+    ),
+    Row {
+        share: Some((ShareRole::Comment, Ends::Passed)),
+        ..kai(
+            "comment-needs-comment",
+            AccessAction::Comment,
+            ShareRole::Comment,
+        )
+    },
+    Row {
+        deleted: true,
+        ..kai(
+            "comment-needs-comment",
+            AccessAction::Comment,
+            ShareRole::Comment,
+        )
+    },
+    Row {
+        today: true,
+        ..kai(
+            "drive-needs-use-and-a-key",
+            AccessAction::Drive,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        api_key: Some(false),
+        ..kai(
+            "drive-needs-use-and-a-key",
+            AccessAction::Drive,
+            ShareRole::Use,
+        )
+    },
+    kai(
+        "drive-needs-use-and-a-key",
+        AccessAction::Drive,
+        ShareRole::Comment,
+    ),
+    Row {
+        share: Some((ShareRole::Use, Ends::Passed)),
+        ..kai(
+            "drive-needs-use-and-a-key",
+            AccessAction::Drive,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        deleted: true,
+        ..kai(
+            "drive-needs-use-and-a-key",
+            AccessAction::Drive,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Elsewhere("kai"),
+        ..kai(
+            "drive-needs-use-and-a-key",
+            AccessAction::Drive,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::OtherApp("kai"),
+        ..kai(
+            "drive-needs-use-and-a-key",
+            AccessAction::Drive,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asked_of: Some("kai"),
+        today: true,
+        ..kai(
+            "answered-by-its-person",
+            AccessAction::AskAnswer,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asked_of: Some("ana"),
+        ..kai(
+            "answered-by-its-person",
+            AccessAction::AskAnswer,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asked_of: Some("kai"),
+        api_key: Some(false),
+        ..kai(
+            "answered-by-its-person",
+            AccessAction::AskAnswer,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asked_of: Some("kai"),
+        share: Some((ShareRole::Use, Ends::Passed)),
+        ..kai(
+            "answered-by-its-person",
+            AccessAction::AskAnswer,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asked_of: Some("kai"),
+        deleted: true,
+        ..kai(
+            "answered-by-its-person",
+            AccessAction::AskAnswer,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asked_of: Some("kai"),
+        asker: Asker::Elsewhere("kai"),
+        ..kai(
+            "answered-by-its-person",
+            AccessAction::AskAnswer,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asked_of: Some("kai"),
+        asker: Asker::Person("boss"),
+        ..kai(
+            "answered-by-its-person",
+            AccessAction::AskAnswer,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Person("gone"),
+        subject: "gone",
+        ..kai(
+            "former-member-holds-nothing",
+            AccessAction::Read,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Person("gone"),
+        subject: "gone",
+        ..kai(
+            "former-member-holds-nothing",
+            AccessAction::Drive,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Person("gone-later"),
+        subject: "gone-later",
+        today: true,
+        ..kai(
+            "former-member-holds-nothing",
+            AccessAction::Read,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Turn("kai", false),
+        today: true,
+        ..kai(
+            "turn-tools-follow-the-share",
+            AccessAction::ReadTurns,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Turn("kai", false),
+        today: true,
+        ..kai(
+            "turn-tools-follow-the-share",
+            AccessAction::PlanWrite,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Turn("kai", false),
+        api_key: Some(false),
+        ..kai(
+            "turn-tools-follow-the-share",
+            AccessAction::ReadTurns,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Turn("kai", false),
+        ..kai(
+            "turn-tools-follow-the-share",
+            AccessAction::ReadTurns,
+            ShareRole::Comment,
+        )
+    },
+    Row {
+        asker: Asker::Turn("kai", false),
+        share: Some((ShareRole::Use, Ends::Passed)),
+        ..kai(
+            "turn-tools-follow-the-share",
+            AccessAction::ReadTurns,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Turn("kai", false),
+        deleted: true,
+        ..kai(
+            "turn-tools-follow-the-share",
+            AccessAction::ReadTurns,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Turn("kai", false),
+        ..kai(
+            "turn-tools-follow-the-share",
+            AccessAction::AgentTools,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Turn("kai", false),
+        ..kai(
+            "turn-tools-follow-the-share",
+            AccessAction::RequestAccess,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Turn("kai", true),
+        ..kai(
+            "turn-tools-follow-the-share",
+            AccessAction::ReadTurns,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        channel: true,
+        grantee: Grantee::Person("kai"),
+        today: true,
+        ..owner("owner-shares", AccessAction::ShareGrant)
+    },
+    Row {
+        channel: true,
+        grantee: Grantee::Person("boss"),
+        ..owner("owner-shares", AccessAction::ShareGrant)
+    },
+    Row {
+        channel: true,
+        asker: Asker::Elsewhere("boss"),
+        grantee: Grantee::Person("kai"),
+        ..owner("owner-shares", AccessAction::ShareGrant)
+    },
+    Row {
+        channel: true,
+        today: true,
+        ..owner("owner-shares", AccessAction::ShareManage)
+    },
+    Row {
+        channel: true,
+        asker: Asker::Elsewhere("boss"),
+        ..owner("owner-shares", AccessAction::ShareManage)
+    },
+    Row {
+        channel: true,
+        grantee: Grantee::Person("ana"),
+        ..kai(
+            "sharee-cannot-share",
+            AccessAction::ShareGrant,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        channel: true,
+        ..kai(
+            "sharee-cannot-share",
+            AccessAction::ShareManage,
+            ShareRole::Use,
+        )
+    },
+];
+
+#[derive(Clone, Copy)]
+struct Paired {
+    who: &'static str,
+    target_org: &'static str,
+    bound: &'static str,
+    grant: &'static str,
+    deleted: bool,
+    today: bool,
+}
+
+const PAIRED: &[Paired] = &[
+    Paired {
+        who: "boss",
+        target_org: "org",
+        bound: "boss",
+        grant: "conversation.read",
+        deleted: false,
+        today: true,
+    },
+    Paired {
+        who: "boss",
+        target_org: "org",
+        bound: "ana",
+        grant: "conversation.read",
+        deleted: false,
+        today: false,
+    },
+    Paired {
+        who: "boss",
+        target_org: "elsewhere",
+        bound: "boss",
+        grant: "conversation.read",
+        deleted: false,
+        today: false,
+    },
+    Paired {
+        who: "boss",
+        target_org: "org",
+        bound: "boss",
+        grant: "conversation.serve",
+        deleted: false,
+        today: false,
+    },
+    Paired {
+        who: "boss",
+        target_org: "org",
+        bound: "boss",
+        grant: "conversation.read",
+        deleted: true,
+        today: false,
+    },
+    Paired {
+        who: "kai",
+        target_org: "org",
+        bound: "kai",
+        grant: "conversation.read",
+        deleted: false,
+        today: false,
+    },
+];
+
+fn paired_answer(policy: &CedarConversationAccessPolicy, row: &Paired) -> bool {
+    let chat = conversation("org", "boss", row.deleted);
+    let grants = [grant(row.grant, gateway())];
+    allowed(&share(
+        policy,
+        &chat,
+        row.who,
+        row.target_org,
+        row.bound,
+        &grants,
+    ))
+}
+
+#[derive(Default)]
+struct World(std::sync::Mutex<(Vec<ShareRow>, Option<bool>)>);
+
+impl ShareRows for World {
+    fn reaching(
+        &self,
+        _: &OrganizationId,
+        _: nessa_auth::application::resource_shares::SharedResource<'_>,
+    ) -> Result<Vec<ShareRow>, nessa_auth::application::ports::AccessError> {
+        Ok(self.0.lock().unwrap().0.clone())
+    }
+}
+
+impl AgentBillings for World {
+    fn billing(
+        &self,
+        _: Option<&ConversationId>,
+        _: AgentId,
+    ) -> Result<AgentBilling, nessa_auth::application::ports::AccessError> {
+        match self.0.lock().unwrap().1 {
+            Some(true) => Ok(AgentBilling::ApiKey),
+            Some(false) => Ok(AgentBilling::Subscription),
+            None => Err(nessa_auth::application::ports::AccessError::Unavailable),
+        }
+    }
+}
+
+struct Bundle {
+    policy: CedarConversationAccessPolicy,
+    world: std::sync::Arc<World>,
+}
+
+fn bundle(shares: &str) -> Result<Bundle, String> {
+    let mut sources = POLICIES;
+    sources[1] = shares;
+    let world = std::sync::Arc::new(World::default());
+    let policy = CedarConversationAccessPolicy::from_sources(SCHEMA, &sources.join("\n"))?
+        .with_groups(std::sync::Arc::new(Closures))
+        .with_shares(world.clone())
+        .with_billings(world.clone());
+    Ok(Bundle { policy, world })
+}
+
+fn answer(bundle: &Bundle, row: &Row) -> bool {
+    let rows = row
+        .share
+        .map(|(role, ends)| {
+            let ends = match ends {
+                Ends::Never => None,
+                Ends::Passed => Some(1),
+                Ends::Later => Some(LATER),
+            };
+            vec![super::row(
+                OwnerRef::Person(principal(row.subject)),
+                role,
+                ends,
+            )]
+        })
+        .unwrap_or_default();
+    *bundle.world.0.lock().unwrap() = (rows, row.api_key);
+    let chat = conversation("org", "boss", row.deleted);
+    let (home, elsewhere) = (organization("org"), organization("elsewhere"));
+    let other_app = AppNamespace::extension("tracker-a").unwrap();
+    let grantee = match row.grantee {
+        Grantee::Nobody => None,
+        Grantee::Person(who) => Some(OwnerRef::Person(principal(who))),
+        Grantee::Team => Some(OwnerRef::Group(GroupId::new("team").unwrap())),
+    };
+    let named = |who: &str| principal(who);
+    let (who, org, namespace) = match row.asker {
+        Asker::Person(who) | Asker::Turn(who, _) => (named(who), &home, &AppNamespace::DEFAULT),
+        Asker::Elsewhere(who) => (named(who), &elsewhere, &AppNamespace::DEFAULT),
+        Asker::OtherApp(who) => (named(who), &home, &other_app),
+    };
+    let mut ask = AccessAsk::person_in(row.action, &chat, org, &who, namespace);
+    ask.request.grantee = grantee.as_ref();
+    let owner = nessa_auth::domain::Owner::person(home.clone(), principal("boss"));
+    let channel = ChannelId::new("ch_aaaaaaaaaa").unwrap();
+    ask.resource = if row.channel {
+        AccessResource::Channel {
+            id: Some(&channel),
+            owner: &owner,
+        }
+    } else {
+        AccessResource::asked(&chat, row.asked_of)
+    };
+    if let Asker::Turn(_, owner_initiated) = row.asker {
+        ask.subject = AccessSubject::AgentTurn {
+            organization: org,
+            principal: &who,
+            owner_initiated,
+            conversation: "turn-chat",
+        };
+    }
+    allowed(&bundle.policy.evaluate(&ask))
+}
+
+fn disagreements(shares: &str) -> Result<Vec<String>, String> {
+    let built = bundle(shares)?;
+    let rows = ROWS
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| answer(&built, row) != row.today)
+        .map(|(at, row)| format!("row {at} ({})", row.scenario));
+    let paired = PAIRED
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| paired_answer(&built.policy, row) != row.today)
+        .map(|(at, _)| format!("paired row {at}"));
+    Ok(rows.chain(paired).collect())
+}
+
+fn holds(scenario: &str) {
+    let rows: Vec<_> = ROWS.iter().filter(|row| row.scenario == scenario).collect();
+    assert!(!rows.is_empty(), "{scenario} has no rows");
+    let checked_in = bundle(POLICIES[1]).unwrap();
+    for (at, row) in rows.into_iter().enumerate() {
+        assert_eq!(answer(&checked_in, row), row.today, "{scenario} row {at}");
+    }
+}
+
+#[test]
+fn spec_share_001_owner_shares() {
+    holds("owner-shares");
+}
+
+#[test]
+fn spec_share_001_sharee_cannot_share() {
+    holds("sharee-cannot-share");
+}
+
+#[test]
+fn spec_share_001_deleted_chat() {
+    holds("deleted-chat");
+}
+
+#[test]
+fn spec_share_002_reads_while_it_lasts() {
+    holds("reads-while-it-lasts");
+}
+
+#[test]
+fn spec_share_002_nothing_past_reading() {
+    holds("nothing-past-reading");
+}
+
+#[test]
+fn spec_share_003_comment_needs_comment() {
+    holds("comment-needs-comment");
+}
+
+#[test]
+fn spec_share_004_drive_needs_use_and_a_key() {
+    holds("drive-needs-use-and-a-key");
+}
+
+#[test]
+fn spec_share_005_answered_by_its_person() {
+    holds("answered-by-its-person");
+}
+
+#[test]
+fn spec_share_006_former_member_holds_nothing() {
+    holds("former-member-holds-nothing");
+}
+
+#[test]
+fn spec_share_007_turn_tools_follow_the_share() {
+    holds("turn-tools-follow-the-share");
+}
+
+#[test]
+fn spec_share_008_paired_reader_share() {
+    for (at, row) in PAIRED.iter().enumerate() {
+        assert_eq!(paired_answer(&policy(), row), row.today, "paired row {at}");
+    }
+}
+
+const MUTANTS: &[(&str, &str, &str)] = &[
+    ("share.read", "    !resource.deleted &&\n", ""),
+    ("share.read", "    principal.appNamespace == resource.appNamespace &&\n", ""),
+    ("share.read", "    principal.organization == resource.organization &&\n", ""),
+    ("share.read", "context.nowMs < context.share.endsAtMs", "true"),
+    ("share.comment", "contains(\"comment\")", "contains(\"read\")"),
+    ("share.comment", "context.nowMs < context.share.endsAtMs", "true"),
+    ("share.comment", "    !resource.deleted &&\n", ""),
+    ("share.drive", "    context.agentCredential == \"api_key\" &&\n", ""),
+    ("share.drive", "contains(\"drive\")", "contains(\"comment\")"),
+    ("share.drive", "context.nowMs < context.share.endsAtMs", "true"),
+    ("share.drive", "    principal.organization == resource.organization &&\n", ""),
+    ("share.drive", "    principal.appNamespace == resource.appNamespace &&\n", ""),
+    ("share.drive", "    !resource.deleted &&\n", ""),
+    ("share.ask_answer", "    resource.askedOf == principal.id &&\n", ""),
+    ("share.ask_answer", "    context.agentCredential == \"api_key\" &&\n", ""),
+    ("share.ask_answer", "context.nowMs < context.share.endsAtMs", "true"),
+    ("share.ask_answer", "    principal.organization == resource.organization &&\n", ""),
+    ("share.ask_answer", "    !resource.deleted &&\n", ""),
+    ("share.member_only", "!(context has memberNow && context.memberNow)", "!(context has memberNow)"),
+    ("share.turn_tools", "    context.agentCredential == \"api_key\" &&\n", ""),
+    ("share.turn_tools", "contains(\"drive\")", "contains(\"comment\")"),
+    ("share.turn_tools", "context.nowMs < context.share.endsAtMs", "true"),
+    ("share.turn_tools", "    !resource.deleted &&\n", ""),
+    ("owner.share_grant", "    !(context.request.grantee.kind == \"person\" &&\n      context.request.grantee.id == principal.id) &&\n", ""),
+    ("owner.share_grant", "    !resource.deleted\n", "    true\n"),
+    ("owner.share_grant", "    principal.appNamespace == resource.appNamespace &&\n", ""),
+    ("owner.share_grant", "    principal.organization == resource.organization &&\n", ""),
+    ("owner.share_grant", "    principal in resource.owner &&\n", ""),
+    ("owner.share_grant_channel", "    !(context.request.grantee.kind == \"person\" &&\n      context.request.grantee.id == principal.id) &&\n", ""),
+    ("owner.share_grant_channel", "    principal in resource.owner &&\n    principal.organization", "    principal.organization"),
+    ("owner.share_grant_channel", "    principal in resource.owner &&\n    principal.organization == resource.organization\n", "    principal in resource.owner\n"),
+    ("owner.share_manage_channel", "    principal in resource.owner &&\n    principal.organization", "    principal.organization"),
+    ("owner.share_manage_channel", "    principal in resource.owner &&\n    principal.organization == resource.organization\n", "    principal in resource.owner\n"),
+    ("owner.share_manage", "    principal.organization == resource.organization &&\n", ""),
+    ("owner.share_manage", "    principal.appNamespace == resource.appNamespace\n", "    true\n"),
+    ("owner.share_manage", "    principal in resource.owner &&\n", ""),
+    ("owner.unshare", "    principal.organization == resource.organization &&\n", ""),
+    ("owner.unshare", "    principal in resource.owner &&\n", ""),
+    ("owner.shares", "    principal.appNamespace == resource.appNamespace\n", "    true\n"),
+    ("owner.share", "    context.target.bindingOwner == principal.id &&\n", ""),
+    ("owner.share", "    !resource.deleted &&\n", ""),
+    ("owner.share", "    context.target.organization == principal.organization &&\n", ""),
+    ("owner.share", "        action: \"conversation.read\",\n", "        action: \"conversation.serve\",\n"),
+];
+
+const EQUIVALENT: &[(&str, &str, &str, &str)] = &[
+    (
+        "share.read",
+        "    context.share.capabilities.contains(\"read\") &&\n",
+        "",
+        "every role reads, so no share lacks read",
+    ),
+    (
+        "share.turn_tools",
+        "    !principal.ownerInitiated &&\n",
+        "",
+        "the evaluator reads no share for a turn its owner started",
+    ),
+];
+
+fn mutate(policy: &str, from: &str, to: &str) -> String {
+    let at = POLICIES[1].find(&format!("@id(\"{policy}\")")).unwrap();
+    let end = POLICIES[1][at + 4..]
+        .find("@id(")
+        .map_or(POLICIES[1].len(), |next| at + 4 + next);
+    let body = &POLICIES[1][at..end];
+    assert_eq!(body.matches(from).count(), 1, "{policy}: {from:?}");
+    format!(
+        "{}{}{}",
+        &POLICIES[1][..at],
+        body.replace(from, to),
+        &POLICIES[1][end..]
+    )
+}
+
+#[test]
+fn every_shares_mutant_breaks_a_row_and_every_policy_has_one() {
+    for (policy, from, to) in MUTANTS {
+        let broken = disagreements(&mutate(policy, from, to))
+            .unwrap_or_else(|error| panic!("{policy} {from:?} does not validate: {error}"));
+        assert!(
+            !broken.is_empty(),
+            "no row catches {policy} without {from:?}"
+        );
+    }
+    for (policy, from, to, why) in EQUIVALENT {
+        assert_eq!(
+            disagreements(&mutate(policy, from, to)),
+            Ok(Vec::new()),
+            "{policy} without {from:?} is no longer equivalent: {why}"
+        );
+    }
+    let ids: std::collections::BTreeSet<_> = POLICIES[1]
+        .match_indices("@id(\"")
+        .map(|(at, _)| POLICIES[1][at + 5..].split('"').next().unwrap())
+        .collect();
+    let mutated: std::collections::BTreeSet<_> =
+        MUTANTS.iter().map(|(policy, ..)| *policy).collect();
+    assert_eq!(ids, mutated, "every shares policy has a mutant");
+}

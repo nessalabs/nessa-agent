@@ -3289,3 +3289,6 @@ fn sandbox_egress_admits_a_default_or_connector_host_of_the_conversations_organi
 
 #[path = "profiles_policy.rs"]
 mod profiles_policy;
+
+#[path = "shares_policy.rs"]
+mod shares_policy;
