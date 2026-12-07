@@ -18,12 +18,12 @@ in the fixture, in the module, and on the functions that read them.
 Identical to the other two bindings in shape. The host supplies a selected
 `ModelMetadata`, explicit `TokenLimits`, an
 `infrastructure::acp::sessions::AcpConfig`, and an `Arc<dyn ExecutionAudit>` to
-`OpencodeAcpProvider::new`. The factory is immutable, and
+`AcpBinding<Opencode>::new`. The factory is immutable, and
 `Agent::prepare(provider, manager, audit)` loads durable evidence; `authorize_attachment` and `start_attachment` open or resume the context.
 
 ```text
 host -> Agent(provider, SessionManager)
-          |-> OpencodeAcpProvider -> ProviderSession -> ACP worker
+          |-> AcpBinding<Opencode> -> ProviderSession -> ACP worker
           |-> SessionManager -> SessionStorageLease
           |-> hooks + optional UI subscribers
 ```
@@ -49,7 +49,7 @@ What differs is behind `AcpProfile`:
   the kind Opencode maps everything it has no case for to, including this
   server's own MCP tools — carries no reviewable identity and is refused. The
   reasoning, and what would rescue the `other` case, is on
-  `opencode_acp/tools/wire.rs`.
+  `acp/vendors/opencode/tools/wire.rs`.
 
 ## Credentials and private process roots
 
@@ -92,13 +92,13 @@ whose model Nessa already chose has no use for, and
 `OPENCODE_DISABLE_AUTOUPDATE` keeps the pinned copy pinned.
 
 What that policy does **not** cover is written out on the constant in
-`opencode_acp/sessions/binding.rs`, because a bound believed to be wider than it
+`acp/vendors/opencode/sessions/launch.rs`, because a bound believed to be wider than it
 is is worse than a narrow one. Read it there rather than here: it is the kind of
 statement that has to sit beside the value it qualifies.
 
 ## Deleting a session
 
-`OpencodeAcpProvider` implements `ProviderSessionDeleter`. Whether Opencode offers
+`AcpBinding<Opencode>` implements `ProviderSessionDeleter`. Whether Opencode offers
 deletion is whatever its `initialize` advertises; without it the answer is
 `NotSupported` and nothing is asked. What Opencode does on a successful
 `session/delete` is not known to this binding, so that answer is reported as

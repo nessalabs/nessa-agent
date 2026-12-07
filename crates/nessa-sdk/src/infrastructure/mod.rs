@@ -4,10 +4,10 @@
 //! ```text
 //! model JSON -> model_metadata_json -> application model catalog -> domain
 //!
-//!         claude_acp::sessions
-//! host -> or codex_acp::sessions -> acp::sessions -> acp::executions
-//!         or opencode_acp::sessions     |                 |
-//!         or kiro_acp::sessions         |                 |
+//!         acp::vendors::claude::sessions
+//! host -> or acp::vendors::codex::sessions -> acp::sessions -> acp::executions
+//!         or acp::vendors::opencode::sessions     |                 |
+//!         or acp::vendors::kiro::sessions         |                 |
 //!              |                        |                 |
 //!              v                        v                 v
 //!    provider tool translation     shared runtime   application execution
@@ -30,7 +30,7 @@
 //!
 //! mcp -> acp, one way: mcp reads acp's launch entries, its identifier rule,
 //! and keeps forwarded results in the store acp's sessions own.
-//! codex_acp -> mcp: Codex's adapter bounds an MCP structured result with
+//! acp::vendors::codex -> mcp: Codex's adapter bounds an MCP structured result with
 //! mcp's `structured_result`.
 //! ```
 //! Arrows show calls and translation, not ownership shared between layers. The
@@ -44,14 +44,10 @@
 //! process scope an environment supervises for a binding that runs elsewhere.
 
 pub mod acp;
-pub mod claude_acp;
 pub mod clock;
-pub mod codex_acp;
 pub mod harness_process;
-pub mod kiro_acp;
 pub mod mcp;
 pub mod model_metadata_json;
-pub mod opencode_acp;
 pub mod session_storage;
 pub mod workspace_paths;
 

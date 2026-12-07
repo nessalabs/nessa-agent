@@ -31,6 +31,7 @@
  *   gateway worth starting, and blocking the dev loop would help nobody.
  */
 import { execFileSync, spawnSync } from "node:child_process"
+import described from "../protocol/defaults/agents-described.json" with { type: "json" }
 import {
   chmodSync,
   closeSync,
@@ -56,33 +57,29 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 /** The lowest Node major the ACP harnesses are exercised on. The bundle ships 26. */
 const MINIMUM_NODE_MAJOR = 20
 
-/** Every agent this checkout can point a dev gateway at.
+/** Where the bundled adapters' entries are relative to. */
+const HARNESSES = "crates/nessa-sdk/harnesses"
+
+/** Every agent this checkout can point a dev gateway at: each described agent
+ * whose adapter the bundle ships, in listing order.
  *
  * Keyed by the name the gateway knows the agent by, which is the same key the
  * `runtimes` map uses. An agent whose harness is not installed is left out
  * rather than written as a path that is not there — the gateway refuses to
- * start on one of those, and a missing Codex should not cost a working Claude.
+ * start on one of those, and a missing agent should not cost a working one.
  */
-export const AGENTS = {
-  claude: {
-    harness: "crates/nessa-sdk/harnesses/claude-acp",
-    entry:
-      "crates/nessa-sdk/harnesses/claude-acp/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
-    model: "claude-sonnet-5",
-  },
-  codex: {
-    harness: "crates/nessa-sdk/harnesses/codex-acp",
-    entry:
-      "crates/nessa-sdk/harnesses/codex-acp/node_modules/@agentclientprotocol/codex-acp/dist/index.js",
-    model: "gpt-5.6-terra",
-  },
-}
-
-/** The agent a dev gateway runs on when the developer names none.
- *
- * Claude when it is installed, because that is what a checkout has always
- * started on and what every conversation already on disk belongs to. */
-const PREFERRED = "claude"
+export const AGENTS = Object.fromEntries(
+  described.agents
+    .filter((agent) => agent.bundledEntry && agent.bundledModel)
+    .map((agent) => [
+      agent.name,
+      {
+        harness: `${HARNESSES}/${agent.bundledEntry.split("/")[0]}`,
+        entry: `${HARNESSES}/${agent.bundledEntry}`,
+        model: agent.bundledModel,
+      },
+    ]),
+)
 
 /** The checked-in model catalog, named once: the block points at it and the
  * check below looks for it, and a move that updated only one of those would
@@ -220,7 +217,7 @@ export function agentsBlock({ checkout, namespace, node, mcpBinary, agents }) {
   return {
     catalog: join(checkout, CATALOG),
     workspace,
-    selected: agents.includes(PREFERRED) ? PREFERRED : agents[0],
+    selected: agents[0],
     runtimes,
     ...(mcpBinary
       ? {

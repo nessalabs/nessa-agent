@@ -110,7 +110,7 @@ resources. The catalog listed all three, the install offers reported
 ### OpenCode's MCP resource review
 
 The shipped policy (`SESSION_POLICY` in
-`crates/nessa-sdk/src/infrastructure/opencode_acp/sessions/binding.rs`) asks
+`crates/nessa-sdk/src/infrastructure/acp/vendors/opencode/sessions/binding.rs`) asks
 before `read` of any `mcp:<server>:<uri>` pattern, which is how OpenCode
 checks `list_mcp_resources` and `read_mcp_resource`. The opt-in
 `pinned_binary_asks_before_an_mcp_resource_read_under_the_shipped_policy`

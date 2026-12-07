@@ -200,7 +200,7 @@ impl Credentials {
 
 impl AgentCredentialSource for Credentials {
     fn read(&self, agent: AgentId) -> Result<Option<AgentCredential>, AgentCredentialFailure> {
-        assert_eq!(agent, AgentId::Opencode);
+        assert_eq!(agent, AgentId::OPENCODE);
         self.reads.fetch_add(1, Ordering::SeqCst);
         match self.answer.lock().unwrap().clone() {
             CredentialAnswer::Missing => Ok(None),
@@ -263,7 +263,7 @@ fn resolver(
     credentials: Arc<dyn AgentCredentialSource>,
     fixed: HashMap<AgentId, ConversationAgent>,
 ) -> CurrentAgentResolver {
-    let config = config(root, AgentId::Opencode);
+    let config = config(root, AgentId::OPENCODE);
     let host = host_platform();
     resolver_from(
         root,
@@ -300,7 +300,7 @@ fn resolver_from(root: &Path, input: ResolverTestInput) -> CurrentAgentResolver 
         fixed,
     } = input;
     let opencode = EffectiveKeyedProfile::decide(
-        AgentId::Opencode,
+        AgentId::OPENCODE,
         &config,
         packaged,
         &host,
@@ -310,7 +310,7 @@ fn resolver_from(root: &Path, input: ResolverTestInput) -> CurrentAgentResolver 
         managed_adapters: HashSet::new(),
         fixed,
         fixed_probe: LocalAgentProbe::from_environment(HashMap::new(), credentials.clone()),
-        keyed: vec![(AgentId::Opencode, opencode)],
+        keyed: vec![(AgentId::OPENCODE, opencode)],
         config,
         store,
         host,
@@ -334,7 +334,7 @@ fn resolver_from(root: &Path, input: ResolverTestInput) -> CurrentAgentResolver 
                 .unwrap(),
             )
         },
-        warm_up: CurrentOpenCodeWarmUp::new(
+        warm_up: CurrentKeyedWarmUp::new(
             Arc::new(FileWarmUpRecords::new(root.join("warm-up-records")).unwrap()),
             Arc::new(DurableWarmUpAudit::new(root.join("warm-up-audit")).unwrap()),
             Arc::new(SystemClock),
@@ -361,13 +361,14 @@ fn explicit_opencode(
     output_tokens: u32,
 ) {
     config.runtimes.insert(
-        AgentId::Opencode.name().into(),
+        AgentId::OPENCODE.name().into(),
         AgentRuntime {
             command: nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot::unmanaged(command),
             staged_runtime: Vec::new(),
             args,
             model: model.into(),
             tools_enabled,
+            mock: false,
             context_tokens,
             output_tokens,
         },
@@ -380,7 +381,7 @@ async fn packaged_explicit_policy_preserves_every_static_field_but_not_its_comma
     let configured_path = root.path().join("configured-path-is-not-authority");
     let managed_path = root.path().join("managed-opencode");
     std::fs::write(&managed_path, "managed").unwrap();
-    let mut config = config(root.path(), AgentId::Opencode);
+    let mut config = config(root.path(), AgentId::OPENCODE);
     explicit_opencode(
         &mut config,
         configured_path.clone(),
@@ -407,9 +408,9 @@ async fn packaged_explicit_policy_preserves_every_static_field_but_not_its_comma
         },
     );
 
-    assert_eq!(resolver.configured(), HashSet::from([AgentId::Opencode]));
-    assert_eq!(resolver.default_agent().unwrap(), AgentId::Opencode);
-    let profile = resolver.keyed_profile(AgentId::Opencode).unwrap();
+    assert_eq!(resolver.configured(), HashSet::from([AgentId::OPENCODE]));
+    assert_eq!(resolver.default_agent().unwrap(), AgentId::OPENCODE);
+    let profile = resolver.keyed_profile(AgentId::OPENCODE).unwrap();
     let launch = profile
         .managed_runtime(ExecutableUseSnapshot::unmanaged(managed_path.clone()))
         .unwrap();
@@ -419,7 +420,7 @@ async fn packaged_explicit_policy_preserves_every_static_field_but_not_its_comma
         agent::image_limits(&config, &[profile.validated().model()]).unwrap(),
         None
     );
-    let resolved = resolver.resolve(AgentId::Opencode).await.unwrap().unwrap();
+    let resolved = resolver.resolve(AgentId::OPENCODE).await.unwrap().unwrap();
     assert_eq!(
         resolved.provider.identity().model_id(),
         "opencode/big-pickle"
@@ -437,7 +438,7 @@ async fn packaged_explicit_policy_preserves_every_static_field_but_not_its_comma
     assert_eq!(resolved.reserved_output_tokens, 3072);
     assert_eq!(
         config
-            .runtime(AgentId::Opencode)
+            .runtime(AgentId::OPENCODE)
             .unwrap()
             .command
             .executable(),
@@ -456,7 +457,7 @@ async fn invalid_packaged_policy_is_unconfigured_without_runtime_or_credential_e
     ];
     for (model, tools, context, output, args) in cases {
         let root = tempfile::tempdir().unwrap();
-        let mut config = config(root.path(), AgentId::Opencode);
+        let mut config = config(root.path(), AgentId::OPENCODE);
         explicit_opencode(
             &mut config,
             root.path().join("ignored"),
@@ -481,8 +482,8 @@ async fn invalid_packaged_policy_is_unconfigured_without_runtime_or_credential_e
             },
         );
 
-        assert!(resolver.evidence(AgentId::Opencode).is_none());
-        assert!(resolver.resolve(AgentId::Opencode).await.unwrap().is_none());
+        assert!(resolver.evidence(AgentId::OPENCODE).is_none());
+        assert!(resolver.resolve(AgentId::OPENCODE).await.unwrap().is_none());
         assert!(resolver.default_agent().is_err());
         assert_eq!(store.reads.load(Ordering::SeqCst), 0);
         assert_eq!(credentials.reads.load(Ordering::SeqCst), 0);
@@ -498,7 +499,7 @@ async fn unsupported_packaged_host_is_unconfigured_without_effects_while_support
     let unsupported = resolver_from(
         root.path(),
         ResolverTestInput {
-            config: config(root.path(), AgentId::Opencode),
+            config: config(root.path(), AgentId::OPENCODE),
             packaged: true,
             host: HostPlatform::new(
                 ReleasePlatform::new("plan9", "sparc64").unwrap(),
@@ -511,9 +512,9 @@ async fn unsupported_packaged_host_is_unconfigured_without_effects_while_support
             fixed: HashMap::new(),
         },
     );
-    assert!(unsupported.evidence(AgentId::Opencode).is_none());
+    assert!(unsupported.evidence(AgentId::OPENCODE).is_none());
     assert!(unsupported
-        .resolve(AgentId::Opencode)
+        .resolve(AgentId::OPENCODE)
         .await
         .unwrap()
         .is_none());
@@ -527,7 +528,7 @@ async fn unsupported_packaged_host_is_unconfigured_without_effects_while_support
         HashMap::new(),
     );
     assert_eq!(
-        ReadAgentReadiness { probe: &supported }.execute(AgentId::Opencode),
+        ReadAgentReadiness { probe: &supported }.execute(AgentId::OPENCODE),
         Readiness::NotInstalled
     );
     assert_eq!(store.reads.load(Ordering::SeqCst), 1);
@@ -542,7 +543,7 @@ fn credential_authority_is_scoped_store_when_packaged_and_captured_environment_w
     let packaged = resolver_from(
         root.path(),
         ResolverTestInput {
-            config: config(root.path(), AgentId::Opencode),
+            config: config(root.path(), AgentId::OPENCODE),
             packaged: true,
             host: host_platform(),
             captured_environment: Some(OsString::from("ambient-must-be-ignored")),
@@ -552,14 +553,14 @@ fn credential_authority_is_scoped_store_when_packaged_and_captured_environment_w
         },
     );
     assert_eq!(
-        ReadAgentReadiness { probe: &packaged }.execute(AgentId::Opencode),
+        ReadAgentReadiness { probe: &packaged }.execute(AgentId::OPENCODE),
         Readiness::NeedsAuthentication
     );
     assert_eq!(missing.reads.load(Ordering::SeqCst), 1);
 
     let explicit = root.path().join("standalone");
     std::fs::write(&explicit, "standalone").unwrap();
-    let mut config = config(root.path(), AgentId::Opencode);
+    let mut config = config(root.path(), AgentId::OPENCODE);
     explicit_opencode(
         &mut config,
         explicit,
@@ -585,7 +586,7 @@ fn credential_authority_is_scoped_store_when_packaged_and_captured_environment_w
         },
     );
     assert_eq!(
-        ReadAgentReadiness { probe: &standalone }.execute(AgentId::Opencode),
+        ReadAgentReadiness { probe: &standalone }.execute(AgentId::OPENCODE),
         Readiness::NeedsAuthentication
     );
     assert_eq!(keychain.reads.load(Ordering::SeqCst), 0);
@@ -603,7 +604,7 @@ fn credential_authority_is_scoped_store_when_packaged_and_captured_environment_w
         },
     );
     assert_eq!(
-        ReadAgentReadiness { probe: &invalid }.execute(AgentId::Opencode),
+        ReadAgentReadiness { probe: &invalid }.execute(AgentId::OPENCODE),
         Readiness::AuthenticationUnknown
     );
     assert_eq!(keychain.reads.load(Ordering::SeqCst), 0);
@@ -621,7 +622,7 @@ fn one_observation_reads_runtime_and_credential_once_and_keeps_failures_distinct
         HashMap::new(),
     );
 
-    let missing = resolver.evidence(AgentId::Opencode).unwrap();
+    let missing = resolver.evidence(AgentId::OPENCODE).unwrap();
     assert_eq!(missing.installed, Ok(false));
     assert_eq!(missing.authenticated, Some(Ok(true)));
     assert_eq!(store.reads.load(Ordering::SeqCst), 1);
@@ -631,13 +632,13 @@ fn one_observation_reads_runtime_and_credential_once_and_keeps_failures_distinct
         "record".into(),
     )));
     credentials.answer(CredentialAnswer::Missing);
-    let unknown = resolver.evidence(AgentId::Opencode).unwrap();
+    let unknown = resolver.evidence(AgentId::OPENCODE).unwrap();
     assert_eq!(unknown.installed, Err(ProbeFailure::Unanswered));
     assert_eq!(unknown.authenticated, Some(Ok(false)));
 
     store.answer(StoreAnswer::Ready(executable(root.path())));
     credentials.answer(CredentialAnswer::OAuth("oauth".into()));
-    let unsupported = resolver.evidence(AgentId::Opencode).unwrap();
+    let unsupported = resolver.evidence(AgentId::OPENCODE).unwrap();
     assert_eq!(unsupported.installed, Ok(true));
     assert_eq!(
         unsupported.authenticated,
@@ -647,7 +648,7 @@ fn one_observation_reads_runtime_and_credential_once_and_keeps_failures_distinct
     credentials.answer(CredentialAnswer::Failed(
         AgentCredentialFailure::Unavailable,
     ));
-    let unavailable = resolver.evidence(AgentId::Opencode).unwrap();
+    let unavailable = resolver.evidence(AgentId::OPENCODE).unwrap();
     assert_eq!(unavailable.installed, Ok(true));
     assert_eq!(
         unavailable.authenticated,
@@ -663,18 +664,18 @@ async fn cold_resolution_reobserves_after_readiness_in_both_directions() {
     let resolver = resolver(root.path(), store.clone(), credentials, HashMap::new());
 
     assert_eq!(
-        resolver.evidence(AgentId::Opencode).unwrap().installed,
+        resolver.evidence(AgentId::OPENCODE).unwrap().installed,
         Ok(false)
     );
     store.answer(StoreAnswer::Ready(executable(root.path())));
-    assert!(resolver.resolve(AgentId::Opencode).await.unwrap().is_some());
+    assert!(resolver.resolve(AgentId::OPENCODE).await.unwrap().is_some());
 
     assert_eq!(
-        resolver.evidence(AgentId::Opencode).unwrap().installed,
+        resolver.evidence(AgentId::OPENCODE).unwrap().installed,
         Ok(true)
     );
     store.answer(StoreAnswer::Missing);
-    assert!(resolver.resolve(AgentId::Opencode).await.unwrap().is_none());
+    assert!(resolver.resolve(AgentId::OPENCODE).await.unwrap().is_none());
     assert_eq!(store.reads.load(Ordering::SeqCst), 4);
 }
 
@@ -692,23 +693,23 @@ fn opencode_is_registered_to_delete_sessions_only_when_configured() {
     ));
     let mut erasers = ProviderSessionErasers::default();
     configured.register_session_eraser(&mut erasers);
-    assert!(erasers.handles(AgentId::Opencode));
+    assert!(erasers.handles(AgentId::OPENCODE));
     // Standalone, with no OpenCode launch configured: nothing to register.
     let unconfigured = Arc::new(resolver_from(
         root.path(),
         ResolverTestInput {
-            config: config(root.path(), AgentId::Claude),
+            config: config(root.path(), AgentId::CLAUDE),
             packaged: false,
             host: host_platform(),
             captured_environment: None,
             store,
             credentials,
-            fixed: HashMap::from([(AgentId::Claude, fixed_agent())]),
+            fixed: HashMap::from([(AgentId::CLAUDE, fixed_agent())]),
         },
     ));
     let mut erasers = ProviderSessionErasers::default();
     unconfigured.register_session_eraser(&mut erasers);
-    assert!(!erasers.handles(AgentId::Opencode));
+    assert!(!erasers.handles(AgentId::OPENCODE));
 }
 
 #[tokio::test]
@@ -724,7 +725,7 @@ async fn opencode_is_asked_to_delete_a_session_by_its_current_generation() {
         credentials,
         HashMap::new(),
     ));
-    let eraser = CurrentAgentEraser::new(resolver, AgentId::Opencode);
+    let eraser = CurrentAgentEraser::new(resolver, AgentId::OPENCODE);
     let session = || ExecutionSessionId::new("provider-session").unwrap();
     // Not installed now: a known agent not built, so the deletion waits.
     assert!(matches!(
@@ -756,15 +757,15 @@ async fn cold_resolution_refuses_pin_and_credential_contradictions_without_redec
     );
     let current = current_release();
     store.publish_mismatched(executable(root.path()));
-    assert!(resolver.resolve(AgentId::Opencode).await.unwrap().is_none());
+    assert!(resolver.resolve(AgentId::OPENCODE).await.unwrap().is_none());
 
     store.publish_current(&current, executable(root.path()));
     credentials.answer(CredentialAnswer::Missing);
-    assert!(resolver.resolve(AgentId::Opencode).await.unwrap().is_none());
+    assert!(resolver.resolve(AgentId::OPENCODE).await.unwrap().is_none());
     credentials.answer(CredentialAnswer::OAuth("oauth".into()));
-    assert!(resolver.resolve(AgentId::Opencode).await.is_err());
+    assert!(resolver.resolve(AgentId::OPENCODE).await.is_err());
     credentials.answer(CredentialAnswer::Failed(AgentCredentialFailure::Invalid));
-    assert!(resolver.resolve(AgentId::Opencode).await.is_err());
+    assert!(resolver.resolve(AgentId::OPENCODE).await.is_err());
 
     credentials.answer(CredentialAnswer::ApiKey("secret".into()));
     let catalog = root.path().join("unsupported-models.json");
@@ -774,8 +775,8 @@ async fn cold_resolution_refuses_pin_and_credential_contradictions_without_redec
     )
     .unwrap();
     resolver.config.catalog = catalog;
-    assert!(resolver.evidence(AgentId::Opencode).is_some());
-    assert!(resolver.resolve(AgentId::Opencode).await.unwrap().is_some());
+    assert!(resolver.evidence(AgentId::OPENCODE).is_some());
+    assert!(resolver.resolve(AgentId::OPENCODE).await.unwrap().is_some());
 }
 
 struct BlockingCredentials {
@@ -787,7 +788,7 @@ struct BlockingCredentials {
 
 impl AgentCredentialSource for BlockingCredentials {
     fn read(&self, agent: AgentId) -> Result<Option<AgentCredential>, AgentCredentialFailure> {
-        assert_eq!(agent, AgentId::Opencode);
+        assert_eq!(agent, AgentId::OPENCODE);
         let read = self.reads.fetch_add(1, Ordering::SeqCst);
         if read == 0 {
             if let Some(entered) = self.entered.lock().unwrap().take() {
@@ -821,12 +822,12 @@ async fn timed_out_and_cancelled_callers_do_not_release_or_multiply_blocking_wor
         root.path(),
         store,
         credentials.clone(),
-        HashMap::from([(AgentId::Claude, fixed_agent())]),
+        HashMap::from([(AgentId::CLAUDE, fixed_agent())]),
     ));
 
     let first = tokio::spawn({
         let resolver = resolver.clone();
-        async move { resolver.resolve(AgentId::Opencode).await }
+        async move { resolver.resolve(AgentId::OPENCODE).await }
     });
     entered_rx.await.unwrap();
     first.abort();
@@ -836,13 +837,13 @@ async fn timed_out_and_cancelled_callers_do_not_release_or_multiply_blocking_wor
     }
 
     assert!(
-        resolver.resolve(AgentId::Claude).await.unwrap().is_some(),
+        resolver.resolve(AgentId::CLAUDE).await.unwrap().is_some(),
         "a fixed configured agent never waits for OpenCode effects"
     );
 
     let waiting = tokio::spawn({
         let resolver = resolver.clone();
-        async move { resolver.resolve(AgentId::Opencode).await }
+        async move { resolver.resolve(AgentId::OPENCODE).await }
     });
     tokio::task::yield_now().await;
     tokio::time::advance(RESOLUTION_DEADLINE + Duration::from_secs(1)).await;
@@ -853,7 +854,7 @@ async fn timed_out_and_cancelled_callers_do_not_release_or_multiply_blocking_wor
     finished_rx.await.unwrap();
     let completed = resolver.slots.clone().acquire_owned().await.unwrap();
     drop(completed);
-    assert!(resolver.resolve(AgentId::Opencode).await.unwrap().is_some());
+    assert!(resolver.resolve(AgentId::OPENCODE).await.unwrap().is_some());
     assert_eq!(credentials.reads.load(Ordering::SeqCst), 2);
 }
 
@@ -864,14 +865,14 @@ fn configured_set_and_default_share_the_deferred_agent_authority() {
         root.path(),
         Arc::new(Store::new(StoreAnswer::Missing)),
         Arc::new(Credentials::new(CredentialAnswer::Missing)),
-        HashMap::from([(AgentId::Claude, fixed_agent())]),
+        HashMap::from([(AgentId::CLAUDE, fixed_agent())]),
     );
 
     assert_eq!(
         resolver.configured(),
-        HashSet::from([AgentId::Claude, AgentId::Opencode])
+        HashSet::from([AgentId::CLAUDE, AgentId::OPENCODE])
     );
-    assert_eq!(resolver.default_agent().unwrap(), AgentId::Opencode);
+    assert_eq!(resolver.default_agent().unwrap(), AgentId::OPENCODE);
 }
 
 #[derive(Default)]
@@ -899,7 +900,7 @@ impl ManagedExecutableUseGuard for UseGuard {
 }
 
 fn current_release() -> PinnedRelease {
-    let agent = AgentName::parse(AgentId::Opencode.name()).unwrap();
+    let agent = AgentName::parse(AgentId::OPENCODE.name()).unwrap();
     preferred_release(releases_for(&agent).unwrap(), &host_platform())
         .expect("test host has a current OpenCode pin")
 }
@@ -1133,7 +1134,7 @@ async fn install_refresh_launches_the_managed_fixture_and_live_generation_stays_
         probe: resolver.as_ref(),
     };
     assert_eq!(
-        readiness.execute(AgentId::Opencode),
+        readiness.execute(AgentId::OPENCODE),
         Readiness::NotInstalled
     );
 
@@ -1144,8 +1145,8 @@ async fn install_refresh_launches_the_managed_fixture_and_live_generation_stays_
         &release,
         ManagedLaunchSnapshot::new(first_path.clone(), first_authority.clone()),
     );
-    assert_eq!(readiness.execute(AgentId::Opencode), Readiness::Ready);
-    let packaged = resolver.resolve(AgentId::Opencode).await.unwrap().unwrap();
+    assert_eq!(readiness.execute(AgentId::OPENCODE), Readiness::Ready);
+    let packaged = resolver.resolve(AgentId::OPENCODE).await.unwrap().unwrap();
     assert_eq!(
         packaged.provider.identity().model_id(),
         "opencode/minimax-m3"
@@ -1280,7 +1281,7 @@ fn configured_warm_up_runtime(resolver: &CurrentAgentResolver) -> RuntimeFingerp
     // Observe the actual configured provider without starting preparation.
     // The completion port owns equality and the successful-preparation fact.
     let agent = resolver
-        .observe_keyed(AgentId::Opencode, None)
+        .observe_keyed(AgentId::OPENCODE, None)
         .provider
         .unwrap()
         .unwrap();
@@ -1505,7 +1506,7 @@ async fn rotated_key_shares_runtime_preparation_but_the_conversation_uses_fresh_
     ));
     let expectation = root.path().join("workspace/expected-opencode-key");
     std::fs::write(&expectation, "first-synthetic-key").unwrap();
-    let prepared = resolver.resolve(AgentId::Opencode).await.unwrap().unwrap();
+    let prepared = resolver.resolve(AgentId::OPENCODE).await.unwrap().unwrap();
     prepared.readiness.unwrap().wait().await;
 
     credentials.answer(CredentialAnswer::ApiKey("second-synthetic-key".into()));
@@ -1556,7 +1557,7 @@ async fn rotated_key_shares_runtime_preparation_but_the_conversation_uses_fresh_
 async fn standalone_explicit_profile_launches_with_captured_environment_and_no_managed_effects() {
     let root = tempfile::tempdir().unwrap();
     let wrapper = fixture_wrapper(root.path(), "opencode-standalone", "opencode/big-pickle");
-    let mut config = config(root.path(), AgentId::Opencode);
+    let mut config = config(root.path(), AgentId::OPENCODE);
     explicit_opencode(
         &mut config,
         wrapper.clone(),
@@ -1588,10 +1589,10 @@ async fn standalone_explicit_profile_launches_with_captured_environment_and_no_m
         ReadAgentReadiness {
             probe: resolver.as_ref()
         }
-        .execute(AgentId::Opencode),
+        .execute(AgentId::OPENCODE),
         Readiness::Ready
     );
-    let resolved = resolver.resolve(AgentId::Opencode).await.unwrap().unwrap();
+    let resolved = resolver.resolve(AgentId::OPENCODE).await.unwrap().unwrap();
     assert_eq!(
         resolved.provider.identity().model_id(),
         "opencode/big-pickle"
@@ -1710,7 +1711,7 @@ async fn stopping_during_native_resolution_prevents_provider_launch_and_preserve
         .join("workspace/launch-opencode-stopped.json")
         .exists());
     assert_eq!(
-        resolver.evidence(AgentId::Opencode).unwrap().installed,
+        resolver.evidence(AgentId::OPENCODE).unwrap().installed,
         Err(ProbeFailure::Unanswered),
         "native work retains the only observation permit after caller loss"
     );
@@ -1720,7 +1721,7 @@ async fn stopping_during_native_resolution_prevents_provider_launch_and_preserve
     let completed = resolver.slots.clone().acquire_owned().await.unwrap();
     drop(completed);
     assert_eq!(
-        resolver.evidence(AgentId::Opencode).unwrap().installed,
+        resolver.evidence(AgentId::OPENCODE).unwrap().installed,
         Ok(true)
     );
 }
@@ -1731,18 +1732,18 @@ async fn managed_adapter_observes_installation_and_removal_without_restart() {
     let store = Arc::new(Store::new(StoreAnswer::Missing));
     let credentials = Arc::new(ClaudeCredentials);
     let mut source = resolver(root.path(), store.clone(), credentials, HashMap::new());
-    source.managed_adapters.insert(AgentId::Claude);
+    source.managed_adapters.insert(AgentId::CLAUDE);
     source.config.selected = Some("claude".into());
     std::fs::write(root.path().join("claude"), "adapter").unwrap();
-    assert_eq!(source.default_agent().unwrap(), AgentId::Claude);
-    assert!(!source.evidence(AgentId::Claude).unwrap().installed.unwrap());
-    assert!(source.resolve(AgentId::Claude).await.unwrap().is_none());
+    assert_eq!(source.default_agent().unwrap(), AgentId::CLAUDE);
+    assert!(!source.evidence(AgentId::CLAUDE).unwrap().installed.unwrap());
+    assert!(source.resolve(AgentId::CLAUDE).await.unwrap().is_none());
     store.answer(StoreAnswer::Ready(executable(root.path())));
-    assert!(source.evidence(AgentId::Claude).unwrap().installed.unwrap());
-    let provider = source.resolve(AgentId::Claude).await.unwrap().unwrap();
+    assert!(source.evidence(AgentId::CLAUDE).unwrap().installed.unwrap());
+    let provider = source.resolve(AgentId::CLAUDE).await.unwrap().unwrap();
     assert_eq!(provider.provider.identity().model_id(), "claude-sonnet-5");
     store.answer(StoreAnswer::Missing);
-    assert!(source.resolve(AgentId::Claude).await.unwrap().is_none());
+    assert!(source.resolve(AgentId::CLAUDE).await.unwrap().is_none());
     // The already-created provider retains the generation it observed.
     assert_eq!(provider.provider.identity().model_id(), "claude-sonnet-5");
 }
@@ -1753,13 +1754,13 @@ async fn managed_adapter_store_failures_are_unknown_not_missing() {
     let store = Arc::new(Store::new(StoreAnswer::Missing));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::Missing));
     let mut source = resolver(root.path(), store.clone(), credentials, HashMap::new());
-    source.managed_adapters.insert(AgentId::Claude);
+    source.managed_adapters.insert(AgentId::CLAUDE);
     store.answer(StoreAnswer::Failed(StoreFailure::Unreadable(
         "unreadable".into(),
     )));
-    assert!(source.evidence(AgentId::Claude).unwrap().installed.is_err());
+    assert!(source.evidence(AgentId::CLAUDE).unwrap().installed.is_err());
     assert!(matches!(
-        source.resolve(AgentId::Claude).await,
+        source.resolve(AgentId::CLAUDE).await,
         Err(ConversationError::Unavailable)
     ));
 }
@@ -1767,7 +1768,7 @@ async fn managed_adapter_store_failures_are_unknown_not_missing() {
 struct ClaudeCredentials;
 impl AgentCredentialSource for ClaudeCredentials {
     fn read(&self, agent: AgentId) -> Result<Option<AgentCredential>, AgentCredentialFailure> {
-        assert_eq!(agent, AgentId::Claude);
+        assert_eq!(agent, AgentId::CLAUDE);
         Ok(Some(
             AgentCredential::new(AgentCredentialKind::ApiKey, b"test-key".to_vec()).unwrap(),
         ))
@@ -1800,19 +1801,19 @@ fn managed_probe_retries_the_same_release_before_observing_another_runtime() {
         Arc::new(ClaudeCredentials),
         HashMap::new(),
     );
-    source.managed_adapters.insert(AgentId::Claude);
+    source.managed_adapters.insert(AgentId::CLAUDE);
     let calls = Arc::new(AtomicUsize::new(0));
     source.probe_cleanup.lock().unwrap().insert(
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ProbeCleanup::Release(Box::new(ProbeGuard {
             calls: calls.clone(),
             fail: true,
         })),
     );
-    assert!(source.managed_evidence(AgentId::Claude).installed.is_err());
+    assert!(source.managed_evidence(AgentId::CLAUDE).installed.is_err());
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     assert_eq!(
-        source.managed_evidence(AgentId::Claude).installed,
+        source.managed_evidence(AgentId::CLAUDE).installed,
         Ok(false)
     );
     assert_eq!(calls.load(Ordering::SeqCst), 2);
@@ -1831,7 +1832,7 @@ fn unknown_probe_cleanup_retains_one_owner_without_releasing_or_admitting_again(
     );
     let calls = Arc::new(AtomicUsize::new(0));
     source.probe_cleanup.lock().unwrap().insert(
-        AgentId::Codex,
+        AgentId::CODEX,
         ProbeCleanup::UnknownProcess {
             _guard: Box::new(ProbeGuard {
                 calls: calls.clone(),
@@ -1840,7 +1841,7 @@ fn unknown_probe_cleanup_retains_one_owner_without_releasing_or_admitting_again(
         },
     );
     for _ in 0..3 {
-        assert!(source.managed_evidence(AgentId::Codex).installed.is_err());
+        assert!(source.managed_evidence(AgentId::CODEX).installed.is_err());
     }
     assert_eq!(calls.load(Ordering::SeqCst), 0);
     assert_eq!(store.reads.load(Ordering::SeqCst), 0);
@@ -1918,7 +1919,7 @@ fn managed_probe_failure_transitions_retain_the_admitted_owner_until_its_release
             HashMap::new(),
         );
         let observed = AtomicUsize::new(0);
-        let evidence = source.managed_evidence_with(AgentId::Claude, |_| {
+        let evidence = source.managed_evidence_with(AgentId::CLAUDE, |_| {
             observed.fetch_add(1, Ordering::SeqCst);
             Some(AgentProbeEvidence {
                 installed: Ok(true),
@@ -1943,7 +1944,7 @@ fn managed_probe_failure_transitions_retain_the_admitted_owner_until_its_release
             assert_eq!(releases.load(Ordering::SeqCst), 0);
             for _ in 0..2 {
                 assert!(source
-                    .managed_evidence_with(AgentId::Claude, |_| panic!(
+                    .managed_evidence_with(AgentId::CLAUDE, |_| panic!(
                         "uncertain child must block another observation"
                     ))
                     .installed
@@ -1956,7 +1957,7 @@ fn managed_probe_failure_transitions_retain_the_admitted_owner_until_its_release
             assert_eq!(releases.load(Ordering::SeqCst), 1);
             store.answer(StoreAnswer::Missing);
             assert_eq!(
-                source.managed_evidence(AgentId::Claude).installed,
+                source.managed_evidence(AgentId::CLAUDE).installed,
                 Ok(false)
             );
             assert_eq!(releases.load(Ordering::SeqCst), 2);
@@ -1969,8 +1970,8 @@ fn managed_probe_failure_transitions_retain_the_admitted_owner_until_its_release
 #[tokio::test]
 async fn managed_model_and_mode_refusals_match_fixed_provider_semantics() {
     for (agent, model) in [
-        (AgentId::Claude, "claude-sonnet-5"),
-        (AgentId::Codex, "gpt-6-astra"),
+        (AgentId::CLAUDE, "claude-sonnet-5"),
+        (AgentId::CODEX, "gpt-6-astra"),
     ] {
         let root = tempfile::tempdir().unwrap();
         let store = Arc::new(Store::new(StoreAnswer::Ready(executable(root.path()))));
@@ -1980,9 +1981,9 @@ async fn managed_model_and_mode_refusals_match_fixed_provider_semantics() {
             Arc::new(ClaudeCredentials),
             HashMap::new(),
         );
-        let mut runtime = source.config.runtime(AgentId::Claude).unwrap().clone();
+        let mut runtime = source.config.runtime(AgentId::CLAUDE).unwrap().clone();
         runtime.model = model.into();
-        runtime.tools_enabled = agent == AgentId::Codex;
+        runtime.tools_enabled = agent == AgentId::CODEX;
         std::fs::write(runtime.command.executable(), "adapter fixture").unwrap();
         source.config.runtimes.insert(agent.name().into(), runtime);
         source.managed_adapters.insert(agent);

@@ -6,7 +6,7 @@ use std::{
 
 use glob::{MatchOptions, Pattern};
 use nessa_agent_launch::spec::{
-    codex_config_file, launch_spec, AgentLaunchSpec, LaunchAgent, Placeholder, CODEX_CONFIG_FILE,
+    config_file, launch_spec, AgentLaunchSpec, LaunchAgent, Placeholder,
 };
 
 use crate::domain::paths::RunnerPaths;
@@ -113,8 +113,8 @@ pub fn copy_in(
         fs::copy(store.join(&relative), &target)?;
         own(&target, ownership, 0o600)?;
     }
-    if let Some(text) = codex_config_file(spec, at) {
-        let file = home.join(CODEX_CONFIG_FILE);
+    if let Some((name, text)) = config_file(spec, at) {
+        let file = home.join(name);
         fs::write(&file, text)?;
         if matches!(ownership, Ownership::Turn { .. }) {
             chown(&file, Some(0), Some(0))?;
@@ -155,18 +155,8 @@ pub fn recover(paths: &RunnerPaths, spec: &AgentLaunchSpec) -> io::Result<()> {
     Ok(())
 }
 
-fn every_agent() -> [LaunchAgent; 2] {
-    let all = [LaunchAgent::Claude, LaunchAgent::Codex];
-    for agent in all {
-        match agent {
-            LaunchAgent::Claude | LaunchAgent::Codex => {}
-        }
-    }
-    all
-}
-
 pub fn recover_all(paths: &RunnerPaths) -> io::Result<()> {
-    for agent in every_agent() {
+    for agent in LaunchAgent::all() {
         recover(paths, &launch_spec(agent))?;
     }
     Ok(())

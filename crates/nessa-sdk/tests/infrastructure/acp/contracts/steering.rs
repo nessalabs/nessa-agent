@@ -23,7 +23,7 @@ fn assert_capabilities(actual: OperationCapabilities, native_steering: bool, ses
 async fn steering_session(mode: &str) -> (TempDir, OpenedProviderSession) {
     let (root, mut config, model) = test_acp_configuration(mode, 32);
     config.execution_timeout = None;
-    let provider = ClaudeAcpProvider::new(
+    let provider = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -282,7 +282,7 @@ async fn steering_has_a_deadline_even_when_execution_has_none() {
     let (root, mut config, model) = test_acp_configuration("steering-stall", 16);
     config.execution_timeout = None;
     let clock = manual_clock(&mut config);
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),

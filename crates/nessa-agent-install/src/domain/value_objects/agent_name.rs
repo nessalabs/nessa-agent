@@ -34,7 +34,7 @@ impl NotAnAgentName {
 impl fmt::Display for NotAnAgentName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Empty => f.write_str("an agent name is needed, such as opencode"),
+            Self::Empty => f.write_str("an agent name is needed"),
             Self::TooLong(value) => write!(
                 f,
                 "an agent name is at most {MAXIMUM_NAME_LENGTH} characters: {value:?}"

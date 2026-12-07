@@ -189,7 +189,7 @@ mod tests {
     fn intent() -> Result<CredentialSaveIntent, CredentialSaveTargetError> {
         let namespace = CredentialNamespace::new("ci".into(), Some("one".into())).unwrap();
         let target = CredentialSaveTarget::new(
-            CredentialAgent::Claude,
+            CredentialAgent::named("claude").unwrap(),
             namespace,
             "so.nessa.agent-credentials".into(),
             "ci:one:claude-api-key".into(),

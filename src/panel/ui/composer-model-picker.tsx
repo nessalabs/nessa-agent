@@ -1,7 +1,7 @@
 import * as React from "react"
 import { ModelPicker, type ModelPickerGroup } from "@nessa-ui/react/model-picker"
 import type { AgentsListResult } from "@nessa/client"
-import { AGENT_CHOICES } from "../../onboarding/model/onboarding"
+import { agentChoice } from "../../onboarding/model/onboarding"
 import { AgentMark } from "../../onboarding/ui/agent-mark"
 
 type ModelChoice = { agent: string; model: string }
@@ -14,7 +14,7 @@ function contextLabel(tokens: number) {
 }
 
 function agentMark(agent: string) {
-  const known = AGENT_CHOICES.find((choice) => choice.id === agent)
+  const known = agentChoice(agent)
   const name = known?.name ?? agent
   const mark = known ? (
     <AgentMark id={known.id} name={name} />

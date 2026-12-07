@@ -157,7 +157,8 @@ fn every_archive_takes_a_home_a_failed_copy_out_left() {
     let root = tempfile::tempdir().unwrap();
     let paths = RunnerPaths::under(root.path());
     fs::create_dir_all(paths.workspace()).unwrap();
-    let home = native_home(&paths, &launch_spec(LaunchAgent::Claude)).join("projects/p");
+    let home =
+        native_home(&paths, &launch_spec(LaunchAgent::named("claude").unwrap())).join("projects/p");
     fs::create_dir_all(&home).unwrap();
     fs::write(home.join("s.jsonl"), "newest\n").unwrap();
     let file = root.path().join("snap.tar.zst");

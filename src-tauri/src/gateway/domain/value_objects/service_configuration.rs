@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     error::Error,
     fmt,
     path::{Component, Path, PathBuf},
@@ -12,7 +13,20 @@ pub struct ServiceConfiguration {
     namespace: CredentialNamespace,
     data_root: PathBuf,
     port: u16,
-    claude_config_directory: Option<PathBuf>,
+    agent_directories: AgentDirectories,
+}
+
+/// The directories the service definition hands its agents, by the variable
+/// an agent descriptor inherits them under.
+pub type AgentDirectories = BTreeMap<&'static str, PathBuf>;
+
+/// The descriptor variable spelled `name`, when an agent inherits one.
+pub fn agent_directory_variable(name: &str) -> Option<&'static str> {
+    nessa_types::agents::all()
+        .iter()
+        .flat_map(|agent| agent.launch.inherited_environment)
+        .copied()
+        .find(|variable| *variable == name)
 }
 
 impl ServiceConfiguration {
@@ -21,7 +35,7 @@ impl ServiceConfiguration {
         data_root: PathBuf,
         instance: Option<String>,
         port: u16,
-        claude_config_directory: Option<PathBuf>,
+        agent_directories: AgentDirectories,
     ) -> Result<Self, ServiceConfigurationError> {
         let namespace = CredentialNamespace::new(stage, instance)
             .map_err(ServiceConfigurationError::Namespace)?;
@@ -31,24 +45,25 @@ impl ServiceConfiguration {
         if port == 0 {
             return Err(ServiceConfigurationError::Port);
         }
-        claude_config_directory_is_durable(claude_config_directory.as_deref())?;
+        if let Some((variable, _)) = agent_directories.iter().find(|(variable, directory)| {
+            agent_directory_variable(variable).is_none() || !normalized_absolute(directory)
+        }) {
+            return Err(ServiceConfigurationError::AgentDirectory(variable));
+        }
         Ok(Self {
             namespace,
             data_root,
             port,
-            claude_config_directory,
+            agent_directories,
         })
     }
 
-    /// A new configuration with only the Claude directory replaced.
-    ///
-    /// The directory rule stays in [`claude_config_directory_is_durable`]; this
-    /// rebuilds through [`Self::new`] so a caller cannot store a path that
-    /// construction would have refused.
-    #[cfg(any(test, target_os = "macos", target_os = "linux"))]
-    pub fn with_claude_config_directory(
+    /// A new configuration with only the agent directories replaced, checked
+    /// as [`Self::new`] checks them.
+    #[cfg(target_os = "linux")]
+    pub fn with_agent_directories(
         self,
-        claude_config_directory: Option<PathBuf>,
+        agent_directories: AgentDirectories,
     ) -> Result<Self, ServiceConfigurationError> {
         let stage = self.stage().to_owned();
         let instance = self.instance().map(str::to_owned);
@@ -57,45 +72,8 @@ impl ServiceConfiguration {
             self.data_root,
             instance,
             self.port,
-            claude_config_directory,
+            agent_directories,
         )
-    }
-
-    /// The value to store when the Claude directory becomes `directory`.
-    ///
-    /// `Ok(None)` means that directory is already published, so the caller must
-    /// not reconcile. Validity stays in [`Self::new`].
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
-    pub fn replacing_claude_config_directory(
-        &self,
-        directory: Option<PathBuf>,
-    ) -> Result<Option<Self>, ServiceConfigurationError> {
-        if self.claude_config_directory == directory {
-            return Ok(None);
-        }
-        self.clone()
-            .with_claude_config_directory(directory)
-            .map(Some)
-    }
-
-    /// The value to store when a failed reconciliation still owns `expected`.
-    ///
-    /// `Ok(None)` means the live directory is no longer `expected`, or it is
-    /// already `previous`, so the caller must not write. A newer settings save
-    /// keeps the directory it published
-    /// (`a_failed_registration_does_not_restore_a_newer_directory`).
-    #[cfg(any(test, target_os = "macos", target_os = "linux"))]
-    pub fn restoring_claude_config_directory(
-        &self,
-        expected: &Option<PathBuf>,
-        previous: Option<PathBuf>,
-    ) -> Result<Option<Self>, ServiceConfigurationError> {
-        if &self.claude_config_directory != expected || self.claude_config_directory == previous {
-            return Ok(None);
-        }
-        self.clone()
-            .with_claude_config_directory(previous)
-            .map(Some)
     }
 
     pub fn stage(&self) -> &str {
@@ -119,22 +97,8 @@ impl ServiceConfiguration {
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    pub fn claude_config_directory(&self) -> Option<&Path> {
-        self.claude_config_directory.as_deref()
-    }
-}
-
-/// Whether a Claude configuration directory is durable service input.
-///
-/// `None` is the provider default. A present path must be absolute and free of
-/// `.` and `..` components, the same rule [`ServiceConfiguration::new`] applies.
-pub fn claude_config_directory_is_durable(
-    directory: Option<&Path>,
-) -> Result<(), ServiceConfigurationError> {
-    if directory.is_some_and(|directory| !normalized_absolute(directory)) {
-        Err(ServiceConfigurationError::ClaudeConfigDirectory)
-    } else {
-        Ok(())
+    pub fn agent_directories(&self) -> &AgentDirectories {
+        &self.agent_directories
     }
 }
 
@@ -150,19 +114,24 @@ pub enum ServiceConfigurationError {
     Namespace(CredentialNamespaceError),
     DataRoot,
     Port,
-    ClaudeConfigDirectory,
+    AgentDirectory(&'static str),
 }
 
 impl fmt::Display for ServiceConfigurationError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::Namespace(_) => "gateway namespace must contain safe nonempty components",
-            Self::DataRoot => "gateway data root must be absolute and normalized",
-            Self::Port => "gateway port must be nonzero",
-            Self::ClaudeConfigDirectory => {
-                "Claude config directory must be absolute and normalized"
+        match self {
+            Self::Namespace(_) => {
+                formatter.write_str("gateway namespace must contain safe nonempty components")
             }
-        })
+            Self::DataRoot => {
+                formatter.write_str("gateway data root must be absolute and normalized")
+            }
+            Self::Port => formatter.write_str("gateway port must be nonzero"),
+            Self::AgentDirectory(variable) => write!(
+                formatter,
+                "{variable} must be an agent directory that is absolute and normalized"
+            ),
+        }
     }
 }
 
@@ -170,7 +139,7 @@ impl Error for ServiceConfigurationError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Namespace(source) => Some(source),
-            Self::DataRoot | Self::Port | Self::ClaudeConfigDirectory => None,
+            Self::DataRoot | Self::Port | Self::AgentDirectory(_) => None,
         }
     }
 }
@@ -189,51 +158,48 @@ mod tests {
 
     #[test]
     fn rejects_non_durable_service_inputs() {
+        let none = AgentDirectories::new;
         assert!(
-            ServiceConfiguration::new("../prod".into(), absolute("nessa"), None, 7420, None,)
+            ServiceConfiguration::new("../prod".into(), absolute("nessa"), None, 7420, none())
                 .is_err()
         );
         assert!(
-            ServiceConfiguration::new("prod".into(), "relative".into(), None, 7420, None,).is_err()
+            ServiceConfiguration::new("prod".into(), "relative".into(), None, 7420, none())
+                .is_err()
         );
         assert!(ServiceConfiguration::new(
             "prod".into(),
             absolute("nessa"),
             None,
             7420,
-            Some("relative".into()),
+            AgentDirectories::from([("CLAUDE_CONFIG_DIR", "relative".into())]),
+        )
+        .is_err());
+        assert!(ServiceConfiguration::new(
+            "prod".into(),
+            absolute("nessa"),
+            None,
+            7420,
+            AgentDirectories::from([("HOME", absolute("elsewhere"))]),
         )
         .is_err());
     }
 
     #[test]
-    fn restoring_writes_the_previous_directory_only_while_the_attempt_still_owns_it() {
-        let original =
-            ServiceConfiguration::new("prod".into(), absolute("nessa"), None, 7420, None).unwrap();
-        let updated = original
-            .clone()
-            .with_claude_config_directory(Some(absolute("claude-a")))
-            .unwrap();
-        let newer = updated
-            .clone()
-            .with_claude_config_directory(Some(absolute("claude-b")))
-            .unwrap();
-
-        let restored = updated
-            .restoring_claude_config_directory(&Some(absolute("claude-a")), None)
-            .unwrap()
-            .unwrap();
-        assert_eq!(restored.claude_config_directory, None);
-        assert!(newer
-            .restoring_claude_config_directory(&Some(absolute("claude-a")), None)
-            .unwrap()
-            .is_none());
-        assert!(updated
-            .restoring_claude_config_directory(
-                &Some(absolute("claude-a")),
-                Some(absolute("claude-a"))
-            )
-            .unwrap()
-            .is_none());
+    fn every_inherited_variable_of_every_agent_is_an_agent_directory() {
+        for agent in nessa_types::agents::all() {
+            for variable in agent.launch.inherited_environment {
+                assert_eq!(agent_directory_variable(variable), Some(*variable));
+                assert!(ServiceConfiguration::new(
+                    "prod".into(),
+                    absolute("nessa"),
+                    None,
+                    7420,
+                    AgentDirectories::from([(*variable, absolute("agent"))]),
+                )
+                .is_ok());
+            }
+        }
+        assert_eq!(agent_directory_variable("PATH"), None);
     }
 }

@@ -13,21 +13,14 @@
 #![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 #![deny(missing_docs)]
 
+#[cfg(test)]
+extern crate self as nessa_types;
+
 /// Validated app identity shared by package and gateway contracts.
 pub mod app_identity;
 
-/// The provider name each agent binding records in a session's history, as
-/// its provider identity.
-pub mod providers {
-    /// Claude's binding (`claude-agent-acp`).
-    pub const CLAUDE_ACP: &str = "claude-acp";
-    /// Codex's binding (`codex-acp`).
-    pub const CODEX_ACP: &str = "codex-acp";
-    /// OpenCode's binding (`opencode acp`).
-    pub const OPENCODE_ACP: &str = "opencode-acp";
-    /// Kiro's binding (`kiro-cli acp`).
-    pub const KIRO_ACP: &str = "kiro-acp";
-}
+/// What Nessa knows about each coding agent, as plain data.
+pub mod agents;
 
 /// Bounds on what one lease's environment publishes and fetches.
 pub mod leases {

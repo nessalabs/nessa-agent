@@ -7,7 +7,7 @@
 //! lists is a fact the policy sees, not an error.
 //!
 //! ```text
-//! ToolCall ──source──▶ ToolSource (Claude | Codex | OpenCode | Gateway)
+//! ToolCall ──source──▶ ToolSource (an agent that asks | Gateway)
 //!     └─────name────▶ the tool's name, exactly as that source gave it
 //! ```
 
@@ -15,14 +15,54 @@
 /// that runs it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ToolSource {
-    /// A Claude Code harness, naming its tools (`Read`, `Write`, `mcp__…`).
-    Claude,
-    /// A Codex harness, naming its own tool or the kind of action (`read`).
-    Codex,
-    /// An OpenCode harness.
-    OpenCode,
+    /// An agent harness that asks before every tool call, naming its tools
+    /// its own way (`Read`, `read`, `mcp__…`).
+    Agent(nessa_types::agents::AgentId),
     /// The gateway's own environment tools (`run`, `artifacts_publish`).
     Gateway,
+}
+
+impl ToolSource {
+    /// The source of `agent`'s calls, or `None` for an agent whose calls are
+    /// not all asked about: a policy could judge only some of them.
+    pub fn of(agent: nessa_types::agents::AgentId) -> Option<Self> {
+        agent
+            .descriptor()
+            .asks_before_every_tool
+            .then_some(Self::Agent(agent))
+    }
+
+    /// The source `name` names, when it is an agent whose every tool call a
+    /// policy sees.
+    pub fn named(name: &str) -> Option<Self> {
+        Self::of(nessa_types::agents::AgentId::parse(name)?)
+    }
+
+    /// The first agent source in listing order, for a question about rules
+    /// that does not depend on which agent asked.
+    pub fn any_agent() -> Option<Self> {
+        nessa_types::agents::AgentId::ALL
+            .iter()
+            .copied()
+            .find_map(Self::of)
+    }
+
+    /// The name `tools.cedar` compares.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Agent(agent) => agent.name(),
+            Self::Gateway => "gateway",
+        }
+    }
+
+    /// Whether a turn on this source can keep a folder grant: its harness
+    /// asks before every command too.
+    pub fn keeps_folder_grants(self) -> bool {
+        match self {
+            Self::Agent(agent) => agent.descriptor().asks_before_every_command,
+            Self::Gateway => false,
+        }
+    }
 }
 
 /// One tool call, as its source named it.

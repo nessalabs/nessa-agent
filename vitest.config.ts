@@ -50,7 +50,11 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, "packages/github-webhooks/**"],
     environment: "node",
     globalSetup: designSystemLinked ? ["scripts/vitest-vendor-pin.mjs"] : [],
-    setupFiles: ["src/test/match-media.ts", "src/test/lazy-surfaces.ts"],
+    setupFiles: [
+      "src/test/match-media.ts",
+      "src/test/lazy-surfaces.ts",
+      "src/test/agents-described.ts",
+    ],
     deps: {
       optimizer: {
         web: {

@@ -73,7 +73,7 @@ There are no compatibility aliases for renamed SDK types.
 | `domain/agent_execution/` | Sessions protect the live consistency boundary; executions hold identities/outcomes and queue invariants; tools hold entities and immutable values; permissions own choices/transitions; prompts hold attributed instructions. |
 | `application/agent_execution/` | Agents coordinate calls; sessions own snapshot/lease contracts; providers own adapter ports; scheduling coordinates admission and receipts; executions project events; permissions preserve attribution/evidence; tools carry review input. |
 | `infrastructure/acp/` | Sessions manage connection/restoration, executions supervise the wire loop, and permissions/tools translate messages through the shared profile. |
-| `infrastructure/claude_acp/` | Concrete provider composition and supported tool schemas. |
+| `infrastructure/acp/vendors/claude/` | Concrete provider composition and supported tool schemas. |
 | `infrastructure/session_storage/` | Snapshot encoding and memory/file storage adapters. |
 | `tests/{domain,application,infrastructure}/` | Invariants, public orchestration, and storage substitution under matching feature names; ACP contracts share this tree and are included by the library through a test-only path declaration for crate-private controls. |
 

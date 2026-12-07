@@ -50,7 +50,7 @@ const MAX_CREDENTIALS_BYTES: u64 = 64 * 1024;
 ///
 /// Anything past that is the vendor's business. A file that clears these checks
 /// is reported as a sign-in without ever being interpreted.
-pub(super) fn credentials_file(path: &Path) -> Result<bool, ProbeFailure> {
+pub(in crate::agents) fn credentials_file(path: &Path) -> Result<bool, ProbeFailure> {
     match path.metadata() {
         Ok(file) if file.len() == 0 => Ok(false),
         Ok(file) if file.len() > MAX_CREDENTIALS_BYTES => Err(ProbeFailure::Unanswered),
@@ -66,7 +66,7 @@ pub(super) fn credentials_file(path: &Path) -> Result<bool, ProbeFailure> {
 
 /// A mark of the credentials file at `path` that changes when it is rewritten:
 /// its modified time and length, never its contents.
-pub(super) fn file_version(path: &Path) -> Option<String> {
+pub(in crate::agents) fn file_version(path: &Path) -> Option<String> {
     let file = path.metadata().ok()?;
     let modified = file
         .modified()
@@ -94,7 +94,7 @@ fn holds_a_credential(contents: &str) -> bool {
 /// obeys; otherwise `default` beneath this user's home. A host with neither
 /// leaves nowhere to look, which the caller reports as a question it could not
 /// ask rather than as a sign-in ruled out.
-pub(super) fn config_directory(variable: &str, default: &str) -> Option<PathBuf> {
+pub(in crate::agents) fn config_directory(variable: &str, default: &str) -> Option<PathBuf> {
     std::env::var(variable).map(PathBuf::from).ok().or_else(|| {
         std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
             .ok()
@@ -128,7 +128,7 @@ const PROCESS_POLL_INTERVAL: Duration = Duration::from_millis(20);
 /// credential stores behind those tools can block on an unlock prompt nobody is
 /// looking at.
 #[cfg(any(test, target_os = "macos", not(unix)))]
-pub(super) fn wait_or_kill(child: &mut Child, limit: Duration) -> Option<ExitStatus> {
+pub(in crate::agents) fn wait_or_kill(child: &mut Child, limit: Duration) -> Option<ExitStatus> {
     let deadline = clock::os::now() + limit;
     loop {
         match child.try_wait() {

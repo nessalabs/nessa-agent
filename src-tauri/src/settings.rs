@@ -3,8 +3,8 @@
 //! There is no settings UI yet, so the file is the interface: it is written
 //! with its defaults on first launch, which is what makes the keys
 //! discoverable. A later settings surface reads and writes the same shape.
-//! `set_claude_configuration_directory` writes `service.claude.configurationDirectory`
-//! and re-registers the packaged gateway once when that directory changes.
+//! `service.claude.configurationDirectory` is read at launch and becomes the
+//! Claude entry of the service definition's agent directories.
 //! Path is stage-scoped via [`crate::local_data`] (ADR 0005).
 //!
 //! Global summon lives in `shortcuts.json` (ADR 0004), not here.
@@ -43,13 +43,19 @@ pub struct Service {
     pub data_root: Option<PathBuf>,
     pub instance: Option<String>,
     pub port: Option<u16>,
-    pub claude: ClaudeService,
+    #[serde(rename = "claude")]
+    pub folder_agent: FolderAgentService,
 }
 
-/// Durable Claude settings shared by readiness and process launch.
+/// The agent whose sign-in folder `service` keeps, by the key settings files
+/// already store it under.
+pub const FOLDER_AGENT: &str = "claude";
+
+/// Durable folder settings of [`FOLDER_AGENT`], shared by readiness and process
+/// launch.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-pub struct ClaudeService {
+pub struct FolderAgentService {
     pub configuration_directory: Option<PathBuf>,
 }
 

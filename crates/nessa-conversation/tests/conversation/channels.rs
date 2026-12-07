@@ -199,7 +199,7 @@ fn request(folder: Option<&str>) -> ChannelRequest {
         name: ChannelName::new("design-review").unwrap(),
         folder: folder.map(path),
         defaults: ChannelDefaults {
-            agent: AgentId::Codex,
+            agent: AgentId::CODEX,
             model: ConversationModelId::new(CODEX_MODEL).unwrap(),
             mode: ConversationApprovalMode::Auto,
         },
@@ -272,8 +272,8 @@ impl Fixture {
             styles: Mutex::new(Vec::new()),
         });
         let agents = ConversationAgents::from_source(
-            HashSet::from([AgentId::Claude, AgentId::Codex]),
-            AgentId::Claude,
+            HashSet::from([AgentId::CLAUDE, AgentId::CODEX]),
+            AgentId::CLAUDE,
             source.clone(),
         )
         .unwrap();
@@ -486,7 +486,7 @@ async fn a_chosen_folder_is_kept_resolved_and_a_refused_one_says_why() {
 async fn a_channel_is_only_for_an_agent_this_gateway_has() {
     let fixture = Fixture::new();
     let mut opencode = request(None);
-    opencode.defaults.agent = AgentId::Opencode;
+    opencode.defaults.agent = AgentId::OPENCODE;
     assert_eq!(
         fixture
             .service
@@ -529,7 +529,7 @@ async fn a_conversation_in_a_channel_starts_with_its_defaults_in_its_folder() {
         assert_eq!(
             each,
             (
-                AgentId::Codex,
+                AgentId::CODEX,
                 CODEX_MODEL.to_owned(),
                 ConversationApprovalMode::Auto,
                 Some(PathBuf::from(absolute("/work/repo")))
@@ -585,7 +585,7 @@ async fn a_conversation_in_a_channel_starts_with_its_defaults_in_its_folder() {
             other,
             caller("person", "create-2"),
             RequestedConversation {
-                agent: Some(crate::application::RequestedAgent::Known(AgentId::Claude)),
+                agent: Some(crate::application::RequestedAgent::Known(AgentId::CLAUDE)),
                 approval_mode: Some(ConversationApprovalMode::Ask),
                 channel: Some(channel.id().clone()),
                 ..RequestedConversation::default()
@@ -599,7 +599,7 @@ async fn a_conversation_in_a_channel_starts_with_its_defaults_in_its_folder() {
         assert_eq!(
             each,
             (
-                AgentId::Claude,
+                AgentId::CLAUDE,
                 "claude-default".to_owned(),
                 ConversationApprovalMode::Ask,
                 Some(PathBuf::from(absolute("/work/repo")))
@@ -857,7 +857,7 @@ async fn a_deleted_conversation_is_erased_from_its_channels_folder_then_let_go()
         conversation: Mutex::new(None),
     });
     let mut erasers = ProviderSessionErasers::default();
-    erasers.register(AgentId::Codex, eraser.clone());
+    erasers.register(AgentId::CODEX, eraser.clone());
     let fixture = Fixture::with_erasers(erasers);
     *eraser.channels.lock().unwrap() = Some(fixture.service.clone());
     let channel = fixture

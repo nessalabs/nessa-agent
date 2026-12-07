@@ -30,9 +30,8 @@ describe("nativeHooksGateway", () => {
       choice: {
         claude: true,
         codex: false,
-        claudeConfigured: false,
-        codexConfigured: false,
       },
+      unconfigured: ["claude", "codex"],
     })
   })
 

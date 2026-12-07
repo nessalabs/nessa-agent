@@ -21,55 +21,20 @@ use std::io::Read;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-/// The agent the desktop starts with when nothing else has been chosen.
-///
-/// Which agent a caller that names none runs on: Claude, because that is the
-/// agent Nessa shipped with and the one every conversation already on disk
-/// belongs to.
-const DEFAULT_AGENT: AgentId = AgentId::Claude;
-
-/// How the desktop launches a bundled JavaScript adapter, relative to the
-/// resource root. Managed composition supplies its native runtime separately.
-///
-/// A command and its arguments, so an agent that speaks ACP through the bundled
-/// Node runtime and one that ships as its own executable are both sayable here.
-/// Claude and Codex use the bundled Node adapters.
-///
-/// Opencode is not bundled. It is a whole runtime of its own — nearly two
-/// hundred megabytes, against a few for a Node adapter — and shipping it would
-/// put that in every download for the people who already have an agent. It is
-/// meant to be fetched onto the machine that wants it instead, which is why
-/// this says nothing about where it lives.
-///
-/// `None` means only that the desktop does not ship the agent. Composition
-/// resolves a managed launch separately from the installed-runtime store.
-pub(super) fn bundled_launch(agent: AgentId) -> Option<(&'static str, &'static str)> {
-    match agent {
-        AgentId::Claude => Some((
-            "node",
-            "claude-acp/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
-        )),
-        AgentId::Codex => Some((
-            "node",
-            "codex-acp/node_modules/@agentclientprotocol/codex-acp/dist/index.js",
-        )),
-        AgentId::Opencode | AgentId::Kiro => None,
-    }
+/// The agent the desktop starts with when nothing else has been chosen: the
+/// first agent listed.
+fn default_agent() -> AgentId {
+    AgentId::ALL[0]
 }
 
-/// The model each agent runs until someone configures another.
-///
-/// A starting point rather than a recommendation: each is a current model from
-/// the bundled catalog that the agent's own harness can reach, and `config.json`
-/// replaces it without rebuilding.
-fn default_model(agent: AgentId) -> &'static str {
-    match agent {
-        AgentId::Claude => "claude-sonnet-5",
-        AgentId::Codex => "gpt-5.6-terra",
-        AgentId::Opencode | AgentId::Kiro => {
-            unreachable!("API-key agents are not bundled runtimes")
-        }
-    }
+/// How the desktop launches a bundled adapter, relative to the resource
+/// root: the descriptor's bundled adapter, which the desktop ships. `None`
+/// means only that the desktop does not ship the agent. Composition resolves
+/// a managed launch separately from the installed-runtime store.
+pub(super) fn bundled_launch(
+    agent: AgentId,
+) -> Option<&'static nessa_types::agents::launch::BundledAdapter> {
+    agent.descriptor().launch.bundled.as_ref()
 }
 
 pub(super) fn configure(
@@ -87,17 +52,22 @@ pub(super) fn configure(
     // launch is skipped here rather than looked for. Current-agent composition
     // independently decides whether that agent has a verified launch on this
     // host.
-    let launches: Vec<(AgentId, PathBuf, PathBuf)> = AgentId::ALL
+    let launches: Vec<(AgentId, PathBuf, PathBuf, &str)> = AgentId::ALL
         .iter()
         .filter_map(|agent| {
-            let (command, entry) = bundled_launch(*agent)?;
-            Some((*agent, bundle.join(command), bundle.join(entry)))
+            let adapter = bundled_launch(*agent)?;
+            Some((
+                *agent,
+                bundle.join(adapter.command),
+                bundle.join(adapter.entry),
+                adapter.default_model,
+            ))
         })
         .collect();
     for path in [&catalog, &mcp].into_iter().chain(
         launches
             .iter()
-            .flat_map(|(_, command, entry)| [command, entry]),
+            .flat_map(|(_, command, entry, _)| [command, entry]),
     ) {
         if !path.is_file() {
             return Err(unusable_runtime(format!(
@@ -156,13 +126,13 @@ pub(super) fn configure(
             .selected
             .take()
             .or_else(|| match (agents.agents().as_slice(), agents.unknown()) {
-                ([], None) => Some(DEFAULT_AGENT.name().into()),
+                ([], None) => Some(default_agent().name().into()),
                 ([(only, _)], None) => Some(only.name().into()),
                 _ => None,
             });
     agents.selected = selected;
     agents.catalog = catalog;
-    for (id, command, entry) in launches {
+    for (id, command, entry, default_model) in launches {
         let staged = vec![entry.to_string_lossy().into_owned()];
         agents
             .runtimes
@@ -180,8 +150,9 @@ pub(super) fn configure(
                 command: ExecutableUseSnapshot::unmanaged(command),
                 staged_runtime: staged,
                 args: Vec::new(),
-                model: default_model(id).into(),
+                model: default_model.into(),
                 tools_enabled: true,
+                mock: false,
                 context_tokens: 100_000,
                 output_tokens: 4096,
             });

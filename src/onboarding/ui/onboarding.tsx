@@ -28,11 +28,16 @@ import type { GatewayStartupStatus } from "../../startup/application/gateway-sta
 import { COULD_NOT_START } from "../../startup/application/copy"
 import type { ShortcutPlatform } from "../model/shortcut-display"
 import { AgentBackdrop } from "@nessa-ui/react/agent-card"
-import { AgentFigure } from "@nessa-ui/react/agent-figure/agent-figure"
+import {
+  AgentFigure,
+  agentFigureKinds,
+  type AgentFigureKind as FigureId,
+} from "@nessa-ui/react/agent-figure/agent-figure"
 import { Button } from "@nessa-ui/react/button"
 import { StepDots } from "@nessa-ui/react/step-dots"
 import {
-  SETUP_AGENTS,
+  agentChoice,
+  setupAgents,
   agentReadiness,
   isChoosable,
   type AgentId,
@@ -40,7 +45,6 @@ import {
   type AgentReadinessFailure,
   type OnboardingState,
 } from "../model/onboarding"
-import type { FigureId } from "../model/opening"
 import type { LingerShown, LingerView } from "../model/linger"
 
 /** The id the setup window's `aria-labelledby` points at. Every step titles the
@@ -399,14 +403,20 @@ export function showsPicker(
   )
 }
 
-/** The figure that stands for each agent: Claude's is Claude Code's mascot. */
-const FIGURE_OF = Object.freeze({
-  claude: "clawd",
-  codex: "codex",
-  local: "local",
-} as const satisfies Record<FigureId, string>)
+/** The Local AI's figure, which stands beside the described agents' own. */
+const LOCAL_FIGURE: FigureId = "local"
 
-const SHOWCASE: readonly FigureId[] = Object.freeze(["claude", "codex", "local"])
+/** The figure a described agent names, when the design system draws it. */
+function figureOf(agent: AgentId | undefined): FigureId | undefined {
+  const figure = agent === undefined ? undefined : agentChoice(agent)?.description.figure
+  return agentFigureKinds.find((kind) => kind === figure)
+}
+
+/** The figures the picture shows: each setup agent's, then the Local AI's. */
+function showcase(): readonly FigureId[] {
+  const figures = setupAgents().flatMap((choice) => figureOf(choice.id) ?? [])
+  return [...new Set([...figures, LOCAL_FIGURE])]
+}
 
 /** How long a figure plays once its agent is chosen, before it rests again. */
 const CHOSEN_PLAY_MS = 2_400
@@ -422,21 +432,22 @@ const CHOSEN_PLAY_MS = 2_400
  * fresh. Decorative: the rows say all of it, so nothing here is named.
  */
 export function AgentShowcase({ chosen }: { chosen: AgentId | undefined }) {
-  const shown: FigureId = chosen === "codex" ? "codex" : "claude"
+  const figures = showcase()
+  const shown: FigureId = figureOf(chosen) ?? figures[0]
   const lively = usePlayOnChange(shown)
   return (
     <>
-      {SHOWCASE.map((id) => (
+      {figures.map((id) => (
         <AgentBackdrop
           key={id}
-          agent={FIGURE_OF[id]}
+          agent={id}
           className="nessa-setup-backdrop"
           data-shown={id === shown ? "" : undefined}
         />
       ))}
       <AgentFigure
         key={shown}
-        agent={FIGURE_OF[shown]}
+        agent={shown}
         lively={lively}
         className="nessa-setup-figure"
       />
@@ -912,7 +923,7 @@ export function Onboarding({
   // stuck: every agent's mark says so, and the list fills in once it is up.
   const stuck =
     gatewayStartup.state !== "starting" &&
-    !SETUP_AGENTS.some((choice) => isChoosable(state, choice.id))
+    !setupAgents().some((choice) => isChoosable(state, choice.id))
   return (
     <SetupPane ref={step} step={state.step}>
       <h1 id={SETUP_HEADING_ID} className={PANE_HEADING}>
@@ -923,7 +934,7 @@ export function Onboarding({
         {(downloads) => (
           <>
             <div role="group" aria-label="Agent" className="flex flex-col gap-2">
-              {SETUP_AGENTS.map((choice) => {
+              {setupAgents().map((choice) => {
                 const readiness = agentReadiness(state, choice.id)
                 const card = cardState(choice.id, readiness, downloads)
                 if (card && downloads)
@@ -937,7 +948,8 @@ export function Onboarding({
                       onFocusChange={setFocusedCard}
                     />
                   )
-                const keyAgent = choice.id === "claude" ? choice.id : undefined
+                const keyAgent =
+                  choice.description.credential === "kept" ? choice.id : undefined
                 const canSaveApiKey =
                   keyAgent !== undefined &&
                   readiness === "needs-authentication" &&

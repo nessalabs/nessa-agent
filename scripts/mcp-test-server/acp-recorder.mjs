@@ -6,6 +6,9 @@
  *
  *   node acp-recorder.mjs <log.jsonl> <command> [args...]
  *
+ * `acp-launch-recorder.mjs` is the same, and also records how the agent was
+ * started.
+ *
  * Each log line is `{"direction":"to-agent"|"from-agent","frame":<json>}`;
  * a line that is not JSON is kept as `"text"`, and a last line without a
  * newline is logged when its stream ends. Standard error passes through
@@ -63,15 +66,32 @@ function direction(log, name) {
   }
 }
 
-function main([log, command, ...args]) {
+/** Names whose values are never written to a log. */
+const SECRET = /(KEY|_TOKEN$|SECRET|PASSWORD|CREDENTIAL|OAUTH)/i
+
+/** The launch line: argv as given and the environment, secrets withheld. */
+export function launchRecord(argv, environment) {
+  const kept = Object.fromEntries(
+    Object.keys(environment)
+      .sort()
+      .map((name) => [name, SECRET.test(name) ? "<secret>" : environment[name]]),
+  )
+  return `${JSON.stringify({ direction: "launch", argv, environment: kept })}\n`
+}
+
+export function main([target, command, ...args], { launch = false } = {}) {
+  const log = launch && target ? `${target}-${Date.now()}-${process.pid}.jsonl` : target
   if (!log || !command) {
-    process.stderr.write("usage: acp-recorder.mjs <log.jsonl> <command> [args...]\n")
+    process.stderr.write(
+      `usage: ${launch ? "acp-launch-recorder.mjs <marker>" : "acp-recorder.mjs <log.jsonl>"} <command> [args...]\n`,
+    )
     process.exit(2)
   }
   const fail = (error) => {
     process.stderr.write(`acp-recorder: ${error?.message ?? error}\n`)
     process.exit(1)
   }
+  if (launch) appendFileSync(log, launchRecord([command, ...args], process.env))
   const child = spawn(command, args, { stdio: ["pipe", "pipe", "inherit"] })
   child.on("error", fail)
   // Stop reading (and logging) input the agent can no longer receive.

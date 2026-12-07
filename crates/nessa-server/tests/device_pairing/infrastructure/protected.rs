@@ -474,7 +474,7 @@ async fn a_phone_paired_by_code_reads_every_owned_conversation() {
             1,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("model").unwrap(),
         ConversationApprovalMode::Ask,
     );
@@ -767,7 +767,7 @@ async fn an_environment_is_paired_but_never_shared_with() {
             1,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("model").unwrap(),
         ConversationApprovalMode::Ask,
     );
@@ -845,7 +845,7 @@ async fn k3_a_worker_reads_nothing_on_the_gateway_it_serves() {
             1,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("model").unwrap(),
         ConversationApprovalMode::Ask,
     );
@@ -976,7 +976,7 @@ async fn a_peer_reads_only_what_it_was_granted() {
                 1,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("model").unwrap(),
             ConversationApprovalMode::Ask,
         )
@@ -1579,7 +1579,7 @@ async fn an_idle_record_carrier_uses_product_wake_while_status_and_product_keep_
             1,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("model").unwrap(),
         ConversationApprovalMode::Ask,
     );

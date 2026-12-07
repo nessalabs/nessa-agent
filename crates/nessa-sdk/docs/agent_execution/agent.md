@@ -5,7 +5,7 @@ Construct one `Agent` for a conversation. Give it an execution provider and a
 the TypeScript gateway client does not yet expose agent chat RPCs.
 
 ```rust,ignore
-let provider = Arc::new(ClaudeAcpProvider::new(config, &model, limits, audit)?);
+let provider = Arc::new(AcpBinding<Claude>::new(config, &model, limits, audit)?);
 let storage = Arc::new(RecordStorage::new("./sessions")?);
 storage.initialize().await?;
 let clock = Arc::new(RuntimeMessageCommitClock::new());
@@ -76,7 +76,7 @@ invocation boundary, and `steer` for provider-supported live injection. See
 `providers::AgentProvider` is the application port for a complete execution
 runtime. Its `ProviderIdentity` identifies the provider, exact model, and context
 configuration required for restoration. ACP implements this port through
-`ClaudeAcpProvider`. A future direct-model implementation can implement the same
+`AcpBinding<Claude>`. A future direct-model implementation can implement the same
 port while owning its model/tool loop. No direct-model adapter is shipped yet.
 `ProviderSession`, `ProviderSessionBackend`, and `ExecutionEventStream` are adapter
 contracts for adapter authors. Adapters construct the control/event pair, while

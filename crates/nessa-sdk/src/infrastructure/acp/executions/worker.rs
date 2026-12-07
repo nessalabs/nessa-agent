@@ -126,14 +126,19 @@ pub(in crate::infrastructure::acp) fn check_initialize<P: AcpProfile>(
 /// bounded diagnostic context, so it cannot decide lifecycle behavior or grow
 /// through an untrusted response.
 pub(in crate::infrastructure::acp) fn provider_failure(phase: &str, error: RpcError) -> AgentError {
-    provider_failure_with(phase, error, None, None)
+    provider_failure_with(
+        phase,
+        error,
+        None,
+        &crate::infrastructure::acp::wire::StandardAcp,
+    )
 }
 
 pub(in crate::infrastructure::acp) fn provider_failure_with(
     phase: &str,
     error: RpcError,
     observed: Option<&super::usage_limit::ObservedRateLimit>,
-    wire: Option<crate::infrastructure::acp::profile::ErrorWire>,
+    wire: &dyn crate::infrastructure::acp::wire::ErrorReading,
 ) -> AgentError {
     let diagnostic = error
         .message
@@ -161,15 +166,12 @@ pub(in crate::infrastructure::acp) fn provider_failure_with(
     if super::authentication::requires_sign_in(wire, error.code, error.data.as_ref()) {
         return AgentError::AuthenticationRequired { diagnostic };
     }
-    if let Some(limit) = super::usage_limit::classify(
-        wire,
-        super::usage_limit::UsageLimitFrame {
-            code: error.code,
-            message: error.message.as_deref(),
-            data: error.data.as_ref(),
-            observed,
-        },
-    ) {
+    if let Some(limit) = wire.usage_limit(&super::usage_limit::UsageLimitFrame {
+        code: error.code,
+        message: error.message.as_deref(),
+        data: error.data.as_ref(),
+        observed,
+    }) {
         return AgentError::UsageLimitReached(limit);
     }
     AgentError::Provider {
@@ -360,7 +362,7 @@ enum PromptReply {
 fn prompt_reply(
     message: &Envelope,
     observed: Option<&super::usage_limit::ObservedRateLimit>,
-    wire: Option<crate::infrastructure::acp::profile::ErrorWire>,
+    wire: &dyn crate::infrastructure::acp::wire::ErrorReading,
 ) -> Result<PromptReply, AgentError> {
     if let Some(error) = message.error.as_ref() {
         return Ok(PromptReply::Failed(provider_failure_with(
@@ -2732,7 +2734,7 @@ impl<P: AcpProfile> Worker<P> {
         match prompt_reply(
             &message,
             Some(&self.observed_rate_limit),
-            self.profile.error_wire(),
+            self.profile.errors(),
         )? {
             PromptReply::Failed(error) => {
                 // Keep the reply until teardown has recorded pending cancellations.
@@ -2899,12 +2901,8 @@ impl<P: AcpProfile> Worker<P> {
             }
             "usage_update" => {
                 self.traces.usage(super::usage::reported_usage(update));
-                if let Some(rate_limit) = update
-                    .get("_meta")
-                    .and_then(|meta| meta.get("_claude/rateLimit"))
-                    .filter(|value| value.is_object())
-                {
-                    self.observed_rate_limit.claude = Some(rate_limit.clone());
+                if let Some(rate_limit) = self.profile.errors().rate_limit_report(update) {
+                    self.observed_rate_limit.reported = Some(rate_limit.clone());
                 }
                 return Ok(());
             }
@@ -3385,8 +3383,11 @@ impl<P: AcpProfile> Worker<P> {
                 )
                 .await;
         }
-        let decline =
-            ReviewDecline::new(declared_tool_name(params), reason, RefusalOutcome::Continue);
+        let decline = ReviewDecline::new(
+            self.profile.errors().declared_tool_name(params),
+            reason,
+            RefusalOutcome::Continue,
+        );
         let session_id = execution.id().clone();
         let Some(execution_id) = self
             .active
@@ -3527,7 +3528,11 @@ impl<P: AcpProfile> Worker<P> {
         response_deadline: Option<ClockInstant>,
     ) -> Result<(), WorkerFailure> {
         let (kind, rule) = stop;
-        let decline = ReviewDecline::new(declared_tool_name(params), reason, refusal_outcome(kind));
+        let decline = ReviewDecline::new(
+            self.profile.errors().declared_tool_name(params),
+            reason,
+            refusal_outcome(kind),
+        );
         let session_id = execution.id().clone();
         let Some(active) = self.active.as_ref() else {
             return self
@@ -3801,7 +3806,7 @@ impl<P: AcpProfile> Worker<P> {
         let reply = match prompt_reply(
             message,
             Some(&self.observed_rate_limit),
-            self.profile.error_wire(),
+            self.profile.errors(),
         ) {
             Ok(reply) => reply,
             Err(error) => {
@@ -3899,7 +3904,7 @@ impl<P: AcpProfile> Worker<P> {
         let reply = prompt_reply(
             message,
             Some(&self.observed_rate_limit),
-            self.profile.error_wire(),
+            self.profile.errors(),
         )?;
         self.record_parsed_late_reply(session_id, execution_id, reply)
             .await
@@ -4676,20 +4681,6 @@ fn decline_reason(error: &AgentError) -> ReviewDeclineReason {
         AgentError::Unsupported(_) => ReviewDeclineReason::ToolNotReviewable,
         _ => ReviewDeclineReason::UnreadableRequest,
     }
-}
-
-/// The provider's own name for the tool under review, as its frame gives it.
-///
-/// Either place the provider names it counts. A permission request carries the
-/// name on its `toolCall`; the profile metadata that a tool-call update uses
-/// may carry it instead, and a refusal should not go unnamed over which field
-/// a provider chose. Whether the name is worth retaining is
-/// [`ReviewDecline`]'s decision, not this one's.
-fn declared_tool_name(params: &Value) -> Option<&str> {
-    params
-        .pointer("/toolCall/name")
-        .or_else(|| params.pointer("/toolCall/_meta/claudeCode/toolName"))
-        .and_then(Value::as_str)
 }
 
 /// A rejection the provider offered, if it offered one this host allows.

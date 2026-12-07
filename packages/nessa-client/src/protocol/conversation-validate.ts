@@ -454,7 +454,7 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
       throw new Error("Conversation authentication refusal requires a failed turn")
     if (message.usageLimit !== undefined) {
       const limit = record(message.usageLimit)
-      oneOf(text(limit, "provider"), ["claude", "codex"])
+      text(limit, "provider")
       const recovery = text(limit, "recovery")
       oneOf(recovery, ["timed_reset", "user_action", "unknown"])
       if (message.status !== "failed")

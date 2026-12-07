@@ -22,7 +22,10 @@ fn only_bundled_conversation_windows_may_launch_provider_login() {
 fn a_host_without_login_reports_unavailable() {
     assert!(!Refused.available());
     assert_eq!(
-        tauri::async_runtime::block_on(launch(Arc::new(Refused), Provider::Claude)),
+        tauri::async_runtime::block_on(launch(
+            Arc::new(Refused),
+            Provider(nessa_types::agents::AgentId::CLAUDE)
+        )),
         Err(LoginFailure::Unavailable)
     );
 }

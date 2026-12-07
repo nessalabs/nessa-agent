@@ -60,7 +60,7 @@ fn attribution() -> Attribution {
             fallback: false,
         },
         provider: EgressProvider::Anthropic,
-        model: "claude-fake".into(),
+        model: "model-fake".into(),
         price_version: "test-1".into(),
     }
 }

@@ -32,7 +32,7 @@ fn facts(payer: Payer, origin_kind: OriginKind) -> TeamTurnFacts {
         origin_kind,
         profile: ProfileId::new("pf_abcdefg234").unwrap(),
         profile_revision: Revision::new(7),
-        agent: AgentId::Claude,
+        agent: AgentId::CLAUDE,
         model: ConversationModelId::new("claude-sonnet-4-5").unwrap(),
     }
 }
@@ -200,8 +200,8 @@ fn decided(
 #[test]
 fn spec_tturn_002_a_team_turn_is_paid_by_its_team_then_the_organization() {
     use nessa_agent_launch::spec::EgressProvider::{Anthropic, Openai};
-    let claude = start("g_red", AgentId::Claude);
-    let codex = start("g_red", AgentId::Codex);
+    let claude = start("g_red", AgentId::CLAUDE);
+    let codex = start("g_red", AgentId::CODEX);
     let both = keyed(&[
         ("g_red", Anthropic),
         ("g_root", Anthropic),
@@ -223,7 +223,7 @@ fn spec_tturn_002_a_team_turn_is_paid_by_its_team_then_the_organization() {
 fn spec_tturn_002_the_facts_name_the_profile_the_owner_and_the_initiator() {
     use nessa_agent_launch::spec::EgressProvider::Anthropic;
     let team = decided(
-        &start("g_red", AgentId::Claude),
+        &start("g_red", AgentId::CLAUDE),
         &keyed(&[("g_red", Anthropic)]),
     )
     .unwrap();
@@ -238,12 +238,12 @@ fn spec_tturn_002_the_facts_name_the_profile_the_owner_and_the_initiator() {
     );
     assert_eq!(team.profile.as_str(), "pf_abcdefg234");
     assert_eq!(team.profile_revision, Revision::new(4));
-    assert_eq!(team.agent, AgentId::Claude);
+    assert_eq!(team.agent, AgentId::CLAUDE);
     assert_eq!(team.model.as_str(), "the-model");
     let session = ConversationModelId::new("the-session-model").unwrap();
-    let earlier = start("g_red", AgentId::Claude)
+    let earlier = start("g_red", AgentId::CLAUDE)
         .facts(
-            AgentId::Codex,
+            AgentId::CODEX,
             &session,
             &keyed(&[("g_root", nessa_agent_launch::spec::EgressProvider::Openai)]),
             &nessa_auth::domain::OrganizationId::new("org_1").unwrap(),
@@ -251,11 +251,11 @@ fn spec_tturn_002_the_facts_name_the_profile_the_owner_and_the_initiator() {
             OriginKind::Continued,
         )
         .unwrap();
-    assert_eq!((earlier.agent, earlier.model), (AgentId::Codex, session));
+    assert_eq!((earlier.agent, earlier.model), (AgentId::CODEX, session));
     assert_eq!(earlier.payer, organization());
     assert_eq!(team.origin_kind, OriginKind::Person);
     let root = decided(
-        &start("g_root", AgentId::Claude),
+        &start("g_root", AgentId::CLAUDE),
         &keyed(&[("g_root", Anthropic)]),
     )
     .unwrap();
@@ -273,11 +273,11 @@ fn spec_tturn_002_the_facts_name_the_profile_the_owner_and_the_initiator() {
 
 #[test]
 fn spec_tturn_001_a_turn_starts_only_on_its_profiles_agent_and_model() {
-    let claude = start("g_red", AgentId::Claude);
+    let claude = start("g_red", AgentId::CLAUDE);
     let model = ConversationModelId::new("the-model").unwrap();
     let other = ConversationModelId::new("another-model").unwrap();
-    assert!(claude.runs(Some(AgentId::Claude), &model));
-    assert!(!claude.runs(Some(AgentId::Claude), &other));
-    assert!(!claude.runs(Some(AgentId::Codex), &model));
+    assert!(claude.runs(Some(AgentId::CLAUDE), &model));
+    assert!(!claude.runs(Some(AgentId::CLAUDE), &other));
+    assert!(!claude.runs(Some(AgentId::CODEX), &model));
     assert!(!claude.runs(None, &model));
 }

@@ -50,6 +50,10 @@ mod gen_ai;
 pub(in crate::infrastructure::acp) mod prompt_content;
 pub(in crate::infrastructure::acp) mod steering;
 pub(crate) mod usage;
-mod usage_limit;
+pub(crate) mod usage_limit;
 mod wire;
 pub(crate) mod worker;
+
+#[cfg(test)]
+#[path = "../../../../tests/infrastructure/acp/executions/error_golden.rs"]
+mod error_golden;

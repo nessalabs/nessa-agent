@@ -14,7 +14,7 @@ fn nowhere(_: Placeholder) -> String {
 fn a_home_left_by_a_failed_copy_out_is_copied_out_before_the_next_copy_in() {
     let root = tempfile::tempdir().unwrap();
     let paths = RunnerPaths::under(root.path());
-    let spec = launch_spec(LaunchAgent::Claude);
+    let spec = launch_spec(LaunchAgent::named("claude").unwrap());
     let store = paths.native_store_of("claude").join("projects/p");
     fs::create_dir_all(&store).unwrap();
     fs::write(store.join("s.jsonl"), "old\n").unwrap();
@@ -38,7 +38,7 @@ fn a_home_left_by_a_failed_copy_out_is_copied_out_before_the_next_copy_in() {
 fn a_snapshot_recovers_every_agent_home_left_behind() {
     let root = tempfile::tempdir().unwrap();
     let paths = RunnerPaths::under(root.path());
-    let spec = launch_spec(LaunchAgent::Codex);
+    let spec = launch_spec(LaunchAgent::named("codex").unwrap());
     let home = native_home(&paths, &spec).join("sessions/2026");
     fs::create_dir_all(&home).unwrap();
     fs::write(home.join("r.jsonl"), "kept\n").unwrap();

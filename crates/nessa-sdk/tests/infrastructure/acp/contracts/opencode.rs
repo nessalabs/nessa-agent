@@ -203,7 +203,7 @@ async fn pinned_binary_cannot_load_caller_config_tools_mcp_or_native_hooks() {
 #[tokio::test]
 #[ignore = "requires NESSA_PINNED_OPENCODE_BINARY from the audited installer"]
 async fn pinned_binary_asks_before_an_mcp_resource_read_under_the_shipped_policy() {
-    let policy = crate::infrastructure::opencode_acp::sessions::SESSION_POLICY;
+    let policy = crate::infrastructure::acp::vendors::opencode::sessions::SESSION_POLICY;
     run_live_opencode_harness("resource-review", &[PathBuf::from(policy)]).await;
 }
 
@@ -247,7 +247,7 @@ async fn compiled_binding_opens_and_restores_with_the_pinned_binary() {
     .unwrap();
     let model = ModelMetadata::try_from(catalog.select("opencode", "opencode/big-pickle").unwrap())
         .unwrap();
-    let binding = OpencodeAcpProvider::new(
+    let binding = AcpBinding::<Opencode>::new(
         config,
         &model,
         TokenLimits::new(128_000, 32_000).unwrap(),
@@ -619,7 +619,7 @@ async fn a_session_offers_image_input_exactly_when_it_has_somewhere_to_read_byte
 /// The three shared contract files audit closure, finishing and cancellation
 /// against the Claude binding, because the runtime that writes those records is
 /// shared. The permission record is the one this adapter has a hand in: the
-/// name and the arguments in it come out of `opencode_acp::tools::wire`, and
+/// name and the arguments in it come out of `acp::vendors::opencode::tools::wire`, and
 /// nothing else re-derives them. So this asserts the record, not the outcome —
 /// a translation that answered Opencode correctly while filing the decision
 /// under another session, another tool, or no attribution would pass every
@@ -707,7 +707,7 @@ async fn an_answered_permission_is_recorded_against_the_session_and_the_tool_tha
 /// The allow path is the one that lets a tool run, so it was written first.
 /// This is the other half of the same claim, and it is not covered by the
 /// shared lifecycle records: a denial goes through the same `record_answer`
-/// with the same `ToolReviewInput` derived from `opencode_acp::tools::wire`,
+/// with the same `ToolReviewInput` derived from `acp::vendors::opencode::tools::wire`,
 /// so the thing under test here is this profile's naming of the request, not
 /// the runtime's handling of it. "Nobody allowed this" and "somebody refused
 /// this" are different facts, and only one of them is written down if a
@@ -940,7 +940,7 @@ async fn opencode_execution_deadline_retains_runtime_cause_and_correlation() {
     let limit = Duration::from_secs(1);
     config.execution_timeout = Some(limit);
     let clock = manual_clock(&mut config);
-    let binding = OpencodeAcpProvider::new(
+    let binding = AcpBinding::<Opencode>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),

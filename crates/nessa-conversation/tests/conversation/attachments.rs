@@ -481,7 +481,7 @@ async fn a_close_that_never_reached_the_agent_keeps_the_uploads_its_queue_may_st
                 1,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("test-model").unwrap(),
             ConversationApprovalMode::Ask,
         ))

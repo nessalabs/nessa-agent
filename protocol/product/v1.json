@@ -613,7 +613,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 274,
+          "maxItems": 275,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -8275,7 +8275,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AgentOption" },
           "maxItems": 4,
-          "x-whole": "crates/nessa-protocol/src/agents/agent_id.rs#AgentId",
+          "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
           "description": "Configured agents."
         },
         "nativeHooks": {
@@ -8300,6 +8300,178 @@
         }
       },
       "required": ["claude", "codex"]
+    },
+    "AgentsDescribeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Every agent this gateway's build knows, in listing order, whether or not it is configured here. Clients read agent facts only from this answer.",
+      "properties": {
+        "agents": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AgentDescription" },
+          "maxItems": 64,
+          "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
+          "description": "Every agent, in listing order."
+        }
+      },
+      "required": ["agents"]
+    },
+    "AgentDescription": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One agent's facts, as its descriptor states them.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The name the agent is known by on the wire and in stored records."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The name a person reads."
+        },
+        "needsSignIn": {
+          "type": "boolean",
+          "description": "Whether being signed in somewhere is a precondition for running it."
+        },
+        "accountKinds": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AgentAccountKind" },
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true,
+          "description": "The kinds of account it can run under, the first being the default."
+        },
+        "credential": {
+          "type": "string",
+          "enum": ["native", "kept"],
+          "description": "Native when the agent keeps its own sign-in; kept when Nessa keeps a key for it."
+        },
+        "nativeHooks": {
+          "type": "boolean",
+          "description": "Whether a person may let it run its own hooks."
+        },
+        "hasMock": {
+          "type": "boolean",
+          "description": "Whether a mock agent exists for it."
+        },
+        "terminalSignIn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The command a person types in a terminal to sign the agent in."
+        },
+        "usageLimits": {
+          "type": "boolean",
+          "description": "Whether its turns can fail on a usage limit it reports."
+        },
+        "offeredAtSetup": {
+          "type": "boolean",
+          "description": "Whether first-run setup offers it."
+        },
+        "catalogProvider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The model catalog provider whose models it runs."
+        },
+        "asksBeforeEveryTool": {
+          "type": "boolean",
+          "description": "Whether it asks before every tool call it makes, so a tool policy can judge each one: only such an agent runs team profiles and terminal programs."
+        },
+        "mark": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The id of the logo a client draws for it, a key of the client's own table of published marks."
+        },
+        "figure": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The 3D figure first-run setup stands it on. Absent when it has none."
+        },
+        "signInArt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The id of the light its sign-in card glows with."
+        },
+        "keyHint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "What a person is told beside the key field when it signs in with a key Nessa keeps. Absent when there is nothing more to say."
+        },
+        "terminalApps": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 64, "x-utf8MaxBytes": 64 },
+          "maxItems": 8,
+          "uniqueItems": true,
+          "description": "The names its program reports itself by inside a terminal."
+        },
+        "bundledEntry": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "The entry of the adapter the desktop bundle ships for it, relative to the bundle's harness root. Absent when none is bundled."
+        },
+        "bundledModel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The catalog model its bundled adapter runs until someone configures another. Absent when none is bundled."
+        },
+        "folderVariable": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "The variable naming the folder a folder account keeps its sign-in in. Absent when it has no folder account."
+        },
+        "composerDefaultModel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The catalog model a new chat's composer starts on when this agent is the first one offered. Absent when the composer starts on the catalog's first model."
+        }
+      },
+      "required": [
+        "name",
+        "displayName",
+        "needsSignIn",
+        "accountKinds",
+        "credential",
+        "nativeHooks",
+        "hasMock",
+        "terminalSignIn",
+        "usageLimits",
+        "offeredAtSetup",
+        "catalogProvider",
+        "asksBeforeEveryTool",
+        "mark",
+        "signInArt",
+        "terminalApps"
+      ]
+    },
+    "AgentAccountKind": {
+      "type": "string",
+      "enum": ["default", "folder", "apiKey"],
+      "description": "Default is the sign-in the agent finds on its own; folder is a sign-in kept in a folder of its own; apiKey is a key Nessa keeps."
     },
     "AgentsListed": {
       "type": "object",
@@ -8438,7 +8610,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AgentInstallOffer" },
           "maxItems": 4,
-          "x-whole": "crates/nessa-protocol/src/agents/agent_id.rs#AgentId",
+          "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
           "description": "Supported native downloads; unsupported agents are absent."
         }
       },

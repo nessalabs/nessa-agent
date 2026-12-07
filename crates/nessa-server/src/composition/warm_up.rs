@@ -40,11 +40,11 @@ impl RuntimeReadiness for PreparedRuntime {
 /// current OpenCode observation again. An uncertain run stays in the lane for
 /// the process lifetime, conservatively retaining its process/use owner.
 #[derive(Clone)]
-pub(super) struct CurrentOpenCodeWarmUp {
-    inner: Arc<CurrentOpenCodeWarmUpInner>,
+pub(super) struct CurrentKeyedWarmUp {
+    inner: Arc<CurrentKeyedWarmUpInner>,
 }
 
-struct CurrentOpenCodeWarmUpInner {
+struct CurrentKeyedWarmUpInner {
     state: Mutex<Option<ActiveWarmUp>>,
     changed: watch::Sender<u64>,
     next_id: AtomicU64,
@@ -77,7 +77,7 @@ impl CurrentWarmUpWait {
     }
 }
 
-impl CurrentOpenCodeWarmUp {
+impl CurrentKeyedWarmUp {
     /// Whether the lane's active run may still hold a provider process or its
     /// use. An uncertain run stays in the lane, so it keeps answering yes.
     pub(super) fn may_hold_resources(&self) -> bool {
@@ -95,7 +95,7 @@ impl CurrentOpenCodeWarmUp {
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
-            inner: Arc::new(CurrentOpenCodeWarmUpInner {
+            inner: Arc::new(CurrentKeyedWarmUpInner {
                 state: Mutex::new(None),
                 changed: watch::channel(0).0,
                 next_id: AtomicU64::new(1),

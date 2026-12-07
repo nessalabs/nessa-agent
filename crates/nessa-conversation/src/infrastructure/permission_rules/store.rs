@@ -459,7 +459,7 @@ fn validate(raw: RawRule) -> Option<StoredPermissionRule> {
         || !kept(&raw.revision, IDENTITY)
         || !kept(&raw.workspace, WORKSPACE)
         || !kept(&raw.tool, IDENTITY)
-        || (raw.source != "claude" && raw.source != "codex")
+        || crate::domain::ToolSource::named(&raw.source).is_none()
     {
         return None;
     }

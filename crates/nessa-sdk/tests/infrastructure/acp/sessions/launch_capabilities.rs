@@ -40,6 +40,9 @@ struct HooksProfile {
 }
 
 impl AcpProfile for HooksProfile {
+    fn errors(&self) -> &'static dyn crate::infrastructure::acp::wire::ErrorReading {
+        &crate::infrastructure::acp::wire::StandardAcp
+    }
     fn native_hooks_allowed(&self) -> bool {
         self.allowed
     }

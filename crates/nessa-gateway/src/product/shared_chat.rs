@@ -1556,7 +1556,7 @@ mod tests {
         let mut projection =
             Projection::new(id.into(), ConversationCapabilities::read_only(), None);
         projection.selection(ConversationSelectionView {
-            agent: AgentId::Claude,
+            agent: AgentId::CLAUDE,
             model: "model".into(),
             approval_mode: ConversationApprovalMode::Ask,
         });
@@ -2059,7 +2059,7 @@ mod tests {
                                 1,
                             )
                             .unwrap(),
-                            nessa_protocol::agents::AgentId::Claude,
+                            nessa_protocol::agents::AgentId::CLAUDE,
                             nessa_protocol::conversation::domain::ConversationModelId::new("model")
                                 .unwrap(),
                             nessa_protocol::conversation::domain::ConversationApprovalMode::Ask,

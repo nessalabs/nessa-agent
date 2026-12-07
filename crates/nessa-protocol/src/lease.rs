@@ -279,12 +279,7 @@ impl<'de> Deserialize<'de> for Login {
 /// them itself has its own login, and a gateway's is not used.
 #[must_use]
 pub fn login_variables(agent: crate::agents::AgentId) -> &'static [&'static str] {
-    match agent {
-        crate::agents::AgentId::Claude => &["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"],
-        crate::agents::AgentId::Codex => &["CODEX_API_KEY", "OPENAI_API_KEY"],
-        crate::agents::AgentId::Opencode => &["OPENCODE_API_KEY"],
-        crate::agents::AgentId::Kiro => &["KIRO_API_KEY"],
-    }
+    agent.descriptor().launch.lease_login_variables
 }
 
 /// Where Codex finds the file its ChatGPT access token is kept in for its
@@ -312,17 +307,26 @@ pub fn is_chatgpt_access_token(login: &Login) -> bool {
 }
 
 /// The one variable `login` is put in for `agent`: the first of
-/// [`login_variables`], except an Anthropic API key (`sk-ant-api…`), which
-/// Claude Code reads from `ANTHROPIC_API_KEY` and refuses as an OAuth token.
+/// [`login_variables`], except an API key the descriptor's `api_key_prefix`
+/// recognises, which goes in the agent's kept API key variable: a harness
+/// that tells the two apart refuses an API key read as an OAuth token.
 /// A ChatGPT access token for Codex ([`is_chatgpt_access_token`]) is in no
 /// variable: it goes in a file ([`CHATGPT_TOKEN_FILE_VARIABLE`]).
 #[must_use]
 pub fn login_variable(agent: crate::agents::AgentId, login: &Login) -> &'static str {
-    let variables = login_variables(agent);
-    match agent {
-        crate::agents::AgentId::Claude if login.expose().starts_with("sk-ant-api") => variables[1],
-        _ => variables[0],
-    }
+    let descriptor = agent.descriptor();
+    descriptor
+        .launch
+        .api_key_prefix
+        .filter(|prefix| login.expose().starts_with(prefix))
+        .and_then(|_| {
+            descriptor
+                .kept_environment()
+                .iter()
+                .find(|(_, kind)| *kind == nessa_types::agents::AgentCredentialKind::ApiKey)
+                .map(|(variable, _)| *variable)
+        })
+        .unwrap_or(login_variables(agent)[0])
 }
 
 /// What releasing a harness, or everything a lease started, took, as the

@@ -14,7 +14,10 @@ fn installed_at(name: &str, directory: &str) -> bool {
 #[test]
 fn the_image_puts_each_agent_and_helper_where_the_runner_looks() {
     assert!(DOCKERFILE.contains("WORKDIR /opt/nessa/agents"));
-    for agent in [LaunchAgent::Claude, LaunchAgent::Codex] {
+    for agent in [
+        LaunchAgent::named("claude").unwrap(),
+        LaunchAgent::named("codex").unwrap(),
+    ] {
         let executable = launch_spec(agent).executable;
         let relative = executable
             .strip_prefix("/opt/nessa/agents/")

@@ -88,7 +88,7 @@ async fn an_unopened_view_carries_the_conversations_model() {
         None,
     );
     projection.selection(ConversationSelectionView {
-        agent: AgentId::Claude,
+        agent: AgentId::CLAUDE,
         model: "selected-model".into(),
         approval_mode: ConversationApprovalMode::Ask,
     });
@@ -136,7 +136,7 @@ async fn confirmed_effect(effect: ConversationModelChangeEffect, expected: &str)
         None,
     );
     projection.selection(ConversationSelectionView {
-        agent: AgentId::Claude,
+        agent: AgentId::CLAUDE,
         model: "prior-model".into(),
         approval_mode: ConversationApprovalMode::Auto,
     });
@@ -425,7 +425,7 @@ fn limit_message(execution_id: &str) -> ConversationMessage {
         turn_facts: None,
         budget_exhausted: None,
         usage_limit: Some(ConversationUsageLimit {
-            provider: ConversationUsageLimitProvider::Claude,
+            provider: ConversationUsageLimitProvider(nessa_protocol::agents::AgentId::CLAUDE),
             recovery: ConversationUsageLimitRecovery::TimedReset,
             resets_at_ms: Some(1_700_000_000_000),
             auto_resuming: None,
@@ -516,7 +516,7 @@ fn reading_projection() -> Projection {
         None,
     );
     projection.selection(ConversationSelectionView {
-        agent: AgentId::Claude,
+        agent: AgentId::CLAUDE,
         model: "selected-model".into(),
         approval_mode: ConversationApprovalMode::Ask,
     });

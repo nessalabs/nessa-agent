@@ -2478,7 +2478,12 @@ async fn set_native_hooks(
     {
         return failure(&frame.id, "invalid_request");
     }
-    let agent = Choice::from(params.agent);
+    let Some(agent) = serde_json::to_value(params.agent)
+        .ok()
+        .and_then(|name| Choice::named(name.as_str()?))
+    else {
+        return failure(&frame.id, "invalid_request");
+    };
     let context = session.context();
     let enabled = params.enabled;
     let request_id = params.request_id.clone();
@@ -2514,18 +2519,6 @@ async fn set_native_hooks(
         // A crashed save is not a new wire code. The command can be retried.
         Err(NativeHooksError::Storage | NativeHooksError::Interrupted) => {
             failure(&frame.id, "temporarily_unavailable")
-        }
-    }
-}
-
-impl From<nessa_protocol::product::generated::NativeHooksAgent>
-    for crate::agents::application::NativeHooksAgent
-{
-    fn from(agent: nessa_protocol::product::generated::NativeHooksAgent) -> Self {
-        use nessa_protocol::product::generated::NativeHooksAgent as WireAgent;
-        match agent {
-            WireAgent::Claude => Self::Claude,
-            WireAgent::Codex => Self::Codex,
         }
     }
 }
@@ -2680,6 +2673,12 @@ async fn dispatch_authorized(
                 Some(catalog) => success(&frame.id, &catalog),
                 None => failure(&frame.id, "conversations_not_configured"),
             }
+        }
+        ProductMethod::AgentsDescribe => {
+            if frame.params != json!({}) {
+                return failure(&frame.id, "invalid_request");
+            }
+            success(&frame.id, &super::agents_describe::describe())
         }
         ProductMethod::AgentsSetNativeHooks => set_native_hooks(state, session, frame).await,
         ProductMethod::AgentsInstallOptions | ProductMethod::AgentsInstall => {
@@ -4088,7 +4087,7 @@ mod tests {
                 1,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("model").unwrap(),
             ConversationApprovalMode::Ask,
         )
@@ -5456,7 +5455,7 @@ mod tests {
                     1,
                 )
                 .unwrap(),
-                AgentId::Claude,
+                AgentId::CLAUDE,
                 ConversationModelId::new("model").unwrap(),
                 ConversationApprovalMode::Ask,
             ))
@@ -7181,7 +7180,7 @@ mod tests {
                         1,
                     )
                     .unwrap(),
-                    AgentId::Claude,
+                    AgentId::CLAUDE,
                     ConversationModelId::new("model").unwrap(),
                     ConversationApprovalMode::Ask,
                 ),

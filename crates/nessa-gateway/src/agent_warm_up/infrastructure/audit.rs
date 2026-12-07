@@ -101,10 +101,7 @@ fn error(failure: &AgentError) -> Value {
         AgentError::Provider { code, .. } => json!({"kind": "provider", "code": code}),
         AgentError::UsageLimitReached(limit) => json!({
             "kind": "usage_limit",
-            "provider": match limit.provider() {
-                nessa_sdk::application::agent_execution::agents::UsageLimitProvider::Claude => "claude",
-                nessa_sdk::application::agent_execution::agents::UsageLimitProvider::Codex => "codex",
-            },
+            "provider": limit.provider().agent().name(),
             "recovery": match limit.recovery() {
                 nessa_sdk::application::agent_execution::agents::UsageLimitRecovery::TimedReset => "timed_reset",
                 nessa_sdk::application::agent_execution::agents::UsageLimitRecovery::UserAction => "user_action",

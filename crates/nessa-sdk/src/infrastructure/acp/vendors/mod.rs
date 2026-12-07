@@ -1,0 +1,199 @@
+//! Every agent's binding, and the one way composition builds one.
+//!
+//! ```text
+//! composition ──BindingRequest──▶ bind(agent) ──▶ Bound { provider, deleter, sandbox }
+//! ```
+//!
+//! Composition never names an agent's binding type: it fills one
+//! [`BindingRequest`] and calls [`bind`]. Only this module dispatches on the
+//! agent (design/features/agents/agent-descriptors.md, AGENT-006).
+
+pub mod claude;
+pub mod codex;
+pub mod kiro;
+pub mod opencode;
+
+use crate::application::agent_execution::agents::AgentError;
+use crate::application::agent_execution::executions::ExecutionAudit;
+use crate::application::agent_execution::providers::{
+    AgentProvider, ApprovalMode, ApprovalModeChoice, NativeHooksSwitch, ProviderSessionDeleter,
+};
+use crate::domain::agent_execution::leases::SandboxProfiles;
+use crate::domain::agent_execution::prompts::SystemPrompt;
+use crate::domain::common::value_objects::TokenLimits;
+use crate::domain::model_metadata::entities::ModelMetadata;
+use crate::infrastructure::acp::binding::{AcpBinding, VendorWire};
+use crate::infrastructure::acp::sessions::AcpConfig;
+use crate::infrastructure::acp::wire::ErrorReading;
+use nessa_types::agents::{AgentDescriptor, AgentId};
+use std::{path::PathBuf, sync::Arc};
+
+/// Everything a binding is built from. A request can be kept and bound again,
+/// so a wrapper that adds a credential to each launch builds a fresh binding
+/// from the same request every time.
+#[derive(Clone)]
+pub struct BindingRequest {
+    /// The process to start and its environment.
+    pub config: AcpConfig,
+    /// The model the sessions run.
+    pub model: ModelMetadata,
+    /// The token limits of a turn.
+    pub limits: TokenLimits,
+    /// Where every execution is recorded.
+    pub audit: Arc<dyn ExecutionAudit>,
+    /// The system prompt, for an agent that can be given one; an agent that
+    /// cannot runs under its own instructions and the prompt is not sent.
+    pub prompt: Option<SystemPrompt>,
+    /// The approval preset; one the binding has not verified for the model
+    /// is refused.
+    pub approval_mode: ApprovalMode,
+    /// Whether a process start may let the agent run its own hooks.
+    pub native_hooks: NativeHooksSwitch,
+    /// A directory of this agent's own on this gateway, which composition
+    /// creates: `<gateway directory>/<agent name>`. An agent that keeps
+    /// sessions or state outside its process home keeps them here.
+    pub state_directory: PathBuf,
+}
+
+/// A built binding: the provider that runs the agent, the way the agent
+/// deletes its own record of a session, and the sandbox profiles it declares.
+pub struct Bound {
+    /// Runs the agent.
+    pub provider: Arc<dyn AgentProvider>,
+    /// Deletes the agent's own record of a session.
+    pub deleter: Arc<dyn ProviderSessionDeleter>,
+    /// The sandbox profiles the binding declares.
+    pub sandbox: SandboxProfiles,
+}
+
+/// Build `agent`'s binding from `request`.
+pub fn bind(agent: AgentId, request: BindingRequest) -> Result<Bound, AgentError> {
+    (vendor(agent).bind)(request)
+}
+
+/// The approval presets `agent`'s binding has verified for the catalog model
+/// `model_id`, in the order a person is offered them.
+pub fn approval_modes(agent: AgentId, model_id: &str) -> &'static [ApprovalModeChoice] {
+    (vendor(agent).approval_modes)(model_id)
+}
+
+/// One agent's descriptor, its error reading and how its binding is built.
+pub(crate) struct Vendor {
+    /// The agent's facts.
+    pub(crate) descriptor: &'static AgentDescriptor,
+    /// How the agent reports sign-in failures and usage limits; its profile
+    /// hands the same reading to the worker.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) errors: &'static dyn ErrorReading,
+    bind: fn(BindingRequest) -> Result<Bound, AgentError>,
+    approval_modes: fn(&str) -> &'static [ApprovalModeChoice],
+    /// The policy check of an agent that signs in with a kept API key.
+    validate_policy: Option<PolicyCheck>,
+}
+
+/// A side-effect-free check that a binding can run a model within limits,
+/// with tools on or off.
+type PolicyCheck = fn(&ModelMetadata, TokenLimits, bool) -> Result<(), AgentError>;
+
+/// Every agent this SDK can bind, one entry for each descriptor.
+pub(crate) const VENDORS: &[Vendor] = &[
+    Vendor {
+        descriptor: &nessa_types::agents::vendors::claude::DESCRIPTOR,
+        errors: &claude::Claude,
+        bind: bind_with::<claude::Claude>,
+        approval_modes: claude::Claude::approval_modes,
+        validate_policy: None,
+    },
+    Vendor {
+        descriptor: &nessa_types::agents::vendors::codex::DESCRIPTOR,
+        errors: &codex::Codex,
+        bind: bind_with::<codex::Codex>,
+        approval_modes: codex::Codex::approval_modes,
+        validate_policy: None,
+    },
+    Vendor {
+        descriptor: &nessa_types::agents::vendors::opencode::DESCRIPTOR,
+        errors: &opencode::Opencode,
+        bind: bind_with::<opencode::Opencode>,
+        approval_modes: opencode::Opencode::approval_modes,
+        validate_policy: Some(policy_with::<opencode::Opencode>),
+    },
+    Vendor {
+        descriptor: &nessa_types::agents::vendors::kiro::DESCRIPTOR,
+        errors: &kiro::Kiro,
+        bind: bind_with::<kiro::Kiro>,
+        approval_modes: kiro::Kiro::approval_modes,
+        validate_policy: Some(policy_with::<kiro::Kiro>),
+    },
+];
+
+fn vendor(agent: AgentId) -> &'static Vendor {
+    let name = agent.descriptor().name;
+    VENDORS
+        .iter()
+        .find(|vendor| vendor.descriptor.name == name)
+        .expect("every descriptor has a vendor entry")
+}
+
+/// Check, without effects, that `agent`'s binding can run `model` within
+/// `limits` with tools on or off, for an agent that signs in with a kept API
+/// key; any other agent is refused.
+pub fn validate_policy(
+    agent: AgentId,
+    model: &ModelMetadata,
+    limits: TokenLimits,
+    tools_enabled: bool,
+) -> Result<(), AgentError> {
+    match vendor(agent).validate_policy {
+        Some(check) => check(model, limits, tools_enabled),
+        None => Err(AgentError::Configuration(format!(
+            "{} is not an API-key agent",
+            agent.name()
+        ))),
+    }
+}
+
+fn bind_with<V: VendorWire>(request: BindingRequest) -> Result<Bound, AgentError> {
+    let BindingRequest {
+        config,
+        model,
+        limits,
+        audit,
+        prompt,
+        approval_mode,
+        native_hooks,
+        state_directory,
+    } = request;
+    let mut binding =
+        AcpBinding::<V>::new(config, &model, limits, audit)?.with_state_directory(state_directory);
+    if V::TAKES_SETTINGS {
+        binding = binding
+            .with_approval_mode(approval_mode)?
+            .with_native_hooks(native_hooks);
+        if let Some(prompt) = prompt {
+            binding = binding.with_system_prompt(prompt)?;
+        }
+    } else if approval_mode != ApprovalMode::Ask {
+        return Err(AgentError::Configuration(
+            "this agent's approval policy is fixed to ask".into(),
+        ));
+    }
+    let binding = Arc::new(binding);
+    Ok(Bound {
+        provider: binding.clone(),
+        deleter: binding,
+        sandbox: V::SANDBOX_PROFILES,
+    })
+}
+
+fn policy_with<V: VendorWire>(
+    model: &ModelMetadata,
+    limits: TokenLimits,
+    tools_enabled: bool,
+) -> Result<(), AgentError> {
+    AcpBinding::<V>::validate_policy(model, limits, tools_enabled, true)
+}
+
+#[cfg(test)]
+#[path = "../../../../tests/infrastructure/acp/vendors.rs"]
+mod tests;

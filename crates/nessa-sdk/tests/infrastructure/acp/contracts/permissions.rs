@@ -316,7 +316,7 @@ fn persistent_permission_configuration_requires_supported_durable_scopes() {
         let (_root, mut config, model) = test_acp_configuration("permission", 16);
         config.permissions = PermissionOfferPolicy::new(vec![decision]).unwrap();
         assert!(matches!(
-            ClaudeAcpProvider::new(
+            AcpBinding::<Claude>::new(
                 config,
                 &model,
                 TokenLimits::new(900, 100).unwrap(),
@@ -494,7 +494,8 @@ async fn provider_error_cannot_hide_a_failed_cancellation_audit() {
     let (root, mut config, model) = test_acp_configuration("permission-provider-error", 16);
     config.kill_timeout = Duration::from_secs(30);
     let binding =
-        ClaudeAcpProvider::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit).unwrap();
+        AcpBinding::<Claude>::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit)
+            .unwrap();
     let mut opened = binding
         .open(ProviderOpenRequest::without_startup_control(None))
         .await
@@ -1569,7 +1570,7 @@ async fn an_ask_that_cannot_be_put_to_anybody_is_refused_on_the_record() {
         // show: its carrying cost runs well ahead of its frame.
         let (root, mut config, model) = test_acp_configuration(mode, 16);
         config.max_incoming_frame_bytes = 64 * 1024;
-        let binding = ClaudeAcpProvider::new(
+        let binding = AcpBinding::<Claude>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -1751,7 +1752,7 @@ fn binding_that_stops(
     mode: &str,
     kind: StopKind,
     audit: Arc<RecordingAudit>,
-) -> (tempfile::TempDir, ClaudeAcpProvider) {
+) -> (tempfile::TempDir, AcpBinding<Claude>) {
     binding_that_stops_within(mode, kind, audit, SHUTDOWN_GRACE)
 }
 
@@ -1763,18 +1764,19 @@ fn binding_that_stops_within(
     kind: StopKind,
     audit: Arc<RecordingAudit>,
     grace: Duration,
-) -> (tempfile::TempDir, ClaudeAcpProvider) {
+) -> (tempfile::TempDir, AcpBinding<Claude>) {
     let (root, mut config, model) = test_acp_configuration(mode, 16);
     config.refusal = ConfiguredRefusal::stopping(kind, stopping_rule());
     config.shutdown_grace = grace;
     (
         root,
-        ClaudeAcpProvider::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit).unwrap(),
+        AcpBinding::<Claude>::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit)
+            .unwrap(),
     )
 }
 
 async fn open_that_stops(
-    binding: &ClaudeAcpProvider,
+    binding: &AcpBinding<Claude>,
     audit: Arc<RecordingAudit>,
 ) -> OpenedProviderSession {
     super::super::profile_substitution::open_proven_stop(
@@ -1884,7 +1886,7 @@ async fn a_stalled_stop_audit_fails_after_the_local_stop() {
     let (_root, mut config, model) = test_acp_configuration("refusal-end-turn", 16);
     config.shutdown_grace = Duration::from_millis(50);
     config.refusal = ConfiguredRefusal::stopping(StopKind::EndTurn, stopping_rule());
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -2111,7 +2113,7 @@ async fn a_held_prompt_expires_before_the_stop_grace() {
     config.execution_timeout = Some(limit);
     config.refusal = ConfiguredRefusal::stopping(StopKind::EndTurn, stopping_rule());
     let clock = manual_clock(&mut config);
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),

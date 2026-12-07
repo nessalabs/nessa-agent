@@ -8,7 +8,8 @@ use crate::agents::application::{
     AgentCredentialSource, AgentProbe, AgentProbeEvidence, ProbeFailure,
 };
 use crate::agents::domain::SignInVersion;
-use crate::agents::infrastructure::{claude, codex, credentials};
+use crate::agents::infrastructure::credentials;
+use crate::agents::infrastructure::vendors::{self, SignIn};
 use nessa_protocol::agents::AgentId;
 use sha2::{Digest, Sha256};
 
@@ -46,42 +47,6 @@ pub struct AgentLaunchFiles {
 /// Given whatever launch this server resolved for that agent, because an agent
 /// that answers for itself has to be asked as the copy of it that would really
 /// run. What an absent launch means is the source's own to say.
-type VendorStore = fn(Option<&AgentLaunchFiles>) -> Result<bool, ProbeFailure>;
-
-/// Where one agent's sign-in could be on this machine, resolved once.
-///
-/// Held as data rather than asked for on each call because none of it changes
-/// while the server runs: this process's environment is fixed at start, and so
-/// is where an agent keeps its file. Whether the file is *there* is asked every
-/// time, which is the part a person can change by signing in.
-#[derive(Clone)]
-struct SignIn {
-    /// The agent's own credentials file, when this host has somewhere to look.
-    credentials: Option<PathBuf>,
-    /// The agent's own account store, asked the agent's own way — a keychain
-    /// item for one agent, the agent's own command-line status for another.
-    /// `None` for an agent that keeps its sign-in nowhere but the two sources
-    /// above: a source that does not exist for this agent is not a source that
-    /// failed to answer.
-    ///
-    /// A keychain item is there to be read whether or not anything would be
-    /// started; an agent that answers by running has nothing to ask.
-    vendor_store: Option<VendorStore>,
-    /// A mark of the vendor store's credential that changes when it is
-    /// rewritten, for a store that has one.
-    vendor_version: Option<fn() -> Option<String>>,
-}
-
-/// The machine this server is running on.
-///
-/// Everything it needs from the environment is resolved once, where
-/// dependencies are chosen, and held as data. Nothing here reads a secret: the
-/// questions are whether a credential exists, never what it is.
-///
-/// What is true of one agent specifically — the name of its keychain item,
-/// where it writes a credentials file, which variables sign it in — belongs to
-/// that agent's own module. This type owns the order those sources are asked in
-/// and what an unanswered source means, which is the same for any agent.
 pub struct LocalAgentProbe {
     /// What each configured agent is made of. Composition resolves the
     /// paths, because composition is what owns the launch configuration;
@@ -116,24 +81,7 @@ impl LocalAgentProbe {
         Self {
             launch_files,
             credentials,
-            sign_in: HashMap::from([
-                (
-                    AgentId::Claude,
-                    SignIn {
-                        credentials: claude::credentials_path(),
-                        vendor_store: Some(|_| claude::keychain_sign_in()),
-                        vendor_version: Some(claude::keychain_version),
-                    },
-                ),
-                (
-                    AgentId::Codex,
-                    SignIn {
-                        credentials: codex::credentials_path(),
-                        vendor_store: Some(codex_sign_in),
-                        vendor_version: None,
-                    },
-                ),
-            ]),
+            sign_in: vendors::sign_ins(),
         }
     }
 
@@ -168,7 +116,7 @@ impl AgentProbe for LocalAgentProbe {
 
     fn sign_in_version(&self, agent: AgentId) -> Option<SignInVersion> {
         let sign_in = self.sign_in.get(&agent)?;
-        if agent == AgentId::Claude {
+        if kept(agent) {
             if let Ok(Some(credential)) = self.credentials.read(agent) {
                 let digest = Sha256::digest(credential.expose().as_bytes());
                 return Some(SignInVersion::new(format!("nessa:{}", hex::encode(digest))));
@@ -232,7 +180,7 @@ impl LocalAgentProbe {
     fn authenticated(&self, agent: AgentId) -> Result<bool, ProbeFailure> {
         let sign_in = self.sign_in.get(&agent).ok_or(ProbeFailure::NothingToAsk)?;
         let mut unanswered = None;
-        if agent == AgentId::Claude {
+        if kept(agent) {
             match self.credentials.read(agent) {
                 Ok(Some(_)) => return Ok(true),
                 Ok(None) => {}
@@ -257,20 +205,13 @@ impl LocalAgentProbe {
 /// what [`codex::sign_in_status`] needs; a launch shaped any other way is one
 /// this function has nothing to ask, which is an unasked question rather than a
 /// no.
-fn codex_sign_in(files: Option<&AgentLaunchFiles>) -> Result<bool, ProbeFailure> {
-    let files = files.ok_or(ProbeFailure::NothingToAsk)?;
-    let [entry] = files.paths.as_slice() else {
-        return Err(ProbeFailure::NothingToAsk);
-    };
-    // Codex reports "nothing is signed in" and its launcher reports "I could
-    // not start" with the same exit status, so an adapter that is not on this
-    // machine would come back as a signed-out account. Establish that there is
-    // something here to run before running it, and leave the question unasked
-    // when there is not.
-    if !is_file(entry)? {
-        return Err(ProbeFailure::NothingToAsk);
-    }
-    codex::sign_in_status(&files.command, entry, &files.environment)
+/// Whether Nessa keeps a credential for `agent`, which is then the first
+/// place its sign-in is looked for.
+fn kept(agent: AgentId) -> bool {
+    matches!(
+        agent.descriptor().credential,
+        nessa_types::agents::Credential::Kept { .. }
+    )
 }
 
 /// Whether there is really a file at `path`, right now.
@@ -282,7 +223,7 @@ fn codex_sign_in(files: Option<&AgentLaunchFiles>) -> Result<bool, ProbeFailure>
 /// credentials file — and setup acts on the difference, offering an install to
 /// someone whose agent is merely unreadable. Only a genuine not-found is a no;
 /// anything else leaves the answer undetermined.
-fn is_file(path: &Path) -> Result<bool, ProbeFailure> {
+pub(super) fn is_file(path: &Path) -> Result<bool, ProbeFailure> {
     match path.metadata() {
         Ok(metadata) => Ok(metadata.is_file()),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),

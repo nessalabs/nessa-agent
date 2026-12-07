@@ -11,11 +11,11 @@ use crate::domain::agent_execution::tools::ToolCallUpdate;
 use crate::domain::common::value_objects::ImageMediaType;
 use crate::domain::effective_capabilities::value_objects::EffectiveCapabilities;
 use crate::domain::model_metadata::value_objects::EffortLevel;
+use crate::infrastructure::acp::vendors::claude::sessions::profile::ClaudeProfile;
 use crate::infrastructure::acp::{
     profile::AcpProfile,
     sessions::{binding, identity},
 };
-use crate::infrastructure::claude_acp::sessions::profile::ClaudeProfile;
 use crate::infrastructure::session_storage::{InMemoryStorage, RuntimeMessageCommitClock};
 use serde_json::Value;
 
@@ -25,6 +25,9 @@ struct NativeBindingProfile {
     timing: ModelChangeTiming,
 }
 impl AcpProfile for NativeBindingProfile {
+    fn errors(&self) -> &'static dyn crate::infrastructure::acp::wire::ErrorReading {
+        &crate::infrastructure::acp::wire::StandardAcp
+    }
     fn supports_steering(&self, value: &Value) -> bool {
         self.inner.supports_steering(value)
     }
@@ -102,7 +105,7 @@ impl AcpProfile for NativeBindingProfile {
 }
 #[derive(Clone)]
 struct NativeBindingProvider {
-    inner: ClaudeAcpProvider,
+    inner: AcpBinding<Claude>,
     timing: ModelChangeTiming,
     audit: Arc<RecordingAudit>,
 }
@@ -147,11 +150,11 @@ impl AgentProvider for NativeBindingProvider {
     fn open(&self, request: ProviderOpenRequest) -> ProviderOpenFuture<'_> {
         Box::pin(async move {
             binding::open(
-                self.inner.process_factory(),
+                self.inner.process_factory(Default::default()),
                 self.inner.config().clone(),
                 self.inner.capabilities().clone(),
                 NativeBindingProfile {
-                    inner: self.inner.profile_allowing(false),
+                    inner: self.inner.suppressed_profile(),
                     timing: self.timing,
                 },
                 self.audit.clone(),
@@ -179,7 +182,7 @@ async fn model_aware_native(timing: ModelChangeTiming, output: u32) {
     let audit = Arc::new(RecordingAudit::default());
     let make = |model: &ModelMetadata, output| {
         Arc::new(NativeBindingProvider {
-            inner: ClaudeAcpProvider::new(
+            inner: AcpBinding::<Claude>::new(
                 config.clone(),
                 model,
                 TokenLimits::new(900, output).unwrap(),
@@ -318,7 +321,7 @@ async fn image_handoff(queued: bool, timing: ModelChangeTiming, output: u32, sto
     let audit = Arc::new(RecordingAudit::default());
     let make = |model: &ModelMetadata, output| {
         Arc::new(NativeBindingProvider {
-            inner: ClaudeAcpProvider::new(
+            inner: AcpBinding::<Claude>::new(
                 config.clone(),
                 model,
                 TokenLimits::new(900, output).unwrap(),

@@ -382,6 +382,12 @@
       "lane": "requests",
       "result": "AgentsListResult"
     },
+    "agents.describe": {
+      "params": null,
+      "grant": "server.read",
+      "lane": "requests",
+      "result": "AgentsDescribeResult"
+    },
     "agents.setNativeHooks": {
       "params": "AgentsSetNativeHooksParams",
       "grant": "credential.manage",

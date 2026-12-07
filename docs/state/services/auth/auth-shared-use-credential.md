@@ -12,7 +12,7 @@ parent: auth
 sources:
   - docs/state/tla/services/auth/SharedUseCredential.tla
   - crates/nessa-gateway/src/agents/infrastructure/launched_credentials.rs
-  - crates/nessa-gateway/src/agents/infrastructure/credentialed_claude.rs
+  - crates/nessa-gateway/src/agents/infrastructure/vendors/claude/credentialed.rs
   - crates/nessa-conversation/src/application/resource_shares.rs
   - crates/nessa-conversation/src/infrastructure/access_policy/cedar/shares.cedar
   - crates/nessa-server/src/composition/local_auth.rs

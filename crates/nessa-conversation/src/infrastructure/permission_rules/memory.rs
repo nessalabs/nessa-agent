@@ -248,7 +248,10 @@ impl PermissionRules for PermissionMemory {
         source: &str,
         tool: &str,
     ) -> Option<SettledRule> {
-        if workspace.is_empty() || tool.is_empty() || (source != "claude" && source != "codex") {
+        if workspace.is_empty()
+            || tool.is_empty()
+            || crate::domain::ToolSource::named(source).is_none()
+        {
             return None;
         }
         let rules = lock(&self.rules).rows.clone();
@@ -324,7 +327,7 @@ impl PermissionRules for PermissionMemory {
         if !self.offers_remember(request.conversation_id, request.execution_id)
             || request.workspace.is_empty()
             || request.tool.is_empty()
-            || (request.source != "claude" && request.source != "codex")
+            || crate::domain::ToolSource::named(request.source).is_none()
         {
             return Err(RememberError::Refused);
         }

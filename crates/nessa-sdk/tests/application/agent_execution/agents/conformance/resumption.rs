@@ -763,7 +763,9 @@ async fn a_failure_a_retry_cannot_fix_ends_the_turn() {
 async fn a_usage_limit_does_not_resume_the_failed_turn_or_the_turn_behind_it() {
     let (agent, backend, _storage) = failed_with(AgentError::UsageLimitReached(
         nessa_sdk::application::agent_execution::agents::UsageLimit::unknown(
-            nessa_sdk::application::agent_execution::agents::UsageLimitProvider::Claude,
+            nessa_sdk::application::agent_execution::agents::UsageLimitProvider::of(
+                nessa_types::agents::AgentId::CLAUDE,
+            ),
             nessa_sdk::application::agent_execution::agents::UsageLimitKind::SevenDay,
             None,
         ),
@@ -2076,7 +2078,7 @@ fn usage_limit_error_for_resumption() -> AgentError {
         UsageLimit, UsageLimitKind, UsageLimitProvider,
     };
     AgentError::UsageLimitReached(UsageLimit::unknown(
-        UsageLimitProvider::Claude,
+        UsageLimitProvider::of(nessa_types::agents::AgentId::CLAUDE),
         UsageLimitKind::SevenDay,
         None,
     ))

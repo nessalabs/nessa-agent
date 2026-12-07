@@ -28,42 +28,31 @@ impl ModelKey {
     }
 }
 
-/// The closed set of providers supported by the model metadata domain.
+/// Who serves a model: a provider name some agent's descriptor files its
+/// catalog models under (`catalog_provider`), and no other.
 ///
 /// A provider here is who serves the model, which is not the same question as
-/// which harness is driving it: Codex is an OpenAI harness, and Opencode
-/// reaches several providers' models through one gateway of its own. `Opencode`
-/// names that gateway, because the models it serves are identified only within
-/// it — `big-pickle` is a name OpenCode Zen gives something, and nothing
-/// outside it answers to that name.
+/// which harness is driving it: one harness can reach several providers'
+/// models, and a gateway of an agent's own is a provider whose model names
+/// mean something only within it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ModelProvider {
-    OpenAi,
-    Anthropic,
-    /// OpenCode Zen, the gateway Opencode's own models are served through.
-    Opencode,
-    /// Kiro's own service, which routes `auto` to a model of its choosing.
-    Kiro,
-}
+pub struct ModelProvider(&'static str);
 impl ModelProvider {
+    /// The provider that serves `agent`'s catalog models.
+    pub fn of(agent: &'static nessa_types::agents::AgentDescriptor) -> Self {
+        Self(agent.catalog_provider)
+    }
     pub fn as_str(self) -> &'static str {
-        match self {
-            Self::OpenAi => "openai",
-            Self::Anthropic => "anthropic",
-            Self::Opencode => "opencode",
-            Self::Kiro => "kiro",
-        }
+        self.0
     }
 }
 impl TryFrom<&str> for ModelProvider {
     type Error = MetadataError;
     fn try_from(value: &str) -> Result<Self, Self::Error> {
-        match value {
-            "openai" => Ok(Self::OpenAi),
-            "anthropic" => Ok(Self::Anthropic),
-            "opencode" => Ok(Self::Opencode),
-            "kiro" => Ok(Self::Kiro),
-            _ => Err(MetadataError::UnsupportedProvider(value.into())),
-        }
+        nessa_types::agents::all()
+            .iter()
+            .find(|agent| agent.catalog_provider == value)
+            .map(|agent| Self::of(agent))
+            .ok_or_else(|| MetadataError::UnsupportedProvider(value.into()))
     }
 }

@@ -203,7 +203,7 @@ mod tests {
                 .unwrap();
         let namespace = CredentialNamespace::new("prod".into(), None).unwrap();
         let target = CredentialSaveTarget::new(
-            CredentialAgent::Claude,
+            CredentialAgent::named("claude").unwrap(),
             namespace,
             "so.nessa.agent-credentials".into(),
             "prod:claude-api-key".into(),
@@ -211,7 +211,7 @@ mod tests {
         .unwrap();
         let intent = CredentialSaveIntent::new(correlation, CredentialSaveCaller::Setup, target);
 
-        assert_eq!(intent.agent(), CredentialAgent::Claude);
+        assert_eq!(intent.agent(), CredentialAgent::named("claude").unwrap());
         assert_eq!(intent.namespace().stage(), "prod");
         assert_eq!(intent.target().account(), "prod:claude-api-key");
         assert!(

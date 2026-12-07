@@ -1,27 +1,44 @@
 use std::{error::Error, fmt};
 
-/// A local agent for which Nessa explicitly stores a credential.
-///
-/// This is deliberately narrower than the gateway's full agent identity. Codex
-/// manages its own sign-in, so it cannot accidentally acquire a Nessa keychain
-/// account through this type.
+use nessa_types::agents::{AgentCredentialKind, AgentId, Credential};
+
+/// A local agent for which Nessa explicitly stores a credential: one whose
+/// descriptor says Nessa keeps it. An agent that keeps its own sign-in has
+/// none, so it cannot acquire a Nessa keychain account through this type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum CredentialAgent {
-    /// Anthropic's Claude Code agent.
-    Claude,
-    /// The OpenCode agent.
-    Opencode,
-    /// The Kiro agent.
-    Kiro,
-}
+pub struct CredentialAgent(AgentId);
 
 impl CredentialAgent {
+    /// The agent, when Nessa keeps its credential.
+    pub fn of(agent: AgentId) -> Option<Self> {
+        matches!(agent.descriptor().credential, Credential::Kept { .. }).then_some(Self(agent))
+    }
+
+    /// The agent whose name this is, when Nessa keeps its credential.
+    pub fn named(name: &str) -> Option<Self> {
+        AgentId::parse(name).and_then(Self::of)
+    }
+
+    /// Every agent whose credential Nessa keeps, in listing order.
+    pub fn all() -> impl Iterator<Item = Self> {
+        AgentId::ALL.iter().copied().filter_map(Self::of)
+    }
+
+    /// The agent.
+    pub fn agent(self) -> AgentId {
+        self.0
+    }
+
     /// The canonical protocol name used by infrastructure mappings.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Opencode => "opencode",
-            Self::Kiro => "kiro",
+    pub fn as_str(self) -> &'static str {
+        self.0.name()
+    }
+
+    /// The variables of the gateway's own environment that hold it standalone.
+    pub fn environment(self) -> &'static [(&'static str, AgentCredentialKind)] {
+        match self.0.descriptor().credential {
+            Credential::Kept { environment } => environment,
+            Credential::Native => &[],
         }
     }
 }

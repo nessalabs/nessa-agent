@@ -22,8 +22,9 @@ use nessa_sdk::domain::{
     model_metadata::entities::ModelMetadata,
 };
 use nessa_sdk::infrastructure::{
+    acp::binding::AcpBinding,
     acp::sessions::{AcpConfig, McpServerList, OpenCredentials, StandInSessions},
-    claude_acp::sessions::ClaudeAcpProvider,
+    acp::vendors::claude::Claude,
     harness_process::SupervisedHarness,
 };
 use std::{collections::BTreeMap, sync::atomic::AtomicUsize};
@@ -181,7 +182,7 @@ impl ExecutionAudit for AcceptAudit {
         Box::pin(async { Ok(()) })
     }
 }
-fn provider(workspace: &Path, executable: ExecutableUseSnapshot) -> ClaudeAcpProvider {
+fn provider(workspace: &Path, executable: ExecutableUseSnapshot) -> AcpBinding<Claude> {
     let config = AcpConfig {
         executable,
         open_credentials: OpenCredentials::none(),
@@ -238,7 +239,7 @@ fn provider(workspace: &Path, executable: ExecutableUseSnapshot) -> ClaudeAcpPro
         documentation_url: "https://example.com".into(),
     })
     .unwrap();
-    ClaudeAcpProvider::new(
+    AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(9000, 100).unwrap(),

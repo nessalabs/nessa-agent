@@ -10,6 +10,7 @@ fn opencode_runtime(model: &str) -> AgentRuntime {
         args: vec!["old-argument".into()],
         model: model.into(),
         tools_enabled: false,
+        mock: false,
         context_tokens: 72_000,
         output_tokens: 3072,
     }
@@ -39,8 +40,8 @@ fn bundled_agents() -> Vec<(AgentId, [String; 2])> {
     AgentId::ALL
         .iter()
         .filter_map(|agent| {
-            let (command, entry) = bundled_launch(*agent)?;
-            Some((*agent, [command.into(), entry.into()]))
+            let adapter = bundled_launch(*agent)?;
+            Some((*agent, [adapter.command.into(), adapter.entry.into()]))
         })
         .collect()
 }
@@ -61,8 +62,8 @@ fn bundle_configuration_is_relocatable_and_does_not_overwrite_user_settings() {
     // on is stated rather than left to be guessed at between them.
     assert_eq!(agents.agents().len(), bundled_agents().len());
     // And nothing was configured for the agent the desktop does not ship.
-    assert!(agents.runtime(AgentId::Opencode).is_none());
-    assert_eq!(agents.selected().unwrap(), AgentId::Claude);
+    assert!(agents.runtime(AgentId::OPENCODE).is_none());
+    assert_eq!(agents.selected().unwrap(), AgentId::CLAUDE);
     agents.workspace = root.path().join("chosen-workspace");
     for (name, model) in [("claude", "chosen-model"), ("codex", "chosen-codex-model")] {
         agents.runtimes.get_mut(name).unwrap().model = model.into();
@@ -171,6 +172,7 @@ fn an_installation_that_only_knew_one_agent_keeps_starting_on_it() {
                     args: vec![root.path().join("old-codex.js").to_string_lossy().into()],
                     model: "chosen-model".into(),
                     tools_enabled: true,
+                    mock: false,
                     context_tokens: 100_000,
                     output_tokens: 4096,
                 },
@@ -180,7 +182,7 @@ fn an_installation_that_only_knew_one_agent_keeps_starting_on_it() {
     };
     configure(&mut settings, &bundle, &data).unwrap();
     let agents = settings.agents.unwrap();
-    assert_eq!(agents.selected().unwrap(), AgentId::Codex);
+    assert_eq!(agents.selected().unwrap(), AgentId::CODEX);
     assert_eq!(agents.agents().len(), bundled_agents().len());
 }
 #[test]
@@ -230,6 +232,7 @@ fn default_workspace_rejects_a_symlinked_ancestor() {
                     args: vec![root.path().join("old-entry.js").to_string_lossy().into()],
                     model: "chosen-model".into(),
                     tools_enabled: true,
+                    mock: false,
                     context_tokens: 100_000,
                     output_tokens: 4096,
                 },
@@ -361,6 +364,7 @@ fn several_configured_agents_with_no_choice_between_them_is_not_the_desktops_to_
         args: vec![root.path().join("old-entry.js").to_string_lossy().into()],
         model: "chosen-model".into(),
         tools_enabled: true,
+        mock: false,
         context_tokens: 100_000,
         output_tokens: 4096,
     };
@@ -400,15 +404,15 @@ fn desktop_configuration_preserves_an_explicit_opencode_choice_for_runtime_resol
     configure(&mut settings, &bundle, &data).unwrap();
     let agents = settings.agents.as_mut().unwrap();
     agents.runtimes.insert(
-        AgentId::Opencode.name().into(),
+        AgentId::OPENCODE.name().into(),
         opencode_runtime("opencode/minimax-m3"),
     );
-    agents.selected = Some(AgentId::Opencode.name().into());
+    agents.selected = Some(AgentId::OPENCODE.name().into());
 
     configure(&mut settings, &bundle, &data).unwrap();
 
     let agents = settings.agents.unwrap();
-    let configured = agents.runtime(AgentId::Opencode).unwrap();
+    let configured = agents.runtime(AgentId::OPENCODE).unwrap();
     assert_eq!(
         configured.command.executable(),
         Path::new("/unverified/opencode")
@@ -418,7 +422,7 @@ fn desktop_configuration_preserves_an_explicit_opencode_choice_for_runtime_resol
     assert!(!configured.tools_enabled);
     assert_eq!(configured.context_tokens, 72_000);
     assert_eq!(configured.output_tokens, 3072);
-    assert_eq!(agents.selected().unwrap(), AgentId::Opencode);
+    assert_eq!(agents.selected().unwrap(), AgentId::OPENCODE);
 }
 
 #[test]
@@ -436,8 +440,8 @@ fn an_unreadable_optional_store_does_not_take_down_bundled_agents() {
     configure(&mut settings, &bundle, &data).unwrap();
 
     let agents = settings.agents.unwrap();
-    assert!(agents.runtime(AgentId::Claude).is_some());
-    assert!(agents.runtime(AgentId::Codex).is_some());
-    assert!(agents.runtime(AgentId::Opencode).is_none());
-    assert_eq!(agents.selected().unwrap(), DEFAULT_AGENT);
+    assert!(agents.runtime(AgentId::CLAUDE).is_some());
+    assert!(agents.runtime(AgentId::CODEX).is_some());
+    assert!(agents.runtime(AgentId::OPENCODE).is_none());
+    assert_eq!(agents.selected().unwrap(), default_agent());
 }

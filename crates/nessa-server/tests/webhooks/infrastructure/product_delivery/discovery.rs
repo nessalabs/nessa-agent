@@ -33,7 +33,7 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
                     1,
                 )
                 .unwrap(),
-                AgentId::Claude,
+                AgentId::CLAUDE,
                 ConversationModelId::new("synthetic").unwrap(),
                 ConversationApprovalMode::Ask,
             ))

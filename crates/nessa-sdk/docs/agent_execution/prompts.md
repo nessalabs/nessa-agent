@@ -41,7 +41,7 @@ responsibilities. `payload_bytes()` reports the retained text, contribution slot
 and source-name bytes without rendering or copying text; it excludes allocator
 bookkeeping and the inline prompt value.
 
-Configure these instructions using `ClaudeAcpProvider::with_system_prompt(prompt)`.
+Configure these instructions using `AcpBinding<Claude>::with_system_prompt(prompt)`.
 For the pinned Claude harness this replaces its default system prompt, using
 `session/new._meta.systemPrompt`. Source metadata stays local and remains available
 through `binding.system_prompt()`. If omitted, the harness uses its own default;

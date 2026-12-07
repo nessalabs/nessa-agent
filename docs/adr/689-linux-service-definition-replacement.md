@@ -1,5 +1,11 @@
 # 689 — Linux service-definition replacement
 
+> Partly superseded: the runtime command that changed the Claude directory, its
+> `ClaudePublication` owner and the `claude_configuration_changed` cause are gone.
+> The definition now carries each agent's directory variables, read from the
+> agent descriptors, and recovers all of them from its canonical bytes. The stored
+> `service.claude.configurationDirectory` setting is read at launch only.
+
 Issues #689 and #690 own this correction to the systemd adapter. The adapter
 validates a retained definition by recovering its Claude directory from its
 canonical bytes and rendering all its other ownership inputs from the desktop.

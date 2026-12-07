@@ -3174,6 +3174,63 @@ export interface AgentsNativeHooks {
   /** Codex's stored choice. */
   codex: NativeHooksChoice
 }
+/** Every agent this gateway's build knows, in listing order, whether or not it is configured here. Clients read agent facts only from this answer. */
+export interface AgentsDescribeResult {
+  /** Every agent, in listing order. */
+  agents: AgentDescription[]
+}
+/** One agent's facts, as its descriptor states them. */
+export interface AgentDescription {
+  /** The name the agent is known by on the wire and in stored records. */
+  name: string
+  /** The name a person reads. */
+  displayName: string
+  /** Whether being signed in somewhere is a precondition for running it. */
+  needsSignIn: boolean
+  /** The kinds of account it can run under, the first being the default. */
+  accountKinds: AgentAccountKind[]
+  /** Native when the agent keeps its own sign-in; kept when Nessa keeps a key for it. */
+  credential: "native" | "kept"
+  /** Whether a person may let it run its own hooks. */
+  nativeHooks: boolean
+  /** Whether a mock agent exists for it. */
+  hasMock: boolean
+  /** The command a person types in a terminal to sign the agent in. */
+  terminalSignIn: string
+  /** Whether its turns can fail on a usage limit it reports. */
+  usageLimits: boolean
+  /** Whether first-run setup offers it. */
+  offeredAtSetup: boolean
+  /** The model catalog provider whose models it runs. */
+  catalogProvider: string
+  /** Whether it asks before every tool call it makes, so a tool policy can judge each one: only such an agent runs team profiles and terminal programs. */
+  asksBeforeEveryTool: boolean
+  /** The id of the logo a client draws for it, a key of the client's own table of published marks. */
+  mark: string
+  /** The 3D figure first-run setup stands it on. Absent when it has none. */
+  figure?: string
+  /** The id of the light its sign-in card glows with. */
+  signInArt: string
+  /** What a person is told beside the key field when it signs in with a key Nessa keeps. Absent when there is nothing more to say. */
+  keyHint?: string
+  /** The names its program reports itself by inside a terminal. */
+  terminalApps: string[]
+  /** The entry of the adapter the desktop bundle ships for it, relative to the bundle's harness root. Absent when none is bundled. */
+  bundledEntry?: string
+  /** The catalog model its bundled adapter runs until someone configures another. Absent when none is bundled. */
+  bundledModel?: string
+  /** The variable naming the folder a folder account keeps its sign-in in. Absent when it has no folder account. */
+  folderVariable?: string
+  /** The catalog model a new chat's composer starts on when this agent is the first one offered. Absent when the composer starts on the catalog's first model. */
+  composerDefaultModel?: string
+}
+/** Default is the sign-in the agent finds on its own; folder is a sign-in kept in a folder of its own; apiKey is a key Nessa keeps. */
+export const AgentAccountKind = {
+  Default: "default",
+  Folder: "folder",
+  ApiKey: "apiKey",
+} as const
+export type AgentAccountKind = (typeof AgentAccountKind)[keyof typeof AgentAccountKind]
 /** The agent catalog as it is now, read after a paired environment connected, disconnected or was revoked, and sent only when it differs from the last one sent. Replace what was held with it. The subscription ends with conversation.subscriptionEnded, as a conversation subscription does. */
 export interface AgentsListed {
   subscriptionId: ConversationSubscriptionId
@@ -7579,7 +7636,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 274,
+  maxReadyMethods: 275,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -7868,6 +7925,7 @@ export const ProductMethod = {
   AttachmentBegin: "attachment.begin",
   AttachmentWrite: "attachment.write",
   AgentsList: "agents.list",
+  AgentsDescribe: "agents.describe",
   AgentsSetNativeHooks: "agents.setNativeHooks",
   AgentsSubscribe: "agents.subscribe",
   AgentsUnsubscribe: "agents.unsubscribe",
@@ -8165,6 +8223,7 @@ export const productReadyMethods = [
   "attachment.begin",
   "attachment.write",
   "agents.list",
+  "agents.describe",
   "agents.setNativeHooks",
   "agents.subscribe",
   "agents.unsubscribe",
@@ -8443,6 +8502,7 @@ export const productMethodGrants = {
   "attachment.begin": "conversation.write",
   "attachment.write": "conversation.write",
   "agents.list": "server.read",
+  "agents.describe": "server.read",
   "agents.setNativeHooks": "credential.manage",
   "agents.subscribe": "server.read",
   "agents.unsubscribe": "server.read",

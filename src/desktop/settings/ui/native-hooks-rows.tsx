@@ -1,16 +1,17 @@
 import { useContext, useEffect, useRef, useState } from "react"
-import { setting, type SettingId } from "../model/settings-catalogue"
-import type {
-  NativeHooksAgentName,
-  NativeHooksChoice,
+import {
+  nativeHooksAgents,
+  type NativeHooksAgentName,
+  type NativeHooksChoice,
 } from "../adapters/native-hooks-gateway"
 import { Group, ItemRow, Toggle } from "./settings-controls"
 import { NativeHooksContext } from "./settings-wiring"
 
 /**
  * Settings › Privacy & Permissions › Native hooks: whether the next process start
- * of Claude or Codex omits Nessa's request to leave that harness's own hooks
- * off. With no gateway the rows rest. OpenCode has no row. Another client
+ * of each described agent whose own hooks a person may allow omits Nessa's
+ * request to leave that harness's hooks off, one row each. With no gateway the
+ * rows rest. Another client
  * can change the choice, so the rows read it again when the window regains
  * focus or becomes visible.
  */
@@ -19,11 +20,6 @@ import { NativeHooksContext } from "./settings-wiring"
 const warning =
   "Hooks can approve or change tool calls without asking. Turn on only for projects you trust."
 
-const rows = [
-  { id: "claude-native-hooks", agent: "claude" },
-  { id: "codex-native-hooks", agent: "codex" },
-] as const satisfies readonly { id: SettingId; agent: NativeHooksAgentName }[]
-
 type Phase =
   | { readonly kind: "absent" }
   | { readonly kind: "reading" }
@@ -31,6 +27,7 @@ type Phase =
   | {
       readonly kind: "ready"
       readonly choice: NativeHooksChoice
+      readonly unconfigured?: readonly NativeHooksAgentName[]
       readonly saving?: NativeHooksAgentName
       readonly failed?: NativeHooksAgentName
     }
@@ -53,7 +50,13 @@ export function NativeHooksRows() {
       void gateway.read().then((outcome) => {
         if (!current || request !== latest.current) return
         setPhase(
-          outcome.ok ? { kind: "ready", choice: outcome.choice } : { kind: "unread" },
+          outcome.ok
+            ? {
+                kind: "ready",
+                choice: outcome.choice,
+                unconfigured: outcome.unconfigured,
+              }
+            : { kind: "unread" },
         )
       })
     }
@@ -77,7 +80,13 @@ export function NativeHooksRows() {
     const request: Request = { kind: "save" }
     latest.current = request
     const previous = phase.choice
-    setPhase({ kind: "ready", choice: { ...previous, [agent]: enabled }, saving: agent })
+    const unconfigured = phase.unconfigured
+    setPhase({
+      kind: "ready",
+      choice: { ...previous, [agent]: enabled },
+      unconfigured,
+      saving: agent,
+    })
     void gateway.set(agent, enabled, crypto.randomUUID()).then(async (outcome) => {
       if (request !== latest.current) return
       const again = await gateway.read()
@@ -86,10 +95,11 @@ export function NativeHooksRows() {
       if (outcome.ok && outcome.agent === agent) {
         setPhase(
           again.ok
-            ? { kind: "ready", choice: again.choice }
+            ? { kind: "ready", choice: again.choice, unconfigured: again.unconfigured }
             : {
                 kind: "ready",
                 choice: { ...previous, [outcome.agent]: outcome.enabled },
+                unconfigured,
               },
         )
         return
@@ -97,20 +107,25 @@ export function NativeHooksRows() {
       // A lost response may still have been applied. The read is what is in effect.
       setPhase(
         again.ok
-          ? { kind: "ready", choice: again.choice, failed: agent }
+          ? {
+              kind: "ready",
+              choice: again.choice,
+              unconfigured: again.unconfigured,
+              failed: agent,
+            }
           : { kind: "unread" },
       )
     })
   }
   return (
     <Group note={warning}>
-      {rows.map((row) => (
+      {nativeHooksAgents().map((agent) => (
         <HookRow
-          key={row.id}
-          id={row.id}
-          agent={row.agent}
+          key={agent.id}
+          agent={agent.id}
+          label={`${agent.name} hooks`}
           phase={gateway ? phase : { kind: "absent" }}
-          onChange={(enabled) => set(row.agent, enabled)}
+          onChange={(enabled) => set(agent.id, enabled)}
         />
       ))}
     </Group>
@@ -118,17 +133,17 @@ export function NativeHooksRows() {
 }
 
 function HookRow({
-  id,
   agent,
+  label,
   phase,
   onChange,
 }: {
-  id: SettingId
   agent: NativeHooksAgentName
+  label: string
   phase: Phase
   onChange: (enabled: boolean) => void
 }) {
-  const entry = setting(id)
+  const id = `${agent}-native-hooks`
   if (phase.kind !== "ready") {
     const detail =
       phase.kind === "absent"
@@ -136,23 +151,20 @@ function HookRow({
         : phase.kind === "reading"
           ? "Loading"
           : "Couldn’t read this"
-    return <ItemRow setting={id} label={entry.label} detail={detail} unavailable />
+    return <ItemRow data-setting={id} label={label} detail={detail} unavailable />
   }
   const failed = phase.failed === agent
-  const configured =
-    agent === "claude"
-      ? phase.choice.claudeConfigured !== false
-      : phase.choice.codexConfigured !== false
+  const configured = !phase.unconfigured?.includes(agent)
   // A word of state, only where there is one to say.
   const detail = failed ? "Couldn’t change this" : configured ? undefined : "Not set up"
   return (
     <ItemRow
-      setting={id}
-      label={entry.label}
+      data-setting={id}
+      label={label}
       detail={detail}
       control={
         <Toggle
-          checked={phase.choice[agent]}
+          checked={phase.choice[agent] ?? false}
           disabled={phase.saving !== undefined}
           onChange={onChange}
         />

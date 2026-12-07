@@ -1184,7 +1184,7 @@ impl Default for SessionSettings {
 }
 
 fn native_hooks_value(selection: crate::agents::application::NativeHooksSelection) -> Value {
-    use nessa_protocol::product::generated::{AgentsNativeHooks, NativeHooksChoice};
+    use nessa_protocol::product::generated::NativeHooksChoice;
     let choice = |enabled| {
         if enabled {
             NativeHooksChoice::On
@@ -1192,11 +1192,16 @@ fn native_hooks_value(selection: crate::agents::application::NativeHooksSelectio
             NativeHooksChoice::Off
         }
     };
-    serde_json::to_value(AgentsNativeHooks {
-        claude: choice(selection.claude()),
-        codex: choice(selection.codex()),
-    })
-    .expect("generated hooks choice serializes")
+    Value::Object(
+        selection
+            .choices()
+            .map(|(agent, enabled)| {
+                let choice = serde_json::to_value(choice(enabled))
+                    .expect("generated hooks choice serializes");
+                (agent.name().to_owned(), choice)
+            })
+            .collect(),
+    )
 }
 
 #[cfg(test)]

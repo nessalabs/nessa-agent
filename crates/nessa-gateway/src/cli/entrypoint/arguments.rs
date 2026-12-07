@@ -420,7 +420,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
     if let [install, rest @ ..] = args {
         if install == "install-agent" {
             let [agent] = rest else {
-                return Err("install-agent takes one agent name, such as opencode".into());
+                return Err("install-agent takes one agent name".into());
             };
             let agent = AgentName::parse(agent).map_err(|error| error.to_string())?;
             return Ok(Command::InstallAgent { agent });

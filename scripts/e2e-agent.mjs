@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /**
- * End-to-end: real gateway, real Codex ACP harness subprocess, real message.
+ * End-to-end: real gateway, real ACP harness subprocess, real message.
  *
  * Drives the whole path a panel takes — provision, connect, create a
- * conversation on Codex, send text, poll the view — against the vendor binary
- * rather than a fixture. Reports exactly how far it got.
+ * conversation, send text, poll the view — against the vendor binary rather
+ * than a fixture, for `E2E_AGENT` or else the first described agent that
+ * keeps its own sign-in in a folder and whose adapter the bundle ships.
+ * Reports exactly how far it got.
  */
 import { spawn, spawnSync } from "node:child_process"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -20,23 +22,37 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { randomUUID } from "node:crypto"
 import { PROMPT, verdict } from "./e2e-verdict.mjs"
+import described from "../protocol/defaults/agents-described.json" with { type: "json" }
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const port = Number(process.env.E2E_PORT ?? 7430)
-const harness = join(root, "crates/nessa-sdk/harnesses/codex-acp/node_modules")
-const directory = mkdtempSync("/tmp/nessa-e2e-codex-")
+const runnable = described.agents.filter(
+  (each) => each.bundledEntry && each.bundledModel && each.folderVariable,
+)
+const chosen = process.env.E2E_AGENT
+  ? runnable.find((each) => each.name === process.env.E2E_AGENT)
+  : runnable.find((each) => each.credential === "native")
+if (!chosen) {
+  console.error(
+    `no bundled agent with a folder sign-in named ${process.env.E2E_AGENT ?? ""}`,
+  )
+  process.exit(1)
+}
+const agent = chosen.name
+const harnessFolder = join(
+  "crates/nessa-sdk/harnesses",
+  chosen.bundledEntry.split("/")[0],
+)
+const harness = join(root, harnessFolder, "node_modules")
+const directory = mkdtempSync(`/tmp/nessa-e2e-${agent}-`)
 const workspace = join(directory, "workspace")
 mkdirSync(workspace)
-const codexHome = join(directory, "codex-home")
-mkdirSync(codexHome)
+const signInHome = join(directory, `${agent}-home`)
+mkdirSync(signInHome)
 
-const agent = process.env.E2E_AGENT ?? "codex"
-const model = process.env.E2E_MODEL ?? "gpt-5.6-luna"
-// The ACP adapter is its own entry script under Node, not a `codex acp`
-// subcommand — codex-cli 0.154.0 has no such subcommand, and pointing at it
-// gets a process that exits immediately and reads as "provider stdout closed".
+const model = process.env.E2E_MODEL ?? chosen.bundledModel
 const command = process.execPath
-const args = [join(harness, "@agentclientprotocol/codex-acp/dist/index.js")]
+const args = [join(root, "crates/nessa-sdk/harnesses", chosen.bundledEntry)]
 
 // The harness is installed, not committed, so a fresh checkout has none. Said
 // here rather than left to the gateway, which can only report that a file it
@@ -44,14 +60,14 @@ const args = [join(harness, "@agentclientprotocol/codex-acp/dist/index.js")]
 if (!existsSync(args[0])) {
   console.error(
     `no ACP harness at ${args[0]}\n` +
-      `install it first: (cd crates/nessa-sdk/harnesses/codex-acp && npm install)`,
+      `install it first: (cd ${harnessFolder} && npm install)`,
   )
   process.exit(1)
 }
 
 // Beside auth/, not at the top of the data directory, and readable by this user
 // alone: the gateway refuses local storage any wider than that.
-const configPath = join(directory, "ci", "instances", "e2e-codex", "config.json")
+const configPath = join(directory, "ci", "instances", `e2e-${agent}`, "config.json")
 const config = {
   agents: {
     catalog: join(root, "crates/nessa-sdk/data/models.json"),
@@ -66,8 +82,8 @@ const env = {
   NESSA_STAGE: "ci",
   NESSA_PORT: String(port),
   NESSA_DATA_DIR: directory,
-  NESSA_INSTANCE: "e2e-codex",
-  CODEX_HOME: codexHome,
+  NESSA_INSTANCE: `e2e-${agent}`,
+  [chosen.folderVariable]: signInHome,
   // The gateway clears the agent's environment and forwards only a named set,
   // PATH among them. The ACP adapter shells out to the `codex` binary, which
   // lives in the harness, so it has to be findable on that PATH.

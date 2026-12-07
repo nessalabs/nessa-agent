@@ -435,7 +435,7 @@ while True:
             # only as JSON text, and `always_fails`, an `isError` result,
             # failed.
             recording = pathlib.Path(__file__).resolve().parent.joinpath(
-                "../../../claude_acp/tools/fixtures/mcp_live_frames.json")
+                "../../vendors/claude/tools/fixtures/mcp_live_frames.json")
             calls = json.loads(recording.read_text())["calls"]
             for name in ("mcp__mcptest__report_rows", "mcp__mcptest__always_fails"):
                 for frame in calls[name]:

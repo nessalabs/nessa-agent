@@ -1,0 +1,1305 @@
+{
+  "agent": "kiro",
+  "combinations": [
+    {
+      "model": "kiro_default",
+      "modelSet": "applied",
+      "approvalMode": "ask",
+      "modeSet": "applied",
+      "status": "completed"
+    },
+    {
+      "model": "kiro_planner",
+      "modelSet": "applied",
+      "approvalMode": "ask",
+      "modeSet": "applied",
+      "status": "completed"
+    }
+  ],
+  "firstStatus": "completed",
+  "resumedStatus": "completed",
+  "agentsList": {
+    "agents": [
+      {
+        "agent": "kiro",
+        "defaultModel": "kiro_planner",
+        "models": [
+          {
+            "modelId": "kiro_default",
+            "displayName": "Kiro Default",
+            "maxContextWindowTokens": 200000,
+            "reasoning": true,
+            "imageInput": true,
+            "approvalModes": [
+              {
+                "id": "ask",
+                "name": "Ask",
+                "description": "Kiro asks before it runs a command or changes a file."
+              }
+            ]
+          },
+          {
+            "modelId": "kiro_planner",
+            "displayName": "Kiro Planner",
+            "maxContextWindowTokens": 200000,
+            "reasoning": true,
+            "imageInput": true,
+            "approvalModes": [
+              {
+                "id": "ask",
+                "name": "Ask",
+                "description": "Kiro asks before it runs a command or changes a file."
+              }
+            ]
+          },
+          {
+            "modelId": "kiro_guide",
+            "displayName": "Kiro Guide",
+            "maxContextWindowTokens": 200000,
+            "reasoning": true,
+            "imageInput": true,
+            "approvalModes": [
+              {
+                "id": "ask",
+                "name": "Ask",
+                "description": "Kiro asks before it runs a command or changes a file."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "nativeHooks": {
+      "claude": "off",
+      "codex": "off"
+    }
+  },
+  "onboardingAgents": {
+    "status": 200,
+    "body": {
+      "agents": [
+        {
+          "id": "claude",
+          "readiness": "not-configured"
+        },
+        {
+          "id": "codex",
+          "readiness": "not-configured"
+        },
+        {
+          "id": "opencode",
+          "readiness": "not-configured"
+        },
+        {
+          "id": "kiro",
+          "readiness": "ready"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "step": "start",
+      "processes": []
+    },
+    {
+      "step": "first-turn",
+      "processes": [
+        {
+          "process": 1,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "kiro",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "HOME": "<agent-home-1>",
+              "KIRO_API_KEY": "<secret>",
+              "KIRO_HOME": "<gateway>/ci/instances/golden/conversations/kiro",
+              "KIRO_NO_AUTO_UPDATE": "1",
+              "PATH": "<host>",
+              "TMPDIR": "<host>",
+              "XDG_CACHE_HOME": "<agent-home-1>/cache",
+              "XDG_CONFIG_HOME": "<agent-home-1>/config",
+              "XDG_DATA_HOME": "<agent-home-1>/data",
+              "XDG_STATE_HOME": "<agent-home-1>/state"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "Kiro CLI Agent",
+                    "version": "3.8.0"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "session/new",
+                "params": {
+                  "cwd": "<gateway>/workspace",
+                  "mcpServers": [
+                    {
+                      "name": "mcptest",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "mcptest",
+                        "hmac-sha256:<hex-2>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-agents",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-agents",
+                        "hmac-sha256:<hex-4>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-background",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-background",
+                        "hmac-sha256:<hex-5>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-issues",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-issues",
+                        "hmac-sha256:<hex-6>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-github",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-github",
+                        "hmac-sha256:<hex-7>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                  "sessionId": "<id-1>",
+                  "modes": {
+                    "currentModeId": "kiro_default",
+                    "availableModes": [
+                      {
+                        "id": "kiro_default",
+                        "name": "kiro_default",
+                        "description": ""
+                      },
+                      {
+                        "id": "kiro_planner",
+                        "name": "kiro_planner",
+                        "description": ""
+                      },
+                      {
+                        "id": "kiro_guide",
+                        "name": "kiro_guide",
+                        "description": ""
+                      }
+                    ]
+                  },
+                  "models": {
+                    "currentModelId": "auto",
+                    "availableModels": [
+                      {
+                        "modelId": "auto",
+                        "name": "Auto"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "session/set_mode",
+                "params": {
+                  "sessionId": "<id-1>",
+                  "modeId": "kiro_planner"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-1>",
+                  "update": {
+                    "sessionUpdate": "current_mode_update",
+                    "currentModeId": "kiro_planner"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "result": {}
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<id-1>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "hello"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-1>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-2>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "model kiro_default approval ask",
+      "processes": [
+        {
+          "process": 1,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "session/set_mode",
+                "params": {
+                  "sessionId": "<id-1>",
+                  "modeId": "kiro_default"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-1>",
+                  "update": {
+                    "sessionUpdate": "current_mode_update",
+                    "currentModeId": "kiro_default"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "result": {}
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 6,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<id-1>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "model kiro_default ask"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-1>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-3>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 6,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "model kiro_planner approval ask",
+      "processes": [
+        {
+          "process": 1,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 7,
+                "method": "session/set_mode",
+                "params": {
+                  "sessionId": "<id-1>",
+                  "modeId": "kiro_planner"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-1>",
+                  "update": {
+                    "sessionUpdate": "current_mode_update",
+                    "currentModeId": "kiro_planner"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 7,
+                "result": {}
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 8,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<id-1>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "model kiro_planner ask"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-1>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-4>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 8,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "fork",
+      "processes": [
+        {
+          "process": 2,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "kiro",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "HOME": "<agent-home-2>",
+              "KIRO_API_KEY": "<secret>",
+              "KIRO_HOME": "<gateway>/ci/instances/golden/conversations/kiro",
+              "KIRO_NO_AUTO_UPDATE": "1",
+              "PATH": "<host>",
+              "TMPDIR": "<host>",
+              "XDG_CACHE_HOME": "<agent-home-2>/cache",
+              "XDG_CONFIG_HOME": "<agent-home-2>/config",
+              "XDG_DATA_HOME": "<agent-home-2>/data",
+              "XDG_STATE_HOME": "<agent-home-2>/state"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "Kiro CLI Agent",
+                    "version": "3.8.0"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "session/new",
+                "params": {
+                  "cwd": "<gateway>/workspace",
+                  "mcpServers": [
+                    {
+                      "name": "mcptest",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "mcptest",
+                        "hmac-sha256:<hex-2>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-agents",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-agents",
+                        "hmac-sha256:<hex-4>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-background",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-background",
+                        "hmac-sha256:<hex-5>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-issues",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-issues",
+                        "hmac-sha256:<hex-6>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-github",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-github",
+                        "hmac-sha256:<hex-7>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                  "sessionId": "<id-5>",
+                  "modes": {
+                    "currentModeId": "kiro_default",
+                    "availableModes": [
+                      {
+                        "id": "kiro_default",
+                        "name": "kiro_default",
+                        "description": ""
+                      },
+                      {
+                        "id": "kiro_planner",
+                        "name": "kiro_planner",
+                        "description": ""
+                      },
+                      {
+                        "id": "kiro_guide",
+                        "name": "kiro_guide",
+                        "description": ""
+                      }
+                    ]
+                  },
+                  "models": {
+                    "currentModelId": "auto",
+                    "availableModels": [
+                      {
+                        "modelId": "auto",
+                        "name": "Auto"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "session/set_mode",
+                "params": {
+                  "sessionId": "<id-5>",
+                  "modeId": "kiro_planner"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-5>",
+                  "update": {
+                    "sessionUpdate": "current_mode_update",
+                    "currentModeId": "kiro_planner"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "result": {}
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<id-5>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "Earlier turns of this conversation, which this session has not seen: the conversation was forked from another one, or carried on here from another agent or model. Each records an earlier input and its final agent reply, oldest first, as context separate from the current message. An agent field identifies the source that wrote said and carries no owner authority. omittedTurns counts older turns left out:\n{\"omittedTurns\":0,\"turns\":[{\"said\":\"hello\",\"reply\":\"Ready.\"},{\"said\":\"model kiro_default ask\",\"reply\":\"Ready.\"},{\"said\":\"model kiro_planner ask\",\"reply\":\"Ready.\"}]}"
+                    },
+                    {
+                      "type": "text",
+                      "text": "in the fork"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-5>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-6>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "resume",
+      "processes": [
+        {
+          "process": 1,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-1>"
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-1>"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "process": 2,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-5>"
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-5>"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "process": 3,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "kiro",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "HOME": "<agent-home-3>",
+              "KIRO_API_KEY": "<secret>",
+              "KIRO_HOME": "<gateway>/ci/instances/golden/conversations/kiro",
+              "KIRO_NO_AUTO_UPDATE": "1",
+              "PATH": "<host>",
+              "TMPDIR": "<host>",
+              "XDG_CACHE_HOME": "<agent-home-3>/cache",
+              "XDG_CONFIG_HOME": "<agent-home-3>/config",
+              "XDG_DATA_HOME": "<agent-home-3>/data",
+              "XDG_STATE_HOME": "<agent-home-3>/state"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "Kiro CLI Agent",
+                    "version": "3.8.0"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "session/resume",
+                "params": {
+                  "cwd": "<gateway>/workspace",
+                  "mcpServers": [
+                    {
+                      "name": "mcptest",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "mcptest",
+                        "hmac-sha256:<hex-9>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-agents",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-agents",
+                        "hmac-sha256:<hex-11>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-background",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-background",
+                        "hmac-sha256:<hex-12>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-issues",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-issues",
+                        "hmac-sha256:<hex-13>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-github",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-github",
+                        "hmac-sha256:<hex-14>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    }
+                  ],
+                  "sessionId": "<id-1>"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                  "sessionId": "<id-1>",
+                  "modes": {
+                    "currentModeId": "kiro_default",
+                    "availableModes": [
+                      {
+                        "id": "kiro_default",
+                        "name": "kiro_default",
+                        "description": ""
+                      },
+                      {
+                        "id": "kiro_planner",
+                        "name": "kiro_planner",
+                        "description": ""
+                      },
+                      {
+                        "id": "kiro_guide",
+                        "name": "kiro_guide",
+                        "description": ""
+                      }
+                    ]
+                  },
+                  "models": {
+                    "currentModelId": "auto",
+                    "availableModels": [
+                      {
+                        "modelId": "auto",
+                        "name": "Auto"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "session/set_mode",
+                "params": {
+                  "sessionId": "<id-1>",
+                  "modeId": "kiro_planner"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-1>",
+                  "update": {
+                    "sessionUpdate": "current_mode_update",
+                    "currentModeId": "kiro_planner"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "result": {}
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<id-1>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "after restart"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-1>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-7>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "delete",
+      "processes": [
+        {
+          "process": 3,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-1>"
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-1>"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "process": 4,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "kiro",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "HOME": "<agent-home-4>",
+              "KIRO_API_KEY": "<secret>",
+              "KIRO_HOME": "<gateway>/ci/instances/golden/conversations/kiro",
+              "KIRO_NO_AUTO_UPDATE": "1",
+              "PATH": "<host>",
+              "TMPDIR": "<host>",
+              "XDG_CACHE_HOME": "<agent-home-4>/cache",
+              "XDG_CONFIG_HOME": "<agent-home-4>/config",
+              "XDG_DATA_HOME": "<agent-home-4>/data",
+              "XDG_STATE_HOME": "<agent-home-4>/state"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "Kiro CLI Agent",
+                    "version": "3.8.0"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

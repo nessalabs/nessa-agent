@@ -28,16 +28,13 @@ impl ManagedAdapter {
         adapter: &AgentRuntime,
         native: ExecutableUseSnapshot,
     ) -> Result<Self, RunError> {
-        let variable = match agent {
-            AgentId::Claude => "CLAUDE_CODE_EXECUTABLE",
-            AgentId::Codex => "CODEX_PATH",
-            AgentId::Opencode | AgentId::Kiro => {
-                return Err(RunError::Agent(format!(
-                    "{} has no Node adapter",
-                    agent.name()
-                )))
-            }
-        };
+        let variable = agent
+            .descriptor()
+            .launch
+            .bundled
+            .as_ref()
+            .ok_or_else(|| RunError::Agent(format!("{} has no bundled adapter", agent.name())))?
+            .executable_variable;
         let environment = BTreeMap::from([(
             OsString::from(variable),
             native.executable().as_os_str().to_owned(),

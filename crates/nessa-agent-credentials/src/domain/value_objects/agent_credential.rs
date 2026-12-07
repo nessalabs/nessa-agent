@@ -1,16 +1,6 @@
 use std::{error::Error, fmt};
 
-/// The provider meaning of a credential's private text.
-///
-/// Provider adapters must preserve this distinction when selecting the child
-/// process environment variable.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AgentCredentialKind {
-    /// A provider API key.
-    ApiKey,
-    /// A vendor OAuth token.
-    OAuthToken,
-}
+pub use nessa_types::agents::AgentCredentialKind;
 
 /// One credential that is safe to represent at every supported launch boundary.
 ///

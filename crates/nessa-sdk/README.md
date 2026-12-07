@@ -254,11 +254,11 @@ automatic session storage, hooks, invocation, and UI integration.
 - `application/`: catalog import/list/select use cases, capability projections, DTOs, and explicit
   mappings to/from domain types. Import calls domain constructors; query results
   are projections. Application errors add entry context and setup guidance.
-- `infrastructure/claude_acp/`: Claude settings, model limits, system-prompt extension, and tool schemas.
-- `infrastructure/codex_acp/`: Codex's harness identity, its approval preset, and the
+- `infrastructure/acp/vendors/claude/`: Claude settings, model limits, system-prompt extension, and tool schemas.
+- `infrastructure/acp/vendors/codex/`: Codex's harness identity, its approval preset, and the
   content normalization that keeps its terminal and resource-link updates inside the
   shared vocabulary.
-- `infrastructure/opencode_acp/`: Opencode's recorded profile, the permission policy
+- `infrastructure/acp/vendors/opencode/`: Opencode's recorded profile, the permission policy
   its launch pins, and the kind-only naming its tool wire records a review under.
   A fourth agent gets a fourth sibling here, not a branch inside one of these three.
   Shared ACP exchange, JSON-RPC framing, and process supervision live in
@@ -403,9 +403,9 @@ combinations, boolean feature restrictions, configuration and input budget
 boundaries, error diagnostics, and snapshot isolation.
 
 Shared ACP execution infrastructure lives in `infrastructure/acp`, with provider
-profiles injected by `infrastructure::claude_acp::sessions::ClaudeAcpProvider`,
-`infrastructure::codex_acp::sessions::CodexAcpProvider` and
-`infrastructure::opencode_acp::sessions::OpencodeAcpProvider`.
+profiles injected by `infrastructure::acp::vendors::claude::sessions::AcpBinding<Claude>`,
+`infrastructure::acp::vendors::codex::sessions::AcpBinding<Codex>` and
+`infrastructure::acp::vendors::opencode::sessions::AcpBinding<Opencode>`.
 `infrastructure::acp::sessions::AcpConfig` supplies
 common launch and runtime limits, and the `infrastructure::clock::Clock` they
 are measured on. JSON-RPC framing reuses the pinned event-stream

@@ -11,29 +11,26 @@ use super::host_ownership::DesktopHostOwnership;
 use super::RuntimeCopyProgress;
 #[cfg(test)]
 use super::SystemMonotonicClock;
-use super::{
-    ClaudeConfigurationChangeError, ClaudeDirectoryReplacement, ClaudeDirectorySettings,
-    ClaudeSettingsPublishError, GatewayError, GatewayHost, GatewayPhysicalResult,
-    GatewayReconciliationAttempt, GatewayReconciliationAudit, GatewayReconciliationEffect,
-    GatewayReconciliationEffectTiming, GatewayReconciliationIds, GatewayReconciliationIntent,
-    GatewayReconciliationIntentDelivery, GatewayReconciliationJournalSession,
-    GatewayReconciliationOutcome, GatewayReconciliationOutcomeError, GatewayReconciliationProgress,
-    GatewayReconciliationRequest, GatewayStartup, GatewayStartupEvents, GatewayStartupPhase,
-    GatewayStopRequest, GatewayStopSession, LoginShellPath, MonotonicClock, ReconciledGateway,
-    ReconciliationHistoryFact, StartupStep,
-};
 #[cfg(any(target_os = "macos", test))]
 use super::{DeferredStageLaunch, DeferredStageReporter, StageMessage};
 use super::{DesktopHostClaim, DesktopHostLease};
+use super::{
+    GatewayError, GatewayHost, GatewayPhysicalResult, GatewayReconciliationAttempt,
+    GatewayReconciliationAudit, GatewayReconciliationEffect, GatewayReconciliationEffectTiming,
+    GatewayReconciliationIds, GatewayReconciliationIntent, GatewayReconciliationIntentDelivery,
+    GatewayReconciliationJournalSession, GatewayReconciliationOutcome,
+    GatewayReconciliationOutcomeError, GatewayReconciliationProgress, GatewayReconciliationRequest,
+    GatewayStartup, GatewayStartupEvents, GatewayStartupPhase, GatewayStopRequest,
+    GatewayStopSession, LoginShellPath, MonotonicClock, ReconciledGateway,
+    ReconciliationHistoryFact, StartupStep,
+};
 use crate::gateway::domain::value_objects::{
     AuditDeliveryReceipt, BundledSurface, LifecycleCommandResult, LifecycleEffect,
     LifecycleEffectPredicate, LifecycleFailedPhase, LifecycleObservation,
-    LifecycleObservationSource, LifecyclePhysicalOutcome, LifecyclePlanStep, PendingReconciliation,
-    ReconciliationCause, ReconciliationCleanupDecision, ReconciliationCorrelation,
-    ReconciliationEvidence, ReconciliationIncarnation, ReconciliationInitiator, SearchPath,
+    LifecycleObservationSource, LifecyclePhysicalOutcome, LifecyclePlanStep, ReconciliationCause,
+    ReconciliationCleanupDecision, ReconciliationCorrelation, ReconciliationEvidence,
+    ReconciliationIncarnation, ReconciliationInitiator, SearchPath,
 };
-#[cfg(test)]
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     path::PathBuf,
@@ -51,12 +48,10 @@ struct Lifecycle {
     retained_gateway: Option<ReconciledGateway>,
     ready_gateway: Option<ReconciledGateway>,
     running: Option<Arc<AttemptReceipt>>,
-    pending: Option<Arc<AttemptReceipt>>,
 }
 
 struct AttemptReceipt {
     request: GatewayReconciliationAttempt,
-    authority: PendingReconciliation,
     state: Mutex<AttemptState>,
     settled: Condvar,
     journal: Mutex<JournalState>,
@@ -81,39 +76,6 @@ struct AttemptState {
 
 #[cfg(test)]
 #[derive(Default)]
-struct LifecycleProbe {
-    generation: Mutex<u64>,
-    changed: Condvar,
-}
-
-#[cfg(test)]
-impl LifecycleProbe {
-    fn notify(&self) {
-        if let Ok(mut generation) = self.generation.lock() {
-            *generation = generation.saturating_add(1);
-            self.changed.notify_all();
-        }
-    }
-
-    fn wait_for_pending(&self, lifecycle: &Mutex<Lifecycle>) -> Option<Arc<AttemptReceipt>> {
-        let deadline = Instant::now() + Duration::from_secs(2);
-        let mut generation = self.generation.lock().ok()?;
-        loop {
-            if let Some(pending) = lifecycle.lock().ok()?.pending.clone() {
-                return Some(pending);
-            }
-            let remaining = deadline.checked_duration_since(Instant::now())?;
-            let (next, timeout) = self.changed.wait_timeout(generation, remaining).ok()?;
-            generation = next;
-            if timeout.timed_out() {
-                return lifecycle.lock().ok()?.pending.clone();
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-#[derive(Default)]
 struct OwnerLaunchGate {
     state: Mutex<OwnerLaunchGateState>,
     changed: Condvar,
@@ -124,64 +86,6 @@ struct OwnerLaunchGate {
 struct OwnerLaunchGateState {
     armed: bool,
     arrived: bool,
-}
-
-#[cfg(test)]
-#[derive(Default)]
-struct CallerResumeGate {
-    state: Mutex<CallerResumeGateState>,
-    changed: Condvar,
-}
-
-#[cfg(test)]
-#[derive(Default)]
-struct CallerResumeGateState {
-    armed: bool,
-    arrived: bool,
-    released: bool,
-}
-
-#[cfg(test)]
-impl CallerResumeGate {
-    fn arm(&self) {
-        let mut state = self.state.lock().expect("caller resume gate");
-        state.armed = true;
-        state.arrived = false;
-        state.released = false;
-    }
-
-    fn claim(&self) -> bool {
-        let mut state = self.state.lock().expect("caller resume gate");
-        let claimed = state.armed;
-        state.armed = false;
-        claimed
-    }
-
-    fn pause(&self) {
-        let mut state = self.state.lock().expect("caller resume gate");
-        state.arrived = true;
-        self.changed.notify_all();
-        while !state.released {
-            state = self.changed.wait(state).expect("caller resume gate");
-        }
-    }
-
-    fn wait_until_arrived(&self) -> bool {
-        self.changed
-            .wait_timeout_while(
-                self.state.lock().expect("caller resume gate"),
-                Duration::from_secs(2),
-                |state| !state.arrived,
-            )
-            .map(|(state, timeout)| state.arrived && !timeout.timed_out())
-            .unwrap_or(false)
-    }
-
-    fn release(&self) {
-        let mut state = self.state.lock().expect("caller resume gate");
-        state.released = true;
-        self.changed.notify_all();
-    }
 }
 
 #[cfg(test)]
@@ -231,7 +135,6 @@ struct AttemptSettlement {
 impl AttemptReceipt {
     fn pending(request: GatewayReconciliationAttempt) -> Self {
         Self {
-            authority: PendingReconciliation::new(request.record().clone()),
             request,
             state: Mutex::new(AttemptState {
                 settlement: None,
@@ -1020,18 +923,8 @@ pub struct Gateway {
     runtime: PathBuf,
     stage: String,
     lifecycle: Arc<Mutex<Lifecycle>>,
-    /// The Claude directory whose registration has not finished.
-    ///
-    /// A later save of that same directory waits for this attempt. A different
-    /// directory publishes its own attempt. A failed attempt restores only
-    /// while it still owns the directory it published.
-    claude_publication: Mutex<Option<Arc<ClaudePublication>>>,
-    #[cfg(test)]
-    lifecycle_probe: Arc<LifecycleProbe>,
     #[cfg(test)]
     owner_launch_gate: Arc<OwnerLaunchGate>,
-    #[cfg(test)]
-    caller_resume_gate: Arc<CallerResumeGate>,
 }
 
 pub struct GatewayRuntimeDependencies {
@@ -1076,11 +969,7 @@ struct ReconciliationExecutor {
     stage: String,
     lifecycle: Arc<Mutex<Lifecycle>>,
     #[cfg(test)]
-    lifecycle_probe: Arc<LifecycleProbe>,
-    #[cfg(test)]
     owner_launch_gate: Arc<OwnerLaunchGate>,
-    #[cfg(test)]
-    caller_resume_gate: Arc<CallerResumeGate>,
 }
 
 struct AdmittedReceipt {
@@ -1088,8 +977,6 @@ struct AdmittedReceipt {
     start_owner: bool,
     starting: Option<GatewayStartup>,
     joined: Option<GatewayReconciliationRequest>,
-    #[cfg(test)]
-    pause_caller_resume: bool,
 }
 impl Gateway {
     #[cfg(test)]
@@ -1145,15 +1032,9 @@ impl Gateway {
                 retained_gateway: None,
                 ready_gateway: None,
                 running: None,
-                pending: None,
             })),
-            claude_publication: Mutex::new(None),
-            #[cfg(test)]
-            lifecycle_probe: Arc::new(LifecycleProbe::default()),
             #[cfg(test)]
             owner_launch_gate: Arc::new(OwnerLaunchGate::default()),
-            #[cfg(test)]
-            caller_resume_gate: Arc::new(CallerResumeGate::default()),
         }
     }
 
@@ -1194,21 +1075,11 @@ impl Gateway {
     }
 
     pub async fn start(&self) -> Result<(), GatewayError> {
-        let admitted = catch_unwind(AssertUnwindSafe(|| self.host.startup_cause()))
-            .map_err(|_| {
-                GatewayError::Registration("gateway host startup classification panicked".into())
-            })
-            .and_then(|cause| evidence(cause, ReconciliationInitiator::DesktopHost));
-        match admitted {
-            Ok(evidence) => self.reconcile(evidence).await,
-            // Startup failed before any reconciliation: said, so nothing
-            // waiting on this startup (the desktop window's read) waits for
-            // one that never runs.
-            Err(error) => {
-                start_failed(&self.lifecycle, &self.startup_events, &error);
-                Err(error)
-            }
-        }
+        self.reconcile(evidence(
+            ReconciliationCause::Startup,
+            ReconciliationInitiator::DesktopHost,
+        )?)
+        .await
     }
 
     pub async fn wait_ready(&self, surface: BundledSurface) -> Result<(), GatewayError> {
@@ -1227,121 +1098,6 @@ impl Gateway {
             ReconciliationInitiator::BundledSurface(surface),
         )?)
         .await
-    }
-
-    /// Reconcile because a bundled surface changed Claude's configuration directory.
-    ///
-    /// The host must already be publishing that directory.
-    /// [`Self::change_claude_configuration`] is the production entry: it updates
-    /// durable settings, publishes the host directory, and then reconciles. Tests call this
-    /// when they only need the cause.
-    #[cfg(test)]
-    pub async fn configuration_changed(&self, surface: BundledSurface) -> Result<(), GatewayError> {
-        self.reconcile(evidence(
-            ReconciliationCause::ClaudeConfigurationChanged,
-            ReconciliationInitiator::BundledSurface(surface),
-        )?)
-        .await
-    }
-
-    /// Acknowledge durable settings before publishing `directory` on the host,
-    /// then reconcile once when it changed. A failed acknowledgement retains
-    /// its known prior settings for rollback before any native dispatch
-    /// (`an_unconfirmed_settings_publication_restores_its_known_prior_before_native_dispatch`).
-    ///
-    /// An equal directory that no attempt is still publishing returns without
-    /// a registration. It retains a failed startup outcome instead of claiming
-    /// recovery (`late_physical_success_retains_configuration_when_outcome_delivery_fails_or_panics`,
-    /// `settings_change_reregisters_once_and_records_the_reason`). The same
-    /// directory, while its attempt is in flight, waits for that attempt
-    /// (`an_identical_in_flight_directory_change_waits_for_that_attempt`).
-    /// A different directory waits until that attempt finishes, then publishes
-    /// its own (`a_different_directory_waits_until_the_in_flight_attempt_finishes`).
-    /// Accepted transactions outlive dropped or panicking caller waiters
-    /// (`a_dropped_directory_caller_retains_ownership_through_late_success_and_failure`,
-    /// `a_panicking_directory_waiter_cannot_end_the_publication_transaction`).
-    /// A reconciliation that fails restores the previous directory only when
-    /// this attempt still owns the value it published
-    /// (`a_failed_registration_restores_the_directory_and_can_be_repeated`,
-    /// `a_failed_registration_does_not_restore_a_newer_directory`).
-    pub async fn change_claude_configuration(
-        self: &Arc<Self>,
-        surface: BundledSurface,
-        directory: Option<PathBuf>,
-        settings: Arc<dyn ClaudeDirectorySettings>,
-    ) -> Result<(), ClaudeConfigurationChangeError> {
-        let claimed = loop {
-            match self
-                .claim_claude_directory(&directory)
-                .map_err(ClaudeConfigurationChangeError::Gateway)?
-            {
-                ClaudeDirectoryClaim::Join(existing) => {
-                    if existing.is_pending() {
-                        return wait_claude_publication(existing).await;
-                    }
-                    self.clear_claude_publication(&existing);
-                }
-                ClaudeDirectoryClaim::Wait(existing) => {
-                    let _ = wait_claude_publication(existing.clone()).await;
-                    self.clear_claude_publication(&existing);
-                }
-                ClaudeDirectoryClaim::Publish(publication) => break publication,
-            }
-        };
-        let publication = claimed;
-        let mut finish = ClaudePublicationFinish {
-            gateway: self.clone(),
-            publication: publication.clone(),
-            directory,
-            previous: None,
-            settings,
-            durable_previous: None,
-            outcome: None,
-        };
-        // The accepted transaction owns both configuration and the native receipt.
-        // Callers only wait; dropping one cannot undo a still-running native effect.
-        let _owner = tauri::async_runtime::spawn_blocking(move || {
-            let outcome = catch_unwind(AssertUnwindSafe(|| finish.publish(surface)))
-                .unwrap_or_else(|_| {
-                    Err(ClaudeConfigurationChangeError::Gateway(
-                        GatewayError::Registration(
-                            "claude configuration publication panicked".into(),
-                        ),
-                    ))
-                });
-            finish.complete(outcome)
-        });
-        wait_claude_publication(publication).await
-    }
-
-    fn claim_claude_directory(
-        &self,
-        directory: &Option<PathBuf>,
-    ) -> Result<ClaudeDirectoryClaim, GatewayError> {
-        let mut slot = self
-            .claude_publication
-            .lock()
-            .map_err(|_| state_unavailable())?;
-        if let Some(existing) = slot.clone() {
-            if existing.directory == *directory {
-                return Ok(ClaudeDirectoryClaim::Join(existing));
-            }
-            return Ok(ClaudeDirectoryClaim::Wait(existing));
-        }
-        let publication = Arc::new(ClaudePublication::new(directory.clone()));
-        *slot = Some(Arc::clone(&publication));
-        Ok(ClaudeDirectoryClaim::Publish(publication))
-    }
-
-    fn clear_claude_publication(&self, publication: &Arc<ClaudePublication>) {
-        if let Ok(mut slot) = self.claude_publication.lock() {
-            if slot
-                .as_ref()
-                .is_some_and(|current| Arc::ptr_eq(current, publication))
-            {
-                *slot = None;
-            }
-        }
     }
 
     async fn reconcile(&self, evidence: ReconciliationEvidence) -> Result<(), GatewayError> {
@@ -1382,22 +1138,10 @@ impl Gateway {
             stage: self.stage.clone(),
             lifecycle: self.lifecycle.clone(),
             #[cfg(test)]
-            lifecycle_probe: self.lifecycle_probe.clone(),
-            #[cfg(test)]
             owner_launch_gate: self.owner_launch_gate.clone(),
-            #[cfg(test)]
-            caller_resume_gate: self.caller_resume_gate.clone(),
         };
         let admitted = tauri::async_runtime::spawn_blocking(move || {
             let admitted = admit_request(&lifecycle, receipt)?;
-            #[cfg(test)]
-            let admitted = {
-                let mut admitted = admitted;
-                admitted.pause_caller_resume = executor.caller_resume_gate.claim();
-                admitted
-            };
-            #[cfg(test)]
-            executor.lifecycle_probe.notify();
             if admitted.start_owner {
                 #[cfg(test)]
                 executor.owner_launch_gate.pause_if_armed();
@@ -1416,17 +1160,10 @@ impl Gateway {
         .await
         .map_err(|error| GatewayError::Registration(error.to_string()))??;
 
-        #[cfg(test)]
-        let pause_caller_resume = admitted.pause_caller_resume;
         let receipt = admitted.receipt;
-        let result = tauri::async_runtime::spawn_blocking(move || receipt.wait())
+        tauri::async_runtime::spawn_blocking(move || receipt.wait())
             .await
-            .map_err(|error| GatewayError::Registration(error.to_string()))?;
-        #[cfg(test)]
-        if pause_caller_resume {
-            self.caller_resume_gate.pause();
-        }
-        result
+            .map_err(|error| GatewayError::Registration(error.to_string()))?
     }
     pub fn stop_agents(&self, deadline: Instant) -> Result<(), GatewayError> {
         let gateway = loop {
@@ -1500,23 +1237,6 @@ impl Gateway {
                 "Gateway stop worker ended without settlement".into(),
             )),
         }
-    }
-
-    #[cfg(test)]
-    fn wait_for_pending_receipt(&self) -> Option<Arc<AttemptReceipt>> {
-        self.lifecycle_probe.wait_for_pending(&self.lifecycle)
-    }
-
-    #[cfg(test)]
-    fn claude_publication_waiters(&self) -> usize {
-        self.claude_publication
-            .lock()
-            .ok()
-            .and_then(|slot| {
-                slot.as_ref()
-                    .map(|publication| publication.waiters.load(Ordering::SeqCst))
-            })
-            .unwrap_or(0)
     }
 }
 
@@ -1618,22 +1338,9 @@ fn admit_request(
     lifecycle: &Arc<Mutex<Lifecycle>>,
     receipt: Arc<AttemptReceipt>,
 ) -> Result<AdmittedReceipt, GatewayError> {
-    let configuration_change = receipt.request.origin().evidence().cause()
-        == ReconciliationCause::ClaudeConfigurationChanged;
     let mut current = lifecycle.lock().map_err(|_| state_unavailable())?;
-    let (selected, start_owner, starting) = if let Some(pending) = current.pending.clone() {
-        (pending, false, None)
-    } else if current.running.is_some() {
-        if configuration_change {
-            current.pending = Some(receipt.clone());
-            (receipt.clone(), false, None)
-        } else {
-            (
-                current.running.clone().ok_or_else(state_unavailable)?,
-                false,
-                None,
-            )
-        }
+    let (selected, start_owner, starting) = if let Some(running) = current.running.clone() {
+        (running, false, None)
     } else {
         current.running = Some(receipt.clone());
         let starting =
@@ -1652,8 +1359,6 @@ fn admit_request(
         start_owner,
         starting,
         joined: joined_request,
-        #[cfg(test)]
-        pause_caller_resume: false,
     })
 }
 
@@ -1695,267 +1400,12 @@ fn admission_failed(
     }
 }
 
-/// `Gateway::start` failed before admitting a reconciliation: Failed, but
-/// only over the startup no reconciliation has moved on from yet. A
-/// surface's reconciliation that ran first owns the phase, Ready included.
-fn start_failed(
-    lifecycle: &Arc<Mutex<Lifecycle>>,
-    events: &Arc<dyn GatewayStartupEvents>,
-    error: &GatewayError,
-) {
-    let failed = lifecycle.lock().ok().and_then(|mut current| {
-        let unstarted = current.running.is_none()
-            && current.startup.revision() == GatewayStartup::starting().revision();
-        if !unstarted {
-            return None;
-        }
-        current.startup = current
-            .startup
-            .next(GatewayStartupPhase::Failed(error.clone()));
-        Some(current.startup.clone())
-    });
-    if let Some(failed) = &failed {
-        publish(events, failed);
-    }
-}
-
 fn evidence(
     cause: ReconciliationCause,
     initiator: ReconciliationInitiator,
 ) -> Result<ReconciliationEvidence, GatewayError> {
     ReconciliationEvidence::new(cause, initiator)
         .map_err(|error| GatewayError::Registration(error.to_string()))
-}
-
-fn directory_evidence(
-    surface: BundledSurface,
-    previous: Option<PathBuf>,
-    directory: Option<PathBuf>,
-) -> Result<ReconciliationEvidence, GatewayError> {
-    ReconciliationEvidence::with_claude_directory(
-        ReconciliationInitiator::BundledSurface(surface),
-        previous,
-        directory,
-    )
-    .map_err(|error| GatewayError::Registration(error.to_string()))
-}
-
-enum ClaudeDirectoryClaim {
-    Join(Arc<ClaudePublication>),
-    /// A different directory is still reconciling. Wait, then claim again.
-    Wait(Arc<ClaudePublication>),
-    Publish(Arc<ClaudePublication>),
-}
-
-struct ClaudePublication {
-    directory: Option<PathBuf>,
-    result: Mutex<Option<Result<(), ClaudeConfigurationChangeError>>>,
-    ready: Condvar,
-    #[cfg(test)]
-    waiters: AtomicUsize,
-}
-
-impl ClaudePublication {
-    fn new(directory: Option<PathBuf>) -> Self {
-        Self {
-            directory,
-            result: Mutex::new(None),
-            ready: Condvar::new(),
-            #[cfg(test)]
-            waiters: AtomicUsize::new(0),
-        }
-    }
-
-    fn is_pending(&self) -> bool {
-        self.result
-            .lock()
-            .map(|result| result.is_none())
-            .unwrap_or(false)
-    }
-
-    fn finish(&self, outcome: Result<(), ClaudeConfigurationChangeError>) {
-        if let Ok(mut result) = self.result.lock() {
-            *result = Some(outcome);
-            self.ready.notify_all();
-        }
-    }
-
-    fn wait(&self) -> Result<(), ClaudeConfigurationChangeError> {
-        #[cfg(test)]
-        self.waiters.fetch_add(1, Ordering::SeqCst);
-        let mut result = self
-            .result
-            .lock()
-            .map_err(|_| ClaudeConfigurationChangeError::Gateway(state_unavailable()))?;
-        while result.is_none() {
-            result = self
-                .ready
-                .wait(result)
-                .map_err(|_| ClaudeConfigurationChangeError::Gateway(state_unavailable()))?;
-        }
-        result
-            .clone()
-            .ok_or_else(|| ClaudeConfigurationChangeError::Gateway(state_unavailable()))?
-    }
-}
-
-struct ClaudePublicationFinish {
-    gateway: Arc<Gateway>,
-    publication: Arc<ClaudePublication>,
-    directory: Option<PathBuf>,
-    previous: Option<Option<PathBuf>>,
-    settings: Arc<dyn ClaudeDirectorySettings>,
-    durable_previous: Option<Option<PathBuf>>,
-    outcome: Option<Result<(), ClaudeConfigurationChangeError>>,
-}
-
-impl ClaudePublicationFinish {
-    fn publish(&mut self, surface: BundledSurface) -> Result<(), ClaudeConfigurationChangeError> {
-        let _lease = claim_host_ownership(
-            &self.gateway.host_ownership,
-            self.gateway.host.as_ref(),
-            self.gateway.clock.as_ref(),
-        )
-        .map_err(ClaudeConfigurationChangeError::Gateway)?;
-        let published = catch_unwind(AssertUnwindSafe(|| {
-            self.settings.publish(self.directory.clone())
-        }))
-        .unwrap_or_else(|_| {
-            Err(ClaudeSettingsPublishError::Unavailable(
-                "claude settings publication panicked".into(),
-            ))
-        });
-        match published {
-            Ok(previous) => self.durable_previous = Some(previous),
-            Err(error) => {
-                let message = match error {
-                    ClaudeSettingsPublishError::Unavailable(message) => message,
-                    ClaudeSettingsPublishError::NotConfirmed { message, previous } => {
-                        self.durable_previous = Some(previous);
-                        message
-                    }
-                };
-                return Err(ClaudeConfigurationChangeError::Settings(message));
-            }
-        }
-        match self
-            .gateway
-            .host
-            .replace_claude_config_directory(self.directory.clone())
-        {
-            Err(error) => Err(ClaudeConfigurationChangeError::Gateway(error)),
-            Ok(ClaudeDirectoryReplacement::Unchanged) => match self
-                .gateway
-                .startup()
-                .map_err(ClaudeConfigurationChangeError::Gateway)?
-                .phase()
-            {
-                GatewayStartupPhase::Failed(error) => {
-                    Err(ClaudeConfigurationChangeError::Gateway(error.clone()))
-                }
-                GatewayStartupPhase::Starting(_) | GatewayStartupPhase::Ready => Ok(()),
-            },
-            Ok(ClaudeDirectoryReplacement::Changed { previous }) => {
-                self.previous = Some(previous.clone());
-                let evidence = directory_evidence(surface, previous, self.directory.clone())
-                    .map_err(ClaudeConfigurationChangeError::Gateway)?;
-                tauri::async_runtime::block_on(self.gateway.reconcile(evidence))
-                    .map_err(ClaudeConfigurationChangeError::Gateway)
-            }
-        }
-    }
-
-    fn complete(
-        &mut self,
-        outcome: Result<(), ClaudeConfigurationChangeError>,
-    ) -> Result<(), ClaudeConfigurationChangeError> {
-        let outcome = self.restore_failed(outcome);
-        self.outcome = Some(outcome.clone());
-        outcome
-    }
-
-    fn restore_failed(
-        &mut self,
-        outcome: Result<(), ClaudeConfigurationChangeError>,
-    ) -> Result<(), ClaudeConfigurationChangeError> {
-        // An audit receipt failure does not undo a confirmed native success.
-        // Keep its acknowledged configuration while returning the audit failure.
-        if matches!(
-            &outcome,
-            Err(ClaudeConfigurationChangeError::Gateway(
-                GatewayError::Audit {
-                    physical: Some(GatewayPhysicalResult::Succeeded),
-                    ..
-                }
-            ))
-        ) {
-            return outcome;
-        }
-        if let Err(failure) = outcome {
-            let settings = self.durable_previous.take().and_then(|previous| {
-                catch_unwind(AssertUnwindSafe(|| {
-                    self.settings.restore(&self.directory, previous)
-                }))
-                .unwrap_or_else(|_| Err("claude settings rollback panicked".into()))
-                .err()
-            });
-            let gateway = self.previous.take().and_then(|previous| {
-                catch_unwind(AssertUnwindSafe(|| {
-                    self.gateway
-                        .host
-                        .restore_claude_config_directory(&self.directory, previous)
-                }))
-                .unwrap_or_else(|_| {
-                    Err(GatewayError::Registration(
-                        "claude configuration rollback panicked".into(),
-                    ))
-                })
-                .err()
-            });
-            return if settings.is_some() || gateway.is_some() {
-                Err(ClaudeConfigurationChangeError::Rollback {
-                    failure: Box::new(failure),
-                    settings,
-                    gateway,
-                })
-            } else {
-                Err(failure)
-            };
-        }
-        outcome
-    }
-}
-
-impl Drop for ClaudePublicationFinish {
-    fn drop(&mut self) {
-        let outcome = match self.outcome.take() {
-            Some(outcome) => outcome,
-            None => self.restore_failed(Err(ClaudeConfigurationChangeError::Gateway(
-                GatewayError::Registration(
-                    "claude configuration reconciliation ended before it reported a result".into(),
-                ),
-            ))),
-        };
-        self.publication.finish(outcome);
-        if let Ok(mut slot) = self.gateway.claude_publication.lock() {
-            if slot
-                .as_ref()
-                .is_some_and(|current| Arc::ptr_eq(current, &self.publication))
-            {
-                *slot = None;
-            }
-        }
-    }
-}
-
-async fn wait_claude_publication(
-    publication: Arc<ClaudePublication>,
-) -> Result<(), ClaudeConfigurationChangeError> {
-    tauri::async_runtime::spawn_blocking(move || publication.wait())
-        .await
-        .map_err(|error| {
-            ClaudeConfigurationChangeError::Gateway(GatewayError::Registration(error.to_string()))
-        })?
 }
 
 fn audit_attached(
@@ -2050,24 +1500,19 @@ struct AttemptExecution {
     ready_gateway: Option<ReconciledGateway>,
 }
 
-fn execute_chain(executor: &ReconciliationExecutor, mut receipt: Arc<AttemptReceipt>) {
-    loop {
-        let execution = catch_unwind(AssertUnwindSafe(|| execute_attempt(executor, &receipt)))
-            .unwrap_or_else(|_| AttemptExecution {
-                physical: Err(GatewayError::Registration(
-                    "gateway reconciliation owner panicked".into(),
-                )),
-                reported: Err(GatewayError::Registration(
-                    "gateway reconciliation owner panicked".into(),
-                )),
-                cleanup: CleanupUpdate::Keep,
-                ready_gateway: None,
-            });
-        match settle_and_promote(executor, &receipt, execution) {
-            Some(next) => receipt = next,
-            None => return,
-        }
-    }
+fn execute_chain(executor: &ReconciliationExecutor, receipt: Arc<AttemptReceipt>) {
+    let execution = catch_unwind(AssertUnwindSafe(|| execute_attempt(executor, &receipt)))
+        .unwrap_or_else(|_| AttemptExecution {
+            physical: Err(GatewayError::Registration(
+                "gateway reconciliation owner panicked".into(),
+            )),
+            reported: Err(GatewayError::Registration(
+                "gateway reconciliation owner panicked".into(),
+            )),
+            cleanup: CleanupUpdate::Keep,
+            ready_gateway: None,
+        });
+    settle(executor, &receipt, execution);
 }
 
 fn execute_attempt(
@@ -2394,11 +1839,11 @@ fn execute_attempt(
     }
 }
 
-fn settle_and_promote(
+fn settle(
     executor: &ReconciliationExecutor,
     receipt: &Arc<AttemptReceipt>,
     execution: AttemptExecution,
-) -> Option<Arc<AttemptReceipt>> {
+) {
     let AttemptExecution {
         physical,
         reported: answer,
@@ -2411,7 +1856,7 @@ fn settle_and_promote(
     };
     let Ok(mut current) = executor.lifecycle.lock() else {
         let _ = receipt.settle(settlement);
-        return None;
+        return;
     };
     let owns_running = current
         .running
@@ -2419,7 +1864,7 @@ fn settle_and_promote(
         .is_some_and(|running| Arc::ptr_eq(running, receipt));
     if !owns_running {
         let _ = receipt.settle(settlement);
-        return None;
+        return;
     }
     match cleanup {
         CleanupUpdate::Keep => {}
@@ -2445,21 +1890,11 @@ fn settle_and_promote(
         current.startup.clone()
     });
     current.running = None;
-    let next = current.pending.take();
-    if let Some(next) = &next {
-        if next.authority.is_owned_by(next.request.record()) {
-            current.running = Some(next.clone());
-        }
-    }
-    let next = current.running.clone();
     drop(current);
     let _ = receipt.settle(settlement);
-    #[cfg(test)]
-    executor.lifecycle_probe.notify();
     if let Some(startup) = &startup {
         publish(&executor.startup_events, startup);
     }
-    next
 }
 
 fn resolve_agent_path(login_shell: &dyn LoginShellPath) -> Option<SearchPath> {

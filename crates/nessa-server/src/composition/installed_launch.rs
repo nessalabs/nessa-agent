@@ -28,8 +28,6 @@ use nessa_sdk::application::agent_execution::providers::{
     ExecutableUseSnapshot,
 };
 
-const OPENCODE_ACP_SUBCOMMAND: &str = "acp";
-
 /// What the current pin and installed-runtime store say about a launch.
 #[derive(Debug, Clone)]
 pub(super) enum InstalledLaunch {
@@ -173,19 +171,16 @@ fn managed_launch(
     ExecutableUseSnapshot::new(executable, Arc::new(SdkExecutableUseBridge { snapshot }))
 }
 
-/// The arguments for an installed agent's ACP entry point.
-///
-/// Opencode uses an `acp` subcommand. Bundled agents are included explicitly so
-/// moving one to the managed store cannot silently inherit Opencode's command.
+/// The arguments for an installed agent's ACP entry point, as its descriptor
+/// names them.
 pub(super) fn installed_arguments(agent: AgentId) -> Vec<String> {
-    match agent {
-        AgentId::Opencode => vec![OPENCODE_ACP_SUBCOMMAND.to_owned()],
-        AgentId::Kiro => ["acp", "--agent-engine", "v2"]
-            .into_iter()
-            .map(str::to_owned)
-            .collect(),
-        AgentId::Claude | AgentId::Codex => Vec::new(),
-    }
+    agent
+        .descriptor()
+        .launch
+        .installed_arguments
+        .iter()
+        .map(|argument| (*argument).to_owned())
+        .collect()
 }
 
 #[cfg(test)]

@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use nessa_agent_launch::{
     protocol::{MintAnswer, MintRefusal, MintRequest},
     spec::{
-        AgentLaunchSpec, CodexDelivery, EgressProvider, LaunchAgent, LaunchPart, LaunchValue,
-        NativeHome, Placeholder, SessionSettings,
+        AgentLaunchSpec, EgressProvider, LaunchAgent, LaunchPart, LaunchValue, NativeHome,
+        Placeholder, SessionSettings,
     },
 };
 use nessa_protocol::{
@@ -35,7 +35,7 @@ fn value(parts: &[LaunchPart]) -> LaunchValue {
 
 fn claude_launch() -> AgentLaunchSpec {
     AgentLaunchSpec {
-        agent: LaunchAgent::Claude,
+        agent: LaunchAgent::named("claude").unwrap(),
         version: "0.76.0".to_owned(),
         executable: "/opt/nessa/agents/claude/bin/claude-code-acp".to_owned(),
         arguments: Vec::new(),
@@ -86,7 +86,7 @@ fn claude_launch() -> AgentLaunchSpec {
 
 fn codex_launch() -> AgentLaunchSpec {
     AgentLaunchSpec {
-        agent: LaunchAgent::Codex,
+        agent: LaunchAgent::named("codex").unwrap(),
         version: "1.12.0".to_owned(),
         executable: "/opt/nessa/agents/codex/bin/codex-acp".to_owned(),
         provider: EgressProvider::Openai,
@@ -98,7 +98,7 @@ fn codex_launch() -> AgentLaunchSpec {
         )]),
         removed_credentials: vec!["OPENAI_API_KEY".to_owned(), "CODEX_API_KEY".to_owned()],
         session: SessionSettings::Codex {
-            codex_delivery: CodexDelivery::ConfigFile,
+            codex_delivery: nessa_agent_launch::vendors::CodexDelivery::ConfigFile,
             base_url: value(&[
                 LaunchPart::Placeholder(Placeholder::ModelBaseUrl),
                 LaunchPart::Literal("/openai/v1".to_owned()),

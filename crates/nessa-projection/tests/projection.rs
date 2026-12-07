@@ -2298,7 +2298,7 @@ fn a_bounded_view_keeps_every_question_and_review_it_lists() {
     )
     .unwrap();
     view.selection = Some(ConversationSelectionView {
-        agent: AgentId::Claude,
+        agent: AgentId::CLAUDE,
         model: model.as_str().to_owned(),
         approval_mode: ConversationApprovalMode::Full,
     });
@@ -2365,7 +2365,7 @@ fn a_retained_snapshot_keeps_the_provider_it_was_opened_under() {
     let id = ConversationId::new("00000000-0000-4000-8000-000000000890").unwrap();
     let mut snapshot = completed_snapshot("opened", vec![]);
     snapshot.provider =
-        ProviderIdentity::new(AgentId::Claude.provider_name(), "claude-model", "workspace")
+        ProviderIdentity::new(AgentId::CLAUDE.provider_name(), "claude-model", "workspace")
             .unwrap();
     let view = retained_view(
         &id,
@@ -2374,7 +2374,7 @@ fn a_retained_snapshot_keeps_the_provider_it_was_opened_under() {
         Uuid::from_u128(1),
     );
     let selection = view.selection.expect("the provider is the selection");
-    assert_eq!(selection.agent, AgentId::Claude);
+    assert_eq!(selection.agent, AgentId::CLAUDE);
     assert_eq!(selection.model, "claude-model");
     assert_eq!(selection.approval_mode, ConversationApprovalMode::Ask);
 }
@@ -2560,7 +2560,7 @@ fn authentication_recovery_keeps_independent_required_work_failure() {
 #[test]
 fn a_usage_limit_is_published_without_the_provider_failure_sentence() {
     let limit = nessa_sdk::application::agent_execution::agents::UsageLimit::timed_reset(
-        UsageLimitProvider::Claude,
+        UsageLimitProvider::of(nessa_protocol::agents::AgentId::CLAUDE),
         UsageLimitKind::FiveHour,
         1_800_000_000_000,
         Some(ProviderDiagnostic::new("You've hit your limit")),
@@ -2590,7 +2590,9 @@ fn a_usage_limit_is_published_without_the_provider_failure_sentence() {
     let usage = message.usage_limit.as_ref().expect("usage limit");
     assert_eq!(
         usage.provider,
-        nessa_protocol::conversation::view::ConversationUsageLimitProvider::Claude
+        nessa_protocol::conversation::view::ConversationUsageLimitProvider(
+            nessa_protocol::agents::AgentId::CLAUDE
+        )
     );
     assert_eq!(
         usage.recovery,
@@ -2669,14 +2671,16 @@ fn a_usage_limit_in_a_later_aggregate_error_is_published_without_a_provider_repo
     let usage = message.usage_limit.as_ref().expect("usage limit");
     assert_eq!(
         usage.provider,
-        nessa_protocol::conversation::view::ConversationUsageLimitProvider::Claude
+        nessa_protocol::conversation::view::ConversationUsageLimitProvider(
+            nessa_protocol::agents::AgentId::CLAUDE
+        )
     );
     assert_eq!(message.required_work_failed, Some(true));
 }
 
 fn weekly_limit() -> nessa_sdk::application::agent_execution::agents::UsageLimit {
     nessa_sdk::application::agent_execution::agents::UsageLimit::unknown(
-        UsageLimitProvider::Claude,
+        UsageLimitProvider::of(nessa_protocol::agents::AgentId::CLAUDE),
         UsageLimitKind::Unspecified,
         Some(ProviderDiagnostic::new("You've hit your weekly limit")),
     )
@@ -3863,7 +3867,7 @@ fn selection_and_runtime_replacements_own_revision_without_transcript_output() {
     let mut projection = projection();
     let initial = projection.read();
     let selection = ConversationSelectionView {
-        agent: AgentId::Claude,
+        agent: AgentId::CLAUDE,
         model: "test".into(),
         approval_mode: ConversationApprovalMode::Ask,
     };
@@ -3897,7 +3901,7 @@ fn selection_and_runtime_replacements_own_revision_without_transcript_output() {
     });
     assert_ne!(projection.read().revision, running.revision);
     projection.selection(ConversationSelectionView {
-        agent: AgentId::Codex,
+        agent: AgentId::CODEX,
         model: "other".into(),
         approval_mode: ConversationApprovalMode::Auto,
     });
@@ -4209,7 +4213,7 @@ fn publishing_mode_without_a_selection_does_not_invent_one() {
 fn model_selection_publishes_acknowledged_settings_in_one_revision() {
     let mut projection = projection();
     projection.selection(ConversationSelectionView {
-        agent: AgentId::Claude,
+        agent: AgentId::CLAUDE,
         model: "before".into(),
         approval_mode: ConversationApprovalMode::Auto,
     });
@@ -4222,7 +4226,7 @@ fn model_selection_publishes_acknowledged_settings_in_one_revision() {
     let after = projection.read();
     assert_ne!(after.revision, before.revision);
     let selection = after.selection.as_ref().unwrap();
-    assert_eq!(selection.agent, AgentId::Claude);
+    assert_eq!(selection.agent, AgentId::CLAUDE);
     assert_eq!(selection.model, "after");
     assert_eq!(selection.approval_mode, ConversationApprovalMode::Ask);
     assert_eq!(
@@ -4241,7 +4245,7 @@ fn model_selection_publishes_acknowledged_settings_in_one_revision() {
 fn pending_model_request_retains_confirmed_selection_and_has_its_own_revision() {
     let mut projection = projection();
     projection.selection(ConversationSelectionView {
-        agent: AgentId::Codex,
+        agent: AgentId::CODEX,
         model: "confirmed".into(),
         approval_mode: ConversationApprovalMode::Ask,
     });

@@ -128,7 +128,7 @@ fn conversation(org: &str, owner: &str, deleted: bool) -> Conversation {
             1,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
     );

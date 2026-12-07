@@ -561,6 +561,13 @@
       "destructive": false
     },
     {
+      "name": "agents.describe",
+      "params": null,
+      "grant": "server.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "agents.setNativeHooks",
       "params": "AgentsSetNativeHooksParams",
       "grant": "credential.manage",

@@ -686,7 +686,7 @@ impl SubscriptionFixture {
         self.metadata
             .create(
                 Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), format!("create-{id}"), 1)
-.unwrap(), AgentId::Claude, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask),
+.unwrap(), AgentId::CLAUDE, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask),
             )
             .await
             .unwrap();
@@ -1927,7 +1927,7 @@ async fn a_long_list_replays_in_frames_then_sends_only_what_changed() {
             .metadata
             .create(
                 Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), format!("create-{id}"), created as u64)
-.unwrap(), AgentId::Claude, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask),
+.unwrap(), AgentId::CLAUDE, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask),
             )
             .await
             .unwrap();
@@ -4980,7 +4980,7 @@ impl CatalogFixture {
     async fn switch(&self, on: bool) {
         self.hooks
             .set(crate::agents::application::NativeHooksChange {
-                agent: crate::agents::application::NativeHooksAgent::Claude,
+                agent: crate::agents::application::NativeHooksAgent::named("claude").unwrap(),
                 enabled: on,
                 request_id: format!("request-{on}"),
                 organization_id: "organization".into(),

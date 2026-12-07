@@ -87,10 +87,6 @@ export const FIELD_COLORS = [
   "#55555b",
 ] as const
 
-/** The agents the picker can show on its card: the two it offers, and the
- * Local AI that is listed but cannot be chosen yet. */
-export type FigureId = "claude" | "codex" | "local"
-
 /**
  * What the light does for where setup is.
  *

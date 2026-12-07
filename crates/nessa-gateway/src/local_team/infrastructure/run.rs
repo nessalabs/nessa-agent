@@ -12,8 +12,7 @@ use nessa_agent_launch::protocol::{
     HelperAnswer, HelperRefusal, HelperRequest, MintRefusal, MintRequest, HELPER_VERSION,
 };
 use nessa_agent_launch::spec::{
-    codex_config_file, fixed_text, launch_spec, process_environment, LaunchAgent, Placeholder,
-    SessionSettings, CODEX_CONFIG_FILE,
+    config_file, launch_spec, process_environment, LaunchAgent, Placeholder,
 };
 use nessa_conversation::application::{LeaseRelease, LocalTeamRuns, SandboxFuture, SandboxRun};
 use nessa_deployment::LeaseTerm;
@@ -335,10 +334,7 @@ impl LocalTeamHost {
 
 impl HarnessHost for LocalTeamHost {
     fn model_credential_helper(&self) -> Option<String> {
-        match launch_spec(self.launch).session {
-            SessionSettings::Claude { api_key_helper } => fixed_text(&api_key_helper),
-            SessionSettings::Codex { .. } => None,
-        }
+        launch_spec(self.launch).session.credential_helper()
     }
 
     fn paths_here(&self) -> bool {
@@ -384,8 +380,8 @@ impl HarnessHost for LocalTeamHost {
             Placeholder::TurnHome => home.clone(),
             Placeholder::EgressProxy => String::new(),
         };
-        if let Some(text) = codex_config_file(&spec, &at) {
-            std::fs::write(native_home.join(CODEX_CONFIG_FILE), text).map_err(unavailable)?;
+        if let Some((name, text)) = config_file(&spec, &at) {
+            std::fs::write(native_home.join(name), text).map_err(unavailable)?;
         }
         let environment =
             process_environment(&spec, inherited, &native_home.to_string_lossy(), &at);

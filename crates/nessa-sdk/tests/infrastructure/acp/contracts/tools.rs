@@ -71,7 +71,7 @@ impl StandInGrants for ForwardingGrants {
 }
 
 /// The frames Claude ACP 0.76.0 sent for MCP calls, recorded live.
-const RECORDING: &str = include_str!("../../claude_acp/tools/fixtures/mcp_live_frames.json");
+const RECORDING: &str = include_str!("../vendors/claude/tools/fixtures/mcp_live_frames.json");
 
 /// #435, through the worker, on Claude's recorded frames: the structured
 /// result a stand-in forwarded under a call's id is appended to that call's
@@ -116,7 +116,7 @@ async fn a_forwarded_structured_result_reaches_the_completed_update_of_its_call(
     forwarded.record_arguments(left_id.clone(), "mcptest", left.clone());
     assert_eq!(forwarded.arguments_len(), 3);
     config.stand_ins = StandInSessions::granted_by(Arc::new(ForwardingGrants(forwarded.clone())));
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -206,7 +206,7 @@ async fn arguments_left_by_a_worker_that_exits_do_not_reach_the_next_generation(
     );
     assert_eq!(forwarded.arguments_len(), 1);
     config.stand_ins = StandInSessions::granted_by(Arc::new(ForwardingGrants(forwarded.clone())));
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),

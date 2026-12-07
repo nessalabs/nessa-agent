@@ -2,7 +2,7 @@ import type {
   AgentInstallations,
   InstallationOutcome,
 } from "../application/agent-installations"
-import { AGENT_CHOICES, type AgentId } from "../model/onboarding"
+import { agentChoice, type AgentId } from "../model/onboarding"
 import { useAgentDownloads } from "./use-agent-downloads"
 import { LoaderCircle } from "lucide-react"
 
@@ -34,8 +34,7 @@ export function installationOutcomeText(
 
 const megabytes = (bytes: number) => `${Math.ceil(bytes / 1_000_000)} MB`
 
-const agentName = (agent: AgentId) =>
-  AGENT_CHOICES.find((choice) => choice.id === agent)?.name ?? agent
+const agentName = (agent: AgentId) => agentChoice(agent)?.name ?? agent
 
 const ROW_ACTION =
   "rounded-full px-3 py-1 nessa-text-3 text-foreground bg-muted transition-[background-color,transform] duration-150 ease-out hover:bg-accent focus-visible:bg-accent active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50"

@@ -35,10 +35,10 @@ fn handler(config: &mut AcpConfig, mode: &str, agent: &str) -> Arc<ManualClock> 
     config.clock = clock.clone();
     clock
 }
-fn deleting(mode: &str) -> (TempDir, ClaudeAcpProvider, Arc<ManualClock>) {
+fn deleting(mode: &str) -> (TempDir, AcpBinding<Claude>, Arc<ManualClock>) {
     let (root, mut config, model) = test_acp_configuration(mode, 16);
     let clock = handler(&mut config, mode, "claude");
-    let provider = ClaudeAcpProvider::new(
+    let provider = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -81,7 +81,7 @@ async fn asked(root: &TempDir, method: &str) {
 /// what the delete waits for would leave it waiting for ever; a minute of
 /// real time turns that into a failure, and is never what answers it.
 async fn deleting_while(
-    provider: &ClaudeAcpProvider,
+    provider: &AcpBinding<Claude>,
     moving: impl std::future::Future<Output = ()>,
 ) -> Result<ProviderSessionDeletion, AgentError> {
     let (answer, ()) = timeout(Duration::from_secs(60), async {
@@ -200,7 +200,7 @@ async fn an_agent_that_cannot_be_launched_is_a_typed_launch_failure() {
     let (_root, mut config, model) = test_acp_configuration("advertised", 16);
     config.executable =
         ExecutableUseSnapshot::unmanaged(PathBuf::from("/nonexistent/nessa-agent-for-deletion"));
-    let provider = ClaudeAcpProvider::new(
+    let provider = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -218,7 +218,7 @@ async fn codex_archives_on_delete_so_a_successful_delete_is_reported_archived() 
     let _process_slot = process_test_slot().await;
     let (root, mut config, model) = codex_configuration("advertised", 16);
     handler(&mut config, "advertised", "codex");
-    let provider = CodexAcpProvider::new(
+    let provider = AcpBinding::<Codex>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -238,7 +238,7 @@ async fn a_codex_deletion_launch_keeps_hooks_suppressed_when_the_switch_is_on() 
     let _process_slot = process_test_slot().await;
     let (root, mut config, model) = codex_configuration("advertised", 16);
     handler(&mut config, "advertised", "codex");
-    let provider = CodexAcpProvider::new(
+    let provider = AcpBinding::<Codex>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -263,7 +263,7 @@ async fn opencode_claims_nothing_about_a_successful_delete_but_that_it_was_ackno
     let _process_slot = process_test_slot().await;
     let (root, mut config, model) = opencode_configuration("advertised", 16);
     handler(&mut config, "advertised", "opencode");
-    let provider = OpencodeAcpProvider::new(
+    let provider = AcpBinding::<Opencode>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -362,7 +362,7 @@ async fn a_listing_larger_than_the_protocol_frame_is_still_read() {
     // About 2.8 MB in one frame, against a protocol bound of 1 MiB.
     handler(&mut config, "list-large+refuse", "claude");
     config.max_incoming_frame_bytes = 1024 * 1024;
-    let provider = ClaudeAcpProvider::new(
+    let provider = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -515,7 +515,7 @@ async fn a_deletion_abandoned_mid_exchange_still_stops_its_agent_and_releases_it
     // Opencode's binding launches in a private home of its own.
     let (root, mut config, model) = opencode_configuration("stall", 16);
     handler(&mut config, "stall", "opencode");
-    let provider = OpencodeAcpProvider::new(
+    let provider = AcpBinding::<Opencode>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -544,7 +544,7 @@ async fn a_binding_settles_once_an_abandoned_deletion_has_released_its_home() {
     let _process_slot = process_test_slot().await;
     let (root, mut config, model) = opencode_configuration("stall", 16);
     handler(&mut config, "stall", "opencode");
-    let provider = OpencodeAcpProvider::new(
+    let provider = AcpBinding::<Opencode>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -572,7 +572,7 @@ async fn an_outstanding_deletion_is_reported_until_its_process_stops() {
     let _process_slot = process_test_slot().await;
     let (root, mut config, model) = opencode_configuration("stall", 16);
     handler(&mut config, "stall", "opencode");
-    let provider = OpencodeAcpProvider::new(
+    let provider = AcpBinding::<Opencode>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),

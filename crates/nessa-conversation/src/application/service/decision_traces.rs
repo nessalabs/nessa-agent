@@ -315,7 +315,7 @@ mod tests {
         traces.asked(
             &telemetry,
             &conversation,
-            Some(AgentId::Claude),
+            Some(AgentId::CLAUDE),
             &first,
             Some(DecisionSettings::default()),
         );

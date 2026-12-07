@@ -6,7 +6,13 @@ rust-version = "1.85"
 publish = false
 description = "Names and bounds the SDK, the protocol and the gateway all use: no IO, no runtime, no dependencies"
 
+[features]
+agent-rename-check = []
+
 [dependencies]
+
+[dev-dependencies]
+serde_json = "1"
 
 [lints]
 workspace = true

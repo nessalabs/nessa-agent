@@ -53,12 +53,20 @@ fn verified_on() -> Date {
 #[test]
 fn every_provider_round_trips_through_the_one_name_it_is_written_as() {
     for (provider, name) in [
-        (ModelProvider::OpenAi, "openai"),
-        (ModelProvider::Anthropic, "anthropic"),
-        (ModelProvider::Opencode, "opencode"),
+        (ModelProvider::try_from("openai").unwrap(), "openai"),
+        (ModelProvider::try_from("anthropic").unwrap(), "anthropic"),
+        (ModelProvider::try_from("opencode").unwrap(), "opencode"),
+        (ModelProvider::try_from("kiro").unwrap(), "kiro"),
     ] {
         assert_eq!(provider.as_str(), name, "{provider:?}");
-        assert_eq!(ModelProvider::try_from(name).unwrap(), provider, "{name}");
+    }
+    for agent in nessa_types::agents::all() {
+        let provider = ModelProvider::of(agent);
+        assert_eq!(provider.as_str(), agent.catalog_provider, "{}", agent.name);
+        assert_eq!(
+            ModelProvider::try_from(agent.catalog_provider),
+            Ok(provider)
+        );
     }
     // Opencode is the gateway, not the harness: a catalogue that named the
     // harness instead would be asking for a provider this domain has never
@@ -69,16 +77,16 @@ fn every_provider_round_trips_through_the_one_name_it_is_written_as() {
 #[test]
 fn model_identity_is_provider_scoped_and_preserves_exact_ids() {
     assert_ne!(
-        model(ModelProvider::OpenAi, true).key(),
-        model(ModelProvider::Anthropic, true).key()
+        model(ModelProvider::try_from("openai").unwrap(), true).key(),
+        model(ModelProvider::try_from("anthropic").unwrap(), true).key()
     );
     for invalid in ["", " leading", "has space", "line\n", "control\0"] {
         assert!(ModelProvider::try_from(invalid).is_err());
-        assert!(ModelKey::new(ModelProvider::OpenAi, invalid.into()).is_err());
+        assert!(ModelKey::new(ModelProvider::try_from("openai").unwrap(), invalid.into()).is_err());
     }
     assert_ne!(
-        ModelKey::new(ModelProvider::OpenAi, "Model".into()).unwrap(),
-        ModelKey::new(ModelProvider::OpenAi, "model".into()).unwrap()
+        ModelKey::new(ModelProvider::try_from("openai").unwrap(), "Model".into()).unwrap(),
+        ModelKey::new(ModelProvider::try_from("openai").unwrap(), "model".into()).unwrap()
     );
 }
 
@@ -108,39 +116,39 @@ fn catalog_owns_the_uniqueness_boundary_and_requires_complete_verification_date(
         Catalog::new(
             verified_on(),
             vec![
-                model(ModelProvider::OpenAi, true),
-                model(ModelProvider::OpenAi, false)
+                model(ModelProvider::try_from("openai").unwrap(), true),
+                model(ModelProvider::try_from("openai").unwrap(), false)
             ]
         ),
         Err(MetadataError::Duplicate(_))
     ));
     assert!(Catalog::new(
         Date::new("2026-09".into()).unwrap(),
-        vec![model(ModelProvider::OpenAi, true)]
+        vec![model(ModelProvider::try_from("openai").unwrap(), true)]
     )
     .is_err());
     let catalog = Catalog::new(
         verified_on(),
         vec![
-            model(ModelProvider::OpenAi, true),
-            model(ModelProvider::Anthropic, false),
+            model(ModelProvider::try_from("openai").unwrap(), true),
+            model(ModelProvider::try_from("anthropic").unwrap(), false),
         ],
     )
     .unwrap();
     assert!(catalog
-        .find(model(ModelProvider::OpenAi, false).key())
+        .find(model(ModelProvider::try_from("openai").unwrap(), false).key())
         .unwrap()
         .features()
         .input()
         .image());
     assert!(!catalog
-        .find(model(ModelProvider::Anthropic, true).key())
+        .find(model(ModelProvider::try_from("anthropic").unwrap(), true).key())
         .unwrap()
         .features()
         .input()
         .image());
     assert!(catalog
-        .find(&ModelKey::new(ModelProvider::OpenAi, "missing".into()).unwrap())
+        .find(&ModelKey::new(ModelProvider::try_from("openai").unwrap(), "missing".into()).unwrap())
         .is_none());
 }
 
@@ -174,15 +182,27 @@ fn descriptions_require_a_name_source_and_valid_date_without_inventing_precision
 
 #[test]
 fn separate_catalogs_keep_independent_model_facts() {
-    let first = Catalog::new(verified_on(), vec![model(ModelProvider::OpenAi, true)]).unwrap();
-    let second = Catalog::new(verified_on(), vec![model(ModelProvider::OpenAi, false)]).unwrap();
+    let first = Catalog::new(
+        verified_on(),
+        vec![model(ModelProvider::try_from("openai").unwrap(), true)],
+    )
+    .unwrap();
+    let second = Catalog::new(
+        verified_on(),
+        vec![model(ModelProvider::try_from("openai").unwrap(), false)],
+    )
+    .unwrap();
     assert!(first.models()[0].features().input().image());
     assert!(!second.models()[0].features().input().image());
 }
 
 #[test]
 fn catalog_keeps_its_verification_date_and_reports_domain_failures() {
-    let catalog = Catalog::new(verified_on(), vec![model(ModelProvider::OpenAi, false)]).unwrap();
+    let catalog = Catalog::new(
+        verified_on(),
+        vec![model(ModelProvider::try_from("openai").unwrap(), false)],
+    )
+    .unwrap();
     assert_eq!(catalog.verified_on(), &verified_on());
     let invalid_date = MetadataError::from(Date::new("2026-02-30".into()).unwrap_err());
     let invalid_url = MetadataError::from(Url::new("relative").unwrap_err());
@@ -215,8 +235,8 @@ fn catalog_keeps_its_verification_date_and_reports_domain_failures() {
             Catalog::new(
                 verified_on(),
                 vec![
-                    model(ModelProvider::OpenAi, true),
-                    model(ModelProvider::OpenAi, false),
+                    model(ModelProvider::try_from("openai").unwrap(), true),
+                    model(ModelProvider::try_from("openai").unwrap(), false),
                 ],
             )
             .unwrap_err(),
@@ -230,7 +250,7 @@ fn catalog_keeps_its_verification_date_and_reports_domain_failures() {
 
 #[test]
 fn model_description_preserves_human_and_provider_metadata() {
-    let model = model(ModelProvider::Anthropic, true);
+    let model = model(ModelProvider::try_from("anthropic").unwrap(), true);
     assert_eq!(model.description().display_name(), "Test model");
     assert_eq!(model.description().knowledge_cutoff().as_str(), "2026-01");
     assert_eq!(
@@ -242,11 +262,15 @@ fn model_description_preserves_human_and_provider_metadata() {
 
 #[test]
 fn provider_names_parse_into_the_closed_provider_set() {
-    assert_eq!(ModelProvider::try_from("openai"), Ok(ModelProvider::OpenAi));
     assert_eq!(
-        ModelProvider::try_from("anthropic"),
-        Ok(ModelProvider::Anthropic)
+        ModelProvider::try_from("openai").unwrap().as_str(),
+        "openai"
     );
+    assert_eq!(
+        ModelProvider::try_from("anthropic").unwrap().as_str(),
+        "anthropic"
+    );
+    assert!(ModelProvider::try_from("gemini").is_err());
 }
 
 #[test]
@@ -327,12 +351,12 @@ fn an_image_is_checked_against_the_models_encodings_and_byte_limit() {
 #[test]
 fn image_limits_require_the_image_input_modality() {
     let limits = ImageInputLimits::new(vec![ImageMediaType::Png], 4, 1, 1, 1).unwrap();
-    let sees_images = model(ModelProvider::Anthropic, true);
+    let sees_images = model(ModelProvider::try_from("anthropic").unwrap(), true);
     assert_eq!(sees_images.image_input(), None);
     let recorded = sees_images.with_image_input(limits.clone()).unwrap();
     assert_eq!(recorded.image_input(), Some(&limits));
     assert!(matches!(
-        model(ModelProvider::Anthropic, false).with_image_input(limits),
+        model(ModelProvider::try_from("anthropic").unwrap(), false).with_image_input(limits),
         Err(MetadataError::Invalid {
             field: "image input",
             ..
@@ -406,12 +430,12 @@ fn effort_levels_keep_the_providers_order_and_refuse_none_or_a_repeat() {
 #[test]
 fn effort_levels_require_reasoning() {
     let levels = EffortLevels::new(vec![level("low"), level("high")]).unwrap();
-    let reasons = model_that_reasons(ModelProvider::Anthropic, false, true);
+    let reasons = model_that_reasons(ModelProvider::try_from("anthropic").unwrap(), false, true);
     assert_eq!(reasons.effort_levels(), None);
     let recorded = reasons.with_effort_levels(levels.clone()).unwrap();
     assert_eq!(recorded.effort_levels(), Some(&levels));
     assert!(matches!(
-        model(ModelProvider::Anthropic, false).with_effort_levels(levels),
+        model(ModelProvider::try_from("anthropic").unwrap(), false).with_effort_levels(levels),
         Err(MetadataError::Invalid {
             field: "reasoning effort",
             ..

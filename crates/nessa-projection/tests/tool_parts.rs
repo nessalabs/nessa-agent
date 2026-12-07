@@ -26,11 +26,11 @@ use serde_json::Value;
 
 const CODEX: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../nessa-sdk/tests/infrastructure/codex_acp/tools/fixtures/mcp_live_frames.json"
+    "/../nessa-sdk/tests/infrastructure/acp/vendors/codex/tools/fixtures/mcp_live_frames.json"
 ));
 const CLAUDE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../nessa-sdk/tests/infrastructure/claude_acp/tools/fixtures/mcp_live_frames.json"
+    "/../nessa-sdk/tests/infrastructure/acp/vendors/claude/tools/fixtures/mcp_live_frames.json"
 ));
 
 fn status(frame: &Value) -> Option<ToolStatus> {

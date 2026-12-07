@@ -212,7 +212,7 @@ export function TerminalResumeRows() {
               className="settings-terminal-rule-field"
               type="text"
               aria-label="Program"
-              placeholder="claude, nvim, or /path/to/program"
+              placeholder="nvim, or /path/to/program"
               aria-invalid={problem ? true : undefined}
               aria-describedby={problem ? problemId : undefined}
               data-terminal-resume-program=""

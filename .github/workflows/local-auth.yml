@@ -594,6 +594,14 @@ jobs:
       # The hostedSignIn step signs the phone's Rust path in through this example.
       - name: Build the hosted phone example
         run: cargo build -p nessa-device-client --example hosted_phone
+      # AGENT-003 (a), (c): how each agent is started and what it is told,
+      # against the recordings in verification/agents/golden.
+      - name: Compare agent launches with the golden recordings
+        run: pnpm agents:golden
+      # AGENT-007: with every descriptor string renamed, the golden captures,
+      # mapped back, still match.
+      - name: Compare the renamed build with the golden recordings
+        run: pnpm agents:renamed
       # The reset-boundary regression needs both engines, including WebKit's
       # ticking-clock path.
       - name: Run the scripted gateway checks in both browsers

@@ -4,14 +4,23 @@ use nessa_agent_launch::protocol::{
     RUNNER_NO_PROXY,
 };
 use nessa_agent_launch::spec::{
-    codex_config_file, environment, fingerprint, fixed_text, launch_spec, process_environment,
-    AgentLaunchSpec, CodexDelivery, EgressProvider, LaunchAgent, Placeholder, SessionSettings,
-    CLAUDE_ACP_VERSION, CODEX_ACP_VERSION, CODEX_DELIVERY, HELPER_TTL_MS,
+    config_file, environment, fingerprint, fixed_text, launch_spec, process_environment,
+    AgentLaunchSpec, EgressProvider, LaunchAgent, Placeholder, SessionSettings, HELPER_TTL_MS,
 };
+use nessa_agent_launch::vendors::{
+    claude::VERSION as CLAUDE_ACP_VERSION, codex::VERSION as CODEX_ACP_VERSION, CodexDelivery,
+    CODEX_DELIVERY,
+};
+
+fn codex_config_file(spec: &AgentLaunchSpec, at: &dyn Fn(Placeholder) -> String) -> Option<String> {
+    config_file(spec, at).map(|(_, text)| text)
+}
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-const AGENTS: [LaunchAgent; 2] = [LaunchAgent::Claude, LaunchAgent::Codex];
+fn agents() -> Vec<LaunchAgent> {
+    LaunchAgent::all().collect()
+}
 
 fn runner(slot: Placeholder) -> String {
     match slot {
@@ -110,7 +119,7 @@ fn assert_valid(validator: &jsonschema::Validator, instance: &Value) {
 #[test]
 fn every_launch_spec_matches_the_runner_schema() {
     let validator = validator("sandbox-runner.schema.json", "AgentLaunchSpec");
-    for agent in AGENTS {
+    for agent in agents() {
         let mut spec = serde_json::to_value(launch_spec(agent)).unwrap();
         assert_valid(&validator, &spec);
         spec["executable"] = json!("/usr/bin/agent");
@@ -208,7 +217,7 @@ fn the_turn_token_frames_match_their_schema() {
 
 #[test]
 fn a_spec_takes_nothing_about_the_turn_so_every_initiator_gets_the_same_fingerprint() {
-    for agent in AGENTS {
+    for agent in agents() {
         let first = launch_spec(agent);
         let second = launch_spec(agent);
         assert_eq!(first, second);
@@ -221,14 +230,14 @@ fn a_spec_takes_nothing_about_the_turn_so_every_initiator_gets_the_same_fingerpr
         assert_ne!(fingerprint(&changed), first.fingerprint);
     }
     assert_ne!(
-        launch_spec(LaunchAgent::Claude).fingerprint,
-        launch_spec(LaunchAgent::Codex).fingerprint
+        launch_spec(LaunchAgent::named("claude").unwrap()).fingerprint,
+        launch_spec(LaunchAgent::named("codex").unwrap()).fingerprint
     );
 }
 
 #[test]
 fn no_removed_credential_is_ever_set_by_either_launcher() {
-    for agent in AGENTS {
+    for agent in agents() {
         let spec = launch_spec(agent);
         assert!(!spec.removed_credentials.is_empty());
         for at in [&runner as &dyn Fn(Placeholder) -> String, &local] {
@@ -242,7 +251,7 @@ fn no_removed_credential_is_ever_set_by_either_launcher() {
 
 #[test]
 fn the_runner_sends_every_request_through_its_egress_proxy() {
-    for agent in AGENTS {
+    for agent in agents() {
         let env = whole(&launch_spec(agent), &runner);
         for name in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"] {
             assert_eq!(env[name], RUNNER_EGRESS_PROXY, "{agent:?} {name}");
@@ -258,7 +267,7 @@ fn the_runner_sends_every_request_through_its_egress_proxy() {
 
 #[test]
 fn the_local_launcher_sets_no_proxy_and_no_half_git_config() {
-    for agent in AGENTS {
+    for agent in agents() {
         let env = whole(&launch_spec(agent), &local);
         for name in [
             "HTTPS_PROXY",
@@ -278,7 +287,7 @@ fn the_local_launcher_sets_no_proxy_and_no_half_git_config() {
 
 #[test]
 fn claude_reaches_the_model_through_the_base_url_and_the_helper() {
-    let spec = launch_spec(LaunchAgent::Claude);
+    let spec = launch_spec(LaunchAgent::named("claude").unwrap());
     assert!(spec.arguments.is_empty());
     assert_eq!(spec.provider, EgressProvider::Anthropic);
     let env = whole(&spec, &runner);
@@ -307,7 +316,7 @@ fn claude_reaches_the_model_through_the_base_url_and_the_helper() {
 
 #[test]
 fn codex_gets_one_provider_entry_with_a_helper_command_in_its_config_file() {
-    let spec = launch_spec(LaunchAgent::Codex);
+    let spec = launch_spec(LaunchAgent::named("codex").unwrap());
     assert_eq!(spec.provider, EgressProvider::Openai);
     let SessionSettings::Codex {
         codex_delivery,
@@ -344,7 +353,7 @@ fn codex_gets_one_provider_entry_with_a_helper_command_in_its_config_file() {
     assert_eq!(*refresh_interval_ms, HELPER_TTL_MS);
     assert_eq!(spec.copy_out, ["sessions/**/*.jsonl"]);
     assert_eq!(
-        codex_config_file(&launch_spec(LaunchAgent::Claude), &runner),
+        codex_config_file(&launch_spec(LaunchAgent::named("claude").unwrap()), &runner),
         None
     );
 }
@@ -355,10 +364,11 @@ fn a_helper_path_with_quotes_or_backslashes_stays_one_toml_string() {
         Placeholder::TokenHelper => r#"C:\Program Files\Nessa "helper".exe"#.to_owned(),
         other => local(other),
     };
-    let config: toml::Value = codex_config_file(&launch_spec(LaunchAgent::Codex), &awkward)
-        .unwrap()
-        .parse()
-        .unwrap();
+    let config: toml::Value =
+        codex_config_file(&launch_spec(LaunchAgent::named("codex").unwrap()), &awkward)
+            .unwrap()
+            .parse()
+            .unwrap();
     assert_eq!(
         config["model_providers"]["nessa"]["auth"]["command"].as_str(),
         Some(r#"C:\Program Files\Nessa "helper".exe"#)
@@ -409,11 +419,12 @@ fn the_spec_names_the_versions_the_harnesses_install() {
         harness_pin("codex-acp", "@agentclientprotocol/codex-acp"),
         CODEX_ACP_VERSION
     );
-    for agent in AGENTS {
+    for agent in agents() {
         let spec = launch_spec(agent);
-        let pinned = match agent {
-            LaunchAgent::Claude => CLAUDE_ACP_VERSION,
-            LaunchAgent::Codex => CODEX_ACP_VERSION,
+        let pinned = match agent.agent().name() {
+            "claude" => CLAUDE_ACP_VERSION,
+            "codex" => CODEX_ACP_VERSION,
+            other => panic!("no pin for {other}"),
         };
         assert_eq!(spec.version, pinned);
     }
@@ -429,7 +440,7 @@ fn the_helper_is_asked_again_at_half_the_default_lease() {
 
 #[test]
 fn the_process_keeps_what_it_inherits_except_the_removed_credentials() {
-    for agent in AGENTS {
+    for agent in agents() {
         let spec = launch_spec(agent);
         let mut inherited: Vec<(String, String)> = spec
             .removed_credentials
@@ -452,5 +463,15 @@ fn the_process_keeps_what_it_inherits_except_the_removed_credentials() {
                 assert_eq!(whole[&name], value);
             }
         }
+    }
+}
+
+#[test]
+fn each_sandbox_launch_is_served_by_the_egress_its_descriptor_names() {
+    for agent in nessa_types::agents::AgentId::ALL {
+        let named = agent.descriptor().launch.sandbox_egress;
+        let launched = LaunchAgent::named(agent.name())
+            .map(|launch| serde_json::to_value(launch.provider()).unwrap());
+        assert_eq!(launched, named.map(Value::from), "{}", agent.name());
     }
 }

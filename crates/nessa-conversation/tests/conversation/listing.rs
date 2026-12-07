@@ -280,7 +280,7 @@ async fn stored_put(
             at,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
     );
@@ -333,7 +333,7 @@ fn put(listing: &Listing, id: &ConversationId, organization: &str, principal: &s
             at,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
     );
@@ -1714,7 +1714,7 @@ fn listed_record(organization: &str, principal: &str, deleted: bool) -> Conversa
             1,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
     );

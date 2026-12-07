@@ -673,44 +673,33 @@ fn is_disarmed_format_char(ch: char) -> bool {
     )
 }
 
-/// Recognize Claude Code or Codex from an OSC 0 / OSC 2 terminal title when no
-/// OSC 7501 records are active. Matches only known agent title forms (with
-/// optional leading spinner glyph) so ordinary shell paths or editor titles
-/// like `~/projects/claude` or `vim codex.ts` do not false-positive.
+/// Recognize an agent's interactive program from an OSC 0 / OSC 2 terminal
+/// title when no OSC 7501 records are active. Matches only the title forms its
+/// descriptor names (with optional leading spinner glyph), so ordinary shell
+/// paths or editor titles naming the agent do not false-positive.
 fn detect_title_app(title: &str) -> Option<String> {
     let trimmed = title.trim();
     if trimmed.is_empty() || trimmed.contains('/') || trimmed.contains('\\') {
         return None;
     }
-    // Strip optional leading non-ASCII status/spinner glyphs (e.g. `✳ `, `⠂ `).
     let stripped = trimmed
         .trim_start_matches(|c: char| !c.is_ascii_alphanumeric() && !c.is_ascii_whitespace())
         .trim_start();
     let lower = stripped.to_ascii_lowercase();
-    if lower == "claude"
-        || lower == "claude code"
-        || lower == "claude-code"
-        || lower.starts_with("claude code ")
-        || lower.starts_with("claude code:")
-        || lower.starts_with("claude code -")
-        || lower.starts_with("claude code —")
-        || lower.ends_with(" - claude code")
-        || lower.ends_with(" — claude code")
-    {
-        return Some("claude-code".to_owned());
-    }
-    if lower == "codex"
-        || lower == "openai-codex"
-        || lower.starts_with("codex ")
-        || lower.starts_with("codex:")
-        || lower.starts_with("codex -")
-        || lower.starts_with("codex —")
-        || lower.ends_with(" - codex")
-        || lower.ends_with(" — codex")
-    {
-        return Some("codex".to_owned());
-    }
-    None
+    nessa_types::agents::all()
+        .iter()
+        .filter_map(|agent| agent.launch.terminal_program.as_ref())
+        .find(|program| {
+            let name = program.name;
+            program.titles.contains(&lower.as_str())
+                || [" ", ":", " -", " \u{2014}"]
+                    .iter()
+                    .any(|after| lower.starts_with(&format!("{name}{after}")))
+                || [" - ", " \u{2014} "]
+                    .iter()
+                    .any(|before| lower.ends_with(&format!("{before}{name}")))
+        })
+        .map(|program| program.app.to_owned())
 }
 
 #[cfg(test)]

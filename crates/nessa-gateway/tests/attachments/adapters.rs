@@ -158,7 +158,7 @@ async fn ownership_by_its_access_policy(action: AccessAction) {
                 1,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("test-model").unwrap(),
             ConversationApprovalMode::Ask,
         ))
@@ -244,7 +244,7 @@ async fn ownership_the_policy_cannot_decide_is_unavailable() {
                 1,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("test-model").unwrap(),
             ConversationApprovalMode::Ask,
         ))

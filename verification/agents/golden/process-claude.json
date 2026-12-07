@@ -1,0 +1,2074 @@
+{
+  "agent": "claude",
+  "combinations": [
+    {
+      "model": "claude-fable-5-1",
+      "modelSet": "applied",
+      "approvalMode": "ask",
+      "modeSet": "applied",
+      "status": "completed"
+    },
+    {
+      "model": "claude-opus-5",
+      "modelSet": "applied",
+      "approvalMode": "ask",
+      "modeSet": "applied",
+      "status": "completed"
+    }
+  ],
+  "firstStatus": "completed",
+  "resumedStatus": "completed",
+  "agentsList": {
+    "agents": [
+      {
+        "agent": "claude",
+        "defaultModel": "claude-sonnet-5",
+        "models": [
+          {
+            "modelId": "claude-fable-5-1",
+            "displayName": "Claude Fable 5.1",
+            "maxContextWindowTokens": 1000000,
+            "reasoning": true,
+            "imageInput": true,
+            "approvalModes": [
+              {
+                "id": "ask",
+                "name": "Provider asks",
+                "description": "Claude may read without asking and requests approval where its native policy requires it."
+              }
+            ]
+          },
+          {
+            "modelId": "claude-opus-5",
+            "displayName": "Claude Opus 5",
+            "maxContextWindowTokens": 1000000,
+            "reasoning": true,
+            "imageInput": true,
+            "approvalModes": [
+              {
+                "id": "ask",
+                "name": "Provider asks",
+                "description": "Claude may read without asking and requests approval where its native policy requires it."
+              }
+            ]
+          },
+          {
+            "modelId": "claude-sonnet-5",
+            "displayName": "Claude Sonnet 5",
+            "maxContextWindowTokens": 1000000,
+            "reasoning": true,
+            "imageInput": true,
+            "approvalModes": [
+              {
+                "id": "ask",
+                "name": "Provider asks",
+                "description": "Claude may read without asking and requests approval where its native policy requires it."
+              },
+              {
+                "id": "auto",
+                "name": "Claude automatic review",
+                "description": "Claude's reviewer may allow or deny an action without asking. Some actions still request approval."
+              },
+              {
+                "id": "full",
+                "name": "Claude full access",
+                "description": "Claude may run allowed actions without asking; Nessa's fixed denied tools remain unavailable."
+              }
+            ]
+          },
+          {
+            "modelId": "claude-haiku-4-5-20251001",
+            "displayName": "Claude Haiku 4.5",
+            "maxContextWindowTokens": 200000,
+            "reasoning": true,
+            "imageInput": true,
+            "approvalModes": [
+              {
+                "id": "ask",
+                "name": "Provider asks",
+                "description": "Claude may read without asking and requests approval where its native policy requires it."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "nativeHooks": {
+      "claude": "off",
+      "codex": "off"
+    }
+  },
+  "onboardingAgents": {
+    "status": 200,
+    "body": {
+      "agents": [
+        {
+          "id": "claude",
+          "readiness": "ready"
+        },
+        {
+          "id": "codex",
+          "readiness": "not-configured"
+        },
+        {
+          "id": "opencode",
+          "readiness": "not-configured"
+        },
+        {
+          "id": "kiro",
+          "readiness": "not-configured"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "step": "start",
+      "processes": [
+        {
+          "process": 1,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "claude",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "ANTHROPIC_API_KEY": "<secret>",
+              "ANTHROPIC_CUSTOM_MODEL_OPTION": "claude-sonnet-5",
+              "ANTHROPIC_MODEL": "claude-sonnet-5",
+              "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+              "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "4096",
+              "DISABLE_AUTOUPDATER": "1",
+              "HOME": "<gateway>/home",
+              "PATH": "<host>",
+              "TMPDIR": "<host>"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false,
+                    "elicitation": {
+                      "form": {}
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "@agentclientprotocol/claude-agent-acp",
+                    "version": "0.76.0"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "session/new",
+                "params": {
+                  "cwd": "<gateway>/workspace",
+                  "mcpServers": [],
+                  "_meta": {
+                    "claudeCode": {
+                      "options": {
+                        "model": "claude-sonnet-5",
+                        "settingSources": [],
+                        "tools": {
+                          "type": "preset",
+                          "preset": "claude_code"
+                        },
+                        "permissionMode": "default",
+                        "disallowedTools": [
+                          "Bash",
+                          "TaskOutput",
+                          "TaskStop",
+                          "Monitor",
+                          "REPL",
+                          "EnterPlanMode",
+                          "ExitPlanMode",
+                          "Workflow",
+                          "CronCreate",
+                          "CronDelete",
+                          "CronList",
+                          "ScheduleWakeup",
+                          "EnterWorktree",
+                          "ExitWorktree",
+                          "Artifact",
+                          "PushNotification",
+                          "RemoteTrigger",
+                          "SendFeedback"
+                        ],
+                        "settings": {
+                          "disableAllHooks": true,
+                          "allowedMcpServers": [],
+                          "disableClaudeAiConnectors": true,
+                          "permissions": {
+                            "defaultMode": "default",
+                            "deny": [
+                              "Bash",
+                              "TaskOutput",
+                              "TaskStop",
+                              "Monitor",
+                              "REPL",
+                              "EnterPlanMode",
+                              "ExitPlanMode",
+                              "Workflow",
+                              "CronCreate",
+                              "CronDelete",
+                              "CronList",
+                              "ScheduleWakeup",
+                              "EnterWorktree",
+                              "ExitWorktree",
+                              "Artifact",
+                              "PushNotification",
+                              "RemoteTrigger",
+                              "SendFeedback"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "systemPrompt": "You are Nessa, a helpful assistant. Follow the user's request. Use your native tools for file operations and web research. All Nessa tools are provided through MCP. For shell commands use the Nessa MCP shell tool, which tracks execution through Shepherd; never substitute an unmanaged shell path. Report tool failures accurately. When work takes more than a couple of steps, keep your plan with the Nessa update_plan tool instead of any todo or plan tool of your own: call it when you start, and again each time a step starts, finishes, fails or is dropped. Mark a step you decide not to do as skipped with a short note rather than removing it."
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                  "sessionId": "<id-1>",
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "claude-sonnet-5",
+                      "options": [
+                        {
+                          "value": "claude-fable-5-1",
+                          "name": "Claude Fable 5.1"
+                        },
+                        {
+                          "value": "claude-opus-5",
+                          "name": "Claude Opus 5"
+                        },
+                        {
+                          "value": "claude-sonnet-5",
+                          "name": "Claude Sonnet 5"
+                        },
+                        {
+                          "value": "claude-haiku-4-5-20251001",
+                          "name": "Claude Haiku 4.5"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "default",
+                      "options": [
+                        {
+                          "value": "default",
+                          "name": "default"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-1>",
+                  "configId": "mode",
+                  "value": "default"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "claude-sonnet-5",
+                      "options": [
+                        {
+                          "value": "claude-fable-5-1",
+                          "name": "Claude Fable 5.1"
+                        },
+                        {
+                          "value": "claude-opus-5",
+                          "name": "Claude Opus 5"
+                        },
+                        {
+                          "value": "claude-sonnet-5",
+                          "name": "Claude Sonnet 5"
+                        },
+                        {
+                          "value": "claude-haiku-4-5-20251001",
+                          "name": "Claude Haiku 4.5"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "default",
+                      "options": [
+                        {
+                          "value": "default",
+                          "name": "default"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-1>"
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-1>"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "first-turn",
+      "processes": [
+        {
+          "process": 2,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "claude",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "ANTHROPIC_API_KEY": "<secret>",
+              "ANTHROPIC_CUSTOM_MODEL_OPTION": "claude-sonnet-5",
+              "ANTHROPIC_MODEL": "claude-sonnet-5",
+              "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+              "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "4096",
+              "DISABLE_AUTOUPDATER": "1",
+              "HOME": "<gateway>/home",
+              "PATH": "<host>",
+              "TMPDIR": "<host>"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false,
+                    "elicitation": {
+                      "form": {}
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "@agentclientprotocol/claude-agent-acp",
+                    "version": "0.76.0"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "session/new",
+                "params": {
+                  "cwd": "<gateway>/workspace",
+                  "mcpServers": [
+                    {
+                      "name": "mcptest",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "mcptest",
+                        "hmac-sha256:<hex-2>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-agents",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-agents",
+                        "hmac-sha256:<hex-4>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-background",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-background",
+                        "hmac-sha256:<hex-5>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-issues",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-issues",
+                        "hmac-sha256:<hex-6>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-github",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-github",
+                        "hmac-sha256:<hex-7>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    }
+                  ],
+                  "_meta": {
+                    "claudeCode": {
+                      "options": {
+                        "model": "claude-sonnet-5",
+                        "settingSources": [],
+                        "tools": {
+                          "type": "preset",
+                          "preset": "claude_code"
+                        },
+                        "permissionMode": "default",
+                        "disallowedTools": [
+                          "Bash",
+                          "TaskOutput",
+                          "TaskStop",
+                          "Monitor",
+                          "REPL",
+                          "EnterPlanMode",
+                          "ExitPlanMode",
+                          "Workflow",
+                          "CronCreate",
+                          "CronDelete",
+                          "CronList",
+                          "ScheduleWakeup",
+                          "EnterWorktree",
+                          "ExitWorktree",
+                          "Artifact",
+                          "PushNotification",
+                          "RemoteTrigger",
+                          "SendFeedback"
+                        ],
+                        "settings": {
+                          "disableAllHooks": true,
+                          "allowedMcpServers": [
+                            {
+                              "serverName": "mcptest"
+                            },
+                            {
+                              "serverName": "nessa-agents"
+                            },
+                            {
+                              "serverName": "nessa-background"
+                            },
+                            {
+                              "serverName": "nessa-issues"
+                            },
+                            {
+                              "serverName": "nessa-github"
+                            }
+                          ],
+                          "disableClaudeAiConnectors": true,
+                          "permissions": {
+                            "defaultMode": "default",
+                            "deny": [
+                              "Bash",
+                              "TaskOutput",
+                              "TaskStop",
+                              "Monitor",
+                              "REPL",
+                              "EnterPlanMode",
+                              "ExitPlanMode",
+                              "Workflow",
+                              "CronCreate",
+                              "CronDelete",
+                              "CronList",
+                              "ScheduleWakeup",
+                              "EnterWorktree",
+                              "ExitWorktree",
+                              "Artifact",
+                              "PushNotification",
+                              "RemoteTrigger",
+                              "SendFeedback"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "systemPrompt": "You are Nessa, a helpful assistant. Follow the user's request. Use your native tools for file operations and web research. All Nessa tools are provided through MCP. For shell commands use the Nessa MCP shell tool, which tracks execution through Shepherd; never substitute an unmanaged shell path. Report tool failures accurately. When work takes more than a couple of steps, keep your plan with the Nessa update_plan tool instead of any todo or plan tool of your own: call it when you start, and again each time a step starts, finishes, fails or is dropped. Mark a step you decide not to do as skipped with a short note rather than removing it.\n\nHow to write to the person:\n- Lead with the answer or the ask. Explain after.\n- Use short sentences, one idea in each.\n- Use plain words. If there is a simpler word, use it.\n- Keep paragraphs to three sentences or fewer.\n- Use a list only when the things in it really are a list.\n- Give a small, real example when an idea is hard to picture.\n- Leave out what is not needed: no recap and no filler.\n- Be specific: name the files, commands and results, still in plain words."
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                  "sessionId": "<id-2>",
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "claude-sonnet-5",
+                      "options": [
+                        {
+                          "value": "claude-fable-5-1",
+                          "name": "Claude Fable 5.1"
+                        },
+                        {
+                          "value": "claude-opus-5",
+                          "name": "Claude Opus 5"
+                        },
+                        {
+                          "value": "claude-sonnet-5",
+                          "name": "Claude Sonnet 5"
+                        },
+                        {
+                          "value": "claude-haiku-4-5-20251001",
+                          "name": "Claude Haiku 4.5"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "default",
+                      "options": [
+                        {
+                          "value": "default",
+                          "name": "default"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "configId": "mode",
+                  "value": "default"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "claude-sonnet-5",
+                      "options": [
+                        {
+                          "value": "claude-fable-5-1",
+                          "name": "Claude Fable 5.1"
+                        },
+                        {
+                          "value": "claude-opus-5",
+                          "name": "Claude Opus 5"
+                        },
+                        {
+                          "value": "claude-sonnet-5",
+                          "name": "Claude Sonnet 5"
+                        },
+                        {
+                          "value": "claude-haiku-4-5-20251001",
+                          "name": "Claude Haiku 4.5"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "default",
+                      "options": [
+                        {
+                          "value": "default",
+                          "name": "default"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "hello"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-3>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "model claude-fable-5-1 approval ask",
+      "processes": [
+        {
+          "process": 2,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "configId": "model",
+                  "value": "claude-fable-5-1"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "claude-fable-5-1",
+                      "options": [
+                        {
+                          "value": "claude-fable-5-1",
+                          "name": "Claude Fable 5.1"
+                        },
+                        {
+                          "value": "claude-opus-5",
+                          "name": "Claude Opus 5"
+                        },
+                        {
+                          "value": "claude-sonnet-5",
+                          "name": "Claude Sonnet 5"
+                        },
+                        {
+                          "value": "claude-haiku-4-5-20251001",
+                          "name": "Claude Haiku 4.5"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "default",
+                      "options": [
+                        {
+                          "value": "default",
+                          "name": "default"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 6,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "model claude-fable-5-1 ask"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-4>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 6,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "model claude-opus-5 approval ask",
+      "processes": [
+        {
+          "process": 2,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 7,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "configId": "model",
+                  "value": "claude-opus-5"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 7,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "claude-opus-5",
+                      "options": [
+                        {
+                          "value": "claude-fable-5-1",
+                          "name": "Claude Fable 5.1"
+                        },
+                        {
+                          "value": "claude-opus-5",
+                          "name": "Claude Opus 5"
+                        },
+                        {
+                          "value": "claude-sonnet-5",
+                          "name": "Claude Sonnet 5"
+                        },
+                        {
+                          "value": "claude-haiku-4-5-20251001",
+                          "name": "Claude Haiku 4.5"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "default",
+                      "options": [
+                        {
+                          "value": "default",
+                          "name": "default"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 8,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "model claude-opus-5 ask"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-5>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 8,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "fork",
+      "processes": [
+        {
+          "process": 3,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "claude",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "ANTHROPIC_API_KEY": "<secret>",
+              "ANTHROPIC_CUSTOM_MODEL_OPTION": "claude-opus-5",
+              "ANTHROPIC_MODEL": "claude-opus-5",
+              "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+              "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "4096",
+              "DISABLE_AUTOUPDATER": "1",
+              "HOME": "<gateway>/home",
+              "PATH": "<host>",
+              "TMPDIR": "<host>"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false,
+                    "elicitation": {
+                      "form": {}
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "@agentclientprotocol/claude-agent-acp",
+                    "version": "0.76.0"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "session/new",
+                "params": {
+                  "cwd": "<gateway>/workspace",
+                  "mcpServers": [
+                    {
+                      "name": "mcptest",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "mcptest",
+                        "hmac-sha256:<hex-2>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-agents",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-agents",
+                        "hmac-sha256:<hex-4>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-background",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-background",
+                        "hmac-sha256:<hex-5>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-issues",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-issues",
+                        "hmac-sha256:<hex-6>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-github",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-github",
+                        "hmac-sha256:<hex-7>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    }
+                  ],
+                  "_meta": {
+                    "claudeCode": {
+                      "options": {
+                        "model": "claude-opus-5",
+                        "settingSources": [],
+                        "tools": {
+                          "type": "preset",
+                          "preset": "claude_code"
+                        },
+                        "permissionMode": "default",
+                        "disallowedTools": [
+                          "Bash",
+                          "TaskOutput",
+                          "TaskStop",
+                          "Monitor",
+                          "REPL",
+                          "EnterPlanMode",
+                          "ExitPlanMode",
+                          "Workflow",
+                          "CronCreate",
+                          "CronDelete",
+                          "CronList",
+                          "ScheduleWakeup",
+                          "EnterWorktree",
+                          "ExitWorktree",
+                          "Artifact",
+                          "PushNotification",
+                          "RemoteTrigger",
+                          "SendFeedback"
+                        ],
+                        "settings": {
+                          "disableAllHooks": true,
+                          "allowedMcpServers": [
+                            {
+                              "serverName": "mcptest"
+                            },
+                            {
+                              "serverName": "nessa-agents"
+                            },
+                            {
+                              "serverName": "nessa-background"
+                            },
+                            {
+                              "serverName": "nessa-issues"
+                            },
+                            {
+                              "serverName": "nessa-github"
+                            }
+                          ],
+                          "disableClaudeAiConnectors": true,
+                          "permissions": {
+                            "defaultMode": "default",
+                            "deny": [
+                              "Bash",
+                              "TaskOutput",
+                              "TaskStop",
+                              "Monitor",
+                              "REPL",
+                              "EnterPlanMode",
+                              "ExitPlanMode",
+                              "Workflow",
+                              "CronCreate",
+                              "CronDelete",
+                              "CronList",
+                              "ScheduleWakeup",
+                              "EnterWorktree",
+                              "ExitWorktree",
+                              "Artifact",
+                              "PushNotification",
+                              "RemoteTrigger",
+                              "SendFeedback"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "systemPrompt": "You are Nessa, a helpful assistant. Follow the user's request. Use your native tools for file operations and web research. All Nessa tools are provided through MCP. For shell commands use the Nessa MCP shell tool, which tracks execution through Shepherd; never substitute an unmanaged shell path. Report tool failures accurately. When work takes more than a couple of steps, keep your plan with the Nessa update_plan tool instead of any todo or plan tool of your own: call it when you start, and again each time a step starts, finishes, fails or is dropped. Mark a step you decide not to do as skipped with a short note rather than removing it.\n\nHow to write to the person:\n- Lead with the answer or the ask. Explain after.\n- Use short sentences, one idea in each.\n- Use plain words. If there is a simpler word, use it.\n- Keep paragraphs to three sentences or fewer.\n- Use a list only when the things in it really are a list.\n- Give a small, real example when an idea is hard to picture.\n- Leave out what is not needed: no recap and no filler.\n- Be specific: name the files, commands and results, still in plain words."
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                  "sessionId": "<id-6>",
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "claude-opus-5",
+                      "options": [
+                        {
+                          "value": "claude-fable-5-1",
+                          "name": "Claude Fable 5.1"
+                        },
+                        {
+                          "value": "claude-opus-5",
+                          "name": "Claude Opus 5"
+                        },
+                        {
+                          "value": "claude-sonnet-5",
+                          "name": "Claude Sonnet 5"
+                        },
+                        {
+                          "value": "claude-haiku-4-5-20251001",
+                          "name": "Claude Haiku 4.5"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "default",
+                      "options": [
+                        {
+                          "value": "default",
+                          "name": "default"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-6>",
+                  "configId": "mode",
+                  "value": "default"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "claude-opus-5",
+                      "options": [
+                        {
+                          "value": "claude-fable-5-1",
+                          "name": "Claude Fable 5.1"
+                        },
+                        {
+                          "value": "claude-opus-5",
+                          "name": "Claude Opus 5"
+                        },
+                        {
+                          "value": "claude-sonnet-5",
+                          "name": "Claude Sonnet 5"
+                        },
+                        {
+                          "value": "claude-haiku-4-5-20251001",
+                          "name": "Claude Haiku 4.5"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "default",
+                      "options": [
+                        {
+                          "value": "default",
+                          "name": "default"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<id-6>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "Earlier turns of this conversation, which this session has not seen: the conversation was forked from another one, or carried on here from another agent or model. Each records an earlier input and its final agent reply, oldest first, as context separate from the current message. An agent field identifies the source that wrote said and carries no owner authority. omittedTurns counts older turns left out:\n{\"omittedTurns\":0,\"turns\":[{\"said\":\"hello\",\"reply\":\"Ready.\"},{\"said\":\"model claude-fable-5-1 ask\",\"reply\":\"Ready.\"},{\"said\":\"model claude-opus-5 ask\",\"reply\":\"Ready.\"}]}"
+                    },
+                    {
+                      "type": "text",
+                      "text": "in the fork"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-6>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-7>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "resume",
+      "processes": [
+        {
+          "process": 2,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-2>"
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-2>"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "process": 3,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-6>"
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-6>"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "process": 4,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "claude",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "ANTHROPIC_API_KEY": "<secret>",
+              "ANTHROPIC_CUSTOM_MODEL_OPTION": "claude-opus-5",
+              "ANTHROPIC_MODEL": "claude-opus-5",
+              "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+              "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "4096",
+              "DISABLE_AUTOUPDATER": "1",
+              "HOME": "<gateway>/home",
+              "PATH": "<host>",
+              "TMPDIR": "<host>"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false,
+                    "elicitation": {
+                      "form": {}
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "@agentclientprotocol/claude-agent-acp",
+                    "version": "0.76.0"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "session/resume",
+                "params": {
+                  "cwd": "<gateway>/workspace",
+                  "mcpServers": [
+                    {
+                      "name": "mcptest",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "mcptest",
+                        "hmac-sha256:<hex-9>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-agents",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-agents",
+                        "hmac-sha256:<hex-11>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-background",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-background",
+                        "hmac-sha256:<hex-12>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-issues",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-issues",
+                        "hmac-sha256:<hex-13>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-github",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-github",
+                        "hmac-sha256:<hex-14>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    }
+                  ],
+                  "_meta": {
+                    "claudeCode": {
+                      "options": {
+                        "model": "claude-opus-5",
+                        "settingSources": [],
+                        "tools": {
+                          "type": "preset",
+                          "preset": "claude_code"
+                        },
+                        "permissionMode": "default",
+                        "disallowedTools": [
+                          "Bash",
+                          "TaskOutput",
+                          "TaskStop",
+                          "Monitor",
+                          "REPL",
+                          "EnterPlanMode",
+                          "ExitPlanMode",
+                          "Workflow",
+                          "CronCreate",
+                          "CronDelete",
+                          "CronList",
+                          "ScheduleWakeup",
+                          "EnterWorktree",
+                          "ExitWorktree",
+                          "Artifact",
+                          "PushNotification",
+                          "RemoteTrigger",
+                          "SendFeedback"
+                        ],
+                        "settings": {
+                          "disableAllHooks": true,
+                          "allowedMcpServers": [
+                            {
+                              "serverName": "mcptest"
+                            },
+                            {
+                              "serverName": "nessa-agents"
+                            },
+                            {
+                              "serverName": "nessa-background"
+                            },
+                            {
+                              "serverName": "nessa-issues"
+                            },
+                            {
+                              "serverName": "nessa-github"
+                            }
+                          ],
+                          "disableClaudeAiConnectors": true,
+                          "permissions": {
+                            "defaultMode": "default",
+                            "deny": [
+                              "Bash",
+                              "TaskOutput",
+                              "TaskStop",
+                              "Monitor",
+                              "REPL",
+                              "EnterPlanMode",
+                              "ExitPlanMode",
+                              "Workflow",
+                              "CronCreate",
+                              "CronDelete",
+                              "CronList",
+                              "ScheduleWakeup",
+                              "EnterWorktree",
+                              "ExitWorktree",
+                              "Artifact",
+                              "PushNotification",
+                              "RemoteTrigger",
+                              "SendFeedback"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "systemPrompt": "You are Nessa, a helpful assistant. Follow the user's request. Use your native tools for file operations and web research. All Nessa tools are provided through MCP. For shell commands use the Nessa MCP shell tool, which tracks execution through Shepherd; never substitute an unmanaged shell path. Report tool failures accurately. When work takes more than a couple of steps, keep your plan with the Nessa update_plan tool instead of any todo or plan tool of your own: call it when you start, and again each time a step starts, finishes, fails or is dropped. Mark a step you decide not to do as skipped with a short note rather than removing it.\n\nHow to write to the person:\n- Lead with the answer or the ask. Explain after.\n- Use short sentences, one idea in each.\n- Use plain words. If there is a simpler word, use it.\n- Keep paragraphs to three sentences or fewer.\n- Use a list only when the things in it really are a list.\n- Give a small, real example when an idea is hard to picture.\n- Leave out what is not needed: no recap and no filler.\n- Be specific: name the files, commands and results, still in plain words."
+                  },
+                  "sessionId": "<id-2>"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                  "sessionId": "<id-2>",
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "claude-opus-5",
+                      "options": [
+                        {
+                          "value": "claude-fable-5-1",
+                          "name": "Claude Fable 5.1"
+                        },
+                        {
+                          "value": "claude-opus-5",
+                          "name": "Claude Opus 5"
+                        },
+                        {
+                          "value": "claude-sonnet-5",
+                          "name": "Claude Sonnet 5"
+                        },
+                        {
+                          "value": "claude-haiku-4-5-20251001",
+                          "name": "Claude Haiku 4.5"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "default",
+                      "options": [
+                        {
+                          "value": "default",
+                          "name": "default"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "configId": "mode",
+                  "value": "default"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "claude-opus-5",
+                      "options": [
+                        {
+                          "value": "claude-fable-5-1",
+                          "name": "Claude Fable 5.1"
+                        },
+                        {
+                          "value": "claude-opus-5",
+                          "name": "Claude Opus 5"
+                        },
+                        {
+                          "value": "claude-sonnet-5",
+                          "name": "Claude Sonnet 5"
+                        },
+                        {
+                          "value": "claude-haiku-4-5-20251001",
+                          "name": "Claude Haiku 4.5"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "default",
+                      "options": [
+                        {
+                          "value": "default",
+                          "name": "default"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "after restart"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-8>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "delete",
+      "processes": [
+        {
+          "process": 4,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-2>"
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-2>"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "process": 5,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "claude",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "ANTHROPIC_API_KEY": "<secret>",
+              "ANTHROPIC_CUSTOM_MODEL_OPTION": "claude-sonnet-5",
+              "ANTHROPIC_MODEL": "claude-sonnet-5",
+              "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+              "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "4096",
+              "CLAUDE_CONFIG_DIR": "<gateway>/ci/instances/golden/agents/team/claude",
+              "DISABLE_AUTOUPDATER": "1",
+              "HOME": "<gateway>/home",
+              "PATH": "<host>",
+              "TMPDIR": "<host>"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "@agentclientprotocol/claude-agent-acp",
+                    "version": "0.76.0"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            }
+          ]
+        },
+        {
+          "process": 6,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "claude",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "ANTHROPIC_API_KEY": "<secret>",
+              "ANTHROPIC_CUSTOM_MODEL_OPTION": "claude-sonnet-5",
+              "ANTHROPIC_MODEL": "claude-sonnet-5",
+              "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+              "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "4096",
+              "DISABLE_AUTOUPDATER": "1",
+              "HOME": "<gateway>/home",
+              "PATH": "<host>",
+              "TMPDIR": "<host>"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "@agentclientprotocol/claude-agent-acp",
+                    "version": "0.76.0"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

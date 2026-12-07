@@ -15,7 +15,7 @@ fn a_session_keeps_what_its_running_process_started_with_until_it_ends() {
     let launched =
         LaunchedAgentCredentials::new(Arc::new(Stored(Some(AgentCredentialKind::ApiKey))));
     assert_eq!(launched.started_with("chat"), None);
-    assert!(launched.read(AgentId::Claude).unwrap().is_some());
+    assert!(launched.read(AgentId::CLAUDE).unwrap().is_some());
     let first = launched.launched("chat", Some(AgentCredentialKind::ApiKey));
     assert_eq!(
         launched.started_with("chat"),

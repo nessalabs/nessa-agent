@@ -53,7 +53,7 @@ fn the_mcp_grants_are_never_configured() {
 #[test]
 fn agent_configuration_is_explicit_and_rejects_unknown_provider_switches() {
     let config: AgentsConfig = serde_json::from_str(one_agent()).unwrap();
-    let claude = config.runtime(AgentId::Claude).unwrap();
+    let claude = config.runtime(AgentId::CLAUDE).unwrap();
     assert!(claude.tools_enabled);
     // Whether an agent runs its own tools is stated, never defaulted: `false` is
     // the one value Codex cannot start on, so a default would have failed the
@@ -83,7 +83,7 @@ fn an_agent_is_started_by_a_command_and_its_arguments() {
     // said at all in the narrower shape.
     let value = r#"{"catalog":"/catalog.json","workspace":"/workspace","runtimes":{"codex":{"command":"/usr/local/bin/codex","args":["acp"],"model":"configured-model","toolsEnabled":true}}}"#;
     let config: AgentsConfig = serde_json::from_str(value).unwrap();
-    let codex = config.runtime(AgentId::Codex).unwrap();
+    let codex = config.runtime(AgentId::CODEX).unwrap();
     assert_eq!(
         codex.command.executable(),
         std::path::Path::new("/usr/local/bin/codex")
@@ -93,7 +93,7 @@ fn an_agent_is_started_by_a_command_and_its_arguments() {
     // asked about, so nothing here has to exist for the configuration to be
     // readable.
     assert!(codex.paths().is_empty());
-    assert_eq!(config.selected().unwrap(), AgentId::Codex);
+    assert_eq!(config.selected().unwrap(), AgentId::CODEX);
 }
 
 /// An absolute path as *this* platform spells one.
@@ -127,7 +127,7 @@ fn only_the_arguments_that_are_paths_are_this_machines_to_find() {
     });
     let config: AgentsConfig = serde_json::from_value(value).unwrap();
     assert_eq!(
-        config.runtime(AgentId::Claude).unwrap().paths(),
+        config.runtime(AgentId::CLAUDE).unwrap().paths(),
         [std::path::PathBuf::from(entry)]
     );
 }
@@ -136,7 +136,7 @@ fn only_the_arguments_that_are_paths_are_this_machines_to_find() {
 #[test]
 fn the_only_configured_agent_needs_no_choosing() {
     let config: AgentsConfig = serde_json::from_str(one_agent()).unwrap();
-    assert_eq!(config.selected().unwrap(), AgentId::Claude);
+    assert_eq!(config.selected().unwrap(), AgentId::CLAUDE);
 }
 
 #[cfg(unix)]
@@ -151,7 +151,7 @@ fn a_second_agent_makes_the_choice_between_them_a_thing_to_state() {
     assert!(config.selected().is_err());
     value["selected"] = serde_json::json!("codex");
     let config: AgentsConfig = serde_json::from_value(value).unwrap();
-    assert_eq!(config.selected().unwrap(), AgentId::Codex);
+    assert_eq!(config.selected().unwrap(), AgentId::CODEX);
 }
 
 #[cfg(unix)]
@@ -196,8 +196,8 @@ fn whether_an_agent_runs_its_own_tools_is_asked_of_that_agent_alone() {
         "claude":{"command":"/node","args":["/acp.js"],"model":"m","toolsEnabled":false},
         "codex":{"command":"/codex","args":["acp"],"model":"m","toolsEnabled":true}}}"#;
     let config: AgentsConfig = serde_json::from_str(value).unwrap();
-    assert!(!config.runtime(AgentId::Claude).unwrap().tools_enabled);
-    assert!(config.runtime(AgentId::Codex).unwrap().tools_enabled);
+    assert!(!config.runtime(AgentId::CLAUDE).unwrap().tools_enabled);
+    assert!(config.runtime(AgentId::CODEX).unwrap().tools_enabled);
 }
 
 #[cfg(unix)]
@@ -238,7 +238,7 @@ fn each_agent_inherits_the_directory_variables_it_resolves_its_own_configuration
             .collect()
     };
 
-    let opencode = inherited(AgentId::Opencode);
+    let opencode = inherited(AgentId::OPENCODE);
     // Shared composition gathers the XDG variables OpenCode would otherwise
     // resolve config, data, cache and state from. The OpenCode SDK adapter treats
     // these values as untrusted launch input and replaces all four with private
@@ -257,12 +257,12 @@ fn each_agent_inherits_the_directory_variables_it_resolves_its_own_configuration
         assert!(!opencode.contains(&key.to_owned()), "{opencode:?}");
     }
 
-    let claude = inherited(AgentId::Claude);
+    let claude = inherited(AgentId::CLAUDE);
     assert!(
         claude.contains(&"CLAUDE_CONFIG_DIR".to_owned()),
         "{claude:?}"
     );
-    let codex = inherited(AgentId::Codex);
+    let codex = inherited(AgentId::CODEX);
     assert!(codex.contains(&"CODEX_HOME".to_owned()), "{codex:?}");
     // The XDG variables are general-purpose, so shared composition collects them
     // only for OpenCode. An agent with a directory variable of its own has no
@@ -275,7 +275,7 @@ fn each_agent_inherits_the_directory_variables_it_resolves_its_own_configuration
     // them because it is not inherited: `agent_search_path` decides it and
     // `the_agent_is_launched_with_the_path_that_rule_chose` is what holds that
     // end. Passing `None` above is what makes this the inherited set alone.
-    for agent in [AgentId::Claude, AgentId::Codex, AgentId::Opencode] {
+    for agent in [AgentId::CLAUDE, AgentId::CODEX, AgentId::OPENCODE] {
         let shared = inherited(agent);
         for key in ["HOME", "USER", "LOGNAME", "TMPDIR"] {
             assert!(shared.contains(&key.to_owned()), "{agent:?}: {shared:?}");
@@ -327,7 +327,7 @@ fn two_agents(root: &Path, selected: &str, missing: AgentId) -> (AgentsConfig, s
     let workspace = root.join("workspace");
     nessa_local_storage::create_directory(&workspace).unwrap();
     let mut runtimes = serde_json::Map::new();
-    for agent in [AgentId::Claude, AgentId::Opencode] {
+    for agent in [AgentId::CLAUDE, AgentId::OPENCODE] {
         let command = root.join(agent.name());
         if agent != missing {
             std::fs::write(&command, "fixture").unwrap();
@@ -364,7 +364,7 @@ fn two_agents(root: &Path, selected: &str, missing: AgentId) -> (AgentsConfig, s
 #[test]
 fn an_agent_that_cannot_be_built_does_not_take_the_others_with_it() {
     let root = tempfile::tempdir().unwrap();
-    let (config, conversations) = two_agents(root.path(), "claude", AgentId::Opencode);
+    let (config, conversations) = two_agents(root.path(), "claude", AgentId::OPENCODE);
     nessa_local_storage::create_directory(&conversations).unwrap();
 
     let built = providers(
@@ -382,12 +382,12 @@ fn an_agent_that_cannot_be_built_does_not_take_the_others_with_it() {
     // Absent rather than present-and-broken: the conversation service answers a
     // missing agent with `AgentNotConfigured`, which reaches the one client that
     // asked for it and leaves every other conversation alone.
-    assert!(built.providers.contains_key(&AgentId::Claude));
-    assert!(!built.providers.contains_key(&AgentId::Opencode));
+    assert!(built.providers.contains_key(&AgentId::CLAUDE));
+    assert!(!built.providers.contains_key(&AgentId::OPENCODE));
     // Each agent built registers how it deletes its own record of a session,
     // at the one place composition registers them; one not built does not.
-    assert!(built.erasers.handles(AgentId::Claude));
-    assert!(!built.erasers.handles(AgentId::Opencode));
+    assert!(built.erasers.handles(AgentId::CLAUDE));
+    assert!(!built.erasers.handles(AgentId::OPENCODE));
 }
 
 /// Fixed composition builds every configured bundled provider.
@@ -399,11 +399,8 @@ fn an_agent_that_cannot_be_built_does_not_take_the_others_with_it() {
 #[test]
 fn every_configured_bundled_agent_that_can_be_built_is() {
     let root = tempfile::tempdir().unwrap();
-    // No agent left out, so nothing is missing: `AgentId::Claude` names an
-    // agent that is configured here, which is what makes this the both-built
-    // case rather than a second copy of the one above.
-    let (config, conversations) = two_agents(root.path(), "claude", AgentId::Claude);
-    std::fs::write(root.path().join(AgentId::Claude.name()), "fixture").unwrap();
+    let (config, conversations) = two_agents(root.path(), "claude", AgentId::CLAUDE);
+    std::fs::write(root.path().join(AgentId::CLAUDE.name()), "fixture").unwrap();
     nessa_local_storage::create_directory(&conversations).unwrap();
 
     let built = providers(
@@ -419,12 +416,12 @@ fn every_configured_bundled_agent_that_can_be_built_is() {
     )
     .unwrap();
     assert_eq!(built.providers.len(), 1);
-    assert!(built.providers.contains_key(&AgentId::Claude));
-    assert!(!built.providers.contains_key(&AgentId::Opencode));
+    assert!(built.providers.contains_key(&AgentId::CLAUDE));
+    assert!(!built.providers.contains_key(&AgentId::OPENCODE));
     // The fixed agents register their erasers here; OpenCode's is registered
     // where its current generation is resolved, not by this fixed build.
-    assert!(built.erasers.handles(AgentId::Claude));
-    assert!(!built.erasers.handles(AgentId::Opencode));
+    assert!(built.erasers.handles(AgentId::CLAUDE));
+    assert!(!built.erasers.handles(AgentId::OPENCODE));
 }
 
 /// Deleting Claude's own record of a session launches Claude with the
@@ -445,8 +442,8 @@ async fn claude_is_asked_to_delete_a_session_with_the_credential_read_then() {
         }
     }
     let root = tempfile::tempdir().unwrap();
-    let (config, conversations) = two_agents(root.path(), "claude", AgentId::Claude);
-    std::fs::write(root.path().join(AgentId::Claude.name()), "fixture").unwrap();
+    let (config, conversations) = two_agents(root.path(), "claude", AgentId::CLAUDE);
+    std::fs::write(root.path().join(AgentId::CLAUDE.name()), "fixture").unwrap();
     nessa_local_storage::create_directory(&conversations).unwrap();
     let built = providers(
         &config,
@@ -460,7 +457,7 @@ async fn claude_is_asked_to_delete_a_session_with_the_credential_read_then() {
         None,
     )
     .unwrap();
-    let Ok(ProviderSessionHandler::Ask(eraser)) = built.erasers.handler(Some(AgentId::Claude))
+    let Ok(ProviderSessionHandler::Ask(eraser)) = built.erasers.handler(Some(AgentId::CLAUDE))
     else {
         panic!("Claude's eraser is registered");
     };
@@ -493,8 +490,8 @@ fn packaged_opencode_policy_validates_against_the_catalog_nessa_ships() {
     }))
     .unwrap();
 
-    let runtime = config.runtime(AgentId::Opencode).unwrap();
-    let validated = validate_keyed_policy(AgentId::Opencode, &config, runtime).unwrap();
+    let runtime = config.runtime(AgentId::OPENCODE).unwrap();
+    let validated = validate_keyed_policy(AgentId::OPENCODE, &config, runtime).unwrap();
     assert_eq!(validated.model().key().model_id(), "opencode/minimax-m3");
 }
 
@@ -519,7 +516,7 @@ fn packaged_opencode_policy_validates_against_the_catalog_nessa_ships() {
 /// rather than an edit to this file.
 ///
 /// So this goes red the day somebody records limits for a Zen model, which is
-/// the day the comment on the declaration in `opencode_acp::sessions::binding`
+/// the day the comment on the declaration in `acp::vendors::opencode::sessions::binding`
 /// needs reading again. That is the point of it.
 // `image_limits` reads the catalog through `model`, which is Unix-only here.
 #[cfg(unix)]
@@ -548,7 +545,7 @@ fn no_opencode_model_nessa_ships_can_be_sent_an_image() {
         assert_eq!(
             image_limits(
                 &config,
-                &[&model_by_id(AgentId::Opencode, &config, model).unwrap()],
+                &[&model_by_id(AgentId::OPENCODE, &config, model).unwrap()],
             )
             .unwrap(),
             None,
@@ -575,7 +572,7 @@ fn a_deferred_managed_model_still_bounds_the_shared_image_store() {
     .unwrap();
 
     assert!(image_limits(&config, &[]).unwrap().is_some());
-    let current = model_by_id(AgentId::Opencode, &config, "opencode/minimax-m3").unwrap();
+    let current = model_by_id(AgentId::OPENCODE, &config, "opencode/minimax-m3").unwrap();
     assert_eq!(
         image_limits(&config, &[&current]).unwrap(),
         None,
@@ -592,7 +589,7 @@ fn a_deferred_managed_model_still_bounds_the_shared_image_store() {
 #[test]
 fn fixed_provider_composition_defers_opencode_without_marking_it_unavailable() {
     let root = tempfile::tempdir().unwrap();
-    let (config, conversations) = two_agents(root.path(), "claude", AgentId::Opencode);
+    let (config, conversations) = two_agents(root.path(), "claude", AgentId::OPENCODE);
     nessa_local_storage::create_directory(&conversations).unwrap();
 
     let built = providers(
@@ -607,7 +604,7 @@ fn fixed_provider_composition_defers_opencode_without_marking_it_unavailable() {
         None,
     )
     .unwrap();
-    assert!(!built.providers.contains_key(&AgentId::Opencode));
+    assert!(!built.providers.contains_key(&AgentId::OPENCODE));
     assert!(
         built.unavailable.is_empty(),
         "an agent that is merely not installed is not unstartable; it is not installed"
@@ -625,7 +622,7 @@ fn fixed_provider_composition_defers_opencode_without_marking_it_unavailable() {
 #[test]
 fn the_selected_agent_failing_to_build_is_still_fatal() {
     let root = tempfile::tempdir().unwrap();
-    let (config, conversations) = two_agents(root.path(), "opencode", AgentId::Opencode);
+    let (config, conversations) = two_agents(root.path(), "opencode", AgentId::OPENCODE);
     nessa_local_storage::create_directory(&conversations).unwrap();
 
     assert!(providers(
@@ -688,7 +685,7 @@ fn an_empty_variable_is_not_a_path() {
 #[test]
 fn the_agent_is_launched_with_the_path_that_rule_chose() {
     let launched = inherited_environment(
-        AgentId::Codex,
+        AgentId::CODEX,
         Some("/opt/homebrew/bin".into()),
         |key: &str| std::env::var_os(key),
     );
@@ -699,7 +696,7 @@ fn the_agent_is_launched_with_the_path_that_rule_chose() {
     // No path to hand over means none is named, rather than an empty one, which
     // would search the working directory the agent writes to.
     assert!(
-        !inherited_environment(AgentId::Codex, None, |key: &str| std::env::var_os(key))
+        !inherited_environment(AgentId::CODEX, None, |key: &str| std::env::var_os(key))
             .contains_key(OsStr::new("PATH"))
     );
 }

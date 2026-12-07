@@ -26,8 +26,9 @@ use nessa_sdk::domain::{
     model_metadata::entities::ModelMetadata,
 };
 use nessa_sdk::infrastructure::{
+    acp::binding::AcpBinding,
     acp::sessions::{McpServerList, StandInSessions},
-    claude_acp::sessions::ClaudeAcpProvider,
+    acp::vendors::claude::Claude,
 };
 use std::{
     collections::{BTreeMap, HashMap},
@@ -64,6 +65,7 @@ fn runtime() -> AgentRuntime {
         context_tokens: 100_000,
         output_tokens: 4096,
         tools_enabled: true,
+        mock: false,
     }
 }
 
@@ -450,7 +452,7 @@ async fn a_tools_disabled_agent_opens_and_deletes_with_a_server_saved() {
         acp.arguments = std::iter::once(fixtures.join(handler).into_os_string())
             .chain(arguments.iter().map(OsString::from))
             .collect();
-        ClaudeAcpProvider::new(
+        AcpBinding::<Claude>::new(
             acp,
             &anthropic_model(),
             TokenLimits::new(900, 100).unwrap(),
@@ -528,7 +530,7 @@ async fn turning_the_switch_on_reaches_the_next_claude_and_codex_provider() {
     let preferences = dependencies.native_hooks.clone();
     let claude = composed_provider(
         &dependencies,
-        nessa_protocol::agents::AgentId::Claude,
+        nessa_protocol::agents::AgentId::CLAUDE,
         "claude-sonnet-5",
         &workspace,
         &executable,
@@ -536,7 +538,7 @@ async fn turning_the_switch_on_reaches_the_next_claude_and_codex_provider() {
     );
     let codex = composed_provider(
         &dependencies,
-        nessa_protocol::agents::AgentId::Codex,
+        nessa_protocol::agents::AgentId::CODEX,
         "gpt-6-astra",
         &workspace,
         &executable,
@@ -544,7 +546,7 @@ async fn turning_the_switch_on_reaches_the_next_claude_and_codex_provider() {
     );
     let opencode = composed_provider(
         &dependencies,
-        nessa_protocol::agents::AgentId::Opencode,
+        nessa_protocol::agents::AgentId::OPENCODE,
         "opencode/minimax-m3",
         &workspace,
         &executable,
@@ -556,11 +558,11 @@ async fn turning_the_switch_on_reaches_the_next_claude_and_codex_provider() {
 
     for (agent, request_id) in [
         (
-            crate::agents::application::NativeHooksAgent::Claude,
+            crate::agents::application::NativeHooksAgent::named("claude").unwrap(),
             "claude-on",
         ),
         (
-            crate::agents::application::NativeHooksAgent::Codex,
+            crate::agents::application::NativeHooksAgent::named("codex").unwrap(),
             "codex-on",
         ),
     ] {
@@ -600,11 +602,11 @@ fn a_bundle_staged_under_a_new_directory_keeps_the_desktop_launch_identity() {
     let mut settings = RuntimeConfig::default();
     let mut identity = |release: &str| {
         let bundle = root.path().join(release).join("runtime");
-        for (command, entry) in AgentId::ALL
+        for adapter in AgentId::ALL
             .iter()
             .filter_map(|agent| bundled_launch(*agent))
         {
-            for name in [command, entry] {
+            for name in [adapter.command, adapter.entry] {
                 let path = bundle.join(name);
                 std::fs::create_dir_all(path.parent().unwrap()).unwrap();
                 std::fs::write(path, "").unwrap();
@@ -670,6 +672,7 @@ fn provider_dependencies(root: &Path) -> super::ProviderDependencies {
         telemetry: nessa_telemetry::Telemetry::off(),
         agent_clock: Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         team_homes: None,
+        gate: Arc::new(nessa_types::agents::launch::AdmitAll),
     }
 }
 
@@ -702,6 +705,7 @@ fn composed_provider(
         context_tokens: 100_000,
         output_tokens: 4096,
         tools_enabled: true,
+        mock: false,
     };
     super::build::provider(
         agent,
@@ -779,11 +783,11 @@ fn a_coordinators_job_is_told_after_the_channel_and_before_its_style() {
 fn a_team_launch_removes_every_credential_a_personal_launch_passes_on() {
     use nessa_agent_launch::spec::{launch_spec, LaunchAgent};
     for (agent, launched) in [
-        (AgentId::Claude, LaunchAgent::Claude),
-        (AgentId::Codex, LaunchAgent::Codex),
+        (AgentId::CLAUDE, LaunchAgent::named("claude").unwrap()),
+        (AgentId::CODEX, LaunchAgent::named("codex").unwrap()),
     ] {
         let removed = launch_spec(launched).removed_credentials;
-        for name in super::credential_names(agent) {
+        for name in agent.descriptor().credential_variables() {
             assert!(removed.iter().any(|kept| kept == name), "{agent:?} {name}");
         }
     }

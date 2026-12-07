@@ -1,15 +1,16 @@
 use nessa_agent_launch::spec::{
-    codex_config_file, launch_spec, process_environment, resolve, LaunchAgent, Placeholder,
-    SessionSettings, CODEX_CONFIG_FILE,
+    config_file, launch_spec, process_environment, resolve, LaunchAgent, Placeholder,
+    SessionSettings,
 };
 use serde_json::{json, Map, Value};
 
 fn main() {
     let mut arguments = std::env::args().skip(1);
-    let agent = match arguments.next().as_deref() {
-        Some("claude") => LaunchAgent::Claude,
-        Some("codex") => LaunchAgent::Codex,
-        other => {
+    let named = arguments.next();
+    let agent = match named.as_deref().and_then(LaunchAgent::named) {
+        Some(agent) => agent,
+        None => {
+            let other = named;
             eprintln!("usage: launch claude|codex PLACEHOLDERS_JSON NATIVE_HOME, not {other:?}");
             std::process::exit(2);
         }
@@ -44,8 +45,8 @@ fn main() {
         "environment": env,
         "arguments": spec.arguments.iter().map(|value| resolve(value, &at)).collect::<Vec<_>>(),
         "apiKeyHelper": api_key_helper,
-        "configFile": codex_config_file(&spec, &at)
-            .map(|text| json!({"name": CODEX_CONFIG_FILE, "text": text})),
+        "configFile": config_file(&spec, &at)
+            .map(|(name, text)| json!({"name": name, "text": text})),
     });
     println!("{answer}");
 }

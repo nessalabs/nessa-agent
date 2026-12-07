@@ -9,7 +9,12 @@ import type {
   AgentReadinessSource,
   ApiKeyAgent,
 } from "../application/ports"
-import { AGENT_CHOICES, type AgentId, type AgentReadiness } from "../model/onboarding"
+import {
+  agentChoice,
+  type AgentChoice,
+  type AgentId,
+  type AgentReadiness,
+} from "../model/onboarding"
 import { installationOutcomeText } from "./agent-downloads"
 import { AgentDownloadProgress } from "./agent-download-progress"
 import { useAgentDownloads } from "./use-agent-downloads"
@@ -20,7 +25,7 @@ export interface AgentSetupSource {
   readonly apiKeys?: AgentApiKeySink
   readonly readiness: AgentReadinessSource
   readonly installations: AgentInstallations
-  readonly signIn: (agent: "claude" | "codex") => Promise<void>
+  readonly signIn: (agent: AgentId) => Promise<void>
   readonly loginAvailable: () => Promise<boolean>
 }
 
@@ -46,10 +51,12 @@ const readinessText = (name: string): Record<AgentReadiness, string> => ({
   unknown: `Couldn’t check ${name}.`,
 })
 
-const keyHints: Partial<Record<ApiKeyAgent, string>> = {
-  opencode:
-    "OpenCode connects through Zen using your API key. Depending on the configured model, messages may be metered.",
-  kiro: "Kiro signs in with an API key from your Kiro account.",
+function keptKey(choice: AgentChoice): boolean {
+  return choice.description.credential === "kept"
+}
+
+function keptKeyOnly(choice: AgentChoice): boolean {
+  return keptKey(choice) && !choice.description.accountKinds.includes("folder")
 }
 
 /** A setup action never resends the message whose refusal opened this view. */
@@ -62,12 +69,13 @@ export function SelectedAgentSetup({
   recovery?: boolean
 }) {
   const source = React.useContext(Setup)
-  const choice = AGENT_CHOICES.find((choice) => choice.id === agent)
+  const choice = agentChoice(agent)
   if (!source || !choice) return null
   return (
     <SelectedSetup
       key={choice.id}
       agent={choice.id}
+      choice={choice}
       name={choice.name}
       source={source}
       recovery={recovery}
@@ -77,11 +85,13 @@ export function SelectedAgentSetup({
 
 function SelectedSetup({
   agent,
+  choice,
   name,
   source,
   recovery,
 }: {
   agent: AgentId
+  choice: AgentChoice
   name: string
   source: AgentSetupSource
   recovery: boolean
@@ -143,11 +153,9 @@ function SelectedSetup({
     !loginFailed
   )
     return null
-  // OpenCode and Kiro sign in with a key only. Claude takes one too, so where
-  // this host cannot open Claude's own sign-in the key is the way to make it ready.
-  const keyOnly = agent === "opencode" || agent === "kiro"
+  const keyOnly = keptKeyOnly(choice)
   const keyAgent: ApiKeyAgent | undefined =
-    keyOnly || (agent === "claude" && loginAvailable === false) ? agent : undefined
+    keyOnly || (keptKey(choice) && loginAvailable === false) ? agent : undefined
   const primary =
     readiness === "not-installed" && offer && !offer.installed ? (
       <AgentActionButton
@@ -217,7 +225,7 @@ function SelectedSetup({
           <AgentApiKeyForm
             agent={keyAgent}
             agentName={name}
-            hint={keyHints[keyAgent]}
+            hint={choice.description.keyHint}
             onSave={credentials.save}
             onSaved={check}
           />

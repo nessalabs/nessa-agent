@@ -440,8 +440,6 @@ test(
   "a clone with no harness installed is told what to run, and writes nothing",
   unixOnly,
   () => {
-    // A copy of this script with the checked-in catalog beside it and no
-    // node_modules: exactly what someone has a minute after `git clone`.
     const checkout = mkdtempSync(join(tmpdir(), "nessa-fresh-clone-"))
     mkdirSync(join(checkout, "scripts"), { recursive: true })
     mkdirSync(join(checkout, "crates/nessa-sdk/data"), { recursive: true })
@@ -449,6 +447,11 @@ test(
     copyFileSync(
       join(root, "crates/nessa-sdk/data/models.json"),
       join(checkout, "crates/nessa-sdk/data/models.json"),
+    )
+    mkdirSync(join(checkout, "protocol/defaults"), { recursive: true })
+    copyFileSync(
+      join(root, "protocol/defaults/agents-described.json"),
+      join(checkout, "protocol/defaults/agents-described.json"),
     )
     const data = temporaryRoot()
     const output = execFileSync(

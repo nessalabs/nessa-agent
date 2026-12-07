@@ -22,46 +22,33 @@ use super::{
 use crate::agents::application::{AgentCredential, AgentCredentialKind, ProbeFailure};
 use nessa_agent_install::domain::HostPlatform;
 use nessa_protocol::agents::AgentId;
+use nessa_types::agents::launch::ApiKeyLaunch;
 
-/// What differs between the keyed agents. Everything else about them is the
-/// same path.
+/// A keyed agent: one whose descriptor says how it runs on a kept API key.
+/// Everything else about the keyed agents is the same path.
+#[derive(Clone, Copy)]
 pub(super) struct KeyedAgent {
     pub(super) agent: AgentId,
-    pub(super) name: &'static str,
-    default_model: &'static str,
-    pub(super) credential_variable: &'static str,
-    context_tokens: u32,
-    output_tokens: u32,
-    pub(super) model_per_conversation: bool,
+    pub(super) launch: &'static ApiKeyLaunch,
 }
 
-pub(super) const KEYED_AGENTS: [KeyedAgent; 2] = [
-    KeyedAgent {
-        agent: AgentId::Opencode,
-        name: "OpenCode",
-        default_model: "opencode/minimax-m3",
-        credential_variable: "OPENCODE_API_KEY",
-        context_tokens: 100_000,
-        output_tokens: 4096,
-        model_per_conversation: false,
-    },
-    KeyedAgent {
-        agent: AgentId::Kiro,
-        name: "Kiro",
-        default_model: "kiro_default",
-        credential_variable: "KIRO_API_KEY",
-        context_tokens: 120_000,
-        output_tokens: 8192,
-        model_per_conversation: true,
-    },
-];
-
-pub(super) fn keyed(agent: AgentId) -> Option<&'static KeyedAgent> {
-    KEYED_AGENTS.iter().find(|keyed| keyed.agent == agent)
+pub(super) fn keyed(agent: AgentId) -> Option<KeyedAgent> {
+    agent
+        .descriptor()
+        .launch
+        .api_key
+        .as_ref()
+        .map(|launch| KeyedAgent { agent, launch })
 }
 
 pub(super) fn is_keyed(agent: AgentId) -> bool {
     keyed(agent).is_some()
+}
+
+/// Whether `agent`'s current keyed profile is warmed up when the gateway
+/// starts.
+pub(super) fn warms_up_at_start(agent: AgentId) -> bool {
+    keyed(agent).is_some_and(|spec| spec.launch.warm_up_at_start)
 }
 
 /// The one static answer composition uses for every decision about one keyed
@@ -74,7 +61,7 @@ pub(super) enum EffectiveKeyedProfile {
 }
 
 pub(super) struct KeyedProfile {
-    spec: &'static KeyedAgent,
+    spec: KeyedAgent,
     launch: KeyedLaunchPolicy,
     runtime: KeyedRuntimePolicy,
     credential: KeyedCredentialMode,
@@ -97,6 +84,7 @@ struct KeyedRuntimePolicy {
     tools_enabled: bool,
     context_tokens: u32,
     output_tokens: u32,
+    mock: bool,
 }
 
 pub(super) enum KeyedCredentialMode {
@@ -117,11 +105,12 @@ impl EffectiveKeyedProfile {
         packaged: bool,
         host: &HostPlatform,
     ) -> Vec<(AgentId, Self)> {
-        KEYED_AGENTS
+        AgentId::ALL
             .iter()
+            .filter_map(|agent| keyed(*agent))
             .map(|spec| {
                 let captured = (!packaged)
-                    .then(|| std::env::var_os(spec.credential_variable))
+                    .then(|| std::env::var_os(spec.launch.variable))
                     .flatten();
                 (
                     spec.agent,
@@ -151,21 +140,22 @@ impl EffectiveKeyedProfile {
         Self::standalone(spec, config, captured_environment)
     }
 
-    fn packaged(spec: &'static KeyedAgent, config: &AgentsConfig) -> Self {
+    fn packaged(spec: KeyedAgent, config: &AgentsConfig) -> Self {
         let arguments = installed_arguments(spec.agent);
         let runtime = match config.runtime(spec.agent) {
             Some(explicit) if explicit.args != arguments => {
                 return Self::InvalidPolicy(format!(
                     "managed {} arguments must be exactly {arguments:?}",
-                    spec.name
+                    spec.agent.descriptor().display_name
                 ));
             }
             Some(explicit) => KeyedRuntimePolicy::from(explicit),
             None => KeyedRuntimePolicy {
-                model: spec.default_model.into(),
+                model: spec.launch.default_model.into(),
                 tools_enabled: true,
-                context_tokens: spec.context_tokens,
-                output_tokens: spec.output_tokens,
+                context_tokens: spec.launch.context_tokens,
+                output_tokens: spec.launch.output_tokens,
+                mock: false,
             },
         };
         Self::validated(
@@ -178,7 +168,7 @@ impl EffectiveKeyedProfile {
     }
 
     fn standalone(
-        spec: &'static KeyedAgent,
+        spec: KeyedAgent,
         config: &AgentsConfig,
         captured_environment: Option<OsString>,
     ) -> Self {
@@ -205,7 +195,7 @@ impl EffectiveKeyedProfile {
     }
 
     fn validated(
-        spec: &'static KeyedAgent,
+        spec: KeyedAgent,
         config: &AgentsConfig,
         launch: KeyedLaunchPolicy,
         runtime: KeyedRuntimePolicy,
@@ -243,7 +233,7 @@ impl EffectiveKeyedProfile {
 }
 
 impl KeyedProfile {
-    pub(super) fn spec(&self) -> &'static KeyedAgent {
+    pub(super) fn spec(&self) -> KeyedAgent {
         self.spec
     }
 
@@ -272,6 +262,19 @@ impl KeyedProfile {
         }
     }
 
+    /// The runtime of a profile that runs the agent's mock: it needs no
+    /// installation and no credential, and its command is the mock's, which
+    /// the provider builder finds on the agent's search path.
+    pub(super) fn mock_runtime(&self) -> Option<AgentRuntime> {
+        let mock = self.spec.agent.descriptor().mock_command?;
+        self.runtime.mock.then(|| {
+            self.runtime.runtime(
+                ExecutableUseSnapshot::unmanaged(PathBuf::from(mock)),
+                self.launch.arguments().to_vec(),
+            )
+        })
+    }
+
     pub(super) fn explicit_runtime(&self) -> Option<AgentRuntime> {
         match &self.launch {
             KeyedLaunchPolicy::Explicit { command, arguments } => {
@@ -298,6 +301,7 @@ impl KeyedRuntimePolicy {
             args,
             model: self.model.clone(),
             tools_enabled: self.tools_enabled,
+            mock: self.mock,
             context_tokens: self.context_tokens,
             output_tokens: self.output_tokens,
         }
@@ -311,6 +315,7 @@ impl From<&AgentRuntime> for KeyedRuntimePolicy {
             tools_enabled: runtime.tools_enabled,
             context_tokens: runtime.context_tokens,
             output_tokens: runtime.output_tokens,
+            mock: runtime.mock,
         }
     }
 }

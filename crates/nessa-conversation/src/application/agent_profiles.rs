@@ -93,8 +93,10 @@ impl ProfileRefusal {
     }
 }
 
+/// Whether a team chat can run `agent`: one a sandbox runs behind the model
+/// egress.
 pub fn team_agent(agent: AgentId) -> bool {
-    matches!(agent, AgentId::Claude | AgentId::Codex)
+    agent.descriptor().launch.sandbox_egress.is_some()
 }
 
 pub struct ProfileFacts<'a> {

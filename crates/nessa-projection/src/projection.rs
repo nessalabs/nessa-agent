@@ -34,10 +34,7 @@ use nessa_sdk::application::agent_execution::permissions::{
     ApprovalRuleReference, CancellationOrigin, DeclinedReview, PermissionCancellation,
 };
 use nessa_sdk::application::agent_execution::{
-    agents::{
-        owed_turn_ids, resumed_request, AgentError, UsageLimit, UsageLimitProvider,
-        UsageLimitRecovery,
-    },
+    agents::{owed_turn_ids, resumed_request, AgentError, UsageLimit, UsageLimitRecovery},
     executions::{ExecutionEvent, ExecutionUpdate, SubmissionMode},
     sessions::{
         CommittedSession, CommittedStatus, CurrentLease, CurrentLeaseState, InvocationRecord,
@@ -741,10 +738,7 @@ fn published_usage_limit(record: &InvocationRecord) -> Option<ConversationUsageL
 
 fn conversation_usage_limit(limit: &UsageLimit) -> ConversationUsageLimit {
     ConversationUsageLimit {
-        provider: match limit.provider() {
-            UsageLimitProvider::Claude => ConversationUsageLimitProvider::Claude,
-            UsageLimitProvider::Codex => ConversationUsageLimitProvider::Codex,
-        },
+        provider: ConversationUsageLimitProvider(limit.provider().agent()),
         recovery: match limit.recovery() {
             UsageLimitRecovery::TimedReset => ConversationUsageLimitRecovery::TimedReset,
             UsageLimitRecovery::UserAction => ConversationUsageLimitRecovery::UserAction,

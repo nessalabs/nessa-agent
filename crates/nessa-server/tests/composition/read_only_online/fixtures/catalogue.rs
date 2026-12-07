@@ -40,7 +40,7 @@ pub(super) async fn serve(setup: &Setup, metadata: Arc<LocalConversationStore>) 
                     1,
                 )
                 .unwrap(),
-                AgentId::Claude,
+                AgentId::CLAUDE,
                 ConversationModelId::new("model").unwrap(),
                 ConversationApprovalMode::Ask,
             ))
