@@ -327,13 +327,15 @@ async fn interrupted_grant_copy_reuses_the_saved_record_prefix_and_grant_cursor(
         .cache
         .commit_grant_entries(receiver, "grant-log", 1, &[])
         .unwrap();
-    let frame = || PendingGrant {
-        incarnation: "grant-log".into(),
-        position: 2,
-        entries: vec![(conversation.to_owned(), false, Some("read".to_owned()), 2)],
-        copying: vec![conversation.to_owned()],
-        next: 0,
-        receipt: Arc::new(()),
+    let frame = || {
+        PendingGrant::stage(
+            "grant-log".to_owned(),
+            2,
+            vec![(conversation.to_owned(), false, Some("read".to_owned()), 2)],
+            &[],
+            true,
+            None,
+        )
     };
     let (endpoint, gateway) = peer(|socket| while socket.read_text().is_some() {});
     drop(connect(&endpoint));

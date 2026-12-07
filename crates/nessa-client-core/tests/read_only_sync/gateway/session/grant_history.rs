@@ -112,7 +112,6 @@ async fn a_ready_chat_copies_before_a_newly_shared_history_finishes() {
     warm_grant_fixture(false).await;
 }
 
-#[cfg(feature = "joined-record-pilot")]
 #[tokio::test]
 async fn a_newer_grant_frame_removes_a_partial_history_before_copying_the_next() {
     warm_grant_fixture(true).await;
@@ -151,9 +150,7 @@ async fn warm_grant_fixture(revoke: bool) {
     let (view_queued, wait_for_queued_view) = mpsc::channel();
     let wait_for_queued_view = Mutex::new(wait_for_queued_view);
     let (read_order, observe_order) = mpsc::channel();
-    #[cfg(feature = "joined-record-pilot")]
     let (hot_served, wait_for_hot) = mpsc::channel();
-    #[cfg(feature = "joined-record-pilot")]
     let wait_for_hot = Mutex::new(wait_for_hot);
     let stop = ReadStop::new();
     let complete = stop.clone();
@@ -179,6 +176,7 @@ async fn warm_grant_fixture(revoke: bool) {
                 }
                 product_method::CONVERSATION_RECORDS_PAGE => {
                     let page = cold_pages.fetch_add(1, Ordering::SeqCst);
+                    assert_eq!(read.params["request"]["after"], page.to_string());
                     if page == 0 {
                         send_ready_view.send(()).unwrap();
                         wait_for_queued_view
@@ -186,7 +184,6 @@ async fn warm_grant_fixture(revoke: bool) {
                             .unwrap()
                             .recv_timeout(TEST_IO_BUDGET)
                             .unwrap();
-                        #[cfg(feature = "joined-record-pilot")]
                         wait_for_hot
                             .lock()
                             .unwrap()
@@ -252,7 +249,6 @@ async fn warm_grant_fixture(revoke: bool) {
                             2,
                             &[(HOT, false), (cold.stream().as_str(), false)],
                         );
-                        #[cfg(feature = "joined-record-pilot")]
                         {
                             let accept = &accept;
                             let handle_cold = &handle_cold;
@@ -267,7 +263,15 @@ async fn warm_grant_fixture(revoke: bool) {
                     if cold_pages.load(Ordering::SeqCst) == 1 && !dispatched_hot {
                         dispatched_hot = true;
                         read_order.send("hot").unwrap();
-                        #[cfg(feature = "joined-record-pilot")]
+                        if !revoke {
+                            for position in 3..=5 {
+                                frame(
+                                    &mut grants,
+                                    position,
+                                    &[(HOT, false), (cold.stream().as_str(), false), (NEXT, true)],
+                                );
+                            }
+                        }
                         hot_served.send(()).unwrap();
                     }
                     if revoke && hot_heads == 9 {
@@ -276,9 +280,6 @@ async fn warm_grant_fixture(revoke: bool) {
                     }
                     continue;
                 }
-                #[cfg(not(feature = "joined-record-pilot"))]
-                handle_cold(&mut grants, &read);
-                #[cfg(feature = "joined-record-pilot")]
                 panic!(
                     "grant socket served unexpected cold record operation: {}",
                     read.method
@@ -300,7 +301,7 @@ async fn warm_grant_fixture(revoke: bool) {
         &mut Vec::new(),
         |ids| {
             if revoke {
-                assert_eq!(ids, &[cold_id.clone()]);
+                assert_eq!(ids, std::slice::from_ref(&cold_id));
                 withdrawal.send(()).unwrap();
             }
         },
@@ -314,6 +315,15 @@ async fn warm_grant_fixture(revoke: bool) {
     assert_eq!(result, Err(ReadFailure::Stopped));
     assert_eq!(observe_order.try_recv().unwrap(), "hot");
     assert_eq!(observe_order.try_recv().unwrap(), "cold");
+    let durable = Connection::open_with_flags(&database, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let position: i64 = durable
+        .query_row(
+            "SELECT position FROM grant_cursors WHERE receiver = 'receiver'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(position, if revoke { 3 } else { 5 });
     let still_shared = if revoke { NEXT } else { &cold_id };
     assert!(cache
         .has_conversation("receiver", &ConversationId::new(still_shared).unwrap())
@@ -337,7 +347,6 @@ async fn warm_grant_fixture(revoke: bool) {
     }
 }
 
-#[cfg(feature = "joined-record-pilot")]
 #[test]
 fn warm_grant_uses_a_product_slot_returned_by_an_existing_view() {
     use nessa_protocol::pairing::socket::NATIVE_CONNECTION_CAPACITY;

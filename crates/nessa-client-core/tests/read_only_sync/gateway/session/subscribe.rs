@@ -1432,5 +1432,6 @@ fn grant_frame(socket: &mut PeerSocket, position: usize, entry: Option<(&str, bo
     );
 }
 
+#[cfg(feature = "joined-record-pilot")]
 #[path = "grant_history.rs"]
 mod grant_history;

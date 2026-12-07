@@ -22,7 +22,7 @@ pub(in crate::retained) enum Fetched {
 }
 
 pub(in crate::retained) struct GrantCopy {
-    pub(in crate::retained) frame: Arc<()>,
+    pub(in crate::retained) grant: Arc<()>,
     pub(in crate::retained) conversation: ConversationId,
     pub(in crate::retained) receiver: Id,
     pub(in crate::retained) saved: Option<CachedProgress>,
@@ -43,9 +43,11 @@ impl ProductRead {
     }
 }
 
+type ProductReply<Request> = (Request, Result<Fetched, ReadFailure>);
+
 enum WorkerReply {
     ConnectionFailed(ReadFailure),
-    Read(Box<(ProductRead, Result<Fetched, ReadFailure>)>),
+    Read(Box<ProductReply<ProductRead>>),
 }
 
 pub(in crate::retained) struct ProductBackfill<'scope> {
@@ -213,7 +215,7 @@ impl<'scope> ProductBackfill<'scope> {
 
     pub(in crate::retained) fn receive_grant(
         &mut self,
-    ) -> Result<Option<(GrantCopy, Result<Fetched, ReadFailure>)>, ReadFailure> {
+    ) -> Result<Option<ProductReply<GrantCopy>>, ReadFailure> {
         let reply = self.receive_result()?;
         if reply.is_some() {
             self.pending = None;
@@ -224,9 +226,7 @@ impl<'scope> ProductBackfill<'scope> {
         }
     }
 
-    fn receive_result(
-        &mut self,
-    ) -> Result<Option<(ProductRead, Result<Fetched, ReadFailure>)>, ReadFailure> {
+    fn receive_result(&mut self) -> Result<Option<ProductReply<ProductRead>>, ReadFailure> {
         if self.stopped() {
             return Ok(None);
         }
