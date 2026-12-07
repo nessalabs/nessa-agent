@@ -1,0 +1,3354 @@
+[
+  {
+    "name": "1940-baseline-direct",
+    "route": "direct",
+    "revision": "5072008811a6a3426feee040b6f932cb0ab893a4",
+    "executableSha256": "5b9bbd724c2608003c00fb30c4a4eee8ee1bbe25c3bce95e31869c6291b863ab",
+    "browser": "153.0.8010.12",
+    "environment": {
+      "checkout": "5072008811a6a3426feee040b6f932cb0ab893a4",
+      "source_tree": "c1c701547f86f4427cf0d101878c9005210f3179",
+      "transport": "direct",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "5b9bbd724c2608003c00fb30c4a4eee8ee1bbe25c3bce95e31869c6291b863ab",
+      "fixture_sha256": "3ce7e6f1fd51ac4869f800c19fe2837213484c41c0ad6abb58b2e65220570edb",
+      "observation_patch_sha256": "22bd768f2dee675bef481ae4d9a0e87082ce6fd4498e886166980811b4191328",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10"
+    },
+    "exit": "1",
+    "completePlanned": [
+      3,
+      3
+    ],
+    "committedRecords": 9,
+    "durableRecords": 9,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "error": null,
+        "firstTcpAfterRestoreMs": 150.4028410000028,
+        "allTcpAfterRestoreMs": [
+          150.4028410000028,
+          369.3275020000001
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1075.0742385000049,
+          1529.974238499999,
+          1761.3742385000223
+        ],
+        "lastPaintAfterRestoreMs": 1761.3742385000223,
+        "lastPaintAfterTcpMs": 1610.9713975000195,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.31101549999948475,
+        "linkRestoreAfterCutMs": null,
+        "originCommitObservationAfterCutMs": null,
+        "offlineAttemptAcceptsAfterCutMs": [],
+        "offlineAttemptDestructionsAfterCutMs": [],
+        "firstDestructionToRestoreMs": null,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": false,
+        "forcedRelayAtEnd": false
+      },
+      {
+        "session": 2,
+        "error": null,
+        "firstTcpAfterRestoreMs": 197.08367100000032,
+        "allTcpAfterRestoreMs": [
+          197.08367100000032,
+          414.02038100000937
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1130.959313000014,
+          1356.459313000014,
+          1825.5593129999907
+        ],
+        "lastPaintAfterRestoreMs": 1825.5593129999907,
+        "lastPaintAfterTcpMs": 1628.4756419999903,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.39482000000134576,
+        "linkRestoreAfterCutMs": null,
+        "originCommitObservationAfterCutMs": null,
+        "offlineAttemptAcceptsAfterCutMs": [],
+        "offlineAttemptDestructionsAfterCutMs": [],
+        "firstDestructionToRestoreMs": null,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": false,
+        "forcedRelayAtEnd": false
+      },
+      {
+        "session": 3,
+        "error": null,
+        "firstTcpAfterRestoreMs": 117.25214300001971,
+        "allTcpAfterRestoreMs": [
+          117.25214300001971,
+          334.7641730000032
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1068.0388189999794,
+          1543.8388189999678,
+          1725.9388190000027
+        ],
+        "lastPaintAfterRestoreMs": 1725.9388190000027,
+        "lastPaintAfterTcpMs": 1608.686675999983,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.31091999998898245,
+        "linkRestoreAfterCutMs": null,
+        "originCommitObservationAfterCutMs": null,
+        "offlineAttemptAcceptsAfterCutMs": [],
+        "offlineAttemptDestructionsAfterCutMs": [],
+        "firstDestructionToRestoreMs": null,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": false,
+        "forcedRelayAtEnd": false
+      }
+    ],
+    "rawReport": "raw/1940-baseline-direct/reconnect.json"
+  },
+  {
+    "name": "1940-baseline-relay",
+    "route": "relay",
+    "revision": "5072008811a6a3426feee040b6f932cb0ab893a4",
+    "executableSha256": "5b9bbd724c2608003c00fb30c4a4eee8ee1bbe25c3bce95e31869c6291b863ab",
+    "browser": "153.0.8010.12",
+    "environment": {
+      "checkout": "5072008811a6a3426feee040b6f932cb0ab893a4",
+      "source_tree": "c1c701547f86f4427cf0d101878c9005210f3179",
+      "transport": "relay",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "5b9bbd724c2608003c00fb30c4a4eee8ee1bbe25c3bce95e31869c6291b863ab",
+      "fixture_sha256": "3ce7e6f1fd51ac4869f800c19fe2837213484c41c0ad6abb58b2e65220570edb",
+      "observation_patch_sha256": "22bd768f2dee675bef481ae4d9a0e87082ce6fd4498e886166980811b4191328",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10"
+    },
+    "exit": "1",
+    "completePlanned": [
+      3,
+      3
+    ],
+    "committedRecords": 9,
+    "durableRecords": 9,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "error": null,
+        "firstTcpAfterRestoreMs": 135.28415700000187,
+        "allTcpAfterRestoreMs": [
+          135.28415700000187,
+          474.8683500000043
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1349.1316629999928,
+          1804.9316630000394,
+          2064.131662999993
+        ],
+        "lastPaintAfterRestoreMs": 2064.131662999993,
+        "lastPaintAfterTcpMs": 1928.847505999991,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.45543000000179745,
+        "linkRestoreAfterCutMs": null,
+        "originCommitObservationAfterCutMs": null,
+        "offlineAttemptAcceptsAfterCutMs": [],
+        "offlineAttemptDestructionsAfterCutMs": [],
+        "firstDestructionToRestoreMs": null,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": true,
+        "forcedRelayAtEnd": true
+      },
+      {
+        "session": 2,
+        "error": null,
+        "firstTcpAfterRestoreMs": 96.3013670000073,
+        "allTcpAfterRestoreMs": [
+          96.3013670000073,
+          434.0772100000031
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1314.2395600000018,
+          1749.9395600000134,
+          2013.7395600000018
+        ],
+        "lastPaintAfterRestoreMs": 2013.7395600000018,
+        "lastPaintAfterTcpMs": 1917.4381929999945,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.32002499999362044,
+        "linkRestoreAfterCutMs": null,
+        "originCommitObservationAfterCutMs": null,
+        "offlineAttemptAcceptsAfterCutMs": [],
+        "offlineAttemptDestructionsAfterCutMs": [],
+        "firstDestructionToRestoreMs": null,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": true,
+        "forcedRelayAtEnd": true
+      },
+      {
+        "session": 3,
+        "error": null,
+        "firstTcpAfterRestoreMs": 57.573787999979686,
+        "allTcpAfterRestoreMs": [
+          57.573787999979686,
+          396.3542219999945
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1320.0929610000167,
+          1698.392961000005,
+          1970.6929609999934
+        ],
+        "lastPaintAfterRestoreMs": 1970.6929609999934,
+        "lastPaintAfterTcpMs": 1913.1191730000137,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.4490850000001956,
+        "linkRestoreAfterCutMs": null,
+        "originCommitObservationAfterCutMs": null,
+        "offlineAttemptAcceptsAfterCutMs": [],
+        "offlineAttemptDestructionsAfterCutMs": [],
+        "firstDestructionToRestoreMs": null,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": true,
+        "forcedRelayAtEnd": true
+      }
+    ],
+    "rawReport": "raw/1940-baseline-relay/reconnect.json"
+  },
+  {
+    "name": "1940-candidate-direct",
+    "route": "direct",
+    "revision": "9309b6d3f9c775090b8de84f9dbedd744dba2e38",
+    "executableSha256": "f3754cf4cafbabc80bf18a3465c396be7b515d9c25645d1253ce63ec3a8f9419",
+    "browser": "153.0.8010.12",
+    "environment": {
+      "checkout": "9309b6d3f9c775090b8de84f9dbedd744dba2e38",
+      "source_tree": "d2895af42aa7da59229e349ce8a564c763ae8bde",
+      "transport": "direct",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "f3754cf4cafbabc80bf18a3465c396be7b515d9c25645d1253ce63ec3a8f9419",
+      "fixture_sha256": "3ce7e6f1fd51ac4869f800c19fe2837213484c41c0ad6abb58b2e65220570edb",
+      "observation_patch_sha256": "22bd768f2dee675bef481ae4d9a0e87082ce6fd4498e886166980811b4191328",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10"
+    },
+    "exit": "1",
+    "completePlanned": [
+      3,
+      3
+    ],
+    "committedRecords": 9,
+    "durableRecords": 9,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "error": null,
+        "firstTcpAfterRestoreMs": 177.55613699999958,
+        "allTcpAfterRestoreMs": [
+          177.55613699999958,
+          393.475440000002
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1101.0495330000049,
+          1561.8495330000515,
+          1795.6495329999816
+        ],
+        "lastPaintAfterRestoreMs": 1795.6495329999816,
+        "lastPaintAfterTcpMs": 1618.093395999982,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.3975400000017544,
+        "linkRestoreAfterCutMs": null,
+        "originCommitObservationAfterCutMs": null,
+        "offlineAttemptAcceptsAfterCutMs": [],
+        "offlineAttemptDestructionsAfterCutMs": [],
+        "firstDestructionToRestoreMs": null,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": false,
+        "forcedRelayAtEnd": false
+      },
+      {
+        "session": 2,
+        "error": null,
+        "firstTcpAfterRestoreMs": 144.320716000002,
+        "allTcpAfterRestoreMs": [
+          144.320716000002,
+          360.6175310000108
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1090.1297210001067,
+          1519.32972100006,
+          1754.4297210000368
+        ],
+        "lastPaintAfterRestoreMs": 1754.4297210000368,
+        "lastPaintAfterTcpMs": 1610.1090050000348,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.39270000000396976,
+        "linkRestoreAfterCutMs": null,
+        "originCommitObservationAfterCutMs": null,
+        "offlineAttemptAcceptsAfterCutMs": [],
+        "offlineAttemptDestructionsAfterCutMs": [],
+        "firstDestructionToRestoreMs": null,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": false,
+        "forcedRelayAtEnd": false
+      },
+      {
+        "session": 3,
+        "error": null,
+        "firstTcpAfterRestoreMs": 179.44229000000632,
+        "allTcpAfterRestoreMs": [
+          179.44229000000632,
+          397.8008459999983
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1098.098493999947,
+          1564.598493999947,
+          1797.098493999947
+        ],
+        "lastPaintAfterRestoreMs": 1797.098493999947,
+        "lastPaintAfterTcpMs": 1617.6562039999408,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.3660049999889452,
+        "linkRestoreAfterCutMs": null,
+        "originCommitObservationAfterCutMs": null,
+        "offlineAttemptAcceptsAfterCutMs": [],
+        "offlineAttemptDestructionsAfterCutMs": [],
+        "firstDestructionToRestoreMs": null,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": false,
+        "forcedRelayAtEnd": false
+      }
+    ],
+    "rawReport": "raw/1940-candidate-direct/reconnect.json"
+  },
+  {
+    "name": "1940-candidate-relay",
+    "route": "relay",
+    "revision": "9309b6d3f9c775090b8de84f9dbedd744dba2e38",
+    "executableSha256": "f3754cf4cafbabc80bf18a3465c396be7b515d9c25645d1253ce63ec3a8f9419",
+    "browser": "153.0.8010.12",
+    "environment": {
+      "checkout": "9309b6d3f9c775090b8de84f9dbedd744dba2e38",
+      "source_tree": "d2895af42aa7da59229e349ce8a564c763ae8bde",
+      "transport": "relay",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "f3754cf4cafbabc80bf18a3465c396be7b515d9c25645d1253ce63ec3a8f9419",
+      "fixture_sha256": "3ce7e6f1fd51ac4869f800c19fe2837213484c41c0ad6abb58b2e65220570edb",
+      "observation_patch_sha256": "22bd768f2dee675bef481ae4d9a0e87082ce6fd4498e886166980811b4191328",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10"
+    },
+    "exit": "1",
+    "completePlanned": [
+      3,
+      3
+    ],
+    "committedRecords": 9,
+    "durableRecords": 9,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "error": null,
+        "firstTcpAfterRestoreMs": 149.76461699999345,
+        "allTcpAfterRestoreMs": [
+          149.76461699999345,
+          486.55809799999406
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1341.4957930000965,
+          1810.19579300005,
+          2064.2957930000266
+        ],
+        "lastPaintAfterRestoreMs": 2064.2957930000266,
+        "lastPaintAfterTcpMs": 1914.5311760000332,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.3667100000020582,
+        "linkRestoreAfterCutMs": null,
+        "originCommitObservationAfterCutMs": null,
+        "offlineAttemptAcceptsAfterCutMs": [],
+        "offlineAttemptDestructionsAfterCutMs": [],
+        "firstDestructionToRestoreMs": null,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": true,
+        "forcedRelayAtEnd": true
+      },
+      {
+        "session": 2,
+        "error": null,
+        "firstTcpAfterRestoreMs": 125.39901699998882,
+        "allTcpAfterRestoreMs": [
+          125.39901699998882,
+          462.1670849999937
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1299.8569090000092,
+          1551.0569089999626,
+          1775.956908999986
+        ],
+        "lastPaintAfterRestoreMs": 1775.956908999986,
+        "lastPaintAfterTcpMs": 1650.557891999997,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.376895000001241,
+        "linkRestoreAfterCutMs": null,
+        "originCommitObservationAfterCutMs": null,
+        "offlineAttemptAcceptsAfterCutMs": [],
+        "offlineAttemptDestructionsAfterCutMs": [],
+        "firstDestructionToRestoreMs": null,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": true,
+        "forcedRelayAtEnd": true
+      },
+      {
+        "session": 3,
+        "error": null,
+        "firstTcpAfterRestoreMs": 169.65564700000687,
+        "allTcpAfterRestoreMs": [
+          169.65564700000687,
+          504.1704390000086
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1309.7660679999972,
+          1787.2660679999972,
+          2039.366067999974
+        ],
+        "lastPaintAfterRestoreMs": 2039.366067999974,
+        "lastPaintAfterTcpMs": 1869.710420999967,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.3714449999970384,
+        "linkRestoreAfterCutMs": null,
+        "originCommitObservationAfterCutMs": null,
+        "offlineAttemptAcceptsAfterCutMs": [],
+        "offlineAttemptDestructionsAfterCutMs": [],
+        "firstDestructionToRestoreMs": null,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": true,
+        "forcedRelayAtEnd": true
+      }
+    ],
+    "rawReport": "raw/1940-candidate-relay/reconnect.json"
+  },
+  {
+    "name": "1940-missed-baseline-direct",
+    "route": "direct",
+    "revision": "5072008811a6a3426feee040b6f932cb0ab893a4",
+    "executableSha256": "5b9bbd724c2608003c00fb30c4a4eee8ee1bbe25c3bce95e31869c6291b863ab",
+    "browser": "153.0.8010.12",
+    "environment": {
+      "checkout": "5072008811a6a3426feee040b6f932cb0ab893a4",
+      "source_tree": "c1c701547f86f4427cf0d101878c9005210f3179",
+      "transport": "direct",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "5b9bbd724c2608003c00fb30c4a4eee8ee1bbe25c3bce95e31869c6291b863ab",
+      "fixture_sha256": "4c6b0f0f320059b97f360037f77274f50e68e497d16fac83c336ab66bece64b7",
+      "observation_patch_sha256": "6ee3c84463c6fbe8c9d62d162dc911b2bd29d944f863df60611f13891d6c982d",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "workload_variant": "missed-first-socket"
+    },
+    "exit": "1",
+    "completePlanned": [
+      3,
+      3
+    ],
+    "committedRecords": 9,
+    "durableRecords": 9,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "error": null,
+        "firstTcpAfterRestoreMs": 3726.084367000003,
+        "allTcpAfterRestoreMs": [
+          3726.084367000003,
+          3941.7887859999973
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          4625.737665999986,
+          5118.037665999975,
+          5349.337665999963
+        ],
+        "lastPaintAfterRestoreMs": 5349.337665999963,
+        "lastPaintAfterTcpMs": 1623.25329899996,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.3742149999998219,
+        "linkRestoreAfterCutMs": 273.9756269999998,
+        "originCommitObservationAfterCutMs": 100.25325500000326,
+        "offlineAttemptAcceptsAfterCutMs": [
+          271.266555000002
+        ],
+        "offlineAttemptDestructionsAfterCutMs": [
+          271.5652059999993
+        ],
+        "firstDestructionToRestoreMs": 2.410421000000497,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": false,
+        "forcedRelayAtEnd": false
+      },
+      {
+        "session": 2,
+        "error": null,
+        "firstTcpAfterRestoreMs": 2811.746868999995,
+        "allTcpAfterRestoreMs": [
+          2811.746868999995,
+          3030.9524859999947
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          3765.6862955000106,
+          4256.386295500022,
+          4447.086295499976
+        ],
+        "lastPaintAfterRestoreMs": 4447.086295499976,
+        "lastPaintAfterTcpMs": 1635.3394264999806,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.3642604999986361,
+        "linkRestoreAfterCutMs": 209.73739300000307,
+        "originCommitObservationAfterCutMs": 97.3114360000036,
+        "offlineAttemptAcceptsAfterCutMs": [
+          207.6361509999988
+        ],
+        "offlineAttemptDestructionsAfterCutMs": [
+          207.7611509999988
+        ],
+        "firstDestructionToRestoreMs": 1.9762420000042766,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": false,
+        "forcedRelayAtEnd": false
+      },
+      {
+        "session": 3,
+        "error": null,
+        "firstTcpAfterRestoreMs": 3453.458494999999,
+        "allTcpAfterRestoreMs": [
+          3453.458494999999,
+          3672.7771850000136
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          4390.711293,
+          4852.111292999965,
+          5083.611292999965
+        ],
+        "lastPaintAfterRestoreMs": 5083.611292999965,
+        "lastPaintAfterTcpMs": 1630.1527979999664,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.39537499999278225,
+        "linkRestoreAfterCutMs": 254.42207000000053,
+        "originCommitObservationAfterCutMs": 102.86940900000627,
+        "offlineAttemptAcceptsAfterCutMs": [
+          252.67044899999746
+        ],
+        "offlineAttemptDestructionsAfterCutMs": [
+          252.778358999989
+        ],
+        "firstDestructionToRestoreMs": 1.6437110000115354,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": false,
+        "forcedRelayAtEnd": false
+      }
+    ],
+    "rawReport": "raw/1940-missed-baseline-direct/reconnect.json"
+  },
+  {
+    "name": "1940-missed-baseline-relay",
+    "route": "relay",
+    "revision": "5072008811a6a3426feee040b6f932cb0ab893a4",
+    "executableSha256": "5b9bbd724c2608003c00fb30c4a4eee8ee1bbe25c3bce95e31869c6291b863ab",
+    "browser": "153.0.8010.12",
+    "environment": {
+      "checkout": "5072008811a6a3426feee040b6f932cb0ab893a4",
+      "source_tree": "c1c701547f86f4427cf0d101878c9005210f3179",
+      "transport": "relay",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "5b9bbd724c2608003c00fb30c4a4eee8ee1bbe25c3bce95e31869c6291b863ab",
+      "fixture_sha256": "4c6b0f0f320059b97f360037f77274f50e68e497d16fac83c336ab66bece64b7",
+      "observation_patch_sha256": "6ee3c84463c6fbe8c9d62d162dc911b2bd29d944f863df60611f13891d6c982d",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "workload_variant": "missed-first-socket"
+    },
+    "exit": "1",
+    "completePlanned": [
+      3,
+      3
+    ],
+    "committedRecords": 9,
+    "durableRecords": 9,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "error": null,
+        "firstTcpAfterRestoreMs": 3269.9279460000107,
+        "allTcpAfterRestoreMs": [
+          3269.9279460000107,
+          3609.713913000014
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          4505.853225999977,
+          4948.553225999989,
+          5150.553225999989
+        ],
+        "lastPaintAfterRestoreMs": 5150.553225999989,
+        "lastPaintAfterTcpMs": 1880.6252799999784,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.5451800000009825,
+        "linkRestoreAfterCutMs": 249.2068339999969,
+        "originCommitObservationAfterCutMs": 156.0995860000112,
+        "offlineAttemptAcceptsAfterCutMs": [
+          246.16056400000525
+        ],
+        "offlineAttemptDestructionsAfterCutMs": [
+          246.4607740000065
+        ],
+        "firstDestructionToRestoreMs": 2.7460599999903934,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": true,
+        "forcedRelayAtEnd": true
+      },
+      {
+        "session": 2,
+        "error": null,
+        "firstTcpAfterRestoreMs": 3300.9861139999994,
+        "allTcpAfterRestoreMs": [
+          3300.9861139999994,
+          3636.7954600000085
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          4476.638730000006,
+          4948.738729999983,
+          5196.938729999994
+        ],
+        "lastPaintAfterRestoreMs": 5196.938729999994,
+        "lastPaintAfterTcpMs": 1895.952615999995,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.49443500000052154,
+        "linkRestoreAfterCutMs": 249.73715499999525,
+        "originCommitObservationAfterCutMs": 148.53826699999627,
+        "offlineAttemptAcceptsAfterCutMs": [
+          247.79321499999787
+        ],
+        "offlineAttemptDestructionsAfterCutMs": [
+          247.9039749999938
+        ],
+        "firstDestructionToRestoreMs": 1.8331800000014482,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": true,
+        "forcedRelayAtEnd": true
+      },
+      {
+        "session": 3,
+        "error": null,
+        "firstTcpAfterRestoreMs": 3789.8805649999995,
+        "allTcpAfterRestoreMs": [
+          3789.8805649999995,
+          4125.93897800002
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          5031.098651000095,
+          5409.798651000048,
+          5664.598651000095
+        ],
+        "lastPaintAfterRestoreMs": 5664.598651000095,
+        "lastPaintAfterTcpMs": 1874.7180860000954,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.375224999996135,
+        "linkRestoreAfterCutMs": 282.7279039999994,
+        "originCommitObservationAfterCutMs": 160.4440969999996,
+        "offlineAttemptAcceptsAfterCutMs": [
+          280.90519400002086
+        ],
+        "offlineAttemptDestructionsAfterCutMs": [
+          281.0588540000026
+        ],
+        "firstDestructionToRestoreMs": 1.669049999996787,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": true,
+        "forcedRelayAtEnd": true
+      }
+    ],
+    "rawReport": "raw/1940-missed-baseline-relay/reconnect.json"
+  },
+  {
+    "name": "1940-missed-candidate-direct",
+    "route": "direct",
+    "revision": "9309b6d3f9c775090b8de84f9dbedd744dba2e38",
+    "executableSha256": "f3754cf4cafbabc80bf18a3465c396be7b515d9c25645d1253ce63ec3a8f9419",
+    "browser": "153.0.8010.12",
+    "environment": {
+      "checkout": "9309b6d3f9c775090b8de84f9dbedd744dba2e38",
+      "source_tree": "d2895af42aa7da59229e349ce8a564c763ae8bde",
+      "transport": "direct",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "f3754cf4cafbabc80bf18a3465c396be7b515d9c25645d1253ce63ec3a8f9419",
+      "fixture_sha256": "4c6b0f0f320059b97f360037f77274f50e68e497d16fac83c336ab66bece64b7",
+      "observation_patch_sha256": "6ee3c84463c6fbe8c9d62d162dc911b2bd29d944f863df60611f13891d6c982d",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "workload_variant": "missed-first-socket"
+    },
+    "exit": "1",
+    "completePlanned": [
+      3,
+      3
+    ],
+    "committedRecords": 9,
+    "durableRecords": 9,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "error": null,
+        "firstTcpAfterRestoreMs": 653.3143220000056,
+        "allTcpAfterRestoreMs": [
+          653.3143220000056,
+          871.3753580000048
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1602.6528930000277,
+          1833.1528930000277,
+          2262.6528930000277
+        ],
+        "lastPaintAfterRestoreMs": 2262.6528930000277,
+        "lastPaintAfterTcpMs": 1609.338571000022,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.32555000000138534,
+        "linkRestoreAfterCutMs": 265.93558499999926,
+        "originCommitObservationAfterCutMs": 100.69819600000483,
+        "offlineAttemptAcceptsAfterCutMs": [
+          263.8579630000022
+        ],
+        "offlineAttemptDestructionsAfterCutMs": [
+          264.1026240000065
+        ],
+        "firstDestructionToRestoreMs": 1.8329609999927925,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": false,
+        "forcedRelayAtEnd": false
+      },
+      {
+        "session": 2,
+        "error": null,
+        "firstTcpAfterRestoreMs": 699.6784079999925,
+        "allTcpAfterRestoreMs": [
+          699.6784079999925,
+          919.0231970000023
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1631.4246234999882,
+          2095.724623500035,
+          2330.8246235000115
+        ],
+        "lastPaintAfterRestoreMs": 2330.8246235000115,
+        "lastPaintAfterTcpMs": 1631.146215500019,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.33515550000447547,
+        "linkRestoreAfterCutMs": 285.66263099999924,
+        "originCommitObservationAfterCutMs": 103.36392899999919,
+        "offlineAttemptAcceptsAfterCutMs": [
+          283.486779999992
+        ],
+        "offlineAttemptDestructionsAfterCutMs": [
+          283.6077799999912
+        ],
+        "firstDestructionToRestoreMs": 2.054851000008057,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": false,
+        "forcedRelayAtEnd": false
+      },
+      {
+        "session": 3,
+        "error": null,
+        "firstTcpAfterRestoreMs": 682.6806910000159,
+        "allTcpAfterRestoreMs": [
+          682.6806910000159,
+          900.5143469999894
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1660.1996510000608,
+          1878.8996510000143,
+          2342.699651000061
+        ],
+        "lastPaintAfterRestoreMs": 2342.699651000061,
+        "lastPaintAfterTcpMs": 1660.018960000045,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.2848599999997532,
+        "linkRestoreAfterCutMs": 276.6514380000008,
+        "originCommitObservationAfterCutMs": 108.35896400001366,
+        "offlineAttemptAcceptsAfterCutMs": [
+          274.80956700001843
+        ],
+        "offlineAttemptDestructionsAfterCutMs": [
+          274.9161470000108
+        ],
+        "firstDestructionToRestoreMs": 1.7352909999899566,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": false,
+        "forcedRelayAtEnd": false
+      }
+    ],
+    "rawReport": "raw/1940-missed-candidate-direct/reconnect.json"
+  },
+  {
+    "name": "1940-missed-candidate-relay",
+    "route": "relay",
+    "revision": "9309b6d3f9c775090b8de84f9dbedd744dba2e38",
+    "executableSha256": "f3754cf4cafbabc80bf18a3465c396be7b515d9c25645d1253ce63ec3a8f9419",
+    "browser": "153.0.8010.12",
+    "environment": {
+      "checkout": "9309b6d3f9c775090b8de84f9dbedd744dba2e38",
+      "source_tree": "d2895af42aa7da59229e349ce8a564c763ae8bde",
+      "transport": "relay",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "f3754cf4cafbabc80bf18a3465c396be7b515d9c25645d1253ce63ec3a8f9419",
+      "fixture_sha256": "4c6b0f0f320059b97f360037f77274f50e68e497d16fac83c336ab66bece64b7",
+      "observation_patch_sha256": "6ee3c84463c6fbe8c9d62d162dc911b2bd29d944f863df60611f13891d6c982d",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "workload_variant": "missed-first-socket"
+    },
+    "exit": "1",
+    "completePlanned": [
+      3,
+      3
+    ],
+    "committedRecords": 9,
+    "durableRecords": 9,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "error": null,
+        "firstTcpAfterRestoreMs": 630.9064200000066,
+        "allTcpAfterRestoreMs": [
+          630.9064200000066,
+          969.0722429999951
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1868.3846779999803,
+          2310.684678000027,
+          2550.9846780000735
+        ],
+        "lastPaintAfterRestoreMs": 2550.9846780000735,
+        "lastPaintAfterTcpMs": 1920.0782580000669,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.5802149999981339,
+        "linkRestoreAfterCutMs": 267.12442700000247,
+        "originCommitObservationAfterCutMs": 151.3550280000054,
+        "offlineAttemptAcceptsAfterCutMs": [
+          264.42362700000376
+        ],
+        "offlineAttemptDestructionsAfterCutMs": [
+          264.6134170000005
+        ],
+        "firstDestructionToRestoreMs": 2.5110100000019884,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": true,
+        "forcedRelayAtEnd": true
+      },
+      {
+        "session": 2,
+        "error": null,
+        "firstTcpAfterRestoreMs": 704.3268819999939,
+        "allTcpAfterRestoreMs": [
+          704.3268819999939,
+          1041.0161720000033
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1901.2867969999643,
+          2358.486797000034,
+          2600.7867969999643
+        ],
+        "lastPaintAfterRestoreMs": 2600.7867969999643,
+        "lastPaintAfterTcpMs": 1896.4599149999704,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.4783499999975902,
+        "linkRestoreAfterCutMs": 290.81995299999835,
+        "originCommitObservationAfterCutMs": 143.69916599999124,
+        "offlineAttemptAcceptsAfterCutMs": [
+          288.6957629999961
+        ],
+        "offlineAttemptDestructionsAfterCutMs": [
+          288.7983329999988
+        ],
+        "firstDestructionToRestoreMs": 2.0216199999995297,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": true,
+        "forcedRelayAtEnd": true
+      },
+      {
+        "session": 3,
+        "error": null,
+        "firstTcpAfterRestoreMs": 708.6118719999795,
+        "allTcpAfterRestoreMs": [
+          708.6118719999795,
+          1044.17211699998
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1866.2025839999842,
+          2369.1025840000075,
+          2574.702583999984
+        ],
+        "lastPaintAfterRestoreMs": 2574.702583999984,
+        "lastPaintAfterTcpMs": 1866.0907120000047,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.3395849999942584,
+        "linkRestoreAfterCutMs": 292.92422100002295,
+        "originCommitObservationAfterCutMs": 146.4762950000004,
+        "offlineAttemptAcceptsAfterCutMs": [
+          291.03221100001247
+        ],
+        "offlineAttemptDestructionsAfterCutMs": [
+          291.12991100002546
+        ],
+        "firstDestructionToRestoreMs": 1.7943099999974947,
+        "schedulerEpochOffsetSpanMs": null,
+        "recognizedLoss": null,
+        "earlySchedule": null,
+        "earlyDial": null,
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": null,
+        "scheduler": [],
+        "forcedRelayAtStart": true,
+        "forcedRelayAtEnd": true
+      }
+    ],
+    "rawReport": "raw/1940-missed-candidate-relay/reconnect.json"
+  },
+  {
+    "name": "traced-candidate-control-direct",
+    "route": "direct",
+    "revision": "9309b6d3f9c775090b8de84f9dbedd744dba2e38",
+    "executableSha256": "57dd6220d4ccb5fca09d46ddf68370bc7c1ab840923681a89c2e82da7574efb1",
+    "browser": "153.0.8010.12",
+    "environment": {
+      "checkout": "9309b6d3f9c775090b8de84f9dbedd744dba2e38",
+      "source_tree": "d2895af42aa7da59229e349ce8a564c763ae8bde",
+      "transport": "direct",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "57dd6220d4ccb5fca09d46ddf68370bc7c1ab840923681a89c2e82da7574efb1",
+      "fixture_sha256": "4c6b0f0f320059b97f360037f77274f50e68e497d16fac83c336ab66bece64b7",
+      "observation_patch_sha256": "6ee3c84463c6fbe8c9d62d162dc911b2bd29d944f863df60611f13891d6c982d",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "instrumented_executable_source_tree": "63829eca0946c4710333e93061a9ea42db587931",
+      "app_trace_patch_sha256": "e40ccf0056fe7c7d4af49309f1854019cbdb4cd6d68e92ba91570409b82b64c7"
+    },
+    "exit": "1",
+    "completePlanned": [
+      1,
+      1
+    ],
+    "committedRecords": 3,
+    "durableRecords": 3,
+    "carrier": {
+      "Product": 3
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "error": null,
+        "firstTcpAfterRestoreMs": 679.2490640000033,
+        "allTcpAfterRestoreMs": [
+          679.2490640000033,
+          899.7223099999974
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1686.1451689999813,
+          1859.6451689999813,
+          2099.245168999958
+        ],
+        "lastPaintAfterRestoreMs": 2099.245168999958,
+        "lastPaintAfterTcpMs": 1419.9961049999547,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.3990510000003269,
+        "linkRestoreAfterCutMs": 277.08845900000597,
+        "originCommitObservationAfterCutMs": 118.24548900000809,
+        "offlineAttemptAcceptsAfterCutMs": [
+          274.48372299999755
+        ],
+        "offlineAttemptDestructionsAfterCutMs": [
+          274.7100630000059
+        ],
+        "firstDestructionToRestoreMs": 2.378396000000066,
+        "schedulerEpochOffsetSpanMs": 0.931884765625,
+        "recognizedLoss": {
+          "sinceCutMs": 0.870361328125,
+          "sinceRestoreMs": -276.21809767188097,
+          "phase": "read_failed",
+          "elapsed_ms": 39506,
+          "why": "Read(Unreachable)",
+          "previous": "Some(Synced)",
+          "focused_reconnect": "true",
+          "transport_failure": "false",
+          "status_transport_failure": "false"
+        },
+        "earlySchedule": {
+          "sinceCutMs": 1.021240234375,
+          "sinceRestoreMs": -276.06721876563097,
+          "phase": "early_due_scheduled",
+          "elapsed_ms": 39507,
+          "deadline_ms": 39774,
+          "original_ms": 43523,
+          "jitter_bucket": 271,
+          "failures": 0,
+          "dueMinusElapsedMs": 267,
+          "originalMinusElapsedMs": 4016
+        },
+        "earlyDial": {
+          "sinceCutMs": 273.914306640625,
+          "sinceRestoreMs": -3.174152359380969,
+          "phase": "status_dial_begin",
+          "elapsed_ms": 39779,
+          "early": "true"
+        },
+        "earlyFailure": {
+          "sinceCutMs": 280.783203125,
+          "sinceRestoreMs": 3.694744124994031,
+          "phase": "read_failed",
+          "elapsed_ms": 39786,
+          "why": "Status(Handshake(InvalidProof))",
+          "previous": "Some(Unreachable)",
+          "focused_reconnect": "false",
+          "transport_failure": "true",
+          "status_transport_failure": "true"
+        },
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": {
+          "sinceCutMs": 280.88330078125,
+          "sinceRestoreMs": 3.794841781244031,
+          "phase": "follow_up_due_scheduled",
+          "elapsed_ms": 39786,
+          "deadline_ms": 40455,
+          "original_ms": 43523,
+          "remaining_ms": 669,
+          "additional_left": "4",
+          "failures": 0,
+          "dueMinusElapsedMs": 669,
+          "originalMinusElapsedMs": 3737
+        },
+        "firstFollowUpAdmission": {
+          "sinceCutMs": 950.982421875,
+          "sinceRestoreMs": 673.893962874994,
+          "phase": "admitted",
+          "elapsed_ms": 40457,
+          "deadline_ms": 40455,
+          "early": "true",
+          "dueMinusElapsedMs": -2
+        },
+        "firstSuccessfulStatus": {
+          "sinceCutMs": 1171.6572265625,
+          "sinceRestoreMs": 894.568767562494,
+          "phase": "status_finished",
+          "elapsed_ms": 40677,
+          "early": "true",
+          "expired": "false",
+          "ok": "true"
+        },
+        "scheduler": [
+          {
+            "sinceCutMs": 0.870361328125,
+            "sinceRestoreMs": -276.21809767188097,
+            "phase": "read_failed",
+            "elapsed_ms": 39506,
+            "why": "Read(Unreachable)",
+            "previous": "Some(Synced)",
+            "focused_reconnect": "true",
+            "transport_failure": "false",
+            "status_transport_failure": "false"
+          },
+          {
+            "sinceCutMs": 1.01123046875,
+            "sinceRestoreMs": -276.07722853125597,
+            "phase": "next_due",
+            "elapsed_ms": 39507,
+            "deadline_ms": 39774,
+            "jitter_bucket": 271,
+            "failures": 0,
+            "transport_failure": "false",
+            "failed": "false",
+            "dueMinusElapsedMs": 267
+          },
+          {
+            "sinceCutMs": 1.021240234375,
+            "sinceRestoreMs": -276.06721876563097,
+            "phase": "early_due_scheduled",
+            "elapsed_ms": 39507,
+            "deadline_ms": 39774,
+            "original_ms": 43523,
+            "jitter_bucket": 271,
+            "failures": 0,
+            "dueMinusElapsedMs": 267,
+            "originalMinusElapsedMs": 4016
+          },
+          {
+            "sinceCutMs": 269.183349609375,
+            "sinceRestoreMs": -7.905109390630969,
+            "phase": "admitted",
+            "elapsed_ms": 39775,
+            "deadline_ms": 39774,
+            "early": "true",
+            "dueMinusElapsedMs": -1
+          },
+          {
+            "sinceCutMs": 273.914306640625,
+            "sinceRestoreMs": -3.174152359380969,
+            "phase": "status_dial_begin",
+            "elapsed_ms": 39779,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 274.38037109375,
+            "sinceRestoreMs": -2.708087906255969,
+            "phase": "status_transport_connected",
+            "elapsed_ms": 39780,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 279.370361328125,
+            "sinceRestoreMs": 2.281902328119031,
+            "phase": "status_finished",
+            "elapsed_ms": 39785,
+            "early": "true",
+            "expired": "false",
+            "ok": "false"
+          },
+          {
+            "sinceCutMs": 280.783203125,
+            "sinceRestoreMs": 3.694744124994031,
+            "phase": "read_failed",
+            "elapsed_ms": 39786,
+            "why": "Status(Handshake(InvalidProof))",
+            "previous": "Some(Unreachable)",
+            "focused_reconnect": "false",
+            "transport_failure": "true",
+            "status_transport_failure": "true"
+          },
+          {
+            "sinceCutMs": 280.88330078125,
+            "sinceRestoreMs": 3.794841781244031,
+            "phase": "follow_up_due_scheduled",
+            "elapsed_ms": 39786,
+            "deadline_ms": 40455,
+            "original_ms": 43523,
+            "remaining_ms": 669,
+            "additional_left": "4",
+            "failures": 0,
+            "dueMinusElapsedMs": 669,
+            "originalMinusElapsedMs": 3737
+          },
+          {
+            "sinceCutMs": 950.982421875,
+            "sinceRestoreMs": 673.893962874994,
+            "phase": "admitted",
+            "elapsed_ms": 40457,
+            "deadline_ms": 40455,
+            "early": "true",
+            "dueMinusElapsedMs": -2
+          },
+          {
+            "sinceCutMs": 955.743408203125,
+            "sinceRestoreMs": 678.654949203119,
+            "phase": "status_dial_begin",
+            "elapsed_ms": 40461,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 956.21533203125,
+            "sinceRestoreMs": 679.126873031244,
+            "phase": "status_transport_connected",
+            "elapsed_ms": 40462,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 1171.6572265625,
+            "sinceRestoreMs": 894.568767562494,
+            "phase": "status_finished",
+            "elapsed_ms": 40677,
+            "early": "true",
+            "expired": "false",
+            "ok": "true"
+          }
+        ],
+        "forcedRelayAtStart": false,
+        "forcedRelayAtEnd": false
+      }
+    ],
+    "rawReport": "raw/traced-candidate-control-direct/reconnect.json"
+  },
+  {
+    "name": "traced-candidate-control-relay",
+    "route": "relay",
+    "revision": "9309b6d3f9c775090b8de84f9dbedd744dba2e38",
+    "executableSha256": "57dd6220d4ccb5fca09d46ddf68370bc7c1ab840923681a89c2e82da7574efb1",
+    "browser": "153.0.8010.12",
+    "environment": {
+      "checkout": "9309b6d3f9c775090b8de84f9dbedd744dba2e38",
+      "source_tree": "d2895af42aa7da59229e349ce8a564c763ae8bde",
+      "transport": "relay",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "57dd6220d4ccb5fca09d46ddf68370bc7c1ab840923681a89c2e82da7574efb1",
+      "fixture_sha256": "4c6b0f0f320059b97f360037f77274f50e68e497d16fac83c336ab66bece64b7",
+      "observation_patch_sha256": "6ee3c84463c6fbe8c9d62d162dc911b2bd29d944f863df60611f13891d6c982d",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "instrumented_executable_source_tree": "63829eca0946c4710333e93061a9ea42db587931",
+      "app_trace_patch_sha256": "e40ccf0056fe7c7d4af49309f1854019cbdb4cd6d68e92ba91570409b82b64c7"
+    },
+    "exit": "1",
+    "completePlanned": [
+      1,
+      1
+    ],
+    "committedRecords": 3,
+    "durableRecords": 3,
+    "carrier": {
+      "Product": 3
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "error": null,
+        "firstTcpAfterRestoreMs": 695.8253359999944,
+        "allTcpAfterRestoreMs": [
+          695.8253359999944,
+          1021.9333279999992
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1825.8734400000103,
+          2398.3734400000103,
+          2576.6734399999987
+        ],
+        "lastPaintAfterRestoreMs": 2576.6734399999987,
+        "lastPaintAfterTcpMs": 1880.8481040000042,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.36660599999595433,
+        "linkRestoreAfterCutMs": 286.1885620000103,
+        "originCommitObservationAfterCutMs": 115.13264100000379,
+        "offlineAttemptAcceptsAfterCutMs": [
+          283.863486000002
+        ],
+        "offlineAttemptDestructionsAfterCutMs": [
+          284.07664700000896
+        ],
+        "firstDestructionToRestoreMs": 2.111915000001318,
+        "schedulerEpochOffsetSpanMs": 0.9599609375,
+        "recognizedLoss": {
+          "sinceCutMs": 1.1181640625,
+          "sinceRestoreMs": -285.0703979375103,
+          "phase": "read_failed",
+          "elapsed_ms": 39865,
+          "why": "Read(Unreachable)",
+          "previous": "Some(Synced)",
+          "focused_reconnect": "true",
+          "transport_failure": "false",
+          "status_transport_failure": "false"
+        },
+        "earlySchedule": {
+          "sinceCutMs": 1.251220703125,
+          "sinceRestoreMs": -284.9373412968853,
+          "phase": "early_due_scheduled",
+          "elapsed_ms": 39865,
+          "deadline_ms": 40141,
+          "original_ms": 44012,
+          "jitter_bucket": 306,
+          "failures": 0,
+          "dueMinusElapsedMs": 276,
+          "originalMinusElapsedMs": 4147
+        },
+        "earlyDial": {
+          "sinceCutMs": 283.105224609375,
+          "sinceRestoreMs": -3.083337390635279,
+          "phase": "status_dial_begin",
+          "elapsed_ms": 40147,
+          "early": "true"
+        },
+        "earlyFailure": {
+          "sinceCutMs": 285.564208984375,
+          "sinceRestoreMs": -0.624353015635279,
+          "phase": "read_failed",
+          "elapsed_ms": 40149,
+          "why": "Status(Io(ConnectionReset))",
+          "previous": "Some(Unreachable)",
+          "focused_reconnect": "false",
+          "transport_failure": "true",
+          "status_transport_failure": "true"
+        },
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": {
+          "sinceCutMs": 285.651123046875,
+          "sinceRestoreMs": -0.537438953135279,
+          "phase": "follow_up_due_scheduled",
+          "elapsed_ms": 40149,
+          "deadline_ms": 40840,
+          "original_ms": 44012,
+          "remaining_ms": 691,
+          "additional_left": "4",
+          "failures": 0,
+          "dueMinusElapsedMs": 691,
+          "originalMinusElapsedMs": 3863
+        },
+        "firstFollowUpAdmission": {
+          "sinceCutMs": 977.2470703125,
+          "sinceRestoreMs": 691.0585083124897,
+          "phase": "admitted",
+          "elapsed_ms": 40841,
+          "deadline_ms": 40840,
+          "early": "true",
+          "dueMinusElapsedMs": -1
+        },
+        "firstSuccessfulStatus": {
+          "sinceCutMs": 1302.297119140625,
+          "sinceRestoreMs": 1016.1085571406147,
+          "phase": "status_finished",
+          "elapsed_ms": 41166,
+          "early": "true",
+          "expired": "false",
+          "ok": "true"
+        },
+        "scheduler": [
+          {
+            "sinceCutMs": 1.1181640625,
+            "sinceRestoreMs": -285.0703979375103,
+            "phase": "read_failed",
+            "elapsed_ms": 39865,
+            "why": "Read(Unreachable)",
+            "previous": "Some(Synced)",
+            "focused_reconnect": "true",
+            "transport_failure": "false",
+            "status_transport_failure": "false"
+          },
+          {
+            "sinceCutMs": 1.240234375,
+            "sinceRestoreMs": -284.9483276250103,
+            "phase": "next_due",
+            "elapsed_ms": 39865,
+            "deadline_ms": 40141,
+            "jitter_bucket": 306,
+            "failures": 0,
+            "transport_failure": "false",
+            "failed": "false",
+            "dueMinusElapsedMs": 276
+          },
+          {
+            "sinceCutMs": 1.251220703125,
+            "sinceRestoreMs": -284.9373412968853,
+            "phase": "early_due_scheduled",
+            "elapsed_ms": 39865,
+            "deadline_ms": 40141,
+            "original_ms": 44012,
+            "jitter_bucket": 306,
+            "failures": 0,
+            "dueMinusElapsedMs": 276,
+            "originalMinusElapsedMs": 4147
+          },
+          {
+            "sinceCutMs": 279.065185546875,
+            "sinceRestoreMs": -7.123376453135279,
+            "phase": "admitted",
+            "elapsed_ms": 40142,
+            "deadline_ms": 40141,
+            "early": "true",
+            "dueMinusElapsedMs": -1
+          },
+          {
+            "sinceCutMs": 283.105224609375,
+            "sinceRestoreMs": -3.083337390635279,
+            "phase": "status_dial_begin",
+            "elapsed_ms": 40147,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 284.1142578125,
+            "sinceRestoreMs": -2.074304187510279,
+            "phase": "status_transport_failed",
+            "elapsed_ms": 40148,
+            "early": "true",
+            "kind": "ConnectionReset"
+          },
+          {
+            "sinceCutMs": 285.564208984375,
+            "sinceRestoreMs": -0.624353015635279,
+            "phase": "read_failed",
+            "elapsed_ms": 40149,
+            "why": "Status(Io(ConnectionReset))",
+            "previous": "Some(Unreachable)",
+            "focused_reconnect": "false",
+            "transport_failure": "true",
+            "status_transport_failure": "true"
+          },
+          {
+            "sinceCutMs": 285.651123046875,
+            "sinceRestoreMs": -0.537438953135279,
+            "phase": "follow_up_due_scheduled",
+            "elapsed_ms": 40149,
+            "deadline_ms": 40840,
+            "original_ms": 44012,
+            "remaining_ms": 691,
+            "additional_left": "4",
+            "failures": 0,
+            "dueMinusElapsedMs": 691,
+            "originalMinusElapsedMs": 3863
+          },
+          {
+            "sinceCutMs": 977.2470703125,
+            "sinceRestoreMs": 691.0585083124897,
+            "phase": "admitted",
+            "elapsed_ms": 40841,
+            "deadline_ms": 40840,
+            "early": "true",
+            "dueMinusElapsedMs": -1
+          },
+          {
+            "sinceCutMs": 981.436279296875,
+            "sinceRestoreMs": 695.2477172968647,
+            "phase": "status_dial_begin",
+            "elapsed_ms": 40845,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 1085.207275390625,
+            "sinceRestoreMs": 799.0187133906147,
+            "phase": "status_transport_connected",
+            "elapsed_ms": 40949,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 1302.297119140625,
+            "sinceRestoreMs": 1016.1085571406147,
+            "phase": "status_finished",
+            "elapsed_ms": 41166,
+            "early": "true",
+            "expired": "false",
+            "ok": "true"
+          }
+        ],
+        "forcedRelayAtStart": true,
+        "forcedRelayAtEnd": true
+      }
+    ],
+    "rawReport": "raw/traced-candidate-control-relay/reconnect.json"
+  },
+  {
+    "name": "traced-control-direct",
+    "route": "direct",
+    "revision": "5072008811a6a3426feee040b6f932cb0ab893a4",
+    "executableSha256": "a4f37dbfd2d4b29a4a31f0b072b5c548820edcf36dd1b0b5934bb2854370a806",
+    "browser": "153.0.8010.12",
+    "environment": {
+      "checkout": "5072008811a6a3426feee040b6f932cb0ab893a4",
+      "source_tree": "c1c701547f86f4427cf0d101878c9005210f3179",
+      "transport": "direct",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "a4f37dbfd2d4b29a4a31f0b072b5c548820edcf36dd1b0b5934bb2854370a806",
+      "fixture_sha256": "4c6b0f0f320059b97f360037f77274f50e68e497d16fac83c336ab66bece64b7",
+      "observation_patch_sha256": "6ee3c84463c6fbe8c9d62d162dc911b2bd29d944f863df60611f13891d6c982d",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "instrumented_executable_source_tree": "b01e84fb4bcb4c251a96b1db6af215cad748cc69",
+      "app_trace_patch_sha256": "c6f089866d6b0f94d095a56ae1b83d94dd438ba746128631f793bd5b2a2b6ca8"
+    },
+    "exit": "1",
+    "completePlanned": [
+      1,
+      1
+    ],
+    "committedRecords": 3,
+    "durableRecords": 3,
+    "carrier": {
+      "Product": 3
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "error": null,
+        "firstTcpAfterRestoreMs": 3085.1014799999975,
+        "allTcpAfterRestoreMs": [
+          3085.1014799999975,
+          3316.827674
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          4053.318368000022,
+          4533.11836800001,
+          4738.718367999987
+        ],
+        "lastPaintAfterRestoreMs": 4738.718367999987,
+        "lastPaintAfterTcpMs": 1653.6168879999896,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.5146400000012363,
+        "linkRestoreAfterCutMs": 233.9209520000004,
+        "originCommitObservationAfterCutMs": 195.6145930000057,
+        "offlineAttemptAcceptsAfterCutMs": [
+          231.31031200000143
+        ],
+        "offlineAttemptDestructionsAfterCutMs": [
+          231.54630200000247
+        ],
+        "firstDestructionToRestoreMs": 2.374649999997928,
+        "schedulerEpochOffsetSpanMs": 0.882080078125,
+        "recognizedLoss": {
+          "sinceCutMs": 0.9755859375,
+          "sinceRestoreMs": -232.9453660625004,
+          "phase": "read_failed",
+          "elapsed_ms": 39860,
+          "why": "Read(Unreachable)",
+          "previous": "Some(Synced)",
+          "focused_reconnect": "true",
+          "transport_failure": "false"
+        },
+        "earlySchedule": {
+          "sinceCutMs": 1.133544921875,
+          "sinceRestoreMs": -232.7874070781254,
+          "phase": "early_due_scheduled",
+          "elapsed_ms": 39860,
+          "deadline_ms": 40080,
+          "original_ms": 43167,
+          "jitter_bucket": 82,
+          "failures": 0,
+          "dueMinusElapsedMs": 220,
+          "originalMinusElapsedMs": 3307
+        },
+        "earlyDial": {
+          "sinceCutMs": 230.825439453125,
+          "sinceRestoreMs": -3.0955125468753977,
+          "phase": "status_dial_begin",
+          "elapsed_ms": 40090,
+          "early": "true"
+        },
+        "earlyFailure": {
+          "sinceCutMs": 244.353515625,
+          "sinceRestoreMs": 10.432563624999602,
+          "phase": "read_failed",
+          "elapsed_ms": 40103,
+          "why": "Status(Handshake(InvalidProof))",
+          "previous": "Some(Unreachable)",
+          "focused_reconnect": "false",
+          "transport_failure": "true"
+        },
+        "keptOriginal": {
+          "sinceCutMs": 244.485595703125,
+          "sinceRestoreMs": 10.564643703124602,
+          "phase": "original_due_kept",
+          "elapsed_ms": 40104,
+          "deadline_ms": 43167,
+          "failures": 0,
+          "deferred": "false",
+          "dueMinusElapsedMs": 3063
+        },
+        "originalAdmission": {
+          "sinceCutMs": 3309.491455078125,
+          "sinceRestoreMs": 3075.5705030781246,
+          "phase": "admitted",
+          "elapsed_ms": 43169,
+          "deadline_ms": 43167,
+          "early": "false",
+          "dueMinusElapsedMs": -2
+        },
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": {
+          "sinceCutMs": 3540.590576171875,
+          "sinceRestoreMs": 3306.6696241718746,
+          "phase": "status_finished",
+          "elapsed_ms": 43400,
+          "early": "false",
+          "expired": "false",
+          "ok": "true"
+        },
+        "scheduler": [
+          {
+            "sinceCutMs": 0.9755859375,
+            "sinceRestoreMs": -232.9453660625004,
+            "phase": "read_failed",
+            "elapsed_ms": 39860,
+            "why": "Read(Unreachable)",
+            "previous": "Some(Synced)",
+            "focused_reconnect": "true",
+            "transport_failure": "false"
+          },
+          {
+            "sinceCutMs": 1.12255859375,
+            "sinceRestoreMs": -232.7983934062504,
+            "phase": "next_due",
+            "elapsed_ms": 39860,
+            "deadline_ms": 40080,
+            "jitter_bucket": 82,
+            "failures": 0,
+            "transport_failure": "false",
+            "failed": "false",
+            "dueMinusElapsedMs": 220
+          },
+          {
+            "sinceCutMs": 1.133544921875,
+            "sinceRestoreMs": -232.7874070781254,
+            "phase": "early_due_scheduled",
+            "elapsed_ms": 39860,
+            "deadline_ms": 40080,
+            "original_ms": 43167,
+            "jitter_bucket": 82,
+            "failures": 0,
+            "dueMinusElapsedMs": 220,
+            "originalMinusElapsedMs": 3307
+          },
+          {
+            "sinceCutMs": 222.471435546875,
+            "sinceRestoreMs": -11.449516453125398,
+            "phase": "admitted",
+            "elapsed_ms": 40082,
+            "deadline_ms": 40080,
+            "early": "true",
+            "dueMinusElapsedMs": -2
+          },
+          {
+            "sinceCutMs": 230.825439453125,
+            "sinceRestoreMs": -3.0955125468753977,
+            "phase": "status_dial_begin",
+            "elapsed_ms": 40090,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 231.2255859375,
+            "sinceRestoreMs": -2.6953660625003977,
+            "phase": "status_transport_connected",
+            "elapsed_ms": 40090,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 241.6083984375,
+            "sinceRestoreMs": 7.687446437499602,
+            "phase": "status_finished",
+            "elapsed_ms": 40101,
+            "early": "true",
+            "expired": "false",
+            "ok": "false"
+          },
+          {
+            "sinceCutMs": 244.353515625,
+            "sinceRestoreMs": 10.432563624999602,
+            "phase": "read_failed",
+            "elapsed_ms": 40103,
+            "why": "Status(Handshake(InvalidProof))",
+            "previous": "Some(Unreachable)",
+            "focused_reconnect": "false",
+            "transport_failure": "true"
+          },
+          {
+            "sinceCutMs": 244.485595703125,
+            "sinceRestoreMs": 10.564643703124602,
+            "phase": "original_due_kept",
+            "elapsed_ms": 40104,
+            "deadline_ms": 43167,
+            "failures": 0,
+            "deferred": "false",
+            "dueMinusElapsedMs": 3063
+          },
+          {
+            "sinceCutMs": 3309.491455078125,
+            "sinceRestoreMs": 3075.5705030781246,
+            "phase": "admitted",
+            "elapsed_ms": 43169,
+            "deadline_ms": 43167,
+            "early": "false",
+            "dueMinusElapsedMs": -2
+          },
+          {
+            "sinceCutMs": 3318.528564453125,
+            "sinceRestoreMs": 3084.6076124531246,
+            "phase": "status_dial_begin",
+            "elapsed_ms": 43178,
+            "early": "false"
+          },
+          {
+            "sinceCutMs": 3318.992431640625,
+            "sinceRestoreMs": 3085.0714796406246,
+            "phase": "status_transport_connected",
+            "elapsed_ms": 43178,
+            "early": "false"
+          },
+          {
+            "sinceCutMs": 3540.590576171875,
+            "sinceRestoreMs": 3306.6696241718746,
+            "phase": "status_finished",
+            "elapsed_ms": 43400,
+            "early": "false",
+            "expired": "false",
+            "ok": "true"
+          }
+        ],
+        "forcedRelayAtStart": false,
+        "forcedRelayAtEnd": false
+      }
+    ],
+    "rawReport": "raw/traced-control-direct/reconnect.json"
+  },
+  {
+    "name": "traced-control-relay",
+    "route": "relay",
+    "revision": "5072008811a6a3426feee040b6f932cb0ab893a4",
+    "executableSha256": "a4f37dbfd2d4b29a4a31f0b072b5c548820edcf36dd1b0b5934bb2854370a806",
+    "browser": "153.0.8010.12",
+    "environment": {
+      "checkout": "5072008811a6a3426feee040b6f932cb0ab893a4",
+      "source_tree": "c1c701547f86f4427cf0d101878c9005210f3179",
+      "transport": "relay",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "a4f37dbfd2d4b29a4a31f0b072b5c548820edcf36dd1b0b5934bb2854370a806",
+      "fixture_sha256": "4c6b0f0f320059b97f360037f77274f50e68e497d16fac83c336ab66bece64b7",
+      "observation_patch_sha256": "6ee3c84463c6fbe8c9d62d162dc911b2bd29d944f863df60611f13891d6c982d",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "instrumented_executable_source_tree": "b01e84fb4bcb4c251a96b1db6af215cad748cc69",
+      "app_trace_patch_sha256": "c6f089866d6b0f94d095a56ae1b83d94dd438ba746128631f793bd5b2a2b6ca8"
+    },
+    "exit": "1",
+    "completePlanned": [
+      1,
+      1
+    ],
+    "committedRecords": 3,
+    "durableRecords": 3,
+    "carrier": {
+      "Product": 3
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "error": null,
+        "firstTcpAfterRestoreMs": 3794.6584129999974,
+        "allTcpAfterRestoreMs": [
+          3794.6584129999974,
+          4132.505395
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          5017.767246999996,
+          5480.867247000031,
+          5688.167247000019
+        ],
+        "lastPaintAfterRestoreMs": 5688.167247000019,
+        "lastPaintAfterTcpMs": 1893.508834000022,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.40514499999699183,
+        "linkRestoreAfterCutMs": 353.4325780000072,
+        "originCommitObservationAfterCutMs": 350.94374800000514,
+        "offlineAttemptAcceptsAfterCutMs": [
+          286.1771100000042
+        ],
+        "offlineAttemptDestructionsAfterCutMs": [
+          286.4444999999978
+        ],
+        "firstDestructionToRestoreMs": 66.98807800000941,
+        "schedulerEpochOffsetSpanMs": 0.899169921875,
+        "recognizedLoss": {
+          "sinceCutMs": 1.46240234375,
+          "sinceRestoreMs": -351.9701756562572,
+          "phase": "read_failed",
+          "elapsed_ms": 40408,
+          "why": "Read(Unreachable)",
+          "previous": "Some(Synced)",
+          "focused_reconnect": "true",
+          "transport_failure": "false"
+        },
+        "earlySchedule": {
+          "sinceCutMs": 1.612548828125,
+          "sinceRestoreMs": -351.8200291718822,
+          "phase": "early_due_scheduled",
+          "elapsed_ms": 40408,
+          "deadline_ms": 40683,
+          "original_ms": 44544,
+          "jitter_bucket": 303,
+          "failures": 0,
+          "dueMinusElapsedMs": 275,
+          "originalMinusElapsedMs": 4136
+        },
+        "earlyDial": {
+          "sinceCutMs": 285.511474609375,
+          "sinceRestoreMs": -67.9211033906322,
+          "phase": "status_dial_begin",
+          "elapsed_ms": 40692,
+          "early": "true"
+        },
+        "earlyFailure": {
+          "sinceCutMs": 289.827392578125,
+          "sinceRestoreMs": -63.6051854218822,
+          "phase": "read_failed",
+          "elapsed_ms": 40697,
+          "why": "Status(Io(ConnectionReset))",
+          "previous": "Some(Unreachable)",
+          "focused_reconnect": "false",
+          "transport_failure": "true"
+        },
+        "keptOriginal": {
+          "sinceCutMs": 289.948486328125,
+          "sinceRestoreMs": -63.4840916718822,
+          "phase": "original_due_kept",
+          "elapsed_ms": 40697,
+          "deadline_ms": 44544,
+          "failures": 0,
+          "deferred": "false",
+          "dueMinusElapsedMs": 3847
+        },
+        "originalAdmission": {
+          "sinceCutMs": 4138.486572265625,
+          "sinceRestoreMs": 3785.053994265618,
+          "phase": "admitted",
+          "elapsed_ms": 44545,
+          "deadline_ms": 44544,
+          "early": "false",
+          "dueMinusElapsedMs": -1
+        },
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": {
+          "sinceCutMs": 4475.31640625,
+          "sinceRestoreMs": 4121.883828249993,
+          "phase": "status_finished",
+          "elapsed_ms": 44882,
+          "early": "false",
+          "expired": "false",
+          "ok": "true"
+        },
+        "scheduler": [
+          {
+            "sinceCutMs": 1.46240234375,
+            "sinceRestoreMs": -351.9701756562572,
+            "phase": "read_failed",
+            "elapsed_ms": 40408,
+            "why": "Read(Unreachable)",
+            "previous": "Some(Synced)",
+            "focused_reconnect": "true",
+            "transport_failure": "false"
+          },
+          {
+            "sinceCutMs": 1.6015625,
+            "sinceRestoreMs": -351.8310155000072,
+            "phase": "next_due",
+            "elapsed_ms": 40408,
+            "deadline_ms": 40683,
+            "jitter_bucket": 303,
+            "failures": 0,
+            "transport_failure": "false",
+            "failed": "false",
+            "dueMinusElapsedMs": 275
+          },
+          {
+            "sinceCutMs": 1.612548828125,
+            "sinceRestoreMs": -351.8200291718822,
+            "phase": "early_due_scheduled",
+            "elapsed_ms": 40408,
+            "deadline_ms": 40683,
+            "original_ms": 44544,
+            "jitter_bucket": 303,
+            "failures": 0,
+            "dueMinusElapsedMs": 275,
+            "originalMinusElapsedMs": 4136
+          },
+          {
+            "sinceCutMs": 277.261474609375,
+            "sinceRestoreMs": -76.1711033906322,
+            "phase": "admitted",
+            "elapsed_ms": 40684,
+            "deadline_ms": 40683,
+            "early": "true",
+            "dueMinusElapsedMs": -1
+          },
+          {
+            "sinceCutMs": 285.511474609375,
+            "sinceRestoreMs": -67.9211033906322,
+            "phase": "status_dial_begin",
+            "elapsed_ms": 40692,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 286.412353515625,
+            "sinceRestoreMs": -67.0202244843822,
+            "phase": "status_transport_failed",
+            "elapsed_ms": 40693,
+            "early": "true",
+            "kind": "ConnectionReset"
+          },
+          {
+            "sinceCutMs": 289.827392578125,
+            "sinceRestoreMs": -63.6051854218822,
+            "phase": "read_failed",
+            "elapsed_ms": 40697,
+            "why": "Status(Io(ConnectionReset))",
+            "previous": "Some(Unreachable)",
+            "focused_reconnect": "false",
+            "transport_failure": "true"
+          },
+          {
+            "sinceCutMs": 289.948486328125,
+            "sinceRestoreMs": -63.4840916718822,
+            "phase": "original_due_kept",
+            "elapsed_ms": 40697,
+            "deadline_ms": 44544,
+            "failures": 0,
+            "deferred": "false",
+            "dueMinusElapsedMs": 3847
+          },
+          {
+            "sinceCutMs": 4138.486572265625,
+            "sinceRestoreMs": 3785.053994265618,
+            "phase": "admitted",
+            "elapsed_ms": 44545,
+            "deadline_ms": 44544,
+            "early": "false",
+            "dueMinusElapsedMs": -1
+          },
+          {
+            "sinceCutMs": 4147.13037109375,
+            "sinceRestoreMs": 3793.697793093743,
+            "phase": "status_dial_begin",
+            "elapsed_ms": 44554,
+            "early": "false"
+          },
+          {
+            "sinceCutMs": 4252.71337890625,
+            "sinceRestoreMs": 3899.280800906243,
+            "phase": "status_transport_connected",
+            "elapsed_ms": 44660,
+            "early": "false"
+          },
+          {
+            "sinceCutMs": 4475.31640625,
+            "sinceRestoreMs": 4121.883828249993,
+            "phase": "status_finished",
+            "elapsed_ms": 44882,
+            "early": "false",
+            "expired": "false",
+            "ok": "true"
+          }
+        ],
+        "forcedRelayAtStart": true,
+        "forcedRelayAtEnd": true
+      }
+    ],
+    "rawReport": "raw/traced-control-relay/reconnect.json"
+  },
+  {
+    "name": "traced-standard-direct",
+    "route": "direct",
+    "revision": "5072008811a6a3426feee040b6f932cb0ab893a4",
+    "executableSha256": "a4f37dbfd2d4b29a4a31f0b072b5c548820edcf36dd1b0b5934bb2854370a806",
+    "browser": "153.0.8010.12",
+    "environment": {
+      "checkout": "5072008811a6a3426feee040b6f932cb0ab893a4",
+      "source_tree": "c1c701547f86f4427cf0d101878c9005210f3179",
+      "transport": "direct",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "a4f37dbfd2d4b29a4a31f0b072b5c548820edcf36dd1b0b5934bb2854370a806",
+      "fixture_sha256": "4c6b0f0f320059b97f360037f77274f50e68e497d16fac83c336ab66bece64b7",
+      "observation_patch_sha256": "94c5dd5c049dd962727642fe76642797b437bc46f35c1173350d75d934f5b137",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "instrumented_executable_source_tree": "b01e84fb4bcb4c251a96b1db6af215cad748cc69",
+      "app_trace_patch_sha256": "c6f089866d6b0f94d095a56ae1b83d94dd438ba746128631f793bd5b2a2b6ca8"
+    },
+    "exit": "1",
+    "completePlanned": [
+      3,
+      3
+    ],
+    "committedRecords": 9,
+    "durableRecords": 9,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "error": null,
+        "firstTcpAfterRestoreMs": 124.75929800000449,
+        "allTcpAfterRestoreMs": [
+          124.75929800000449,
+          356.46475400000054
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1108.6161820000125,
+          1580.3161820000241,
+          1793.7161820000474
+        ],
+        "lastPaintAfterRestoreMs": 1793.7161820000474,
+        "lastPaintAfterTcpMs": 1668.956884000043,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.4831300000005285,
+        "linkRestoreAfterCutMs": 157.29710799999884,
+        "originCommitObservationAfterCutMs": 154.65187800000422,
+        "offlineAttemptAcceptsAfterCutMs": [],
+        "offlineAttemptDestructionsAfterCutMs": [],
+        "firstDestructionToRestoreMs": null,
+        "schedulerEpochOffsetSpanMs": 0.839111328125,
+        "recognizedLoss": {
+          "sinceCutMs": 1.177734375,
+          "sinceRestoreMs": -156.11937362499884,
+          "phase": "read_failed",
+          "elapsed_ms": 39398,
+          "why": "Read(Unreachable)",
+          "previous": "Some(Synced)",
+          "focused_reconnect": "true",
+          "transport_failure": "false"
+        },
+        "earlySchedule": {
+          "sinceCutMs": 1.31884765625,
+          "sinceRestoreMs": -155.97826034374884,
+          "phase": "early_due_scheduled",
+          "elapsed_ms": 39398,
+          "deadline_ms": 39669,
+          "original_ms": 43463,
+          "jitter_bucket": 284,
+          "failures": 0,
+          "dueMinusElapsedMs": 271,
+          "originalMinusElapsedMs": 4065
+        },
+        "earlyDial": {
+          "sinceCutMs": 281.479736328125,
+          "sinceRestoreMs": 124.18262832812616,
+          "phase": "status_dial_begin",
+          "elapsed_ms": 39679,
+          "early": "true"
+        },
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": {
+          "sinceCutMs": 503.996826171875,
+          "sinceRestoreMs": 346.69971817187616,
+          "phase": "status_finished",
+          "elapsed_ms": 39901,
+          "early": "true",
+          "expired": "false",
+          "ok": "true"
+        },
+        "scheduler": [
+          {
+            "sinceCutMs": 1.177734375,
+            "sinceRestoreMs": -156.11937362499884,
+            "phase": "read_failed",
+            "elapsed_ms": 39398,
+            "why": "Read(Unreachable)",
+            "previous": "Some(Synced)",
+            "focused_reconnect": "true",
+            "transport_failure": "false"
+          },
+          {
+            "sinceCutMs": 1.309814453125,
+            "sinceRestoreMs": -155.98729354687384,
+            "phase": "next_due",
+            "elapsed_ms": 39398,
+            "deadline_ms": 39669,
+            "jitter_bucket": 284,
+            "failures": 0,
+            "transport_failure": "false",
+            "failed": "false",
+            "dueMinusElapsedMs": 271
+          },
+          {
+            "sinceCutMs": 1.31884765625,
+            "sinceRestoreMs": -155.97826034374884,
+            "phase": "early_due_scheduled",
+            "elapsed_ms": 39398,
+            "deadline_ms": 39669,
+            "original_ms": 43463,
+            "jitter_bucket": 284,
+            "failures": 0,
+            "dueMinusElapsedMs": 271,
+            "originalMinusElapsedMs": 4065
+          },
+          {
+            "sinceCutMs": 272.206787109375,
+            "sinceRestoreMs": 114.90967910937616,
+            "phase": "admitted",
+            "elapsed_ms": 39669,
+            "deadline_ms": 39669,
+            "early": "true",
+            "dueMinusElapsedMs": 0
+          },
+          {
+            "sinceCutMs": 281.479736328125,
+            "sinceRestoreMs": 124.18262832812616,
+            "phase": "status_dial_begin",
+            "elapsed_ms": 39679,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 281.95068359375,
+            "sinceRestoreMs": 124.65357559375116,
+            "phase": "status_transport_connected",
+            "elapsed_ms": 39679,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 503.996826171875,
+            "sinceRestoreMs": 346.69971817187616,
+            "phase": "status_finished",
+            "elapsed_ms": 39901,
+            "early": "true",
+            "expired": "false",
+            "ok": "true"
+          }
+        ],
+        "forcedRelayAtStart": false,
+        "forcedRelayAtEnd": false
+      },
+      {
+        "session": 2,
+        "error": null,
+        "firstTcpAfterRestoreMs": 122.44754699998884,
+        "allTcpAfterRestoreMs": [
+          122.44754699998884,
+          351.98682199999166
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1141.9282499999536,
+          1591.2282500000001,
+          1799.8282499999768
+        ],
+        "lastPaintAfterRestoreMs": 1799.8282499999768,
+        "lastPaintAfterTcpMs": 1677.380702999988,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.5325149999989662,
+        "linkRestoreAfterCutMs": 187.6784050000133,
+        "originCommitObservationAfterCutMs": 185.8104650000023,
+        "offlineAttemptAcceptsAfterCutMs": [],
+        "offlineAttemptDestructionsAfterCutMs": [],
+        "firstDestructionToRestoreMs": null,
+        "schedulerEpochOffsetSpanMs": 0.614990234375,
+        "recognizedLoss": {
+          "sinceCutMs": 1.148681640625,
+          "sinceRestoreMs": -186.5297233593883,
+          "phase": "read_failed",
+          "elapsed_ms": 39301,
+          "why": "Read(Unreachable)",
+          "previous": "Some(Synced)",
+          "focused_reconnect": "true",
+          "transport_failure": "false"
+        },
+        "earlySchedule": {
+          "sinceCutMs": 1.31884765625,
+          "sinceRestoreMs": -186.3595573437633,
+          "phase": "early_due_scheduled",
+          "elapsed_ms": 39301,
+          "deadline_ms": 39598,
+          "original_ms": 43759,
+          "jitter_bucket": 389,
+          "failures": 0,
+          "dueMinusElapsedMs": 297,
+          "originalMinusElapsedMs": 4458
+        },
+        "earlyDial": {
+          "sinceCutMs": 309.24072265625,
+          "sinceRestoreMs": 121.5623176562367,
+          "phase": "status_dial_begin",
+          "elapsed_ms": 39609,
+          "early": "true"
+        },
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": {
+          "sinceCutMs": 530.043701171875,
+          "sinceRestoreMs": 342.3652961718617,
+          "phase": "status_finished",
+          "elapsed_ms": 39830,
+          "early": "true",
+          "expired": "false",
+          "ok": "true"
+        },
+        "scheduler": [
+          {
+            "sinceCutMs": 1.148681640625,
+            "sinceRestoreMs": -186.5297233593883,
+            "phase": "read_failed",
+            "elapsed_ms": 39301,
+            "why": "Read(Unreachable)",
+            "previous": "Some(Synced)",
+            "focused_reconnect": "true",
+            "transport_failure": "false"
+          },
+          {
+            "sinceCutMs": 1.308837890625,
+            "sinceRestoreMs": -186.3695671093883,
+            "phase": "next_due",
+            "elapsed_ms": 39301,
+            "deadline_ms": 39598,
+            "jitter_bucket": 389,
+            "failures": 0,
+            "transport_failure": "false",
+            "failed": "false",
+            "dueMinusElapsedMs": 297
+          },
+          {
+            "sinceCutMs": 1.31884765625,
+            "sinceRestoreMs": -186.3595573437633,
+            "phase": "early_due_scheduled",
+            "elapsed_ms": 39301,
+            "deadline_ms": 39598,
+            "original_ms": 43759,
+            "jitter_bucket": 389,
+            "failures": 0,
+            "dueMinusElapsedMs": 297,
+            "originalMinusElapsedMs": 4458
+          },
+          {
+            "sinceCutMs": 300.421630859375,
+            "sinceRestoreMs": 112.7432258593617,
+            "phase": "admitted",
+            "elapsed_ms": 39600,
+            "deadline_ms": 39598,
+            "early": "true",
+            "dueMinusElapsedMs": -2
+          },
+          {
+            "sinceCutMs": 309.24072265625,
+            "sinceRestoreMs": 121.5623176562367,
+            "phase": "status_dial_begin",
+            "elapsed_ms": 39609,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 309.65869140625,
+            "sinceRestoreMs": 121.9802864062367,
+            "phase": "status_transport_connected",
+            "elapsed_ms": 39609,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 530.043701171875,
+            "sinceRestoreMs": 342.3652961718617,
+            "phase": "status_finished",
+            "elapsed_ms": 39830,
+            "early": "true",
+            "expired": "false",
+            "ok": "true"
+          }
+        ],
+        "forcedRelayAtStart": false,
+        "forcedRelayAtEnd": false
+      },
+      {
+        "session": 3,
+        "error": null,
+        "firstTcpAfterRestoreMs": 46.94712900000741,
+        "allTcpAfterRestoreMs": [
+          46.94712900000741,
+          279.925023000018
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1110.976198999997,
+          1290.8761990000203,
+          1738.7761989999271
+        ],
+        "lastPaintAfterRestoreMs": 1738.7761989999271,
+        "lastPaintAfterTcpMs": 1691.8290699999197,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.44928499999514315,
+        "linkRestoreAfterCutMs": 169.57779599999776,
+        "originCommitObservationAfterCutMs": 167.73818600000232,
+        "offlineAttemptAcceptsAfterCutMs": [],
+        "offlineAttemptDestructionsAfterCutMs": [],
+        "firstDestructionToRestoreMs": null,
+        "schedulerEpochOffsetSpanMs": 0.670166015625,
+        "recognizedLoss": {
+          "sinceCutMs": 1.477783203125,
+          "sinceRestoreMs": -168.10001279687276,
+          "phase": "read_failed",
+          "elapsed_ms": 39079,
+          "why": "Read(Unreachable)",
+          "previous": "Some(Synced)",
+          "focused_reconnect": "true",
+          "transport_failure": "false"
+        },
+        "earlySchedule": {
+          "sinceCutMs": 1.7197265625,
+          "sinceRestoreMs": -167.85806943749776,
+          "phase": "early_due_scheduled",
+          "elapsed_ms": 39079,
+          "deadline_ms": 39284,
+          "original_ms": 42154,
+          "jitter_bucket": 20,
+          "failures": 0,
+          "dueMinusElapsedMs": 205,
+          "originalMinusElapsedMs": 3075
+        },
+        "earlyDial": {
+          "sinceCutMs": 216.0908203125,
+          "sinceRestoreMs": 46.51302431250224,
+          "phase": "status_dial_begin",
+          "elapsed_ms": 39293,
+          "early": "true"
+        },
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": {
+          "sinceCutMs": 439.11181640625,
+          "sinceRestoreMs": 269.53402040625224,
+          "phase": "status_finished",
+          "elapsed_ms": 39516,
+          "early": "true",
+          "expired": "false",
+          "ok": "true"
+        },
+        "scheduler": [
+          {
+            "sinceCutMs": 1.477783203125,
+            "sinceRestoreMs": -168.10001279687276,
+            "phase": "read_failed",
+            "elapsed_ms": 39079,
+            "why": "Read(Unreachable)",
+            "previous": "Some(Synced)",
+            "focused_reconnect": "true",
+            "transport_failure": "false"
+          },
+          {
+            "sinceCutMs": 1.705810546875,
+            "sinceRestoreMs": -167.87198545312276,
+            "phase": "next_due",
+            "elapsed_ms": 39079,
+            "deadline_ms": 39284,
+            "jitter_bucket": 20,
+            "failures": 0,
+            "transport_failure": "false",
+            "failed": "false",
+            "dueMinusElapsedMs": 205
+          },
+          {
+            "sinceCutMs": 1.7197265625,
+            "sinceRestoreMs": -167.85806943749776,
+            "phase": "early_due_scheduled",
+            "elapsed_ms": 39079,
+            "deadline_ms": 39284,
+            "original_ms": 42154,
+            "jitter_bucket": 20,
+            "failures": 0,
+            "dueMinusElapsedMs": 205,
+            "originalMinusElapsedMs": 3075
+          },
+          {
+            "sinceCutMs": 207.517822265625,
+            "sinceRestoreMs": 37.94002626562724,
+            "phase": "admitted",
+            "elapsed_ms": 39285,
+            "deadline_ms": 39284,
+            "early": "true",
+            "dueMinusElapsedMs": -1
+          },
+          {
+            "sinceCutMs": 216.0908203125,
+            "sinceRestoreMs": 46.51302431250224,
+            "phase": "status_dial_begin",
+            "elapsed_ms": 39293,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 216.441650390625,
+            "sinceRestoreMs": 46.86385439062724,
+            "phase": "status_transport_connected",
+            "elapsed_ms": 39294,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 439.11181640625,
+            "sinceRestoreMs": 269.53402040625224,
+            "phase": "status_finished",
+            "elapsed_ms": 39516,
+            "early": "true",
+            "expired": "false",
+            "ok": "true"
+          }
+        ],
+        "forcedRelayAtStart": false,
+        "forcedRelayAtEnd": false
+      }
+    ],
+    "rawReport": "raw/traced-standard-direct/reconnect.json"
+  },
+  {
+    "name": "traced-standard-relay",
+    "route": "relay",
+    "revision": "5072008811a6a3426feee040b6f932cb0ab893a4",
+    "executableSha256": "a4f37dbfd2d4b29a4a31f0b072b5c548820edcf36dd1b0b5934bb2854370a806",
+    "browser": "153.0.8010.12",
+    "environment": {
+      "checkout": "5072008811a6a3426feee040b6f932cb0ab893a4",
+      "source_tree": "c1c701547f86f4427cf0d101878c9005210f3179",
+      "transport": "relay",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "a4f37dbfd2d4b29a4a31f0b072b5c548820edcf36dd1b0b5934bb2854370a806",
+      "fixture_sha256": "4c6b0f0f320059b97f360037f77274f50e68e497d16fac83c336ab66bece64b7",
+      "observation_patch_sha256": "94c5dd5c049dd962727642fe76642797b437bc46f35c1173350d75d934f5b137",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "instrumented_executable_source_tree": "b01e84fb4bcb4c251a96b1db6af215cad748cc69",
+      "app_trace_patch_sha256": "c6f089866d6b0f94d095a56ae1b83d94dd438ba746128631f793bd5b2a2b6ca8"
+    },
+    "exit": "1",
+    "completePlanned": [
+      3,
+      3
+    ],
+    "committedRecords": 9,
+    "durableRecords": 9,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "error": null,
+        "firstTcpAfterRestoreMs": 108.75630700000329,
+        "allTcpAfterRestoreMs": [
+          108.75630700000329,
+          445.6858890000003
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1287.7197389999783,
+          1790.319738999955,
+          1980.0197389999084
+        ],
+        "lastPaintAfterRestoreMs": 1980.0197389999084,
+        "lastPaintAfterTcpMs": 1871.2634319999052,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.45378500000515487,
+        "linkRestoreAfterCutMs": 150.15727699999115,
+        "originCommitObservationAfterCutMs": 147.6359369999991,
+        "offlineAttemptAcceptsAfterCutMs": [],
+        "offlineAttemptDestructionsAfterCutMs": [],
+        "firstDestructionToRestoreMs": null,
+        "schedulerEpochOffsetSpanMs": 0.593017578125,
+        "recognizedLoss": {
+          "sinceCutMs": 1.0126953125,
+          "sinceRestoreMs": -149.14458168749115,
+          "phase": "read_failed",
+          "elapsed_ms": 40422,
+          "why": "Read(Unreachable)",
+          "previous": "Some(Synced)",
+          "focused_reconnect": "true",
+          "transport_failure": "false"
+        },
+        "earlySchedule": {
+          "sinceCutMs": 1.16162109375,
+          "sinceRestoreMs": -148.99565590624115,
+          "phase": "early_due_scheduled",
+          "elapsed_ms": 40422,
+          "deadline_ms": 40669,
+          "original_ms": 44134,
+          "jitter_bucket": 190,
+          "failures": 0,
+          "dueMinusElapsedMs": 247,
+          "originalMinusElapsedMs": 3712
+        },
+        "earlyDial": {
+          "sinceCutMs": 258.2197265625,
+          "sinceRestoreMs": 108.06244956250885,
+          "phase": "status_dial_begin",
+          "elapsed_ms": 40679,
+          "early": "true"
+        },
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": {
+          "sinceCutMs": 585.605712890625,
+          "sinceRestoreMs": 435.44843589063385,
+          "phase": "status_finished",
+          "elapsed_ms": 41006,
+          "early": "true",
+          "expired": "false",
+          "ok": "true"
+        },
+        "scheduler": [
+          {
+            "sinceCutMs": 1.0126953125,
+            "sinceRestoreMs": -149.14458168749115,
+            "phase": "read_failed",
+            "elapsed_ms": 40422,
+            "why": "Read(Unreachable)",
+            "previous": "Some(Synced)",
+            "focused_reconnect": "true",
+            "transport_failure": "false"
+          },
+          {
+            "sinceCutMs": 1.151611328125,
+            "sinceRestoreMs": -149.00566567186615,
+            "phase": "next_due",
+            "elapsed_ms": 40422,
+            "deadline_ms": 40669,
+            "jitter_bucket": 190,
+            "failures": 0,
+            "transport_failure": "false",
+            "failed": "false",
+            "dueMinusElapsedMs": 247
+          },
+          {
+            "sinceCutMs": 1.16162109375,
+            "sinceRestoreMs": -148.99565590624115,
+            "phase": "early_due_scheduled",
+            "elapsed_ms": 40422,
+            "deadline_ms": 40669,
+            "original_ms": 44134,
+            "jitter_bucket": 190,
+            "failures": 0,
+            "dueMinusElapsedMs": 247,
+            "originalMinusElapsedMs": 3712
+          },
+          {
+            "sinceCutMs": 249.208740234375,
+            "sinceRestoreMs": 99.05146323438385,
+            "phase": "admitted",
+            "elapsed_ms": 40670,
+            "deadline_ms": 40669,
+            "early": "true",
+            "dueMinusElapsedMs": -1
+          },
+          {
+            "sinceCutMs": 258.2197265625,
+            "sinceRestoreMs": 108.06244956250885,
+            "phase": "status_dial_begin",
+            "elapsed_ms": 40679,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 362.443603515625,
+            "sinceRestoreMs": 212.28632651563385,
+            "phase": "status_transport_connected",
+            "elapsed_ms": 40783,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 585.605712890625,
+            "sinceRestoreMs": 435.44843589063385,
+            "phase": "status_finished",
+            "elapsed_ms": 41006,
+            "early": "true",
+            "expired": "false",
+            "ok": "true"
+          }
+        ],
+        "forcedRelayAtStart": true,
+        "forcedRelayAtEnd": true
+      },
+      {
+        "session": 2,
+        "error": null,
+        "firstTcpAfterRestoreMs": 70.73998800000118,
+        "allTcpAfterRestoreMs": [
+          70.73998800000118,
+          410.38427700000466
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1284.864870999998,
+          1781.7648710000212,
+          1973.0648709999514
+        ],
+        "lastPaintAfterRestoreMs": 1973.0648709999514,
+        "lastPaintAfterTcpMs": 1902.3248829999502,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.4536450000014156,
+        "linkRestoreAfterCutMs": 178.04087399999844,
+        "originCommitObservationAfterCutMs": 175.90389400000277,
+        "offlineAttemptAcceptsAfterCutMs": [],
+        "offlineAttemptDestructionsAfterCutMs": [],
+        "firstDestructionToRestoreMs": null,
+        "schedulerEpochOffsetSpanMs": 0.51220703125,
+        "recognizedLoss": {
+          "sinceCutMs": 1.029052734375,
+          "sinceRestoreMs": -177.01182126562344,
+          "phase": "read_failed",
+          "elapsed_ms": 40558,
+          "why": "Read(Unreachable)",
+          "previous": "Some(Synced)",
+          "focused_reconnect": "true",
+          "transport_failure": "false"
+        },
+        "earlySchedule": {
+          "sinceCutMs": 1.18603515625,
+          "sinceRestoreMs": -176.85483884374844,
+          "phase": "early_due_scheduled",
+          "elapsed_ms": 40558,
+          "deadline_ms": 40790,
+          "original_ms": 44041,
+          "jitter_bucket": 129,
+          "failures": 0,
+          "dueMinusElapsedMs": 232,
+          "originalMinusElapsedMs": 3483
+        },
+        "earlyDial": {
+          "sinceCutMs": 245.297119140625,
+          "sinceRestoreMs": 67.25624514062656,
+          "phase": "status_dial_begin",
+          "elapsed_ms": 40802,
+          "early": "true"
+        },
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": {
+          "sinceCutMs": 576.482177734375,
+          "sinceRestoreMs": 398.44130373437656,
+          "phase": "status_finished",
+          "elapsed_ms": 41133,
+          "early": "true",
+          "expired": "false",
+          "ok": "true"
+        },
+        "scheduler": [
+          {
+            "sinceCutMs": 1.029052734375,
+            "sinceRestoreMs": -177.01182126562344,
+            "phase": "read_failed",
+            "elapsed_ms": 40558,
+            "why": "Read(Unreachable)",
+            "previous": "Some(Synced)",
+            "focused_reconnect": "true",
+            "transport_failure": "false"
+          },
+          {
+            "sinceCutMs": 1.175048828125,
+            "sinceRestoreMs": -176.86582517187344,
+            "phase": "next_due",
+            "elapsed_ms": 40558,
+            "deadline_ms": 40790,
+            "jitter_bucket": 129,
+            "failures": 0,
+            "transport_failure": "false",
+            "failed": "false",
+            "dueMinusElapsedMs": 232
+          },
+          {
+            "sinceCutMs": 1.18603515625,
+            "sinceRestoreMs": -176.85483884374844,
+            "phase": "early_due_scheduled",
+            "elapsed_ms": 40558,
+            "deadline_ms": 40790,
+            "original_ms": 44041,
+            "jitter_bucket": 129,
+            "failures": 0,
+            "dueMinusElapsedMs": 232,
+            "originalMinusElapsedMs": 3483
+          },
+          {
+            "sinceCutMs": 235.192138671875,
+            "sinceRestoreMs": 57.15126467187656,
+            "phase": "admitted",
+            "elapsed_ms": 40792,
+            "deadline_ms": 40790,
+            "early": "true",
+            "dueMinusElapsedMs": -2
+          },
+          {
+            "sinceCutMs": 245.297119140625,
+            "sinceRestoreMs": 67.25624514062656,
+            "phase": "status_dial_begin",
+            "elapsed_ms": 40802,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 353.541259765625,
+            "sinceRestoreMs": 175.50038576562656,
+            "phase": "status_transport_connected",
+            "elapsed_ms": 40910,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 576.482177734375,
+            "sinceRestoreMs": 398.44130373437656,
+            "phase": "status_finished",
+            "elapsed_ms": 41133,
+            "early": "true",
+            "expired": "false",
+            "ok": "true"
+          }
+        ],
+        "forcedRelayAtStart": true,
+        "forcedRelayAtEnd": true
+      },
+      {
+        "session": 3,
+        "error": null,
+        "firstTcpAfterRestoreMs": 61.32479899999453,
+        "allTcpAfterRestoreMs": [
+          61.32479899999453,
+          399.34020999999484
+        ],
+        "allMarkerPaintsAfterRestoreMs": [
+          1281.075315999944,
+          1726.7753160000138,
+          1964.9753159999673
+        ],
+        "lastPaintAfterRestoreMs": 1964.9753159999673,
+        "lastPaintAfterTcpMs": 1903.6505169999728,
+        "originCommitted": 3,
+        "durableRecords": 3,
+        "allPresentOnce": true,
+        "carrier": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "maxBrowserClockUncertaintyMs": 0.40512999999918975,
+        "linkRestoreAfterCutMs": 205.02812400000403,
+        "originCommitObservationAfterCutMs": 202.89309499997762,
+        "offlineAttemptAcceptsAfterCutMs": [],
+        "offlineAttemptDestructionsAfterCutMs": [],
+        "firstDestructionToRestoreMs": null,
+        "schedulerEpochOffsetSpanMs": 0.846923828125,
+        "recognizedLoss": {
+          "sinceCutMs": 1.083740234375,
+          "sinceRestoreMs": -203.94438376562903,
+          "phase": "read_failed",
+          "elapsed_ms": 40312,
+          "why": "Read(Unreachable)",
+          "previous": "Some(Synced)",
+          "focused_reconnect": "true",
+          "transport_failure": "false"
+        },
+        "earlySchedule": {
+          "sinceCutMs": 1.273681640625,
+          "sinceRestoreMs": -203.75444235937903,
+          "phase": "early_due_scheduled",
+          "elapsed_ms": 40312,
+          "deadline_ms": 40563,
+          "original_ms": 44084,
+          "jitter_bucket": 206,
+          "failures": 0,
+          "dueMinusElapsedMs": 251,
+          "originalMinusElapsedMs": 3772
+        },
+        "earlyDial": {
+          "sinceCutMs": 265.733642578125,
+          "sinceRestoreMs": 60.70551857812097,
+          "phase": "status_dial_begin",
+          "elapsed_ms": 40576,
+          "early": "true"
+        },
+        "earlyFailure": null,
+        "keptOriginal": null,
+        "originalAdmission": null,
+        "firstFollowUpSchedule": null,
+        "firstFollowUpAdmission": null,
+        "firstSuccessfulStatus": {
+          "sinceCutMs": 593.88671875,
+          "sinceRestoreMs": 388.858594749996,
+          "phase": "status_finished",
+          "elapsed_ms": 40905,
+          "early": "true",
+          "expired": "false",
+          "ok": "true"
+        },
+        "scheduler": [
+          {
+            "sinceCutMs": 1.083740234375,
+            "sinceRestoreMs": -203.94438376562903,
+            "phase": "read_failed",
+            "elapsed_ms": 40312,
+            "why": "Read(Unreachable)",
+            "previous": "Some(Synced)",
+            "focused_reconnect": "true",
+            "transport_failure": "false"
+          },
+          {
+            "sinceCutMs": 1.260498046875,
+            "sinceRestoreMs": -203.76762595312903,
+            "phase": "next_due",
+            "elapsed_ms": 40312,
+            "deadline_ms": 40563,
+            "jitter_bucket": 206,
+            "failures": 0,
+            "transport_failure": "false",
+            "failed": "false",
+            "dueMinusElapsedMs": 251
+          },
+          {
+            "sinceCutMs": 1.273681640625,
+            "sinceRestoreMs": -203.75444235937903,
+            "phase": "early_due_scheduled",
+            "elapsed_ms": 40312,
+            "deadline_ms": 40563,
+            "original_ms": 44084,
+            "jitter_bucket": 206,
+            "failures": 0,
+            "dueMinusElapsedMs": 251,
+            "originalMinusElapsedMs": 3772
+          },
+          {
+            "sinceCutMs": 253.382568359375,
+            "sinceRestoreMs": 48.35444435937097,
+            "phase": "admitted",
+            "elapsed_ms": 40564,
+            "deadline_ms": 40563,
+            "early": "true",
+            "dueMinusElapsedMs": -1
+          },
+          {
+            "sinceCutMs": 265.733642578125,
+            "sinceRestoreMs": 60.70551857812097,
+            "phase": "status_dial_begin",
+            "elapsed_ms": 40576,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 372.91259765625,
+            "sinceRestoreMs": 167.88447365624597,
+            "phase": "status_transport_connected",
+            "elapsed_ms": 40684,
+            "early": "true"
+          },
+          {
+            "sinceCutMs": 593.88671875,
+            "sinceRestoreMs": 388.858594749996,
+            "phase": "status_finished",
+            "elapsed_ms": 40905,
+            "early": "true",
+            "expired": "false",
+            "ok": "true"
+          }
+        ],
+        "forcedRelayAtStart": true,
+        "forcedRelayAtEnd": true
+      }
+    ],
+    "rawReport": "raw/traced-standard-relay/reconnect.json"
+  }
+]
