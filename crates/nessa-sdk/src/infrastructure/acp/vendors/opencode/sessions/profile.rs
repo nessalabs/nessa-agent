@@ -103,9 +103,6 @@ impl AcpProfile for OpencodeProfile {
         &super::super::Opencode
     }
 
-    // `supports_steering` is left at its default, which reads `initialize`.
-    // Opencode's advertises no steering extension, so it is not steered.
-
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
         if result.pointer("/agentInfo/name").and_then(Value::as_str) != Some(HARNESS)
             || result.pointer("/agentInfo/version").and_then(Value::as_str) != Some(VERSION)

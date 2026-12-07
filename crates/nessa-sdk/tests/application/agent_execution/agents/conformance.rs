@@ -616,7 +616,8 @@ async fn a_steer_the_provider_had_at_suspend_is_not_sent_again_after_a_restart()
     let (agent, _backend, _storage) = workflow_from_storage(restored).await;
     let owed = agent.owed_turns().await;
     assert!(
-        owed.iter().all(|turn| turn.execution_id().as_str() != "correction"),
+        owed.iter()
+            .all(|turn| turn.execution_id().as_str() != "correction"),
         "a steer the agent may hold is owed again"
     );
     bounded(agent.close(actor())).await.unwrap();
