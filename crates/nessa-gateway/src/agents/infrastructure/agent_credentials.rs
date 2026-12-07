@@ -214,7 +214,7 @@ mod tests {
             .as_nanos();
         let instance = format!("boundary-{}-{nonce}", process::id());
         let namespace = CredentialNamespace::new("ci".into(), Some(instance)).unwrap();
-        let account = namespace.account(&ITEMS.accounts.claude).unwrap();
+        let account = namespace.account(&ITEMS.accounts["claude"]).unwrap();
         set_generic_password(&ITEMS.service, &account, b"disposable-key").unwrap();
         let source = LocalAgentCredentials {
             environment: HashMap::new(),

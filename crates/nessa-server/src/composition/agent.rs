@@ -41,6 +41,7 @@ use super::managed_adapter::ManagedAdapter;
 use crate::agents::application::AgentCredentialSource;
 #[cfg(unix)]
 use crate::agents::application::{LaunchSourceChoice, LaunchSourceSelection, StartedSource};
+#[cfg(unix)]
 use crate::agents::infrastructure::{LaunchSourcePreferences, NativeHooksPreferences};
 #[cfg(unix)]
 use crate::conversation::application::{ConversationAgent, ProviderSessionErasers};
@@ -229,6 +230,10 @@ pub(super) struct AgentRuntime {
     /// Whether this agent runs its mock, the descriptor's `mock_command`
     /// found on the agent's search path, with no account and no credential.
     #[serde(default)]
+    #[cfg_attr(
+        not(unix),
+        expect(dead_code, reason = "non-Unix parses but cannot launch providers")
+    )]
     pub mock: bool,
 }
 
@@ -1084,18 +1089,19 @@ pub(super) struct ProviderDependencies {
 
 /// The source each agent's providers are built from this run: the stored
 /// launch source as it was at start, and whether a chosen mock was found.
+#[cfg(unix)]
 #[derive(Debug, Default)]
 pub(super) struct StartedSources(HashMap<AgentId, StartedSource>);
 
-#[cfg(test)]
+#[cfg(all(unix, test))]
 impl From<HashMap<AgentId, StartedSource>> for StartedSources {
     fn from(sources: HashMap<AgentId, StartedSource>) -> Self {
         Self(sources)
     }
 }
 
+#[cfg(unix)]
 impl StartedSources {
-    #[cfg_attr(not(unix), expect(dead_code, reason = "non-Unix builds no providers"))]
     pub(super) fn at_start(selection: &LaunchSourceSelection) -> Self {
         Self(
             AgentId::ALL
