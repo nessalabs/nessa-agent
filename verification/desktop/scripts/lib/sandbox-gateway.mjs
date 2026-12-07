@@ -434,6 +434,9 @@ export function runnerWrapper(scratch, name, scenario, before, isolated) {
   }
   return {
     launch,
+    standIn:
+      process.env.NESSA_SANDBOX_MCP_STAND_IN ??
+      join(dirname(runnerBinary(name)), "nessa-mcp-stand-in"),
     wrapper: wrappers(
       scratch,
       runnerBinary(name),
@@ -510,7 +513,7 @@ export async function startSandboxGateway(
   const closeBridges = () => {
     for (const bridge of bridges) bridge.close()
   }
-  const { launch, wrapper } = runnerWrapper(
+  const { launch, wrapper, standIn } = runnerWrapper(
     scratch,
     name,
     run.stack.scenario,
@@ -532,9 +535,7 @@ export async function startSandboxGateway(
       environment: {
         NESSA_SANDBOX_PROVIDER: "local-process",
         NESSA_SANDBOX_RUNNER: wrapper,
-        NESSA_SANDBOX_MCP_STAND_IN:
-          process.env.NESSA_SANDBOX_MCP_STAND_IN ??
-          join(dirname(runnerBinary(name)), "nessa-mcp-stand-in"),
+        NESSA_SANDBOX_MCP_STAND_IN: standIn,
         ...(typeof environment === "function"
           ? await environment({ scratch, wrapper })
           : environment),

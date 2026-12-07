@@ -44,7 +44,6 @@ pub mod open_files;
 #[cfg(target_os = "linux")]
 pub mod process_memory;
 pub mod restart;
-#[cfg(unix)]
 pub mod self_restart;
 pub mod served_origin;
 pub mod shutdown;
