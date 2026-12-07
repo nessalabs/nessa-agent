@@ -969,17 +969,21 @@ pub(super) async fn run(run: Run) {
     let Some((conversation, focus, peers)) = live else {
         return stream(run, None).await;
     };
-    let (routes, route) = watch::channel(None);
-    tokio::join!(
-        stream(run, Some(routes)),
+    let (routes, mut route) = watch::channel(None);
+    tokio::join!(stream(run, Some(routes)), async {
+        // A successful retained read supplies the first route.
+        if route.wait_for(Option::is_some).await.is_err() {
+            return;
+        }
         follow_visible_route(
             conversation,
             focus,
             route,
             peers.live_record_changes(),
             |selection| peers.hold_live_record(selection),
-        ),
-    );
+        )
+        .await;
+    });
 }
 
 async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSelection>>>) {
