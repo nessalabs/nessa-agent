@@ -18,6 +18,7 @@ import { probes as projectTabs } from "./probes/project-tabs.mjs"
 import { probes as projectChats } from "./probes/project-chats.mjs"
 import { probes as projectTabsSplit } from "./probes/project-tabs-split.mjs"
 import { probes as turnProgress } from "./probes/turn-progress.mjs"
+import { probes as midTurnInput } from "./probes/mid-turn-input.mjs"
 import { probes as publishFile } from "./probes/publish-file.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as changesService } from "./probes/changes-service.mjs"
@@ -106,6 +107,7 @@ const probes = [
   ...projectChats,
   ...projectTabsSplit,
   ...turnProgress,
+  ...midTurnInput,
   ...publishFile,
   ...chatDetails,
   ...changesService,
