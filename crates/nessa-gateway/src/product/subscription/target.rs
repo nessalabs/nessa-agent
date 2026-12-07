@@ -16,6 +16,8 @@
 
 use super::delivery::{Deadline, Outgoing, SubscriptionDeliveries};
 use super::list_feed::ListFeed;
+use super::visible_route::follow_visible_route;
+use crate::conversation::application::workspace_windows::WindowFocus;
 use crate::conversation::application::{
     error_code, CatalogueChangeWatch, CatalogueWatchState, ConversationError, ConversationService,
     ReadOpening,
@@ -30,6 +32,7 @@ use crate::product::{
 use crate::timer::clock;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::Owner;
+use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_projection::CommittedCursor;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
@@ -500,6 +503,7 @@ enum Batch {
         /// How far the read itself got, which a read behind the view moves
         /// though `cursor` stays (`CommittedCursor::read_through`).
         read: Cursor,
+        live_route: Option<PeerLiveRecordSelection>,
     },
     List(Vec<ConversationListed>),
     /// The catalog as `agents.list` answers it.
@@ -610,16 +614,19 @@ async fn read_batch(
                     ReadOpening::LiveOnly,
                 );
                 match read.await {
-                    Ok((view, Some(cursor))) => Ok(Batch::View {
-                        view: Box::new(view),
-                        head: cursor.observed_head,
-                        read: Cursor {
-                            incarnation: cursor.incarnation.clone(),
-                            position: cursor.read_through,
-                        },
-                        cursor: cursor_of(cursor),
-                    }),
-                    Ok((_, None)) => Err(ConversationError::Unavailable),
+                    Ok(read) => read
+                        .cursor
+                        .map(|cursor| Batch::View {
+                            view: Box::new(read.view),
+                            head: cursor.observed_head,
+                            read: Cursor {
+                                incarnation: cursor.incarnation.clone(),
+                                position: cursor.read_through,
+                            },
+                            cursor: cursor_of(cursor),
+                            live_route: read.live_route,
+                        })
+                        .ok_or(ConversationError::Unavailable),
                     Err(error) => Err(error),
                 }
             }
@@ -675,6 +682,7 @@ pub(super) struct Run {
     pub pages: Option<tokio::sync::mpsc::Receiver<super::grants::GrantPage>>,
     /// `issue.page` for an issue feed. Other targets leave it `None`.
     pub issue_pages: Option<tokio::sync::mpsc::Receiver<super::issues::PageAsk>>,
+    focus: Option<WindowFocus>,
 }
 
 impl Run {
@@ -692,6 +700,7 @@ impl Run {
         received_at: Instant,
         pages: Option<tokio::sync::mpsc::Receiver<super::grants::GrantPage>>,
         issue_pages: Option<tokio::sync::mpsc::Receiver<super::issues::PageAsk>>,
+        focus: Option<WindowFocus>,
     ) -> Self {
         Self {
             state,
@@ -706,6 +715,7 @@ impl Run {
             reply_by: received_at + RECORD_SEND_TIMEOUT,
             pages,
             issue_pages,
+            focus,
         }
     }
 }
@@ -948,6 +958,31 @@ pub(super) async fn run(run: Run) {
         };
         return super::issues::run(run, pages).await;
     }
+    let live = match (&run.target, run.focus.take(), &run.state.linking.peers) {
+        (Target::View { conversation, .. }, Some(focus), Some(peers))
+            if peers.live_records_enabled() =>
+        {
+            Some((conversation.clone(), focus, peers.clone()))
+        }
+        _ => None,
+    };
+    let Some((conversation, focus, peers)) = live else {
+        return stream(run, None).await;
+    };
+    let (routes, route) = watch::channel(None);
+    tokio::join!(
+        stream(run, Some(routes)),
+        follow_visible_route(
+            conversation,
+            focus,
+            route,
+            peers.live_record_changes(),
+            |selection| peers.hold_live_record(selection),
+        ),
+    );
+}
+
+async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSelection>>>) {
     let Run {
         state,
         service,
@@ -961,6 +996,7 @@ pub(super) async fn run(run: Run) {
         reply_by,
         pages: _,
         issue_pages: _,
+        focus: _,
     } = run;
     let refuse = |code: &str, slot: Arc<OwnedSemaphorePermit>| {
         drop(deliveries.offer(
@@ -1073,9 +1109,22 @@ pub(super) async fn run(run: Run) {
                 return;
             }
         };
+        let route = routes.as_ref().and_then(|_| match &batch {
+            Batch::View { live_route, .. } => live_route.clone(),
+            _ => None,
+        });
         let Some(more) = sent.deliver(batch).await else {
             return;
         };
+        if let Some(routes) = &routes {
+            routes.send_if_modified(|current| {
+                if *current == route {
+                    return false;
+                }
+                *current = route;
+                true
+            });
+        }
         if more {
             // Still replaying a long history: the next bounded read now.
             continue;

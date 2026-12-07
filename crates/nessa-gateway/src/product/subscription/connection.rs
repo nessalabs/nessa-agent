@@ -6,6 +6,7 @@ use super::{
     delivery::{Owed, SubscriptionDeliveries},
     target::{run, Cursor, Run, Target},
 };
+use crate::conversation::application::workspace_windows::WindowFocus;
 use crate::product::{
     conversation::conversation_id,
     event_sequence::EventSequence,
@@ -42,18 +43,20 @@ struct Entry {
 pub(in crate::product) struct ConnectionSubscriptions {
     entries: Vec<Entry>,
     minted: u64,
+    focus: Option<WindowFocus>,
     pub deliveries: Arc<SubscriptionDeliveries>,
 }
 
 impl ConnectionSubscriptions {
     /// Events continue `sequence`, the socket's one numbering.
-    pub fn new(sequence: Arc<EventSequence>) -> Self {
+    pub fn new(sequence: Arc<EventSequence>, focus: Option<WindowFocus>) -> Self {
         Self {
             // One more for the agent catalog.
             entries: Vec::with_capacity(
                 MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS + MAX_CONNECTION_LIST_SUBSCRIPTIONS + 1,
             ),
             minted: 0,
+            focus,
             deliveries: Arc::new(SubscriptionDeliveries::new(sequence)),
         }
     }
@@ -491,6 +494,7 @@ impl ConnectionSubscriptions {
             received_at,
             pages,
             issue_pages,
+            self.focus.clone(),
         )));
         self.entries.push(Entry {
             id,

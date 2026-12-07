@@ -33,8 +33,9 @@
 //! connection, or past a restart, would tell an agent about a screen nobody
 //! has. A window that connects again publishes again. A person's windows
 //! are bounded by their connections, so there is no count to keep here.
-use crate::domain::{WindowAction, WorkspaceWindow};
+use crate::domain::{PaneContent, WindowAction, WindowShowing, WorkspaceWindow};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_protocol::conversation::domain::ConversationId;
 use std::{
     collections::{BTreeMap, HashMap},
     sync::{
@@ -250,29 +251,16 @@ impl WorkspaceWindows {
         let Some(owned) = windows.get(&(organization.clone(), principal.clone())) else {
             return Vec::new();
         };
-        // A window's revisions go on rising across its connections, so its
-        // latest word is its highest revision; a withdrawal counts too.
-        let mut latest: HashMap<&str, (&Said, Option<&Arc<WorkspaceWindow>>)> = HashMap::new();
-        for publication in owned.values() {
-            let Some(said) = &publication.said else {
-                continue;
-            };
-            let newer = latest
-                .get(said.id.as_str())
-                .is_none_or(|(held, _)| (held.revision, held.at) < (said.revision, said.at));
-            if newer {
-                latest.insert(&said.id, (said, publication.window.as_ref()));
-            }
-        }
-        let mut shown: Vec<(u64, PublishedWindow)> = latest
+        let mut shown: Vec<(u64, PublishedWindow)> = latest_windows(owned)
             .into_values()
-            .filter_map(|(said, window)| {
+            .filter_map(|(_, said, publication)| {
+                let window = publication.window.as_ref()?;
                 Some((
                     said.at,
                     PublishedWindow {
                         id: said.id.clone(),
                         revision: said.revision,
-                        window: window?.clone(),
+                        window: window.clone(),
                     },
                 ))
             })
@@ -288,6 +276,23 @@ impl WorkspaceWindows {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
+}
+
+// A window's latest revision is its one publication across connections.
+fn latest_windows(owned: &BTreeMap<u64, Publication>) -> HashMap<&str, (u64, &Said, &Publication)> {
+    let mut latest: HashMap<&str, (u64, &Said, &Publication)> = HashMap::new();
+    for (&slot, publication) in owned {
+        let Some(said) = &publication.said else {
+            continue;
+        };
+        let newer = latest
+            .get(said.id.as_str())
+            .is_none_or(|(_, held, _)| (held.revision, held.at) < (said.revision, said.at));
+        if newer {
+            latest.insert(&said.id, (slot, said, publication));
+        }
+    }
+    latest
 }
 
 /// What a publication did.
@@ -306,7 +311,66 @@ pub struct WindowSlot {
     id: u64,
 }
 
+/// Observes the published pane on this connection. Holding this observer does
+/// not keep the window slot open.
+#[derive(Clone)]
+pub struct WindowFocus {
+    windows: Arc<WorkspaceWindows>,
+    owner: Owner,
+    id: u64,
+}
+
+impl WindowFocus {
+    /// The focused conversation while this slot's latest window shows its panes.
+    pub fn current(&self) -> Option<ConversationId> {
+        let windows = self.windows.lock();
+        let owned = windows.get(&self.owner)?;
+        let id = &owned.get(&self.id)?.said.as_ref()?.id;
+        let latest = latest_windows(owned);
+        let (slot, _, publication) = latest.get(id.as_str())?;
+        if *slot != self.id {
+            return None;
+        }
+        let window = publication.window.as_ref()?;
+        if window.showing() != &WindowShowing::Panes {
+            return None;
+        }
+        let pane = window
+            .columns()
+            .iter()
+            .flat_map(|column| column.panes())
+            .find(|pane| pane.focused())?;
+        match pane.content() {
+            PaneContent::Conversation(id) => Some(id.clone()),
+            _ => None,
+        }
+    }
+
+    /// The next focus different from `previous`, including withdrawal.
+    pub async fn changed(&self, previous: &Option<ConversationId>) -> Option<ConversationId> {
+        loop {
+            let notified = self.windows.publications.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            let current = self.current();
+            if &current != previous {
+                return current;
+            }
+            notified.await;
+        }
+    }
+}
+
 impl WindowSlot {
+    /// Observe the focus reported over this same connection.
+    pub fn focus(&self) -> WindowFocus {
+        WindowFocus {
+            windows: self.windows.clone(),
+            owner: self.owner.clone(),
+            id: self.id,
+        }
+    }
+
     /// Holds `window` as this connection's, or withdraws it when `None`,
     /// unless a later revision of the window is held already, on this or
     /// another of its connections: requests may be answered out of order,

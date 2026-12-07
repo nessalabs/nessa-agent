@@ -17,6 +17,7 @@ use base64::Engine as _;
 use nessa_auth::application::ports::{AccessError, AccessSnapshot};
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::{GroupId, MembershipRole, OwnerRef, PrincipalId, Resource};
+use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_projection::CommittedCursor;
 use nessa_protocol::conversation::view::{
     ConversationBound, ConversationList, ConversationModelChangeEffect, ConversationObservation,
@@ -336,8 +337,9 @@ async fn answer(
                 }
                 // Deferred history is fetched inside the service, after this
                 // caller is admitted. The route grant is not that check.
-                let (view, _) =
+                let read =
                     read_view(state, service, session, &id, &frame.id, ReadOpening::Open).await?;
+                let view = read.view;
                 Ok(success(&frame.id, &view))
             }
             "conversation.setModel" => {
@@ -1410,6 +1412,12 @@ impl AdmissionNotice for FirstTokenNotice {
     }
 }
 
+pub(super) struct ReadView {
+    pub(super) view: WireConversationView,
+    pub(super) cursor: Option<CommittedCursor>,
+    pub(super) live_route: Option<PeerLiveRecordSelection>,
+}
+
 /// The view `conversation.read` answers, with where in the committed history
 /// it was folded through. A subscription's frame is this same read
 /// (`docs/design/record-subscriptions.md`), so there is one read path.
@@ -1420,7 +1428,7 @@ pub(super) async fn read_view(
     id: &ConversationId,
     request_id: &str,
     opening: ReadOpening,
-) -> Result<(WireConversationView, Option<CommittedCursor>), ConversationError> {
+) -> Result<ReadView, ConversationError> {
     if let Some(opened) = super::shared_chat::open_replica(state, session, id).await? {
         state
             .local_timings
@@ -1442,7 +1450,11 @@ pub(super) async fn read_view(
             Err(error) => return Err(error),
         };
         name_note_authors(state, session, &mut view).await;
-        return Ok((view, Some(opened.cursor)));
+        return Ok(ReadView {
+            view,
+            cursor: Some(opened.cursor),
+            live_route: opened.live_route,
+        });
     }
     let read = service
         .read_at(id.clone(), caller(session, request_id.to_owned()), opening)
@@ -1457,7 +1469,11 @@ pub(super) async fn read_view(
         .observe(&view, state.clock.unix_milliseconds());
     let mut view = wire_view(state, view).await?;
     name_note_authors(state, session, &mut view).await;
-    Ok((view, cursor))
+    Ok(ReadView {
+        view,
+        cursor,
+        live_route: None,
+    })
 }
 
 /// Each comment's author named from the reader's own organization registry,

@@ -1,0 +1,42 @@
+//! Derives live-route demand from the existing view and window owners.
+use crate::conversation::application::workspace_windows::WindowFocus;
+use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
+use nessa_protocol::conversation::domain::ConversationId;
+use tokio::sync::watch;
+
+// A warm subscription can outlive what the window draws, and a blocked view
+// send must not hold a lease for an already closed pane.
+pub(super) async fn follow_visible_route<Lease>(
+    conversation: ConversationId,
+    focus: WindowFocus,
+    mut routes: watch::Receiver<Option<PeerLiveRecordSelection>>,
+    mut slot: watch::Receiver<u64>,
+    hold: impl Fn(PeerLiveRecordSelection) -> Option<Lease>,
+) {
+    let mut held_route = None;
+    let mut view = None;
+    loop {
+        let focused = focus.current();
+        let route = routes.borrow_and_update().clone();
+        let wanted = route.filter(|_| focused.as_ref() == Some(&conversation));
+        if held_route != wanted {
+            view = None;
+            held_route = wanted;
+        }
+        if view.is_none() {
+            view = held_route
+                .as_ref()
+                .and_then(|selection| hold(selection.clone()));
+        }
+
+        tokio::select! {
+            result = routes.changed() => if result.is_err() { return },
+            result = slot.changed() => if result.is_err() { return },
+            _ = focus.changed(&focused) => {}
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../tests/product/socket/subscriptions/visible_route.rs"]
+mod tests;

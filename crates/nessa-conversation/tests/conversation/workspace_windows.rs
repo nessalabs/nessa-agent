@@ -122,6 +122,70 @@ fn a_window_that_reconnects_is_one_window_not_two() {
     drop(stale);
 }
 
+#[tokio::test]
+async fn window_focus_tracks_replacement_and_withdrawal_on_its_own_slot() {
+    let windows = WorkspaceWindows::new();
+    let (org, principal) = owner("owner");
+    let first = windows.open(org.clone(), principal.clone()).0;
+    let second = windows.open(org.clone(), principal.clone()).0;
+    let focus = first.focus();
+    let other = second.focus();
+    let a = ConversationId::new(A).unwrap();
+    let b = ConversationId::new(B).unwrap();
+    let layout = |focused, showing| {
+        WorkspaceWindow::new(
+            WindowArrangement::Columns,
+            true,
+            true,
+            showing,
+            WindowPanel::new(false, vec![], None).unwrap(),
+            vec![WindowColumn::new(
+                100,
+                [a.clone(), b.clone()]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, id)| {
+                        WindowPane::new(50, index == focused, PaneContent::Conversation(id))
+                            .unwrap()
+                    })
+                    .collect(),
+            )
+            .unwrap()],
+        )
+        .unwrap()
+    };
+
+    assert_eq!(focus.current(), None);
+    second.publish(B, 1, Some(layout(1, WindowShowing::Panes)));
+    assert_eq!(focus.current(), None);
+    assert_eq!(other.current(), Some(b.clone()));
+
+    first.publish(A, 1, Some(layout(0, WindowShowing::Panes)));
+    assert_eq!(focus.changed(&None).await, Some(a.clone()));
+    first.publish(A, 2, Some(layout(1, WindowShowing::Panes)));
+    assert_eq!(focus.changed(&Some(a)).await, Some(b.clone()));
+
+    first.publish(A, 3, Some(layout(1, WindowShowing::Agents)));
+    assert_eq!(focus.changed(&Some(b.clone())).await, None);
+    first.publish(A, 4, Some(layout(1, WindowShowing::Panes)));
+    assert_eq!(focus.current(), other.current());
+
+    let replacement = windows.open(org, principal).0;
+    replacement.publish(A, 5, Some(layout(1, WindowShowing::Panes)));
+    assert_eq!(focus.changed(&Some(b.clone())).await, None);
+    assert!(
+        !first
+            .publish(A, 4, Some(layout(0, WindowShowing::Panes)))
+            .applied
+    );
+    assert_eq!(focus.current(), None);
+
+    let newest = replacement.focus();
+    drop(replacement);
+    assert_eq!(newest.changed(&Some(b.clone())).await, None);
+    assert_eq!(other.current(), Some(b));
+}
+
 #[test]
 fn nobody_reads_another_persons_windows() {
     let windows = WorkspaceWindows::new();
