@@ -56,11 +56,10 @@ export function readCarrierTrace(origin, follower, conversation, transport) {
   }
 }
 
-export function sampleWitness(sample, trace) {
+export function sampleWitness(sample, trace, { restored = false } = {}) {
   const action = performance.timeOrigin + sample.actionNodeMs
   const applied = action + (sample.applied?.observedMs ?? 5000)
   const relative = (entry) => (entry ? entry.time - action : null)
-  const accept = trace.accept.findLast((e) => e.time <= action + 1)
   const arm = trace.arms.findLast((e) => e.time <= action + 1)
   const target = sample.applied?.position && BigInt("0x" + sample.applied.position)
   const commit =
@@ -74,6 +73,11 @@ export function sampleWitness(sample, trace) {
         BigInt(e.after) < target &&
         target <= BigInt(e.position),
     )
+  const accept = restored
+    ? trace.accept.findLast(
+        (e) => e.time >= action - 1 && e.time <= (commit?.time ?? applied) + 1,
+      )
+    : trace.accept.findLast((e) => e.time <= action + 1)
   return {
     acceptedMs: relative(accept),
     lastArmBeforeSendMs: relative(arm),
@@ -83,4 +87,30 @@ export function sampleWitness(sample, trace) {
       .filter((e) => e.time >= action - 1 && e.time <= applied + 1)
       .map((e) => e.method),
   }
+}
+
+export function verifiedCarrier(witness, carrier) {
+  if (!witness) return false
+  if (carrier === "live")
+    return (
+      witness.acceptedMs !== null &&
+      witness.coveringLiveCommitMs !== null &&
+      witness.productRecordRequestsBeforeApply.length === 0
+    )
+  return (
+    witness.productRecordRequestsBeforeApply.includes("conversation.recordsPage") &&
+    witness.coveringLiveCommitMs === null
+  )
+}
+
+export function reconnectWitnesses(reconnect, trace) {
+  return reconnect.applied.map(({ marker, position, ms }) => ({
+    marker,
+    position,
+    ...sampleWitness(
+      { actionNodeMs: reconnect.restoredNodeMs, applied: { position, observedMs: ms } },
+      trace,
+      { restored: true },
+    ),
+  }))
 }

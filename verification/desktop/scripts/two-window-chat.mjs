@@ -36,7 +36,12 @@ import {
   measureReconnect,
   reconnectDeadlineMs,
 } from "./lib/chat-delivery-workloads.mjs"
-import { readCarrierTrace, sampleWitness } from "./lib/chat-carrier-witness.mjs"
+import {
+  readCarrierTrace,
+  sampleWitness,
+  reconnectWitnesses,
+  verifiedCarrier,
+} from "./lib/chat-carrier-witness.mjs"
 import { openStressConversation } from "./lib/stress-conversation.mjs"
 import { freePort } from "./lib/server.mjs"
 import { css, composerControls } from "./lib/selectors.mjs"
@@ -124,16 +129,15 @@ function save() {
     report.summary.unobservedDurableApply = attempted.filter((s) => !s.applied).length
   if (route === "retained") {
     report.summary.unverifiedCarrier = attempted.filter(
-      (s) =>
-        !s.witness ||
-        (live
-          ? s.witness.acceptedMs === null ||
-            s.witness.coveringLiveCommitMs === null ||
-            s.witness.productRecordRequestsBeforeApply.length !== 0
-          : !s.witness.productRecordRequestsBeforeApply.includes(
-              "conversation.recordsPage",
-            ) || s.witness.coveringLiveCommitMs !== null),
+      (s) => !verifiedCarrier(s.witness, carrier),
     ).length
+    if (workload === "reconnect")
+      report.summary.unverifiedReconnectCarrier = attempted.filter(
+        (s) =>
+          !s.reconnect ||
+          s.reconnect.witnesses?.length !== s.reconnect.originCommitted ||
+          !s.reconnect.witnesses.every((w) => verifiedCarrier(w, carrier)),
+      ).length
   }
   if (workload === "stream")
     report.summary.incompleteStreams = attempted.filter(
@@ -417,7 +421,7 @@ async function runSession(browser, stack, recordRoute, number, total, evidence) 
         try {
           await measure(sender.page, viewer.page, sent, accepted, db, raw, evidence)
           if (native) raw.witness = sampleWitness(raw, trace())
-          if (workload === "reconnect")
+          if (workload === "reconnect") {
             raw.reconnect = await measureReconnect({
               link,
               stack,
@@ -425,6 +429,9 @@ async function runSession(browser, stack, recordRoute, number, total, evidence) 
               id,
               db,
             })
+            if (native)
+              raw.reconnect.witnesses = reconnectWitnesses(raw.reconnect, trace())
+          }
         } catch (error) {
           raw.error = error.message
           throw error
@@ -515,6 +522,7 @@ try {
 }
 if (
   report.summary.unverifiedCarrier ||
+  report.summary.unverifiedReconnectCarrier ||
   report.summary.incompleteStreams ||
   report.summary.incompleteReconnects ||
   report.summary.missesAt5s ||

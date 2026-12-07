@@ -1,6 +1,11 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { readCarrierTrace, sampleWitness } from "./chat-carrier-witness.mjs"
+import {
+  readCarrierTrace,
+  sampleWitness,
+  reconnectWitnesses,
+  verifiedCarrier,
+} from "./chat-carrier-witness.mjs"
 
 test("a later page on the same relay cannot claim a marker applied by another carrier", () => {
   const start = Math.floor(Date.now())
@@ -41,4 +46,33 @@ test("a later page on the same relay cannot claim a marker applied by another ca
     null,
   )
   assert.equal(readCarrierTrace(origin, follower, "want", "relay").arms.length, 0)
+})
+
+test("recovery qualifies each offline marker against a newly accepted carrier", () => {
+  const start = Math.floor(Date.now())
+  const reconnect = {
+    restoredNodeMs: start - performance.timeOrigin,
+    applied: [
+      { marker: "A", position: "000a", ms: 10 },
+      { marker: "B", position: "000b", ms: 10 },
+      { marker: "C", position: "000c", ms: 20 },
+    ],
+  }
+  const trace = {
+    accept: [{ time: start - 10 }, { time: start + 1 }],
+    arms: [],
+    commits: [{ time: start + 9, after: 9, position: 11 }],
+    product: [{ time: start + 15, method: "conversation.recordsPage" }],
+  }
+  const witnesses = reconnectWitnesses(reconnect, trace)
+  assert.deepEqual(
+    witnesses.map((w) => verifiedCarrier(w, "live")),
+    [true, true, false],
+  )
+  assert.deepEqual(
+    witnesses.map((w) => verifiedCarrier(w, "product")),
+    [false, false, true],
+  )
+  trace.accept.pop()
+  assert.equal(verifiedCarrier(reconnectWitnesses(reconnect, trace)[0], "live"), false)
 })

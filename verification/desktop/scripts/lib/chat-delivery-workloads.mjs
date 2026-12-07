@@ -181,7 +181,7 @@ export async function measureReconnect({ link, stack, viewer, id, db }) {
       if (!db || observed.has(marker)) continue
       const hit = db.read(marker)
       if (!hit) break
-      observed.set(marker, { ...hit, ms: performance.now() - reopened })
+      observed.set(marker, { marker, ...hit, ms: performance.now() - reopened })
     }
     const messages = await viewer
       .locator(css.message + '[data-role="user"]')
@@ -197,6 +197,7 @@ export async function measureReconnect({ link, stack, viewer, id, db }) {
   return {
     markers,
     originCommitted: markers.length,
+    restoredNodeMs: reopened,
     allPresentOnce: present,
     lastPaintAfterReconnectMs: paint === null ? null : paint + clock.offsetMs - reopened,
     clockUncertaintyMs: clock.uncertaintyMs,
