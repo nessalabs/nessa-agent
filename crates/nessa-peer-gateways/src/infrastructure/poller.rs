@@ -36,7 +36,8 @@
 //! when it runs out having saved something; one that saved nothing is a
 //! failure. Each peer is read again after the interval, with
 //! jitter, sooner when it is first seen pending or its last read was
-//! incomplete or stopped, and after a failure, after a backoff that doubles
+//! incomplete or stopped, or a synced focused peer lost its transport.
+//! Other failures use a backoff that doubles
 //! up to its cap. Every wait, and the
 //! read budget, is on the peer commands' injected monotonic clock, and the
 //! jitter is drawn from injected entropy.
@@ -1184,8 +1185,11 @@ impl Shared {
                 conversations: previous.and_then(|sync| sync.conversations),
             }),
         );
-        tracing::info!(peer = %hex(&key), why = ?why, "peer gateway read failed; backing off");
-        Pace::Failed
+        let pace = why.retry_pace(previous.map(|sync| sync.state), || {
+            self.commands.live_records.selected(key).is_some()
+        });
+        tracing::info!(peer = %hex(&key), why = ?why, ?pace, "peer gateway read failed");
+        pace
     }
 }
 
@@ -1527,6 +1531,21 @@ async fn until_stopped(stopped: &mut watch::Receiver<bool>) {
     let _ = stopped.wait_for(|stop| *stop).await;
 }
 
+impl Unread {
+    /// The previous sync report is replaced with Unreachable before rescheduling.
+    /// A second failed dial therefore goes through the normal failure backoff.
+    fn retry_pace(&self, previous: Option<SyncState>, focused: impl FnOnce() -> bool) -> Pace {
+        if matches!(self, Self::Read(ReadFailure::Unreachable))
+            && previous == Some(SyncState::Synced)
+            && focused()
+        {
+            Pace::Reconnect
+        } else {
+            Pace::Failed
+        }
+    }
+}
+
 /// What a status read said, as the poller acts on it.
 enum Status {
     Active {
@@ -1547,6 +1566,8 @@ enum Pace {
     Settled,
     /// Read up to a bound: soon.
     Continue,
+    /// A caught-up focused follow lost its connection: retry once on the short interval.
+    Reconnect,
     /// Stopped by an owner command: soon; failures unchanged.
     Stopped,
     /// Still pending on the peer: soon the first time, then the interval.
@@ -1573,7 +1594,7 @@ fn next_wait(
     let (base, failures) = match pace {
         Pace::Waiting if !seen_pending => (policy.interval / 8, 0),
         Pace::Settled | Pace::Waiting | Pace::Gone => (policy.interval, 0),
-        Pace::Continue => (policy.interval / 8, 0),
+        Pace::Continue | Pace::Reconnect => (policy.interval / 8, 0),
         Pace::Stopped => (policy.interval / 8, failures),
         Pace::Failed => {
             let failures = failures.saturating_add(1);
