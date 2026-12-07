@@ -89,7 +89,7 @@ fn owned_by(id: &ConversationId, organization: &str, owner: &str, at: u64) -> Co
             at,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
     )
@@ -386,7 +386,7 @@ async fn ownership_is_create_once_and_survives_reopening() {
             456,
         )
         .unwrap(),
-        AgentId::Codex,
+        AgentId::CODEX,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
     );
@@ -402,7 +402,7 @@ async fn ownership_is_create_once_and_survives_reopening() {
         .with_access_policy(crate::conversation_test_support::access_policy());
     let loaded = ConversationRepository::load(&store, &id).await.unwrap();
     assert_eq!(loaded, Some(original));
-    assert_eq!(loaded.unwrap().agent(), Some(AgentId::Claude));
+    assert_eq!(loaded.unwrap().agent(), Some(AgentId::CLAUDE));
     assert_eq!(
         ConversationRepository::load(&store, &new_id())
             .await
@@ -2562,7 +2562,7 @@ async fn catalogue_acquisition_accepts_full_supported_multibyte_fields() {
             1,
         )
         .unwrap(),
-        AgentId::Opencode,
+        AgentId::OPENCODE,
         ConversationModelId::new("é".repeat(ConversationModelId::MAX_BYTES / 2)).unwrap(),
         ConversationApprovalMode::Full,
     );
@@ -2602,7 +2602,7 @@ async fn catalogue_acquisition_accepts_full_supported_multibyte_fields() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(value.conversation.agent(), Some(AgentId::Opencode));
+    assert_eq!(value.conversation.agent(), Some(AgentId::OPENCODE));
     assert_eq!(
         value.conversation.model().as_str().len(),
         ConversationModelId::MAX_BYTES
@@ -5680,7 +5680,7 @@ async fn creations_count_each_creators_new_conversations_under_the_owner_they_we
                 at,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("test-model").unwrap(),
             ConversationApprovalMode::Ask,
         )

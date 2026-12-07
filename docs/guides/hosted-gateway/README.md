@@ -139,7 +139,7 @@ into the gateway's environment file; nothing here is typed by hand.
 | `NESSA_EC2_SUBNETS` | The private subnets sandboxes start in, comma separated. |
 | `NESSA_EC2_INSTANCE_TYPES` | The instance types the cell allows. Empty offers every type the provider knows. |
 | `NESSA_SANDBOX_IMAGE` | `repository@sha256:<digest>` of the sandbox image; the AMI is the one tagged with it. |
-| `NESSA_BLOB_BUCKET`, `NESSA_BLOB_PREFIX` | The cell's bucket and this deployment's prefix in it, ending in `/`. |
+| `NESSA_BLOB_REGION`, `NESSA_BLOB_BUCKET`, `NESSA_BLOB_PREFIX` | The bucket's region, the cell's bucket and this deployment's prefix in it, ending in `/`. |
 | `NESSA_PUBLIC_ORIGIN` | The gateway's address; a sandbox's runner dials it. |
 
 The gateway signs every AWS call with its instance role. A sandbox has no
@@ -159,6 +159,43 @@ A sandbox whose runner is lost cannot be snapshotted on EC2. Until the
 controller can give such a sandbox up, its instance keeps running: look for
 instances tagged `nessa_key` whose chat shows no runner, and terminate them by
 hand.
+
+
+## Run team sandboxes on Boat
+
+Set the stack's `SandboxProvider` parameter to `boat` (or
+`NESSA_SANDBOX_PROVIDER=boat` by hand) to run each team chat's sandbox on Boat
+while the gateway, its database, its bucket and its keys stay in AWS. The
+`NESSA_EC2_` names are left out; `NESSA_SANDBOX_IMAGE` and the `NESSA_BLOB_`
+names stay. `NESSA_BOAT_MACHINE_TYPES` narrows the Boat machine types offered
+(`small`, `default`, `large`, `xlarge`; empty offers all).
+
+The organization's Boat API key is not a setting. Stop the deployment's
+gateways, then on the gateway machine run:
+
+```sh
+nessa deployment set-boat-key --key-file /path/to/boat.key
+```
+
+The file holds the key and nothing else; delete it afterwards. The key is
+sealed with the organization's key in the deployment's secrets store, never
+printed, and a `deployment.boat_key_set` audit record names who set it and
+the key's fingerprint. Running the command again replaces the key. A Boat
+sandbox dials the gateway's public address and uploads its workspace to the
+bucket through signed addresses, so neither needs to be reachable from inside
+the cell's network only.
+
+Build the sandbox image on Boat once per release, from a checkout of that
+release, on a machine with Docker, the AWS CLI and `jq`:
+
+```sh
+BOAT_API_KEY="$(cat /path/to/boat.key)" deploy/boat/build.sh <bucket> <prefix> <region>
+```
+
+It builds the same image as the EC2 one, carries its files to a short-lived
+Boat build sandbox through a signed address in the deployment's bucket, saves
+that sandbox as the named snapshot `nessa-sbx-<digest>`, deletes the build
+sandbox and the object, and prints the `NESSA_SANDBOX_IMAGE` value to set.
 
 ## Bring in the sandbox root
 

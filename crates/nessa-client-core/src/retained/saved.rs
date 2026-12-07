@@ -176,6 +176,53 @@ impl RetainedCache {
         self.catalogue_scope(&receiver)
     }
 
+    /// Exact cached membership from the catalogue or newer grant feed.
+    pub fn has_conversation(
+        &mut self,
+        receiver: &str,
+        conversation: &ConversationId,
+    ) -> Result<bool, ReadFailure> {
+        if let Some(scope) = self.saved_catalogue_scope(receiver)? {
+            if self
+                .catalogue_entry(
+                    receiver,
+                    scope.origin().as_str(),
+                    scope.stream().as_str(),
+                    conversation,
+                )?
+                .is_some_and(|entry| !entry.manifest().deleted)
+            {
+                return Ok(true);
+            }
+        }
+        self.cache
+            .has_grant(receiver, &conversation.to_string())
+            .map_err(|error| cache_failure(&error))
+    }
+
+    /// Read the indexed saved catalogue row for this exact conversation.
+    pub fn catalogue_entry(
+        &mut self,
+        receiver: &str,
+        origin: &str,
+        stream: &str,
+        conversation: &ConversationId,
+    ) -> Result<Option<RetainedCatalogueEntry>, ReadFailure> {
+        let receiver = Id::new(receiver).map_err(|_| ReadFailure::Protocol)?;
+        let origin = Id::new(origin).map_err(|_| ReadFailure::Protocol)?;
+        let stream = Id::new(stream).map_err(|_| ReadFailure::Protocol)?;
+        let id = Id::new(conversation.to_string()).map_err(|_| ReadFailure::Protocol)?;
+        self.cache
+            .retained_catalogue_entry(&receiver, &origin, &stream, &id)
+            .map(|entry| {
+                entry.map(|entry| RetainedCatalogueEntry {
+                    manifest: entry.manifest().clone(),
+                    metadata: entry.metadata().cloned(),
+                })
+            })
+            .map_err(|error| cache_failure(&error))
+    }
+
     /// Select a bounded saved page for this explicit receiver/origin/stream.
     /// Performs no network request. `max_entries` is validated by the existing
     /// cache owner against the published catalogue limit. `None` means no saved

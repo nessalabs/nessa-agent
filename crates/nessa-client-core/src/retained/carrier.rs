@@ -1,4 +1,8 @@
 //! Selected native carrier adapter for bounded retained record reads.
+#[path = "carrier/grant_backfill.rs"]
+pub(super) mod grant_backfill;
+#[path = "carrier/grant_live.rs"]
+pub(super) mod grant_live;
 #[path = "carrier/live.rs"]
 mod live;
 use super::{
@@ -217,14 +221,20 @@ impl RetainedCache {
         budget: Duration,
         cut: Option<&Cell<CutState>>,
     ) -> Result<(u64, usize), ReadFailure> {
-        let (inner, _) =
-            self.select_record_carrier(access, scope, stop, budget, RecordCarrierMode::Page)?;
+        let (inner, _) = Self::select_record_carrier(
+            self.clock.clone(),
+            access,
+            scope,
+            stop,
+            budget,
+            RecordCarrierMode::Page,
+        )?;
         let io = CutIo { inner, cut };
         self.page_on_selected_carrier(scope, io)
     }
 
     fn select_record_carrier(
-        &self,
+        clock: Arc<dyn MonotonicClock>,
         access: ReaderAccess<'_>,
         scope: &Scope,
         stop: Arc<ReadStop>,
@@ -235,7 +245,6 @@ impl RetainedCache {
             .map_err(|_| ReadFailure::Refused)?;
         let credential =
             CredentialId::new(access.credential.to_owned()).map_err(|_| ReadFailure::Protocol)?;
-        let clock: Arc<dyn MonotonicClock> = self.clock.clone();
         let deadline = clock
             .elapsed_ms()
             .saturating_add(u64::try_from(budget.as_millis()).unwrap_or(u64::MAX));

@@ -14,22 +14,23 @@ use nessa_aws::{
     AwsCredentials, AwsKeys, InstanceRoleKeys, StaticKeys, METADATA_SERVICE,
 };
 use nessa_gateway::{
-    env::{Ec2Settings, Environment},
+    env::{Environment, HostedSandboxes, SandboxCompute},
     sandbox_runner::{RunnerHub, SANDBOX_RUNNER_PATH},
 };
 use nessa_sandbox::{
     application::{
         ControllerError, PresignedDownload, PresignedUpload, RunnerArchives, RunnerSnapshot,
-        SandboxError, SandboxProvider, SandboxSecrets, SnapshotBlobs, SnapshotUploads,
-        SpecTemplate,
+        SandboxError, SandboxProvider, SandboxSecrets, SecretSource, SnapshotBlobs,
+        SnapshotUploads, SpecTemplate,
     },
-    infrastructure::{
-        ec2::default_sizes, snapshot_id, Ec2Config, Ec2SandboxProvider, Ec2Size, StoredSecrets,
-    },
+    infrastructure::{snapshot_id, StoredSecrets},
     EgressRule, HostName, InstanceKey, SandboxSize, SnapshotRef,
 };
 
 use crate::core::RunError;
+
+mod boat;
+mod ec2;
 
 const SNAPSHOTS: &str = "sandbox-snapshots/";
 const UPLOAD_TTL: Duration = Duration::from_secs(15 * 60);
@@ -39,6 +40,7 @@ const LIST_EVERY: Duration = Duration::from_secs(15 * 60);
 const NEVER_LISTED: u64 = u64::MAX;
 const AWS_CALL: Duration = Duration::from_secs(60);
 const DISK_GIB: u32 = 20;
+const SNAPSHOT_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 fn failed(what: &str) -> impl Fn(String) -> RunError + '_ {
     move |error| RunError::Agent(format!("hosted sandboxes: {what}: {error}"))
@@ -248,26 +250,40 @@ impl Hosted {
     }
 }
 
-fn sizes(allowed: &[String]) -> Result<Vec<Ec2Size>, String> {
-    let known = default_sizes();
+pub(super) struct Parts {
+    secrets: Arc<dyn SecretSource>,
+    blobs: Arc<dyn SnapshotBlobs>,
+    archives: Arc<dyn RunnerArchives>,
+}
+
+pub(super) struct Compute {
+    provider: Arc<dyn SandboxProvider>,
+    smallest: (u32, u32),
+}
+
+pub(super) fn offered<T: Clone>(
+    known: Vec<T>,
+    allowed: &[String],
+    name: impl Fn(&T) -> &str,
+) -> Result<Vec<T>, String> {
     if allowed.is_empty() {
         return Ok(known);
     }
-    let offered: Vec<Ec2Size> = known
+    let offered: Vec<T> = known
         .into_iter()
-        .filter(|size| allowed.contains(&size.instance_type))
+        .filter(|size| allowed.iter().any(|allowed| allowed == name(size)))
         .collect();
     if offered.is_empty() {
         return Err(format!(
-            "none of the instance types {} is one the provider knows",
+            "none of the sizes {} is one the provider knows",
             allowed.join(", ")
         ));
     }
     Ok(offered)
 }
 
-fn credentials(ec2: &Ec2Settings) -> Result<Arc<dyn AwsCredentials>, String> {
-    if let Some(fake) = &ec2.fake_keys {
+fn credentials(hosted: &HostedSandboxes) -> Result<Arc<dyn AwsCredentials>, String> {
+    if let Some(fake) = &hosted.fake_keys {
         return Ok(Arc::new(StaticKeys(AwsKeys {
             access_key: fake.access_key.clone(),
             secret_key: nessa_aws::SecretValue::new(fake.secret_key.clone()),
@@ -297,77 +313,64 @@ fn reached(address: &str, default_port: u16) -> Result<EgressRule, String> {
 
 pub(crate) fn compose(
     config: &Environment,
-    ec2: &Ec2Settings,
+    hosted: &HostedSandboxes,
     secrets: Arc<dyn SandboxSecrets>,
 ) -> Result<Hosted, RunError> {
-    let keys = credentials(ec2).map_err(failed("AWS keys"))?;
+    let keys = credentials(hosted).map_err(failed("AWS keys"))?;
     let bucket = S3Bucket::new(
-        &ec2.blob_bucket,
-        &ec2.region,
-        ec2.blob_endpoint.as_deref(),
+        &hosted.blobs.bucket,
+        &hosted.blobs.region,
+        hosted.blobs.endpoint.as_deref(),
         keys.clone(),
         AWS_CALL,
     )
     .map_err(failed("blob bucket"))?;
     let blob_host = bucket.host().to_owned();
-    let offered = sizes(&ec2.instance_types).map_err(failed("instance types"))?;
-    let smallest = offered
-        .iter()
-        .min_by_key(|size| (size.memory_mib, size.vcpu_milli))
-        .cloned()
-        .ok_or_else(|| failed("instance types")("no size is offered".to_owned()))?;
-    let mut launch = Ec2Config::new(ec2.region.clone(), ec2.launch_template.clone());
-    if let Some(endpoint) = &ec2.endpoint {
-        launch.endpoint.clone_from(endpoint);
-    }
-    if let Some(version) = &ec2.launch_template_version {
-        launch.launch_template_version.clone_from(version);
-    }
-    launch.subnets.clone_from(&ec2.subnets);
-    launch.sizes = offered;
-    launch.call_timeout = AWS_CALL;
     let snapshots = Arc::new(S3Snapshots {
         bucket,
-        prefix: ec2.blob_prefix.clone(),
-        max_bytes: launch.snapshot_max_bytes,
+        prefix: hosted.blobs.prefix.clone(),
+        max_bytes: SNAPSHOT_MAX_BYTES,
         listed_ms: AtomicU64::new(NEVER_LISTED),
     });
     let runners = Arc::new(OnceLock::new());
-    let provider = Ec2SandboxProvider::new(
-        launch,
-        keys,
-        Arc::new(StoredSecrets(secrets)),
-        snapshots.clone(),
-        Arc::new(RunnerUploads {
+    let parts = Parts {
+        secrets: Arc::new(StoredSecrets(secrets.clone())),
+        blobs: snapshots.clone(),
+        archives: Arc::new(RunnerUploads {
             runners: runners.clone(),
             stored: snapshots.clone(),
         }),
-    )
-    .map_err(|error| failed("provider")(format!("{error:?}")))?;
+    };
+    let compute = match &hosted.compute {
+        SandboxCompute::Ec2(settings) => ec2::compute(settings, keys, parts),
+        SandboxCompute::Boat(settings) => boat::compute(settings, secrets, parts),
+    }
+    .map_err(failed("provider"))?;
     let (runner_url, leader) = match config.public_origin() {
         Some(origin) => (
             format!("{}{SANDBOX_RUNNER_PATH}", origin.socket()),
             reached(origin.authority(), 443),
         ),
-        None if ec2.endpoint.is_some() => (
+        None if hosted.compute.faked() => (
             format!("ws://{}{SANDBOX_RUNNER_PATH}", config.listen_addr()),
             reached(&config.listen_addr(), 80),
         ),
         None => {
             return Err(failed("runner address")(
-                "an ec2 sandbox dials the gateway's public address: set NESSA_PUBLIC_ORIGIN"
+                "a hosted sandbox dials the gateway's public address: set NESSA_PUBLIC_ORIGIN"
                     .to_owned(),
             ))
         }
     };
+    let (vcpu_milli, memory_mib) = compute.smallest;
     Ok(Hosted {
-        provider: Arc::new(provider),
+        provider: compute.provider,
         uploads: snapshots,
         template: SpecTemplate {
-            image: ec2.image.clone(),
+            image: hosted.image.clone(),
             size: SandboxSize {
-                vcpu_milli: smallest.vcpu_milli,
-                memory_mib: smallest.memory_mib,
+                vcpu_milli,
+                memory_mib,
                 disk_gib: DISK_GIB,
             },
             runner_url,
@@ -531,12 +534,19 @@ mod tests {
     }
 
     #[test]
-    fn spec_hcmp_001_only_known_instance_types_are_offered() {
-        assert_eq!(sizes(&[]).unwrap(), default_sizes());
-        let one = sizes(&["t4g.small".to_owned(), "x9.huge".to_owned()]).unwrap();
-        assert_eq!(one.len(), 1);
-        assert_eq!(one[0].instance_type, "t4g.small");
-        assert!(sizes(&["x9.huge".to_owned()]).is_err());
+    fn spec_hcmp_001_only_known_sizes_are_offered() {
+        let known = || vec!["small".to_owned(), "large".to_owned()];
+        assert_eq!(offered(known(), &[], String::as_str).unwrap(), known());
+        assert_eq!(
+            offered(
+                known(),
+                &["large".to_owned(), "huge".to_owned()],
+                String::as_str
+            )
+            .unwrap(),
+            ["large"]
+        );
+        assert!(offered(known(), &["huge".to_owned()], String::as_str).is_err());
     }
 
     #[test]

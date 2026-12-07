@@ -43,4 +43,7 @@ impl ErrorReading for Codex {
     fn rate_limit_report<'a>(&self, _update: &'a Value) -> Option<&'a Value> {
         None
     }
+    fn declared_tool_name<'a>(&self, params: &'a Value) -> Option<&'a str> {
+        crate::infrastructure::acp::wire::StandardAcp.declared_tool_name(params)
+    }
 }

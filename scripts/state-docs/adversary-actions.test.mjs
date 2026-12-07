@@ -22,6 +22,7 @@ import { probes as sandboxLifecycle } from "./probes/sandbox-lifecycle.mjs"
 import { probes as sandboxLostLease } from "./probes/sandbox-lost-lease.mjs"
 import { probes as sandboxEgressRefresh } from "./probes/sandbox-egress-refresh.mjs"
 import { probes as sandboxMcpChannels } from "./probes/sandbox-mcp-channels.mjs"
+import { probes as sandboxBoatKey } from "./probes/sandbox-boat-key.mjs"
 import { probes as sandboxEc2Key } from "./probes/sandbox-ec2-key.mjs"
 import { probes as sandboxProviderKey } from "./probes/sandbox-provider-key.mjs"
 import { probes as sandboxRunner } from "./probes/sandbox-runner.mjs"
@@ -50,6 +51,7 @@ const probes = [
   ...sandboxLostLease,
   ...sandboxEgressRefresh,
   ...sandboxMcpChannels,
+  ...sandboxBoatKey,
   ...sandboxEc2Key,
   ...sandboxProviderKey,
   ...sandboxRunner,
@@ -79,6 +81,7 @@ const pages = [
   "services/gateway/sandbox-controller-restore.md",
   "services/gateway/sandbox-controller-lost.md",
   "services/gateway/sandbox-controller-forfeit.md",
+  "services/gateway/sandbox-boat-key.md",
   "services/gateway/sandbox-ec2-key.md",
   "services/gateway/sandbox-egress-refresh.md",
   "services/gateway/sandbox-lifecycle.md",

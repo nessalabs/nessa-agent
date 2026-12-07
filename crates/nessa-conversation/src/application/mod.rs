@@ -236,8 +236,8 @@ pub use crate::domain::ReceiverBinding;
 pub use access_policy::{
     setting_change, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, AskedOf, ConnectorFact, ConversationAccessPolicyEvaluator, EgressAsk,
-    OwnerAccess, PairedAccess, PairedParty, PairedRefusal, ProfileFact, RequestShape,
-    SandboxEgressPolicyEvaluator, ShareTarget,
+    GrantedConversationRead, OwnerAccess, PairedAccess, PairedParty, PairedRefusal, ProfileFact,
+    RequestShape, SandboxEgressPolicyEvaluator, ShareTarget,
 };
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,
@@ -254,8 +254,8 @@ pub use owner_phone_policy::{
     OwnerPhonePolicyFacts, OwnerPhoneReader, OwnerPhoneReceiverAuthority,
 };
 pub use workspace_windows::{
-    CommandRefusal, PublishedWindow, WindowAnswer, WindowCommand, WindowPublished, WindowSlot,
-    WorkspaceWindows, MAX_WINDOW_COMMANDS,
+    CommandRefusal, FocusedConversation, PublishedWindow, WindowAnswer, WindowCommand, WindowFocus,
+    WindowFocusHold, WindowPublished, WindowSlot, WorkspaceWindows, MAX_WINDOW_COMMANDS,
 };
 // Input resolution holds a lease on every host, independently of composition.
 pub use environment::LeaseHold;

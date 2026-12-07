@@ -157,7 +157,7 @@ fn launched(
     credentials: Arc<dyn AgentCredentialSource>,
 ) -> Arc<LaunchedProvider> {
     LaunchedProvider::launch(
-        LaunchIdentity::default_of(AgentId::Claude),
+        LaunchIdentity::default_of(AgentId::CLAUDE),
         Arc::new(AdmitAll),
         request,
         Some(credentials),
@@ -224,7 +224,7 @@ fn context_restoration_delegates_without_reading_credentials() {
             failure,
         });
         let provider = fixture_provider(root.path(), credentials.clone());
-        let claude = bind(AgentId::Claude, provider.request.clone())
+        let claude = bind(AgentId::CLAUDE, provider.request.clone())
             .unwrap()
             .provider;
         for admitted in [false, true] {
@@ -249,7 +249,7 @@ fn an_invalid_configuration_is_refused_before_any_credential_read() {
     request.config.event_capacity = 0;
     assert!(matches!(
         LaunchedProvider::launch(
-            LaunchIdentity::default_of(AgentId::Claude),
+            LaunchIdentity::default_of(AgentId::CLAUDE),
             Arc::new(AdmitAll),
             request,
             Some(credentials.clone()),
@@ -392,7 +392,7 @@ fn api_keys_and_oauth_tokens_keep_their_distinct_launch_meaning() {
         (AgentCredentialKind::OAuthToken, "CLAUDE_CODE_OAUTH_TOKEN"),
     ] {
         let environment = credential_environment(
-            AgentId::Claude,
+            AgentId::CLAUDE,
             BTreeMap::new(),
             &Credentials(Ok(Some((kind, b"private".to_vec())))),
         )
@@ -402,23 +402,23 @@ fn api_keys_and_oauth_tokens_keep_their_distinct_launch_meaning() {
             environment.get(&OsString::from(variable)).unwrap(),
             "private"
         );
-        assert_eq!(launched_kind(AgentId::Claude, &environment), Some(kind));
+        assert_eq!(launched_kind(AgentId::CLAUDE, &environment), Some(kind));
     }
     let none =
-        credential_environment(AgentId::Claude, BTreeMap::new(), &Credentials(Ok(None))).unwrap();
-    assert_eq!(launched_kind(AgentId::Claude, &none), None);
+        credential_environment(AgentId::CLAUDE, BTreeMap::new(), &Credentials(Ok(None))).unwrap();
+    assert_eq!(launched_kind(AgentId::CLAUDE, &none), None);
 }
 
 #[test]
 fn absent_and_unavailable_credentials_remain_different_answers() {
     assert!(
-        credential_environment(AgentId::Claude, BTreeMap::new(), &Credentials(Ok(None)))
+        credential_environment(AgentId::CLAUDE, BTreeMap::new(), &Credentials(Ok(None)))
             .unwrap()
             .is_empty()
     );
     assert_eq!(
         credential_environment(
-            AgentId::Claude,
+            AgentId::CLAUDE,
             BTreeMap::new(),
             &Credentials(Err(AgentCredentialFailure::Unavailable)),
         ),
@@ -447,7 +447,7 @@ fn the_source_replaces_every_inherited_claude_auth_combination() {
         ),
     ] {
         let environment = credential_environment(
-            AgentId::Claude,
+            AgentId::CLAUDE,
             base(inherited),
             &Credentials(Ok(Some((kind, b"current".to_vec())))),
         )
@@ -464,7 +464,7 @@ fn the_source_replaces_every_inherited_claude_auth_combination() {
     }
 
     let environment = credential_environment(
-        AgentId::Claude,
+        AgentId::CLAUDE,
         BTreeMap::from([
             (
                 OsString::from("ANTHROPIC_API_KEY"),
@@ -490,7 +490,7 @@ async fn a_blocked_credential_store_cannot_block_provider_opening() {
         release: Mutex::new(release_rx),
     });
     let read = tokio::spawn(read_credential_environment(
-        AgentId::Claude,
+        AgentId::CLAUDE,
         BTreeMap::new(),
         credentials,
         Duration::from_secs(3),

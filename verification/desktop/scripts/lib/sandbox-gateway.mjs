@@ -39,7 +39,7 @@ const NOBODY = 65534
 
 export const quote = (word) => `'${String(word).replaceAll("'", "'\\''")}'`
 
-function runnerBinary(name) {
+export function runnerBinary(name) {
   const runner =
     process.env.NESSA_SANDBOX_RUNNER ??
     join(repoRoot, "target/debug/nessa-sandbox-runner")

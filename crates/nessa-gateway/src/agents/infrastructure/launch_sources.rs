@@ -162,17 +162,17 @@ mod tests {
     fn config_seeds_the_stored_choice_once_and_the_file_wins_after() {
         let directory = private();
         let path = directory.path().join("agents");
-        let first = LaunchSourcePreferences::open(path.clone(), &[AgentId::Claude]).expect("open");
+        let first = LaunchSourcePreferences::open(path.clone(), &[AgentId::CLAUDE]).expect("open");
         assert_eq!(
-            first.selection().get(AgentId::Claude),
+            first.selection().get(AgentId::CLAUDE),
             LaunchSourceChoice::Mock
         );
         first
-            .set(AgentId::Claude, LaunchSourceChoice::Default)
+            .set(AgentId::CLAUDE, LaunchSourceChoice::Default)
             .expect("set");
-        let again = LaunchSourcePreferences::open(path, &[AgentId::Claude]).expect("reopen");
+        let again = LaunchSourcePreferences::open(path, &[AgentId::CLAUDE]).expect("reopen");
         assert_eq!(
-            again.selection().get(AgentId::Claude),
+            again.selection().get(AgentId::CLAUDE),
             LaunchSourceChoice::Default
         );
     }
@@ -184,19 +184,19 @@ mod tests {
         let preferences = LaunchSourcePreferences::open(path.clone(), &[]).expect("open");
         let mut changes = preferences.changes();
         assert_eq!(
-            preferences.set(AgentId::Codex, LaunchSourceChoice::Mock),
+            preferences.set(AgentId::CODEX, LaunchSourceChoice::Mock),
             Ok(true)
         );
         assert!(changes.has_changed().expect("sender alive"));
         changes.mark_unchanged();
         assert_eq!(
-            preferences.set(AgentId::Codex, LaunchSourceChoice::Mock),
+            preferences.set(AgentId::CODEX, LaunchSourceChoice::Mock),
             Ok(false)
         );
         assert!(!changes.has_changed().expect("sender alive"));
         let reopened = LaunchSourcePreferences::open(path, &[]).expect("reopen");
         assert_eq!(
-            reopened.selection().get(AgentId::Codex),
+            reopened.selection().get(AgentId::CODEX),
             LaunchSourceChoice::Mock
         );
     }
@@ -212,7 +212,7 @@ mod tests {
             assert_eq!(parse(document), LaunchSourceSelection::default());
         }
         assert_eq!(
-            parse(br#"{"claude":"mock","nobody":"mock"}"#).get(AgentId::Claude),
+            parse(br#"{"claude":"mock","nobody":"mock"}"#).get(AgentId::CLAUDE),
             LaunchSourceChoice::Mock
         );
     }

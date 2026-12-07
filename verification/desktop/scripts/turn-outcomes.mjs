@@ -29,7 +29,9 @@ Checks, per engine and layout (--only <names> to pick):
   terminals  the desktop shows Failed with "Provider connection lost",
              Cancelled with "Stopped", and Unresolved with no diagnostic;
              "Check the deploy.", "Halfway", and "Wait." stay on both
-             surfaces; those turns do not say "Not sent"
+             surfaces; those turns do not say "Not sent"; the turn
+             stopped at its team's cost limit shows one line, "This team
+             reached its cost limit." with Change limit, and no Failed mark
   asked      the notice is "A review was left out of this view." and both
              surfaces show the three questions
   cleared    Staging then Answer drops the first question on both surfaces;
@@ -90,6 +92,24 @@ const checks = {
       ]
       if (JSON.stringify(marks) !== JSON.stringify(expected))
         failures.push(`desktop marks ${JSON.stringify(marks)}`)
+      const costLines = await page
+        .locator(`${ui.desktop} [data-usage-stop]`)
+        .evaluateAll((nodes) =>
+          nodes.map((node) => ({
+            scope: node.getAttribute("data-usage-stop"),
+            words: node.querySelector("span")?.textContent ?? "",
+            change: node.querySelector("button")?.textContent ?? null,
+          })),
+        )
+      const costExpected = [
+        {
+          scope: "team",
+          words: "This team reached its cost limit.",
+          change: "Change limit",
+        },
+      ]
+      if (JSON.stringify(costLines) !== JSON.stringify(costExpected))
+        failures.push(`desktop cost limit lines ${JSON.stringify(costLines)}`)
       for (const surface of [ui.desktop, ui.panel]) {
         const text = await textOf(page, surface)
         for (const line of ["Check the deploy.", "Halfway", "Wait."])

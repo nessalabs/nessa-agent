@@ -105,17 +105,6 @@ impl GatewayHost for OwnedHost {
             },
         )
     }
-    fn replace_claude_config_directory(
-        &self,
-        _: Option<PathBuf>,
-    ) -> Result<ClaudeDirectoryReplacement, GatewayError> {
-        self.inner
-            .calls
-            .lock()
-            .unwrap()
-            .push("configuration".into());
-        Ok(ClaudeDirectoryReplacement::Changed { previous: None })
-    }
     fn register(
         &self,
         runtime: &Path,
@@ -204,18 +193,6 @@ fn competing_host_is_refused_before_journal_settings_recovery_and_stop() {
         tauri::async_runtime::block_on(second.wait_ready(BundledSurface::Main)),
         Err(GatewayError::DesktopHostBusy)
     );
-    let settings = Arc::new(DirectorySettings(Mutex::new(None)));
-    assert_eq!(
-        tauri::async_runtime::block_on(second.change_claude_configuration(
-            BundledSurface::Main,
-            Some(absolute_claude_directory("competing")),
-            settings.clone()
-        )),
-        Err(ClaudeConfigurationChangeError::Gateway(
-            GatewayError::DesktopHostBusy
-        ))
-    );
-    assert_eq!(*settings.0.lock().unwrap(), None);
     assert_eq!(
         second.stop_agents(Instant::now() + Duration::from_secs(30)),
         Err(GatewayError::NotReconciled)

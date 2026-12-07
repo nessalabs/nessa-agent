@@ -54,10 +54,10 @@ use crate::read_only_sync::application::{
     GatewayPolicy, GatewayStream,
 };
 use crate::read_only_sync::domain::HELD_FILE_RANGE_BYTES;
-use crate::read_only_sync::infrastructure::cache::ReadOnlyCache;
 #[cfg(feature = "test-support")]
 #[doc(hidden)]
 pub use crate::read_only_sync::infrastructure::cache::RecordCommitIntent;
+use crate::read_only_sync::infrastructure::cache::{last_present, ReadOnlyCache};
 use crate::read_only_sync::infrastructure::gateway::{
     read_named, CatalogueReader, DeviceEvidence, GatewayConnection, Session,
 };
@@ -65,6 +65,7 @@ use nessa_auth::adapters::pairing::{relay_key, NativeIdentity};
 use nessa_auth::application::ports::Clock as WallClock;
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_protocol::pairing::socket::NATIVE_CONNECTION_CAPACITY;
 use nessa_protocol::product::generated::{
     ArtifactReadParams, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES,
     MAX_RECORD_PAGE_RECORDS, PASSIVE_MIN_REQUEST_TIMEOUT_MS,
@@ -88,6 +89,7 @@ pub(crate) use relay::race;
 pub(crate) use relay::TokioJoinedDial;
 use relay::{connect_any, dial_with_relay, relay_leg, RelayRoute};
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::io::{self, ErrorKind, Read, Result as IoResult, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::path::Path;
@@ -99,6 +101,7 @@ use std::time::Instant;
 
 mod active;
 mod artifact;
+mod chat_open;
 mod device;
 mod follow;
 #[cfg(feature = "joined-record-pilot")]
@@ -183,6 +186,12 @@ const CHECKPOINT_BYTES: usize = 16 * 1024 * 1024;
 const CATALOGUE_PAGES: usize = 64;
 /// Record pages one read applies to one conversation before it moves on.
 const RECORD_PAGES: usize = 16;
+const GRANT_IDLE_WAIT_MS: u64 = 200;
+const FOLLOW_GRANT_WAIT_MS: u64 = 20;
+#[cfg(feature = "joined-record-pilot")]
+const FOLLOW_LIVE_IDLE_MS: u64 = 80;
+const VIEW_PROBE_MS: u64 = 1;
+const CHAT_OPEN_BACKOFF_MS: u64 = 10_000;
 /// How long connecting and authenticating may take, in milliseconds.
 const HANDSHAKE_MS: u64 = 5_000;
 /// Bytes of grant entries held while an incomplete snapshot is assembled.
@@ -214,6 +223,7 @@ pub struct PeerArtifact<'a> {
 /// What a reader presents and reads as: its key, the gateway key it pinned,
 /// and the credential, receiver and access epoch its latest Active status
 /// named.
+#[derive(Clone, Copy)]
 pub struct ReaderAccess<'a> {
     /// Which existing catalogue selector this authenticated reader uses.
     pub role: ReaderRole,
@@ -237,6 +247,20 @@ pub struct ReaderAccess<'a> {
     pub access_epoch: u64,
     /// How the reader names itself to the gateway.
     pub client_id: &'a str,
+}
+
+/// Local selection for a retained peer read.
+pub struct FollowedRead<'a> {
+    /// Which granted transcripts the peer keeps.
+    pub rule: &'a FollowRule,
+    /// The peer is returning from a lost connection.
+    pub recovering: bool,
+}
+
+struct ReadSelection<'a> {
+    follow: Option<&'a FollowRule>,
+    #[cfg(feature = "joined-record-pilot")]
+    focus: Option<&'a GrantLiveSelection>,
 }
 
 /// What one read did.
@@ -445,7 +469,27 @@ impl Stopping {
             .store(u64::MAX, std::sync::atomic::Ordering::SeqCst);
     }
     fn register(&self, socket: &TcpStream) -> IoResult<Arc<StopSocket>> {
-        self.stop.register(&self.owner, socket)
+        let handle = self.stop.register(&self.owner, socket)?;
+        if self.cause.load(Ordering::SeqCst) != END_OPEN {
+            let _ = handle.interrupt();
+        }
+        Ok(handle)
+    }
+    fn interrupt_owner(&self) {
+        if self
+            .cause
+            .compare_exchange(END_OPEN, END_CALLER, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+        {
+            for handle in self
+                .stop
+                .lock()
+                .iter()
+                .filter(|handle| Arc::ptr_eq(&handle.owner, &self.owner))
+            {
+                let _ = handle.interrupt();
+            }
+        }
     }
     fn release(&self) {
         self.stop.release(&self.owner);
@@ -791,6 +835,14 @@ impl GatewayStream for Socket {
 #[cfg(feature = "joined-record-pilot")]
 #[path = "retained/carrier.rs"]
 mod carrier;
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub use carrier::grant_live::CapturedLiveGrant;
+#[cfg(feature = "joined-record-pilot")]
+pub use carrier::grant_live::GrantLiveSelection;
+#[cfg(feature = "joined-record-pilot")]
+type GrantLiveTarget = Arc<dyn Fn() -> Option<GrantLiveSelection> + Send + Sync>;
+
 #[cfg(feature = "joined-record-pilot")]
 pub use carrier::{LiveRecordDelivery, RetainedLiveRecords};
 
@@ -876,22 +928,154 @@ fn revoked_by_gateway(
     }
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 enum CopyStop {
     More,
     Held,
     Gone,
 }
 
-fn last_present_ids(entries: &[(String, bool, Option<String>, i64)]) -> Vec<String> {
-    let mut last = Vec::new();
-    for (conversation, absent, _, _) in entries {
-        last.retain(|id: &String| id != conversation);
-        if !absent {
-            last.push(conversation.clone());
+struct PendingGrant {
+    incarnation: String,
+    position: u64,
+    entries: Vec<(String, bool, Option<String>, i64)>,
+    copies: Vec<PendingGrantCopy>,
+}
+
+struct PendingGrantCopy {
+    grant: (String, String, i64),
+    status: CopyStop,
+    #[cfg(feature = "joined-record-pilot")]
+    receipt: Arc<()>,
+}
+
+impl PendingGrant {
+    fn stage(
+        incarnation: String,
+        position: u64,
+        entries: Vec<(String, bool, Option<String>, i64)>,
+        current: &[(String, String, i64)],
+        same_incarnation: bool,
+        previous: Option<Self>,
+    ) -> Self {
+        let mut previous = previous
+            .filter(|frame| frame.incarnation == incarnation && frame.position <= position)
+            .map(|frame| frame.copies)
+            .unwrap_or_default();
+        let copies = last_present(&entries)
+            .into_iter()
+            .filter(|entry| !same_incarnation || !current.contains(entry))
+            .map(|grant| {
+                if let Some(index) = previous.iter().position(|copy| {
+                    grant.2 > 0 && copy.grant == grant && copy.status != CopyStop::Gone
+                }) {
+                    return previous.swap_remove(index);
+                }
+                PendingGrantCopy {
+                    grant,
+                    status: CopyStop::More,
+                    #[cfg(feature = "joined-record-pilot")]
+                    receipt: Arc::new(()),
+                }
+            })
+            .collect();
+        Self {
+            incarnation,
+            position,
+            entries,
+            copies,
         }
     }
-    last
+
+    fn blocks(&self, conversation: &str) -> bool {
+        self.copies.iter().any(|copy| copy.grant.0 == conversation)
+    }
+
+    fn next_copy(&self) -> Option<(usize, &PendingGrantCopy)> {
+        self.copies
+            .iter()
+            .enumerate()
+            .find(|(_, copy)| copy.status == CopyStop::More)
+    }
+
+    fn copied(&mut self, index: usize, outcome: CopyStop) {
+        let copy = &mut self.copies[index];
+        if outcome == CopyStop::Gone {
+            self.entries.retain(|(id, ..)| id != &copy.grant.0);
+        }
+        copy.status = outcome;
+    }
+}
+
+struct FollowedChat {
+    connection: GatewayConnection,
+    conversation: String,
+    pending: bool,
+}
+
+#[derive(Default)]
+struct FollowedChats {
+    opening: Option<chat_open::PendingOpen>,
+    views: Vec<FollowedChat>,
+    retry_at_ms: HashMap<String, u64>,
+}
+
+#[cfg(feature = "joined-record-pilot")]
+#[derive(Default)]
+struct DeferredProductReads<'scope> {
+    worker: Option<carrier::grant_backfill::ProductBackfill<'scope>>,
+    retry_at_ms: u64,
+    cursor: usize,
+}
+
+#[cfg(feature = "joined-record-pilot")]
+impl DeferredProductReads<'_> {
+    fn reserve_slot(&mut self, enabled: bool, views: &mut [FollowedChat]) -> bool {
+        if !enabled {
+            self.retire_worker(views);
+        }
+        if self
+            .worker
+            .as_ref()
+            .is_some_and(|worker| worker.finished() && worker.stopped())
+        {
+            self.worker = None;
+        }
+        enabled || self.worker.is_some()
+    }
+
+    fn retire_worker(&mut self, views: &mut [FollowedChat]) {
+        let pending = self.worker.as_mut().and_then(|worker| worker.stop());
+        if let Some(view) = views
+            .iter_mut()
+            .find(|view| pending.as_ref() == Some(&view.conversation))
+        {
+            view.pending = true;
+        }
+    }
+}
+
+impl FollowedChats {
+    fn trim_to_slots(&mut self, chat_slots: usize, focused: Option<&str>) {
+        while self.views.len() + usize::from(self.opening.is_some()) > chat_slots {
+            let index = self
+                .views
+                .iter()
+                .rposition(|chat| !chat.pending && Some(chat.conversation.as_str()) != focused)
+                .or_else(|| {
+                    self.views
+                        .iter()
+                        .rposition(|chat| Some(chat.conversation.as_str()) != focused)
+                })
+                .unwrap_or(self.views.len() - 1);
+            self.views.remove(index);
+        }
+    }
+}
+
+fn native_follow_chat_slots(live_reader: bool, product_backfill: bool) -> usize {
+    NATIVE_CONNECTION_CAPACITY
+        .saturating_sub(1 + usize::from(live_reader) + usize::from(product_backfill))
 }
 
 /// One reader's private retained cache.
@@ -903,11 +1087,22 @@ pub struct RetainedCache {
     /// The read in progress has saved something: catalogue or transcript
     /// progress moved, or a conversation was withdrawn.
     progressed: bool,
+    #[cfg(feature = "joined-record-pilot")]
+    grant_live: Option<GrantLiveTarget>,
 }
 impl RetainedCache {
     /// Reports each newly committed semantic advance to the observer of this cache.
     pub fn on_transcript_advanced(&mut self, notify: TranscriptAdvanced) {
         self.cache.on_transcript_advanced(notify);
+    }
+
+    /// Supply the currently leased live grant when this cache follows grants.
+    #[cfg(feature = "joined-record-pilot")]
+    pub fn select_live_grants(
+        &mut self,
+        selected: impl Fn() -> Option<GrantLiveSelection> + Send + Sync + 'static,
+    ) {
+        self.grant_live = Some(Arc::new(selected));
     }
 
     /// Drive one local-fixture record page through the existing retained pass
@@ -1003,6 +1198,8 @@ impl RetainedCache {
             wall,
             clock,
             progressed: false,
+            #[cfg(feature = "joined-record-pilot")]
+            grant_live: None,
         })
     }
 
@@ -1080,8 +1277,19 @@ impl RetainedCache {
         max_withdrawn: usize,
         withdrawn: &mut Vec<String>,
     ) -> Result<ReadReport, ReadFailure> {
-        self.read_in(access, stop, budget, max_withdrawn, withdrawn, None)
-            .0
+        self.read_in(
+            access,
+            stop,
+            budget,
+            max_withdrawn,
+            withdrawn,
+            ReadSelection {
+                follow: None,
+                #[cfg(feature = "joined-record-pilot")]
+                focus: None,
+            },
+        )
+        .0
     }
 
     /// Read like [`Self::read`], and keep a transcript only for a conversation
@@ -1091,6 +1299,9 @@ impl RetainedCache {
     /// gateway no longer grants). A rule cannot add a chat the gateway did
     /// not grant: the catalogue is still what the gateway serves.
     ///
+    /// On recovery, the held transcript for the selected grant can read
+    /// a bounded prefix after the catalogue's scope and head are checked.
+    ///
     /// The boolean is true when a page was kept and the read then failed
     /// because the cache is full, could not be written, or the connection
     /// was lost. The error still stands. The caller tells subscribers the
@@ -1098,14 +1309,30 @@ impl RetainedCache {
     pub fn read_followed(
         &mut self,
         access: ReaderAccess<'_>,
-        follow: &FollowRule,
+        follow: FollowedRead<'_>,
         stop: &Arc<ReadStop>,
         budget: Duration,
         max_withdrawn: usize,
         withdrawn: &mut Vec<String>,
     ) -> (Result<ReadReport, ReadFailure>, bool) {
-        let (result, progressed) =
-            self.read_in(access, stop, budget, max_withdrawn, withdrawn, Some(follow));
+        #[cfg(feature = "joined-record-pilot")]
+        let focus = self
+            .grant_live
+            .as_ref()
+            .filter(|_| follow.recovering)
+            .and_then(|select| select());
+        let (result, progressed) = self.read_in(
+            access,
+            stop,
+            budget,
+            max_withdrawn,
+            withdrawn,
+            ReadSelection {
+                follow: Some(follow.rule),
+                #[cfg(feature = "joined-record-pilot")]
+                focus: focus.as_ref(),
+            },
+        );
         let retained = retained_page(&result, progressed);
         (result, retained)
     }
@@ -1143,16 +1370,21 @@ impl RetainedCache {
                 .elapsed_ms()
                 .saturating_add(u64::try_from(budget.as_millis()).unwrap_or(u64::MAX)),
         ));
-        let result = self.follow_until(
-            access,
-            follow,
-            stop,
-            &ending,
-            max_withdrawn,
-            withdrawn,
-            on_withdrawn,
-            on_synced,
-        );
+        let result = std::thread::scope(|workers| {
+            self.follow_until(
+                access,
+                follow,
+                stop,
+                &ending,
+                max_withdrawn,
+                withdrawn,
+                on_withdrawn,
+                on_synced,
+                workers,
+                #[cfg(feature = "joined-record-pilot")]
+                budget,
+            )
+        });
         // A budget that cancels the socket is `Stopped` at the stream. The
         // same end as a catalogue read: a caller stop stays stopped, and a
         // spent budget that saved nothing is unreachable.
@@ -1176,9 +1408,9 @@ impl RetainedCache {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn follow_until(
+    fn follow_until<'scope, 'env: 'scope>(
         &mut self,
-        access: ReaderAccess<'_>,
+        access: ReaderAccess<'env>,
         follow: &FollowRule,
         stop: &Arc<ReadStop>,
         ending: &Arc<Stopping>,
@@ -1186,7 +1418,13 @@ impl RetainedCache {
         withdrawn: &mut Vec<String>,
         mut on_withdrawn: impl FnMut(&[String]),
         mut on_synced: impl FnMut(u64),
+        workers: &'scope std::thread::Scope<'scope, 'env>,
+        #[cfg(feature = "joined-record-pilot")] budget: Duration,
     ) -> Result<ReadReport, ReadFailure> {
+        #[cfg(feature = "joined-record-pilot")]
+        let selector = self.grant_live.clone();
+        #[cfg(feature = "joined-record-pilot")]
+        let mut scheduled: Option<carrier::grant_live::GrantLiveSchedule> = None;
         let receiver = access.receiver.to_owned();
         let offline = Arc::new(AtomicBool::new(false));
         let session = self.open_session(&access, ending, &offline)?;
@@ -1203,229 +1441,424 @@ impl RetainedCache {
                 }
             })
         };
-        let resume = if let Err(error) = connection.subscribe_grants(cursor_of(&stored)) {
-            if stored.is_some() && grant_cursor_refused(&error) {
-                self.cache
-                    .clear_grant_cursor(&receiver)
-                    .map_err(|cause| cache_failure(&cause))?;
-                connection.subscribe_grants(None).map_err(failure)?;
-                None
-            } else {
-                return Err(failure(error));
-            }
-        } else {
-            cursor_of(&stored)
-        };
+        #[cfg(feature = "joined-record-pilot")]
+        let request_live_page = selector.is_some();
+        #[cfg(not(feature = "joined-record-pilot"))]
+        let request_live_page = false;
+        let resume = cursor_of(&stored);
+        let (resume, live_page) =
+            match connection.subscribe_grants(resume.as_ref(), request_live_page) {
+                Ok(live_page) => (resume, live_page),
+                Err(error) if stored.is_some() && grant_cursor_refused(&error) => {
+                    self.cache
+                        .clear_grant_cursor(&receiver)
+                        .map_err(|cause| cache_failure(&cause))?;
+                    let live_page = connection.subscribe_grants(None, false).map_err(failure)?;
+                    (None, live_page)
+                }
+                Err(error) => return Err(failure(error)),
+            };
+        #[cfg(feature = "joined-record-pilot")]
+        let selector = selector.filter(|_| live_page);
+        #[cfg(not(feature = "joined-record-pilot"))]
+        let _ = live_page;
         let mut staged: Vec<nessa_protocol::product::generated::GrantFrameEntry> = Vec::new();
         let mut staged_bytes = 0_usize;
         let mut staged_snapshot: Option<String> = None;
-        let mut chats: Vec<(GatewayConnection, String)> = Vec::new();
-        let mut live = LiveFollow::new();
+        let mut chats = FollowedChats::default();
         let mut synced = false;
         let mut catch_up = 0_usize;
+        let mut pending: Option<PendingGrant> = None;
+        let id = Id::new(&receiver).map_err(|_| ReadFailure::Protocol)?;
+        #[cfg(feature = "joined-record-pilot")]
+        let mut backfill = DeferredProductReads::default();
         loop {
             if ending.cancelled() || stop.is_stopped() {
                 break;
             }
-            let delivery = match connection.poll_grant() {
-                Ok(Some(delivery)) => delivery,
-                Ok(None) => {
-                    let id = Id::new(&receiver).map_err(|_| ReadFailure::Protocol)?;
-                    let mut dropped = self.drain_chats(
-                        &connection,
-                        &id,
-                        access.access_epoch,
-                        &mut live,
-                        &mut chats,
-                        withdrawn,
-                        &mut on_withdrawn,
+            #[cfg(feature = "joined-record-pilot")]
+            let selected = selector
+                .as_ref()
+                .filter(|_| synced)
+                .and_then(|select| select())
+                .filter(|selected| follow.contains(selected.scope.stream().as_str()));
+            #[cfg(not(feature = "joined-record-pilot"))]
+            let focused: Option<String> = None;
+            #[cfg(feature = "joined-record-pilot")]
+            let focused = selected
+                .as_ref()
+                .map(|selected| selected.scope.stream().as_str().to_owned());
+            #[cfg(not(feature = "joined-record-pilot"))]
+            let uses_backfill = false;
+            #[cfg(feature = "joined-record-pilot")]
+            let uses_backfill = focused.is_some() && follow.conversations().len() > 1;
+            let ready_lane = !chats.views.is_empty()
+                || chats.opening.is_some()
+                || focused.is_some()
+                || pending.is_some();
+            let grant_wait = if ready_lane {
+                FOLLOW_GRANT_WAIT_MS
+            } else {
+                GRANT_IDLE_WAIT_MS
+            };
+            #[cfg(not(feature = "joined-record-pilot"))]
+            let polled = connection.poll_grant(grant_wait);
+            #[cfg(feature = "joined-record-pilot")]
+            let polled = match scheduled.as_mut().filter(|running| {
+                pending.is_none()
+                    && follow.conversations().len() == 1
+                    && chats.views.is_empty()
+                    && selected
+                        .as_ref()
+                        .is_some_and(|selected| running.can_park(selected))
+            }) {
+                Some(running) => {
+                    let first = connection.poll_grant(VIEW_PROBE_MS);
+                    if matches!(first, Ok(None)) {
+                        running.park_reply(Duration::from_millis(FOLLOW_LIVE_IDLE_MS));
+                        connection.poll_grant(VIEW_PROBE_MS)
+                    } else {
+                        first
+                    }
+                }
+                None => connection.poll_grant(grant_wait),
+            };
+            if let Some(delivery) = polled.map_err(failure)? {
+                let changed = match delivery {
+                    crate::read_only_sync::infrastructure::gateway::GrantDelivery::Changed(
+                        changed,
+                    ) => changed,
+                    crate::read_only_sync::infrastructure::gateway::GrantDelivery::Ended(ended) => {
+                        tracing::info!(reason = ended.reason.as_str(), "grant subscription ended");
+                        return Err(ReadFailure::Unreachable);
+                    }
+                };
+                if !changed.complete {
+                    stage_grant_page(
+                        &mut staged,
+                        &mut staged_bytes,
+                        &mut staged_snapshot,
+                        &changed,
                     )?;
-                    if synced {
-                        let present = self.followed_present(&receiver, follow)?;
-                        dropped |= self.open_chats(
-                            &access,
-                            ending,
-                            &offline,
-                            &connection,
-                            &id,
-                            access.access_epoch,
-                            &present,
-                            &mut live,
-                            &mut chats,
-                            withdrawn,
-                            &mut on_withdrawn,
-                        )?;
-                        dropped |= self.catch_up_one(
-                            &connection,
-                            &id,
-                            access.access_epoch,
-                            &present,
-                            &chats,
-                            &mut catch_up,
-                            withdrawn,
-                            &mut on_withdrawn,
-                        )?;
-                    }
-                    if dropped {
-                        let count = u64::try_from(
-                            self.cache
-                                .grant_ids(&receiver)
-                                .map_err(|error| cache_failure(&error))?
-                                .len(),
-                        )
-                        .unwrap_or(0);
-                        on_synced(count);
-                    }
                     if let Some(snapshot_id) = staged_snapshot.clone() {
                         let _ = connection.grant_page(&snapshot_id, resume.as_ref());
                     }
                     continue;
                 }
-                Err(error) => return Err(failure(error)),
-            };
-            let changed = match delivery {
-                crate::read_only_sync::infrastructure::gateway::GrantDelivery::Changed(changed) => {
-                    changed
+                let entries = finish_staged(&mut staged, &mut staged_snapshot, &changed);
+                staged_bytes = 0;
+                let ordered: Vec<(String, bool, Option<String>, i64)> = entries
+                    .iter()
+                    .map(|entry| {
+                        let revision = entry
+                            .policy_revision
+                            .as_deref()
+                            .and_then(|text| text.parse::<i64>().ok())
+                            .unwrap_or(0);
+                        let absent = entry.absent || !follow.contains(&entry.conversation_id);
+                        (
+                            entry.conversation_id.clone(),
+                            absent,
+                            entry.capabilities.clone(),
+                            revision,
+                        )
+                    })
+                    .collect();
+                let position = changed
+                    .cursor
+                    .position
+                    .parse()
+                    .map_err(|_| ReadFailure::Protocol)?;
+                let removed = self
+                    .cache
+                    .withdraw_grant_entries(&receiver, changed.replaces, &ordered)
+                    .map_err(|error| cache_failure(&error))?;
+                #[cfg(feature = "joined-record-pilot")]
+                if let Some(selected) = &mut scheduled {
+                    if removed.iter().any(|id| selected.selects(id)) {
+                        selected.retire();
+                    }
                 }
-                crate::read_only_sync::infrastructure::gateway::GrantDelivery::Ended(ended) => {
-                    tracing::info!(reason = ended.reason.as_str(), "grant subscription ended");
-                    return Err(ReadFailure::Unreachable);
+                chats
+                    .views
+                    .retain(|chat| !removed.contains(&chat.conversation));
+                for id in &removed {
+                    if let Some(opening) = chats.opening.as_ref().filter(|job| &job.target.0 == id)
+                    {
+                        opening.retire();
+                    }
+                    chats.retry_at_ms.remove(id);
                 }
-            };
-            if !changed.complete {
-                // `replaces` describes the whole snapshot, not each page.
-                // A later page of the same snapshot appends. A new snapshot
-                // starts the staging buffer over. The cursor stays until a
-                // complete frame is stored.
-                stage_grant_page(
-                    &mut staged,
-                    &mut staged_bytes,
-                    &mut staged_snapshot,
-                    &changed,
-                )?;
-                if let Some(snapshot_id) = staged_snapshot.clone() {
-                    let _ = connection.grant_page(&snapshot_id, resume.as_ref());
+                let mut fresh = Vec::new();
+                for id in removed {
+                    if revoked_by_gateway(&id, changed.replaces, &entries) {
+                        fresh.push(id);
+                    }
                 }
-                continue;
-            }
-            let entries = finish_staged(&mut staged, &mut staged_snapshot, &changed);
-            staged_bytes = 0;
-            let ordered: Vec<(String, bool, Option<String>, i64)> = entries
-                .iter()
-                .map(|entry| {
-                    let revision = entry
-                        .policy_revision
-                        .as_deref()
-                        .and_then(|text| text.parse::<i64>().ok())
-                        .unwrap_or(0);
-                    let absent = entry.absent || !follow.contains(&entry.conversation_id);
-                    (
-                        entry.conversation_id.clone(),
-                        absent,
-                        entry.capabilities.clone(),
-                        revision,
-                    )
-                })
-                .collect();
-            let id = Id::new(&receiver).map_err(|_| ReadFailure::Protocol)?;
-            let position = changed
-                .cursor
-                .position
-                .parse()
-                .map_err(|_| ReadFailure::Protocol)?;
-            // A revoke lands even when a later copy cannot. The cursor stays,
-            // so the addition is asked again.
-            let removed = self
-                .cache
-                .withdraw_grant_entries(&receiver, changed.replaces, &ordered)
-                .map_err(|error| cache_failure(&error))?;
-            let mut fresh = Vec::new();
-            for id in removed {
-                // A replacement lists only the grants that remain. One missing
-                // from it was revoked. A chat the follow rule skips is still
-                // present in the frame, so it is not reported as a revoke.
-                if revoked_by_gateway(&id, changed.replaces, &entries) {
-                    fresh.push(id);
+                if !fresh.is_empty() {
+                    withdrawn.extend(fresh.iter().cloned());
+                    on_withdrawn(&fresh);
                 }
-            }
-            if !fresh.is_empty() {
-                withdrawn.extend(fresh.iter().cloned());
-                on_withdrawn(&fresh);
-            }
-            if withdrawn.len() >= max_withdrawn {
-                return Ok(ReadReport {
-                    moved: true,
-                    complete: false,
-                    conversations: self
+                if withdrawn.len() >= max_withdrawn {
+                    return Ok(ReadReport {
+                        moved: true,
+                        complete: false,
+                        conversations: self
+                            .cache
+                            .grant_ids(&receiver)
+                            .map_err(|error| cache_failure(&error))?
+                            .len(),
+                    });
+                }
+                if synced {
+                    let current = self.followed_present(&receiver, follow)?;
+                    let same_incarnation = self
                         .cache
-                        .grant_ids(&receiver)
+                        .grant_cursor(&receiver)
                         .map_err(|error| cache_failure(&error))?
-                        .len(),
-                });
-            }
-            self.copy_granted(
-                &connection,
-                &id,
-                access.access_epoch,
-                stop,
-                &ordered,
-                withdrawn,
-                &mut on_withdrawn,
-            )?;
-            self.cache
-                .commit_grant_entries(&receiver, &changed.cursor.incarnation, position, &ordered)
-                .map_err(|error| cache_failure(&error))?;
-            let present = self.followed_present(&receiver, follow)?;
-            let copied = last_present_ids(&ordered);
-            for (conversation, _, _) in &present {
-                if copied.iter().any(|id| id == conversation)
-                    || chats.iter().any(|(_, open)| open == conversation)
-                {
+                        .is_some_and(|(incarnation, _)| incarnation == changed.cursor.incarnation);
+                    #[cfg(feature = "joined-record-pilot")]
+                    let was_copying = pending
+                        .as_ref()
+                        .is_some_and(|frame| frame.next_copy().is_some());
+                    let frame = PendingGrant::stage(
+                        changed.cursor.incarnation,
+                        position,
+                        ordered,
+                        &current,
+                        same_incarnation,
+                        pending.take(),
+                    );
+                    #[cfg(feature = "joined-record-pilot")]
+                    if !was_copying && frame.next_copy().is_some() {
+                        backfill.retire_worker(&mut chats.views);
+                    }
+                    pending = Some(frame);
+                } else {
+                    self.copy_granted(
+                        &connection,
+                        &id,
+                        access.access_epoch,
+                        stop,
+                        &ordered,
+                        withdrawn,
+                        &mut on_withdrawn,
+                    )?;
+                    self.cache
+                        .commit_grant_entries(
+                            &receiver,
+                            &changed.cursor.incarnation,
+                            position,
+                            &ordered,
+                        )
+                        .map_err(|error| cache_failure(&error))?;
+                    let present = self.followed_present(&receiver, follow)?;
+                    let copied = last_present(&ordered);
+                    for (conversation, _, _) in &present {
+                        if copied.iter().any(|(copied, ..)| copied == conversation) {
+                            continue;
+                        }
+                        let conversation =
+                            ConversationId::new(conversation).map_err(|_| ReadFailure::Protocol)?;
+                        self.copy_one(
+                            &connection,
+                            &id,
+                            access.access_epoch,
+                            conversation,
+                            withdrawn,
+                            &mut on_withdrawn,
+                        )?;
+                    }
+                    self.open_chats(
+                        None,
+                        &access,
+                        ending,
+                        &offline,
+                        &present,
+                        &mut chats,
+                        None,
+                        native_follow_chat_slots(false, false),
+                    );
+                    self.drain_chats(
+                        &connection,
+                        &id,
+                        access.access_epoch,
+                        &mut chats.views,
+                        withdrawn,
+                        &mut on_withdrawn,
+                    )?;
+                    self.report_grant_count(&receiver, &mut on_synced)?;
+                    synced = true;
+                    ending.relax();
                     continue;
                 }
-                let conversation_id =
-                    ConversationId::new(conversation).map_err(|_| ReadFailure::Protocol)?;
-                self.copy_one(
+            }
+            if let Some(snapshot) = &staged_snapshot {
+                let _ = connection.grant_page(snapshot, resume.as_ref());
+            }
+            if !synced {
+                continue;
+            }
+
+            let blocks = |id: &str| pending.as_ref().is_some_and(|frame| frame.blocks(id));
+            chats.views.retain(|chat| !blocks(&chat.conversation));
+            if let Some(opening) = chats.opening.as_ref().filter(|job| blocks(&job.target.0)) {
+                opening.retire();
+            }
+            let copying = pending
+                .as_ref()
+                .is_some_and(|frame| frame.next_copy().is_some());
+            #[cfg(not(feature = "joined-record-pilot"))]
+            let reserves_backfill = false;
+            #[cfg(feature = "joined-record-pilot")]
+            let reserves_backfill =
+                backfill.reserve_slot(uses_backfill || copying, &mut chats.views);
+            let chat_slots = native_follow_chat_slots(focused.is_some(), reserves_backfill);
+            chats.trim_to_slots(chat_slots, focused.as_deref());
+            #[cfg(feature = "joined-record-pilot")]
+            if selector.is_some() {
+                let selected =
+                    selected.filter(|selected| !blocks(selected.scope.stream().as_str()));
+                self.service_live_grant(workers, access, selected, &mut scheduled, budget)?;
+                if let Some(selected) = &scheduled {
+                    chats
+                        .views
+                        .retain(|chat| !selected.owns(&chat.conversation));
+                }
+            }
+            let present = self.followed_present(&receiver, follow)?;
+            let present: Vec<_> = present
+                .into_iter()
+                .filter(|(id, _, _)| !blocks(id))
+                .collect();
+            #[cfg(feature = "joined-record-pilot")]
+            let mut present = present;
+            #[cfg(feature = "joined-record-pilot")]
+            if let Some(selected) = &scheduled {
+                present.retain(|(id, _, _)| !selected.owns(id));
+            }
+            #[cfg(feature = "joined-record-pilot")]
+            let waiting_on_selected_product = copying
+                && focused
+                    .as_deref()
+                    .is_some_and(|id| !scheduled.as_ref().is_some_and(|running| running.owns(id)));
+            #[cfg(not(feature = "joined-record-pilot"))]
+            let waiting_on_selected_product = false;
+            Self::poll_chats(&mut chats.views)?;
+            let mut changed = if !uses_backfill || waiting_on_selected_product {
+                self.drain_ready_chat(
                     &connection,
                     &id,
                     access.access_epoch,
-                    conversation_id,
+                    &mut chats.views,
                     withdrawn,
                     &mut on_withdrawn,
-                )?;
-            }
+                    if uses_backfill {
+                        focused.as_deref()
+                    } else {
+                        None
+                    },
+                )?
+            } else {
+                false
+            };
             self.open_chats(
+                Some(workers),
                 &access,
                 ending,
                 &offline,
-                &connection,
-                &id,
-                access.access_epoch,
                 &present,
-                &mut live,
                 &mut chats,
-                withdrawn,
-                &mut on_withdrawn,
-            )?;
-            let count = u64::try_from(
-                self.cache
-                    .grant_ids(&receiver)
-                    .map_err(|error| cache_failure(&error))?
-                    .len(),
-            )
-            .unwrap_or(0);
-            on_synced(count);
-            synced = true;
-            ending.relax();
-            self.drain_chats(
-                &connection,
-                &id,
-                access.access_epoch,
-                &mut live,
-                &mut chats,
-                withdrawn,
-                &mut on_withdrawn,
-            )?;
+                focused.as_deref(),
+                chat_slots,
+            );
+
+            if let Some(frame) = pending.as_mut().filter(|_| staged_snapshot.is_none()) {
+                #[cfg(feature = "joined-record-pilot")]
+                if copying {
+                    self.service_grant_copy(
+                        workers,
+                        access,
+                        stop,
+                        frame,
+                        &mut backfill,
+                        withdrawn,
+                        &mut on_withdrawn,
+                    )?;
+                }
+                #[cfg(not(feature = "joined-record-pilot"))]
+                if let Some((index, copy)) = frame.next_copy() {
+                    let conversation =
+                        ConversationId::new(&copy.grant.0).map_err(|_| ReadFailure::Protocol)?;
+                    frame.copied(
+                        index,
+                        self.copy_batch(
+                            &connection,
+                            &id,
+                            access.access_epoch,
+                            conversation,
+                            withdrawn,
+                            &mut on_withdrawn,
+                        )?,
+                    );
+                }
+                if frame.next_copy().is_none() {
+                    let _permit = stop.publication_lock();
+                    if stop.is_stopped() {
+                        return Err(ReadFailure::Stopped);
+                    }
+                    self.cache
+                        .commit_grant_entries(
+                            &receiver,
+                            &frame.incarnation,
+                            frame.position,
+                            &frame.entries,
+                        )
+                        .map_err(|error| cache_failure(&error))?;
+                    pending = None;
+                    changed = true;
+                }
+            }
+            if !copying {
+                if !uses_backfill {
+                    changed |= self.catch_up_one(
+                        &connection,
+                        &id,
+                        access.access_epoch,
+                        &present,
+                        &chats.views,
+                        &mut catch_up,
+                        withdrawn,
+                        &mut on_withdrawn,
+                    )?;
+                }
+                #[cfg(feature = "joined-record-pilot")]
+                if uses_backfill {
+                    let live_scope = focused
+                        .as_deref()
+                        .filter(|id| scheduled.as_ref().is_some_and(|running| running.owns(id)));
+                    if let Some(conversation) = self.service_product_backfill(
+                        workers,
+                        access,
+                        stop,
+                        &present,
+                        &mut chats.views,
+                        live_scope,
+                        &mut backfill,
+                    )? {
+                        changed |= self.copied(
+                            Conversation::Withdrawn,
+                            &receiver,
+                            &conversation,
+                            withdrawn,
+                            &mut on_withdrawn,
+                        )? == CopyStop::Gone;
+                    }
+                }
+            }
+            if changed {
+                self.report_grant_count(&receiver, &mut on_synced)?;
+            }
         }
         let conversations = self
             .cache
@@ -1440,6 +1873,19 @@ impl RetainedCache {
             complete: synced,
             conversations,
         })
+    }
+
+    fn report_grant_count(
+        &self,
+        receiver: &str,
+        on_synced: &mut impl FnMut(u64),
+    ) -> Result<(), ReadFailure> {
+        let count = self
+            .cache
+            .grant_ids(receiver)
+            .map_err(|error| cache_failure(&error))?;
+        on_synced(u64::try_from(count.len()).unwrap_or(0));
+        Ok(())
     }
 
     /// The grants `follow` still names, from the replica.
@@ -1457,9 +1903,238 @@ impl RetainedCache {
             .collect())
     }
 
-    /// One retained chat that has no subscription, in turn. The connection cap
-    /// is eight subscriptions, and each chat has its own connection, so a
-    /// ninth stays unsubscribed. This read is what keeps it current.
+    #[cfg(feature = "joined-record-pilot")]
+    #[allow(clippy::too_many_arguments)]
+    fn service_grant_copy<'scope, 'env: 'scope>(
+        &mut self,
+        workers: &'scope std::thread::Scope<'scope, 'env>,
+        access: ReaderAccess<'env>,
+        stop: &ReadStop,
+        frame: &mut PendingGrant,
+        backfill: &mut DeferredProductReads<'scope>,
+        withdrawn: &mut Vec<String>,
+        on_withdrawn: &mut impl FnMut(&[String]),
+    ) -> Result<(), ReadFailure> {
+        use crate::read_only_sync::infrastructure::cache::CheckpointAccess;
+        use carrier::grant_backfill::{Fetched, GrantCopy, ProductBackfill};
+        use nessa_sync::replication::domain::validate_page;
+
+        if stop.is_stopped() {
+            return Err(ReadFailure::Stopped);
+        }
+        if let Some(worker) = backfill.worker.as_mut() {
+            if let Some((request, outcome)) = worker.receive_grant()? {
+                if let Some(index) = frame.copies.iter().position(|copy| {
+                    copy.status == CopyStop::More && Arc::ptr_eq(&request.grant, &copy.receipt)
+                }) {
+                    let copied = match outcome? {
+                        Fetched::Withdrawn => self.copied(
+                            Conversation::Withdrawn,
+                            access.receiver,
+                            &request.conversation.to_string(),
+                            withdrawn,
+                            on_withdrawn,
+                        )?,
+                        fetched => {
+                            let (scope, head, page) = match fetched {
+                                Fetched::AtHead { scope, head } => (scope, head, None),
+                                Fetched::Page(page) => {
+                                    (page.request.scope.clone(), page.request.target, Some(page))
+                                }
+                                Fetched::Withdrawn => unreachable!(),
+                            };
+                            let saved = self
+                                .cache
+                                .retained_transcript_progress(
+                                    scope.receiver(),
+                                    scope.origin(),
+                                    scope.stream(),
+                                )
+                                .map_err(|error| cache_failure(&error))?;
+                            if saved != request.saved {
+                                return Ok(());
+                            }
+                            let after = saved.as_ref().map_or(0, |progress| progress.downloaded);
+                            let position = self.publish_record_plan(
+                                &scope,
+                                after,
+                                CheckpointAccess::Normal,
+                                stop,
+                                |expected| {
+                                    let plan = page
+                                        .map(|page| {
+                                            let read = page.request.clone();
+                                            validate_page(expected, &read, page, request.limits)
+                                                .map_err(SyncError::Validation)
+                                        })
+                                        .transpose()?;
+                                    Ok((head, plan))
+                                },
+                            )?;
+                            self.progressed |= position.is_some();
+                            if position.unwrap_or(after) < head {
+                                CopyStop::More
+                            } else {
+                                CopyStop::Held
+                            }
+                        }
+                    };
+                    frame.copied(index, copied);
+                }
+            }
+            if !worker.idle() {
+                return Ok(());
+            }
+        }
+        let Some((_, copy)) = frame.next_copy() else {
+            return Ok(());
+        };
+        let conversation = &copy.grant.0;
+        let receiver = Id::new(access.receiver).map_err(|_| ReadFailure::Protocol)?;
+        let stream = Id::new(conversation).map_err(|_| ReadFailure::Protocol)?;
+        let saved = match self.transcript_origin(access.receiver, conversation)? {
+            Some(origin) => self
+                .cache
+                .retained_transcript_progress(
+                    &receiver,
+                    &Id::new(origin).map_err(|_| ReadFailure::Protocol)?,
+                    &stream,
+                )
+                .map_err(|error| cache_failure(&error))?,
+            None => None,
+        };
+        let saved = match saved {
+            Some(saved) => self
+                .cache
+                .cached_progress(&saved.scope)
+                .map_err(|error| cache_failure(&error))?,
+            None => None,
+        };
+        let request = GrantCopy {
+            receiver,
+            conversation: ConversationId::new(conversation).map_err(|_| ReadFailure::Protocol)?,
+            saved,
+            grant: copy.receipt.clone(),
+            limits: self.policy.suffix_page(),
+        };
+        let worker = match backfill.worker.as_mut() {
+            Some(worker) => worker,
+            None => backfill
+                .worker
+                .insert(ProductBackfill::start(workers, self, access)?),
+        };
+        worker.request_grant(request)
+    }
+
+    #[cfg(feature = "joined-record-pilot")]
+    #[allow(clippy::too_many_arguments)]
+    fn service_product_backfill<'scope, 'env: 'scope>(
+        &mut self,
+        workers: &'scope std::thread::Scope<'scope, 'env>,
+        access: ReaderAccess<'env>,
+        stop: &ReadStop,
+        present: &[(String, String, i64)],
+        views: &mut Vec<FollowedChat>,
+        live_scope: Option<&str>,
+        backfill: &mut DeferredProductReads<'scope>,
+    ) -> Result<Option<String>, ReadFailure> {
+        if let Some(worker) = backfill.worker.as_mut() {
+            match worker.receive(self, stop, live_scope) {
+                Ok(Some((conversation, CopyStop::Gone))) => {
+                    views.retain(|view| view.conversation != conversation);
+                    return Ok(Some(conversation));
+                }
+                Ok(Some((conversation, CopyStop::More))) => {
+                    if let Some(view) = views
+                        .iter_mut()
+                        .find(|view| view.conversation == conversation)
+                    {
+                        view.pending = true;
+                    }
+                }
+                Ok(_) => {}
+                Err(ReadFailure::Unreachable | ReadFailure::Away) => {
+                    backfill.retire_worker(views);
+                    backfill.retry_at_ms = self.clock.elapsed_ms().saturating_add(500);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        let can_request = backfill.worker.as_ref().map_or_else(
+            || self.clock.elapsed_ms() >= backfill.retry_at_ms,
+            carrier::grant_backfill::ProductBackfill::idle,
+        );
+        if !can_request {
+            return Ok(None);
+        }
+        let Some((index, pending)) =
+            self.next_backfill(access.receiver, present, views, backfill.cursor)?
+        else {
+            return Ok(None);
+        };
+        let stream = pending.request.scope.stream().as_str().to_owned();
+        let worker = match backfill.worker.as_mut() {
+            Some(worker) => worker,
+            None => backfill
+                .worker
+                .insert(carrier::grant_backfill::ProductBackfill::start(
+                    workers, self, access,
+                )?),
+        };
+        match worker.request(pending) {
+            Ok(()) => {}
+            Err(ReadFailure::Unreachable | ReadFailure::Away) => {
+                backfill.retire_worker(views);
+                backfill.retry_at_ms = self.clock.elapsed_ms().saturating_add(500);
+                return Ok(None);
+            }
+            Err(error) => return Err(error),
+        }
+        if let Some(view) = views.iter_mut().find(|view| view.conversation == stream) {
+            view.pending = false;
+        }
+        backfill.cursor = index.saturating_add(1);
+        Ok(None)
+    }
+
+    #[cfg(feature = "joined-record-pilot")]
+    fn next_backfill(
+        &mut self,
+        receiver: &str,
+        present: &[(String, String, i64)],
+        chats: &[FollowedChat],
+        cursor: usize,
+    ) -> Result<Option<(usize, carrier::grant_live::PendingPage)>, ReadFailure> {
+        let waiting: Vec<&str> = present
+            .iter()
+            .map(|entry| entry.0.as_str())
+            .filter(|conversation| {
+                chats
+                    .iter()
+                    .find(|chat| chat.conversation == *conversation)
+                    .is_none_or(|chat| chat.pending)
+            })
+            .collect();
+        if waiting.is_empty() {
+            return Ok(None);
+        }
+        for offset in 0..waiting.len() {
+            let index = (cursor + offset) % waiting.len();
+            let conversation =
+                ConversationId::new(waiting[index]).map_err(|_| ReadFailure::Protocol)?;
+            let Some(scope) = self.held_joined_record_scope(receiver, &conversation)? else {
+                continue;
+            };
+            if let Some(pending) = self.prepare_grant_page(&scope)? {
+                return Ok(Some((index, pending)));
+            }
+        }
+        Ok(None)
+    }
+
+    /// One retained chat with no live socket, in turn. The grant connection
+    /// and the selected native reader share the same pool as chat sockets.
+    /// One bounded page keeps a chat current without a dedicated socket.
     #[allow(clippy::too_many_arguments)]
     fn catch_up_one(
         &mut self,
@@ -1467,7 +2142,7 @@ impl RetainedCache {
         receiver: &Id,
         epoch: u64,
         present: &[(String, String, i64)],
-        chats: &[(GatewayConnection, String)],
+        chats: &[FollowedChat],
         cursor: &mut usize,
         withdrawn: &mut Vec<String>,
         on_withdrawn: &mut impl FnMut(&[String]),
@@ -1475,7 +2150,7 @@ impl RetainedCache {
         let waiting: Vec<&str> = present
             .iter()
             .map(|(conversation, _, _)| conversation.as_str())
-            .filter(|conversation| !chats.iter().any(|(_, open)| open == conversation))
+            .filter(|conversation| !chats.iter().any(|chat| &chat.conversation == conversation))
             .collect();
         if waiting.is_empty() {
             return Ok(false);
@@ -1484,80 +2159,81 @@ impl RetainedCache {
         *cursor = index.saturating_add(1);
         let conversation_id =
             ConversationId::new(waiting[index]).map_err(|_| ReadFailure::Protocol)?;
-        self.copy_one(
+        Ok(self.copy_batch(
             connection,
             receiver,
             epoch,
             conversation_id,
             withdrawn,
             on_withdrawn,
-        )
+        )? == CopyStop::Gone)
     }
 
     /// Subscribe the chats `present` names, up to the connection cap. A chat
     /// whose subscription ends is taken out of `live` so the next pass opens
-    /// it again. The view that arrived with the subscribe is copied here.
+    /// it again. The first view marks that chat ready for the next batch.
     #[allow(clippy::too_many_arguments)]
-    fn open_chats(
+    fn open_chats<'scope, 'env: 'scope>(
         &mut self,
-        access: &ReaderAccess<'_>,
+        workers: Option<&'scope std::thread::Scope<'scope, 'env>>,
+        access: &ReaderAccess<'env>,
         ending: &Arc<Stopping>,
         offline: &Arc<AtomicBool>,
-        records: &GatewayConnection,
-        receiver: &Id,
-        epoch: u64,
         present: &[(String, String, i64)],
-        live: &mut LiveFollow,
-        chats: &mut Vec<(GatewayConnection, String)>,
-        withdrawn: &mut Vec<String>,
-        on_withdrawn: &mut impl FnMut(&[String]),
-    ) -> Result<bool, ReadFailure> {
-        let mut gone = false;
-        for (conversation, _, _) in present {
-            if live.open_ids().iter().any(|id| id == conversation) {
-                continue;
-            }
-            if live.open_ids().len()
-                >= nessa_protocol::product::generated::MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS
-            {
-                break;
-            }
-            let _ = live.open(conversation);
-            let Ok(conversation_id) = ConversationId::new(conversation) else {
-                live.close(conversation);
-                continue;
-            };
-            let Ok(session) = self.open_session(access, ending, offline) else {
-                live.close(conversation);
-                continue;
-            };
-            let connection = GatewayConnection::new(session);
-            match connection.subscribe(&conversation_id) {
-                Ok(subscribed) => match subscribed.first {
-                    crate::read_only_sync::application::follow::Wait::Ended(_) => {
-                        live.close(conversation);
-                    }
-                    crate::read_only_sync::application::follow::Wait::View { .. } => {
-                        let dropped = self.copy_one(
-                            records,
-                            receiver,
-                            epoch,
-                            conversation_id,
-                            withdrawn,
-                            on_withdrawn,
-                        )?;
-                        gone |= dropped;
-                        if dropped {
-                            live.close(conversation);
-                        } else {
-                            chats.push((connection, conversation.clone()));
-                        }
-                    }
-                },
-                Err(_) => live.close(conversation),
-            }
+        chats: &mut FollowedChats,
+        focused: Option<&str>,
+        chat_slots: usize,
+    ) {
+        let now = self.clock.elapsed_ms();
+        chats.retry_at_ms.retain(|_, retry| *retry > now);
+        chats.take_opened(present, chat_slots, now);
+        if chats.opening.is_some() || chats.views.len() >= chat_slots {
+            return;
         }
-        Ok(gone)
+        let is_focused = |conversation: &str| Some(conversation) == focused;
+        let ordered = present
+            .iter()
+            .filter(|(id, _, _)| is_focused(id))
+            .chain(present.iter().filter(|(id, _, _)| !is_focused(id)));
+        let Some(target) = ordered
+            .filter(|(id, _, _)| !chats.views.iter().any(|chat| &chat.conversation == id))
+            .find(|(id, _, _)| !chats.retry_at_ms.contains_key(id))
+        else {
+            return;
+        };
+        let conversation = &target.0;
+        let Ok(id) = ConversationId::new(conversation) else {
+            return;
+        };
+        if let Some(workers) = workers {
+            match chat_open::PendingOpen::start(
+                workers,
+                *access,
+                ending,
+                offline.clone(),
+                target.clone(),
+                id,
+            ) {
+                Ok(opening) => {
+                    chats.opening = Some(opening);
+                    return;
+                }
+                Err(error) => tracing::debug!(
+                    conversation,
+                    ?error,
+                    "retained Product worker creation failed"
+                ),
+            }
+        } else if let Some(session) =
+            chat_open::open_view(access, &self.clock, ending, offline, &id)
+        {
+            chats.adopt_view(conversation, session);
+            return;
+        }
+        chats.retry_at_ms.insert(
+            conversation.clone(),
+            self.clock.elapsed_ms().saturating_add(CHAT_OPEN_BACKOFF_MS),
+        );
     }
 
     /// Read each followed conversation through to its record head. A failure
@@ -1573,14 +2249,7 @@ impl RetainedCache {
         withdrawn: &mut Vec<String>,
         on_withdrawn: &mut impl FnMut(&[String]),
     ) -> Result<(), ReadFailure> {
-        let mut last_present = Vec::new();
-        for (conversation, absent, _, _) in entries {
-            last_present.retain(|id| id != conversation);
-            if !absent {
-                last_present.push(conversation.clone());
-            }
-        }
-        for conversation in last_present {
+        for (conversation, ..) in last_present(entries) {
             let conversation_id =
                 ConversationId::new(&conversation).map_err(|_| ReadFailure::Protocol)?;
             loop {
@@ -1611,48 +2280,101 @@ impl RetainedCache {
         records: &GatewayConnection,
         receiver: &Id,
         epoch: u64,
-        live: &mut LiveFollow,
-        chats: &mut Vec<(GatewayConnection, String)>,
+        chats: &mut Vec<FollowedChat>,
         withdrawn: &mut Vec<String>,
         on_withdrawn: &mut impl FnMut(&[String]),
     ) -> Result<bool, ReadFailure> {
-        let mut gone = false;
+        Self::poll_chats(chats)?;
+        self.drain_ready_chat(
+            records,
+            receiver,
+            epoch,
+            chats,
+            withdrawn,
+            on_withdrawn,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn drain_ready_chat(
+        &mut self,
+        records: &GatewayConnection,
+        receiver: &Id,
+        epoch: u64,
+        chats: &mut Vec<FollowedChat>,
+        withdrawn: &mut Vec<String>,
+        on_withdrawn: &mut impl FnMut(&[String]),
+        focused: Option<&str>,
+    ) -> Result<bool, ReadFailure> {
+        let Some(index) = chats
+            .iter()
+            .position(|chat| chat.pending && focused.is_none_or(|id| chat.conversation == id))
+        else {
+            return Ok(false);
+        };
+        let conversation =
+            ConversationId::new(&chats[index].conversation).map_err(|_| ReadFailure::Protocol)?;
+        tracing::debug!(conversation = %conversation, "retained Product chat servicing");
+        let copied = self.copy_batch(
+            records,
+            receiver,
+            epoch,
+            conversation,
+            withdrawn,
+            on_withdrawn,
+        )?;
+        if copied == CopyStop::Gone {
+            chats.remove(index);
+            return Ok(true);
+        }
+        chats[index].pending = copied == CopyStop::More;
+        let next = (index + 1) % chats.len();
+        chats.rotate_left(next);
+        Ok(false)
+    }
+
+    fn poll_chats(chats: &mut Vec<FollowedChat>) -> Result<(), ReadFailure> {
         let mut index = 0;
         while index < chats.len() {
-            let conversation = chats[index].1.clone();
-            match chats[index].0.poll_view() {
+            match chats[index].connection.poll_view(VIEW_PROBE_MS) {
                 Ok(Some(crate::read_only_sync::application::follow::Wait::View { .. })) => {
-                    let conversation_id =
-                        ConversationId::new(&conversation).map_err(|_| ReadFailure::Protocol)?;
-                    let dropped = self.copy_one(
-                        records,
-                        receiver,
-                        epoch,
-                        conversation_id,
-                        withdrawn,
-                        on_withdrawn,
-                    )?;
-                    if dropped {
-                        let (_, conversation) = chats.remove(index);
-                        live.close(&conversation);
-                        gone = true;
-                        continue;
-                    }
+                    tracing::debug!(
+                        conversation = chats[index].conversation,
+                        "retained Product chat ready"
+                    );
+                    chats[index].pending = true;
                 }
                 Ok(Some(crate::read_only_sync::application::follow::Wait::Ended(_))) => {
-                    let (_, conversation) = chats.remove(index);
-                    live.close(&conversation);
+                    chats.remove(index);
                     continue;
                 }
-                Ok(None) => {
-                    index += 1;
-                    continue;
-                }
+                Ok(None) => {}
                 Err(error) => return Err(failure(error)),
             }
             index += 1;
         }
-        Ok(gone)
+        Ok(())
+    }
+
+    fn copy_batch(
+        &mut self,
+        connection: &GatewayConnection,
+        receiver: &Id,
+        epoch: u64,
+        conversation: ConversationId,
+        withdrawn: &mut Vec<String>,
+        on_withdrawn: &mut impl FnMut(&[String]),
+    ) -> Result<CopyStop, ReadFailure> {
+        let outcome =
+            self.records_bounded(connection, receiver, epoch, conversation.clone(), false, 1)?;
+        self.copied(
+            outcome,
+            receiver.as_str(),
+            &conversation.to_string(),
+            withdrawn,
+            on_withdrawn,
+        )
     }
 
     fn copy_one(
@@ -1720,7 +2442,7 @@ impl RetainedCache {
         budget: Duration,
         max_withdrawn: usize,
         withdrawn: &mut Vec<String>,
-        follow: Option<&FollowRule>,
+        selection: ReadSelection<'_>,
     ) -> (Result<ReadReport, ReadFailure>, bool) {
         let receiver = access.receiver.to_owned();
         let ending = Arc::new(Stopping::new(
@@ -1733,7 +2455,14 @@ impl RetainedCache {
         let before = withdrawn.len();
         self.progressed = false;
         let offline = Arc::new(AtomicBool::new(false));
-        let result = self.read_inner(access, &ending, &offline, max_withdrawn, withdrawn, follow);
+        let result = self.read_inner(
+            access,
+            &ending,
+            &offline,
+            max_withdrawn,
+            withdrawn,
+            selection,
+        );
         let progressed = self.progressed || withdrawn.len() > before;
         let end = read_end(result, stop.is_stopped(), ending.spent(), progressed);
         let result = match away(end, offline.load(Ordering::SeqCst)) {
@@ -1758,8 +2487,9 @@ impl RetainedCache {
         offline: &Arc<AtomicBool>,
         max_withdrawn: usize,
         withdrawn: &mut Vec<String>,
-        follow: Option<&FollowRule>,
+        selection: ReadSelection<'_>,
     ) -> Result<ReadReport, ReadFailure> {
+        let follow = selection.follow;
         let receiver = Id::new(access.receiver).map_err(|_| ReadFailure::Protocol)?;
         // Local retention choice is independent of remote availability.
         if let (Some(rule), Some(scope)) = (follow, self.catalogue_scope(&receiver)?) {
@@ -1799,6 +2529,30 @@ impl RetainedCache {
         {
             return Err(ReadFailure::ResetRequired);
         }
+        #[cfg(feature = "joined-record-pilot")]
+        let focused_failure = match (saved.as_ref(), follow, selection.focus) {
+            (Some(_), Some(rule), Some(focus))
+                if focus.scope.receiver() == &receiver
+                    && focus.scope.origin() == scope.origin()
+                    && focus.scope.access_epoch() == scope.access_epoch()
+                    && rule.contains(focus.scope.stream().as_str()) =>
+            {
+                match carrier::grant_backfill::recover_focused(
+                    self,
+                    &connection,
+                    epoch,
+                    focus,
+                    ending,
+                ) {
+                    Ok(()) => None,
+                    Err(error) if holds_back(error) => Some(error),
+                    Err(error) => return Err(error),
+                }
+            }
+            _ => None,
+        };
+        #[cfg(not(feature = "joined-record-pilot"))]
+        let focused_failure = None;
         let walk = self
             .cache
             .retained_walk(&receiver, scope.origin(), scope.stream())
@@ -1810,8 +2564,11 @@ impl RetainedCache {
                 Some(rule) => rule.covers(live.iter().map(|id| id.as_str())),
             };
             if covered {
+                if let Some(error) = focused_failure {
+                    return Err(error);
+                }
                 return Ok(ReadReport {
-                    moved: false,
+                    moved: self.progressed,
                     complete: true,
                     conversations: live.len(),
                 });
@@ -1839,9 +2596,11 @@ impl RetainedCache {
             .ok()
             .flatten();
         self.progressed |= applied != saved;
-        let attempt = attempt.map_err(failure)?;
+        let catalogue_failure =
+            |error| read_failure_with_held_storage(failure(error), focused_failure);
+        let attempt = attempt.map_err(catalogue_failure)?;
         let (catalogue_complete, held_back) = match (attempt.result, attempt.outcome.failure) {
-            (_, Some(error)) => return Err(failure(error)),
+            (_, Some(error)) => return Err(catalogue_failure(error)),
             (Some(Ok(run)), None) => (run.complete, None),
             (Some(Err(CatalogueError::Store(CatalogueStoreError::ResetRequired))), None) => {
                 return Err(ReadFailure::ResetRequired)
@@ -1862,7 +2621,7 @@ impl RetainedCache {
         let ids = self.live(&scope)?;
         let each = read_each(
             ids,
-            held_back,
+            held_read_failure(focused_failure, held_back),
             max_withdrawn,
             &mut Each {
                 reader: self,
@@ -1910,6 +2669,8 @@ impl RetainedCache {
             wall: clocks.0.clone(),
             clock: clocks.1.clone(),
             progressed: false,
+            #[cfg(feature = "joined-record-pilot")]
+            grant_live: None,
         };
         let ending = Arc::new(Stopping::new(
             stop.clone(),
@@ -1966,6 +2727,25 @@ impl RetainedCache {
         conversation: ConversationId,
         withdraw_only: bool,
     ) -> Result<Conversation, ReadFailure> {
+        self.records_bounded(
+            connection,
+            receiver,
+            epoch,
+            conversation,
+            withdraw_only,
+            RECORD_PAGES,
+        )
+    }
+
+    fn records_bounded(
+        &mut self,
+        connection: &GatewayConnection,
+        receiver: &Id,
+        epoch: u64,
+        conversation: ConversationId,
+        withdraw_only: bool,
+        pages: usize,
+    ) -> Result<Conversation, ReadFailure> {
         let mut source = connection.records(receiver.clone(), epoch, conversation);
         let discovery = connection.run(|| source.discover()).map_err(failure)?;
         let scope = match (discovery.result, discovery.outcome.failure) {
@@ -1992,7 +2772,7 @@ impl RetainedCache {
                 &mut source,
                 cache,
                 limits,
-                RECORD_PAGES,
+                pages,
                 wall.as_ref(),
             )
         });
@@ -2209,14 +2989,9 @@ fn read_each(
             None => {}
             Some(failure) if holds_back(failure) => {
                 complete = false;
-                if held != Some(ReadFailure::Quota) {
-                    held = Some(failure);
-                }
+                held = held_read_failure(held, Some(failure));
             }
-            Some(failure @ (ReadFailure::Stopped | ReadFailure::Unreachable)) => {
-                return Err(held.unwrap_or(failure))
-            }
-            Some(failure) => return Err(failure),
+            Some(failure) => return Err(read_failure_with_held_storage(failure, held)),
         }
     }
     held.map_or(Ok(complete), Err)
@@ -2238,6 +3013,24 @@ fn retained_page(result: &Result<ReadReport, ReadFailure>, progressed: bool) -> 
 /// A cache failure the rest of a read's withdrawals still go ahead past.
 fn holds_back(failure: ReadFailure) -> bool {
     matches!(failure, ReadFailure::Quota | ReadFailure::Cache)
+}
+
+fn read_failure_with_held_storage(failure: ReadFailure, held: Option<ReadFailure>) -> ReadFailure {
+    match failure {
+        ReadFailure::Stopped | ReadFailure::Unreachable => held.unwrap_or(failure),
+        _ => failure,
+    }
+}
+
+fn held_read_failure(
+    earlier: Option<ReadFailure>,
+    later: Option<ReadFailure>,
+) -> Option<ReadFailure> {
+    if earlier == Some(ReadFailure::Quota) {
+        earlier
+    } else {
+        later.or(earlier)
+    }
 }
 
 /// The cache, over one read's connection.
@@ -2629,6 +3422,42 @@ mod stop_sockets {
             product.write(b"x").unwrap_err().kind(),
             ErrorKind::ConnectionAborted
         );
+    }
+
+    #[test]
+    fn retiring_an_opener_closes_its_present_and_late_sockets_only() {
+        struct Clock;
+        impl super::MonotonicClock for Clock {
+            fn elapsed_ms(&self) -> u64 {
+                0
+            }
+        }
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let stop = ReadStop::new();
+        let owner = || super::Stopping::new(stop.clone(), Arc::new(Clock), u64::MAX);
+        let opener = owner();
+        let grant = owner();
+        let connect = |owner: &super::Stopping| {
+            let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+            let (peer, _) = listener.accept().unwrap();
+            peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            let handle = owner.register(&stream).unwrap();
+            (Socket::new(stream, stop.clone(), handle), peer)
+        };
+        let (_existing, mut existing_peer) = connect(&opener);
+        let (mut sibling, mut sibling_peer) = connect(&grant);
+
+        opener.interrupt_owner();
+        let (_late, mut late_peer) = connect(&opener);
+        let mut byte = [0];
+        assert_eq!(existing_peer.read(&mut byte).unwrap(), 0);
+        assert_eq!(late_peer.read(&mut byte).unwrap(), 0);
+        assert!(!grant.note_end());
+        sibling.write_all(b"g").unwrap();
+        sibling_peer.read_exact(&mut byte).unwrap();
+        assert_eq!(byte, *b"g");
+        stop.stop();
+        assert_eq!(sibling_peer.read(&mut byte).unwrap(), 0);
     }
 
     #[test]

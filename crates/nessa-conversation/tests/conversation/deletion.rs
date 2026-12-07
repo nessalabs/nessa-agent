@@ -186,7 +186,7 @@ fn service_admitted_by(
 ) -> ConversationService {
     let mut provider_sessions = ProviderSessionErasers::default();
     if let Some(store) = store {
-        provider_sessions.register(AgentId::Claude, store);
+        provider_sessions.register(AgentId::CLAUDE, store);
     }
     ConversationService::new(
         ConversationDependencies {
@@ -2480,7 +2480,7 @@ async fn deleting_on_the_local_stores_erases_what_it_owns_and_leaves_every_audit
     let clock: Arc<dyn Clock> = Arc::new(TestClock);
     let agents = ConversationAgents::new(
         HashMap::from([(
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationAgent {
                 workspace: None,
                 provider: Arc::new(Provider::new(provider.clone())),
@@ -2493,7 +2493,7 @@ async fn deleting_on_the_local_stores_erases_what_it_owns_and_leaves_every_audit
                     nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )]),
-        AgentId::Claude,
+        AgentId::CLAUDE,
     )
     .unwrap();
     nessa_local_storage::create_directory(&root.join("conversations")).unwrap();
@@ -2685,7 +2685,7 @@ fn never_opened(fixture: &Deleting) -> ConversationId {
                 1,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("test-model").unwrap(),
             ConversationApprovalMode::Ask,
         ),
@@ -2938,17 +2938,17 @@ async fn erasure_is_dispatched_by_agent_and_an_agent_with_no_handler_is_answered
     let claude = Arc::new(Fixed(ProviderSessionErasure::Deleted, AtomicUsize::new(0)));
     let codex = Arc::new(Fixed(ProviderSessionErasure::Archived, AtomicUsize::new(0)));
     let mut erasers = ProviderSessionErasers::default();
-    erasers.register(AgentId::Claude, claude.clone());
-    erasers.register(AgentId::Codex, codex.clone());
+    erasers.register(AgentId::CLAUDE, claude.clone());
+    erasers.register(AgentId::CODEX, codex.clone());
     let session = ExecutionSessionId::new("provider-session").unwrap();
     assert_eq!(
-        ask(&erasers, Some(AgentId::Codex), session.clone())
+        ask(&erasers, Some(AgentId::CODEX), session.clone())
             .await
             .unwrap(),
         ProviderSessionErasure::Archived
     );
     assert_eq!(
-        ask(&erasers, Some(AgentId::Claude), session.clone())
+        ask(&erasers, Some(AgentId::CLAUDE), session.clone())
             .await
             .unwrap(),
         ProviderSessionErasure::Deleted
@@ -2964,7 +2964,7 @@ async fn erasure_is_dispatched_by_agent_and_an_agent_with_no_handler_is_answered
     // An agent this build has an adapter for and did not build this run is
     // a temporary failure; one it has no adapter for is never askable.
     assert!(matches!(
-        ask(&erasers, Some(AgentId::Opencode), session.clone()).await,
+        ask(&erasers, Some(AgentId::OPENCODE), session.clone()).await,
         Err(ConversationError::AgentNotConfigured)
     ));
     assert_eq!(
@@ -3207,7 +3207,7 @@ async fn a_history_that_names_another_session_is_refused_and_nothing_is_erased()
     let audit = Arc::new(RecordingDeletionAudit::default());
     let store = Arc::new(AgentStore::default());
     let mut provider_sessions = ProviderSessionErasers::default();
-    provider_sessions.register(AgentId::Claude, store.clone());
+    provider_sessions.register(AgentId::CLAUDE, store.clone());
     let service = ConversationService::new(
         ConversationDependencies {
             input_files: None,
@@ -3258,7 +3258,7 @@ async fn a_history_that_names_another_session_is_refused_and_nothing_is_erased()
                 1,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("test-model").unwrap(),
             ConversationApprovalMode::Ask,
         ),
@@ -3411,7 +3411,7 @@ async fn deleting_a_conversation_that_never_opened_creates_no_history_lock() {
                 1,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("test-model").unwrap(),
             ConversationApprovalMode::Ask,
         ))
@@ -4436,7 +4436,7 @@ fn over_with(
     budgets: ConversationDeletionBudgets,
 ) -> ConversationService {
     let mut provider_sessions = ProviderSessionErasers::default();
-    provider_sessions.register(AgentId::Claude, eraser);
+    provider_sessions.register(AgentId::CLAUDE, eraser);
     ConversationService::new(
         ConversationDependencies {
             input_files: None,
@@ -5645,7 +5645,7 @@ async fn a_clock_stepped_back_since_creation_still_deletes() {
                 created,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("test-model").unwrap(),
             ConversationApprovalMode::Ask,
         ),
@@ -5911,7 +5911,7 @@ async fn coordinator_channel(
                 made: false,
             },
             defaults: ChannelDefaults {
-                agent: AgentId::Claude,
+                agent: AgentId::CLAUDE,
                 model: ConversationModelId::new("claude-sonnet-5").unwrap(),
                 mode: ConversationApprovalMode::Ask,
             },

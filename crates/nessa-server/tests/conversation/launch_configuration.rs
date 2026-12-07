@@ -530,7 +530,7 @@ async fn turning_the_switch_on_reaches_the_next_claude_and_codex_provider() {
     let preferences = dependencies.native_hooks.clone();
     let claude = composed_provider(
         &dependencies,
-        nessa_protocol::agents::AgentId::Claude,
+        nessa_protocol::agents::AgentId::CLAUDE,
         "claude-sonnet-5",
         &workspace,
         &executable,
@@ -538,7 +538,7 @@ async fn turning_the_switch_on_reaches_the_next_claude_and_codex_provider() {
     );
     let codex = composed_provider(
         &dependencies,
-        nessa_protocol::agents::AgentId::Codex,
+        nessa_protocol::agents::AgentId::CODEX,
         "gpt-6-astra",
         &workspace,
         &executable,
@@ -546,7 +546,7 @@ async fn turning_the_switch_on_reaches_the_next_claude_and_codex_provider() {
     );
     let opencode = composed_provider(
         &dependencies,
-        nessa_protocol::agents::AgentId::Opencode,
+        nessa_protocol::agents::AgentId::OPENCODE,
         "opencode/minimax-m3",
         &workspace,
         &executable,
@@ -784,8 +784,8 @@ fn a_coordinators_job_is_told_after_the_channel_and_before_its_style() {
 fn a_team_launch_removes_every_credential_a_personal_launch_passes_on() {
     use nessa_agent_launch::spec::{launch_spec, LaunchAgent};
     for (agent, launched) in [
-        (AgentId::Claude, LaunchAgent::named("claude").unwrap()),
-        (AgentId::Codex, LaunchAgent::named("codex").unwrap()),
+        (AgentId::CLAUDE, LaunchAgent::named("claude").unwrap()),
+        (AgentId::CODEX, LaunchAgent::named("codex").unwrap()),
     ] {
         let removed = launch_spec(launched).removed_credentials;
         for name in agent.descriptor().credential_variables() {

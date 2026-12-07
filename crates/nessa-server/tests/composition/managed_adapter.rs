@@ -27,8 +27,8 @@ impl ExecutableUse for NativeUse {
 #[test]
 fn hosted_launch_and_override_share_the_exact_native_authority() {
     for (agent, variable) in [
-        (AgentId::Claude, "CLAUDE_CODE_EXECUTABLE"),
-        (AgentId::Codex, "CODEX_PATH"),
+        (AgentId::CLAUDE, "CLAUDE_CODE_EXECUTABLE"),
+        (AgentId::CODEX, "CODEX_PATH"),
     ] {
         let admitted = Arc::new(AtomicUsize::new(0));
         let released = Arc::new(AtomicUsize::new(0));

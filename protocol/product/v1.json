@@ -8340,7 +8340,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AgentOption" },
           "maxItems": 4,
-          "x-whole": "crates/nessa-types/src/agents/agent_id.rs#AgentId",
+          "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
           "description": "Configured agents."
         },
         "nativeHooks": {
@@ -8382,7 +8382,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AgentDescription" },
           "maxItems": 64,
-          "x-whole": "crates/nessa-types/src/agents/agent_id.rs#AgentId",
+          "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
           "description": "Every agent, in listing order."
         }
       },
@@ -8518,6 +8518,13 @@
           "maxLength": 128,
           "x-utf8MaxBytes": 128,
           "description": "The variable naming the folder a folder account keeps its sign-in in. Absent when it has no folder account."
+        },
+        "composerDefaultModel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The catalog model a new chat's composer starts on when this agent is the first one offered. Absent when the composer starts on the catalog's first model."
         }
       },
       "required": [
@@ -8960,7 +8967,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AgentInstallOffer" },
           "maxItems": 4,
-          "x-whole": "crates/nessa-types/src/agents/agent_id.rs#AgentId",
+          "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
           "description": "Supported native downloads; unsupported agents are absent."
         }
       },
@@ -11024,10 +11031,27 @@
         "after": {
           "$ref": "#/$defs/GrantStreamCursor",
           "description": "The cursor of the last complete grant frame this client applied. No record behind it in the same incarnation is sent."
+        },
+        "requestLivePage": {
+          "type": "boolean",
+          "description": "Ask whether this native gateway offers desktop LivePage to this enrolled peer. Absent preserves the ordinary subscription reply."
         }
       },
       "required": [],
       "description": "Follow this receiver's grants. The reply comes after the first read, then grants.changed until grants.subscriptionEnded or grants.unsubscribe. One per connection."
+    },
+    "GrantsSubscribeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
+        "livePage": {
+          "type": "boolean",
+          "description": "When requested, whether the authenticated native peer can attempt desktop LivePage. The selected record binding still requires its own current admission."
+        }
+      },
+      "required": ["subscriptionId"],
+      "description": "The admitted grant subscription on this connection."
     },
     "GrantsPageParams": {
       "type": "object",

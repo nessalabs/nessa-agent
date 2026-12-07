@@ -1977,7 +1977,7 @@ impl ProviderSessionEraser for NotSupportedEraser {
 /// record: what these fixtures delete needs an agent that can be asked.
 pub fn claude_erasers() -> ProviderSessionErasers {
     let mut erasers = ProviderSessionErasers::default();
-    erasers.register(AgentId::Claude, Arc::new(NotSupportedEraser));
+    erasers.register(AgentId::CLAUDE, Arc::new(NotSupportedEraser));
     erasers
 }
 
@@ -2051,7 +2051,7 @@ pub fn image_fixture_with_model(
 pub fn only(provider: Arc<dyn AgentProvider>) -> ConversationAgents {
     ConversationAgents::new(
         HashMap::from([(
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationAgent {
                 workspace: None,
                 provider,
@@ -2062,7 +2062,7 @@ pub fn only(provider: Arc<dyn AgentProvider>) -> ConversationAgents {
                     nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )]),
-        AgentId::Claude,
+        AgentId::CLAUDE,
     )
     .expect("one configured agent is its own default")
 }
@@ -2072,7 +2072,7 @@ struct ModeAgentSource {
 }
 impl ConversationAgentSource for ModeAgentSource {
     fn resolve(&self, agent: AgentId) -> ConversationAgentFuture<'_> {
-        let found = (agent == AgentId::Claude).then(|| self.for_mode(ApprovalMode::Ask));
+        let found = (agent == AgentId::CLAUDE).then(|| self.for_mode(ApprovalMode::Ask));
         Box::pin(async move { Ok(found) })
     }
     fn resolve_for<'a>(
@@ -2090,7 +2090,7 @@ impl ConversationAgentSource for ModeAgentSource {
             return Box::pin(async { Err(ConversationError::ApprovalModeUnavailable) });
         }
         let found =
-            (agent == AgentId::Claude && matches!(model, "test" | "second-model")).then(|| {
+            (agent == AgentId::CLAUDE && matches!(model, "test" | "second-model")).then(|| {
                 let mode = if self.provider.force_ask_mode.load(Ordering::SeqCst) {
                     ApprovalMode::Ask
                 } else {
@@ -2140,8 +2140,8 @@ pub fn mode_agents(
     audit: Arc<dyn ExecutionAudit>,
 ) -> ConversationAgents {
     ConversationAgents::from_source(
-        HashSet::from([AgentId::Claude]),
-        AgentId::Claude,
+        HashSet::from([AgentId::CLAUDE]),
+        AgentId::CLAUDE,
         Arc::new(ModeAgentSource { provider, audit }),
     )
     .unwrap()

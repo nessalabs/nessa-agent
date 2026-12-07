@@ -27,7 +27,7 @@ const HARNESSES = {
 
 function validatePreparedRuntime(out, executables) {
   for (const name of [
-    ...Object.values(executables),
+    ...executables,
     "models.json",
     "NODE-LICENSE",
     join("web", WEB_PAGE),
@@ -38,7 +38,7 @@ function validatePreparedRuntime(out, executables) {
       throw new Error(`Desktop runtime output is not a nonempty file: ${name}`)
   }
   if (process.platform !== "win32")
-    for (const name of Object.values(executables)) {
+    for (const name of executables) {
       if ((lstatSync(join(out, name)).mode & 0o111) === 0)
         throw new Error(`Desktop runtime output is not executable: ${name}`)
     }
@@ -128,18 +128,30 @@ export function assembleDesktopRuntime({
   // earlier manifest must not make its old tree look like the result.
   rmSync(join(out, "manifest.json"), { force: true })
 
-  // Terminals need the pinned libghostty-vt: built in when
-  // PTY_RUNTIME_GHOSTTY_SOURCE names it (scripts/terminal/ghostty.sh).
-  const terminals = environment.PTY_RUNTIME_GHOSTTY_SOURCE
-    ? ["--features", "nessa-server/terminals"]
-    : []
-  run(
-    "cargo",
-    ["build", "--release", "-p", "nessa-server", ...terminals, "-p", "nessa-mcp"],
-    {
+  const terminals = Boolean(environment.PTY_RUNTIME_GHOSTTY_SOURCE)
+  if (terminals) {
+    run(
+      "cargo",
+      ["build", "--release", "-p", "nessa-terminal-helper", "--features", "engine"],
+      { cwd: root, stdio: "inherit" },
+    )
+    run("scripts/terminal/assert-server-omits-ghostty.sh", [], {
       cwd: root,
       stdio: "inherit",
-    },
+    })
+  }
+  run(
+    "cargo",
+    [
+      "build",
+      "--release",
+      "-p",
+      "nessa-server",
+      ...(terminals ? ["--features", "nessa-server/terminals"] : []),
+      "-p",
+      "nessa-mcp",
+    ],
+    { cwd: root, stdio: "inherit" },
   )
   const metadata = JSON.parse(
     run("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
@@ -149,7 +161,9 @@ export function assembleDesktopRuntime({
   )
   if (typeof metadata.target_directory !== "string")
     throw new Error("cargo metadata did not report its target directory")
-  for (const name of [executables.gateway, executables.mcp]) {
+  const produced = [executables.gateway, executables.mcp]
+  if (terminals) produced.push("nessa-terminal-helper")
+  for (const name of produced) {
     if (!existsSync(join(metadata.target_directory, "release", name)))
       throw new Error(`cargo did not produce the desktop runtime executable: ${name}`)
   }
@@ -157,7 +171,7 @@ export function assembleDesktopRuntime({
   mkdirSync(dirname(out), { recursive: true })
   const stage = mkdtempSync(join(dirname(out), ".runtime-prepare-"))
   try {
-    for (const name of [executables.gateway, executables.mcp])
+    for (const name of produced)
       cpSync(join(metadata.target_directory, "release", name), join(stage, name))
 
     const nodeVersion = prepareNode({ executable: executables.node, out: stage })
@@ -195,8 +209,9 @@ export function assembleDesktopRuntime({
     cpSync(join(root, "crates/nessa-sdk/data/models.json"), join(stage, "models.json"))
     copyWebBundle({ dist: join(root, "dist"), out: stage })
 
-    finalizeExecutables({ executables, out: stage })
-    validatePreparedRuntime(stage, executables)
+    const staged = [executables.node, ...produced]
+    finalizeExecutables({ executables: staged, out: stage })
+    validatePreparedRuntime(stage, staged)
     const fingerprint = runtimeFingerprint(stage)
     const manifest = {
       node: nodeVersion,

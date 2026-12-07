@@ -285,14 +285,14 @@ fn a_start_carries_a_login_by_value_and_never_prints_it() {
         Err(InvalidLogin)
     );
     assert_eq!(
-        login_variables(crate::agents::AgentId::Claude).first(),
+        login_variables(crate::agents::AgentId::CLAUDE).first(),
         Some(&"CLAUDE_CODE_OAUTH_TOKEN")
     );
     // Claude Code refuses an API key as an OAuth token, so each goes where
     // it reads that kind.
     let claude = |value: &str| {
         login_variable(
-            crate::agents::AgentId::Claude,
+            crate::agents::AgentId::CLAUDE,
             &Login::new(value.into()).unwrap(),
         )
     };
@@ -300,7 +300,7 @@ fn a_start_carries_a_login_by_value_and_never_prints_it() {
     assert_eq!(claude("sk-ant-api03-x"), "ANTHROPIC_API_KEY");
     assert_eq!(
         login_variable(
-            crate::agents::AgentId::Codex,
+            crate::agents::AgentId::CODEX,
             &Login::new("sk-proj-x".into()).unwrap()
         ),
         "CODEX_API_KEY"
@@ -318,7 +318,7 @@ fn a_start_carries_a_login_by_value_and_never_prints_it() {
     ] {
         assert!(!chatgpt(key), "{key}");
     }
-    assert!(!login_variables(crate::agents::AgentId::Codex).contains(&CHATGPT_TOKEN_FILE_VARIABLE));
+    assert!(!login_variables(crate::agents::AgentId::CODEX).contains(&CHATGPT_TOKEN_FILE_VARIABLE));
     assert!(Login::new("e".repeat(MAX_LOGIN_BYTES)).is_ok());
 }
 

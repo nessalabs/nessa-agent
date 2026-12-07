@@ -16,9 +16,11 @@
 
 use super::delivery::{Deadline, Outgoing, SubscriptionDeliveries};
 use super::list_feed::ListFeed;
+use super::visible_route::follow_visible_route;
+use crate::conversation::application::WindowFocus;
 use crate::conversation::application::{
     error_code, CatalogueChangeWatch, CatalogueWatchState, ConversationError, ConversationService,
-    ReadOpening,
+    GrantedConversationRead, ReadOpening,
 };
 use crate::product::{
     conversation::{caller, read_view, trace_conversation_index},
@@ -30,6 +32,7 @@ use crate::product::{
 use crate::timer::clock;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::Owner;
+use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_projection::CommittedCursor;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
@@ -45,6 +48,7 @@ use nessa_sdk::application::agent_execution::sessions::{
     ChangeWatchError, ChangeWatchState, CommittedChangeWatch, StorageError,
 };
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::{sync::Arc, time::Duration};
 use tokio::{
     sync::{watch, OwnedSemaphorePermit},
@@ -150,6 +154,7 @@ pub(in crate::product) enum Target {
     /// This connection's paired receiver's grant log.
     Grants {
         after: Option<Cursor>,
+        request_live_page: bool,
     },
     /// One project's issues (`issue.subscribe`), or every project's when
     /// `project` is `None`, resumed after `after`.
@@ -471,21 +476,31 @@ impl Sources {
 /// subscribe that may not read takes no watch and a revoke ends the
 /// subscription before its next read. The agent catalog asks only what
 /// `agents.list` asks, its method's grant (row AC6).
+pub(super) struct BatchAdmission {
+    pub(super) session: AuthenticatedSession,
+    list: Option<read_access::CatalogueReader>,
+    granted: Option<GrantedConversationRead>,
+}
+
 pub(super) async fn authorize_batch(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     target: &Target,
-) -> Result<(AuthenticatedSession, Option<read_access::CatalogueReader>), &'static str> {
+) -> Result<BatchAdmission, &'static str> {
     let current = admit_now(state, session, target.method()).await?;
-    let list = match target {
+    let (list, granted) = match target {
         Target::View { conversation, .. } | Target::Events { conversation, .. } => {
-            read_access::admit_conversation(state, &current, conversation).await?;
-            None
+            let admitted = read_access::admit_conversation(state, &current, conversation).await?;
+            (None, admitted)
         }
-        Target::List { .. } => Some(read_access::admit_list(state, &current).await?),
-        Target::Agents | Target::Grants { .. } | Target::Issues { .. } => None,
+        Target::List { .. } => (Some(read_access::admit_list(state, &current).await?), None),
+        Target::Agents | Target::Grants { .. } | Target::Issues { .. } => (None, None),
     };
-    Ok((current, list))
+    Ok(BatchAdmission {
+        session: current,
+        list,
+        granted,
+    })
 }
 
 /// One read's result: a view and where it was folded through, or a list.
@@ -499,6 +514,8 @@ enum Batch {
         /// How far the read itself got, which a read behind the view moves
         /// though `cursor` stays (`CommittedCursor::read_through`).
         read: Cursor,
+        live_route: Option<PeerLiveRecordSelection>,
+        granted: Option<Box<GrantedConversationRead>>,
     },
     List(Vec<ConversationListed>),
     /// The catalog as `agents.list` answers it.
@@ -565,7 +582,7 @@ async fn read_batch(
         // request. Admitted before waiting for capacity, a grant revoked
         // during the wait would let one read through (row S30).
         let permit = state.admission.requests().clone().acquire_owned().await;
-        let (current, list_scope) = match authorize_batch(state, session, target).await {
+        let admitted = match authorize_batch(state, session, target).await {
             Ok(current) => current,
             // A batch's admission that could not be verified now (the
             // receiver lookup, row G11) is retried as a read slot is, so one
@@ -599,33 +616,50 @@ async fn read_batch(
                 return Err(not_configured());
             }
             (Target::View { conversation, .. }, Some(service)) => {
+                tracing::debug!(%conversation, "subscription view projection requested");
                 // A follower opens nothing (row S26).
                 let read = read_view(
                     state,
                     service,
-                    &current,
+                    &admitted.session,
                     conversation,
                     request_id,
                     ReadOpening::LiveOnly,
-                );
-                match read.await {
-                    Ok((view, Some(cursor))) => Ok(Batch::View {
-                        view: Box::new(view),
-                        head: cursor.observed_head,
-                        read: Cursor {
-                            incarnation: cursor.incarnation.clone(),
-                            position: cursor.read_through,
-                        },
-                        cursor: cursor_of(cursor),
-                    }),
-                    Ok((_, None)) => Err(ConversationError::Unavailable),
+                    admitted.granted.as_ref(),
+                )
+                .await;
+                if let (true, Some(original)) = (read.is_ok(), admitted.granted.as_ref()) {
+                    recheck_granted_view(state, session, target, original).await?;
+                }
+                match read {
+                    Ok(read) => read
+                        .cursor
+                        .map(|cursor| Batch::View {
+                            view: Box::new(read.view),
+                            head: cursor.observed_head,
+                            read: Cursor {
+                                incarnation: cursor.incarnation.clone(),
+                                position: cursor.read_through,
+                            },
+                            cursor: cursor_of(cursor),
+                            live_route: read.live_route,
+                            granted: admitted.granted.map(Box::new),
+                        })
+                        .ok_or(ConversationError::Unavailable),
                     Err(error) => Err(error),
                 }
             }
             (Target::List { archived }, Some(service)) => {
-                let scope = list_scope.as_ref().ok_or_else(not_configured)?;
+                let scope = admitted.list.as_ref().ok_or_else(not_configured)?;
                 let pass = feed
-                    .pass(state, service, &current, scope, *archived, request_id)
+                    .pass(
+                        state,
+                        service,
+                        &admitted.session,
+                        scope,
+                        *archived,
+                        request_id,
+                    )
                     .await;
                 trace_conversation_index(pass.as_ref().err());
                 pass.map(Batch::List)
@@ -642,6 +676,26 @@ async fn read_batch(
                 None => return Err(code_of(&error)),
             },
         }
+    }
+}
+
+async fn recheck_granted_view(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    target: &Target,
+    original: &GrantedConversationRead,
+) -> Result<(), String> {
+    let current = authorize_batch(state, session, target)
+        .await
+        .map_err(str::to_owned)?;
+    if current
+        .granted
+        .as_ref()
+        .is_some_and(|grant| original.same_grant(grant))
+    {
+        Ok(())
+    } else {
+        Err(code_of(&ConversationError::NotFound))
     }
 }
 
@@ -674,6 +728,7 @@ pub(super) struct Run {
     pub pages: Option<tokio::sync::mpsc::Receiver<super::grants::GrantPage>>,
     /// `issue.page` for an issue feed. Other targets leave it `None`.
     pub issue_pages: Option<tokio::sync::mpsc::Receiver<super::issues::PageAsk>>,
+    focus: Option<WindowFocus>,
 }
 
 impl Run {
@@ -691,6 +746,7 @@ impl Run {
         received_at: Instant,
         pages: Option<tokio::sync::mpsc::Receiver<super::grants::GrantPage>>,
         issue_pages: Option<tokio::sync::mpsc::Receiver<super::issues::PageAsk>>,
+        focus: Option<WindowFocus>,
     ) -> Self {
         Self {
             state,
@@ -705,6 +761,7 @@ impl Run {
             reply_by: received_at + RECORD_SEND_TIMEOUT,
             pages,
             issue_pages,
+            focus,
         }
     }
 }
@@ -821,6 +878,12 @@ impl Sent {
                 {
                     return Framed::Behind { more };
                 }
+                tracing::debug!(
+                    conversation = view.conversation_id,
+                    subscription = self.id,
+                    position = cursor.position,
+                    "subscription view payload encoded"
+                );
                 let payload = serde_json::to_value(ConversationViewed {
                     subscription_id: self.id.clone(),
                     cursor: cursor.wire(),
@@ -828,6 +891,26 @@ impl Sent {
                 })
                 .expect("generated payload serializes");
                 let key = view_key(&payload["view"]);
+                if tracing::enabled!(
+                    target: "nessa_gateway::product::subscription::fingerprint",
+                    tracing::Level::TRACE
+                ) {
+                    let exact = Sha256::digest(
+                        serde_json::to_vec(&payload["view"]).expect("view payload serializes"),
+                    );
+                    let stable =
+                        Sha256::digest(serde_json::to_vec(&key).expect("view key serializes"));
+                    tracing::trace!(
+                        target: "nessa_gateway::product::subscription::fingerprint",
+                        conversation = payload["view"]["conversationId"].as_str().unwrap_or_default(),
+                        incarnation = %cursor.incarnation,
+                        position = cursor.position,
+                        subscription = self.id,
+                        exact = %format_args!("{exact:x}"),
+                        stable = %format_args!("{stable:x}"),
+                        "subscription view payload fingerprint"
+                    );
+                }
                 Framed::Frame(Frame {
                     name: product_event::CONVERSATION_VIEW,
                     payload,
@@ -933,7 +1016,7 @@ fn fits(payload: &Value) -> bool {
 }
 
 /// Run one subscription until it ends or its connection lets it go.
-pub(super) async fn run(run: Run) {
+pub(super) async fn run(mut run: Run) {
     if matches!(run.target, Target::Events { .. }) {
         return super::events::run(run).await;
     }
@@ -941,12 +1024,39 @@ pub(super) async fn run(run: Run) {
         return super::grants::run(run).await;
     }
     if matches!(run.target, Target::Issues { .. }) {
-        let mut run = run;
         let Some(pages) = run.issue_pages.take() else {
             return;
         };
         return super::issues::run(run, pages).await;
     }
+    let live = match (&run.target, run.focus.take(), &run.state.linking.peers) {
+        (Target::View { conversation, .. }, Some(focus), Some(peers))
+            if peers.live_records_enabled() =>
+        {
+            Some((conversation.clone(), focus, peers.clone()))
+        }
+        _ => None,
+    };
+    let Some((conversation, focus, peers)) = live else {
+        return stream(run, None).await;
+    };
+    let (routes, mut route) = watch::channel(None);
+    tokio::join!(stream(run, Some(routes)), async {
+        if route.wait_for(Option::is_some).await.is_err() {
+            return;
+        }
+        follow_visible_route(
+            conversation,
+            focus,
+            route,
+            peers.live_record_changes(),
+            |selection| peers.hold_live_record(selection),
+        )
+        .await;
+    });
+}
+
+async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSelection>>>) {
     let Run {
         state,
         service,
@@ -960,6 +1070,7 @@ pub(super) async fn run(run: Run) {
         reply_by,
         pages: _,
         issue_pages: _,
+        focus: _,
     } = run;
     let refuse = |code: &str, slot: Arc<OwnedSemaphorePermit>| {
         drop(deliveries.offer(
@@ -972,7 +1083,7 @@ pub(super) async fn run(run: Run) {
     // Admitted before anything is registered: a session that may not follow
     // registers no watch (row S29).
     let initial_scope = match authorize_batch(&state, &session, &target).await {
-        Ok((_, scope)) => scope,
+        Ok(admitted) => admitted.list,
         Err(code) => return refuse(code, slot),
     };
     let mut sources = match Sources::register(
@@ -1064,6 +1175,19 @@ pub(super) async fn run(run: Run) {
                 {
                     return;
                 }
+                if let Batch::View {
+                    granted: Some(original),
+                    ..
+                } = &batch
+                {
+                    let _permit = state.admission.requests().clone().acquire_owned().await;
+                    if let Err(code) =
+                        recheck_granted_view(&state, &session, &target, original).await
+                    {
+                        sent.end(ConversationSubscriptionEndReason::Refused, Some(code));
+                        return;
+                    }
+                }
                 batch
             }
             (Err(code), Some(slot)) => return refuse(&code, slot),
@@ -1072,9 +1196,22 @@ pub(super) async fn run(run: Run) {
                 return;
             }
         };
+        let route = routes.as_ref().and_then(|_| match &batch {
+            Batch::View { live_route, .. } => live_route.clone(),
+            _ => None,
+        });
         let Some(more) = sent.deliver(batch).await else {
             return;
         };
+        if let Some(routes) = &routes {
+            routes.send_if_modified(|current| {
+                if *current == route {
+                    return false;
+                }
+                *current = route;
+                true
+            });
+        }
         if more {
             // Still replaying a long history: the next bounded read now.
             continue;
@@ -1087,6 +1224,15 @@ pub(super) async fn run(run: Run) {
         } else {
             sources.changed().await
         };
+        if let Target::View { conversation, .. } = &target {
+            let cause = match &wake {
+                Wake::Changed => "conversation",
+                Wake::Catalogue => "catalogue",
+                Wake::Shared => "membership",
+                Wake::Closed => "closed",
+            };
+            tracing::debug!(%conversation, subscription = id, cause, "subscription view woke");
+        }
         match wake {
             Wake::Changed => {}
             Wake::Catalogue => {}
@@ -1102,13 +1248,13 @@ pub(super) async fn run(run: Run) {
             if drained.shared {
                 feed.shared_moved();
             }
-            if let Ok((_, scope)) = authorize_batch(&state, &session, &target).await {
+            if let Ok(admitted) = authorize_batch(&state, &session, &target).await {
                 if let Err(code) = sources.rewatch(
                     &state,
                     service.as_deref(),
                     &session,
                     &target,
-                    scope.as_ref(),
+                    admitted.list.as_ref(),
                 ) {
                     sent.end(ConversationSubscriptionEndReason::Refused, Some(code));
                     return;

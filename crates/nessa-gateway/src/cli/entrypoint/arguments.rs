@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use nessa_agent_install::domain::AgentName;
 
-pub const DEPLOYMENT_HELP: &str = "nessa deployment check\nnessa deployment recreate --confirm DEPLOYMENT\nnessa deployment adopt-restore --source-url URL --confirm DEPLOYMENT\nnessa deployment import-sandbox-ca --cert FILE --key FILE [--if-absent]\n\nAdministers the shared deployment this machine's gateway settings name.\ncheck and recreate need only NESSA_DEPLOYMENT_DATABASE_URL and NESSA_DEPLOYMENT_ID.\nadopt-restore and import-sandbox-ca run on a gateway machine with the gateway's whole settings.\n\n  check          lists each part of the deployment's database with the version found\n                 and the version this build needs. It writes nothing. It fails when a\n                 part is from another version.\n  recreate       deletes every record of the deployment except the model usage ledger\n                 and the audit records, and makes its database parts again, empty, for\n                 this build. It is refused while a gateway of the deployment is\n                 running. DEPLOYMENT must be this deployment's id.\n  adopt-restore  replaces the deployment's records with those of a scratch database\n                 restored to an earlier time (URL). Stop the deployment's gateways\n                 and its model egress first. It destroys the deployment's sandboxes,\n                 copies the records, ends every browser session and records who ran\n                 it. The model usage ledger and the audit records are kept.\n  import-sandbox-ca  stores the root certificate authority that signs the deployment's\n                 sandbox certificates: FILE is a PEM file, one for the self-signed root\n                 certificate and one for its PKCS#8 private key. Stop the deployment's\n                 gateways first. The key is sealed with the cell's key, and who ran\n                 it is recorded. Running it again replaces the root; with --if-absent a root\n                 that is already stored is kept and nothing is changed.\n";
+pub const DEPLOYMENT_HELP: &str = "nessa deployment check\nnessa deployment recreate --confirm DEPLOYMENT\nnessa deployment adopt-restore --source-url URL --confirm DEPLOYMENT\nnessa deployment import-sandbox-ca --cert FILE --key FILE [--if-absent]\nnessa deployment set-boat-key --key-file FILE [--if-absent]\n\nAdministers the shared deployment this machine's gateway settings name.\ncheck and recreate need only NESSA_DEPLOYMENT_DATABASE_URL and NESSA_DEPLOYMENT_ID.\nadopt-restore, import-sandbox-ca and set-boat-key run on a gateway machine with the gateway's whole settings.\n\n  check          lists each part of the deployment's database with the version found\n                 and the version this build needs. It writes nothing. It fails when a\n                 part is from another version.\n  recreate       deletes every record of the deployment except the model usage ledger\n                 and the audit records, and makes its database parts again, empty, for\n                 this build. It is refused while a gateway of the deployment is\n                 running. DEPLOYMENT must be this deployment's id.\n  adopt-restore  replaces the deployment's records with those of a scratch database\n                 restored to an earlier time (URL). Stop the deployment's gateways\n                 and its model egress first. It destroys the deployment's sandboxes,\n                 copies the records, ends every browser session and records who ran\n                 it. The model usage ledger and the audit records are kept.\n  import-sandbox-ca  stores the root certificate authority that signs the deployment's\n                 sandbox certificates: FILE is a PEM file, one for the self-signed root\n                 certificate and one for its PKCS#8 private key. Stop the deployment's\n                 gateways first. The key is sealed with the cell's key, and who ran\n                 it is recorded. Running it again replaces the root; with --if-absent a root\n                 that is already stored is kept and nothing is changed.\n  set-boat-key   stores the organization's Boat API key, which a gateway with\n                 NESSA_SANDBOX_PROVIDER=boat makes its sandboxes with: FILE holds the\n                 key and nothing else. Stop the deployment's gateways first. The key is\n                 sealed with the organization's key and never printed; who ran it and\n                 the key's fingerprint are recorded. Running it again replaces the key;\n                 with --if-absent a key that is already stored is kept.\n";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DeploymentCommand {
@@ -18,6 +18,10 @@ pub enum DeploymentCommand {
     ImportSandboxCa {
         cert: String,
         key: String,
+        if_absent: bool,
+    },
+    SetBoatKey {
+        key_file: String,
         if_absent: bool,
     },
 }
@@ -343,6 +347,19 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
                         if_absent: !rest.is_empty(),
                     }))
                 }
+                [set, file_flag, key_file, rest @ ..]
+                    if set == "set-boat-key"
+                        && file_flag == "--key-file"
+                        && !key_file.is_empty()
+                        && !key_file.starts_with('-')
+                        && matches!(rest, [] | [_])
+                        && rest.iter().all(|flag| flag == "--if-absent") =>
+                {
+                    Ok(Command::Deployment(DeploymentCommand::SetBoatKey {
+                        key_file: key_file.clone(),
+                        if_absent: !rest.is_empty(),
+                    }))
+                }
                 _ => Err(DEPLOYMENT_HELP.into()),
             };
         }
@@ -403,7 +420,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
     if let [install, rest @ ..] = args {
         if install == "install-agent" {
             let [agent] = rest else {
-                return Err("install-agent takes one agent name, such as opencode".into());
+                return Err("install-agent takes one agent name".into());
             };
             let agent = AgentName::parse(agent).map_err(|error| error.to_string())?;
             return Ok(Command::InstallAgent { agent });

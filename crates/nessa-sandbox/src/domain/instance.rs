@@ -7,6 +7,7 @@ pub enum ProviderKind {
     Cloudflare,
     FlyMachines,
     Ec2,
+    Boat,
 }
 
 impl ProviderKind {
@@ -17,6 +18,7 @@ impl ProviderKind {
             Self::Cloudflare => "cloudflare",
             Self::FlyMachines => "fly",
             Self::Ec2 => "ec2",
+            Self::Boat => "boat",
         }
     }
 }

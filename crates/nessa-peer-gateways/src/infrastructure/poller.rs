@@ -36,8 +36,10 @@
 //! when it runs out having saved something; one that saved nothing is a
 //! failure. Each peer is read again after the interval, with
 //! jitter, sooner when it is first seen pending or its last read was
-//! incomplete or stopped, and after a failure, after a backoff that doubles
-//! up to its cap. Every wait, and the
+//! incomplete or stopped, or a synced focused peer lost its transport.
+//! The focused retry can start early and keeps the original due time if the
+//! early attempt still cannot reach the peer. Other failures use a backoff
+//! that doubles up to its cap. Every wait, and the
 //! read budget, is on the peer commands' injected monotonic clock, and the
 //! jitter is drawn from injected entropy.
 //!
@@ -68,14 +70,14 @@ use super::commands::{
 use super::records::{PeerEntry, PeerPhase, PeerRecord, PeerRecords, SlotOutcome, SlotTransition};
 use crate::application::{PeerHolding, PollerCause, WITHDRAWN_PER_RECORD};
 use nessa_auth::{
-    adapters::pairing::NativeIdentity,
+    adapters::pairing::{NativeIdentity, PairingCryptoError},
     application::{pairing::ClientPendingStore, ports::Clock as WallClock},
-    domain::pairing::DeviceKey,
+    domain::pairing::{DeviceKey, PublicIntent},
 };
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_client_core::retained::{
-    FollowRule, ReadFailure, ReadReport, ReadStop, ReaderAccess, ReaderRole, RetainedCache,
-    TranscriptAdvanced,
+    FollowRule, FollowedRead, ReadFailure, ReadReport, ReadStop, ReaderAccess, ReaderRole,
+    RetainedCache, TranscriptAdvanced,
 };
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -87,7 +89,8 @@ use nessa_timer::clock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{
     collections::HashMap,
-    future::Future,
+    future::{pending, Future},
+    io::ErrorKind,
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
@@ -98,6 +101,9 @@ use tokio::{
 
 /// How often each peer is read once it is up to date.
 pub const POLL_INTERVAL: Duration = Duration::from_secs(30);
+const EARLY_RECONNECT: Duration = Duration::from_millis(250);
+const EARLY_RECONNECT_SPACING: Duration = Duration::from_millis(625);
+const ADDITIONAL_RECONNECT_ATTEMPTS: u8 = 5;
 /// The longest wait a peer is scheduled for between reads, failing or not,
 /// jitter included. A peer that is due while every read slot is taken waits
 /// for a slot on top of this.
@@ -176,12 +182,103 @@ struct Due {
     /// By the injected monotonic clock.
     at: u64,
     failures: u32,
+    reconnect: Option<ReconnectSchedule>,
     /// A status has already come back pending. The first one is read again
     /// soon: approval happens on the peer and does not change this record,
     /// and a read in flight wakes often enough to sample the new record
     /// before that approval. A peer still pending after that waits the
     /// interval (`a_peer_seen_pending_is_read_again_soon_and_then_waits_the_interval`).
     pending: bool,
+}
+
+struct ReconnectSchedule {
+    attempt: EarlyReconnect,
+    spacing_ms: u64,
+    additional_left: u8,
+}
+
+#[derive(Clone, Copy)]
+struct EarlyReconnect {
+    intent: PublicIntent,
+    original_at: u64,
+}
+
+impl EarlyReconnect {
+    fn remaining(self, now: u64) -> Duration {
+        Duration::from_millis(self.original_at.saturating_sub(now))
+    }
+}
+
+impl Due {
+    fn new(now: u64) -> Self {
+        Self {
+            at: now,
+            failures: 0,
+            pending: false,
+            reconnect: None,
+        }
+    }
+
+    fn start(&mut self, now: u64) -> Option<EarlyReconnect> {
+        let attempt = self.reconnect.as_ref()?.attempt;
+        if attempt.original_at <= now {
+            self.reconnect = None;
+            return None;
+        }
+        Some(attempt)
+    }
+
+    fn reschedule(
+        &mut self,
+        policy: &PollPolicy,
+        now: u64,
+        pace: Pace,
+        draw: impl FnOnce() -> u32,
+    ) {
+        let reconnect = self.reconnect.take();
+        if let (
+            Some(mut reconnect),
+            Pace::StatusUnreachable | Pace::Unreachable | Pace::ProbeDeferred,
+        ) = (reconnect, pace)
+        {
+            self.at = reconnect.attempt.original_at;
+            let next = now.saturating_add(reconnect.spacing_ms);
+            if pace == Pace::StatusUnreachable && reconnect.additional_left > 0 && next < self.at {
+                reconnect.additional_left -= 1;
+                self.at = next;
+                self.reconnect = Some(reconnect);
+            }
+            return;
+        }
+        if pace == Pace::Replaced {
+            *self = Self::new(now);
+            return;
+        }
+        let seen_pending = self.pending;
+        if pace == Pace::Waiting {
+            self.pending = true;
+        } else if matches!(pace, Pace::Settled | Pace::Continue) {
+            self.pending = false;
+        }
+        let draw = draw();
+        let (wait, failures) = next_wait(policy, pace, self.failures, draw, seen_pending);
+        self.failures = failures;
+        self.at = now.saturating_add(millis(wait));
+        if let Pace::Reconnect(intent) = pace {
+            let (original, _) = next_wait(policy, Pace::Continue, failures, draw, seen_pending);
+            let original_at = now.saturating_add(millis(original));
+            if self.at < original_at {
+                self.reconnect = Some(ReconnectSchedule {
+                    attempt: EarlyReconnect {
+                        intent,
+                        original_at,
+                    },
+                    spacing_ms: millis(jittered(EARLY_RECONNECT_SPACING, draw)),
+                    additional_left: ADDITIONAL_RECONNECT_ATTEMPTS,
+                });
+            }
+        }
+    }
 }
 
 /// The running poller, and how to stop it.
@@ -332,11 +429,7 @@ impl Poller {
             if self.running_keys.values().any(|running| running == key) {
                 continue;
             }
-            let due = self.due.entry(*key).or_insert(Due {
-                at: now,
-                failures: 0,
-                pending: false,
-            });
+            let due = self.due.entry(*key).or_insert_with(|| Due::new(now));
             if due.at > now {
                 continue;
             }
@@ -346,9 +439,10 @@ impl Poller {
             let shared = Arc::clone(&self.shared);
             let reads = Arc::clone(&self.reads);
             let key = *key;
+            let early = due.start(now);
             let handle = self
                 .running
-                .spawn(async move { shared.cycle(key, reads, permit).await });
+                .spawn(async move { shared.cycle(key, reads, permit, early).await });
             self.running_keys.insert(handle.id(), key);
         }
     }
@@ -455,26 +549,12 @@ impl Poller {
             self.due.remove(&key);
             return;
         }
-        let draw = draw(&self.shared.inputs.entropy);
         let now = self.now();
-        let Some(due) = self.due.get_mut(&key) else {
-            return;
-        };
-        let seen_pending = due.pending;
-        if pace == Pace::Waiting {
-            due.pending = true;
-        } else if matches!(pace, Pace::Settled | Pace::Continue) {
-            due.pending = false;
+        if let Some(due) = self.due.get_mut(&key) {
+            due.reschedule(&self.shared.inputs.policy, now, pace, || {
+                draw(&self.shared.inputs.entropy)
+            });
         }
-        let (wait, failures) = next_wait(
-            &self.shared.inputs.policy,
-            pace,
-            due.failures,
-            draw,
-            seen_pending,
-        );
-        due.failures = failures;
-        due.at = now.saturating_add(millis(wait));
     }
 }
 
@@ -483,6 +563,16 @@ impl Poller {
 struct ReadPlace {
     reads: Arc<Semaphore>,
     permit: Mutex<Option<OwnedSemaphorePermit>>,
+}
+
+enum ReadCycle {
+    Finished(Result<ReadReport, ReadFailure>, bool),
+    EarlyDeadline,
+}
+
+enum FollowSetup {
+    Synced,
+    EarlyDeadline,
 }
 
 impl Shared {
@@ -582,6 +672,7 @@ impl Shared {
         key: DeviceKey,
         reads: Arc<Semaphore>,
         permit: OwnedSemaphorePermit,
+        early: Option<EarlyReconnect>,
     ) -> Option<Pace> {
         let cycle = CycleStop::new();
         let turn = match self.take_turn(key, &cycle).await {
@@ -596,7 +687,9 @@ impl Shared {
             reads,
             permit: Mutex::new(Some(permit)),
         });
-        let pace = self.held(key, &cycle, &mut changes, place.clone()).await;
+        let pace = self
+            .held(key, &cycle, &mut changes, place.clone(), early)
+            .await;
         let permit = place
             .permit
             .lock()
@@ -625,6 +718,7 @@ impl Shared {
         cycle: &Arc<CycleStop>,
         changes: &mut Vec<PollerRecord<'a>>,
         place: Arc<ReadPlace>,
+        early: Option<EarlyReconnect>,
     ) -> Option<Pace> {
         // Forgotten, ended or replaced since the listing: what is read is
         // what the record says now, under the turn.
@@ -637,16 +731,29 @@ impl Shared {
                 self.commands.set_sync(key, None);
                 return Some(Pace::Gone);
             }
-            _ => return Some(self.unread(key, &Unread::Storage)),
+            _ => return Some(self.unread(key, &Unread::Storage, None)),
         };
-        if !self.reconcile_follow(key, changes).await {
-            return Some(self.unread(key, &Unread::Storage));
+        if let Some(early) = early {
+            if record.intent() != early.intent
+                || !matches!(record.phase(), PeerPhase::Active { .. })
+            {
+                return Some(Pace::Replaced);
+            }
+            if early.remaining(self.now()).is_zero()
+                || self.commands.live_records.selected(key).is_none()
+            {
+                return Some(Pace::ProbeDeferred);
+            }
         }
-        let Some(status) = self.status(&record, cycle, changes).await else {
+        if !self.reconcile_follow(key, changes).await {
+            return Some(self.unread(key, &Unread::Storage, None));
+        }
+        let Some(status) = self.status(&record, cycle, changes, early).await else {
             return self.stopped_short();
         };
         let pace = match status {
-            Err(why) => self.unread(key, &why),
+            Err(Unread::ProbeExpired) => Pace::ProbeDeferred,
+            Err(why) => self.unread(key, &why, Some(record.intent())),
             Ok(Status::Ended) => {
                 self.commands.set_sync(key, None);
                 Pace::Gone
@@ -674,11 +781,16 @@ impl Shared {
                         cycle,
                         changes,
                         Arc::clone(&place),
+                        early,
                     )
                     .await;
                 if let Some(cause) = match &read {
-                    Some((Err(ReadFailure::ResetRequired), _)) => Some(PollerCause::ResetRequired),
-                    Some((Err(ReadFailure::CacheDamaged), _)) => Some(PollerCause::CacheDamaged),
+                    Some(ReadCycle::Finished(Err(ReadFailure::ResetRequired), _)) => {
+                        Some(PollerCause::ResetRequired)
+                    }
+                    Some(ReadCycle::Finished(Err(ReadFailure::CacheDamaged), _)) => {
+                        Some(PollerCause::CacheDamaged)
+                    }
                     _ => None,
                 } {
                     // Derived from the peer: emptied and read again from nothing.
@@ -699,30 +811,45 @@ impl Shared {
                     self.reset(key, cause, changes).await;
                     *place.permit.lock().unwrap_or_else(PoisonError::into_inner) = permit;
                     read = self
-                        .read(&record, &receiver, access_epoch, cycle, changes, place)
+                        .read(
+                            &record,
+                            &receiver,
+                            access_epoch,
+                            cycle,
+                            changes,
+                            place,
+                            early,
+                        )
                         .await;
                 }
                 match read {
                     None => return self.stopped_short(),
-                    Some((Ok(report), _)) => self.read_done(key, report),
-                    Some((Err(ReadFailure::Refused), _)) => {
-                        match self.status(&record, cycle, changes).await {
+                    Some(ReadCycle::EarlyDeadline) => Pace::ProbeDeferred,
+                    Some(ReadCycle::Finished(Ok(report), _)) => self.read_done(key, report),
+                    Some(ReadCycle::Finished(Err(ReadFailure::Refused), _)) => {
+                        match self.status(&record, cycle, changes, None).await {
                             None => return self.stopped_short(),
                             Some(Ok(Status::Ended)) => {
                                 self.commands.set_sync(key, None);
                                 Pace::Gone
                             }
-                            Some(_) => self.unread(key, &Unread::Read(ReadFailure::Refused)),
+                            Some(_) => self.unread(
+                                key,
+                                &Unread::Read(ReadFailure::Refused),
+                                Some(record.intent()),
+                            ),
                         }
                     }
-                    Some((Err(ReadFailure::Stopped), _)) => return self.stopped_short(),
-                    Some((Err(failure), retained)) => {
+                    Some(ReadCycle::Finished(Err(ReadFailure::Stopped), _)) => {
+                        return self.stopped_short()
+                    }
+                    Some(ReadCycle::Finished(Err(failure), retained)) => {
                         // `retained` is the cache's decision that a page was
                         // kept. The failure still backs off.
                         if retained {
                             self.commands.note_shared_chats();
                         }
-                        self.unread(key, &Unread::Read(failure))
+                        self.unread(key, &Unread::Read(failure), Some(record.intent()))
                     }
                 }
             }
@@ -779,10 +906,11 @@ impl Shared {
         record: &PeerRecord,
         cycle: &Arc<CycleStop>,
         changes: &mut Vec<PollerRecord<'a>>,
+        early: Option<EarlyReconnect>,
     ) -> Option<Result<Status, Unread>> {
         let key = *record.key();
         let before = self.commands.holding(key).await;
-        let asked = self.ask_status(record, cycle).await;
+        let (asked, expired) = self.ask_status(record, cycle, early).await;
         let away = asked.away;
         let after = self.commands.holding(key).await;
         let recorded = status_record(asked, &before, &after);
@@ -794,6 +922,9 @@ impl Shared {
         } else if after != before {
             tracing::warn!(peer = %hex(&key), before = ?before, after = ?after,
                 "peer gateway holding read differently around a status that began no change");
+        }
+        if expired {
+            return Some(Err(Unread::ProbeExpired));
         }
         recorded.answer.map(|answer| {
             answer.map_err(|error| {
@@ -810,33 +941,61 @@ impl Shared {
     /// transition's writes landed. `stopped` when a stop won the wait: the
     /// worker's answer is still here, so the cause of an ending it committed
     /// is not lost, and the cycle does not continue into a read.
-    async fn ask_status(&self, record: &PeerRecord, cycle: &Arc<CycleStop>) -> AskedStatus {
+    async fn ask_status(
+        &self,
+        record: &PeerRecord,
+        cycle: &Arc<CycleStop>,
+        early: Option<EarlyReconnect>,
+    ) -> (AskedStatus, bool) {
         let mut stopped = self.stopped.clone();
         // The same connect as an enrollment's: the injected connector, bounded
         // by the injected deadline clock. Its own error is kept.
         let stream = tokio::select! {
+            biased;
+            () = cycle.stopped() => return (AskedStatus::stopped_before_dial(), false),
+            () = until_stopped(&mut stopped) => return (AskedStatus::stopped_before_dial(), false),
+            () = self.early_deadline(early) => return (AskedStatus::stopped_before_dial(), true),
             connected = self.commands.dial_peer(record) => match connected {
                 Ok(stream) => stream,
-                Err(error) => return AskedStatus::dial_failed(error),
+                Err(error) => return (AskedStatus::dial_failed(error), false),
             },
-            () = cycle.stopped() => return AskedStatus::stopped_before_dial(),
-            () = until_stopped(&mut stopped) => return AskedStatus::stopped_before_dial(),
         };
         let slot = Arc::new(self.commands.records().slot(*record.key()));
         let client = NativeEnrollmentClient::new(slot.clone(), self.commands.clock.clone());
         // `shutdown` wakes a worker still blocked in the read and waits until
         // it has finished. `asked_status` polls it when a stop wins; this
         // second call drains a status that answered first.
+        let mut expired = false;
+        let interrupted = async {
+            tokio::select! {
+                biased;
+                () = cycle.stopped() => {}
+                () = self.early_deadline(early) => expired = true,
+            }
+        };
         let asked = asked_status(
             client.status(stream, None),
-            cycle.stopped(),
+            interrupted,
             &mut stopped,
             client.shutdown(),
             || (slot.transition(), slot.outcome()),
         )
         .await;
         client.shutdown().await;
-        asked
+        (asked, expired)
+    }
+
+    async fn early_deadline(&self, early: Option<EarlyReconnect>) {
+        let Some(early) = early else {
+            return pending().await;
+        };
+        loop {
+            let left = early.remaining(self.now());
+            if left.is_zero() {
+                return;
+            }
+            clock::sleep(left.min(WAKE_TICK)).await;
+        }
     }
 
     /// Empty the peer's cache for `cause`, as one audited step. The cache is
@@ -867,6 +1026,7 @@ impl Shared {
     /// budget. The conversations the read withdrew are one change, however
     /// it ended, a panic included, recorded in runs of
     /// [`WITHDRAWN_PER_RECORD`]. `None` when the poller stopped.
+    #[allow(clippy::too_many_arguments)]
     async fn read<'a>(
         &'a self,
         record: &PeerRecord,
@@ -875,7 +1035,8 @@ impl Shared {
         cycle: &Arc<CycleStop>,
         changes: &mut Vec<PollerRecord<'a>>,
         place: Arc<ReadPlace>,
-    ) -> Option<(Result<ReadReport, ReadFailure>, bool)> {
+        early: Option<EarlyReconnect>,
+    ) -> Option<ReadCycle> {
         let key = *record.key();
         let records = self.commands.records().clone();
         let (address, relay, receiver) = (
@@ -924,11 +1085,18 @@ impl Shared {
             if let Some(notify) = transcript_advanced {
                 cache.on_transcript_advanced(notify);
             }
+            if commands.live_records_enabled() {
+                let commands = commands.clone();
+                cache.select_live_grants(move || commands.live_records.selected(key));
+            }
             // The list and an open read the catalogue: its title and agent.
             // The follow then stays up, and does not write that catalogue.
             // Withdrawals found while filling the catalogue are not audited
             // here. The follow reports the same revoke once.
             let mut catalogue_withdrawn = Vec::new();
+            let recovering = commands
+                .sync_of(&key)
+                .is_some_and(|sync| matches!(sync.state, SyncState::Unreachable | SyncState::Away));
             let (catalogued, retained) = cache.read_followed(
                 ReaderAccess {
                     role: ReaderRole::GrantedPeer,
@@ -941,7 +1109,10 @@ impl Shared {
                     access_epoch,
                     client_id: CLIENT_ID,
                 },
-                &rule,
+                FollowedRead {
+                    rule: &rule,
+                    recovering,
+                },
                 &stop,
                 budget,
                 WITHDRAWN_PER_READ,
@@ -950,12 +1121,11 @@ impl Shared {
             if retained || catalogued.as_ref().is_ok_and(|report| report.moved) {
                 commands.note_shared_chats();
             }
-            // A catalogue that cannot continue is emptied and read again by
-            // the outer cycle. Following grants on it would keep the stale
-            // transcripts and never return this failure.
             if matches!(
                 catalogued,
-                Err(ReadFailure::ResetRequired | ReadFailure::CacheDamaged)
+                Err(ReadFailure::ResetRequired
+                    | ReadFailure::CacheDamaged
+                    | ReadFailure::CacheUncertain)
             ) {
                 return (catalogued, retained);
             }
@@ -1011,7 +1181,15 @@ impl Shared {
             .take();
         let mut recorded = 0_usize;
         let mut synced = false;
+        let mut early_elapsed = false;
         let ended = loop {
+            let setup = async {
+                tokio::select! {
+                    biased;
+                    snapshot = live_rx.recv() => snapshot.map(|()| FollowSetup::Synced),
+                    () = self.early_deadline(early) => Some(FollowSetup::EarlyDeadline),
+                }
+            };
             tokio::select! {
                 ended = &mut work => break ended,
                 batch = audit_rx.recv() => {
@@ -1035,17 +1213,23 @@ impl Shared {
                         break (&mut work).await;
                     }
                 }
-                Some(()) = live_rx.recv(), if !synced => {
-                    // The snapshot is stored. This wave's records leave the
-                    // queue and the place is freed. The subscription stays up
-                    // on this peer's turn.
-                    synced = true;
-                    if !self
-                        .release_place(changes, &mut permit, &mut stopped, cycle)
-                        .await
-                    {
-                        cycle.stop();
-                        break (&mut work).await;
+                Some(setup) = setup, if !synced => {
+                    match setup {
+                        FollowSetup::Synced => {
+                            synced = true;
+                            if !self
+                                .release_place(changes, &mut permit, &mut stopped, cycle)
+                                .await
+                            {
+                                cycle.stop();
+                                break (&mut work).await;
+                            }
+                        }
+                        FollowSetup::EarlyDeadline => {
+                            early_elapsed = true;
+                            cycle.read().stop();
+                            break (&mut work).await;
+                        }
                     }
                 }
                 () = until_stopped(&mut stopped) => {
@@ -1091,7 +1275,10 @@ impl Shared {
         if self.stopping() {
             return None;
         }
-        Some((result, retained))
+        if early_elapsed && matches!(result, Err(ReadFailure::Stopped)) {
+            return Some(ReadCycle::EarlyDeadline);
+        }
+        Some(ReadCycle::Finished(result, retained))
     }
 
     /// Record `batch` and free the place once that wave has left the queue.
@@ -1169,7 +1356,7 @@ impl Shared {
 
     /// A failed cycle: listed as `why` says, its last finished read and
     /// count kept as they were, and backed off.
-    fn unread(&self, key: DeviceKey, why: &Unread) -> Pace {
+    fn unread(&self, key: DeviceKey, why: &Unread, intent: Option<PublicIntent>) -> Pace {
         let state = sync_state(why);
         let previous = self.commands.sync_of(&key);
         self.commands.set_sync(
@@ -1180,8 +1367,12 @@ impl Shared {
                 conversations: previous.and_then(|sync| sync.conversations),
             }),
         );
-        tracing::info!(peer = %hex(&key), why = ?why, "peer gateway read failed; backing off");
-        Pace::Failed
+        let pace = why.retry_pace(previous.map(|sync| sync.state), || {
+            intent.filter(|_| self.commands.live_records.selected(key).is_some())
+        });
+        let focused_reconnect = matches!(pace, Pace::Reconnect(_));
+        tracing::info!(peer = %hex(&key), why = ?why, focused_reconnect, "peer gateway read failed");
+        pace
     }
 }
 
@@ -1195,6 +1386,7 @@ enum Unread {
     /// is not registered with it.
     Away,
     Read(ReadFailure),
+    ProbeExpired,
 }
 
 /// What [`Poller::ask_status`] learned. `stopped` means a stop won the wait.
@@ -1523,6 +1715,40 @@ async fn until_stopped(stopped: &mut watch::Receiver<bool>) {
     let _ = stopped.wait_for(|stop| *stop).await;
 }
 
+impl Unread {
+    fn retry_pace(
+        &self,
+        previous: Option<SyncState>,
+        focused: impl FnOnce() -> Option<PublicIntent>,
+    ) -> Pace {
+        if previous == Some(SyncState::Synced) {
+            return match self {
+                Self::Read(ReadFailure::Unreachable) => {
+                    focused().map_or(Pace::Failed, Pace::Reconnect)
+                }
+                _ => Pace::Failed,
+            };
+        }
+        match self {
+            Self::Read(ReadFailure::Unreachable | ReadFailure::Away) => Pace::Unreachable,
+            Self::Away
+            | Self::Status(NativeClientError::Handshake(PairingCryptoError::InvalidProof))
+            | Self::Status(NativeClientError::Io(
+                ErrorKind::ConnectionRefused
+                | ErrorKind::ConnectionReset
+                | ErrorKind::ConnectionAborted
+                | ErrorKind::NotConnected
+                | ErrorKind::BrokenPipe
+                | ErrorKind::UnexpectedEof
+                | ErrorKind::TimedOut
+                | ErrorKind::HostUnreachable
+                | ErrorKind::NetworkUnreachable,
+            )) => Pace::StatusUnreachable,
+            _ => Pace::Failed,
+        }
+    }
+}
+
 /// What a status read said, as the poller acts on it.
 enum Status {
     Active {
@@ -1543,6 +1769,15 @@ enum Pace {
     Settled,
     /// Read up to a bound: soon.
     Continue,
+    /// A caught-up focused follow lost its connection.
+    Reconnect(PublicIntent),
+    /// An early attempt could not finish before the original retry.
+    ProbeDeferred,
+    /// The enrollment that had a retry due was replaced.
+    Replaced,
+    /// Could not reach the peer. Backs off after the original retry.
+    Unreachable,
+    StatusUnreachable,
     /// Stopped by an owner command: soon; failures unchanged.
     Stopped,
     /// Still pending on the peer: soon the first time, then the interval.
@@ -1570,8 +1805,10 @@ fn next_wait(
         Pace::Waiting if !seen_pending => (policy.interval / 8, 0),
         Pace::Settled | Pace::Waiting | Pace::Gone => (policy.interval, 0),
         Pace::Continue => (policy.interval / 8, 0),
+        Pace::Reconnect(_) => (EARLY_RECONNECT.min(policy.interval / 8), 0),
+        Pace::ProbeDeferred | Pace::Replaced => (Duration::ZERO, 0),
         Pace::Stopped => (policy.interval / 8, failures),
-        Pace::Failed => {
+        Pace::Failed | Pace::Unreachable | Pace::StatusUnreachable => {
             let failures = failures.saturating_add(1);
             (
                 policy
@@ -1582,8 +1819,11 @@ fn next_wait(
             )
         }
     };
-    let spread = base.mul_f64(0.8 + f64::from(draw % 401) / 1000.0);
-    (spread.min(policy.backoff_cap), failures)
+    (jittered(base, draw).min(policy.backoff_cap), failures)
+}
+
+fn jittered(base: Duration, draw: u32) -> Duration {
+    base.mul_f64(0.8 + f64::from(draw % 401) / 1000.0)
 }
 
 /// One draw for the jitter; the midpoint when entropy fails.

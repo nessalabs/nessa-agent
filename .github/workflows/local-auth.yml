@@ -220,7 +220,9 @@ jobs:
       - run: cargo clippy -p nessa-sandbox --all-targets -- -D warnings
       - run: cargo test -p nessa-aws-setup
       - run: cargo clippy -p nessa-aws-setup --all-targets -- -D warnings
-      - run: shellcheck deploy/aws/ami/build.sh deploy/aws/ami/provision.sh deploy/aws/ami/nessa-sandbox-boot
+      - run: shellcheck deploy/aws/ami/build.sh deploy/aws/ami/provision.sh deploy/aws/ami/nessa-sandbox-boot deploy/boat/build.sh deploy/boat/provision.sh deploy/boat/nessa-sandbox-boot deploy/boat/boot-test.sh
+      - name: The Boat boot script keeps the first delivered environment only
+        run: sh deploy/boat/boot-test.sh
       - uses: hashicorp/setup-packer@v3
         with:
           version: 1.11.2
@@ -426,6 +428,8 @@ jobs:
       - id: gateway-build
         run: |
           eval "$(scripts/terminal/ghostty.sh)"
+          cargo build -p nessa-terminal-helper --features engine
+          scripts/terminal/assert-server-omits-ghostty.sh
           cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
           # The local sandbox host and runner (stress step sandboxLifecycle).
           cargo build -p nessa-sandbox --features contract-tests --bins
@@ -567,6 +571,8 @@ jobs:
       - id: gateway-build
         run: |
           eval "$(scripts/terminal/ghostty.sh)"
+          cargo build -p nessa-terminal-helper --features engine
+          scripts/terminal/assert-server-omits-ghostty.sh
           cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
           # The local sandbox host and runner (stress step sandboxLifecycle).
           cargo build -p nessa-sandbox --features contract-tests --bins
@@ -592,6 +598,10 @@ jobs:
       # against the recordings in verification/agents/golden.
       - name: Compare agent launches with the golden recordings
         run: pnpm agents:golden
+      # AGENT-007: with every descriptor string renamed, the golden captures,
+      # mapped back, still match.
+      - name: Compare the renamed build with the golden recordings
+        run: pnpm agents:renamed
       # The reset-boundary regression needs both engines, including WebKit's
       # ticking-clock path.
       - name: Run the scripted gateway checks in both browsers

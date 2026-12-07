@@ -688,7 +688,7 @@ impl SubscriptionFixture {
         self.metadata
             .create(
                 Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), format!("create-{id}"), 1)
-.unwrap(), AgentId::Claude, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask),
+.unwrap(), AgentId::CLAUDE, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask),
             )
             .await
             .unwrap();
@@ -1929,7 +1929,7 @@ async fn a_long_list_replays_in_frames_then_sends_only_what_changed() {
             .metadata
             .create(
                 Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), format!("create-{id}"), created as u64)
-.unwrap(), AgentId::Claude, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask),
+.unwrap(), AgentId::CLAUDE, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask),
             )
             .await
             .unwrap();
@@ -2480,6 +2480,43 @@ async fn a_peer_gateway_reads_a_file_its_grant_allows() {
     let reply = fixture.call("artifact.read", read).await;
     assert_eq!(reply["ok"], true, "{reply}");
     assert_eq!(reply["payload"]["data"], "YSBoZWw=");
+}
+
+#[tokio::test]
+async fn a_peer_revoked_while_its_subscribe_reply_waits_receives_no_view() {
+    use crate::conversation::{application::ShareGrantTransition, domain::ShareAccess};
+
+    let fixture = SubscriptionFixture::new().await;
+    fixture.turn("first").await;
+    let fixture = fixture.with_devices(this_device(true));
+    fixture
+        .grant_to(ShareGrantTransition::Grant(ShareAccess::read()))
+        .await;
+    let fixture = fixture
+        .signed_in_as_peer(&["conversation.read", "server.read"])
+        .await;
+    let mut client = fixture.connect();
+    client.gate.shut();
+    let held = client.gate.held.notified();
+    client.send(
+        "subscribe",
+        "conversation.subscribe",
+        json!({"conversationId": fixture.id.to_string()}),
+    );
+    timeout(EXPECTED, held).await.expect("subscribe reply is held");
+    grants(&fixture.authority, &["server.read"]);
+    client.gate.open();
+
+    let (reply, _) = client.reply("subscribe").await;
+    assert_eq!(reply["ok"], true, "{reply}");
+    let id = reply["payload"]["subscriptionId"].as_str().unwrap();
+    let frames = client
+        .until(id, |message| message["event"] == "conversation.subscriptionEnded")
+        .await;
+    assert_eq!(frames.len(), 1, "{frames:?}");
+    assert_eq!(frames[0]["payload"]["reason"], "refused");
+    assert_eq!(frames[0]["payload"]["code"], "unauthorized");
+    client.close().await;
 }
 
 /// Row G13: a revoke ends a device's subscription before its next batch.
@@ -6178,6 +6215,7 @@ async fn first_text_seen_before_send_returns_uses_the_admission_clock() {
             &fixture.id,
             "observe-early-text",
             crate::conversation::application::ReadOpening::LiveOnly,
+            None,
         ),
     )
     .await
@@ -6227,6 +6265,7 @@ async fn first_text_seen_before_send_returns_uses_the_admission_clock() {
         &fixture.id,
         "observe-retry",
         crate::conversation::application::ReadOpening::LiveOnly,
+        None,
     )
     .await
     .expect("the retry view");

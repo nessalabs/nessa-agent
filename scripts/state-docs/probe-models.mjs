@@ -78,6 +78,7 @@ import { probes as sandboxLifecycle } from "./probes/sandbox-lifecycle.mjs"
 import { probes as sandboxLostLease } from "./probes/sandbox-lost-lease.mjs"
 import { probes as sandboxEgressRefresh } from "./probes/sandbox-egress-refresh.mjs"
 import { probes as sandboxMcpChannels } from "./probes/sandbox-mcp-channels.mjs"
+import { probes as sandboxBoatKey } from "./probes/sandbox-boat-key.mjs"
 import { probes as sandboxEc2Key } from "./probes/sandbox-ec2-key.mjs"
 import { probes as awsTeamGatewaySetup } from "./probes/aws-team-gateway-setup.mjs"
 import { probes as sandboxProviderKey } from "./probes/sandbox-provider-key.mjs"
@@ -92,6 +93,13 @@ import { probes as deploymentHost } from "./probes/deployment-host.mjs"
 import { probes as listFeed } from "./probes/list-feed.mjs"
 import { probes as listFirstRows } from "./probes/list-first-rows.mjs"
 import { probes as saveTakeover } from "./probes/save-takeover.mjs"
+import { probes as enterpriseOrgSet } from "./probes/org-set.mjs"
+import { probes as enterpriseView } from "./probes/view.mjs"
+import { probes as enterpriseOrgPublication } from "./probes/org-publication.mjs"
+import { probes as enterprisePersonLifecycle } from "./probes/person-lifecycle.mjs"
+import { probes as enterpriseVisitorSession } from "./probes/visitor-session.mjs"
+import { probes as enterpriseVisitorConnection } from "./probes/visitor-connection.mjs"
+import { probes as enterpriseCrossOrgShare } from "./probes/cross-org-share.mjs"
 
 const probes = [
   ...desktop,
@@ -167,6 +175,7 @@ const probes = [
   ...sandboxLostLease,
   ...sandboxEgressRefresh,
   ...sandboxMcpChannels,
+  ...sandboxBoatKey,
   ...sandboxEc2Key,
   ...awsTeamGatewaySetup,
   ...sandboxProviderKey,
@@ -183,6 +192,13 @@ const probes = [
   ...saveTakeover,
   ...personNames,
   ...membershipSources,
+  ...enterpriseOrgSet,
+  ...enterpriseView,
+  ...enterpriseOrgPublication,
+  ...enterprisePersonLifecycle,
+  ...enterpriseVisitorSession,
+  ...enterpriseVisitorConnection,
+  ...enterpriseCrossOrgShare,
 ]
 async function main() {
   const install = process.argv.includes("--install")

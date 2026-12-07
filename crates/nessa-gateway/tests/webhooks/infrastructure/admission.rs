@@ -147,7 +147,7 @@ impl Fixture {
                         1,
                     )
                     .unwrap(),
-                    AgentId::Claude,
+                    AgentId::CLAUDE,
                     ConversationModelId::new("synthetic").unwrap(),
                     ConversationApprovalMode::Ask,
                 ))

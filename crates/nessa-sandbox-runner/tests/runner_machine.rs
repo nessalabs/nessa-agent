@@ -26,6 +26,8 @@ fn boot() -> BootFacts {
         bootstrap: Secret("nsb1.x.y".to_owned()),
         protocol: "p".to_owned(),
         build: "b".to_owned(),
+        setup_ms: 40,
+        restore_ms: 30,
     }
 }
 
@@ -461,6 +463,24 @@ fn frames(effects: &[Effect]) -> Vec<&RunnerFrame> {
             _ => None,
         })
         .collect()
+}
+
+#[test]
+fn every_hello_says_where_the_runners_time_went() {
+    let timings = |effects: &[Effect]| match &frames(effects)[..] {
+        [RunnerFrame::Hello(hello)] => hello.timings,
+        other => panic!("expected a hello, got {other:?}"),
+    };
+    let mut walk = fresh();
+    let first = timings(&walk.runner.handle(120, Event::Connected(A)));
+    assert_eq!(
+        (first.setup_ms, first.restore_ms, first.dial_ms),
+        (40, 30, 120)
+    );
+    walk.runner.handle(130, Event::Frame(A, adopt(1, BOOT)));
+    walk.runner.handle(500, Event::Disconnected(A));
+    let again = timings(&walk.runner.handle(560, Event::Connected(B)));
+    assert_eq!(again.dial_ms, 60);
 }
 
 #[test]

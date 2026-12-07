@@ -9,7 +9,7 @@ fn metadata() -> CatalogueMetadata {
     CatalogueMetadata::new(
         ConversationId::new(ENTRY).unwrap(),
         20,
-        Some(AgentId::Codex),
+        Some(AgentId::CODEX),
         ConversationModelId::new("model").unwrap(),
         ConversationApprovalMode::Ask,
         Some(

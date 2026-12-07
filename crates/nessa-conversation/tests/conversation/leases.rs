@@ -426,7 +426,7 @@ fn harness_working_in(
     let clock: Arc<dyn Clock> = Arc::new(TestClock);
     let agents = ConversationAgents::new(
         HashMap::from([(
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationAgent {
                 workspace: None,
                 provider: binding,
@@ -438,7 +438,7 @@ fn harness_working_in(
                 sandbox: SandboxProfiles::HARNESS_DEFAULT,
             },
         )]),
-        AgentId::Claude,
+        AgentId::CLAUDE,
     )
     .unwrap();
     nessa_local_storage::create_directory(&root.join("conversations")).unwrap();

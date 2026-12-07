@@ -55,7 +55,7 @@ impl RecordCommitIntent<'_> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum CheckpointAccess {
+pub(crate) enum CheckpointAccess {
     Normal,
     #[cfg(feature = "joined-record-pilot")]
     Held,
@@ -477,9 +477,19 @@ impl ReadOnlyCache {
         &'a mut self,
         admit: impl FnOnce(RecordCommitIntent<'_>) -> Result<P, CacheError> + 'a,
     ) -> impl TranscriptCache + 'a {
+        self.records_with_admission_mode(CheckpointAccess::Held, admit)
+    }
+
+    #[cfg(feature = "joined-record-pilot")]
+    pub(crate) fn records_with_admission_mode<'a, P: 'a>(
+        &'a mut self,
+        access: CheckpointAccess,
+        admit: impl FnOnce(RecordCommitIntent<'_>) -> Result<P, CacheError> + 'a,
+    ) -> impl TranscriptCache + 'a {
         AdmittedRecords {
             cache: self,
             admit: Some(admit),
+            access,
         }
     }
 
@@ -667,6 +677,7 @@ impl ReplicaStore for ReadOnlyCache {
 struct AdmittedRecords<'a, F> {
     cache: &'a mut ReadOnlyCache,
     admit: Option<F>,
+    access: CheckpointAccess,
 }
 
 #[cfg(feature = "joined-record-pilot")]
@@ -677,25 +688,21 @@ where
     fn load(&mut self, scope: &Scope) -> Result<Option<Checkpoint>, StoreError> {
         self.cache.refusal = None;
         self.cache
-            .refresh_checkpoint(scope, CheckpointAccess::Held)
+            .refresh_checkpoint(scope, self.access)
             .map_err(|error| self.cache.remember_refusal(error))?;
-        let progress = self
+        Ok(self
             .cache
             .loaded
             .as_ref()
             .and_then(|loaded| loaded.progress.as_ref())
-            .expect("held refresh requires progress");
-        Ok(Some(Checkpoint::new(
-            progress.scope.clone(),
-            progress.downloaded,
-        )))
+            .map(|progress| Checkpoint::new(progress.scope.clone(), progress.downloaded)))
     }
 
     fn apply(&mut self, plan: CommitPlan) -> Result<(), StoreError> {
         self.cache.refusal = None;
         let admit = self.admit.take().ok_or(StoreError::Failed)?;
         self.cache
-            .apply_plan_admitted(plan, CheckpointAccess::Held, |staged| {
+            .apply_plan_admitted(plan, self.access, |staged| {
                 admit(RecordCommitIntent(staged))
             })
             .map_err(|error| self.cache.remember_refusal(error))
@@ -708,8 +715,7 @@ where
     F: FnOnce(RecordCommitIntent<'_>) -> Result<P, CacheError>,
 {
     fn observe_head(&mut self, scope: &Scope, head: u64) -> Result<(), CacheError> {
-        self.cache
-            .refresh_checkpoint(scope, CheckpointAccess::Held)?;
+        self.cache.refresh_checkpoint(scope, self.access)?;
         self.cache.observe_head_loaded(scope, head)
     }
 

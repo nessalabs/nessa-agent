@@ -1070,7 +1070,7 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
                         made: false,
                     },
                     defaults: ChannelDefaults {
-                        agent: nessa_protocol::agents::AgentId::Claude,
+                        agent: nessa_protocol::agents::AgentId::CLAUDE,
                         model: nessa_protocol::conversation::domain::ConversationModelId::new("test").unwrap(),
                         mode: nessa_protocol::conversation::domain::ConversationApprovalMode::Ask,
                     },

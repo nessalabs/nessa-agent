@@ -185,6 +185,7 @@ pub struct PeerSync {
 
 /// The owner's peer commands over one gateway's records.
 pub struct PeerCommands {
+    pub(super) live_records: super::live_record::LiveRecordSlot,
     pub(super) records: Arc<PeerRecords>,
     pub(super) clock: Arc<dyn MonotonicClock>,
     audit: Arc<dyn PeerAudit>,
@@ -363,6 +364,7 @@ impl PeerCommands {
         entropy: EnrollmentEntropySource,
     ) -> Self {
         Self {
+            live_records: super::live_record::LiveRecordSlot::new(false),
             records,
             clock,
             audit,
@@ -381,6 +383,30 @@ impl PeerCommands {
             running: watch::channel(Admission::default()).0,
         }
     }
+    /// Configure opt-in live selection before starting peer polling.
+    pub fn with_live_records(mut self, enabled: bool) -> Self {
+        self.live_records = super::live_record::LiveRecordSlot::new(enabled);
+        self
+    }
+
+    /// Whether an admitted view can lease the live record slot.
+    pub fn live_records_enabled(&self) -> bool {
+        self.live_records.enabled()
+    }
+
+    /// Follow changes in the local live record slot.
+    pub fn live_record_changes(&self) -> watch::Receiver<u64> {
+        self.live_records.changes()
+    }
+
+    /// Lease the slot for the selected peer and scope while the view is active.
+    pub fn hold_live_record(
+        &self,
+        selection: super::PeerLiveRecordSelection,
+    ) -> Option<super::LiveRecordView> {
+        self.live_records.hold(selection)
+    }
+
     /// Wakes when the set of granted chats changes. The receiver has already
     /// seen the current count, so the first wait is the next change.
     pub fn shared_chat_changes(&self) -> watch::Receiver<u64> {

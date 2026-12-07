@@ -59,7 +59,7 @@ mod tests {
         let limit = codex(frame(-32603, Some("limit"), Some(&data), None)).unwrap();
         assert_eq!(
             limit.provider(),
-            UsageLimitProvider::of(nessa_types::agents::AgentId::Codex)
+            UsageLimitProvider::of(nessa_types::agents::AgentId::CODEX)
         );
         assert_eq!(
             limit.recovery(),

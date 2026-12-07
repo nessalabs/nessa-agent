@@ -13,7 +13,7 @@ mod wake;
 mod worker;
 pub use deadline_stream::{
     begin_enrollment_phase, check_deadline, BufferedIo, DeadlineError, DeadlineStream,
-    NativeDeadline, NativeSocket, ENROLLMENT_DEADLINE, TLS_DEADLINE,
+    LiveRecordDeadline, NativeDeadline, NativeSocket, ENROLLMENT_DEADLINE, TLS_DEADLINE,
 };
 pub use wake::{
     NativeWakeCause, NativeWakeOutcome, NativeWakeReport, WakeEndpoint, WakeEndpoints,

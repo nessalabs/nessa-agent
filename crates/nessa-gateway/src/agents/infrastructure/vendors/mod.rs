@@ -41,7 +41,7 @@ pub(crate) struct SignIn {
 pub(crate) fn sign_ins() -> HashMap<AgentId, SignIn> {
     HashMap::from([
         (
-            AgentId::Claude,
+            AgentId::CLAUDE,
             SignIn {
                 credentials: claude::probe::credentials_path(),
                 vendor_store: Some(|_| claude::probe::keychain_sign_in()),
@@ -49,7 +49,7 @@ pub(crate) fn sign_ins() -> HashMap<AgentId, SignIn> {
             },
         ),
         (
-            AgentId::Codex,
+            AgentId::CODEX,
             SignIn {
                 credentials: codex::credentials_path(),
                 vendor_store: Some(codex::sign_in),

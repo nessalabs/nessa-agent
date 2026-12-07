@@ -76,35 +76,42 @@ sequenceDiagram
     participant Pane as Desktop pane
     participant Gateway as Gateway (product/terminal.rs)
     participant Cedar
-    participant Runtime as pty-runtime (projected)
+    participant Helper as nessa-terminal-helper
     Pane->>Gateway: terminal.open {requestId, channelId | conversationId+command, cols, rows}
     Gateway->>Cedar: terminal.use
-    Gateway->>Runtime: spawn(login shell, folder, size)
+    Gateway->>Helper: open
+    Helper->>Helper: spawn the shell and the one Ghostty model
     Gateway-->>Pane: {terminal} (and terminal.listed to every follower)
     Pane->>Gateway: terminal.attach {terminalId, viewId, cols, rows}
+    Helper-->>Gateway: row frames
     Gateway-->>Pane: terminal.output: checkpoint frame (seq n), then live frames
     Pane->>Gateway: terminal.input {terminalId, bytes (base64, 32 KiB pieces)}
-    Gateway->>Runtime: write
-    Runtime-->>Gateway: frame (seq n+1)
+    Gateway->>Helper: input
+    Helper-->>Gateway: frame (seq n+1)
     Gateway-->>Pane: frame (seq n+1)
     Pane->>Gateway: terminal.focus {terminalId, viewId, cols, rows}
-    Gateway->>Runtime: resize_projected (only if the fit differs)
+    Gateway->>Helper: resize (only if this view owns the size and the fit differs)
 ```
 
 - Every gateway (`nessa-server`, whether on this Mac, a remote Linux box, or a
-  persistent Cloud VM) runs pty-runtime locally for its own machine (the
-  Runtime is built on the main thread before Tokio starts, as pty-runtime
-  requires). Remote machines run their own `nessa-server` instead of tunneling
-  PTYs over SSH or polling workspace-sdk (`docs/adr/todo/1417-gateways-everywhere.md`).
+  persistent Cloud VM) supervises one `nessa-terminal-helper` for its own
+  machine. Shepherd keeps that process, so a restart or an upgrade of the
+  server adopts it and the shells keep running
+  (`docs/adr/done/1671-supervised-terminal-helper.md`). The helper builds
+  pty-runtime on its main thread before it accepts a connection, and it is the
+  only process that links libghostty-vt. Remote machines run their own
+  `nessa-server` instead of tunneling PTYs over SSH or polling workspace-sdk
+  (`docs/adr/todo/1417-gateways-everywhere.md`).
 - The Ghostty model is built by `scripts/terminal/ghostty.sh`, which clones
   pty-runtime at the rev the gateway pins, builds the pinned libghostty-vt
-  and prints `export PTY_RUNTIME_GHOSTTY_SOURCE=…`. The gateway carries
-  terminals only when built with `--features nessa-server/terminals`; CI's
-  stress jobs and the app build (`scripts/desktop/prepare-runtime.mjs`, when
-  that variable is set) do. A gateway built without it answers
-  `terminal_unavailable`, and the window offers no terminal.
+  and prints `export PTY_RUNTIME_GHOSTTY_SOURCE=…`. The helper is a separate
+  cargo invocation (`-p nessa-terminal-helper --features engine`) from the
+  gateway (`--features nessa-server/terminals`). CI's stress jobs and the app
+  build (`scripts/desktop/prepare-runtime.mjs`, when that variable is set) do
+  both. A gateway built without terminals, or without the helper beside it,
+  answers `terminal_unavailable`, and the window offers no terminal.
 
-Scrolling back reads pty-runtime's history rows for that view. Selection
+Scrolling back asks the helper for that view's history rows. Selection
 copies text from those rows, so a copy is exactly what is on screen.
 
 ## Several views of one terminal
@@ -164,8 +171,10 @@ The state page with the TLA+ model is
   before it is sent.
 - The pane kind on the wire is `"terminal"` with no id: an agent reading the
   window sees that a pane shows a terminal, never which one or what it holds.
-- Terminals live in the gateway's memory only. A gateway restart ends them
-  and they leave the list, except a program kept by OSC 7577 (below).
+- The live list is rebuilt from the helper when the server adopts it. A
+  server restart does not end those shells and does not start their commands
+  again. A program kept by OSC 7577 (below) is a command the helper starts
+  again only after that session has actually ended.
 - Audit is the `nessa::terminal` tracing target (open, exit, close, refusals);
   input and output are never logged.
 
@@ -181,10 +190,8 @@ The state page with the TLA+ model is
 
 Closing a pane does not end the session; it only detaches that view, like
 closing a chat pane. The session row's close action, the stop icon, or the
-shell exiting ends it. A gateway restart ends every local session (a PTY
-cannot outlive its process); their rows show Exited with "Ended when Nessa
-restarted". Keeping processes alive across restarts through shepherd is a
-follow-up.
+shell exiting ends it. A server restart leaves the helper running. The next
+server takes the same sessions back. The helper's death ends them.
 
 ## When the engine thread ends
 
@@ -231,6 +238,13 @@ A program in a terminal can ask to be started again after Nessa restarts, by
 the [program resume] protocol (OSC 7577, revision 0.5). It is off until the
 person turns it on in Settings › Terminal › Resume, and then only programs a
 rule allows come back.
+
+The gateway owns the saved command and its audit. The kept helper retries a
+program's clear on gateway reconnect until the gateway confirms the saved file
+is gone. Reconciliation runs before adoption reads the saved command. If the
+program reports a new save while the clear is outstanding, the helper holds
+that report in memory, retries the clear, and forwards the save after the
+matching acknowledgement.
 
 - **Token.** While resume is on, each new terminal's shell gets
   `OSC7577_TOKEN` (64 hex, one per terminal). Only that first process gets it;

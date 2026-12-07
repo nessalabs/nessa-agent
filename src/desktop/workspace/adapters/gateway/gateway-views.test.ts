@@ -300,6 +300,70 @@ describe("a conversation view as a transcript", () => {
     ])
   })
 
+  it("[USAGE-007|test|chat-wire] a turn refused at a cost limit ends on the limit, not the error", () => {
+    const transcript = transcriptFrom(
+      view("c", {
+        messages: [
+          turn({
+            executionId: "e1",
+            userText: "Ship it",
+            status: "failed",
+            error: "budget exhausted",
+            budgetExhausted: { scope: "team", period: "month", periodEndMs: 1 },
+          }),
+        ],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    const marked = transcript.messages.find(
+      (message) => "terminal" in message && message.terminal,
+    ) as TurnMessage | undefined
+    expect(marked?.terminal).toEqual({
+      status: "failed",
+      costLimit: { scope: "team", period: "month" },
+    })
+    const asked = transcript.messages.find(
+      (message) => "role" in message && message.role === "user",
+    ) as TurnMessage | undefined
+    expect(asked?.retry).toBeUndefined()
+  })
+
+  it("[USAGE-007|test|chat-wire] a resumed try refused at a cost limit ends on the limit, not on Send again", () => {
+    const transcript = transcriptFrom(
+      view("c", {
+        messages: [
+          turn({
+            executionId: "e1",
+            userText: "Ship it",
+            status: "failed",
+            error: "Provider overloaded (529).",
+          }),
+          turn({
+            executionId: "r1",
+            userText: "Ship it",
+            retried: true,
+            resumedFrom: "e1",
+            resumeAttempt: 1,
+            status: "failed",
+            error: "budget exhausted",
+            budgetExhausted: { scope: "team", period: "day", periodEndMs: 1 },
+          }),
+        ],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    const messages = transcript.messages as TurnMessage[]
+    expect(messages.find((message) => message.role === "user")?.retry).toBeUndefined()
+    expect(messages.find((message) => message.terminal)?.terminal).toEqual({
+      status: "failed",
+      costLimit: { scope: "team", period: "day" },
+    })
+  })
+
   it("folds the tries the gateway sent again into one message with one caption", () => {
     const transcript = transcriptFrom(
       view("c", {

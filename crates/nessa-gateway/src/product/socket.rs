@@ -1244,7 +1244,19 @@ async fn serve_authenticated<S>(
     // The socket's one event numbering, continued by its subscription frames
     // and its review notices in the order the writer sends them.
     let sequence = Arc::new(EventSequence::default());
-    let mut subscriptions = ConnectionSubscriptions::new(sequence.clone());
+    let (window, window_commands) = match state.conversation.service.as_ref() {
+        Some(conversations) => {
+            let (slot, commands) = conversations.workspace_windows().open(
+                session.context().organization_id().clone(),
+                session.context().principal_id().clone(),
+            );
+            (Some(slot), Some(commands))
+        }
+        None => (None, None),
+    };
+    let window = Arc::new(window);
+    let focus = window.as_ref().as_ref().map(WindowSlot::focus);
+    let mut subscriptions = ConnectionSubscriptions::new(sequence.clone(), focus);
     let limits = state.limits;
     let (control_send, control_receive) = mpsc::channel(limits.control_lane());
     let (close_send, close_receive) = oneshot::channel();
@@ -1294,19 +1306,6 @@ async fn serve_authenticated<S>(
                 authority_updates,
             ))
         });
-    // This connection's place for its window (`workspace.publish`), withdrawn
-    // when the socket goes and this is dropped.
-    let (window, window_commands) = match state.conversation.service.as_ref() {
-        Some(conversations) => {
-            let (slot, commands) = conversations.workspace_windows().open(
-                session.context().organization_id().clone(),
-                session.context().principal_id().clone(),
-            );
-            (Some(slot), Some(commands))
-        }
-        None => (None, None),
-    };
-    let window = Arc::new(window);
     // Changes asked of this connection's window (`workspace.command`), sent
     // on the ordinary lane like a review notice, and aborted with it.
     let command_task = window_commands.map(|commands| {
@@ -4115,7 +4114,7 @@ mod tests {
                 1,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("model").unwrap(),
             ConversationApprovalMode::Ask,
         )
@@ -5483,7 +5482,7 @@ mod tests {
                     1,
                 )
                 .unwrap(),
-                AgentId::Claude,
+                AgentId::CLAUDE,
                 ConversationModelId::new("model").unwrap(),
                 ConversationApprovalMode::Ask,
             ))
@@ -7208,7 +7207,7 @@ mod tests {
                         1,
                     )
                     .unwrap(),
-                    AgentId::Claude,
+                    AgentId::CLAUDE,
                     ConversationModelId::new("model").unwrap(),
                     ConversationApprovalMode::Ask,
                 ),

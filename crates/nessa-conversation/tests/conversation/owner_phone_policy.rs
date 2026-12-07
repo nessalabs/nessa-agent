@@ -341,7 +341,7 @@ async fn owner_phone_reader_factory_requires_actual_original_holding_without_own
                 110_001,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("model").unwrap(),
             ConversationApprovalMode::Ask,
         )

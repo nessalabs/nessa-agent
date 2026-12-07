@@ -59,6 +59,12 @@ export function declareParameters(stack: Stack) {
     description:
       "The sandbox image reference the AMI build printed (repository@sha256:id). Empty until an AMI is built.",
   })
+  const sandboxProvider = text("SandboxProvider", {
+    default: "ec2",
+    allowedValues: ["ec2", "boat"],
+    description:
+      "Where team sandboxes run: ec2 in this account, or boat with the organization's Boat API key (set it on the gateway with nessa deployment set-boat-key).",
+  })
   const sandboxInstanceTypes = new CfnParameter(stack, "SandboxInstanceTypes", {
     type: "CommaDelimitedList",
     default: "c7g.medium,m7g.medium,t4g.small,t4g.medium,t4g.large,t4g.xlarge",
@@ -106,7 +112,7 @@ export function declareParameters(stack: Stack) {
         },
         {
           Label: { default: "Sandboxes" },
-          Parameters: ["SandboxImage", "SandboxInstanceTypes"],
+          Parameters: ["SandboxProvider", "SandboxImage", "SandboxInstanceTypes"],
         },
         {
           Label: { default: "Sizes and cost" },
@@ -134,6 +140,7 @@ export function declareParameters(stack: Stack) {
     hostImageId: hostImageId.valueAsString,
     gatewayInstanceType: gatewayInstanceType.valueAsString,
     sandboxImage: sandboxImage.valueAsString,
+    sandboxProvider: sandboxProvider.valueAsString,
     sandboxInstanceTypes: sandboxInstanceTypes.valueAsList,
     databaseInstanceClass: databaseInstanceClass.valueAsString,
     monthlyBudgetUsd: monthlyBudgetUsd.valueAsNumber,

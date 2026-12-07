@@ -884,7 +884,7 @@ async fn a_cold_open_recovers_an_unfinished_intent_from_the_committed_mode() {
                 1_700_000_000_123,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("test").unwrap(),
             ConversationApprovalMode::Ask,
         ),
@@ -1752,7 +1752,7 @@ async fn malformed_controls_do_not_open_a_dormant_owned_provider() {
                 1_700_000_000_123,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("test").unwrap(),
             ConversationApprovalMode::Ask,
         ),
@@ -2570,7 +2570,7 @@ fn ownership_and_creation_context_are_domain_state() {
             1_700_000_000_123,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("test").unwrap(),
         ConversationApprovalMode::Ask,
     );
@@ -2844,7 +2844,7 @@ async fn first_read_caller_loss_cannot_leave_an_unstarted_shutdown_slot() {
                 1_700_000_000_123,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("test").unwrap(),
             ConversationApprovalMode::Ask,
         ),
@@ -3316,7 +3316,7 @@ fn prepared(
 ) -> ConversationAgents {
     ConversationAgents::new(
         HashMap::from([(
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationAgent {
                 workspace: None,
                 provider,
@@ -3327,7 +3327,7 @@ fn prepared(
                     nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )]),
-        AgentId::Claude,
+        AgentId::CLAUDE,
     )
     .expect("one configured agent is its own default")
 }
@@ -4658,7 +4658,7 @@ async fn a_context_only_fingerprint_change_opens_fresh_and_keeps_the_conversatio
                 1_700_000_000_123,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("test").unwrap(),
             ConversationApprovalMode::Ask,
         ),
@@ -4790,7 +4790,7 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
         ConversationAgents::new(
             HashMap::from([
                 (
-                    AgentId::Claude,
+                    AgentId::CLAUDE,
                     ConversationAgent {
                 workspace: None,
                         provider: Arc::new(Provider::new(claude.clone())),
@@ -4801,7 +4801,7 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
                     },
                 ),
                 (
-                    AgentId::Codex,
+                    AgentId::CODEX,
                     ConversationAgent {
                 workspace: None,
                         provider: Arc::new(Provider::new(codex.clone())),
@@ -4812,7 +4812,7 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
                     },
                 ),
             ]),
-            AgentId::Claude,
+            AgentId::CLAUDE,
         )
         .unwrap()
     };
@@ -4851,7 +4851,7 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
             caller("panel", "create"),
             crate::application::RequestedConversation {
                 channel: None,
-                agent: Some(RequestedAgent::Known(AgentId::Codex)),
+                agent: Some(RequestedAgent::Known(AgentId::CODEX)),
                 model: None,
                 approval_mode: None,
                 environment: None,
@@ -4864,7 +4864,7 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
     assert_eq!(claude.open_calls.load(Ordering::SeqCst), 0);
     assert_eq!(
         repository.records.lock().unwrap()[&id].agent(),
-        Some(AgentId::Codex)
+        Some(AgentId::CODEX)
     );
 
     // Reopened after a restart, still on Codex, although a creation that names
@@ -4943,10 +4943,10 @@ async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_st
             access_policy: crate::conversation_test_support::access_policy(),
             agents: ConversationAgents::new(
                 HashMap::from([
-                    agent(AgentId::Claude, &claude),
-                    agent(AgentId::Codex, &codex),
+                    agent(AgentId::CLAUDE, &claude),
+                    agent(AgentId::CODEX, &codex),
                 ]),
-                AgentId::Claude,
+                AgentId::CLAUDE,
             )
             .unwrap(),
             storage: storage.clone(),
@@ -4979,7 +4979,7 @@ async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_st
             caller("panel", "create"),
             crate::application::RequestedConversation {
                 channel: None,
-                agent: Some(RequestedAgent::Known(AgentId::Codex)),
+                agent: Some(RequestedAgent::Known(AgentId::CODEX)),
                 model: None,
                 approval_mode: None,
                 environment: None,
@@ -4998,8 +4998,8 @@ async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_st
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
             agents: ConversationAgents::new(
-                HashMap::from([agent(AgentId::Claude, &claude)]),
-                AgentId::Claude,
+                HashMap::from([agent(AgentId::CLAUDE, &claude)]),
+                AgentId::CLAUDE,
             )
             .unwrap(),
             storage: storage.clone(),
@@ -5083,10 +5083,10 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
                 access_policy: crate::conversation_test_support::access_policy(),
                 agents: ConversationAgents::new(
                     HashMap::from([
-                        agent(AgentId::Claude, &claude),
-                        agent(AgentId::Codex, &codex),
+                        agent(AgentId::CLAUDE, &claude),
+                        agent(AgentId::CODEX, &codex),
                     ]),
-                    AgentId::Claude,
+                    AgentId::CLAUDE,
                 )
                 .unwrap(),
                 storage: storage.clone(),
@@ -5118,7 +5118,7 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
                 caller("panel", "create"),
                 crate::application::RequestedConversation {
                     channel: None,
-                    agent: Some(RequestedAgent::Known(AgentId::Codex)),
+                    agent: Some(RequestedAgent::Known(AgentId::CODEX)),
                     model: None,
                     approval_mode: None,
                     environment: None,
@@ -5136,8 +5136,8 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
             agents: ConversationAgents::new(
-                HashMap::from([agent(AgentId::Claude, &claude)]),
-                AgentId::Claude,
+                HashMap::from([agent(AgentId::CLAUDE, &claude)]),
+                AgentId::CLAUDE,
             )
             .unwrap(),
             storage,
@@ -5224,10 +5224,10 @@ async fn a_conversation_this_build_cannot_open_is_refused_before_its_storage_is_
                 access_policy: crate::conversation_test_support::access_policy(),
                 agents: ConversationAgents::new(
                     HashMap::from([
-                        agent(AgentId::Claude, &claude),
-                        agent(AgentId::Codex, &codex),
+                        agent(AgentId::CLAUDE, &claude),
+                        agent(AgentId::CODEX, &codex),
                     ]),
-                    AgentId::Claude,
+                    AgentId::CLAUDE,
                 )
                 .unwrap(),
                 storage: storage.clone(),
@@ -5259,7 +5259,7 @@ async fn a_conversation_this_build_cannot_open_is_refused_before_its_storage_is_
                 caller("panel", "create"),
                 crate::application::RequestedConversation {
                     channel: None,
-                    agent: Some(RequestedAgent::Known(AgentId::Codex)),
+                    agent: Some(RequestedAgent::Known(AgentId::CODEX)),
                     model: None,
                     approval_mode: None,
                     environment: None,
@@ -5283,8 +5283,8 @@ async fn a_conversation_this_build_cannot_open_is_refused_before_its_storage_is_
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
             agents: ConversationAgents::new(
-                HashMap::from([agent(AgentId::Claude, &claude)]),
-                AgentId::Claude,
+                HashMap::from([agent(AgentId::CLAUDE, &claude)]),
+                AgentId::CLAUDE,
             )
             .unwrap(),
             storage: storage.clone(),
@@ -5335,7 +5335,7 @@ async fn an_agent_this_server_cannot_start_is_refused_before_anything_is_written
                 caller("panel", "create"),
                 crate::application::RequestedConversation {
                     channel: None,
-                    agent: Some(RequestedAgent::Known(AgentId::Codex)),
+                    agent: Some(RequestedAgent::Known(AgentId::CODEX)),
                     model: None,
                     approval_mode: None,
                     environment: None,
@@ -5371,7 +5371,7 @@ async fn reopening_is_never_refused_over_an_agent_that_conversation_does_not_nee
             caller("panel", "reopen"),
             crate::application::RequestedConversation {
                 channel: None,
-                agent: Some(RequestedAgent::Known(AgentId::Codex)),
+                agent: Some(RequestedAgent::Known(AgentId::CODEX)),
                 model: None,
                 approval_mode: None,
                 environment: None,
@@ -5626,7 +5626,7 @@ async fn a_default_agent_nobody_configured_is_refused_before_any_conversation_ex
     let factory = Arc::new(ProviderFactory::default());
     let configured = || {
         HashMap::from([(
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationAgent {
                 workspace: None,
                 provider: Arc::new(Provider::new(factory.clone())) as Arc<dyn AgentProvider>,
@@ -5639,15 +5639,15 @@ async fn a_default_agent_nobody_configured_is_refused_before_any_conversation_ex
         )])
     };
     assert!(matches!(
-        ConversationAgents::new(configured(), AgentId::Codex),
+        ConversationAgents::new(configured(), AgentId::CODEX),
         Err(ConversationError::InvalidInput)
     ));
-    assert!(ConversationAgents::new(configured(), AgentId::Claude).is_ok());
+    assert!(ConversationAgents::new(configured(), AgentId::CLAUDE).is_ok());
 
     // An agent that reserves no output at all is refused for its own reason: a
     // submission would be admitted against a budget with nothing left in it.
     let nothing_reserved = HashMap::from([(
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationAgent {
             workspace: None,
             provider: Arc::new(Provider::new(factory.clone())) as Arc<dyn AgentProvider>,
@@ -5658,7 +5658,7 @@ async fn a_default_agent_nobody_configured_is_refused_before_any_conversation_ex
         },
     )]);
     assert!(matches!(
-        ConversationAgents::new(nothing_reserved, AgentId::Claude),
+        ConversationAgents::new(nothing_reserved, AgentId::CLAUDE),
         Err(ConversationError::InvalidInput)
     ));
 }
@@ -5689,7 +5689,7 @@ async fn a_conversation_waits_for_its_own_agent_and_not_for_another() {
             agents: ConversationAgents::new(
                 HashMap::from([
                     (
-                        AgentId::Claude,
+                        AgentId::CLAUDE,
                         ConversationAgent {
                 workspace: None,
                             provider: Arc::new(Provider::new(claude.clone())),
@@ -5702,7 +5702,7 @@ async fn a_conversation_waits_for_its_own_agent_and_not_for_another() {
                         },
                     ),
                     (
-                        AgentId::Codex,
+                        AgentId::CODEX,
                         ConversationAgent {
                 workspace: None,
                             provider: Arc::new(Provider::new(codex.clone())),
@@ -5715,7 +5715,7 @@ async fn a_conversation_waits_for_its_own_agent_and_not_for_another() {
                         },
                     ),
                 ]),
-                AgentId::Claude,
+                AgentId::CLAUDE,
             )
             .expect("the default is among the configured agents"),
             storage,
@@ -5751,7 +5751,7 @@ async fn a_conversation_waits_for_its_own_agent_and_not_for_another() {
             caller("panel", "first"),
             crate::application::RequestedConversation {
                 channel: None,
-                agent: Some(RequestedAgent::Known(AgentId::Codex)),
+                agent: Some(RequestedAgent::Known(AgentId::CODEX)),
                 model: None,
                 approval_mode: None,
                 environment: None,

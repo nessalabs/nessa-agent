@@ -3,7 +3,8 @@ use std::{fs, os::unix::fs::PermissionsExt, path::Path};
 use nessa_sandbox_runner::{
     domain::paths::RunnerPaths,
     infrastructure::archive::{
-        archive_sha256, live_tree_digest, unpack_archive, write_archive, ArchiveError, RestoreError,
+        archive_sha256, live_tree_digest, unpack_archive, workspace_stamp, write_archive,
+        ArchiveError, RestoreError,
     },
 };
 
@@ -168,4 +169,43 @@ fn every_archive_takes_a_home_a_failed_copy_out_left() {
         fs::read_to_string(paths.native_store_of("claude").join("projects/p/s.jsonl")).unwrap(),
         "newest\n"
     );
+}
+
+#[test]
+fn a_workspace_stamp_moves_with_every_change_and_reads_no_file() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = RunnerPaths::under(root.path());
+    seed(&paths);
+    let workspace = paths.workspace();
+    let file = workspace.join("src/main.rs");
+    let first = workspace_stamp(&paths).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), "fn main() {}\n");
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
+    let unreadable = workspace_stamp(&paths).unwrap();
+    assert_ne!(first, unreadable, "a mode change moves the stamp");
+    assert_eq!(unreadable, workspace_stamp(&paths).unwrap());
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+
+    let modified = fs::metadata(&file).unwrap().modified().unwrap();
+    let before = workspace_stamp(&paths).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    fs::write(&file, "fn main() {}\n").unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    assert_ne!(
+        before,
+        workspace_stamp(&paths).unwrap(),
+        "a rewrite with its old size and time put back still moves the stamp"
+    );
+
+    let before = workspace_stamp(&paths).unwrap();
+    fs::write(workspace.join("src/new.rs"), "").unwrap();
+    let added = workspace_stamp(&paths).unwrap();
+    assert_ne!(before, added);
+    fs::remove_file(workspace.join("link")).unwrap();
+    assert_ne!(added, workspace_stamp(&paths).unwrap());
 }

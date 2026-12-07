@@ -6,7 +6,7 @@ use crate::agents::application::AgentProbeEvidence;
 use crate::agents_test_support::StubAgentProbe;
 
 fn readiness(probe: StubAgentProbe) -> Readiness {
-    ReadAgentReadiness { probe: &probe }.execute(AgentId::Claude)
+    ReadAgentReadiness { probe: &probe }.execute(AgentId::CLAUDE)
 }
 
 #[test]
@@ -16,11 +16,11 @@ fn opencode_requires_supported_credential_evidence() {
         authenticated: Err(ProbeFailure::Unanswered),
     };
     assert_eq!(
-        ReadAgentReadiness { probe: &refusing }.execute(AgentId::Claude),
+        ReadAgentReadiness { probe: &refusing }.execute(AgentId::CLAUDE),
         Readiness::AuthenticationUnknown
     );
     assert_eq!(
-        ReadAgentReadiness { probe: &refusing }.execute(AgentId::Opencode),
+        ReadAgentReadiness { probe: &refusing }.execute(AgentId::OPENCODE),
         Readiness::AuthenticationUnknown
     );
     // And it is still an install that stands between it and running.
@@ -28,7 +28,7 @@ fn opencode_requires_supported_credential_evidence() {
         ReadAgentReadiness {
             probe: &StubAgentProbe::answering(false, true)
         }
-        .execute(AgentId::Opencode),
+        .execute(AgentId::OPENCODE),
         Readiness::NotInstalled
     );
 }
@@ -73,7 +73,7 @@ fn reports_every_agent_it_knows() {
     let probe = StubAgentProbe::answering(true, true);
     let all = ReadAgentReadiness { probe: &probe }.all();
     assert_eq!(all.len(), AgentId::ALL.len());
-    assert_eq!(all[0], (AgentId::Claude, Readiness::Ready));
+    assert_eq!(all[0], (AgentId::CLAUDE, Readiness::Ready));
 }
 
 #[test]
@@ -93,7 +93,7 @@ fn an_agent_with_nothing_to_launch_is_not_asked_about_this_machine() {
         ReadAgentReadiness {
             probe: &NothingConfigured
         }
-        .execute(AgentId::Claude),
+        .execute(AgentId::CLAUDE),
         Readiness::NotConfigured
     );
 }

@@ -3,6 +3,7 @@ use crate::domain::TaskCause;
 fn result(clean: bool) -> TaskOutcome {
     TaskOutcome {
         cause: TaskCause::Exited,
+        ran_in: crate::domain::TaskPlace::Local,
         scope: Some(1),
         process: Some(2),
         os_pid: Some(3),
@@ -146,4 +147,33 @@ fn impossible_outcomes_cannot_settle_or_restore_released_capacity() {
         .finish_delivery(TaskDelivery::Delivered)
         .unwrap()
         .retains_capacity());
+}
+#[test]
+fn a_sandbox_exit_settles_without_a_local_process_and_never_names_one() {
+    let sandboxed = TaskOutcome {
+        ran_in: crate::domain::TaskPlace::Sandbox,
+        scope: None,
+        process: None,
+        os_pid: None,
+        ..result(true)
+    };
+    let task = TaskLifecycle::admitted(100);
+    assert!(task.settle(sandboxed.clone(), 200).is_ok());
+    let local_without_process = TaskOutcome {
+        ran_in: crate::domain::TaskPlace::Local,
+        ..sandboxed.clone()
+    };
+    assert_eq!(
+        task.settle(local_without_process, 200),
+        Err(TaskTransitionError::Contradiction)
+    );
+    let sandbox_naming_a_process = TaskOutcome {
+        process: Some(2),
+        scope: Some(1),
+        ..sandboxed
+    };
+    assert_eq!(
+        task.settle(sandbox_naming_a_process, 200),
+        Err(TaskTransitionError::Contradiction)
+    );
 }

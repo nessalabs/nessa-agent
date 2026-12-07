@@ -884,7 +884,7 @@ fn owned(id: &ConversationId) -> Conversation {
             1,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
     )

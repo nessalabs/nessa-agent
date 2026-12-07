@@ -1056,7 +1056,7 @@ async fn terminal_loaded_conversation_must_be_the_pending_query_target() {
             1,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("test").unwrap(),
         ConversationApprovalMode::Ask,
     ));
@@ -1258,7 +1258,7 @@ fn foreign_metadata() -> Conversation {
             1,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("foreign-model").unwrap(),
         ConversationApprovalMode::Auto,
     )

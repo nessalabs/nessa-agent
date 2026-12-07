@@ -62,8 +62,8 @@ fn bundle_configuration_is_relocatable_and_does_not_overwrite_user_settings() {
     // on is stated rather than left to be guessed at between them.
     assert_eq!(agents.agents().len(), bundled_agents().len());
     // And nothing was configured for the agent the desktop does not ship.
-    assert!(agents.runtime(AgentId::Opencode).is_none());
-    assert_eq!(agents.selected().unwrap(), AgentId::Claude);
+    assert!(agents.runtime(AgentId::OPENCODE).is_none());
+    assert_eq!(agents.selected().unwrap(), AgentId::CLAUDE);
     agents.workspace = root.path().join("chosen-workspace");
     for (name, model) in [("claude", "chosen-model"), ("codex", "chosen-codex-model")] {
         agents.runtimes.get_mut(name).unwrap().model = model.into();
@@ -182,7 +182,7 @@ fn an_installation_that_only_knew_one_agent_keeps_starting_on_it() {
     };
     configure(&mut settings, &bundle, &data).unwrap();
     let agents = settings.agents.unwrap();
-    assert_eq!(agents.selected().unwrap(), AgentId::Codex);
+    assert_eq!(agents.selected().unwrap(), AgentId::CODEX);
     assert_eq!(agents.agents().len(), bundled_agents().len());
 }
 #[test]
@@ -404,15 +404,15 @@ fn desktop_configuration_preserves_an_explicit_opencode_choice_for_runtime_resol
     configure(&mut settings, &bundle, &data).unwrap();
     let agents = settings.agents.as_mut().unwrap();
     agents.runtimes.insert(
-        AgentId::Opencode.name().into(),
+        AgentId::OPENCODE.name().into(),
         opencode_runtime("opencode/minimax-m3"),
     );
-    agents.selected = Some(AgentId::Opencode.name().into());
+    agents.selected = Some(AgentId::OPENCODE.name().into());
 
     configure(&mut settings, &bundle, &data).unwrap();
 
     let agents = settings.agents.unwrap();
-    let configured = agents.runtime(AgentId::Opencode).unwrap();
+    let configured = agents.runtime(AgentId::OPENCODE).unwrap();
     assert_eq!(
         configured.command.executable(),
         Path::new("/unverified/opencode")
@@ -422,7 +422,7 @@ fn desktop_configuration_preserves_an_explicit_opencode_choice_for_runtime_resol
     assert!(!configured.tools_enabled);
     assert_eq!(configured.context_tokens, 72_000);
     assert_eq!(configured.output_tokens, 3072);
-    assert_eq!(agents.selected().unwrap(), AgentId::Opencode);
+    assert_eq!(agents.selected().unwrap(), AgentId::OPENCODE);
 }
 
 #[test]
@@ -440,8 +440,8 @@ fn an_unreadable_optional_store_does_not_take_down_bundled_agents() {
     configure(&mut settings, &bundle, &data).unwrap();
 
     let agents = settings.agents.unwrap();
-    assert!(agents.runtime(AgentId::Claude).is_some());
-    assert!(agents.runtime(AgentId::Codex).is_some());
-    assert!(agents.runtime(AgentId::Opencode).is_none());
+    assert!(agents.runtime(AgentId::CLAUDE).is_some());
+    assert!(agents.runtime(AgentId::CODEX).is_some());
+    assert!(agents.runtime(AgentId::OPENCODE).is_none());
     assert_eq!(agents.selected().unwrap(), default_agent());
 }

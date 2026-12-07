@@ -7,8 +7,8 @@ use nessa_protocol::sandbox_runner::{
 use crate::domain::lifecycle::HelloRefusal;
 
 use super::{
-    Admitted, AllowSet, ControllerError, SandboxController, WorkloadIssuer, SESSION_TTL,
-    WORKLOAD_TTL,
+    metering::hello_measures, Admitted, AllowSet, ControllerError, ProviderKind, SandboxController,
+    SandboxMeasure, SandboxMeter, WakePhase, WorkloadIssuer, SESSION_TTL, WORKLOAD_TTL,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -31,6 +31,7 @@ pub struct RunnerAdmission {
     controller: Arc<SandboxController>,
     issuer: Arc<dyn WorkloadIssuer>,
     config: AdoptionConfig,
+    meter: Option<(Arc<dyn SandboxMeter>, ProviderKind)>,
 }
 
 fn retry_later(error: &ControllerError) -> Refused {
@@ -48,14 +49,52 @@ impl RunnerAdmission {
             controller,
             issuer,
             config,
+            meter: None,
         }
+    }
+
+    pub fn metered(mut self, meter: Arc<dyn SandboxMeter>, provider: ProviderKind) -> Self {
+        self.meter = Some((meter, provider));
+        self
+    }
+
+    fn measure(&self, measures: impl FnOnce(ProviderKind) -> Vec<SandboxMeasure>) {
+        if let Some((meter, provider)) = &self.meter {
+            for measure in measures(*provider) {
+                meter.measure(measure);
+            }
+        }
+    }
+
+    pub fn adopted_after(&self, millis: u64) {
+        self.measure(|provider| {
+            vec![SandboxMeasure::WakePhase {
+                provider,
+                phase: WakePhase::Adopt,
+                millis,
+            }]
+        });
+    }
+
+    pub async fn admit(&self, hello: &Hello) -> Result<Adoption, Refused> {
+        let decided = self.decide(hello).await;
+        match &decided {
+            Ok(_) => self.measure(|provider| hello_measures(provider, hello)),
+            Err(Refused(reason)) => self.measure(|provider| {
+                vec![SandboxMeasure::HelloRefused {
+                    provider,
+                    reason: *reason,
+                }]
+            }),
+        }
+        decided
     }
 
     pub fn controller(&self) -> &Arc<SandboxController> {
         &self.controller
     }
 
-    pub async fn admit(&self, hello: &Hello) -> Result<Adoption, Refused> {
+    async fn decide(&self, hello: &Hello) -> Result<Adoption, Refused> {
         if hello.protocol != sandbox_runner::fingerprint() {
             return Err(Refused(RefusedReason::ProtocolMismatch));
         }
@@ -104,13 +143,13 @@ impl RunnerAdmission {
             .map_err(|error| retry_later(&ControllerError::Egress(error)))
     }
 
-    pub async fn asks(
+    pub async fn reading(
         &self,
         admitted: &Admitted,
-    ) -> Result<Vec<crate::application::EgressCandidate>, Refused> {
+    ) -> Result<crate::application::EgressReading, Refused> {
         self.controller
             .egress()
-            .candidates(&admitted.conversation)
+            .reading(&admitted.conversation)
             .await
             .map_err(|error| retry_later(&ControllerError::Egress(error)))
     }

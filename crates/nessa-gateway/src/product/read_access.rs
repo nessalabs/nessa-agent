@@ -31,10 +31,11 @@ use super::{
 };
 use crate::conversation::application::{
     binding_of, error_code, load_conversation, paired_facts, AccessAction, AuditedReviewSelection,
-    CommandStanding, ConversationAccessPolicyEvaluator, ConversationError, GrantUse, OwnerAccess,
-    PairedAccess, PairedParty, PairedRefusal, Reader, ReceiverBinding, RequestShape,
-    ReviewNoticeAuditCause, ReviewNoticeAuditFailure, SelectReviewNotice, ShareConversation,
-    ShareGrant, SharedRefusal, SharedUse, MAX_POLICY_REVISION,
+    CommandStanding, ConversationAccessPolicyEvaluator, ConversationError, GrantUse,
+    GrantedConversationRead, OwnerAccess, PairedAccess, PairedParty, PairedRefusal, Reader,
+    ReceiverBinding, RequestShape, ReviewNoticeAuditCause, ReviewNoticeAuditFailure,
+    SelectReviewNotice, ShareConversation, ShareGrant, SharedRefusal, SharedUse,
+    MAX_POLICY_REVISION,
 };
 use crate::conversation::domain::{ShareAccess, ToolChoice, ToolPolicy, ToolPreset, ToolRules};
 use crate::conversation::infrastructure::PublishedReview;
@@ -278,7 +279,7 @@ pub(super) async fn admit_conversation(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     id: &ConversationId,
-) -> Result<(), &'static str> {
+) -> Result<Option<GrantedConversationRead>, &'static str> {
     let reader = reader(state, session).await?;
     if let Reader::OwnerPhone(phone) = &reader {
         let Some((_, conversations, _)) = state.reads.passive_read.as_ref() else {
@@ -290,13 +291,14 @@ pub(super) async fn admit_conversation(
             .ok_or("conversation_not_found")?;
         return phone
             .admit_conversation(&target, AccessAction::Read)
+            .map(|()| None)
             .map_err(refusal_code);
     }
     let Some(binding) = paired_binding(state, session).await? else {
-        return Ok(());
+        return Ok(None);
     };
     let Some((_, conversations, grants)) = state.reads.passive_read.as_ref() else {
-        return Ok(());
+        return Ok(None);
     };
     let access = PairedAccess::new(access_policy(state)?, party(&binding, session));
     let (conversation, held) = paired_facts(
@@ -307,6 +309,14 @@ pub(super) async fn admit_conversation(
     )
     .await
     .map_err(paired_code)?;
+    if &binding.owner_id != session.context().principal_id() {
+        if let Some(grant) = held {
+            return access
+                .admit_view(conversation, &binding, grant)
+                .map(Some)
+                .map_err(paired_code);
+        }
+    }
     access
         .admit(
             AccessAction::Read,
@@ -314,6 +324,7 @@ pub(super) async fn admit_conversation(
             held.as_ref().map(|held| held.capabilities),
             RequestShape::default(),
         )
+        .map(|()| None)
         .map_err(paired_code)
 }
 

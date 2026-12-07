@@ -1,0 +1,412 @@
+{
+  "route": "retained",
+  "carrier": "product",
+  "transport": "direct",
+  "workload": "message",
+  "revision": "d2efb8e6a4e850e3ef03c4efd9c62667d9820fee",
+  "binaryRevision": "abf506ea19a597b4eedca605afad37289de74b40",
+  "binarySha256": "d8491fda20d77c0e8187c36eb4bdd3b2a581e0d2996043ae693ecb27fd442d6c",
+  "hardware": {
+    "cpu": "unknown",
+    "arch": "x64",
+    "osRelease": "4.19.0-gvisor"
+  },
+  "network": {
+    "rttMs": 100,
+    "megabits": 10,
+    "boundary": "follower native connection to origin"
+  },
+  "retainedChats": 8,
+  "backgroundNotes": 0,
+  "coldProduct": false,
+  "nativeCarrierSettings": "explicit",
+  "idleMs": 0,
+  "plannedSamples": 8,
+  "plannedSessions": 1,
+  "sessions": [
+    {
+      "number": 1,
+      "plannedSamples": 8,
+      "samples": [
+        {
+          "id": "chat1896-3fe09f93-86b8-42e3-9b3a-ff14e8792a48",
+          "clockUncertaintyMs": 0.8826699999917764,
+          "actionNodeMs": 86072.513591,
+          "peerPaintMs": 689.7068199998175,
+          "latePeerPaintMs": null,
+          "localEchoMs": 205.29999999981374,
+          "originObservedMs": 43.89787900001102,
+          "applied": {
+            "position": "000000000000001A",
+            "applied": "0000000000000028",
+            "observedMs": 513.5679380000074
+          },
+          "executionId": "c3d942d5-cd00-4fe1-9267-11dded5a3b1c",
+          "originCursor": "WyJjOTM4ZmYxOS03ZmM4LTRkNzAtOTFmOC1iOThiZGFlYTY2MTIiLCI0OWM5M2U4ZTljZjQ0YjJhOGFkNDExZWVkNjk3YzExNCIsMjYsMV0",
+          "observedUntilNodeMs": 86783.00158,
+          "witness": {
+            "acceptedMs": null,
+            "lastArmBeforeSendMs": null,
+            "coveringLiveCommitMs": null,
+            "coveringPosition": null,
+            "productRecordRequestsBeforeApply": [
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsPage"
+            ]
+          },
+          "productRecordRequests": 5,
+          "livePageCommits": 0,
+          "shapedBytes": {
+            "toOrigin": 1938,
+            "fromOrigin": 22038
+          }
+        },
+        {
+          "id": "chat1896-6d22780e-c975-47d4-893d-4fbb9cc94150",
+          "clockUncertaintyMs": 0.6404399999955785,
+          "actionNodeMs": 86882.2163199998,
+          "peerPaintMs": 775.8413700009405,
+          "latePeerPaintMs": null,
+          "localEchoMs": 211.8999999994412,
+          "originObservedMs": 35.9275400001934,
+          "applied": {
+            "position": "000000000000002D",
+            "applied": "0000000000000039",
+            "observedMs": 623.3031120001979
+          },
+          "executionId": "109f1daf-1e1f-4200-aed0-72d6107bf124",
+          "originCursor": "WyJjOTM4ZmYxOS03ZmM4LTRkNzAtOTFmOC1iOThiZGFlYTY2MTIiLCI0OWM5M2U4ZTljZjQ0YjJhOGFkNDExZWVkNjk3YzExNCIsNDUsMV0",
+          "observedUntilNodeMs": 87663.257571,
+          "witness": {
+            "acceptedMs": null,
+            "lastArmBeforeSendMs": null,
+            "coveringLiveCommitMs": null,
+            "coveringPosition": null,
+            "productRecordRequestsBeforeApply": [
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsPage"
+            ]
+          },
+          "productRecordRequests": 5,
+          "livePageCommits": 0,
+          "shapedBytes": {
+            "toOrigin": 2170,
+            "fromOrigin": 21140
+          }
+        },
+        {
+          "id": "chat1896-84a1cad4-9d72-4975-bd23-35767fc7e019",
+          "clockUncertaintyMs": 1.1251049999991665,
+          "actionNodeMs": 87787.34761500018,
+          "peerPaintMs": 798.3866249994462,
+          "latePeerPaintMs": null,
+          "localEchoMs": 241.5,
+          "originObservedMs": 37.81523399981961,
+          "applied": {
+            "position": "0000000000000040",
+            "applied": "0000000000000049",
+            "observedMs": 636.3914889998123
+          },
+          "executionId": "acbe6f23-1779-41db-abcf-b699a0984094",
+          "originCursor": "WyJjOTM4ZmYxOS03ZmM4LTRkNzAtOTFmOC1iOThiZGFlYTY2MTIiLCI0OWM5M2U4ZTljZjQ0YjJhOGFkNDExZWVkNjk3YzExNCIsNjQsMV0",
+          "observedUntilNodeMs": 88603.190163,
+          "witness": {
+            "acceptedMs": null,
+            "lastArmBeforeSendMs": null,
+            "coveringLiveCommitMs": null,
+            "coveringPosition": null,
+            "productRecordRequestsBeforeApply": [
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsPage"
+            ]
+          },
+          "productRecordRequests": 5,
+          "livePageCommits": 0,
+          "shapedBytes": {
+            "toOrigin": 2170,
+            "fromOrigin": 26264
+          }
+        },
+        {
+          "id": "chat1896-942e8820-d579-44ef-83d8-7f674f35cda8",
+          "clockUncertaintyMs": 0.5788699999975506,
+          "actionNodeMs": 88711.45779300056,
+          "peerPaintMs": 781.9971100001858,
+          "latePeerPaintMs": null,
+          "localEchoMs": 244.19999999925494,
+          "originObservedMs": 39.14290899943444,
+          "applied": {
+            "position": "0000000000000053",
+            "applied": "0000000000000058",
+            "observedMs": 612.4863259994454
+          },
+          "executionId": "9a36a89d-6e0e-4807-8b3d-9d00132c9af2",
+          "originCursor": "WyJjOTM4ZmYxOS03ZmM4LTRkNzAtOTFmOC1iOThiZGFlYTY2MTIiLCI0OWM5M2U4ZTljZjQ0YjJhOGFkNDExZWVkNjk3YzExNCIsODMsMV0",
+          "observedUntilNodeMs": 89506.828297,
+          "witness": {
+            "acceptedMs": null,
+            "lastArmBeforeSendMs": null,
+            "coveringLiveCommitMs": null,
+            "coveringPosition": null,
+            "productRecordRequestsBeforeApply": [
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsPage"
+            ]
+          },
+          "productRecordRequests": 5,
+          "livePageCommits": 0,
+          "shapedBytes": {
+            "toOrigin": 2171,
+            "fromOrigin": 28617
+          }
+        },
+        {
+          "id": "chat1896-ad20a522-d122-4c58-b76f-0a113052b72b",
+          "clockUncertaintyMs": 0.9161150000072666,
+          "actionNodeMs": 89622.49242699963,
+          "peerPaintMs": 814.9059350003809,
+          "latePeerPaintMs": null,
+          "localEchoMs": 195.79999999981374,
+          "originObservedMs": 33.019809000368696,
+          "applied": {
+            "position": "0000000000000066",
+            "applied": "0000000000000069",
+            "observedMs": 643.4741760003672
+          },
+          "executionId": "c74d777d-41e9-4a78-8de6-530d5c96a5d1",
+          "originCursor": "WyJjOTM4ZmYxOS03ZmM4LTRkNzAtOTFmOC1iOThiZGFlYTY2MTIiLCI0OWM5M2U4ZTljZjQ0YjJhOGFkNDExZWVkNjk3YzExNCIsMTAyLDFd",
+          "observedUntilNodeMs": 90448.278742,
+          "witness": {
+            "acceptedMs": null,
+            "lastArmBeforeSendMs": null,
+            "coveringLiveCommitMs": null,
+            "coveringPosition": null,
+            "productRecordRequestsBeforeApply": [
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsPage"
+            ]
+          },
+          "productRecordRequests": 5,
+          "livePageCommits": 0,
+          "shapedBytes": {
+            "toOrigin": 2172,
+            "fromOrigin": 30736
+          }
+        },
+        {
+          "id": "chat1896-f1810cb1-1f31-4377-8567-53bc9a43919e",
+          "clockUncertaintyMs": 0.8626850000000559,
+          "actionNodeMs": 90565.41136199981,
+          "peerPaintMs": 1667.4692149996408,
+          "latePeerPaintMs": null,
+          "localEchoMs": 146.70000000018626,
+          "originObservedMs": 36.3673190001864,
+          "applied": {
+            "position": "0000000000000079",
+            "applied": "0000000000000089",
+            "observedMs": 1544.8880900001968
+          },
+          "executionId": "1b1c8c4f-9a0a-4c80-a8f8-75b7b6200be0",
+          "originCursor": "WyJjOTM4ZmYxOS03ZmM4LTRkNzAtOTFmOC1iOThiZGFlYTY2MTIiLCI0OWM5M2U4ZTljZjQ0YjJhOGFkNDExZWVkNjk3YzExNCIsMTIxLDFd",
+          "observedUntilNodeMs": 92241.95153,
+          "witness": {
+            "acceptedMs": null,
+            "lastArmBeforeSendMs": null,
+            "coveringLiveCommitMs": null,
+            "coveringPosition": null,
+            "productRecordRequestsBeforeApply": [
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsPage",
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsPage"
+            ]
+          },
+          "productRecordRequests": 10,
+          "livePageCommits": 0,
+          "shapedBytes": {
+            "toOrigin": 4127,
+            "fromOrigin": 44200
+          }
+        },
+        {
+          "id": "chat1896-5d398e7f-15f9-401b-b41e-c44d47d31ce7",
+          "clockUncertaintyMs": 0.6579249999995227,
+          "actionNodeMs": 92336.68568999926,
+          "peerPaintMs": 824.0077950003761,
+          "latePeerPaintMs": null,
+          "localEchoMs": 147.20000000018626,
+          "originObservedMs": 44.095748000749154,
+          "applied": {
+            "position": "000000000000008C",
+            "applied": "0000000000000098",
+            "observedMs": 679.8266480007442
+          },
+          "executionId": "f4c56abd-82af-4936-9a13-dab1b86f767b",
+          "originCursor": "WyJjOTM4ZmYxOS03ZmM4LTRkNzAtOTFmOC1iOThiZGFlYTY2MTIiLCI0OWM5M2U4ZTljZjQ0YjJhOGFkNDExZWVkNjk3YzExNCIsMTQwLDFd",
+          "observedUntilNodeMs": 93168.337429,
+          "witness": {
+            "acceptedMs": null,
+            "lastArmBeforeSendMs": null,
+            "coveringLiveCommitMs": null,
+            "coveringPosition": null,
+            "productRecordRequestsBeforeApply": [
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsPage"
+            ]
+          },
+          "productRecordRequests": 5,
+          "livePageCommits": 0,
+          "shapedBytes": {
+            "toOrigin": 2180,
+            "fromOrigin": 34940
+          }
+        },
+        {
+          "id": "chat1896-38b9aaff-1755-414d-8dac-b0a6b09c74de",
+          "clockUncertaintyMs": 0.6961349999983213,
+          "actionNodeMs": 93306.196204,
+          "peerPaintMs": 792.6641649999947,
+          "latePeerPaintMs": null,
+          "localEchoMs": 188.29999999981374,
+          "originObservedMs": 44.54684599999746,
+          "applied": {
+            "position": "000000000000009F",
+            "applied": "00000000000000A8",
+            "observedMs": 650.4079569999885
+          },
+          "executionId": "cc06e2a3-32f0-4bd6-b2a8-0e1bbd633e1a",
+          "originCursor": "WyJjOTM4ZmYxOS03ZmM4LTRkNzAtOTFmOC1iOThiZGFlYTY2MTIiLCI0OWM5M2U4ZTljZjQ0YjJhOGFkNDExZWVkNjk3YzExNCIsMTU5LDFd",
+          "observedUntilNodeMs": 94110.197779,
+          "witness": {
+            "acceptedMs": null,
+            "lastArmBeforeSendMs": null,
+            "coveringLiveCommitMs": null,
+            "coveringPosition": null,
+            "productRecordRequestsBeforeApply": [
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsHead",
+              "conversation.recordsPage"
+            ]
+          },
+          "productRecordRequests": 5,
+          "livePageCommits": 0,
+          "shapedBytes": {
+            "toOrigin": 2413,
+            "fromOrigin": 36681
+          }
+        }
+      ],
+      "foreground": "c938ff19-7fc8-4d70-91f8-b98bdaea6612",
+      "followOrder": [
+        "043fd432-7111-4a53-b636-c7b8a94cbdbe",
+        "36a31c37-e193-4bc4-976c-6c32ab01f45d",
+        "49e30f0b-233e-4df4-97f3-65e26e2d8a4a",
+        "6041be83-be14-4d15-bf19-db7e5f520d16",
+        "8974f341-087b-4904-b733-6b299e235e7d",
+        "8bcedae4-a1ba-4f13-be82-be6eec729851",
+        "c938ff19-7fc8-4d70-91f8-b98bdaea6612",
+        "e7b70ff9-4ba3-4fbd-a09e-e9a9f0ace0fb"
+      ],
+      "routeAtStart": {
+        "transport": "direct",
+        "directRefused": false,
+        "shapedConnections": 5,
+        "shapedBytes": {
+          "toOrigin": 13066,
+          "fromOrigin": 27615
+        }
+      },
+      "activeShapedConnections": 8,
+      "shapedConnections": 13,
+      "overflow": {
+        "position": "000000000000001A",
+        "applied": "0000000000000028",
+        "observedMs": 540.9908029999933
+      },
+      "withdrawalObservedMs": 1044.6496250000055,
+      "unrelatedAfterWithdrawalMs": 1795.5567369999917,
+      "routeAtEnd": {
+        "transport": "direct",
+        "directRefused": false,
+        "shapedConnections": 13,
+        "shapedBytes": {
+          "toOrigin": 78066,
+          "fromOrigin": 548063
+        }
+      },
+      "connectionDiagnostics": {
+        "total": 13,
+        "active": 7,
+        "reads": [
+          "2026-12-07T03:13:51.921767Z DEBUG nessa_client_core::retained: retained Product chat opened conversation=\"043fd432-7111-4a53-b636-c7b8a94cbdbe\"",
+          "2026-12-07T03:13:51.922994Z DEBUG nessa_client_core::retained: retained Product chat servicing conversation=043fd432-7111-4a53-b636-c7b8a94cbdbe",
+          "2026-12-07T03:13:52.709655Z DEBUG nessa_client_core::retained: retained Product chat opened conversation=\"36a31c37-e193-4bc4-976c-6c32ab01f45d\"",
+          "2026-12-07T03:13:53.061273Z DEBUG nessa_client_core::retained: retained Product chat servicing conversation=36a31c37-e193-4bc4-976c-6c32ab01f45d",
+          "2026-12-07T03:13:53.825821Z DEBUG nessa_client_core::retained: retained Product chat opened conversation=\"49e30f0b-233e-4df4-97f3-65e26e2d8a4a\"",
+          "2026-12-07T03:13:54.179927Z DEBUG nessa_client_core::retained: retained Product chat servicing conversation=49e30f0b-233e-4df4-97f3-65e26e2d8a4a",
+          "2026-12-07T03:13:54.950927Z DEBUG nessa_client_core::retained: retained Product chat opened conversation=\"6041be83-be14-4d15-bf19-db7e5f520d16\"",
+          "2026-12-07T03:13:55.304287Z DEBUG nessa_client_core::retained: retained Product chat servicing conversation=6041be83-be14-4d15-bf19-db7e5f520d16",
+          "2026-12-07T03:13:56.068592Z DEBUG nessa_client_core::retained: retained Product chat opened conversation=\"8974f341-087b-4904-b733-6b299e235e7d\"",
+          "2026-12-07T03:13:56.424103Z DEBUG nessa_client_core::retained: retained Product chat servicing conversation=8974f341-087b-4904-b733-6b299e235e7d",
+          "2026-12-07T03:13:57.191434Z DEBUG nessa_client_core::retained: retained Product chat opened conversation=\"8bcedae4-a1ba-4f13-be82-be6eec729851\"",
+          "2026-12-07T03:13:57.550541Z DEBUG nessa_client_core::retained: retained Product chat servicing conversation=8bcedae4-a1ba-4f13-be82-be6eec729851",
+          "2026-12-07T03:13:58.313900Z DEBUG nessa_client_core::retained: retained Product chat opened conversation=\"c938ff19-7fc8-4d70-91f8-b98bdaea6612\"",
+          "2026-12-07T03:13:58.675582Z DEBUG nessa_client_core::retained: retained Product chat servicing conversation=c938ff19-7fc8-4d70-91f8-b98bdaea6612",
+          "2026-12-07T03:13:59.591752Z DEBUG nessa_client_core::retained: retained Product chat servicing conversation=c938ff19-7fc8-4d70-91f8-b98bdaea6612",
+          "2026-12-07T03:14:00.512970Z DEBUG nessa_client_core::retained: retained Product chat ready conversation=\"c938ff19-7fc8-4d70-91f8-b98bdaea6612\"",
+          "2026-12-07T03:14:00.513010Z DEBUG nessa_client_core::retained: retained Product chat servicing conversation=c938ff19-7fc8-4d70-91f8-b98bdaea6612",
+          "2026-12-07T03:14:01.432949Z DEBUG nessa_client_core::retained: retained Product chat servicing conversation=c938ff19-7fc8-4d70-91f8-b98bdaea6612",
+          "2026-12-07T03:14:02.351837Z DEBUG nessa_client_core::retained: retained Product chat ready conversation=\"c938ff19-7fc8-4d70-91f8-b98bdaea6612\"",
+          "2026-12-07T03:14:02.351887Z DEBUG nessa_client_core::retained: retained Product chat servicing conversation=c938ff19-7fc8-4d70-91f8-b98bdaea6612",
+          "2026-12-07T03:14:03.278324Z DEBUG nessa_client_core::retained: retained Product chat servicing conversation=c938ff19-7fc8-4d70-91f8-b98bdaea6612",
+          "2026-12-07T03:14:04.199671Z DEBUG nessa_client_core::retained: retained Product chat ready conversation=\"c938ff19-7fc8-4d70-91f8-b98bdaea6612\"",
+          "2026-12-07T03:14:04.199729Z DEBUG nessa_client_core::retained: retained Product chat servicing conversation=c938ff19-7fc8-4d70-91f8-b98bdaea6612",
+          "2026-12-07T03:14:05.119041Z DEBUG nessa_client_core::retained: retained Product chat servicing conversation=c938ff19-7fc8-4d70-91f8-b98bdaea6612",
+          "2026-12-07T03:14:06.051086Z DEBUG nessa_client_core::retained: retained Product chat ready conversation=\"c938ff19-7fc8-4d70-91f8-b98bdaea6612\"",
+          "2026-12-07T03:14:06.051139Z DEBUG nessa_client_core::retained: retained Product chat servicing conversation=c938ff19-7fc8-4d70-91f8-b98bdaea6612",
+          "2026-12-07T03:14:07.209199Z DEBUG nessa_client_core::retained: retained Product chat servicing conversation=c938ff19-7fc8-4d70-91f8-b98bdaea6612"
+        ]
+      }
+    }
+  ],
+  "complete": true,
+  "summary": {
+    "samples": 8,
+    "missesAt5s": 0,
+    "withinTarget": 0,
+    "targetMs": 500,
+    "p50": 792.6641649999947,
+    "p95": 1667.4692149996408,
+    "p99": 1667.4692149996408,
+    "unobservedLocalEcho": 0,
+    "unobservedOriginCommit": 0,
+    "unobservedDurableApply": 0,
+    "unverifiedCarrier": 0
+  },
+  "browser": "153.0.8010.12"
+}

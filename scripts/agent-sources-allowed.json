@@ -1,0 +1,12 @@
+[
+  {
+    "path": "src-tauri/src/settings.rs",
+    "line": "pub const FOLDER_AGENT: &str = \"claude\";",
+    "reason": "Stored spelling (AGENT-003 e): settings files keep the folder agent under service.claude."
+  },
+  {
+    "path": "src-tauri/src/settings.rs",
+    "line": "#[serde(rename = \"claude\")]",
+    "reason": "Stored spelling (AGENT-003 e): the same settings key, as serde reads it."
+  }
+]

@@ -129,7 +129,7 @@ pub(super) struct PreparedNative {
     /// and `bind` binds `address`. A test that reserved the port hands the
     /// listener here so the port stays owned until accept.
     bound_socket: Option<TcpListener>,
-    record_carrier: bool,
+    record_carrier: Option<bool>,
     #[cfg(test)]
     record_page_pair: bool,
     /// The web tunnel, when one is on.
@@ -247,22 +247,25 @@ pub(super) async fn prepare(
         inputs.clock.clone(),
         inputs.deadline_clock.clone(),
     ));
-    let peers = Arc::new(PeerCommands::new(
-        Arc::new(
-            PeerRecords::open(
-                &root,
-                Path::new(PEER_DIRECTORY),
-                keys.clone(),
-                inputs.audience,
-                inputs.clock.clone(),
-            )
-            .map_err(|error| RunError::Native(NativeFailure::PrivateState(error)))?,
-        ),
-        inputs.deadline_clock,
-        audit.clone(),
-        Arc::new(TcpPeerConnector),
-        Arc::new(|| Box::new(OsEntropy) as Box<dyn EnrollmentEntropy>),
-    ));
+    let peers = Arc::new(
+        PeerCommands::new(
+            Arc::new(
+                PeerRecords::open(
+                    &root,
+                    Path::new(PEER_DIRECTORY),
+                    keys.clone(),
+                    inputs.audience,
+                    inputs.clock.clone(),
+                )
+                .map_err(|error| RunError::Native(NativeFailure::PrivateState(error)))?,
+            ),
+            inputs.deadline_clock,
+            audit.clone(),
+            Arc::new(TcpPeerConnector),
+            Arc::new(|| Box::new(OsEntropy) as Box<dyn EnrollmentEntropy>),
+        )
+        .with_live_records(config.desktop_live_record),
+    );
     let wall = inputs.clock.clone();
     let gateway = Arc::new(
         GatewayPairing::open(PairingRuntimeDependencies {
@@ -481,7 +484,8 @@ pub(super) async fn bind(
         .service
         .as_ref()
         .map(|service| service.retained_transcript_publisher());
-    let sessions = NativeSessions::new(product, Arc::new(RegistryDevices(registry.clone())));
+    let sessions = NativeSessions::new(product, Arc::new(RegistryDevices(registry.clone())))
+        .with_record_mount(record_carrier, registry.clone());
     #[cfg(test)]
     let sessions = if record_page_pair {
         sessions.with_record_page_pair_for_test()
@@ -495,7 +499,7 @@ pub(super) async fn bind(
             store: registry.clone(),
             clock: wall.clone(),
         }));
-    let connections = if record_carrier {
+    let connections = if sessions.record_mounted() {
         connections.with_record_carrier(sessions)
     } else {
         connections

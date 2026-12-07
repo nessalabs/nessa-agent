@@ -1,0 +1,3995 @@
+[
+  {
+    "cohort": "1937-baseline-direct",
+    "source": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+    "binaryRevision": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+    "executableSha256": "0486e288d32c32b974655f703ac0b80fbffaf431794df1a18b0db864bee6f06e",
+    "chromium": "153.0.8010.12",
+    "exit": "1",
+    "environment": {
+      "checkout": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+      "source_tree": "ac5b8f150bb06d6383c9ccc5050a648cf9243a28",
+      "transport": "direct",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "0486e288d32c32b974655f703ac0b80fbffaf431794df1a18b0db864bee6f06e",
+      "fixture_sha256": "3ce7e6f1fd51ac4869f800c19fe2837213484c41c0ad6abb58b2e65220570edb",
+      "observation_patch_sha256": "22bd768f2dee675bef481ae4d9a0e87082ce6fd4498e886166980811b4191328",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10"
+    },
+    "plannedSessions": 3,
+    "completeSessions": 3,
+    "committed": 9,
+    "durable": 9,
+    "under5Seconds": 3,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7481,
+            "fromOrigin": 17459
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 22006,
+            "fromOrigin": 112540
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          179.36555199998838,
+          401.51056199999584
+        ],
+        "firstTcpAfterRestoreMs": 179.36555199998838,
+        "lastPaintAfterRestoreMs": 3037.7423330000456,
+        "lastPaintAfterFirstTcpMs": 2858.3767810000572,
+        "allPaintsAfterRestoreMs": [
+          2398.542333000034,
+          2799.1423330000107,
+          3037.7423330000456
+        ],
+        "firstSqliteAfterRestoreMs": 2270.45603999999,
+        "lastSqliteAfterRestoreMs": 2946.0495799999917,
+        "firstHeadAfterRestoreMs": 1742.162353515625,
+        "firstPageAfterRestoreMs": 2185.162353515625,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 4,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 8,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.4317850000006729
+      },
+      {
+        "session": 2,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7250,
+            "fromOrigin": 16797
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 22011,
+            "fromOrigin": 118820
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          100.3194230000081,
+          320.271974999996
+        ],
+        "firstTcpAfterRestoreMs": 100.3194230000081,
+        "lastPaintAfterRestoreMs": 2954.6744494999584,
+        "lastPaintAfterFirstTcpMs": 2854.3550264999503,
+        "allPaintsAfterRestoreMs": [
+          2253.474449499947,
+          2723.474449499947,
+          2954.6744494999584
+        ],
+        "firstSqliteAfterRestoreMs": 2187.8241540000017,
+        "lastSqliteAfterRestoreMs": 2874.317737000005,
+        "firstHeadAfterRestoreMs": 1665.29052734375,
+        "firstPageAfterRestoreMs": 2107.29052734375,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 4,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 8,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.4651545000015176
+      },
+      {
+        "session": 3,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7013,
+            "fromOrigin": 16742
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 21224,
+            "fromOrigin": 111509
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          140.37232200001017,
+          360.13594300000113
+        ],
+        "firstTcpAfterRestoreMs": 140.37232200001017,
+        "lastPaintAfterRestoreMs": 2800.798430499999,
+        "lastPaintAfterFirstTcpMs": 2660.426108499989,
+        "allPaintsAfterRestoreMs": [
+          2325.398430500034,
+          2562.898430500034,
+          2800.798430499999
+        ],
+        "firstSqliteAfterRestoreMs": 2230.3077810000104,
+        "lastSqliteAfterRestoreMs": 2682.2952630000073,
+        "firstHeadAfterRestoreMs": 1701.0849609375,
+        "firstPageAfterRestoreMs": 2144.0849609375,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 4,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 7,
+          "conversation.recordsPage": 3
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.4361044999968726
+      }
+    ],
+    "rawReport": "raw/1937-baseline-direct/reconnect.json"
+  },
+  {
+    "cohort": "1937-baseline-relay",
+    "source": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+    "binaryRevision": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+    "executableSha256": "0486e288d32c32b974655f703ac0b80fbffaf431794df1a18b0db864bee6f06e",
+    "chromium": "153.0.8010.12",
+    "exit": "1",
+    "environment": {
+      "checkout": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+      "source_tree": "ac5b8f150bb06d6383c9ccc5050a648cf9243a28",
+      "transport": "relay",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "0486e288d32c32b974655f703ac0b80fbffaf431794df1a18b0db864bee6f06e",
+      "fixture_sha256": "3ce7e6f1fd51ac4869f800c19fe2837213484c41c0ad6abb58b2e65220570edb",
+      "observation_patch_sha256": "22bd768f2dee675bef481ae4d9a0e87082ce6fd4498e886166980811b4191328",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10"
+    },
+    "plannedSessions": 3,
+    "completeSessions": 3,
+    "committed": 9,
+    "durable": 9,
+    "under5Seconds": 2,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5027,
+            "fromOrigin": 13529
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 20234,
+            "fromOrigin": 112606
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          78.9247580000083,
+          426.0879600000044,
+          3165.7236120000016
+        ],
+        "firstTcpAfterRestoreMs": 78.9247580000083,
+        "lastPaintAfterRestoreMs": 3205.3695865000336,
+        "lastPaintAfterFirstTcpMs": 3126.4448285000253,
+        "allPaintsAfterRestoreMs": [
+          2534.3695865000336,
+          2740.2695864999987,
+          3205.3695865000336
+        ],
+        "firstSqliteAfterRestoreMs": 2430.4626089999947,
+        "lastSqliteAfterRestoreMs": 3133.832932999998,
+        "firstHeadAfterRestoreMs": 1881.70703125,
+        "firstPageAfterRestoreMs": 2331.70703125,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 4,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 8,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.50358349999442
+      },
+      {
+        "session": 2,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5513,
+            "fromOrigin": 13919
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 9,
+          "shapedBytes": {
+            "toOrigin": 19565,
+            "fromOrigin": 108362
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          2863.4209980000014,
+          3206.5443930000038
+        ],
+        "firstTcpAfterRestoreMs": 2863.4209980000014,
+        "lastPaintAfterRestoreMs": 5741.058117499997,
+        "lastPaintAfterFirstTcpMs": 2877.6371194999956,
+        "allPaintsAfterRestoreMs": [
+          5306.258117500009,
+          5482.95811750002,
+          5741.058117499997
+        ],
+        "firstSqliteAfterRestoreMs": 5183.5890260000015,
+        "lastSqliteAfterRestoreMs": 5663.8140859999985,
+        "firstHeadAfterRestoreMs": 4655.53173828125,
+        "firstPageAfterRestoreMs": 5103.53173828125,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 4,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 7,
+          "conversation.recordsPage": 3
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.3750514999992447
+      },
+      {
+        "session": 3,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5035,
+            "fromOrigin": 13548
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 9,
+          "shapedBytes": {
+            "toOrigin": 19432,
+            "fromOrigin": 108341
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          114.390750999999,
+          456.31924199999776
+        ],
+        "firstTcpAfterRestoreMs": 114.390750999999,
+        "lastPaintAfterRestoreMs": 2998.40499499999,
+        "lastPaintAfterFirstTcpMs": 2884.014243999991,
+        "allPaintsAfterRestoreMs": [
+          2553.504995000025,
+          2786.304995000013,
+          2998.40499499999
+        ],
+        "firstSqliteAfterRestoreMs": 2424.071430000011,
+        "lastSqliteAfterRestoreMs": 2897.605601999996,
+        "firstHeadAfterRestoreMs": 1906.728515625,
+        "firstPageAfterRestoreMs": 2351.728515625,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 4,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 7,
+          "conversation.recordsPage": 3
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.41018599999370053
+      }
+    ],
+    "rawReport": "raw/1937-baseline-relay/reconnect.json"
+  },
+  {
+    "cohort": "1937-corrected-direct",
+    "source": "47a3ed71bb59efceca06c39ec5d79801a98ca9c2",
+    "binaryRevision": "47a3ed71bb59efceca06c39ec5d79801a98ca9c2",
+    "executableSha256": "2f9da7bee37ce95a35027ccb945602261301d881d26d3cfa74d1f3319461a291",
+    "chromium": "153.0.8010.12",
+    "exit": "1",
+    "environment": {
+      "checkout": "47a3ed71bb59efceca06c39ec5d79801a98ca9c2",
+      "source_tree": "d3d3df97391ad027c49a37ab05baa5ef4f37ce8d",
+      "transport": "direct",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "2f9da7bee37ce95a35027ccb945602261301d881d26d3cfa74d1f3319461a291",
+      "fixture_sha256": "3ce7e6f1fd51ac4869f800c19fe2837213484c41c0ad6abb58b2e65220570edb",
+      "observation_patch_sha256": "22bd768f2dee675bef481ae4d9a0e87082ce6fd4498e886166980811b4191328",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10"
+    },
+    "plannedSessions": 3,
+    "completeSessions": 3,
+    "committed": 9,
+    "durable": 9,
+    "under5Seconds": 3,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7250,
+            "fromOrigin": 17111
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 19007,
+            "fromOrigin": 115714
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          119.10342100000707,
+          340.06578499999887
+        ],
+        "firstTcpAfterRestoreMs": 119.10342100000707,
+        "lastPaintAfterRestoreMs": 1779.2155024999083,
+        "lastPaintAfterFirstTcpMs": 1660.1120814999013,
+        "allPaintsAfterRestoreMs": [
+          1087.4155025000946,
+          1341.2155024999083,
+          1779.2155024999083
+        ],
+        "firstSqliteAfterRestoreMs": 1013.8685470000055,
+        "lastSqliteAfterRestoreMs": 1722.1802060000045,
+        "firstHeadAfterRestoreMs": 820.6396484375,
+        "firstPageAfterRestoreMs": 935.6396484375,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.35450450000644196
+      },
+      {
+        "session": 2,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7488,
+            "fromOrigin": 17489
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 19016,
+            "fromOrigin": 108583
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          91.6301289999974,
+          313.9625589999923
+        ],
+        "firstTcpAfterRestoreMs": 91.6301289999974,
+        "lastPaintAfterRestoreMs": 1758.8971844999032,
+        "lastPaintAfterFirstTcpMs": 1667.2670554999058,
+        "allPaintsAfterRestoreMs": [
+          1105.29718449981,
+          1319.4971844999964,
+          1758.8971844999032
+        ],
+        "firstSqliteAfterRestoreMs": 1006.9679909999977,
+        "lastSqliteAfterRestoreMs": 1696.062877999997,
+        "firstHeadAfterRestoreMs": 793.8154296875,
+        "firstPageAfterRestoreMs": 907.8154296875,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.3707345000002533
+      },
+      {
+        "session": 3,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7512,
+            "fromOrigin": 17629
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 19272,
+            "fromOrigin": 107894
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          131.30136299997685,
+          353.52016499999445
+        ],
+        "firstTcpAfterRestoreMs": 131.30136299997685,
+        "lastPaintAfterRestoreMs": 1778.5245614999149,
+        "lastPaintAfterFirstTcpMs": 1647.223198499938,
+        "allPaintsAfterRestoreMs": [
+          1133.8245614999614,
+          1547.624561500008,
+          1778.5245614999149
+        ],
+        "firstSqliteAfterRestoreMs": 1040.2629190000007,
+        "lastSqliteAfterRestoreMs": 1733.6319779999903,
+        "firstHeadAfterRestoreMs": 832.41064453125,
+        "firstPageAfterRestoreMs": 946.41064453125,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.39228949999960605
+      }
+    ],
+    "rawReport": "raw/1937-corrected-direct/reconnect.json"
+  },
+  {
+    "cohort": "1937-corrected-relay",
+    "source": "47a3ed71bb59efceca06c39ec5d79801a98ca9c2",
+    "binaryRevision": "47a3ed71bb59efceca06c39ec5d79801a98ca9c2",
+    "executableSha256": "2f9da7bee37ce95a35027ccb945602261301d881d26d3cfa74d1f3319461a291",
+    "chromium": "153.0.8010.12",
+    "exit": "1",
+    "environment": {
+      "checkout": "47a3ed71bb59efceca06c39ec5d79801a98ca9c2",
+      "source_tree": "d3d3df97391ad027c49a37ab05baa5ef4f37ce8d",
+      "transport": "relay",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "2f9da7bee37ce95a35027ccb945602261301d881d26d3cfa74d1f3319461a291",
+      "fixture_sha256": "3ce7e6f1fd51ac4869f800c19fe2837213484c41c0ad6abb58b2e65220570edb",
+      "observation_patch_sha256": "22bd768f2dee675bef481ae4d9a0e87082ce6fd4498e886166980811b4191328",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10"
+    },
+    "plannedSessions": 3,
+    "completeSessions": 3,
+    "committed": 9,
+    "durable": 9,
+    "under5Seconds": 3,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5990,
+            "fromOrigin": 14271
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 9,
+          "shapedBytes": {
+            "toOrigin": 17693,
+            "fromOrigin": 106149
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          96.71683300001314,
+          435.2969770000054
+        ],
+        "firstTcpAfterRestoreMs": 96.71683300001314,
+        "lastPaintAfterRestoreMs": 1992.8064424999611,
+        "lastPaintAfterFirstTcpMs": 1896.089609499948,
+        "allPaintsAfterRestoreMs": [
+          1292.206442499868,
+          1554.706442499868,
+          1992.8064424999611
+        ],
+        "firstSqliteAfterRestoreMs": 1217.569033000007,
+        "lastSqliteAfterRestoreMs": 1906.602488000004,
+        "firstHeadAfterRestoreMs": 1018.945556640625,
+        "firstPageAfterRestoreMs": 1130.945556640625,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.45574849999684375
+      },
+      {
+        "session": 2,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5033,
+            "fromOrigin": 13546
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 9,
+          "shapedBytes": {
+            "toOrigin": 17205,
+            "fromOrigin": 104188
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          180.14447800000198,
+          516.5632009999972
+        ],
+        "firstTcpAfterRestoreMs": 180.14447800000198,
+        "lastPaintAfterRestoreMs": 2041.819095499959,
+        "lastPaintAfterFirstTcpMs": 1861.674617499957,
+        "allPaintsAfterRestoreMs": [
+          1389.319095499959,
+          1848.1190955000056,
+          2041.819095499959
+        ],
+        "firstSqliteAfterRestoreMs": 1293.2288030000054,
+        "lastSqliteAfterRestoreMs": 1992.1531130000076,
+        "firstHeadAfterRestoreMs": 1100.978759765625,
+        "firstPageAfterRestoreMs": 1213.978759765625,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.35563850000471575
+      },
+      {
+        "session": 3,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5784,
+            "fromOrigin": 13951
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 9,
+          "shapedBytes": {
+            "toOrigin": 17730,
+            "fromOrigin": 105011
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          108.87212600000203,
+          446.2053540000052
+        ],
+        "firstTcpAfterRestoreMs": 108.87212600000203,
+        "lastPaintAfterRestoreMs": 1997.0484995002043,
+        "lastPaintAfterFirstTcpMs": 1888.1763735002023,
+        "allPaintsAfterRestoreMs": [
+          1281.348499500018,
+          1770.0484995002043,
+          1997.0484995002043
+        ],
+        "firstSqliteAfterRestoreMs": 1236.4120669999975,
+        "lastSqliteAfterRestoreMs": 1929.6437589999987,
+        "firstHeadAfterRestoreMs": 1029.06640625,
+        "firstPageAfterRestoreMs": 1143.06640625,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.3868485000130022
+      }
+    ],
+    "rawReport": "raw/1937-corrected-relay/reconnect.json"
+  },
+  {
+    "cohort": "1937-final-direct",
+    "source": "2532abac1029039f5e1eff0fee58792c81cdf697",
+    "binaryRevision": "2532abac1029039f5e1eff0fee58792c81cdf697",
+    "executableSha256": "86682d2dcc8f3c384c90f369d1a97c218d5345f749292fb9d09b952af5842520",
+    "chromium": "153.0.8010.12",
+    "exit": "1",
+    "environment": {
+      "checkout": "2532abac1029039f5e1eff0fee58792c81cdf697",
+      "source_tree": "a798624888b976a13d124edb3124acf38c4adb96",
+      "transport": "direct",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "86682d2dcc8f3c384c90f369d1a97c218d5345f749292fb9d09b952af5842520",
+      "fixture_sha256": "3ce7e6f1fd51ac4869f800c19fe2837213484c41c0ad6abb58b2e65220570edb",
+      "observation_patch_sha256": "22bd768f2dee675bef481ae4d9a0e87082ce6fd4498e886166980811b4191328",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10"
+    },
+    "plannedSessions": 3,
+    "completeSessions": 3,
+    "committed": 9,
+    "durable": 9,
+    "under5Seconds": 3,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7764,
+            "fromOrigin": 17617
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 18568,
+            "fromOrigin": 106852
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          168.95973700001196,
+          392.12956600000325
+        ],
+        "firstTcpAfterRestoreMs": 168.95973700001196,
+        "lastPaintAfterRestoreMs": 1599.7109624999575,
+        "lastPaintAfterFirstTcpMs": 1430.7512254999456,
+        "allPaintsAfterRestoreMs": [
+          1216.1109625000972,
+          1363.3109625000507,
+          1599.7109624999575
+        ],
+        "firstSqliteAfterRestoreMs": 1080.0032520000095,
+        "lastSqliteAfterRestoreMs": 1527.61439100001,
+        "firstHeadAfterRestoreMs": 866.406005859375,
+        "firstPageAfterRestoreMs": 980.406005859375,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 3
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.5289294999965932
+      },
+      {
+        "session": 2,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7503,
+            "fromOrigin": 17246
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 19260,
+            "fromOrigin": 108277
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          140.19841599999927,
+          360.5109470000025
+        ],
+        "firstTcpAfterRestoreMs": 140.19841599999927,
+        "lastPaintAfterRestoreMs": 1833.82935500014,
+        "lastPaintAfterFirstTcpMs": 1693.6309390001406,
+        "allPaintsAfterRestoreMs": [
+          1108.1293549999536,
+          1573.6293549999536,
+          1833.82935500014
+        ],
+        "firstSqliteAfterRestoreMs": 1029.373489000005,
+        "lastSqliteAfterRestoreMs": 1719.6968290000077,
+        "firstHeadAfterRestoreMs": 843.000732421875,
+        "firstPageAfterRestoreMs": 957.000732421875,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.4889150000017253
+      },
+      {
+        "session": 3,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7525,
+            "fromOrigin": 17195
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 18336,
+            "fromOrigin": 106437
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          127.04759599998943,
+          346.34539099998074
+        ],
+        "firstTcpAfterRestoreMs": 127.04759599998943,
+        "lastPaintAfterRestoreMs": 1578.297153499996,
+        "lastPaintAfterFirstTcpMs": 1451.2495575000066,
+        "allPaintsAfterRestoreMs": [
+          1112.5971535000426,
+          1343.3971534998564,
+          1578.297153499996
+        ],
+        "firstSqliteAfterRestoreMs": 1030.9570160000003,
+        "lastSqliteAfterRestoreMs": 1473.2251019999967,
+        "firstHeadAfterRestoreMs": 821.897216796875,
+        "firstPageAfterRestoreMs": 936.897216796875,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 3
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.48690950000309385
+      }
+    ],
+    "rawReport": "raw/1937-final-direct/reconnect.json"
+  },
+  {
+    "cohort": "1937-final-relay",
+    "source": "2532abac1029039f5e1eff0fee58792c81cdf697",
+    "binaryRevision": "2532abac1029039f5e1eff0fee58792c81cdf697",
+    "executableSha256": "86682d2dcc8f3c384c90f369d1a97c218d5345f749292fb9d09b952af5842520",
+    "chromium": "153.0.8010.12",
+    "exit": "1",
+    "environment": {
+      "checkout": "2532abac1029039f5e1eff0fee58792c81cdf697",
+      "source_tree": "a798624888b976a13d124edb3124acf38c4adb96",
+      "transport": "relay",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "86682d2dcc8f3c384c90f369d1a97c218d5345f749292fb9d09b952af5842520",
+      "fixture_sha256": "3ce7e6f1fd51ac4869f800c19fe2837213484c41c0ad6abb58b2e65220570edb",
+      "observation_patch_sha256": "22bd768f2dee675bef481ae4d9a0e87082ce6fd4498e886166980811b4191328",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10"
+    },
+    "plannedSessions": 3,
+    "completeSessions": 3,
+    "committed": 9,
+    "durable": 9,
+    "under5Seconds": 3,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5503,
+            "fromOrigin": 14255
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 9,
+          "shapedBytes": {
+            "toOrigin": 17216,
+            "fromOrigin": 104600
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          125.48502600000938,
+          459.34854500000074
+        ],
+        "firstTcpAfterRestoreMs": 125.48502600000938,
+        "lastPaintAfterRestoreMs": 2035.8521375000128,
+        "lastPaintAfterFirstTcpMs": 1910.3671115000034,
+        "allPaintsAfterRestoreMs": [
+          1313.6521375000593,
+          1778.952137500106,
+          2035.8521375000128
+        ],
+        "firstSqliteAfterRestoreMs": 1227.859380000009,
+        "lastSqliteAfterRestoreMs": 1936.352681999997,
+        "firstHeadAfterRestoreMs": 1044.132568359375,
+        "firstPageAfterRestoreMs": 1155.132568359375,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.5272725000031642
+      },
+      {
+        "session": 2,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5269,
+            "fromOrigin": 13550
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 9,
+          "shapedBytes": {
+            "toOrigin": 17211,
+            "fromOrigin": 105792
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          113.66589499999827,
+          449.27378200000385
+        ],
+        "firstTcpAfterRestoreMs": 113.66589499999827,
+        "lastPaintAfterRestoreMs": 1994.5106375001924,
+        "lastPaintAfterFirstTcpMs": 1880.8447425001941,
+        "allPaintsAfterRestoreMs": [
+          1314.9106375000993,
+          1523.2106375001458,
+          1994.5106375001924
+        ],
+        "firstSqliteAfterRestoreMs": 1235.5303270000004,
+        "lastSqliteAfterRestoreMs": 1908.574535000007,
+        "firstHeadAfterRestoreMs": 1031.064453125,
+        "firstPageAfterRestoreMs": 1143.064453125,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.3170745000024908
+      },
+      {
+        "session": 3,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5501,
+            "fromOrigin": 13907
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 9,
+          "shapedBytes": {
+            "toOrigin": 17211,
+            "fromOrigin": 104194
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          136.00963899999624,
+          473.9868959999876
+        ],
+        "firstTcpAfterRestoreMs": 136.00963899999624,
+        "lastPaintAfterRestoreMs": 1995.5886325001484,
+        "lastPaintAfterFirstTcpMs": 1859.5789935001521,
+        "allPaintsAfterRestoreMs": [
+          1304.388632500195,
+          1753.2886325001018,
+          1995.5886325001484
+        ],
+        "firstSqliteAfterRestoreMs": 1257.7472719999787,
+        "lastSqliteAfterRestoreMs": 1929.8806889999832,
+        "firstHeadAfterRestoreMs": 1058.5595703125,
+        "firstPageAfterRestoreMs": 1171.5595703125,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.44748849999450613
+      }
+    ],
+    "rawReport": "raw/1937-final-relay/reconnect.json"
+  },
+  {
+    "cohort": "1937-candidate-direct",
+    "source": "d8316a6944553d8952e6e40bf751ab898a585320",
+    "binaryRevision": "d8316a6944553d8952e6e40bf751ab898a585320",
+    "executableSha256": "a412e672dc172d709dc6daab156c0b90525fab01aa922f36f2e83995596c6721",
+    "chromium": "153.0.8010.12",
+    "exit": "1",
+    "environment": {
+      "checkout": "d8316a6944553d8952e6e40bf751ab898a585320",
+      "source_tree": "583f30775579c167be39cac0865bf65858d458a9",
+      "transport": "direct",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "a412e672dc172d709dc6daab156c0b90525fab01aa922f36f2e83995596c6721",
+      "fixture_sha256": "3ce7e6f1fd51ac4869f800c19fe2837213484c41c0ad6abb58b2e65220570edb",
+      "observation_patch_sha256": "22bd768f2dee675bef481ae4d9a0e87082ce6fd4498e886166980811b4191328",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10"
+    },
+    "plannedSessions": 3,
+    "completeSessions": 3,
+    "committed": 9,
+    "durable": 9,
+    "under5Seconds": 3,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7497,
+            "fromOrigin": 17488
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 19027,
+            "fromOrigin": 108996
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          177.08511300000828,
+          395.28667800000403
+        ],
+        "firstTcpAfterRestoreMs": 177.08511300000828,
+        "lastPaintAfterRestoreMs": 1880.281090999968,
+        "lastPaintAfterFirstTcpMs": 1703.1959779999597,
+        "allPaintsAfterRestoreMs": [
+          1167.0810910000146,
+          1376.6810909999913,
+          1880.281090999968
+        ],
+        "firstSqliteAfterRestoreMs": 1079.9283419999992,
+        "lastSqliteAfterRestoreMs": 1763.2476190000016,
+        "firstHeadAfterRestoreMs": 874.158935546875,
+        "firstPageAfterRestoreMs": 989.158935546875,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.38650000000052387
+      },
+      {
+        "session": 2,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7239,
+            "fromOrigin": 16759
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 19174,
+            "fromOrigin": 107790
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          175.25124399999913,
+          396.3148369999981
+        ],
+        "firstTcpAfterRestoreMs": 175.25124399999913,
+        "lastPaintAfterRestoreMs": 1877.4255734999315,
+        "lastPaintAfterFirstTcpMs": 1702.1743294999324,
+        "allPaintsAfterRestoreMs": [
+          1144.3255734999548,
+          1653.4255734999315,
+          1877.4255734999315
+        ],
+        "firstSqliteAfterRestoreMs": 1069.8416600000055,
+        "lastSqliteAfterRestoreMs": 1752.3481170000014,
+        "firstHeadAfterRestoreMs": 875.6044921875,
+        "firstPageAfterRestoreMs": 987.6044921875,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.3947695000024396
+      },
+      {
+        "session": 3,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7785,
+            "fromOrigin": 18026
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 19497,
+            "fromOrigin": 109538
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          90.4049600000144,
+          308.7346930000058
+        ],
+        "firstTcpAfterRestoreMs": 90.4049600000144,
+        "lastPaintAfterRestoreMs": 1810.1033715000085,
+        "lastPaintAfterFirstTcpMs": 1719.698411499994,
+        "allPaintsAfterRestoreMs": [
+          1020.7033714999852,
+          1278.2033714999852,
+          1810.1033715000085
+        ],
+        "firstSqliteAfterRestoreMs": 984.3188789999986,
+        "lastSqliteAfterRestoreMs": 1661.016597000009,
+        "firstHeadAfterRestoreMs": 782.468505859375,
+        "firstPageAfterRestoreMs": 896.468505859375,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.40671450000081677
+      }
+    ],
+    "rawReport": "raw/1937-candidate-direct/reconnect.json"
+  },
+  {
+    "cohort": "1937-candidate-relay",
+    "source": "d8316a6944553d8952e6e40bf751ab898a585320",
+    "binaryRevision": "d8316a6944553d8952e6e40bf751ab898a585320",
+    "executableSha256": "a412e672dc172d709dc6daab156c0b90525fab01aa922f36f2e83995596c6721",
+    "chromium": "153.0.8010.12",
+    "exit": "1",
+    "environment": {
+      "checkout": "d8316a6944553d8952e6e40bf751ab898a585320",
+      "source_tree": "583f30775579c167be39cac0865bf65858d458a9",
+      "transport": "relay",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "a412e672dc172d709dc6daab156c0b90525fab01aa922f36f2e83995596c6721",
+      "fixture_sha256": "3ce7e6f1fd51ac4869f800c19fe2837213484c41c0ad6abb58b2e65220570edb",
+      "observation_patch_sha256": "22bd768f2dee675bef481ae4d9a0e87082ce6fd4498e886166980811b4191328",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10"
+    },
+    "plannedSessions": 3,
+    "completeSessions": 3,
+    "committed": 9,
+    "durable": 9,
+    "under5Seconds": 3,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5255,
+            "fromOrigin": 13525
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 9,
+          "shapedBytes": {
+            "toOrigin": 16468,
+            "fromOrigin": 103134
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          103.8840990000026,
+          441.9364990000031
+        ],
+        "firstTcpAfterRestoreMs": 103.8840990000026,
+        "lastPaintAfterRestoreMs": 1799.5657700000447,
+        "lastPaintAfterFirstTcpMs": 1695.6816710000421,
+        "allPaintsAfterRestoreMs": [
+          1282.6657700000214,
+          1563.8657699999749,
+          1799.5657700000447
+        ],
+        "firstSqliteAfterRestoreMs": 1239.3594699999958,
+        "lastSqliteAfterRestoreMs": 1690.9696050000057,
+        "firstHeadAfterRestoreMs": 1028.794677734375,
+        "firstPageAfterRestoreMs": 1140.794677734375,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 3
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.5813679999992019
+      },
+      {
+        "session": 2,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5275,
+            "fromOrigin": 13913
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 9,
+          "shapedBytes": {
+            "toOrigin": 17220,
+            "fromOrigin": 104615
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          45.70724899999914,
+          383.6343440000055
+        ],
+        "firstTcpAfterRestoreMs": 45.70724899999914,
+        "lastPaintAfterRestoreMs": 1966.427303000004,
+        "lastPaintAfterFirstTcpMs": 1920.720054000005,
+        "allPaintsAfterRestoreMs": [
+          1262.7273030000506,
+          1691.1273030000739,
+          1966.427303000004
+        ],
+        "firstSqliteAfterRestoreMs": 1172.8974279999966,
+        "lastSqliteAfterRestoreMs": 1880.7888860000094,
+        "firstHeadAfterRestoreMs": 969.318603515625,
+        "firstPageAfterRestoreMs": 1084.318603515625,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.4668709999968996
+      },
+      {
+        "session": 3,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5495,
+            "fromOrigin": 13901
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 9,
+          "shapedBytes": {
+            "toOrigin": 17202,
+            "fromOrigin": 104597
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          155.61504299999797,
+          498.2228939999768
+        ],
+        "firstTcpAfterRestoreMs": 155.61504299999797,
+        "lastPaintAfterRestoreMs": 2085.4659140000585,
+        "lastPaintAfterFirstTcpMs": 1929.8508710000606,
+        "allPaintsAfterRestoreMs": [
+          1383.7659139999887,
+          1903.4659140000585,
+          2085.4659140000585
+        ],
+        "firstSqliteAfterRestoreMs": 1292.631144999992,
+        "lastSqliteAfterRestoreMs": 2006.051449999999,
+        "firstHeadAfterRestoreMs": 1084.7744140625,
+        "firstPageAfterRestoreMs": 1198.7744140625,
+        "statusCompleteAfterRestoreMs": null,
+        "catalogueSessionReadyAfterRestoreMs": null,
+        "firstCatalogueHeadReadyAfterRestoreMs": null,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": null,
+        "firstCommitAfterRestoreMs": null,
+        "lastCoveringCommitAfterRestoreMs": null,
+        "phaseOfFirstDurableCommit": null,
+        "phaseOfLastCoveringCommit": null,
+        "catalogueReadResults": [],
+        "tcpToStatusMs": null,
+        "statusToCatalogueSessionReadyMs": null,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": null,
+        "firstRecordHeadToLastCoveringCommitMs": null,
+        "lastCoveringCommitToPaintMs": null,
+        "productRequestsBeforeLastCoveringCommit": {},
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.5003410000063013
+      }
+    ],
+    "rawReport": "raw/1937-candidate-relay/reconnect.json"
+  },
+  {
+    "cohort": "1937-traced-baseline-direct",
+    "source": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+    "binaryRevision": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+    "executableSha256": "d76773824912d993bb0e5f92d6f71c98e06c70b1b9af0e4718f54d07c2f043c2",
+    "chromium": "153.0.8010.12",
+    "exit": "1",
+    "environment": {
+      "checkout": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+      "source_tree": "ac5b8f150bb06d6383c9ccc5050a648cf9243a28",
+      "transport": "direct",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "d76773824912d993bb0e5f92d6f71c98e06c70b1b9af0e4718f54d07c2f043c2",
+      "fixture_sha256": "3b82e4c531e99de5b437dfb3dddd71519f8534ae6fdbbd4cf96b5e8bb84484b6",
+      "observation_patch_sha256": "c7b58f3ccb02cb6098a72962d9bc3ea204ec253a20cc5169983792127cada20c",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "app_trace_patch_sha256": "11f8cfe1fc3d570ca4ff2e438e5ffaf98080446dbf382e684ed6461fdf46f4ad",
+      "instrumented_executable_source_tree": "e067077b3c6820df72af483902884154d4757743"
+    },
+    "plannedSessions": 3,
+    "completeSessions": 3,
+    "committed": 9,
+    "durable": 9,
+    "under5Seconds": 3,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7243,
+            "fromOrigin": 16750
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 21999,
+            "fromOrigin": 112544
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          126.51373299999977,
+          356.5997260000004
+        ],
+        "firstTcpAfterRestoreMs": 126.51373299999977,
+        "lastPaintAfterRestoreMs": 2990.29671049997,
+        "lastPaintAfterFirstTcpMs": 2863.78297749997,
+        "allPaintsAfterRestoreMs": [
+          2314.3967105000047,
+          2752.29671049997,
+          2990.29671049997
+        ],
+        "firstSqliteAfterRestoreMs": 2211.4179779999977,
+        "lastSqliteAfterRestoreMs": 2901.7350480000023,
+        "firstHeadAfterRestoreMs": 1694.68505859375,
+        "firstPageAfterRestoreMs": 2137.68505859375,
+        "statusCompleteAfterRestoreMs": 345.822021484375,
+        "catalogueSessionReadyAfterRestoreMs": 675.10400390625,
+        "firstCatalogueHeadReadyAfterRestoreMs": 782.841064453125,
+        "catalogueRecordsStartAfterRestoreMs": 1642.173095703125,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": 2207.609130859375,
+        "firstCommitAfterRestoreMs": 2207.3759765625,
+        "lastCoveringCommitAfterRestoreMs": 2897.399169921875,
+        "phaseOfFirstDurableCommit": "the catalogue transcript walk",
+        "phaseOfLastCoveringCommit": "the catalogue transcript walk",
+        "catalogueReadResults": [],
+        "tcpToStatusMs": 219.30828848437523,
+        "statusToCatalogueSessionReadyMs": 329.281982421875,
+        "catalogueSessionReadyToRecordsStartMs": 967.069091796875,
+        "catalogueSessionReadyToFirstRecordHeadMs": 1019.5810546875,
+        "firstRecordHeadToLastCoveringCommitMs": 1202.714111328125,
+        "lastCoveringCommitToPaintMs": 92.89754057809478,
+        "productRequestsBeforeLastCoveringCommit": {
+          "conversation.recordsHead": 7,
+          "conversation.recordsPage": 4
+        },
+        "headsBeforeFirstPage": 4,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 8,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.5278695000015432
+      },
+      {
+        "session": 2,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7017,
+            "fromOrigin": 16778
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 22010,
+            "fromOrigin": 113765
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          169.55590200000734,
+          389.6385850000079
+        ],
+        "firstTcpAfterRestoreMs": 169.55590200000734,
+        "lastPaintAfterRestoreMs": 3017.422778999986,
+        "lastPaintAfterFirstTcpMs": 2847.8668769999786,
+        "allPaintsAfterRestoreMs": [
+          2366.7227790000325,
+          2570.7227790000325,
+          3017.422778999986
+        ],
+        "firstSqliteAfterRestoreMs": 2268.976355000006,
+        "lastSqliteAfterRestoreMs": 2954.9191160000046,
+        "firstHeadAfterRestoreMs": 1729.148681640625,
+        "firstPageAfterRestoreMs": 2174.148681640625,
+        "statusCompleteAfterRestoreMs": 384.07470703125,
+        "catalogueSessionReadyAfterRestoreMs": 708.252685546875,
+        "firstCatalogueHeadReadyAfterRestoreMs": 814.82958984375,
+        "catalogueRecordsStartAfterRestoreMs": 1677.358642578125,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": 2243.649658203125,
+        "firstCommitAfterRestoreMs": 2243.438720703125,
+        "lastCoveringCommitAfterRestoreMs": 2930.334716796875,
+        "phaseOfFirstDurableCommit": "the catalogue transcript walk",
+        "phaseOfLastCoveringCommit": "the catalogue transcript walk",
+        "catalogueReadResults": [],
+        "tcpToStatusMs": 214.51880503124266,
+        "statusToCatalogueSessionReadyMs": 324.177978515625,
+        "catalogueSessionReadyToRecordsStartMs": 969.10595703125,
+        "catalogueSessionReadyToFirstRecordHeadMs": 1020.89599609375,
+        "firstRecordHeadToLastCoveringCommitMs": 1201.18603515625,
+        "lastCoveringCommitToPaintMs": 87.0880622031109,
+        "productRequestsBeforeLastCoveringCommit": {
+          "conversation.recordsHead": 7,
+          "conversation.recordsPage": 4
+        },
+        "headsBeforeFirstPage": 4,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 8,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.37044500000047265
+      },
+      {
+        "session": 3,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7478,
+            "fromOrigin": 17499
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 22005,
+            "fromOrigin": 112942
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          142.23922099999618,
+          362.31081299998914
+        ],
+        "firstTcpAfterRestoreMs": 142.23922099999618,
+        "lastPaintAfterRestoreMs": 2994.5352684999234,
+        "lastPaintAfterFirstTcpMs": 2852.296047499927,
+        "allPaintsAfterRestoreMs": [
+          2293.33526849997,
+          2779.9352684999467,
+          2994.5352684999234
+        ],
+        "firstSqliteAfterRestoreMs": 2207.7686989999784,
+        "lastSqliteAfterRestoreMs": 2915.7308859999757,
+        "firstHeadAfterRestoreMs": 1696.817626953125,
+        "firstPageAfterRestoreMs": 2137.817626953125,
+        "statusCompleteAfterRestoreMs": 357.564697265625,
+        "catalogueSessionReadyAfterRestoreMs": 679.6826171875,
+        "firstCatalogueHeadReadyAfterRestoreMs": 785.133544921875,
+        "catalogueRecordsStartAfterRestoreMs": 1644.228515625,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": 2207.41552734375,
+        "firstCommitAfterRestoreMs": 2207.194580078125,
+        "lastCoveringCommitAfterRestoreMs": 2900.134521484375,
+        "phaseOfFirstDurableCommit": "the catalogue transcript walk",
+        "phaseOfLastCoveringCommit": "the catalogue transcript walk",
+        "catalogueReadResults": [],
+        "tcpToStatusMs": 215.32547626562882,
+        "statusToCatalogueSessionReadyMs": 322.117919921875,
+        "catalogueSessionReadyToRecordsStartMs": 964.5458984375,
+        "catalogueSessionReadyToFirstRecordHeadMs": 1017.135009765625,
+        "firstRecordHeadToLastCoveringCommitMs": 1203.31689453125,
+        "lastCoveringCommitToPaintMs": 94.4007470155484,
+        "productRequestsBeforeLastCoveringCommit": {
+          "conversation.recordsHead": 7,
+          "conversation.recordsPage": 4
+        },
+        "headsBeforeFirstPage": 4,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 8,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.4133295000065118
+      }
+    ],
+    "rawReport": "raw/1937-traced-baseline-direct/reconnect.json"
+  },
+  {
+    "cohort": "1937-traced-baseline-relay",
+    "source": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+    "binaryRevision": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+    "executableSha256": "d76773824912d993bb0e5f92d6f71c98e06c70b1b9af0e4718f54d07c2f043c2",
+    "chromium": "153.0.8010.12",
+    "exit": "1",
+    "environment": {
+      "checkout": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+      "source_tree": "ac5b8f150bb06d6383c9ccc5050a648cf9243a28",
+      "transport": "relay",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "d76773824912d993bb0e5f92d6f71c98e06c70b1b9af0e4718f54d07c2f043c2",
+      "fixture_sha256": "3b82e4c531e99de5b437dfb3dddd71519f8534ae6fdbbd4cf96b5e8bb84484b6",
+      "observation_patch_sha256": "c7b58f3ccb02cb6098a72962d9bc3ea204ec253a20cc5169983792127cada20c",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "app_trace_patch_sha256": "11f8cfe1fc3d570ca4ff2e438e5ffaf98080446dbf382e684ed6461fdf46f4ad",
+      "instrumented_executable_source_tree": "e067077b3c6820df72af483902884154d4757743"
+    },
+    "plannedSessions": 3,
+    "completeSessions": 3,
+    "committed": 9,
+    "durable": 9,
+    "under5Seconds": 3,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5033,
+            "fromOrigin": 13535
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 9,
+          "shapedBytes": {
+            "toOrigin": 20207,
+            "fromOrigin": 109713
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          152.1099899999972,
+          488.02974999998696
+        ],
+        "firstTcpAfterRestoreMs": 152.1099899999972,
+        "lastPaintAfterRestoreMs": 3281.867579000027,
+        "lastPaintAfterFirstTcpMs": 3129.75758900003,
+        "allPaintsAfterRestoreMs": [
+          2528.367579000027,
+          2976.0675790000387,
+          3281.867579000027
+        ],
+        "firstSqliteAfterRestoreMs": 2461.41780499999,
+        "lastSqliteAfterRestoreMs": 3150.9206209999975,
+        "firstHeadAfterRestoreMs": 1932.791748046875,
+        "firstPageAfterRestoreMs": 2377.791748046875,
+        "statusCompleteAfterRestoreMs": 477.40771484375,
+        "catalogueSessionReadyAfterRestoreMs": 910.682861328125,
+        "firstCatalogueHeadReadyAfterRestoreMs": 1017.668701171875,
+        "catalogueRecordsStartAfterRestoreMs": 1880.871826171875,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": 2449.583740234375,
+        "firstCommitAfterRestoreMs": 2449.28564453125,
+        "lastCoveringCommitAfterRestoreMs": 3150.58984375,
+        "phaseOfFirstDurableCommit": "the catalogue transcript walk",
+        "phaseOfLastCoveringCommit": "the catalogue transcript walk",
+        "catalogueReadResults": [],
+        "tcpToStatusMs": 325.2977248437528,
+        "statusToCatalogueSessionReadyMs": 433.275146484375,
+        "catalogueSessionReadyToRecordsStartMs": 970.18896484375,
+        "catalogueSessionReadyToFirstRecordHeadMs": 1022.10888671875,
+        "firstRecordHeadToLastCoveringCommitMs": 1217.798095703125,
+        "lastCoveringCommitToPaintMs": 131.27773525002704,
+        "productRequestsBeforeLastCoveringCommit": {
+          "conversation.recordsHead": 7,
+          "conversation.recordsPage": 4
+        },
+        "headsBeforeFirstPage": 4,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 8,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.5677280000018072
+      },
+      {
+        "session": 2,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5047,
+            "fromOrigin": 13560
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 9,
+          "shapedBytes": {
+            "toOrigin": 20229,
+            "fromOrigin": 109748
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          115.5693040000042,
+          450.4692789999972
+        ],
+        "firstTcpAfterRestoreMs": 115.5693040000042,
+        "lastPaintAfterRestoreMs": 3239.4473739999376,
+        "lastPaintAfterFirstTcpMs": 3123.8780699999334,
+        "allPaintsAfterRestoreMs": [
+          2529.847373999961,
+          2998.9473739999376,
+          3239.4473739999376
+        ],
+        "firstSqliteAfterRestoreMs": 2430.4840029999905,
+        "lastSqliteAfterRestoreMs": 3134.748062999992,
+        "firstHeadAfterRestoreMs": 1898.95166015625,
+        "firstPageAfterRestoreMs": 2340.95166015625,
+        "statusCompleteAfterRestoreMs": 439.509765625,
+        "catalogueSessionReadyAfterRestoreMs": 875.0107421875,
+        "firstCatalogueHeadReadyAfterRestoreMs": 983.3896484375,
+        "catalogueRecordsStartAfterRestoreMs": 1846.210693359375,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": 2412.918701171875,
+        "firstCommitAfterRestoreMs": 2412.7216796875,
+        "lastCoveringCommitAfterRestoreMs": 3108.194580078125,
+        "phaseOfFirstDurableCommit": "the catalogue transcript walk",
+        "phaseOfLastCoveringCommit": "the catalogue transcript walk",
+        "catalogueReadResults": [],
+        "tcpToStatusMs": 323.9404616249958,
+        "statusToCatalogueSessionReadyMs": 435.5009765625,
+        "catalogueSessionReadyToRecordsStartMs": 971.199951171875,
+        "catalogueSessionReadyToFirstRecordHeadMs": 1023.94091796875,
+        "firstRecordHeadToLastCoveringCommitMs": 1209.242919921875,
+        "lastCoveringCommitToPaintMs": 131.25279392181255,
+        "productRequestsBeforeLastCoveringCommit": {
+          "conversation.recordsHead": 7,
+          "conversation.recordsPage": 4
+        },
+        "headsBeforeFirstPage": 4,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 8,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.41478600000118604
+      },
+      {
+        "session": 3,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5245,
+            "fromOrigin": 13526
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 11,
+          "shapedBytes": {
+            "toOrigin": 23887,
+            "fromOrigin": 121923
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          56.193101000011666,
+          397.9711510000052,
+          3018.425168000016,
+          3366.516580000025
+        ],
+        "firstTcpAfterRestoreMs": 56.193101000011666,
+        "lastPaintAfterRestoreMs": 4754.030189999961,
+        "lastPaintAfterFirstTcpMs": 4697.83708899995,
+        "allPaintsAfterRestoreMs": [
+          2529.230190000031,
+          2969.830190000008,
+          4754.030189999961
+        ],
+        "firstSqliteAfterRestoreMs": 2403.8933930000057,
+        "lastSqliteAfterRestoreMs": 4689.706570000009,
+        "firstHeadAfterRestoreMs": 1849.36328125,
+        "firstPageAfterRestoreMs": 2297.36328125,
+        "statusCompleteAfterRestoreMs": 384.748291015625,
+        "catalogueSessionReadyAfterRestoreMs": 822.0751953125,
+        "firstCatalogueHeadReadyAfterRestoreMs": 929.59326171875,
+        "catalogueRecordsStartAfterRestoreMs": 1797.975341796875,
+        "catalogueFinishAfterRestoreMs": 3006.865234375,
+        "grantsOpenAfterRestoreMs": 3006.934326171875,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": 2374.807373046875,
+        "firstCommitAfterRestoreMs": 2374.576171875,
+        "lastCoveringCommitAfterRestoreMs": 4679.077392578125,
+        "phaseOfFirstDurableCommit": "the catalogue transcript walk",
+        "phaseOfLastCoveringCommit": "the catalogue transcript walk",
+        "catalogueReadResults": [
+          "false"
+        ],
+        "tcpToStatusMs": 328.55519001561333,
+        "statusToCatalogueSessionReadyMs": 437.326904296875,
+        "catalogueSessionReadyToRecordsStartMs": 975.900146484375,
+        "catalogueSessionReadyToFirstRecordHeadMs": 1027.2880859375,
+        "firstRecordHeadToLastCoveringCommitMs": 2829.714111328125,
+        "lastCoveringCommitToPaintMs": 74.9527974218363,
+        "productRequestsBeforeLastCoveringCommit": {
+          "conversation.recordsHead": 11,
+          "conversation.recordsPage": 5
+        },
+        "headsBeforeFirstPage": 4,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 12,
+          "conversation.recordsPage": 5
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.5002160000003641
+      }
+    ],
+    "rawReport": "raw/1937-traced-baseline-relay/reconnect.json"
+  },
+  {
+    "cohort": "1937-traced-candidate-direct",
+    "source": "d8316a6944553d8952e6e40bf751ab898a585320",
+    "binaryRevision": "d8316a6944553d8952e6e40bf751ab898a585320",
+    "executableSha256": "b586969fe709d3f5794baed3a3574e9b443ae6dee476f0dbd5c56349275483a2",
+    "chromium": "153.0.8010.12",
+    "exit": "1",
+    "environment": {
+      "checkout": "d8316a6944553d8952e6e40bf751ab898a585320",
+      "source_tree": "583f30775579c167be39cac0865bf65858d458a9",
+      "transport": "direct",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "b586969fe709d3f5794baed3a3574e9b443ae6dee476f0dbd5c56349275483a2",
+      "fixture_sha256": "3b82e4c531e99de5b437dfb3dddd71519f8534ae6fdbbd4cf96b5e8bb84484b6",
+      "observation_patch_sha256": "c7b58f3ccb02cb6098a72962d9bc3ea204ec253a20cc5169983792127cada20c",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "app_trace_patch_sha256": "db645c244cc018031c627c0c2a7df873fe29e6d935bd2b8b7f5b96dfac4a2e9c",
+      "instrumented_executable_source_tree": "f68d2f0b6e9bd7a91825bf248e30dafff1840990"
+    },
+    "plannedSessions": 3,
+    "completeSessions": 3,
+    "committed": 9,
+    "durable": 9,
+    "under5Seconds": 3,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7736,
+            "fromOrigin": 17986
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 19266,
+            "fromOrigin": 107896
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          173.2385440000071,
+          393.6021049999981
+        ],
+        "firstTcpAfterRestoreMs": 173.2385440000071,
+        "lastPaintAfterRestoreMs": 1842.1133980000013,
+        "lastPaintAfterFirstTcpMs": 1668.8748539999942,
+        "allPaintsAfterRestoreMs": [
+          1137.5133980000246,
+          1603.3133980000712,
+          1842.1133980000013
+        ],
+        "firstSqliteAfterRestoreMs": 1073.9146429999964,
+        "lastSqliteAfterRestoreMs": 1754.7558299999946,
+        "firstHeadAfterRestoreMs": 870.3408203125,
+        "firstPageAfterRestoreMs": 984.3408203125,
+        "statusCompleteAfterRestoreMs": 388.372802734375,
+        "catalogueSessionReadyAfterRestoreMs": 710.80078125,
+        "firstCatalogueHeadReadyAfterRestoreMs": 818.462890625,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": 818.726806640625,
+        "focusedCatchUpFinishAfterRestoreMs": 1748.82177734375,
+        "firstViewWakeAfterRestoreMs": 1055.8388671875,
+        "firstCommitAfterRestoreMs": 1055.591796875,
+        "lastCoveringCommitAfterRestoreMs": 1748.560791015625,
+        "phaseOfFirstDurableCommit": "the focused transcript catch-up before the catalogue walk",
+        "phaseOfLastCoveringCommit": "the focused transcript catch-up before the catalogue walk",
+        "catalogueReadResults": [],
+        "tcpToStatusMs": 215.1342587343679,
+        "statusToCatalogueSessionReadyMs": 322.427978515625,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": 159.5400390625,
+        "firstRecordHeadToLastCoveringCommitMs": 878.219970703125,
+        "lastCoveringCommitToPaintMs": 93.55260698437633,
+        "productRequestsBeforeLastCoveringCommit": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.39674500000546686
+      },
+      {
+        "session": 2,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7296,
+            "fromOrigin": 16803
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 19061,
+            "fromOrigin": 107842
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          111.17901500000153,
+          331.5872650000092
+        ],
+        "firstTcpAfterRestoreMs": 111.17901500000153,
+        "lastPaintAfterRestoreMs": 1784.0503335000103,
+        "lastPaintAfterFirstTcpMs": 1672.8713185000088,
+        "allPaintsAfterRestoreMs": [
+          1101.6503335001034,
+          1606.1503335001034,
+          1784.0503335000103
+        ],
+        "firstSqliteAfterRestoreMs": 1018.0577080000076,
+        "lastSqliteAfterRestoreMs": 1699.6808339999989,
+        "firstHeadAfterRestoreMs": 809.9609375,
+        "firstPageAfterRestoreMs": 924.9609375,
+        "statusCompleteAfterRestoreMs": 326.246826171875,
+        "catalogueSessionReadyAfterRestoreMs": 651.06591796875,
+        "firstCatalogueHeadReadyAfterRestoreMs": 757.491943359375,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": 757.8330078125,
+        "focusedCatchUpFinishAfterRestoreMs": 1689.427978515625,
+        "firstViewWakeAfterRestoreMs": 995.846923828125,
+        "firstCommitAfterRestoreMs": 995.60302734375,
+        "lastCoveringCommitAfterRestoreMs": 1689.20703125,
+        "phaseOfFirstDurableCommit": "the focused transcript catch-up before the catalogue walk",
+        "phaseOfLastCoveringCommit": "the focused transcript catch-up before the catalogue walk",
+        "catalogueReadResults": [],
+        "tcpToStatusMs": 215.06781117187347,
+        "statusToCatalogueSessionReadyMs": 324.819091796875,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": 158.89501953125,
+        "firstRecordHeadToLastCoveringCommitMs": 879.24609375,
+        "lastCoveringCommitToPaintMs": 94.84330225001031,
+        "productRequestsBeforeLastCoveringCommit": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.4146744999961811
+      },
+      {
+        "session": 3,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7050,
+            "fromOrigin": 16814
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 19046,
+            "fromOrigin": 107440
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          155.88940699998057,
+          375.7981509999954
+        ],
+        "firstTcpAfterRestoreMs": 155.88940699998057,
+        "lastPaintAfterRestoreMs": 1817.5464784998912,
+        "lastPaintAfterFirstTcpMs": 1661.6570714999107,
+        "allPaintsAfterRestoreMs": [
+          1159.0464784998912,
+          1578.5464784998912,
+          1817.5464784998912
+        ],
+        "firstSqliteAfterRestoreMs": 1045.2067070000048,
+        "lastSqliteAfterRestoreMs": 1761.271481999982,
+        "firstHeadAfterRestoreMs": 856.355712890625,
+        "firstPageAfterRestoreMs": 969.355712890625,
+        "statusCompleteAfterRestoreMs": 370.746826171875,
+        "catalogueSessionReadyAfterRestoreMs": 696.2578125,
+        "firstCatalogueHeadReadyAfterRestoreMs": 804.32568359375,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": 804.629638671875,
+        "focusedCatchUpFinishAfterRestoreMs": 1732.606689453125,
+        "firstViewWakeAfterRestoreMs": 1041.048828125,
+        "firstCommitAfterRestoreMs": 1040.790771484375,
+        "lastCoveringCommitAfterRestoreMs": 1732.32080078125,
+        "phaseOfFirstDurableCommit": "the focused transcript catch-up before the catalogue walk",
+        "phaseOfLastCoveringCommit": "the focused transcript catch-up before the catalogue walk",
+        "catalogueReadResults": [],
+        "tcpToStatusMs": 214.85741917189443,
+        "statusToCatalogueSessionReadyMs": 325.510986328125,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": 160.097900390625,
+        "firstRecordHeadToLastCoveringCommitMs": 875.965087890625,
+        "lastCoveringCommitToPaintMs": 85.22567771864124,
+        "productRequestsBeforeLastCoveringCommit": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.48981450000428595
+      }
+    ],
+    "rawReport": "raw/1937-traced-candidate-direct/reconnect.json"
+  },
+  {
+    "cohort": "1937-traced-candidate-relay",
+    "source": "d8316a6944553d8952e6e40bf751ab898a585320",
+    "binaryRevision": "d8316a6944553d8952e6e40bf751ab898a585320",
+    "executableSha256": "b586969fe709d3f5794baed3a3574e9b443ae6dee476f0dbd5c56349275483a2",
+    "chromium": "153.0.8010.12",
+    "exit": "1",
+    "environment": {
+      "checkout": "d8316a6944553d8952e6e40bf751ab898a585320",
+      "source_tree": "583f30775579c167be39cac0865bf65858d458a9",
+      "transport": "relay",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "b586969fe709d3f5794baed3a3574e9b443ae6dee476f0dbd5c56349275483a2",
+      "fixture_sha256": "3b82e4c531e99de5b437dfb3dddd71519f8534ae6fdbbd4cf96b5e8bb84484b6",
+      "observation_patch_sha256": "c7b58f3ccb02cb6098a72962d9bc3ea204ec253a20cc5169983792127cada20c",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "app_trace_patch_sha256": "db645c244cc018031c627c0c2a7df873fe29e6d935bd2b8b7f5b96dfac4a2e9c",
+      "instrumented_executable_source_tree": "f68d2f0b6e9bd7a91825bf248e30dafff1840990"
+    },
+    "plannedSessions": 3,
+    "completeSessions": 3,
+    "committed": 9,
+    "durable": 9,
+    "under5Seconds": 3,
+    "carrier": {
+      "Product": 9
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5743,
+            "fromOrigin": 14638
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 9,
+          "shapedBytes": {
+            "toOrigin": 17451,
+            "fromOrigin": 109900
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          131.75146200000017,
+          475.5046960000036
+        ],
+        "firstTcpAfterRestoreMs": 131.75146200000017,
+        "lastPaintAfterRestoreMs": 2028.9988779999985,
+        "lastPaintAfterFirstTcpMs": 1897.2474159999983,
+        "allPaintsAfterRestoreMs": [
+          1354.3988780000218,
+          1637.8988780000218,
+          2028.9988779999985
+        ],
+        "firstSqliteAfterRestoreMs": 1264.4464749999897,
+        "lastSqliteAfterRestoreMs": 1962.7437550000031,
+        "firstHeadAfterRestoreMs": 1064.35400390625,
+        "firstPageAfterRestoreMs": 1177.35400390625,
+        "statusCompleteAfterRestoreMs": 461.68603515625,
+        "catalogueSessionReadyAfterRestoreMs": 903.449951171875,
+        "firstCatalogueHeadReadyAfterRestoreMs": 1011.48388671875,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": 1011.860107421875,
+        "focusedCatchUpFinishAfterRestoreMs": 1950.9580078125,
+        "firstViewWakeAfterRestoreMs": 1249.985107421875,
+        "firstCommitAfterRestoreMs": 1249.722900390625,
+        "lastCoveringCommitAfterRestoreMs": 1950.708984375,
+        "phaseOfFirstDurableCommit": "the focused transcript catch-up before the catalogue walk",
+        "phaseOfLastCoveringCommit": "the focused transcript catch-up before the catalogue walk",
+        "catalogueReadResults": [],
+        "tcpToStatusMs": 329.9345731562498,
+        "statusToCatalogueSessionReadyMs": 441.763916015625,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": 160.904052734375,
+        "firstRecordHeadToLastCoveringCommitMs": 886.35498046875,
+        "lastCoveringCommitToPaintMs": 78.28989362499851,
+        "productRequestsBeforeLastCoveringCommit": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.946592000000237
+      },
+      {
+        "session": 2,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5485,
+            "fromOrigin": 13891
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 9,
+          "shapedBytes": {
+            "toOrigin": 17187,
+            "fromOrigin": 104582
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          114.70807400000922,
+          451.9669220000069
+        ],
+        "firstTcpAfterRestoreMs": 114.70807400000922,
+        "lastPaintAfterRestoreMs": 2026.2205305000389,
+        "lastPaintAfterFirstTcpMs": 1911.5124565000297,
+        "allPaintsAfterRestoreMs": [
+          1307.2205305000389,
+          1876.7205305000389,
+          2026.2205305000389
+        ],
+        "firstSqliteAfterRestoreMs": 1243.8991200000019,
+        "lastSqliteAfterRestoreMs": 1921.998449000006,
+        "firstHeadAfterRestoreMs": 1036.004150390625,
+        "firstPageAfterRestoreMs": 1151.004150390625,
+        "statusCompleteAfterRestoreMs": 440.903076171875,
+        "catalogueSessionReadyAfterRestoreMs": 876.358154296875,
+        "firstCatalogueHeadReadyAfterRestoreMs": 983.546142578125,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": 983.859130859375,
+        "focusedCatchUpFinishAfterRestoreMs": 1920.003173828125,
+        "firstViewWakeAfterRestoreMs": 1224.188232421875,
+        "firstCommitAfterRestoreMs": 1223.966064453125,
+        "lastCoveringCommitAfterRestoreMs": 1919.791259765625,
+        "phaseOfFirstDurableCommit": "the focused transcript catch-up before the catalogue walk",
+        "phaseOfLastCoveringCommit": "the focused transcript catch-up before the catalogue walk",
+        "catalogueReadResults": [],
+        "tcpToStatusMs": 326.1950021718658,
+        "statusToCatalogueSessionReadyMs": 435.455078125,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": 159.64599609375,
+        "firstRecordHeadToLastCoveringCommitMs": 883.787109375,
+        "lastCoveringCommitToPaintMs": 106.42927073441388,
+        "productRequestsBeforeLastCoveringCommit": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.4249835000009625
+      },
+      {
+        "session": 3,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5511,
+            "fromOrigin": 13935
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 9,
+          "shapedBytes": {
+            "toOrigin": 17627,
+            "fromOrigin": 104987
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          136.33167300000787,
+          473.4280850000214
+        ],
+        "firstTcpAfterRestoreMs": 136.33167300000787,
+        "lastPaintAfterRestoreMs": 2071.271916500147,
+        "lastPaintAfterFirstTcpMs": 1934.9402435001393,
+        "allPaintsAfterRestoreMs": [
+          1313.9719165001006,
+          1848.8719165000075,
+          2071.271916500147
+        ],
+        "firstSqliteAfterRestoreMs": 1250.665433999995,
+        "lastSqliteAfterRestoreMs": 1942.5779040000052,
+        "firstHeadAfterRestoreMs": 1056.707763671875,
+        "firstPageAfterRestoreMs": 1169.707763671875,
+        "statusCompleteAfterRestoreMs": 461.870849609375,
+        "catalogueSessionReadyAfterRestoreMs": 897.935791015625,
+        "firstCatalogueHeadReadyAfterRestoreMs": 1004.393798828125,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": 1004.794677734375,
+        "focusedCatchUpFinishAfterRestoreMs": 1936.703857421875,
+        "firstViewWakeAfterRestoreMs": 1243.036865234375,
+        "firstCommitAfterRestoreMs": 1242.884765625,
+        "lastCoveringCommitAfterRestoreMs": 1936.4677734375,
+        "phaseOfFirstDurableCommit": "the focused transcript catch-up before the catalogue walk",
+        "phaseOfLastCoveringCommit": "the focused transcript catch-up before the catalogue walk",
+        "catalogueReadResults": [],
+        "tcpToStatusMs": 325.53917660936713,
+        "statusToCatalogueSessionReadyMs": 436.06494140625,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": 158.77197265625,
+        "firstRecordHeadToLastCoveringCommitMs": 879.760009765625,
+        "lastCoveringCommitToPaintMs": 134.8041430626472,
+        "productRequestsBeforeLastCoveringCommit": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.540678499994101
+      }
+    ],
+    "rawReport": "raw/1937-traced-candidate-relay/reconnect.json"
+  },
+  {
+    "cohort": "1937-independent-trace-direct",
+    "source": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+    "binaryRevision": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+    "executableSha256": "d76773824912d993bb0e5f92d6f71c98e06c70b1b9af0e4718f54d07c2f043c2",
+    "chromium": "153.0.8010.12",
+    "exit": "1",
+    "environment": {
+      "checkout": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+      "source_tree": "ac5b8f150bb06d6383c9ccc5050a648cf9243a28",
+      "transport": "direct",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "d76773824912d993bb0e5f92d6f71c98e06c70b1b9af0e4718f54d07c2f043c2",
+      "fixture_sha256": "3b82e4c531e99de5b437dfb3dddd71519f8534ae6fdbbd4cf96b5e8bb84484b6",
+      "observation_patch_sha256": "c7b58f3ccb02cb6098a72962d9bc3ea204ec253a20cc5169983792127cada20c",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "instrumented_executable_source_tree": "e067077b3c6820df72af483902884154d4757743",
+      "app_trace_patch_sha256": "11f8cfe1fc3d570ca4ff2e438e5ffaf98080446dbf382e684ed6461fdf46f4ad"
+    },
+    "plannedSessions": 1,
+    "completeSessions": 1,
+    "committed": 3,
+    "durable": 3,
+    "under5Seconds": 1,
+    "carrier": {
+      "Product": 3
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7221,
+            "fromOrigin": 16735
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 21971,
+            "fromOrigin": 112881
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          139.65398299999651,
+          369.7543480000022
+        ],
+        "firstTcpAfterRestoreMs": 139.65398299999651,
+        "lastPaintAfterRestoreMs": 3033.142366999993,
+        "lastPaintAfterFirstTcpMs": 2893.4883839999966,
+        "allPaintsAfterRestoreMs": [
+          2314.242367000028,
+          2823.5423670000164,
+          3033.142366999993
+        ],
+        "firstSqliteAfterRestoreMs": 2246.0161430000007,
+        "lastSqliteAfterRestoreMs": 2939.7566899999947,
+        "firstHeadAfterRestoreMs": 1709.00341796875,
+        "firstPageAfterRestoreMs": 2153.00341796875,
+        "statusCompleteAfterRestoreMs": 360.2294921875,
+        "catalogueSessionReadyAfterRestoreMs": 688.226318359375,
+        "firstCatalogueHeadReadyAfterRestoreMs": 795.827392578125,
+        "catalogueRecordsStartAfterRestoreMs": 1656.5244140625,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": 2222.04150390625,
+        "firstCommitAfterRestoreMs": 2221.88134765625,
+        "lastCoveringCommitAfterRestoreMs": 2914.823486328125,
+        "phaseOfFirstDurableCommit": "the catalogue transcript walk",
+        "phaseOfLastCoveringCommit": "the catalogue transcript walk",
+        "catalogueReadResults": [],
+        "tcpToStatusMs": 220.57550918750349,
+        "statusToCatalogueSessionReadyMs": 327.996826171875,
+        "catalogueSessionReadyToRecordsStartMs": 968.298095703125,
+        "catalogueSessionReadyToFirstRecordHeadMs": 1020.777099609375,
+        "firstRecordHeadToLastCoveringCommitMs": 1205.820068359375,
+        "lastCoveringCommitToPaintMs": 118.3188806718681,
+        "productRequestsBeforeLastCoveringCommit": {
+          "conversation.recordsHead": 7,
+          "conversation.recordsPage": 4
+        },
+        "headsBeforeFirstPage": 4,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 8,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.41886800000065705
+      }
+    ],
+    "rawReport": "raw/1937-independent-trace-direct/reconnect.json"
+  },
+  {
+    "cohort": "1937-catalogue-calls-direct",
+    "source": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+    "binaryRevision": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+    "executableSha256": "23e7aa826c63c172478ae3df17064390ad98d23ed06f3b602433a980da9ebbc6",
+    "chromium": "153.0.8010.12",
+    "exit": "1",
+    "environment": {
+      "checkout": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+      "source_tree": "ac5b8f150bb06d6383c9ccc5050a648cf9243a28",
+      "transport": "direct",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "23e7aa826c63c172478ae3df17064390ad98d23ed06f3b602433a980da9ebbc6",
+      "fixture_sha256": "3b82e4c531e99de5b437dfb3dddd71519f8534ae6fdbbd4cf96b5e8bb84484b6",
+      "observation_patch_sha256": "c7b58f3ccb02cb6098a72962d9bc3ea204ec253a20cc5169983792127cada20c",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "app_trace_patch_sha256": "d00a8c593a7af872b871d4d744222fca54175c00d1c9fb71a614d7831a14f5f0",
+      "instrumented_executable_source_tree": "0000678a02fe4b927eb3b55ad6e0991260b4ff62"
+    },
+    "plannedSessions": 1,
+    "completeSessions": 1,
+    "committed": 3,
+    "durable": 3,
+    "under5Seconds": 1,
+    "carrier": {
+      "Product": 3
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "complete": true,
+        "continuity": null,
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7507,
+            "fromOrigin": 17596
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 10,
+          "shapedBytes": {
+            "toOrigin": 22265,
+            "fromOrigin": 113035
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          161.039843999999,
+          392.4925699999876
+        ],
+        "firstTcpAfterRestoreMs": 161.039843999999,
+        "lastPaintAfterRestoreMs": 3034.8612219999923,
+        "lastPaintAfterFirstTcpMs": 2873.8213779999933,
+        "allPaintsAfterRestoreMs": [
+          2445.661222000039,
+          2809.4612220000854,
+          3034.8612219999923
+        ],
+        "firstSqliteAfterRestoreMs": 2274.666836999997,
+        "lastSqliteAfterRestoreMs": 2975.442161999992,
+        "firstHeadAfterRestoreMs": 1736.43505859375,
+        "firstPageAfterRestoreMs": 2177.43505859375,
+        "statusCompleteAfterRestoreMs": 383.8740234375,
+        "catalogueSessionReadyAfterRestoreMs": 711.14013671875,
+        "firstCatalogueHeadReadyAfterRestoreMs": 818.691162109375,
+        "catalogueRecordsStartAfterRestoreMs": 1684.06494140625,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": 2249.234130859375,
+        "firstCommitAfterRestoreMs": 2249.01513671875,
+        "lastCoveringCommitAfterRestoreMs": 2952.64599609375,
+        "phaseOfFirstDurableCommit": "the catalogue transcript walk",
+        "phaseOfLastCoveringCommit": "the catalogue transcript walk",
+        "catalogueReadResults": [],
+        "tcpToStatusMs": 222.834179437501,
+        "statusToCatalogueSessionReadyMs": 327.26611328125,
+        "catalogueSessionReadyToRecordsStartMs": 972.9248046875,
+        "catalogueSessionReadyToFirstRecordHeadMs": 1025.294921875,
+        "firstRecordHeadToLastCoveringCommitMs": 1216.2109375,
+        "lastCoveringCommitToPaintMs": 82.21522590624227,
+        "productRequestsBeforeLastCoveringCommit": {
+          "conversation.recordsHead": 7,
+          "conversation.recordsPage": 4
+        },
+        "headsBeforeFirstPage": 4,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 8,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [
+          {
+            "method": "conversation.catalogueHead",
+            "startAfterRestoreMs": 711.195068359375,
+            "startAfterTcpMs": 550.155224359376,
+            "replyAfterRestoreMs": 818.588134765625,
+            "durationMs": 107.39306640625
+          },
+          {
+            "method": "conversation.catalogueHead",
+            "startAfterRestoreMs": 819.025146484375,
+            "startAfterTcpMs": 657.985302484376,
+            "replyAfterRestoreMs": 925.609130859375,
+            "durationMs": 106.583984375
+          },
+          {
+            "method": "conversation.catalogueHead",
+            "startAfterRestoreMs": 925.922119140625,
+            "startAfterTcpMs": 764.882275140626,
+            "replyAfterRestoreMs": 1034.135986328125,
+            "durationMs": 108.2138671875
+          },
+          {
+            "method": "conversation.catalogueHead",
+            "startAfterRestoreMs": 1034.260986328125,
+            "startAfterTcpMs": 873.221142328126,
+            "replyAfterRestoreMs": 1141.614990234375,
+            "durationMs": 107.35400390625
+          },
+          {
+            "method": "conversation.catalogueHead",
+            "startAfterRestoreMs": 1142.275146484375,
+            "startAfterTcpMs": 981.235302484376,
+            "replyAfterRestoreMs": 1248.446044921875,
+            "durationMs": 106.1708984375
+          },
+          {
+            "method": "conversation.catalogueManifest",
+            "startAfterRestoreMs": 1248.588134765625,
+            "startAfterTcpMs": 1087.548290765626,
+            "replyAfterRestoreMs": 1356.64404296875,
+            "durationMs": 108.055908203125
+          },
+          {
+            "method": "conversation.catalogueHead",
+            "startAfterRestoreMs": 1357.14208984375,
+            "startAfterTcpMs": 1196.102245843751,
+            "replyAfterRestoreMs": 1464.780029296875,
+            "durationMs": 107.637939453125
+          },
+          {
+            "method": "conversation.catalogueResolve",
+            "startAfterRestoreMs": 1464.9091796875,
+            "startAfterTcpMs": 1303.869335687501,
+            "replyAfterRestoreMs": 1574.64306640625,
+            "durationMs": 109.73388671875
+          },
+          {
+            "method": "conversation.catalogueHead",
+            "startAfterRestoreMs": 1574.77099609375,
+            "startAfterTcpMs": 1413.731152093751,
+            "replyAfterRestoreMs": 1682.26416015625,
+            "durationMs": 107.4931640625
+          }
+        ],
+        "browserUncertaintyMs": 0.38543500000378117
+      }
+    ],
+    "rawReport": "raw/1937-catalogue-calls-direct/reconnect.json"
+  },
+  {
+    "cohort": "1937-continuity-baseline-direct",
+    "source": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+    "binaryRevision": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+    "executableSha256": "d76773824912d993bb0e5f92d6f71c98e06c70b1b9af0e4718f54d07c2f043c2",
+    "chromium": "153.0.8010.12",
+    "exit": "1",
+    "environment": {
+      "checkout": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+      "source_tree": "ac5b8f150bb06d6383c9ccc5050a648cf9243a28",
+      "transport": "direct",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "d76773824912d993bb0e5f92d6f71c98e06c70b1b9af0e4718f54d07c2f043c2",
+      "fixture_sha256": "594bf2ed8a433ee998ae7af7a05f6bf743b8f4be6a4217e4208f2957245fa0e8",
+      "observation_patch_sha256": "610b5e88775b8d3dbf02ac8ad977b301f06d78a98a6deb3d2dcc7857cac081f9",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "app_trace_patch_sha256": "11f8cfe1fc3d570ca4ff2e438e5ffaf98080446dbf382e684ed6461fdf46f4ad",
+      "instrumented_executable_source_tree": "e067077b3c6820df72af483902884154d4757743",
+      "workload_variant": "reconnect-then-livepage-continuity"
+    },
+    "plannedSessions": 1,
+    "completeSessions": 1,
+    "committed": 3,
+    "durable": 3,
+    "under5Seconds": 1,
+    "carrier": {
+      "Product": 3
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "complete": true,
+        "continuity": {
+          "passed": true,
+          "error": null,
+          "settleMs": 2764.7710760000045,
+          "catalogueReadyAfterRestoreMs": 3090.412841796875,
+          "grantsReadyAfterRestoreMs": 4306.57275390625,
+          "freshArmAfterRestoreMs": 5760.73388671875,
+          "freshArmAfterFirstTcpMs": 5647.688089718751,
+          "warmSqliteAfterClickMs": 132.7971610000386,
+          "warmPaintAfterClickMs": 274.8474150002294,
+          "warmVisibleCopies": 1,
+          "warmCarrier": "LivePage"
+        },
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7273,
+            "fromOrigin": 17155
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 16,
+          "shapedBytes": {
+            "toOrigin": 29628,
+            "fromOrigin": 159041
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          113.04579699999886,
+          337.17904799999087
+        ],
+        "firstTcpAfterRestoreMs": 113.04579699999886,
+        "lastPaintAfterRestoreMs": 2994.6164644999953,
+        "lastPaintAfterFirstTcpMs": 2881.5706674999965,
+        "allPaintsAfterRestoreMs": [
+          2295.916464500042,
+          2729.016464499902,
+          2994.6164644999953
+        ],
+        "firstSqliteAfterRestoreMs": 2202.7036469999875,
+        "lastSqliteAfterRestoreMs": 2890.833912000002,
+        "firstHeadAfterRestoreMs": 1672.6318359375,
+        "firstPageAfterRestoreMs": 2112.6318359375,
+        "statusCompleteAfterRestoreMs": 331.65673828125,
+        "catalogueSessionReadyAfterRestoreMs": 657.497802734375,
+        "firstCatalogueHeadReadyAfterRestoreMs": 765.809814453125,
+        "catalogueRecordsStartAfterRestoreMs": 1620.894775390625,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": 2181.498779296875,
+        "firstCommitAfterRestoreMs": 2181.285888671875,
+        "lastCoveringCommitAfterRestoreMs": 2868.73388671875,
+        "phaseOfFirstDurableCommit": "the catalogue transcript walk",
+        "phaseOfLastCoveringCommit": "the catalogue transcript walk",
+        "catalogueReadResults": [],
+        "tcpToStatusMs": 218.61094128125114,
+        "statusToCatalogueSessionReadyMs": 325.841064453125,
+        "catalogueSessionReadyToRecordsStartMs": 963.39697265625,
+        "catalogueSessionReadyToFirstRecordHeadMs": 1015.134033203125,
+        "firstRecordHeadToLastCoveringCommitMs": 1196.10205078125,
+        "lastCoveringCommitToPaintMs": 125.88257778124535,
+        "productRequestsBeforeLastCoveringCommit": {
+          "conversation.recordsHead": 7,
+          "conversation.recordsPage": 4
+        },
+        "headsBeforeFirstPage": 4,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 8,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.4631844999967143
+      }
+    ],
+    "rawReport": "raw/1937-continuity-baseline-direct/reconnect.json"
+  },
+  {
+    "cohort": "1937-continuity-baseline-relay",
+    "source": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+    "binaryRevision": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+    "executableSha256": "d76773824912d993bb0e5f92d6f71c98e06c70b1b9af0e4718f54d07c2f043c2",
+    "chromium": "153.0.8010.12",
+    "exit": "1",
+    "environment": {
+      "checkout": "05daa5f50466e5075584662660ca7adbb3a15fd6",
+      "source_tree": "ac5b8f150bb06d6383c9ccc5050a648cf9243a28",
+      "transport": "relay",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "d76773824912d993bb0e5f92d6f71c98e06c70b1b9af0e4718f54d07c2f043c2",
+      "fixture_sha256": "594bf2ed8a433ee998ae7af7a05f6bf743b8f4be6a4217e4208f2957245fa0e8",
+      "observation_patch_sha256": "610b5e88775b8d3dbf02ac8ad977b301f06d78a98a6deb3d2dcc7857cac081f9",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "app_trace_patch_sha256": "11f8cfe1fc3d570ca4ff2e438e5ffaf98080446dbf382e684ed6461fdf46f4ad",
+      "instrumented_executable_source_tree": "e067077b3c6820df72af483902884154d4757743",
+      "workload_variant": "reconnect-then-livepage-continuity"
+    },
+    "plannedSessions": 1,
+    "completeSessions": 1,
+    "committed": 3,
+    "durable": 3,
+    "under5Seconds": 1,
+    "carrier": {
+      "Product": 3
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "complete": true,
+        "continuity": {
+          "passed": true,
+          "error": null,
+          "settleMs": 4020.8316880000057,
+          "catalogueReadyAfterRestoreMs": 3354.380859375,
+          "grantsReadyAfterRestoreMs": 3886.4599609375,
+          "freshArmAfterRestoreMs": 7151.405029296875,
+          "freshArmAfterFirstTcpMs": 6993.732523296887,
+          "warmSqliteAfterClickMs": 116.80929550000292,
+          "warmPaintAfterClickMs": 214.69493799982592,
+          "warmVisibleCopies": 1,
+          "warmCarrier": "LivePage"
+        },
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5505,
+            "fromOrigin": 13900
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 15,
+          "shapedBytes": {
+            "toOrigin": 28997,
+            "fromOrigin": 156515
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          157.67250599998806,
+          492.7916289999994
+        ],
+        "firstTcpAfterRestoreMs": 157.67250599998806,
+        "lastPaintAfterRestoreMs": 3209.278851999843,
+        "lastPaintAfterFirstTcpMs": 3051.606345999855,
+        "allPaintsAfterRestoreMs": [
+          2540.5788519998896,
+          2997.5788519998896,
+          3209.278851999843
+        ],
+        "firstSqliteAfterRestoreMs": 2449.1733149999927,
+        "lastSqliteAfterRestoreMs": 3144.5134389999876,
+        "firstHeadAfterRestoreMs": 1935.64990234375,
+        "firstPageAfterRestoreMs": 2378.64990234375,
+        "statusCompleteAfterRestoreMs": 482.970947265625,
+        "catalogueSessionReadyAfterRestoreMs": 915.100830078125,
+        "firstCatalogueHeadReadyAfterRestoreMs": 1021.718017578125,
+        "catalogueRecordsStartAfterRestoreMs": 1884.370849609375,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": null,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": 2447.5908203125,
+        "firstCommitAfterRestoreMs": 2447.40380859375,
+        "lastCoveringCommitAfterRestoreMs": 3131.23388671875,
+        "phaseOfFirstDurableCommit": "the catalogue transcript walk",
+        "phaseOfLastCoveringCommit": "the catalogue transcript walk",
+        "catalogueReadResults": [],
+        "tcpToStatusMs": 325.29844126563694,
+        "statusToCatalogueSessionReadyMs": 432.1298828125,
+        "catalogueSessionReadyToRecordsStartMs": 969.27001953125,
+        "catalogueSessionReadyToFirstRecordHeadMs": 1020.549072265625,
+        "firstRecordHeadToLastCoveringCommitMs": 1195.583984375,
+        "lastCoveringCommitToPaintMs": 78.04496528109303,
+        "productRequestsBeforeLastCoveringCommit": {
+          "conversation.recordsHead": 7,
+          "conversation.recordsPage": 4
+        },
+        "headsBeforeFirstPage": 4,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 8,
+          "conversation.recordsPage": 4
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.48490899999887915
+      }
+    ],
+    "rawReport": "raw/1937-continuity-baseline-relay/reconnect.json"
+  },
+  {
+    "cohort": "1937-continuity-direct",
+    "source": "d8316a6944553d8952e6e40bf751ab898a585320",
+    "binaryRevision": "d8316a6944553d8952e6e40bf751ab898a585320",
+    "executableSha256": "b586969fe709d3f5794baed3a3574e9b443ae6dee476f0dbd5c56349275483a2",
+    "chromium": "153.0.8010.12",
+    "exit": "1",
+    "environment": {
+      "checkout": "d8316a6944553d8952e6e40bf751ab898a585320",
+      "source_tree": "583f30775579c167be39cac0865bf65858d458a9",
+      "transport": "direct",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "b586969fe709d3f5794baed3a3574e9b443ae6dee476f0dbd5c56349275483a2",
+      "fixture_sha256": "594bf2ed8a433ee998ae7af7a05f6bf743b8f4be6a4217e4208f2957245fa0e8",
+      "observation_patch_sha256": "610b5e88775b8d3dbf02ac8ad977b301f06d78a98a6deb3d2dcc7857cac081f9",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "app_trace_patch_sha256": "db645c244cc018031c627c0c2a7df873fe29e6d935bd2b8b7f5b96dfac4a2e9c",
+      "instrumented_executable_source_tree": "f68d2f0b6e9bd7a91825bf248e30dafff1840990",
+      "workload_variant": "reconnect-then-livepage-continuity"
+    },
+    "plannedSessions": 1,
+    "completeSessions": 1,
+    "committed": 3,
+    "durable": 3,
+    "under5Seconds": 1,
+    "carrier": {
+      "Product": 3
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "complete": true,
+        "continuity": {
+          "passed": true,
+          "error": null,
+          "settleMs": 3263.990794000012,
+          "catalogueReadyAfterRestoreMs": 5406.817138671875,
+          "grantsReadyAfterRestoreMs": 5833.959228515625,
+          "freshArmAfterRestoreMs": 7289.570068359375,
+          "freshArmAfterFirstTcpMs": 4638.574764359379,
+          "warmSqliteAfterClickMs": 125.44163099992147,
+          "warmPaintAfterClickMs": 198.0091345000983,
+          "warmVisibleCopies": 1,
+          "warmCarrier": "LivePage"
+        },
+        "routeAtStart": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 5,
+          "shapedBytes": {
+            "toOrigin": 7297,
+            "fromOrigin": 17182
+          }
+        },
+        "routeAtEnd": {
+          "transport": "direct",
+          "directRefused": false,
+          "shapedConnections": 13,
+          "shapedBytes": {
+            "toOrigin": 26544,
+            "fromOrigin": 142048
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          2650.9953039999964,
+          2871.5353199999954
+        ],
+        "firstTcpAfterRestoreMs": 2650.9953039999964,
+        "lastPaintAfterRestoreMs": 4082.4540939999424,
+        "lastPaintAfterFirstTcpMs": 1431.458789999946,
+        "allPaintsAfterRestoreMs": [
+          3640.5540940000355,
+          3849.654093999896,
+          4082.4540939999424
+        ],
+        "firstSqliteAfterRestoreMs": 3545.393419,
+        "lastSqliteAfterRestoreMs": 3997.441220000008,
+        "firstHeadAfterRestoreMs": 3348.604248046875,
+        "firstPageAfterRestoreMs": 3461.604248046875,
+        "statusCompleteAfterRestoreMs": 2866.447265625,
+        "catalogueSessionReadyAfterRestoreMs": 3189.576171875,
+        "firstCatalogueHeadReadyAfterRestoreMs": 3296.584228515625,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": 3296.832275390625,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": 3533.0703125,
+        "firstCommitAfterRestoreMs": 3532.818359375,
+        "lastCoveringCommitAfterRestoreMs": 3997.18212890625,
+        "phaseOfFirstDurableCommit": "the focused transcript catch-up before the catalogue walk",
+        "phaseOfLastCoveringCommit": "the focused transcript catch-up before the catalogue walk",
+        "catalogueReadResults": [],
+        "tcpToStatusMs": 215.4519616250036,
+        "statusToCatalogueSessionReadyMs": 323.12890625,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": 159.028076171875,
+        "firstRecordHeadToLastCoveringCommitMs": 648.577880859375,
+        "lastCoveringCommitToPaintMs": 85.27196509369242,
+        "productRequestsBeforeLastCoveringCommit": {
+          "conversation.recordsHead": 3,
+          "conversation.recordsPage": 3
+        },
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 3
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.3717499999984284
+      }
+    ],
+    "rawReport": "raw/1937-continuity-direct/reconnect.json"
+  },
+  {
+    "cohort": "1937-continuity-relay",
+    "source": "d8316a6944553d8952e6e40bf751ab898a585320",
+    "binaryRevision": "d8316a6944553d8952e6e40bf751ab898a585320",
+    "executableSha256": "b586969fe709d3f5794baed3a3574e9b443ae6dee476f0dbd5c56349275483a2",
+    "chromium": "153.0.8010.12",
+    "exit": "1",
+    "environment": {
+      "checkout": "d8316a6944553d8952e6e40bf751ab898a585320",
+      "source_tree": "583f30775579c167be39cac0865bf65858d458a9",
+      "transport": "relay",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "b586969fe709d3f5794baed3a3574e9b443ae6dee476f0dbd5c56349275483a2",
+      "fixture_sha256": "594bf2ed8a433ee998ae7af7a05f6bf743b8f4be6a4217e4208f2957245fa0e8",
+      "observation_patch_sha256": "610b5e88775b8d3dbf02ac8ad977b301f06d78a98a6deb3d2dcc7857cac081f9",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "app_trace_patch_sha256": "db645c244cc018031c627c0c2a7df873fe29e6d935bd2b8b7f5b96dfac4a2e9c",
+      "instrumented_executable_source_tree": "f68d2f0b6e9bd7a91825bf248e30dafff1840990",
+      "workload_variant": "reconnect-then-livepage-continuity"
+    },
+    "plannedSessions": 1,
+    "completeSessions": 1,
+    "committed": 3,
+    "durable": 3,
+    "under5Seconds": 1,
+    "carrier": {
+      "Product": 3
+    },
+    "sessions": [
+      {
+        "session": 1,
+        "complete": true,
+        "continuity": {
+          "passed": true,
+          "error": null,
+          "settleMs": 5028.055575999999,
+          "catalogueReadyAfterRestoreMs": 4578.10595703125,
+          "grantsReadyAfterRestoreMs": 5114.453857421875,
+          "freshArmAfterRestoreMs": 6797.821044921875,
+          "freshArmAfterFirstTcpMs": 6713.627399921883,
+          "warmSqliteAfterClickMs": 128.95436550013255,
+          "warmPaintAfterClickMs": 215.92661500013492,
+          "warmVisibleCopies": 1,
+          "warmCarrier": "LivePage"
+        },
+        "routeAtStart": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 4,
+          "shapedBytes": {
+            "toOrigin": 5269,
+            "fromOrigin": 13539
+          }
+        },
+        "routeAtEnd": {
+          "transport": "relay",
+          "directRefused": true,
+          "shapedConnections": 14,
+          "shapedBytes": {
+            "toOrigin": 27976,
+            "fromOrigin": 149313
+          }
+        },
+        "committedRecords": 3,
+        "durableRecords": 3,
+        "actualCarriers": {
+          "Product": 3
+        },
+        "warmCarrier": "LivePage",
+        "acceptedSocketsAfterRestoreMs": [
+          84.1936449999921,
+          424.8409660000034
+        ],
+        "firstTcpAfterRestoreMs": 84.1936449999921,
+        "lastPaintAfterRestoreMs": 1751.3307434999006,
+        "lastPaintAfterFirstTcpMs": 1667.1370984999085,
+        "allPaintsAfterRestoreMs": [
+          1266.9307434999937,
+          1485.2307434998074,
+          1751.3307434999006
+        ],
+        "firstSqliteAfterRestoreMs": 1221.0790619999898,
+        "lastSqliteAfterRestoreMs": 1658.3556450000033,
+        "firstHeadAfterRestoreMs": 1007.4599609375,
+        "firstPageAfterRestoreMs": 1121.4599609375,
+        "statusCompleteAfterRestoreMs": 413.279052734375,
+        "catalogueSessionReadyAfterRestoreMs": 848.468994140625,
+        "firstCatalogueHeadReadyAfterRestoreMs": 955.009033203125,
+        "catalogueRecordsStartAfterRestoreMs": null,
+        "catalogueFinishAfterRestoreMs": null,
+        "grantsOpenAfterRestoreMs": null,
+        "grantsSubscribeReadyAfterRestoreMs": null,
+        "grantsInitialFrameAfterRestoreMs": null,
+        "focusedCatchUpStartAfterRestoreMs": 955.43408203125,
+        "focusedCatchUpFinishAfterRestoreMs": null,
+        "firstViewWakeAfterRestoreMs": 1192.626953125,
+        "firstCommitAfterRestoreMs": 1192.409912109375,
+        "lastCoveringCommitAfterRestoreMs": 1649.237060546875,
+        "phaseOfFirstDurableCommit": "the focused transcript catch-up before the catalogue walk",
+        "phaseOfLastCoveringCommit": "the focused transcript catch-up before the catalogue walk",
+        "catalogueReadResults": [],
+        "tcpToStatusMs": 329.0854077343829,
+        "statusToCatalogueSessionReadyMs": 435.18994140625,
+        "catalogueSessionReadyToRecordsStartMs": null,
+        "catalogueSessionReadyToFirstRecordHeadMs": 158.990966796875,
+        "firstRecordHeadToLastCoveringCommitMs": 641.777099609375,
+        "lastCoveringCommitToPaintMs": 102.09368295302556,
+        "productRequestsBeforeLastCoveringCommit": {
+          "conversation.recordsHead": 3,
+          "conversation.recordsPage": 3
+        },
+        "headsBeforeFirstPage": 1,
+        "productRequestsInObservation": {
+          "conversation.recordsHead": 4,
+          "conversation.recordsPage": 3
+        },
+        "catalogueRpcs": [],
+        "browserUncertaintyMs": 0.4827335000009043
+      }
+    ],
+    "rawReport": "raw/1937-continuity-relay/reconnect.json"
+  }
+]

@@ -1,0 +1,253 @@
+{
+  "route": "retained",
+  "revision": "ad573f42df952ce5bce76e70c4c56975641e46cf",
+  "binaryRevision": "ad573f42df952ce5bce76e70c4c56975641e46cf",
+  "binarySha256": "3b49f4b6a4e2355b813dfaf8bef3cd7e74a3cbba8e14d7f32b8405eae8c3d1ec",
+  "hardware": {
+    "cpu": "unknown",
+    "arch": "x64",
+    "osRelease": "4.19.0-gvisor"
+  },
+  "network": {
+    "rttMs": 100,
+    "megabits": 10,
+    "boundary": "follower native connection to origin"
+  },
+  "retainedChats": 8,
+  "backgroundNotes": 0,
+  "selectedLive": false,
+  "coldProduct": true,
+  "idleMs": 0,
+  "plannedSamples": 8,
+  "plannedSessions": 1,
+  "sessions": [
+    {
+      "number": 1,
+      "plannedSamples": 8,
+      "samples": [
+        {
+          "id": "chat1896-59691ec2-2817-4319-8588-3a24307d5d5e",
+          "clockUncertaintyMs": 1.026319999997213,
+          "actionNodeMs": 73904.1529349999,
+          "peerPaintMs": null,
+          "latePeerPaintMs": null,
+          "localEchoMs": 83,
+          "originObservedMs": 41.72543800009589,
+          "applied": null,
+          "executionId": "7c4badbf-89e6-4cbd-8f76-8b12abbdfd39",
+          "originCursor": "WyJmZWE5OWE3Zi0wMWFiLTRkM2EtOWU3ZC1mYjVjZDVjNGFhYTIiLCI2YWVjYTE3NjhmZjY0NzYyYjFmNzM0NGQxMTZmYjA0NCIsMjYsMV0",
+          "productRecordRequests": 0,
+          "livePageCommits": 0,
+          "shapedBytes": {
+            "toOrigin": 8862,
+            "fromOrigin": 39843
+          }
+        },
+        {
+          "id": "chat1896-fa00bf97-8c0b-4ed4-9260-c840fe34b767",
+          "clockUncertaintyMs": 0.7806099999943399,
+          "actionNodeMs": 79018.08615399981,
+          "peerPaintMs": null,
+          "latePeerPaintMs": null,
+          "localEchoMs": 93.10000000009313,
+          "originObservedMs": 42.115771000186214,
+          "applied": null,
+          "executionId": "72b15900-3cf2-468b-bd46-e0452da5b8e0",
+          "originCursor": "WyJmZWE5OWE3Zi0wMWFiLTRkM2EtOWU3ZC1mYjVjZDVjNGFhYTIiLCI2YWVjYTE3NjhmZjY0NzYyYjFmNzM0NGQxMTZmYjA0NCIsNDUsMV0",
+          "productRecordRequests": 5,
+          "livePageCommits": 0,
+          "shapedBytes": {
+            "toOrigin": 7789,
+            "fromOrigin": 32733
+          }
+        },
+        {
+          "id": "chat1896-8b170a00-139a-416b-ad7d-85d88823fa6c",
+          "clockUncertaintyMs": 0.6687349999992875,
+          "actionNodeMs": 84154.07605000009,
+          "peerPaintMs": null,
+          "latePeerPaintMs": null,
+          "localEchoMs": 102.5,
+          "originObservedMs": 35.38056599990523,
+          "applied": null,
+          "executionId": "7a20c700-8dfa-4db7-9b8f-8191d9af544e",
+          "originCursor": "WyJmZWE5OWE3Zi0wMWFiLTRkM2EtOWU3ZC1mYjVjZDVjNGFhYTIiLCI2YWVjYTE3NjhmZjY0NzYyYjFmNzM0NGQxMTZmYjA0NCIsNjQsMV0",
+          "productRecordRequests": 5,
+          "livePageCommits": 0,
+          "shapedBytes": {
+            "toOrigin": 9383,
+            "fromOrigin": 50194
+          }
+        },
+        {
+          "id": "chat1896-44552b1e-579b-435f-bc88-a2e3eaca88fa",
+          "clockUncertaintyMs": 0.7094550000037998,
+          "actionNodeMs": 89284.18521299999,
+          "peerPaintMs": null,
+          "latePeerPaintMs": null,
+          "localEchoMs": 151.40000000037253,
+          "originObservedMs": 32.51846600000863,
+          "applied": null,
+          "executionId": "c2f44361-3368-4945-870e-f4a825017b54",
+          "originCursor": "WyJmZWE5OWE3Zi0wMWFiLTRkM2EtOWU3ZC1mYjVjZDVjNGFhYTIiLCI2YWVjYTE3NjhmZjY0NzYyYjFmNzM0NGQxMTZmYjA0NCIsODMsMV0",
+          "productRecordRequests": 5,
+          "livePageCommits": 0,
+          "shapedBytes": {
+            "toOrigin": 8333,
+            "fromOrigin": 38618
+          }
+        },
+        {
+          "id": "chat1896-aa07408d-b37d-4e35-8a15-c2c98b5bafa9",
+          "clockUncertaintyMs": 0.613615000002028,
+          "actionNodeMs": 94451.55785600019,
+          "peerPaintMs": null,
+          "latePeerPaintMs": null,
+          "localEchoMs": 76.5,
+          "originObservedMs": 38.48467799980426,
+          "applied": null,
+          "executionId": "0778e73b-147a-46c1-9a20-fceae0dfb3a4",
+          "originCursor": "WyJmZWE5OWE3Zi0wMWFiLTRkM2EtOWU3ZC1mYjVjZDVjNGFhYTIiLCI2YWVjYTE3NjhmZjY0NzYyYjFmNzM0NGQxMTZmYjA0NCIsMTAyLDFd",
+          "productRecordRequests": 3,
+          "livePageCommits": 0,
+          "shapedBytes": {
+            "toOrigin": 9069,
+            "fromOrigin": 40542
+          }
+        },
+        {
+          "id": "chat1896-b70e2718-f4b8-48f4-9cba-6434d59dd152",
+          "clockUncertaintyMs": 0.6484849999978906,
+          "actionNodeMs": 99608.36320499981,
+          "peerPaintMs": null,
+          "latePeerPaintMs": null,
+          "localEchoMs": 143.79999999981374,
+          "originObservedMs": 41.72169000019494,
+          "applied": null,
+          "executionId": "d2b75efd-6e4b-40f9-af41-ee93f6fb6ca9",
+          "originCursor": "WyJmZWE5OWE3Zi0wMWFiLTRkM2EtOWU3ZC1mYjVjZDVjNGFhYTIiLCI2YWVjYTE3NjhmZjY0NzYyYjFmNzM0NGQxMTZmYjA0NCIsMTIxLDFd",
+          "productRecordRequests": 2,
+          "livePageCommits": 0,
+          "shapedBytes": {
+            "toOrigin": 9608,
+            "fromOrigin": 39428
+          }
+        },
+        {
+          "id": "chat1896-e6e2b8a5-d79e-435b-acf4-ec2fc798ceae",
+          "clockUncertaintyMs": 0.6238650000013877,
+          "actionNodeMs": 104756.00454100028,
+          "peerPaintMs": null,
+          "latePeerPaintMs": null,
+          "localEchoMs": 104.60000000009313,
+          "originObservedMs": 41.814464999726624,
+          "applied": null,
+          "executionId": "42ff28d9-971b-4fa1-a0c7-0d3c19a31c63",
+          "originCursor": "WyJmZWE5OWE3Zi0wMWFiLTRkM2EtOWU3ZC1mYjVjZDVjNGFhYTIiLCI2YWVjYTE3NjhmZjY0NzYyYjFmNzM0NGQxMTZmYjA0NCIsMTQwLDFd",
+          "productRecordRequests": 5,
+          "livePageCommits": 0,
+          "shapedBytes": {
+            "toOrigin": 9234,
+            "fromOrigin": 44465
+          }
+        },
+        {
+          "id": "chat1896-9f86d9fb-473b-48ec-a9b5-ea32da7983e1",
+          "clockUncertaintyMs": 0.8067749999972875,
+          "actionNodeMs": 109879.3707849998,
+          "peerPaintMs": null,
+          "latePeerPaintMs": null,
+          "localEchoMs": 72.29999999981374,
+          "originObservedMs": 36.13980100020126,
+          "applied": null,
+          "executionId": "5383525a-a8a1-4b34-9915-59d764800a4a",
+          "originCursor": "WyJmZWE5OWE3Zi0wMWFiLTRkM2EtOWU3ZC1mYjVjZDVjNGFhYTIiLCI2YWVjYTE3NjhmZjY0NzYyYjFmNzM0NGQxMTZmYjA0NCIsMTU5LDFd",
+          "productRecordRequests": 5,
+          "livePageCommits": 0,
+          "shapedBytes": {
+            "toOrigin": 8517,
+            "fromOrigin": 44700
+          }
+        }
+      ],
+      "foreground": "fea99a7f-01ab-4d3a-9e7d-fb5cd5c4aaa2",
+      "followOrder": [
+        "11b0d993-6f97-406b-ab96-1df2bad07397",
+        "2a590c8d-7d5d-4e4d-8e12-a5679b04de11",
+        "96d78610-b3c0-4d6c-9bd1-671226cdc427",
+        "ac4523e7-e0e6-4a71-934c-881c7312b6df",
+        "e1dc7cbb-cbd0-4c1d-8ca6-e035471791c0",
+        "e7f78bf2-6d1a-498a-80aa-fca8cf5b5729",
+        "fea99a7f-01ab-4d3a-9e7d-fb5cd5c4aaa2",
+        "ff0fd5ab-5e50-417f-95c8-992574c447d2"
+      ],
+      "activeShapedConnections": 1,
+      "coldProductRefusals": 1,
+      "shapedConnections": 7,
+      "overflow": {
+        "position": "000000000000001A",
+        "applied": "0000000000000028",
+        "observedMs": 5554.2114960000035
+      },
+      "withdrawalObservedMs": 793.9883180000033,
+      "unrelatedAfterWithdrawalMs": 1295.903428000005,
+      "connectionDiagnostics": {
+        "total": 44,
+        "active": 1,
+        "reads": [
+          "2026-12-07T02:38:07.928587Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"11b0d993-6f97-406b-ab96-1df2bad07397\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:08.559095Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"2a590c8d-7d5d-4e4d-8e12-a5679b04de11\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:09.520074Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"96d78610-b3c0-4d6c-9bd1-671226cdc427\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:10.478271Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"ac4523e7-e0e6-4a71-934c-881c7312b6df\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:11.435622Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"e1dc7cbb-cbd0-4c1d-8ca6-e035471791c0\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:12.393331Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"e7f78bf2-6d1a-498a-80aa-fca8cf5b5729\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:13.348877Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"fea99a7f-01ab-4d3a-9e7d-fb5cd5c4aaa2\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:14.309743Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"ff0fd5ab-5e50-417f-95c8-992574c447d2\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:18.688538Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"11b0d993-6f97-406b-ab96-1df2bad07397\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:19.649125Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"2a590c8d-7d5d-4e4d-8e12-a5679b04de11\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:20.844596Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"96d78610-b3c0-4d6c-9bd1-671226cdc427\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:21.805586Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"ac4523e7-e0e6-4a71-934c-881c7312b6df\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:22.763835Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"e1dc7cbb-cbd0-4c1d-8ca6-e035471791c0\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:23.721779Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"e7f78bf2-6d1a-498a-80aa-fca8cf5b5729\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:24.677788Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"fea99a7f-01ab-4d3a-9e7d-fb5cd5c4aaa2\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:25.636242Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"ff0fd5ab-5e50-417f-95c8-992574c447d2\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:29.474480Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"11b0d993-6f97-406b-ab96-1df2bad07397\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:30.430927Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"2a590c8d-7d5d-4e4d-8e12-a5679b04de11\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:31.392594Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"96d78610-b3c0-4d6c-9bd1-671226cdc427\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:32.349834Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"ac4523e7-e0e6-4a71-934c-881c7312b6df\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:33.305482Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"e1dc7cbb-cbd0-4c1d-8ca6-e035471791c0\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:34.502061Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"e7f78bf2-6d1a-498a-80aa-fca8cf5b5729\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:35.456732Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"fea99a7f-01ab-4d3a-9e7d-fb5cd5c4aaa2\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:36.414405Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"ff0fd5ab-5e50-417f-95c8-992574c447d2\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:40.262733Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"11b0d993-6f97-406b-ab96-1df2bad07397\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:41.226301Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"2a590c8d-7d5d-4e4d-8e12-a5679b04de11\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:42.184392Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"96d78610-b3c0-4d6c-9bd1-671226cdc427\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:43.145153Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"ac4523e7-e0e6-4a71-934c-881c7312b6df\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:44.105665Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"e1dc7cbb-cbd0-4c1d-8ca6-e035471791c0\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:45.061302Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"e7f78bf2-6d1a-498a-80aa-fca8cf5b5729\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:46.021257Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"fea99a7f-01ab-4d3a-9e7d-fb5cd5c4aaa2\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:46.981091Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"ff0fd5ab-5e50-417f-95c8-992574c447d2\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:50.831289Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"11b0d993-6f97-406b-ab96-1df2bad07397\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:51.790454Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"2a590c8d-7d5d-4e4d-8e12-a5679b04de11\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:52.753440Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"96d78610-b3c0-4d6c-9bd1-671226cdc427\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:53.943663Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"ac4523e7-e0e6-4a71-934c-881c7312b6df\" error=Some(Subscription(Conversation(ConversationNotFound)))",
+          "2026-12-07T02:38:55.126287Z DEBUG nessa_client_core::retained: retained Product chat subscribe ended conversation=\"e1dc7cbb-cbd0-4c1d-8ca6-e035471791c0\" error=Some(Subscription(Conversation(ConversationNotFound)))"
+        ]
+      }
+    }
+  ],
+  "complete": true,
+  "summary": {
+    "samples": 8,
+    "missesAt5s": 8,
+    "withinTarget": 0,
+    "targetMs": 500,
+    "p50": null,
+    "p95": null,
+    "p99": null,
+    "unobservedLocalEcho": 0,
+    "unobservedOriginCommit": 0,
+    "unobservedDurableApply": 8
+  },
+  "browser": "153.0.8010.12"
+}

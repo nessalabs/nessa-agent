@@ -69,7 +69,7 @@ fn profile(seed: u8, owner: &str) -> AgentProfile {
         id: profile_id_from_entropy([seed; 10]),
         owner: GroupId::new(owner).unwrap(),
         name: ProfileName::new(format!("{owner} profile")).unwrap(),
-        agent: AgentId::Claude,
+        agent: AgentId::CLAUDE,
         model: ConversationModelId::new("claude-model").unwrap(),
         approval_mode: ConversationApprovalMode::Ask,
         connectors: Default::default(),

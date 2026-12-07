@@ -392,6 +392,7 @@ export type ProductShapeName =
   | "GrantsChanged"
   | "GrantsPageParams"
   | "GrantsSubscribeParams"
+  | "GrantsSubscribeResult"
   | "GrantsUnsubscribeParams"
   | "GroupChangeResult"
   | "GroupCreateParams"
@@ -932,7 +933,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "remote.add": ["RemoteGateway"],
   "remote.remove": ["RemoteGateway"],
   "remote.credential": ["RemoteCredentialResult"],
-  "grants.subscribe": ["ConversationSubscribeResult"],
+  "grants.subscribe": ["GrantsSubscribeResult"],
   "grants.page": null,
   "grants.unsubscribe": ["ConversationSubscribeResult"],
   "conversation.subscribe": ["ConversationSubscribeResult"],
@@ -1139,7 +1140,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   AgentAccountVariable:
     '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"value":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096}},"required":["name","value"]}',
   AgentDescription:
-    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"displayName":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"needsSignIn":{"type":["boolean"]},"accountKinds":{"type":["array"],"items":{"$ref":"AgentAccountKind"},"minItems":1,"maxItems":3,"uniqueItems":true},"credential":{"type":["string"],"enum":["native","kept"]},"nativeHooks":{"type":["boolean"]},"hasMock":{"type":["boolean"]},"terminalSignIn":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"usageLimits":{"type":["boolean"]},"offeredAtSetup":{"type":["boolean"]},"catalogProvider":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"asksBeforeEveryTool":{"type":["boolean"]},"mark":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"figure":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"signInArt":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"keyHint":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":512},"terminalApps":{"type":["array"],"items":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"maxItems":8,"uniqueItems":true},"bundledEntry":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":512},"bundledModel":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"folderVariable":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128}},"required":["name","displayName","needsSignIn","accountKinds","credential","nativeHooks","hasMock","terminalSignIn","usageLimits","offeredAtSetup","catalogProvider","asksBeforeEveryTool","mark","signInArt","terminalApps"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"displayName":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"needsSignIn":{"type":["boolean"]},"accountKinds":{"type":["array"],"items":{"$ref":"AgentAccountKind"},"minItems":1,"maxItems":3,"uniqueItems":true},"credential":{"type":["string"],"enum":["native","kept"]},"nativeHooks":{"type":["boolean"]},"hasMock":{"type":["boolean"]},"terminalSignIn":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"usageLimits":{"type":["boolean"]},"offeredAtSetup":{"type":["boolean"]},"catalogProvider":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"asksBeforeEveryTool":{"type":["boolean"]},"mark":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"figure":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"signInArt":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"keyHint":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":512},"terminalApps":{"type":["array"],"items":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"maxItems":8,"uniqueItems":true},"bundledEntry":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":512},"bundledModel":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"folderVariable":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"composerDefaultModel":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["name","displayName","needsSignIn","accountKinds","credential","nativeHooks","hasMock","terminalSignIn","usageLimits","offeredAtSetup","catalogProvider","asksBeforeEveryTool","mark","signInArt","terminalApps"]}',
   AgentInstallOffer:
     '{"type":["object"],"additionalProperties":false,"properties":{"agent":{"$ref":"InstallableAgent"},"version":{"type":["string"],"minLength":1,"x-utf8MaxBytes":128},"archiveBytes":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"installed":{"type":["boolean"]}},"required":["agent","version","archiveBytes","installed"]}',
   AgentInstallOptionsResult:
@@ -1860,7 +1861,9 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   GrantsPageParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"subscriptionId":{"$ref":"ConversationSubscriptionId"},"snapshotId":{"type":["string"],"minLength":1,"maxLength":20,"pattern":"^[1-9][0-9]{0,19}$"},"after":{"$ref":"GrantStreamCursor"}},"required":["subscriptionId","snapshotId"]}',
   GrantsSubscribeParams:
-    '{"type":["object"],"additionalProperties":false,"properties":{"after":{"$ref":"GrantStreamCursor"}},"required":[]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"after":{"$ref":"GrantStreamCursor"},"requestLivePage":{"type":["boolean"]}},"required":[]}',
+  GrantsSubscribeResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"subscriptionId":{"$ref":"ConversationSubscriptionId"},"livePage":{"type":["boolean"]}},"required":["subscriptionId"]}',
   GrantsUnsubscribeParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"subscriptionId":{"$ref":"ConversationSubscriptionId"}},"required":["subscriptionId"]}',
   GroupChangeResult:

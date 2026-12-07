@@ -68,4 +68,7 @@ impl ErrorReading for Opencode {
     fn rate_limit_report<'a>(&self, update: &'a Value) -> Option<&'a Value> {
         StandardAcp.rate_limit_report(update)
     }
+    fn declared_tool_name<'a>(&self, params: &'a Value) -> Option<&'a str> {
+        StandardAcp.declared_tool_name(params)
+    }
 }

@@ -100,7 +100,7 @@ fn conversation(deleted: bool) -> Conversation {
             1,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
     );
@@ -224,7 +224,7 @@ async fn a_grants_note_waits_while_its_conversation_cannot_be_read() {
             1,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
     );

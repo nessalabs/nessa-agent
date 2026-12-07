@@ -107,7 +107,7 @@ fn historical(id: ConversationId) -> Conversation {
             7,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("test").unwrap(),
         ConversationApprovalMode::Ask,
     )

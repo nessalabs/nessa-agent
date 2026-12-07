@@ -71,6 +71,9 @@ pub struct AgentDescriptor {
     pub key_hint: Option<&'static str>,
     /// The names its program reports itself by inside a terminal.
     pub terminal_apps: &'static [&'static str],
+    /// The catalog model a new chat's composer starts on when this agent is
+    /// the first one offered, when that differs from the catalog's first.
+    pub composer_default_model: Option<&'static str>,
 }
 
 /// Who keeps the credential an agent runs with.

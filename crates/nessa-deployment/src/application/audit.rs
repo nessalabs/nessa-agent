@@ -5,6 +5,7 @@ pub const DEPLOYMENT_RECREATED: &str = "deployment.recreated";
 pub const DEPLOYMENT_RESTORED: &str = "deployment.restored";
 pub const DEPLOYMENT_SANDBOXES_DESTROYED: &str = "deployment.sandboxes_destroyed";
 pub const DEPLOYMENT_SANDBOX_CA_IMPORTED: &str = "deployment.sandbox_ca_imported";
+pub const DEPLOYMENT_BOAT_KEY_SET: &str = "deployment.boat_key_set";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AuditEvent {

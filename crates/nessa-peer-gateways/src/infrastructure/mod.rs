@@ -7,6 +7,7 @@ mod audit;
 mod commands;
 mod connector;
 mod lan;
+mod live_record;
 mod poller;
 mod records;
 pub use audit::{DurablePeerAudit, AUDIT_HEADROOM, AUDIT_QUEUE};
@@ -19,6 +20,7 @@ pub use lan::{
     payload_from_registration, platform_lan_announcer, registration_properties, LanAnnouncer,
     LanRegistration, PEER_SERVICE,
 };
+pub use live_record::{LiveRecordView, PeerLiveRecordSelection};
 pub use poller::{
     open_granted, read_granted_artifact, PeerPoller, PollInputs, PollPolicy, POLL_BACKOFF_CAP,
     POLL_INTERVAL, READS_AT_ONCE, READ_BUDGET, WITHDRAWN_PER_READ,

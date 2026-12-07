@@ -165,7 +165,7 @@ mod tests {
 
     #[test]
     fn default_is_built_in_and_shared() {
-        let agent = AgentId::Claude;
+        let agent = AgentId::CLAUDE;
         assert_eq!(
             AgentAccount::added(
                 AgentAccountId::default_account(),

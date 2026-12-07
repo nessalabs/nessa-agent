@@ -1,4 +1,4 @@
-import { createContext, type ReactNode } from "react"
+import { createContext, useContext, type ReactNode } from "react"
 import { useFeature } from "../../app-mode"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import type { UsageGateway } from "../adapters/usage-gateway"
@@ -25,4 +25,8 @@ export function TeamsProvider({
       </UsageContext.Provider>
     </TeamsContext.Provider>
   )
+}
+
+export function useUsageAccess() {
+  return useContext(LimitsContext).access
 }

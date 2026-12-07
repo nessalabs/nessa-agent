@@ -137,7 +137,7 @@ fn sessions_with(
     fixture: &Fixture,
     devices: Arc<dyn DeviceCredentials>,
 ) -> Arc<dyn ProtectedSessions> {
-    sessions_on(fixture, devices, conversation_store(fixture))
+    sessions_on(fixture, devices, conversation_store(fixture), false)
 }
 /// The fixture's conversation store, which a native session reads.
 fn conversation_store(fixture: &Fixture) -> Arc<LocalConversationStore> {
@@ -166,6 +166,7 @@ fn sessions_on(
     fixture: &Fixture,
     devices: Arc<dyn DeviceCredentials>,
     metadata: Arc<LocalConversationStore>,
+    record_mounted: bool,
 ) -> Arc<NativeSessions> {
     let state = ProductRouteState::new(
         ResourceId::new("gateway").unwrap(),
@@ -198,7 +199,10 @@ fn sessions_on(
         Id::new("gateway").unwrap(),
     )))
     .with_record_source(Arc::new(PrunedRecords));
-    Arc::new(NativeSessions::new(state, devices))
+    Arc::new(
+        NativeSessions::new(state, devices)
+            .with_record_mount(Some(record_mounted), fixture.registry.clone()),
+    )
 }
 
 /// One device paired to Active through the listener: its private state, which
@@ -446,6 +450,7 @@ async fn a_phone_paired_by_code_reads_every_owned_conversation() {
         &fixture,
         Arc::new(Devices(fixture.registry.clone())),
         metadata.clone(),
+        false,
     );
     let (address, stop, listener, _) = fixture.listener_serving(Some(sessions)).await;
     let phone = pair_as(
@@ -469,7 +474,7 @@ async fn a_phone_paired_by_code_reads_every_owned_conversation() {
             1,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("model").unwrap(),
         ConversationApprovalMode::Ask,
     );
@@ -723,6 +728,7 @@ async fn an_environment_is_paired_but_never_shared_with() {
         &fixture,
         Arc::new(Devices(fixture.registry.clone())),
         metadata.clone(),
+        false,
     );
     let (address, stop, listener, _) = fixture.listener_serving(Some(sessions)).await;
     let environment = pair_as(
@@ -761,7 +767,7 @@ async fn an_environment_is_paired_but_never_shared_with() {
             1,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("model").unwrap(),
         ConversationApprovalMode::Ask,
     );
@@ -821,6 +827,7 @@ async fn k3_a_worker_reads_nothing_on_the_gateway_it_serves() {
         &fixture,
         Arc::new(Devices(fixture.registry.clone())),
         metadata.clone(),
+        false,
     );
     let (address, stop, listener, _) = fixture.listener_serving(Some(sessions)).await;
     let worker = pair_as(&fixture, address, "worker", ConsentClass::PeerEnvironment).await;
@@ -838,7 +845,7 @@ async fn k3_a_worker_reads_nothing_on_the_gateway_it_serves() {
             1,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("model").unwrap(),
         ConversationApprovalMode::Ask,
     );
@@ -950,6 +957,7 @@ async fn a_peer_reads_only_what_it_was_granted() {
         &fixture,
         Arc::new(Devices(fixture.registry.clone())),
         metadata.clone(),
+        false,
     );
     let (address, stop, listener, _) = fixture.listener_serving(Some(sessions)).await;
     let peer = pair_as(&fixture, address, "peer", ConsentClass::PeerRead).await;
@@ -968,7 +976,7 @@ async fn a_peer_reads_only_what_it_was_granted() {
                 1,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("model").unwrap(),
             ConversationApprovalMode::Ask,
         )
@@ -1532,6 +1540,7 @@ async fn an_idle_record_carrier_uses_product_wake_while_status_and_product_keep_
         &fixture,
         Arc::new(Devices(fixture.registry.clone())),
         metadata.clone(),
+        true,
     );
     let connections = Arc::new(
         NativeEnrollmentConnections::new(
@@ -1570,7 +1579,7 @@ async fn an_idle_record_carrier_uses_product_wake_while_status_and_product_keep_
             1,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("model").unwrap(),
         ConversationApprovalMode::Ask,
     );

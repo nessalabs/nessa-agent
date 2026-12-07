@@ -389,6 +389,32 @@ fn a_held_quota_outlasts_a_stop_or_a_lost_connection() {
     }
 }
 
+#[test]
+fn a_held_quota_outranks_another_storage_failure_in_either_order() {
+    for (first, later) in [
+        (ReadFailure::Quota, ReadFailure::Cache),
+        (ReadFailure::Cache, ReadFailure::Quota),
+    ] {
+        assert_eq!(
+            held_read_failure(Some(first), Some(later)),
+            Some(ReadFailure::Quota)
+        );
+    }
+}
+
+#[test]
+fn a_spent_budget_with_progress_keeps_a_held_storage_failure() {
+    for held in [ReadFailure::Quota, ReadFailure::Cache] {
+        for interrupt in [ReadFailure::Unreachable, ReadFailure::Stopped] {
+            let failure = read_failure_with_held_storage(interrupt, Some(held));
+            assert_eq!(
+                read_end(Err(failure), false, true, true),
+                ReadEnd::Failed(held)
+            );
+        }
+    }
+}
+
 fn progress(completed: u64, generation: u64) -> CatalogueProgress {
     let id = |text: &str| Id::new(text).unwrap();
     CatalogueProgress {
@@ -959,6 +985,336 @@ fn open_cache(clock: Arc<dyn MonotonicClock>) -> (tempfile::TempDir, RetainedCac
     (root, cache)
 }
 
+#[cfg(feature = "joined-record-pilot")]
+#[tokio::test]
+async fn a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages() {
+    warm_focused_read(FocusedReadCase::Complete).await;
+}
+
+#[cfg(feature = "joined-record-pilot")]
+#[tokio::test]
+async fn a_catalogue_refresh_continues_only_when_the_record_refusal_keeps_its_connection() {
+    use nessa_protocol::product::generated::product_method;
+
+    for method in [
+        product_method::CONVERSATION_RECORDS_HEAD,
+        product_method::CONVERSATION_RECORDS_PAGE,
+    ] {
+        for refusal in [
+            RecordReadErrorCode::SourcePreparing,
+            RecordReadErrorCode::WrongOwner,
+            RecordReadErrorCode::Forbidden,
+        ] {
+            warm_focused_read(FocusedReadCase::Refused(method, refusal)).await;
+        }
+    }
+}
+
+#[cfg(feature = "joined-record-pilot")]
+#[tokio::test]
+async fn a_focused_cache_error_outlasts_a_catalogue_disconnect() {
+    warm_focused_read(FocusedReadCase::CatalogueInterrupted {
+        budget_expired: false,
+    })
+    .await;
+}
+
+#[cfg(feature = "joined-record-pilot")]
+#[tokio::test]
+async fn a_focused_cache_error_outlasts_the_catalogue_budget_after_a_page_commits() {
+    warm_focused_read(FocusedReadCase::CatalogueInterrupted {
+        budget_expired: true,
+    })
+    .await;
+}
+
+#[cfg(feature = "joined-record-pilot")]
+#[derive(Clone, Copy)]
+enum FocusedReadCase {
+    Complete,
+    Refused(&'static str, RecordReadErrorCode),
+    CatalogueInterrupted { budget_expired: bool },
+}
+
+#[cfg(feature = "joined-record-pilot")]
+async fn warm_focused_read(case: FocusedReadCase) {
+    use crate::read_only_sync::infrastructure::{
+        cache::fixtures::{plan, source_long_pending_records, source_records},
+        gateway::tests::session::{connect, peer, request, send, PeerSocket},
+    };
+    use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+    use nessa_protocol::conversation::domain::{
+        conversation_catalogue_schema, conversation_catalogue_stream,
+    };
+    use nessa_protocol::product::{
+        generated::product_method,
+        passive_read::wire_scope,
+        record_read::{decode_page_request, encode_page},
+    };
+    use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
+    use nessa_sync::replication::{
+        application::ReplicaStore,
+        catalogue::CatalogueStore,
+        domain::{Page, Record},
+    };
+    use serde_json::{json, Value};
+    use std::sync::mpsc;
+
+    fn respond(socket: &mut PeerSocket, ask: &RequestFrame, body: Value) {
+        send(
+            socket,
+            OutgoingMessage::Response(ResponseFrame::success(&ask.id, &body).unwrap()),
+        );
+    }
+
+    fn answer_record_head(socket: &mut PeerSocket, scope: &Scope, head: u64) {
+        let ask = request(socket);
+        assert_eq!(ask.method, product_method::CONVERSATION_RECORDS_HEAD);
+        respond(
+            socket,
+            &ask,
+            json!({"scope": wire_scope(scope), "head": head.to_string()}),
+        );
+    }
+
+    fn answer_page(socket: &mut PeerSocket, after: u64, record: Record) {
+        let ask = request(socket);
+        assert_eq!(ask.method, product_method::CONVERSATION_RECORDS_PAGE);
+        let requested =
+            decode_page_request(&serde_json::from_value(ask.params["request"].clone()).unwrap())
+                .unwrap();
+        assert_eq!(requested.after, after);
+        let text = encode_page(
+            &ask.id,
+            &requested,
+            Page {
+                request: requested.clone(),
+                records: vec![record],
+            },
+        )
+        .unwrap();
+        let reply: Value = serde_json::from_str(&text).unwrap();
+        respond(socket, &ask, reply["payload"].clone());
+    }
+
+    let clock = Arc::new(Moved(std::sync::atomic::AtomicU64::new(0)));
+    let (root, mut cache) = open_cache(clock.clone());
+    let (source, mut records) = if matches!(case, FocusedReadCase::Refused(..)) {
+        source_records(root.path()).await
+    } else {
+        source_long_pending_records(root.path()).await
+    };
+    let receiver = Id::new("receiver").unwrap();
+    let origin = Id::new("gateway").unwrap();
+    let epoch = Id::new("epoch-3").unwrap();
+    let scope = Scope::new(
+        receiver.clone(),
+        origin.clone(),
+        source.stream().clone(),
+        source.incarnation().clone(),
+        source.schema().clone(),
+        epoch.clone(),
+    );
+    for record in &mut records {
+        record.scope = scope.clone();
+    }
+    let head = records.last().unwrap().position;
+    if !matches!(case, FocusedReadCase::Refused(..)) {
+        assert!(head > 6);
+    }
+    cache
+        .cache
+        .apply(plan(&scope, 0, vec![records.remove(0)]))
+        .unwrap();
+    cache
+        .cache
+        .commit_grant_entries(
+            receiver.as_str(),
+            "grant-log",
+            1,
+            &[(
+                scope.stream().as_str().to_owned(),
+                false,
+                Some("read".to_owned()),
+                1,
+            )],
+        )
+        .unwrap();
+    let owner = Owner::person(
+        OrganizationId::new("org").unwrap(),
+        PrincipalId::new("owner").unwrap(),
+    );
+    let catalogue = Scope::new(
+        receiver.clone(),
+        origin,
+        conversation_catalogue_stream(&owner),
+        Id::new("catalogue-incarnation").unwrap(),
+        conversation_catalogue_schema(),
+        epoch,
+    );
+    CatalogueStore::begin(&mut cache.cache, &catalogue, None, 1).unwrap();
+    let rule = FollowRule::new(vec![scope.stream().as_str().to_owned()], FOLLOW_KEEP_MAX).unwrap();
+    let selection = GrantLiveSelection {
+        scope: scope.clone(),
+        lifetime: ReadStop::new(),
+    };
+    cache.select_live_grants(move || Some(selection.clone()));
+
+    if matches!(case, FocusedReadCase::CatalogueInterrupted { .. }) {
+        nessa_local_database::rusqlite::Connection::open(root.path().join("cache/cache.sqlite3"))
+            .unwrap()
+            .execute_batch(
+                "CREATE TRIGGER refuse_third_record BEFORE INSERT ON transcript_records
+                 WHEN NEW.position = X'0000000000000003'
+                 BEGIN SELECT RAISE(ABORT, 'injected write failure'); END;",
+            )
+            .unwrap();
+    }
+
+    let next_record = records.get(4).cloned();
+    let first_scope = scope.clone();
+    let catalogue_scope = catalogue.clone();
+    let (endpoint, gateway) = peer(move |socket| {
+        let first = request(socket);
+        assert_eq!(first.method, product_method::CONVERSATION_CATALOGUE_HEAD);
+        respond(
+            socket,
+            &first,
+            json!({"scope": wire_scope(&catalogue), "head":"2"}),
+        );
+        match case {
+            FocusedReadCase::Refused(method, error) => {
+                if method == product_method::CONVERSATION_RECORDS_PAGE {
+                    answer_record_head(socket, &first_scope, head);
+                }
+                let failed = request(socket);
+                assert_eq!(failed.method, method);
+                send(
+                    socket,
+                    OutgoingMessage::Response(ResponseFrame::failure(
+                        &failed.id,
+                        error.as_str(),
+                        "one conversation",
+                    )),
+                );
+                if error == RecordReadErrorCode::Forbidden {
+                    assert!(request_quiet(socket).is_none());
+                    return;
+                }
+            }
+            FocusedReadCase::CatalogueInterrupted { budget_expired } => {
+                for (after, record) in (1..=2).zip(records) {
+                    answer_record_head(socket, &first_scope, head);
+                    answer_page(socket, after, record);
+                }
+                let metadata = request(socket);
+                assert_eq!(metadata.method, product_method::CONVERSATION_CATALOGUE_HEAD);
+                if budget_expired {
+                    clock.0.store(5_000, Ordering::SeqCst);
+                }
+                return;
+            }
+            FocusedReadCase::Complete => {
+                for (after, record) in (1..=4).zip(records) {
+                    answer_record_head(socket, &first_scope, head);
+                    answer_page(socket, after, record);
+                }
+            }
+        }
+        for _ in 0..2 {
+            let metadata = request(socket);
+            assert_eq!(metadata.method, product_method::CONVERSATION_CATALOGUE_HEAD);
+            respond(
+                socket,
+                &metadata,
+                json!({"scope": wire_scope(&catalogue), "head":"2"}),
+            );
+        }
+        let manifest = request(socket);
+        assert_eq!(
+            manifest.method,
+            product_method::CONVERSATION_CATALOGUE_MANIFEST
+        );
+        respond(
+            socket,
+            &manifest,
+            json!({"request": manifest.params["request"], "entries": [], "hasMore": false}),
+        );
+        let metadata = request(socket);
+        assert_eq!(metadata.method, product_method::CONVERSATION_CATALOGUE_HEAD);
+        respond(
+            socket,
+            &metadata,
+            json!({"scope": wire_scope(&catalogue), "head":"2"}),
+        );
+    });
+    let (outcome, retained) = cache.read_followed(
+        endpoint.reader_access(),
+        FollowedRead {
+            rule: &rule,
+            recovering: true,
+        },
+        &ReadStop::new(),
+        Duration::from_secs(5),
+        16,
+        &mut Vec::new(),
+    );
+    gateway.join().unwrap();
+    let progress = CatalogueStore::progress(&mut cache.cache, &catalogue_scope)
+        .unwrap()
+        .unwrap();
+    match case {
+        FocusedReadCase::Refused(_, RecordReadErrorCode::Forbidden) => {
+            assert_eq!(outcome, Err(ReadFailure::Refused));
+            assert_eq!(progress.completed, 0);
+        }
+        FocusedReadCase::CatalogueInterrupted { .. } => {
+            assert_eq!(outcome, Err(ReadFailure::Cache));
+            assert!(retained);
+            assert_eq!(progress.completed, 0);
+        }
+        _ => {
+            assert!(outcome.unwrap().complete);
+            assert_eq!(progress.completed, 1);
+        }
+    }
+    assert_eq!(
+        cache.cache.grant_cursor(receiver.as_str()).unwrap(),
+        Some(("grant-log".to_owned(), 1))
+    );
+    let advanced = cache.transcript_progress(&scope).unwrap().downloaded;
+    match case {
+        FocusedReadCase::Refused(..) => {
+            assert_eq!(advanced, 1);
+            return;
+        }
+        FocusedReadCase::CatalogueInterrupted { .. } => {
+            assert_eq!(advanced, 2);
+            return;
+        }
+        FocusedReadCase::Complete => assert_eq!(advanced, 5),
+    }
+
+    let conversation = ConversationId::new(scope.stream().as_str()).unwrap();
+    let next_scope = scope.clone();
+    let (release, wait) = mpsc::channel();
+    let (endpoint, gateway) = peer(move |socket| {
+        for _ in 0..4 {
+            answer_record_head(socket, &next_scope, head);
+        }
+        answer_page(socket, 5, next_record.unwrap());
+        wait.recv_timeout(Duration::from_secs(3)).unwrap();
+    });
+    let connection = GatewayConnection::new(connect(&endpoint));
+    assert_eq!(
+        cache.records_bounded(&connection, &receiver, 3, conversation, false, 1),
+        Ok(Conversation::Read { complete: false }),
+    );
+    assert_eq!(cache.transcript_progress(&scope).unwrap().downloaded, 6);
+    release.send(()).unwrap();
+    gateway.join().unwrap();
+}
+
 /// A budget that cancels the grant wait, or the transcript copy that follows
 /// a frame, is unreachable. A caller stop stays stopped. Neither moves the
 /// committed cursor.
@@ -1185,4 +1541,63 @@ fn request_quiet(
 ) -> Option<nessa_protocol::protocol::RequestFrame> {
     let text = socket.read_text()?;
     nessa_protocol::protocol::RequestFrame::decode(&text).ok()
+}
+
+#[test]
+fn focusing_live_with_backfill_trims_two_views_and_counts_the_pending_open() {
+    use crate::read_only_sync::infrastructure::gateway::tests::session::{connect, peer, request};
+
+    let mut peers = Vec::new();
+    let mut chats = FollowedChats::default();
+    let focused = "8e024fc9-0c9d-4952-8427-bcb2b3b07f8f";
+    for conversation in [
+        focused, "quiet-1", "quiet-2", "quiet-3", "quiet-4", "quiet-5",
+    ] {
+        let (endpoint, gateway) = peer(|socket| while socket.read_text().is_some() {});
+        chats.adopt_view(conversation, connect(&endpoint));
+        chats.views.last_mut().unwrap().pending = false;
+        peers.push(gateway);
+    }
+    let (started, subscribed) = std::sync::mpsc::channel();
+    let (opening, opening_peer) = peer(move |socket| {
+        let asked = request(socket);
+        assert_eq!(asked.method, "conversation.subscribe");
+        started.send(()).unwrap();
+        while socket.read_text().is_some() {}
+    });
+    std::thread::scope(|workers| {
+        let stop = ReadStop::new();
+        let ending = Arc::new(Stopping::new(stop.clone(), Arc::new(Still), u64::MAX));
+        let mut chats = chats;
+        chats.opening = Some(
+            chat_open::PendingOpen::start(
+                workers,
+                opening.reader_access(),
+                &ending,
+                Arc::new(AtomicBool::new(false)),
+                (focused.to_owned(), "read".to_owned(), 1),
+                ConversationId::new(focused).unwrap(),
+            )
+            .unwrap(),
+        );
+        assert_eq!(
+            chats.views.len() + 1,
+            native_follow_chat_slots(false, false)
+        );
+        subscribed.recv_timeout(Duration::from_secs(3)).unwrap();
+        let slots = native_follow_chat_slots(true, true);
+        chats.trim_to_slots(slots, Some(focused));
+        assert_eq!(chats.views.len() + 1, slots);
+        assert!(chats.opening.is_some());
+        assert!(chats.views.iter().any(|view| view.conversation == focused));
+        assert!(!chats
+            .views
+            .iter()
+            .any(|view| ["quiet-4", "quiet-5"].contains(&view.conversation.as_str())));
+        stop.stop();
+    });
+    for gateway in peers {
+        gateway.join().unwrap();
+    }
+    opening_peer.join().unwrap();
 }

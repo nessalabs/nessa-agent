@@ -776,7 +776,7 @@
       "params": "GrantsSubscribeParams",
       "grant": "conversation.write",
       "lane": "requests",
-      "result": "ConversationSubscribeResult"
+      "result": "GrantsSubscribeResult"
     },
     "grants.page": {
       "params": "GrantsPageParams",
