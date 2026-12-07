@@ -53,6 +53,8 @@ pub enum RecordCarrierMode {
     Head,
     /// Bind and read one bounded Page, including its advisory Head.
     Page,
+    /// A live-capable peer can park one bounded page read from its durable position.
+    LivePage,
 }
 
 /// Untrusted first-envelope selectors for the native v1 record carrier.

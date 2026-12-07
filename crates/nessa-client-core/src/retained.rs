@@ -86,7 +86,7 @@ use nessa_sync::replication::{
 pub(crate) use relay::race;
 #[cfg(feature = "joined-record-pilot")]
 pub(crate) use relay::TokioJoinedDial;
-use relay::{connect_any, relay_leg, RelayRoute};
+use relay::{connect_any, dial_with_relay, relay_leg, RelayRoute};
 use std::cell::Cell;
 use std::io::{self, ErrorKind, Read, Result as IoResult, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream};
@@ -619,6 +619,12 @@ pub fn dial_gateway(
     )
 }
 
+enum SocketRoute {
+    PreferDirect,
+    #[cfg(feature = "joined-record-pilot")]
+    Selected,
+}
+
 struct StoppableConnector {
     /// The read's stop and its budget on the injected clock.
     ending: Arc<Stopping>,
@@ -630,12 +636,17 @@ struct StoppableConnector {
 }
 impl GatewayConnector for StoppableConnector {
     fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<Box<dyn GatewayStream>> {
-        self.connect_socket(address, timeout)
+        self.connect_socket(address, timeout, SocketRoute::PreferDirect)
             .map(|socket| Box::new(socket) as Box<dyn GatewayStream>)
     }
 }
 impl StoppableConnector {
-    fn connect_socket(&self, address: SocketAddr, timeout: Duration) -> IoResult<Socket> {
+    fn connect_socket(
+        &self,
+        address: SocketAddr,
+        timeout: Duration,
+        selection: SocketRoute,
+    ) -> IoResult<Socket> {
         // A dial itself cannot be stopped; it is bounded by `timeout`, at
         // most [`HANDSHAKE`]. With a relay the race between the two dials
         // asks the stop and the injected clock's budget as it waits.
@@ -647,8 +658,10 @@ impl StoppableConnector {
             Some(route) => {
                 let route = route.clone();
                 let offline = offline.clone();
-                race(
-                    move |left| TcpStream::connect_timeout(&address, left),
+                let direct = matches!(selection, SocketRoute::PreferDirect)
+                    .then_some(move |left| TcpStream::connect_timeout(&address, left));
+                dial_with_relay(
+                    direct,
                     move |left| {
                         let joined = relay_leg(&route, left);
                         if let Err(error) = &joined {
@@ -778,6 +791,8 @@ impl GatewayStream for Socket {
 #[cfg(feature = "joined-record-pilot")]
 #[path = "retained/carrier.rs"]
 mod carrier;
+#[cfg(feature = "joined-record-pilot")]
+pub use carrier::{LiveRecordDelivery, RetainedLiveRecords};
 
 /// A complete frame continues the staged prefix only when it names the same
 /// snapshot. A replacement that fits in one frame would otherwise put the

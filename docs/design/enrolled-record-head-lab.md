@@ -176,3 +176,39 @@ The option selects the same Rust feature on device, simulator, and macOS
 and enables the matching Swift worker in the generated package. Omitting
 the option builds the stock native library and worker. A consuming app
 still has to explicitly select the development path for a warm conversation.
+
+## Live pages on the explicitly selected carrier
+
+The gateway must mount `native.recordCarrier`. An enrolled caller selects
+`mode: "livePage"` on the pinned channel and waits for explicit acceptance.
+The grantor admits the current receiver and conversation before installing the
+SDK's conversation-specific commit watch. Binding verifies the actual source.
+Both record head and page permissions are checked throughout each armed
+request, including after a missed wake and at fragment egress. The server
+rechecks an idle request every second and ends an empty read after two
+seconds, subject to source, authorization and native I/O deadlines.
+
+A warmed Rust peer can call `RetainedCache::open_live_records` and
+`retain_next`. The subscription borrows the existing cache. Each call reloads
+the durable position, gives credit for one bounded page, and validates, folds
+and commits the result in the ordinary SQLite transaction. An error retires
+the binding. Opening again loads the stored cursor.
+
+The development `joined-record-app` package also accepts
+`LiveDirect { pages }` and `LiveRelay { address, pages }` at
+`NativeDeviceSession::catch_up_owner_record`. These select the issued owner's
+existing enrollment, profile pin and held target before opening live delivery.
+A positive page budget permits successive arms on one record connection.
+The call returns after an idle page or the requested number of credits.
+Its existing five-second episode also bounds status, setup, waits and transfer.
+A failure after an earlier commit leaves that commit in the cache. The next
+operation reads the durable position. The existing Direct and Relay selections
+still request an ordinary fixed-target Page.
+
+The desktop grant follower continues to select Product through
+`RetainedCache::follow_grants`. Routing it here requires the grant-control
+connection to keep processing withdrawals while a chat read waits, a single
+writer for each retained scope, and the post-commit pane wake from #1895.
+Two-window commit-to-paint on matched direct and relay, along with the
+physical-device rollout in #1378, remain separate checks. To roll back,
+select the ordinary app route or leave the gateway carrier unmounted.
