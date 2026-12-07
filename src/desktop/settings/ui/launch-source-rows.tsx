@@ -9,8 +9,9 @@ import { LaunchSourcesContext } from "./settings-wiring"
  * agent's mock instead of its own program the next time Nessa starts. The
  * gateway reads the choice once at start, so a row whose choice differs from
  * what this run started says so, and Restart asks the gateway to start again. Another client
- * can change the choice, so the rows read it again when the window regains
- * focus or becomes visible.
+ * can change the choice, and a restart is a new connection, so the rows read
+ * it again when the connection comes back and when the window regains focus
+ * or becomes visible.
  */
 
 const note =
@@ -66,11 +67,13 @@ export function LaunchSourceRows() {
     const onVisible = () => {
       if (document.visibilityState === "visible") read()
     }
+    const stopReconnected = gateway.onReconnected(read)
     window.addEventListener("focus", onFocus)
     document.addEventListener("visibilitychange", onVisible)
     return () => {
       current = false
       latest.current = { kind: "read" }
+      stopReconnected()
       window.removeEventListener("focus", onFocus)
       document.removeEventListener("visibilitychange", onVisible)
     }

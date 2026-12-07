@@ -107,6 +107,19 @@ impl SelfRestart {
         self.hold(Some(command.to_owned()), report)
     }
 
+    /// Whether `command` holds the restart now, held or under way: a retry
+    /// of it asks this before it does anything else.
+    pub fn holds(&self, command: &str) -> bool {
+        let holder = self
+            .holder
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        *self.phase.borrow() != Phase::Stopping
+            && holder
+                .as_ref()
+                .is_some_and(|held| held.command.as_deref() == Some(command))
+    }
+
     fn hold(&self, command: Option<String>, report: RestartReport) -> Scheduled {
         let mut holder = self
             .holder
@@ -321,13 +334,17 @@ mod tests {
     #[test]
     fn a_retry_of_the_holding_command_is_told_it_holds_the_restart() {
         let restart = SelfRestart::default();
+        assert!(!restart.holds("r1"));
         assert_eq!(restart.schedule_for("r1", quiet()), Scheduled::Held);
+        assert!(restart.holds("r1") && !restart.holds("r2"));
         assert_eq!(restart.schedule_for("r1", quiet()), Scheduled::AlreadyHeld);
         assert_eq!(restart.schedule_for("r2", quiet()), Scheduled::Refused);
         assert!(!restart.schedule(quiet()));
         restart.request();
         assert_eq!(restart.schedule_for("r1", quiet()), Scheduled::AlreadyHeld);
+        assert!(restart.holds("r1"));
         restart.stop();
+        assert!(!restart.holds("r1"));
         assert_eq!(restart.schedule_for("r1", quiet()), Scheduled::Refused);
         let unnamed = SelfRestart::default();
         assert!(unnamed.schedule(quiet()));

@@ -161,3 +161,29 @@ it("asks the gateway to restart and reads it again until the agent runs its choi
     vi.useRealTimers()
   }
 })
+
+it("reads the rows again when the gateway connection comes back", async () => {
+  let rows: LaunchSourceRow[] = [
+    { agent: "codex", name: "Codex", stored: "mock", started: "default" },
+  ]
+  const listeners = new Set<() => void>()
+  const gateway: LaunchSourcesGateway = {
+    read: () => Promise.resolve({ ok: true, rows }),
+    set: () => Promise.resolve({ ok: true, applied: true }),
+    onReconnected: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    apply: () => Promise.resolve({ ok: true, restarting: true }),
+  }
+  await render(gateway)
+  expect(row("codex-launch-source")?.textContent).toContain("Mock after restart")
+  rows = [{ agent: "codex", name: "Codex", stored: "mock", started: "mock" }]
+  await act(async () => {
+    for (const listener of listeners) listener()
+  })
+  expect(row("codex-launch-source")?.textContent).toContain("Running the mock")
+  await act(async () => root.unmount())
+  expect(listeners.size).toBe(0)
+  root = createRoot(host)
+})
