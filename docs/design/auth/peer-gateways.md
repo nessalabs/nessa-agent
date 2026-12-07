@@ -1520,12 +1520,11 @@ sequenceDiagram
   once after 200–300 ms while keeping the original retry due after an eighth
   of the interval (3–4.5 s with the default interval). Both waits use the
   same jitter draw. If finding the peer still fails, including an incomplete
-  TLS handshake, the original retry
-  keeps its due time and failure count. The original retry checks the saved
-  pin again, and uses the ordinary
-  failure backoff. Each retry rechecks the enrolled peer and its grants.
-  Every wait is on the
-  injected monotonic clock and the jitter is drawn from injected entropy.
+  TLS handshake, the original retry keeps its due time and failure count.
+  The original retry checks the saved pin again and backs off normally after
+  failure. Each retry rechecks the enrolled peer and its grants. Every wait
+  is on the injected monotonic clock and the jitter is drawn from injected
+  entropy.
   `POLL_INTERVAL`, `POLL_BACKOFF_CAP`, `READ_BUDGET`, `READS_AT_ONCE` and
   `PREEMPT` are rows of [`limits.md`](../../limits.md).
 - **`peer.list` shows the reading.** Beside each pending or active peer:
@@ -1590,7 +1589,7 @@ original stop assertions are unchanged.
 | R28 | A peer kept with a relay whose address does not answer, and whose relay says it is not registered there; or says `NoAnswer` | `away`, backed off as `unreachable`, the cache kept; a relay's `NoAnswer` (a busy peer) or a timeout stays `unreachable` | `a_peer_whose_relay_says_it_is_offline_is_listed_away`; the relay's answer kept in `both_failing_is_the_relays_refusal` |
 | R17 | The wait after each cycle | The interval when settled, and when a peer is still pending after one soon retry; an eighth of it the first time a peer is seen pending, and when incomplete or stopped; doubling from the interval on each failure in a row; spread 80 to 120 percent; never past the cap; a failing entropy source draws the middle | `a_peer_seen_pending_is_read_again_soon_and_then_waits_the_interval`, `failures_double_the_wait_up_to_the_cap`, `jitter_spreads_a_wait_over_80_to_120_percent_and_the_cap_still_holds` |
 | R17a | A synced peer loses its transport while a chat is focused | The current enrollment may read early once, if it can start before the original retry is due. It takes the normal read slot and the peer's turn. A synced snapshot ends the early attempt and the follow stays up. | `a_focused_peer_retries_early_without_spending_its_original_retry` |
-| R17b | The early attempt fails to reach the peer, or cannot finish setting up before the original retry | The early attempt drains its worker and keeps the original deadline and failure count. The retry at that deadline backs off normally after failure. Once due, that retry may wait for the original attempt to give back its turn or for a read slot. | `a_focused_peer_retries_early_without_spending_its_original_retry` |
+| R17b | The early attempt fails to reach the peer, or cannot finish setting up before the original retry | The early attempt drains its worker and keeps the original deadline and failure count. The retry at that deadline backs off normally after failure. Once due, that retry may wait for the original attempt to give back its turn or for a read slot. | `a_focused_peer_retries_early_without_spending_its_original_retry`, `an_early_status_handshake_can_close_or_stall_without_spending_the_original_retry` |
 | R17c | Focus went away or the enrollment changed before early admission, or the early read gets an enrollment, authorization or other non-transport result | Skip the early attempt if it has no matching enrollment or focus. An authenticated or other non-transport result goes through the regular reporting, audit and cadence. | `only_a_synced_focused_follow_gets_one_short_retry_on_transport_loss` |
 | R29 | One peer's connection is accepted and never speaks, and another peer is enrolled while that connection is still held | The second peer is `synced` inside a wait shorter than the handshake deadline. The first peer's held connection is the same one | `a_slow_peer_does_not_hold_up_the_others` |
 | R29b | Both peers are enrolled, approved and granted records; both authenticated record sources are held; A is released only after C's live cycle is captured, and completes its first sync before final observation | A is already `synced` without waiting for another poll interval. The same captured C read remains active, with no replacement connection. Ending C before observation fails the concurrency proof even if a retained socket count is unchanged | `a_first_sync_completed_before_observation_is_not_lost`, `an_ended_peer_read_cannot_prove_concurrent_first_sync`, `an_unfinished_a_cannot_be_hidden_by_an_ended_c` |

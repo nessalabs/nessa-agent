@@ -12,7 +12,6 @@ use crate::infrastructure::{PeerRecords, AUDIT_DEADLINE};
 use futures_util::FutureExt;
 use nessa_auth::application::pairing::{GatewayKeyStore, PrivateKeyMaterial, PrivateStateError};
 use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::PrincipalId;
 use nessa_auth::domain::{
     pairing::{
         AttemptId, AttemptOutcome, ConsentClass, ConsentIntentId, DisclosedConsent, InvitationId,
@@ -20,6 +19,7 @@ use nessa_auth::domain::{
     },
     AudienceId, OrganizationId, Resource, ResourceId,
 };
+use nessa_auth::domain::{CredentialId, PrincipalId};
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -150,6 +150,134 @@ fn a_peer_first_admitted_at_the_original_due_time_gets_the_regular_attempt() {
     due.reschedule(&capped, 0, Pace::Reconnect(public_intent()), || MIDDLE);
     assert_eq!(due.at, 100);
     assert!(due.start(100).is_none());
+}
+
+#[tokio::test]
+async fn an_early_status_handshake_can_close_or_stall_without_spending_the_original_retry() {
+    use tokio::io::AsyncReadExt;
+    for stalls in [false, true] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let clock = Arc::new(Manual(AtomicU64::new(250)));
+        let root = tempfile::tempdir().unwrap();
+        let storage = root.path().join("gateway");
+        let peers = std::path::Path::new("peers");
+        nessa_local_storage::create_directory(&storage).unwrap();
+        nessa_local_storage::create_directory_beneath(&storage, peers).unwrap();
+        let wall = Arc::new(Ticks(AtomicU64::new(1)));
+        let records = Arc::new(
+            PeerRecords::open(
+                &storage,
+                peers,
+                Arc::new(SavedKey),
+                AudienceId::new("gateway").unwrap(),
+                wall.clone(),
+            )
+            .unwrap(),
+        );
+        let peer =
+            NativeIdentity::restore(PrivateKeyMaterial::new(zeroize::Zeroizing::new([8; 32])))
+                .unwrap();
+        let slot = records.enrolling(address, None);
+        let intent = public_intent();
+        slot.save_pending(&saved_key(), &peer.public_spki(), intent, None)
+            .unwrap();
+        slot.save_credential(
+            &CredentialId::new("credential").unwrap(),
+            &ResourceId::new("receiver").unwrap(),
+            intent,
+        )
+        .unwrap();
+        let [PeerEntry::Readable(record)] = <[PeerEntry; 1]>::try_from(records.list().unwrap())
+            .ok()
+            .unwrap()
+        else {
+            panic!("expected a readable active peer");
+        };
+        let entropy: EnrollmentEntropySource =
+            Arc::new(|| Box::new(nessa_auth::adapters::pairing::OsEntropy));
+        let (_stop, stopped) = watch::channel(false);
+        let shared = Shared {
+            commands: Arc::new(PeerCommands::new(
+                records,
+                clock.clone(),
+                Arc::new(FollowEvidence::default()),
+                Arc::new(crate::infrastructure::TcpPeerConnector),
+                entropy.clone(),
+            )),
+            inputs: PollInputs {
+                policy: POLICY,
+                wall,
+                entropy,
+                transcript_advanced: None,
+            },
+            stopped,
+        };
+        let mut due = Due::new(0);
+        due.reschedule(&POLICY, 0, Pace::Reconnect(intent), || MIDDLE);
+        let early = due.start(clock.0.load(Ordering::SeqCst)).unwrap();
+        let cycle = CycleStop::new();
+
+        let (advance, advanced) = tokio::sync::oneshot::channel();
+        let server = async {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            if stalls {
+                socket.read_u8().await.unwrap();
+                clock.0.store(early.original_at, Ordering::SeqCst);
+                let _ = advanced.await;
+            }
+        };
+        let status = async {
+            let mut changes = Vec::new();
+            let result = shared
+                .status(&record, &cycle, &mut changes, Some(early))
+                .await;
+            let _ = advance.send(());
+            assert!(changes.is_empty());
+            result
+        };
+        let (_, status) = tokio::time::timeout(Duration::from_secs(5), async {
+            tokio::join!(server, status)
+        })
+        .await
+        .expect("early status and its worker close");
+        let pace = match status {
+            Some(Err(Unread::ProbeExpired)) if stalls => Pace::ProbeDeferred,
+            Some(Err(
+                why
+                @ Unread::Status(NativeClientError::Handshake(PairingCryptoError::InvalidProof)),
+            )) if !stalls => why.retry_pace(Some(SyncState::Unreachable), || None),
+            _ => panic!("expected early status to expire or return the incomplete TLS proof"),
+        };
+        due.reschedule(&POLICY, clock.0.load(Ordering::SeqCst), pace, || {
+            panic!("keeps the original jitter")
+        });
+        assert_eq!(due.at, early.original_at);
+        assert!(due.start(early.original_at).is_none());
+    }
+}
+
+fn saved_key() -> PrivateKeyMaterial {
+    PrivateKeyMaterial::new(zeroize::Zeroizing::new([9; 32]))
+}
+
+struct SavedKey;
+impl GatewayKeyStore for SavedKey {
+    fn restore_gateway_key(
+        &self,
+        _: &AudienceId,
+        _: &dyn Clock,
+    ) -> Result<Option<PrivateKeyMaterial>, PrivateStateError> {
+        Ok(Some(saved_key()))
+    }
+    fn save_gateway_key(
+        &self,
+        _: &PrivateKeyMaterial,
+        _: &AudienceId,
+        _: &dyn Clock,
+    ) -> Result<(), PrivateStateError> {
+        Err(PrivateStateError::Unavailable)
+    }
 }
 
 #[test]
