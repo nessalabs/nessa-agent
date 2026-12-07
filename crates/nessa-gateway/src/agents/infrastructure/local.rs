@@ -9,7 +9,7 @@ use crate::agents::application::{
 };
 use crate::agents::domain::SignInVersion;
 use crate::agents::infrastructure::credentials;
-use crate::agents::infrastructure::vendors::{self, SignIn};
+use crate::agents::infrastructure::vendors::{self, CredentialsFile, SignIn};
 use nessa_protocol::agents::AgentId;
 use sha2::{Digest, Sha256};
 
@@ -95,13 +95,14 @@ impl LocalAgentProbe {
     }
 
     /// Ask this agent's credentials file, wherever its vendor puts it. Nowhere
-    /// to look is a question that was never asked, not a sign-in ruled out.
-    fn credentials_file(sign_in: &SignIn) -> Result<bool, ProbeFailure> {
-        let path = sign_in
-            .credentials
-            .as_deref()
-            .ok_or(ProbeFailure::NothingToAsk)?;
-        credentials::credentials_file(path)
+    /// to look is a question that was never asked, not a sign-in ruled out; an
+    /// agent that keeps no file has no such question, which is `None`.
+    fn credentials_file(sign_in: &SignIn) -> Option<Result<bool, ProbeFailure>> {
+        match &sign_in.credentials {
+            CredentialsFile::NotUsed => None,
+            CredentialsFile::Nowhere => Some(Err(ProbeFailure::NothingToAsk)),
+            CredentialsFile::At(path) => Some(credentials::credentials_file(path)),
+        }
     }
 }
 
@@ -122,10 +123,11 @@ impl AgentProbe for LocalAgentProbe {
                 return Some(SignInVersion::new(format!("nessa:{}", hex::encode(digest))));
             }
         }
-        if Self::credentials_file(sign_in) == Ok(true) {
-            let path = sign_in.credentials.as_deref()?;
-            return credentials::file_version(path)
-                .map(|mark| SignInVersion::new(format!("file:{mark}")));
+        if let CredentialsFile::At(path) = &sign_in.credentials {
+            if Self::credentials_file(sign_in) == Some(Ok(true)) {
+                return credentials::file_version(path)
+                    .map(|mark| SignInVersion::new(format!("file:{mark}")));
+            }
         }
         sign_in
             .vendor_version
@@ -187,8 +189,10 @@ impl LocalAgentProbe {
                 Err(_) => return Err(ProbeFailure::Unanswered),
             }
         }
-        if holds(&mut unanswered, Self::credentials_file(sign_in)) {
-            return Ok(true);
+        if let Some(file) = Self::credentials_file(sign_in) {
+            if holds(&mut unanswered, file) {
+                return Ok(true);
+            }
         }
         if let Some(store) = sign_in.vendor_store {
             if holds(&mut unanswered, store(self.launch_files.get(&agent))) {
