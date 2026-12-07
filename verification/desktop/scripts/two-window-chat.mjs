@@ -1,14 +1,7 @@
 #!/usr/bin/env node
 import { createHash, randomUUID } from "node:crypto"
 import { join, resolve } from "node:path"
-import {
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs"
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { cpus, arch, release, tmpdir } from "node:os"
 import { execFileSync } from "node:child_process"
 import { parseArgs } from "node:util"
