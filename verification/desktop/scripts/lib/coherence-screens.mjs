@@ -509,6 +509,36 @@ export const screens = [
     },
     sources: ["src/desktop/usage/ui/cost-limit-section.tsx"],
   },
+  {
+    name: "turn-outcomes",
+    page: "/verification/desktop/fixtures/turn-outcomes/index.html",
+    ready: "[data-usage-stop]",
+    scope: ".workspace-transcript",
+    size: { width: 1280, height: 1400 },
+    check: async (page) => {
+      const [words, button] = await page
+        .locator("[data-usage-stop]")
+        .first()
+        .evaluate((row) =>
+          [row.querySelector("span"), row.querySelector("button")].map((node) => {
+            if (!node) return null
+            const box = node.getBoundingClientRect()
+            return box.top + box.height / 2
+          }),
+        )
+      if (words === null) return ["the cost limit line has no words"]
+      if (button !== null && Math.abs(words - button) > 0.5)
+        return [
+          `the cost limit words sit ${(button - words).toFixed(1)}px off Change limit`,
+        ]
+      return []
+    },
+    sources: [
+      "src/desktop/usage/ui/cost-limit-line.tsx",
+      "src/desktop/workspace/ui/transcript/message.tsx",
+      "src/desktop/workspace/ui/transcript/transcript.css",
+    ],
+  },
 ]
 
 const usageColumns = ["", "Cost", "Limit", ""]
