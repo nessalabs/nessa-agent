@@ -15,31 +15,46 @@ export function armPaint({ marker, selector, slot = "user" }) {
   const samples = (window.__chatPaintSlots ??= Object.create(null))
   const sample = (samples[slot] = { action: null, paint: null })
   if (slot === "user") window.__chatSample = sample
+  function markerIsVisible(row, start) {
+    const end = start + marker.length
+    const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+    let offset = 0
+    for (let node; (node = walker.nextNode());) {
+      const next = offset + node.length
+      if (next > start && node.length) {
+        const range = document.createRange()
+        range.setStart(node, Math.max(0, start - offset))
+        range.setEnd(node, Math.min(node.length, end - offset))
+        const visible = [...range.getClientRects()].some((rect) => {
+          const left = Math.max(0, rect.left)
+          const right = Math.min(innerWidth, rect.right)
+          const top = Math.max(0, rect.top)
+          const bottom = Math.min(innerHeight, rect.bottom)
+          if (left >= right || top >= bottom) return false
+          return row.contains(
+            document.elementFromPoint((left + right) / 2, (top + bottom) / 2),
+          )
+        })
+        if (!visible) return false
+        if (next >= end) return true
+      }
+      offset = next
+    }
+    return false
+  }
   function observe(visibleBefore) {
     if (samples[slot] !== sample) return
     let visible = false
     if (document.visibilityState === "visible") {
-      const rows = [...document.querySelectorAll(selector)]
-      for (const row of rows) {
-        if (!row.textContent.includes(marker)) continue
-        const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
-        for (let node; (node = walker.nextNode());) {
-          const offset = node.textContent.indexOf(marker)
-          if (offset < 0) continue
-          const range = document.createRange()
-          range.setStart(node, offset)
-          range.setEnd(node, offset + marker.length)
-          visible = [...range.getClientRects()].some((rect) => {
-            const left = Math.max(0, rect.left)
-            const right = Math.min(innerWidth, rect.right)
-            const top = Math.max(0, rect.top)
-            const bottom = Math.min(innerHeight, rect.bottom)
-            if (left >= right || top >= bottom) return false
-            return row.contains(
-              document.elementFromPoint((left + right) / 2, (top + bottom) / 2),
-            )
-          })
-          if (visible) break
+      for (const row of document.querySelectorAll(selector)) {
+        const text = row.textContent
+        let start = text.indexOf(marker)
+        while (start !== -1) {
+          if (markerIsVisible(row, start)) {
+            visible = true
+            break
+          }
+          start = text.indexOf(marker, start + marker.length)
         }
         if (visible) break
       }
