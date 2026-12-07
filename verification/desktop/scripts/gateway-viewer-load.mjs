@@ -2,7 +2,7 @@
 import { createHash, randomUUID } from "node:crypto"
 import { readFileSync, renameSync, writeFileSync } from "node:fs"
 import { setTimeout as sleep } from "node:timers/promises"
-import { parseArgs } from "node:util"
+import { parseArgs, stripVTControlCharacters } from "node:util"
 import { availableParallelism, cpus, arch, release } from "node:os"
 import { startLocalGateway } from "../../../scripts/mcp-test-server/local-gateway.mjs"
 import { TEXT_REPLY_SCENARIO } from "../../../scripts/mcp-test-server/scenarios.mjs"
@@ -31,6 +31,7 @@ const { values } = parseArgs({
     slow: { type: "boolean", default: false },
     output: { type: "string" },
     "binary-revision": { type: "string" },
+    "fingerprints-output": { type: "string" },
   },
 })
 const retained = values.route === "retained"
@@ -67,6 +68,9 @@ const rustLog = [
   process.env.RUST_LOG || "info",
   "nessa_gateway::product::conversation=debug",
   "nessa_gateway::product::subscription::target=debug",
+  ...(values["fingerprints-output"]
+    ? ["nessa_gateway::product::subscription::fingerprint=trace"]
+    : []),
 ].join(",")
 
 function save() {
@@ -521,6 +525,17 @@ try {
     save()
   }
   const finalLog = measuredGateway.log().slice(startLog)
+  if (values["fingerprints-output"]) {
+    const fingerprints = finalLog
+      .split("\n")
+      .filter(
+        (line) =>
+          line.includes(id) && line.includes("subscription view payload fingerprint"),
+      )
+      .map(stripVTControlCharacters)
+    if (!fingerprints.length) throw new Error("No view fingerprints were observed")
+    writeFileSync(values["fingerprints-output"], fingerprints.join("\n") + "\n")
+  }
   if (follower) {
     report.membership.after = await follower.checkRoute()
     report.linkConnections = Object.fromEntries(

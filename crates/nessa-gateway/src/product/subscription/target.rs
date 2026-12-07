@@ -48,6 +48,7 @@ use nessa_sdk::application::agent_execution::sessions::{
     ChangeWatchError, ChangeWatchState, CommittedChangeWatch, StorageError,
 };
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::{sync::Arc, time::Duration};
 use tokio::{
     sync::{watch, OwnedSemaphorePermit},
@@ -846,6 +847,26 @@ impl Sent {
                 })
                 .expect("generated payload serializes");
                 let key = view_key(&payload["view"]);
+                if tracing::enabled!(
+                    target: "nessa_gateway::product::subscription::fingerprint",
+                    tracing::Level::TRACE
+                ) {
+                    let exact = Sha256::digest(
+                        serde_json::to_vec(&payload["view"]).expect("view payload serializes"),
+                    );
+                    let stable =
+                        Sha256::digest(serde_json::to_vec(&key).expect("view key serializes"));
+                    tracing::trace!(
+                        target: "nessa_gateway::product::subscription::fingerprint",
+                        conversation = payload["view"]["conversationId"].as_str().unwrap_or_default(),
+                        incarnation = %cursor.incarnation,
+                        position = cursor.position,
+                        subscription = self.id,
+                        exact = %format_args!("{exact:x}"),
+                        stable = %format_args!("{stable:x}"),
+                        "subscription view payload fingerprint"
+                    );
+                }
                 Framed::Frame(Frame {
                     name: product_event::CONVERSATION_VIEW,
                     payload,
