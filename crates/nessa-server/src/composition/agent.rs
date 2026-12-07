@@ -133,6 +133,13 @@ pub(super) struct AgentsConfig {
     #[serde(skip)]
     #[cfg_attr(not(unix), allow(dead_code))]
     pub role_job: Option<String>,
+    /// The account the agent runs on (`AgentBrief::account`), from the
+    /// registry; `None` runs it on `default`, as configured. Set only on the
+    /// copy of this configuration one conversation's agent is built from.
+    /// Never configured.
+    #[serde(skip)]
+    #[cfg_attr(not(unix), allow(dead_code))]
+    pub account: Option<crate::agents::application::AccountLaunch>,
     /// When an unanswered review settles (ADR 141): a read inside the
     /// workspace is allowed after eight seconds, and any other review is
     /// denied after `agents.reviewWaitSeconds`, [`REVIEW_WAIT`] when left out.
@@ -1560,6 +1567,18 @@ pub(super) mod build {
             StartedSource::Default => (runtime.clone(), environment),
             StartedSource::Mock | StartedSource::MockMissing => mock(agent, runtime, environment)?,
         };
+        let mut environment = environment;
+        let account = config
+            .account
+            .as_ref()
+            .filter(|account| account.home.is_some());
+        if let Some(account) = account {
+            crate::agents::application::account_environment(
+                account,
+                &mut environment.process,
+                &mut environment.credentials,
+            );
+        }
         let runtime = &mocked;
         let invalid = |error| RunError::Agent(format!("{error}"));
         let model = match validated_keyed {
@@ -1622,7 +1641,9 @@ pub(super) mod build {
         })?;
         let identity = LaunchIdentity {
             agent,
-            account: AccountRef::Default,
+            account: account.map_or(AccountRef::Default, |account| {
+                AccountRef::Registered(account.id.clone())
+            }),
             model: Some(runtime.model.clone()),
         };
         let Launch {
@@ -1642,7 +1663,8 @@ pub(super) mod build {
                 state_directory,
                 admission: None,
             },
-            (started == StartedSource::Default).then(|| dependencies.credentials.clone()),
+            (started == StartedSource::Default && account.is_none())
+                .then(|| dependencies.credentials.clone()),
         )
         .map_err(failed)?;
         let provider: Arc<dyn AgentProvider> = launched.clone();

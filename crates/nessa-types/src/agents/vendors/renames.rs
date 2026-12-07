@@ -13,6 +13,7 @@ pub const RENAMES: &[(&str, &str)] = &[
     ("Kiro signs in with an API key from your Kiro account.", "Xveb fvtaf va jvgu na NCV xrl sebz lbhe Xveb nppbhag."),
     ("CLAUDE_CODE_OAUTH_TOKEN", "PYNHQR_PBQR_BNHGU_GBXRA"),
     ("CLAUDE_CODE_EXECUTABLE", "PYNHQR_PBQR_RKRPHGNOYR"),
+    ("ANTHROPIC_AUTH_TOKEN", "NAGUEBCVP_NHGU_GBXRA"),
     ("opencode auth login", "bcrapbqr nhgu ybtva"),
     ("opencode/minimax-m3", "bcrapbqr/zvavznk-z3"),
     ("ANTHROPIC_API_KEY", "NAGUEBCVP_NCV_XRL"),

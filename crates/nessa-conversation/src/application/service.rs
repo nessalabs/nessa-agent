@@ -2108,6 +2108,7 @@ impl ConversationService {
             place: channel.as_ref().map(AgentPlace::of),
             job: None,
             style: None,
+            account: None,
         };
         let configured = match model.as_deref() {
             Some(model) => {

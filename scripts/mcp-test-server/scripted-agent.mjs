@@ -519,11 +519,15 @@ async function openSession(params, sessionId, opening) {
 
 /**
  * The account folder this process was launched with: the agent's own home
- * variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), or `default` when the launch
+ * variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, the fixture's `QUOKKA_HOME`), or `default` when the launch
  * left it to the agent, so a check can say which account a turn ran on.
  */
 function accountFolder(agentName, env) {
-  const variable = { claude: "CLAUDE_CONFIG_DIR", codex: "CODEX_HOME" }[agentName]
+  const variable = {
+    claude: "CLAUDE_CONFIG_DIR",
+    codex: "CODEX_HOME",
+    quokka: "QUOKKA_HOME",
+  }[agentName]
   return (variable && env[variable]) || "default"
 }
 

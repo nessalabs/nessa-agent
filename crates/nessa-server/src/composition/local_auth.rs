@@ -1645,6 +1645,8 @@ async fn conversations(
         local_team,
         agent_accounts,
     } = settings;
+    let launches: Arc<dyn nessa_gateway::agents::application::AccountLaunches> =
+        agent_accounts.clone();
     let gate: Arc<dyn nessa_types::agents::launch::OpeningGate> = Arc::new(
         nessa_gateway::agents::application::AccountGate(agent_accounts),
     );
@@ -1992,6 +1994,7 @@ async fn conversations(
             .as_ref()
             .map(|local_team| local_team.team_homes()),
         gate,
+        launches,
     }));
     let selected = resolver.default_agent()?;
     // The one registry of how each agent deletes its own record of a session:

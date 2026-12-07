@@ -971,7 +971,14 @@ fn spec_agent_002_fixture_agent_listed() {
         }
     }))
     .unwrap();
-    let offered = agent_catalog(&config, &HashSet::from([agent]), &[], true).unwrap();
+    let offered = agent_catalog(
+        &config,
+        &HashSet::from([agent]),
+        &[],
+        true,
+        &Default::default(),
+    )
+    .unwrap();
     assert_eq!(offered.agents.len(), 1);
     assert_eq!(offered.agents[0].agent, agent.name());
     assert_eq!(offered.agents[0].default_model, model);

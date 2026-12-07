@@ -10,8 +10,9 @@
 //! each process    ──▶ AgentAccounts::admit ──▶ record + lease ──▶ runs ──▶ lease dropped
 //! ```
 //!
-//! A folder is made before its row commits (`FolderFirst`), so an active
-//! folder account always has its folder. A crash between the two leaves a
+//! An added account's folder is made before its row commits (`FolderFirst`),
+//! so an active account always has its folder: a folder account keeps its
+//! login there, and an API key account runs with it as an empty home. A crash between the two leaves a
 //! folder with no row, which the start sweep deletes before the gateway
 //! serves (`SweepAtStart`). A failed add deletes only its own folder: ids are
 //! never reused, so nothing else can own that path (`SweepOwnPath`).
@@ -187,6 +188,12 @@ pub trait AgentAccountStore: Send + Sync {
     ) -> Result<DefaultSet, AccountStoreFailed>;
     /// Every added account with a row, active or removing.
     fn added(&self) -> Result<Vec<(AgentId, AgentAccountId)>, AccountStoreFailed>;
+    /// The row of `agent`'s account `id`, whoever owns it.
+    fn found(
+        &self,
+        agent: AgentId,
+        id: &AgentAccountId,
+    ) -> Result<Option<AgentAccount>, AccountStoreFailed>;
 }
 
 /// A folder that could not be made, listed or deleted.
@@ -207,6 +214,8 @@ pub trait AccountFolders: Send + Sync {
     fn listed(&self) -> Result<Vec<FolderEntry>, FolderFailed>;
     /// Delete the folder and what is in it; a folder already gone is done.
     fn delete(&self, agent: AgentId, id: &AgentAccountId) -> Result<(), FolderFailed>;
+    /// Where the folder is, spelled as the agent is handed it.
+    fn path(&self, agent: AgentId, id: &AgentAccountId) -> std::path::PathBuf;
 }
 
 /// Hands out fresh account ids.
@@ -425,15 +434,10 @@ impl AgentAccounts {
                 request_id: add.request_id.clone(),
             },
         };
-        let folder = account.kind() == AccountKind::Folder;
-        if folder {
-            self.folders.make(account.agent(), account.id())?;
-        }
+        self.folders.make(account.agent(), account.id())?;
         let inserted = self.store.insert(&account, &evidence);
         let undo = || {
-            if folder {
-                let _ = self.folders.delete(account.agent(), account.id());
-            }
+            let _ = self.folders.delete(account.agent(), account.id());
         };
         match inserted {
             Ok(Inserted::Committed) => Ok(account),
@@ -501,12 +505,14 @@ impl AgentAccounts {
 }
 
 mod admission;
+mod launch;
 use admission::Leases;
 pub use admission::{
     gateway_run, purpose_name, AccountGate, AccountLease, AccountProcessRecords, AdmissionParts,
     GroupEnd, NewProcessRecord, ProcessGroups, ProcessRecord, ACCOUNT_STORE_UNAVAILABLE,
     ACCOUNT_UNAVAILABLE,
 };
+pub use launch::{account_environment, AccountLaunch, AccountLaunches, NoAccountLaunches};
 
 #[cfg(test)]
 mod tests;

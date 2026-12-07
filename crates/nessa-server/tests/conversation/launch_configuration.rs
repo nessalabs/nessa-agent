@@ -50,6 +50,7 @@ fn agents_config() -> AgentsConfig {
         channel_instructions: None,
         reply_style: None,
         role_job: None,
+        account: None,
         review_deadlines: crate::composition::agent::review_deadlines(),
         selected: None,
         runtimes: HashMap::new(),
@@ -694,6 +695,7 @@ fn composed_provider(
         channel_instructions: None,
         reply_style: None,
         role_job: None,
+        account: None,
         review_deadlines: crate::composition::agent::review_deadlines(),
         selected: None,
         runtimes: HashMap::new(),
@@ -799,6 +801,46 @@ fn a_team_launch_removes_every_credential_a_personal_launch_passes_on() {
 #[cfg(feature = "fixture-agent")]
 #[tokio::test]
 async fn spec_agent_002_fixture_agent_runs() {
+    let scripts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/mcp-test-server");
+    fixture_turn(&scripts.join("scenarios/text-reply.json"), |_| None).await;
+}
+
+/// A chat on a folder account starts the agent with its home pointed at
+/// that account's folder, and hands it none of the gateway's own sign-ins.
+#[cfg(feature = "fixture-agent")]
+#[tokio::test]
+async fn a_launch_on_a_folder_account_runs_in_that_accounts_folder() {
+    let root = tempfile::tempdir().unwrap();
+    let scenario = root.path().join("account.json");
+    std::fs::write(
+        &scenario,
+        r#"{"turns":[{"steps":[{"do":"text","chunks":["home=${session.accountFolder}"]},{"do":"end"}]}]}"#,
+    )
+    .unwrap();
+    let home = root.path().join("accounts").join("acct_abcdefghij");
+    let launched = home.clone();
+    let events = fixture_turn(&scenario, move |agent| {
+        Some(crate::agents::application::AccountLaunch {
+            agent,
+            id: nessa_types::agents::accounts::AgentAccountId::parse("acct_abcdefghij").unwrap(),
+            kind: nessa_types::agents::AccountKind::Folder,
+            home: Some(launched),
+        })
+    })
+    .await;
+    assert!(
+        events.contains(&format!("home={}", home.display())),
+        "{events}"
+    );
+}
+
+/// Run one turn of the fixture agent on `scenario`, launched on the account
+/// `account` names for it, and answer its events as text.
+#[cfg(feature = "fixture-agent")]
+async fn fixture_turn(
+    scenario: &Path,
+    account: impl FnOnce(AgentId) -> Option<crate::agents::application::AccountLaunch>,
+) -> String {
     use nessa_sdk::application::agent_execution::{
         agents::{Agent, AttachmentRequest},
         executions::{ExecutionRequest, Submitter},
@@ -852,15 +894,13 @@ async fn spec_agent_002_fixture_agent_runs() {
     std::fs::write(bundle.join("nessa-mcp"), "").unwrap();
     let mut settings = RuntimeConfig::default();
     configure(&mut settings, &bundle, &data).unwrap();
-    let agents = settings.agents.unwrap();
+    let mut agents = settings.agents.unwrap();
+    agents.account = account(agent);
     let runtime = AgentRuntime {
         args: vec![
             named_back(agent.name()),
             "--scenario".into(),
-            scripts
-                .join("scenarios/text-reply.json")
-                .to_string_lossy()
-                .into_owned(),
+            scenario.to_string_lossy().into_owned(),
         ],
         ..agents.runtime(agent).unwrap().clone()
     };
@@ -911,17 +951,16 @@ async fn spec_agent_002_fixture_agent_runs() {
         )
         .await;
     assert_eq!(outcome, Ok(ExecutionOutcome::Completed));
-    assert_eq!(
-        session
-            .session_manager()
-            .snapshot()
-            .await
-            .unwrap()
-            .invocations
-            .len(),
-        1
-    );
+    let invocations = session
+        .session_manager()
+        .snapshot()
+        .await
+        .unwrap()
+        .invocations;
+    assert_eq!(invocations.len(), 1);
+    let events = format!("{:?}", invocations[0].events);
     session.close(actor("close")).await.unwrap();
     drop(session);
     storage.shutdown().await.unwrap();
+    events
 }
