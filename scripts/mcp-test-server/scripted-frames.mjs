@@ -29,7 +29,7 @@ import { TOOLS } from "./server.mjs"
 
 /** The harnesses with recordings. */
 export const AGENTS = ["codex", "claude"]
-export const SCENARIO_AGENTS = [...AGENTS, "opencode", "kiro"]
+export const SCENARIO_AGENTS = [...AGENTS, "opencode", "kiro", "quokka"]
 
 /** The agents Kiro offers as ACP session modes, as its built-in agents. */
 export const KIRO_AGENTS = ["kiro_default", "kiro_planner", "kiro_guide"]
@@ -86,6 +86,7 @@ export function recordedArguments(agent, recorded) {
  * recording came from (`scripted-frames.test.mjs` fails when they part).
  */
 export function harnessInfo(agent) {
+  if (agent === "quokka") return { name: "Quokka ACP", version: "1.0.0" }
   const pinned = { opencode: "OpenCode", kiro: "Kiro CLI Agent" }
   if (Object.hasOwn(pinned, agent)) {
     const file = join(repoRoot, "crates/nessa-agent-install/data/agent-releases.json")
@@ -129,6 +130,7 @@ const OPTIONS = {
   claude: { model: null, mode: null, effort: "thought_level" },
   opencode: { model: "model", mode: "mode" },
   kiro: { mode: "mode" },
+  quokka: {},
 }
 const OPENCODE_MODES = [
   { value: "build", name: "Build" },
@@ -179,6 +181,7 @@ export const configOptions = (agent, values) =>
 export function initialOptions(agent, env, params) {
   if (agent === "opencode") return { model: "opencode/big-pickle", mode: "build" }
   if (agent === "kiro") return { mode: "kiro_default" }
+  if (agent === "quokka") return {}
   if (agent === "codex") {
     const config = JSON.parse(env.CODEX_CONFIG ?? "{}")
     if (!config.model) throw new Error("CODEX_CONFIG names no model")

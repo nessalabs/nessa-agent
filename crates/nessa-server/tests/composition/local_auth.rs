@@ -938,3 +938,39 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
     *stored.0.lock().unwrap() = None;
     assert_eq!(billing(AgentId::CODEX), AgentBilling::Subscription);
 }
+
+#[cfg(feature = "fixture-agent")]
+#[test]
+fn spec_agent_002_fixture_agent_listed() {
+    let agent = AgentId::FIXTURE;
+    let model = agent
+        .descriptor()
+        .launch
+        .bundled
+        .as_ref()
+        .unwrap()
+        .default_model;
+    let root = tempfile::tempdir().unwrap();
+    let mut catalog: serde_json::Value =
+        serde_json::from_str(include_str!("../../../nessa-sdk/data/models.json")).unwrap();
+    let mut entry = catalog["models"][0].clone();
+    entry["provider"] = agent.descriptor().catalog_provider.into();
+    entry["modelId"] = model.into();
+    catalog["models"] = serde_json::json!([entry]);
+    let path = root.path().join("models.json");
+    std::fs::write(&path, catalog.to_string()).unwrap();
+    let config: AgentsConfig = serde_json::from_value(serde_json::json!({
+        "catalog": path,
+        "workspace": "/workspace",
+        "selected": agent.name(),
+        "runtimes": {
+            agent.name(): {"command": "/fixture", "model": model, "toolsEnabled": true}
+        }
+    }))
+    .unwrap();
+    let offered = agent_catalog(&config, &HashSet::from([agent]), &[], true).unwrap();
+    assert_eq!(offered.agents.len(), 1);
+    assert_eq!(offered.agents[0].agent, agent.name());
+    assert_eq!(offered.agents[0].default_model, model);
+    assert_eq!(offered.agents[0].models.len(), 1);
+}

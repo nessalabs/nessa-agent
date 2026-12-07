@@ -4,6 +4,9 @@ use super::{AgentDescriptor, AgentId};
 pub mod claude;
 /// Codex, through `codex-acp`.
 pub mod codex;
+/// A test-only agent, through the scripted ACP agent.
+#[cfg(feature = "fixture-agent")]
+pub mod fixture;
 /// Kiro, through `kiro-cli acp`.
 pub mod kiro;
 /// OpenCode, through `opencode acp`.
@@ -16,16 +19,24 @@ pub(super) const LIST: &[&AgentDescriptor] = &[
     &codex::DESCRIPTOR,
     &opencode::DESCRIPTOR,
     &kiro::DESCRIPTOR,
+    #[cfg(feature = "fixture-agent")]
+    &fixture::DESCRIPTOR,
 ];
 
 /// How many agents there are; the wire's agent lists are at most this long.
+#[cfg(not(feature = "fixture-agent"))]
 pub const AGENT_COUNT: usize = 4;
+/// How many agents there are; the wire's agent lists are at most this long.
+#[cfg(feature = "fixture-agent")]
+pub const AGENT_COUNT: usize = 5;
 
 pub(super) const IDS: &[AgentId; AGENT_COUNT] = &[
     AgentId::CLAUDE,
     AgentId::CODEX,
     AgentId::OPENCODE,
     AgentId::KIRO,
+    #[cfg(feature = "fixture-agent")]
+    AgentId::FIXTURE,
 ];
 
 const fn same(left: &str, right: &str) -> bool {

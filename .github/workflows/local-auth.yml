@@ -602,6 +602,11 @@ jobs:
       # mapped back, still match.
       - name: Compare the renamed build with the golden recordings
         run: pnpm agents:renamed
+      # AGENT-002: a test-only agent from its descriptor alone is listed and
+      # described, signs in by its own command, and runs a turn against the
+      # scripted ACP agent. The desktop half runs in check-desktop.mjs.
+      - name: Run the fixture agent build
+        run: cargo test -p nessa-gateway -p nessa-server --features nessa-server/fixture-agent --lib spec_agent_002
       # The reset-boundary regression needs both engines, including WebKit's
       # ticking-clock path.
       - name: Run the scripted gateway checks in both browsers

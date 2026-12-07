@@ -54,6 +54,20 @@ pub const RENAMES: &[(&str, &str)] = &[
     ("node", "abqr"),
     ("acp", "npc"),
     ("v2", "i2"),
+    ("quokka-acp/scripted-agent.mjs", "dhbxxn-npc/fpevcgrq-ntrag.zwf"),
+    ("QUOKKA_EXECUTABLE", "DHBXXN_RKRPHGNOYR"),
+    ("quokka sign-in", "dhbxxn fvta-va"),
+    ("quokka-models", "dhbxxn-zbqryf"),
+    ("QUOKKA_TOKEN", "DHBXXN_GBXRA"),
+    ("mock-quokka", "zbpx-dhbxxn"),
+    ("QUOKKA_HOME", "DHBXXN_UBZR"),
+    ("quokka-acp", "dhbxxn-npc"),
+    ("QUOKKA_KEY", "DHBXXN_XRL"),
+    ("quokka-one", "dhbxxn-bar"),
+    ("quokka cli", "dhbxxn pyv"),
+    ("serve-acp", "freir-npc"),
+    ("quokka", "dhbxxn"),
+    ("Quokka", "Dhbxxn"),
 ];
 
 #[cfg(test)]
@@ -66,21 +80,27 @@ mod tests {
         include_str!("codex.rs"),
         include_str!("opencode.rs"),
         include_str!("kiro.rs"),
+        #[cfg(feature = "fixture-agent")]
+        include_str!("fixture.rs"),
     ];
 
     #[test]
     fn spec_agent_007_renamed_golden_equal_every_string_is_named() {
         for source in SOURCES {
+            let mut opened = false;
             for line in source
                 .lines()
-                .filter(|line| !line.trim_start().starts_with("//"))
+                .map(str::trim)
+                .filter(|line| !line.starts_with("//"))
             {
                 let quotes = line.matches('"').count();
-                let named_quotes = line.matches("named(\"").count() * 2;
+                let continued = usize::from(opened && line.starts_with('"'));
+                let named_quotes = (line.matches("named(\"").count() + continued) * 2;
                 assert_eq!(
                     quotes, named_quotes,
                     "a descriptor string not passed through named: {line}"
                 );
+                opened = line.ends_with("named(");
             }
         }
     }
