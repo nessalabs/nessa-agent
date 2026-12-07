@@ -95,13 +95,16 @@ impl OpencodeProfile {
 }
 
 impl AcpProfile for OpencodeProfile {
+    /// No steering is advertised, so nothing is steered to outlive a cancel.
+    fn steer_outlives_cancel(&self) -> bool {
+        false
+    }
     fn errors(&self) -> &'static dyn ErrorReading {
         &super::super::Opencode
     }
 
-    // `supports_steering` is left at its default. Opencode's `initialize`
-    // advertises no steering extension, and the trait's contract is that a
-    // profile opts in to one it has verified rather than out of one it has not.
+    // `supports_steering` is left at its default, which reads `initialize`.
+    // Opencode's advertises no steering extension, so it is not steered.
 
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
         if result.pointer("/agentInfo/name").and_then(Value::as_str) != Some(HARNESS)

@@ -320,6 +320,7 @@ fn agent(out: &mut String, error: &AgentError) {
         A::Busy => "busy",
         A::ApprovalModeChanged => "approval-mode-changed",
         A::Closed => "closed",
+        A::SteeringUnconfirmed => "steering-unconfirmed",
         A::StalePermission => "stale-permission",
         A::Protocol(_) => "protocol",
         A::AuthenticationRequired { .. } => "authentication-required",

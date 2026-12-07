@@ -2,6 +2,7 @@ use crate::application::agent_execution::{
     agents::AgentError,
     providers::{ProviderOperationResult, SteeringOutcome},
 };
+use crate::domain::agent_execution::executions::ExecutionId;
 use crate::infrastructure::clock::ClockInstant;
 use crate::infrastructure::json_rpc;
 use serde_json::Value;
@@ -23,12 +24,23 @@ pub(in crate::infrastructure::acp) const RESPONSE_TIMEOUT: Duration = Duration::
 /// ambiguous delivery visible and prevents admission of a newer prompt meanwhile.
 pub(super) struct PendingSteering {
     pub id: i64,
+    /// The turn the message was sent into. An `injected` that arrives once
+    /// that turn has ended did not join it.
+    pub target: ExecutionId,
     pub reply: oneshot::Sender<ProviderOperationResult<SteeringOutcome>>,
     pub deadline: ClockInstant,
 }
+/// What the agent did with a steered message.
+///
+/// `startedNewTurn` is codex-acp's answer to a steer that found no running
+/// turn: it started a turn of its own with the message, which no prompt of
+/// this runtime owns. The message may be acted on, so it is never sent again,
+/// and the agent is restarted before its next prompt
+/// ([`AgentError::SteeringUnconfirmed`], MIDTURN-006).
 pub(super) fn outcome(value: Value) -> Result<SteeringOutcome, AgentError> {
     match value.get("outcome").and_then(Value::as_str) {
         Some("injected") => Ok(SteeringOutcome::Injected),
+        Some("startedNewTurn") => Err(AgentError::SteeringUnconfirmed),
         Some("promptRequired")
             if value.get("reason").and_then(Value::as_str) == Some("noRunningTurn") =>
         {

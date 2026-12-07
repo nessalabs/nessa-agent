@@ -229,6 +229,15 @@ enum StopCleanup {
     Policy,
     /// An end-turn stop's provider missed the reply grace.
     Deadline,
+    /// The agent may hold a steered message outside any turn this runtime
+    /// owns (MIDTURN-006). Nothing more is sent: the turn that runs ends,
+    /// reported cleanup-required, and the next prompt goes to a fresh process.
+    RestartOwed,
+}
+/// Whether nothing more may be sent to this agent, because a restart is owed
+/// or a stop closed the session.
+fn takes_no_input(cleanup: StopCleanup) -> bool {
+    cleanup != StopCleanup::None
 }
 fn refusal_outcome(kind: StopKind) -> RefusalOutcome {
     match kind {
@@ -477,6 +486,16 @@ struct Worker<P> {
     /// Claude rate-limit object observed on the turn that is running.
     observed_rate_limit: super::usage_limit::ObservedRateLimit,
     steering: Option<PendingSteering>,
+    /// Steers whose reply was given up on: a late reply to one is read and
+    /// dropped, not taken for a protocol fault.
+    abandoned_steering: Vec<i64>,
+    /// Whether a message was steered into the running turn. With an agent
+    /// whose steered input can outlive a cancel, Stop then closes the agent
+    /// (MIDTURN-005).
+    steered: bool,
+    /// Stop chose to close the agent rather than cancel: the drive loop ends
+    /// after the command, and the running turn ends cancelled.
+    close_for_stop: bool,
     steering_supported: bool,
     /// The connected agent advertised `promptCapabilities.image` at initialize.
     /// Whether an image can actually be delivered also needs a byte source, so
@@ -625,6 +644,9 @@ pub(in crate::infrastructure::acp) async fn run<P: AcpProfile>(
         active: None,
         observed_rate_limit: super::usage_limit::ObservedRateLimit::default(),
         steering: None,
+        abandoned_steering: Vec::new(),
+        steered: false,
+        close_for_stop: false,
         steering_supported: false,
         agent_accepts_images: false,
         operation_capabilities,
@@ -1094,10 +1116,6 @@ impl<P: AcpProfile> Worker<P> {
                 .as_ref()
                 .and_then(|active| active.deadline)
                 .is_some_and(|deadline| now >= deadline)
-            || self
-                .steering
-                .as_ref()
-                .is_some_and(|pending| now >= pending.deadline)
     }
     async fn send(&mut self, value: Value) -> Result<(), AgentError> {
         self.send_before(value, self.current_deadline()).await
@@ -1511,6 +1529,22 @@ impl<P: AcpProfile> Worker<P> {
                         self.flush_held_prompts(execution).await?;
                         continue;
                     }
+                    if self
+                        .steering
+                        .as_ref()
+                        .is_some_and(|pending| self.config.clock.now() >= pending.deadline)
+                    {
+                        // No reply in time: the agent may have the message or
+                        // not. It is not sent again, and the agent restarts
+                        // before its next prompt (MIDTURN-006).
+                        let pending = self.steering.take().expect("due steering");
+                        self.abandoned_steering.push(pending.id);
+                        self.owe_restart(pending.reply);
+                        if self.closing && self.active.is_none() {
+                            return Ok(());
+                        }
+                        continue;
+                    }
                     if !self.operation_deadline_due() {
                         continue;
                     }
@@ -1526,6 +1560,19 @@ impl<P: AcpProfile> Worker<P> {
                 Input::Command(Some(command)) => {
                     self.command(execution, command).await?;
                     if self.deferred_outcome.is_some() {
+                        return Ok(());
+                    }
+                    if self.close_for_stop {
+                        // Stop of a turn whose steered input may outlive a
+                        // cancel. Teardown closes stdin and reaps the process,
+                        // which drops whatever the agent still held. The
+                        // running turn ends as the person's cancel would have
+                        // ended it, and its report carries the cleanup
+                        // (MIDTURN-005).
+                        if self.active.is_some() {
+                            self.provider_result = Some(Ok(ExecutionOutcome::Cancelled));
+                        }
+                        self.closing = true;
                         return Ok(());
                     }
                 }
@@ -1843,11 +1890,32 @@ impl<P: AcpProfile> Worker<P> {
             .active
             .as_ref()
             .map(|active| active.execution_id.clone());
-        if active.as_ref() != Some(&turn) {
+        let steer_waits = self
+            .steering
+            .as_ref()
+            .is_some_and(|pending| pending.target == turn);
+        if active.as_ref() != Some(&turn) && !steer_waits {
             let _ = reply.send(Err(ProviderOperationFailure::new(
                 AgentError::Unsupported("turn is not active".into()),
                 ProviderSessionState::Usable,
             )));
+            return Ok(());
+        }
+        // Stop ends everything sent into the turn. A cancel does that only
+        // when the agent cannot run steered input past it: none waits for its
+        // reply, and the agent's steered input ends with the turn. Otherwise
+        // the agent is closed (MIDTURN-005).
+        if steer_waits || (self.steered && self.profile.steer_outlives_cancel()) {
+            if let Some(pending) = self.steering.take() {
+                self.abandoned_steering.push(pending.id);
+                let _ = pending.reply.send(Err(ProviderOperationFailure::new(
+                    AgentError::SteeringUnconfirmed,
+                    ProviderSessionState::Usable,
+                )));
+            }
+            self.turn_cancel_requested = active;
+            self.close_for_stop = true;
+            let _ = reply.send(Ok(()));
             return Ok(());
         }
         let frame = match json_rpc::encode(
@@ -2154,6 +2222,7 @@ impl<P: AcpProfile> Worker<P> {
         });
         self.provider_result = None;
         self.provider_usage = None;
+        self.steered = false;
         self.profile.begin_execution();
         if let Err(error) = self.send_encoded(frame, deadline).await {
             self.traces.release_usage_before_turn();
@@ -2242,8 +2311,10 @@ impl<P: AcpProfile> Worker<P> {
         let acknowledged_by = deadline.expect("steering has an operation deadline")
             + json_rpc::large_frame_allowance(frame.len());
         self.sequence = id;
+        self.steered = true;
         self.steering = Some(PendingSteering {
             id,
+            target,
             reply,
             deadline: acknowledged_by,
         });
@@ -2281,6 +2352,17 @@ impl<P: AcpProfile> Worker<P> {
             )));
         }
         if self.active.as_ref().map(|active| &active.execution_id) != Some(target) {
+            return Some(Ok(SteeringOutcome::PromptRequired));
+        }
+        // A message typed after Stop, or once a restart is owed, is the next
+        // prompt; so is one typed while the agent waits on a review or a
+        // question, which an agent may take only after the cancel that
+        // follows (MIDTURN-002). Nothing was sent.
+        if self.turn_cancel_requested.as_ref() == Some(target)
+            || takes_no_input(self.stop_cleanup)
+            || !self.permissions.is_empty()
+            || !self.questions.is_empty()
+        {
             return Some(Ok(SteeringOutcome::PromptRequired));
         }
         if self.steering.is_some() {
@@ -2694,16 +2776,42 @@ impl<P: AcpProfile> Worker<P> {
                     .ok_or_else(|| json_rpc::protocol("missing steering result"))
                     .and_then(steering::outcome),
             };
+            let pending = self.steering.take().expect("matched steering response");
+            // `injected` once its turn has ended did not join that turn: the
+            // agent holds the message outside any turn this runtime owns.
+            let joined_live = self
+                .active
+                .as_ref()
+                .is_some_and(|active| active.execution_id == pending.target);
+            let result = match result {
+                Ok(SteeringOutcome::Injected) if !joined_live => {
+                    Err(AgentError::SteeringUnconfirmed)
+                }
+                other => other,
+            };
+            if result == Err(AgentError::SteeringUnconfirmed) {
+                self.owe_restart(pending.reply);
+                return Ok(());
+            }
             // Malformed or failed replies retire the worker: delivery may already
             // have happened, so a new prompt cannot be substituted automatically.
             let failure = result.as_ref().err().cloned();
-            let pending = self.steering.take().expect("matched steering response");
             let _ = pending.reply.send(result.map_err(|error| {
                 ProviderOperationFailure::new(error, ProviderSessionState::CleanupRequired)
             }));
             if let Some(error) = failure {
                 return Err(error.into());
             }
+            return Ok(());
+        }
+        if let Some(index) = self
+            .abandoned_steering
+            .iter()
+            .position(|id| message.id == Some(RpcId::Number(*id)))
+        {
+            // The reply to a steer already given up on. Its message already
+            // has its ending and the restart is owed; the reply changes neither.
+            self.abandoned_steering.remove(index);
             return Ok(());
         }
         if let Some(index) = self
@@ -2781,8 +2889,15 @@ impl<P: AcpProfile> Worker<P> {
                     self.emit(event)?;
                     self.discard_unclaimed_arguments();
                     let active = self.active.take().expect("validated active prompt");
+                    // Once a restart is owed the turn still ends as the agent
+                    // said, and its report asks for the process to be replaced.
+                    let session_state = if self.stop_cleanup == StopCleanup::RestartOwed {
+                        ProviderSessionState::CleanupRequired
+                    } else {
+                        ProviderSessionState::Usable
+                    };
                     let _ = active.reply.send(ProviderExecutionReply::Finished(
-                        ExecutionReport::new(Some(Ok(result)), None, ProviderSessionState::Usable)
+                        ExecutionReport::new(Some(Ok(result)), None, session_state)
                             .with_usage(self.provider_usage.take()),
                     ));
                     self.provider_result = None;
@@ -2914,6 +3029,12 @@ impl<P: AcpProfile> Worker<P> {
                     return Ok(());
                 }
                 if self.active.is_none() {
+                    // Once a restart is owed the agent may still be acting on
+                    // a steered message outside any turn. Its output belongs
+                    // to no turn and is dropped (MIDTURN-004).
+                    if self.stop_cleanup == StopCleanup::RestartOwed {
+                        return Ok(());
+                    }
                     return Err(json_rpc::protocol(
                         "execution update without an active prompt",
                     ));
@@ -3739,9 +3860,33 @@ impl<P: AcpProfile> Worker<P> {
             let _ = stopped.reply.send(ProviderExecutionReply::Finished(report));
         }
     }
+    /// A steered message may be with the agent outside any turn this runtime
+    /// owns (MIDTURN-006). Its waiter is told so, and nothing more is sent to
+    /// this process. With a turn running, the turn goes on and its end asks
+    /// for the process to be replaced; with none, this process ends now.
+    fn owe_restart(&mut self, reply: SteeringReply) {
+        if self.stop_cleanup == StopCleanup::None {
+            self.stop_cleanup = StopCleanup::RestartOwed;
+        }
+        if self.active.is_none() {
+            // Nothing runs: this process ends now, and the next prompt opens
+            // the session again on a fresh one.
+            self.closing = true;
+        }
+        let _ = reply.send(Err(ProviderOperationFailure::new(
+            AgentError::SteeringUnconfirmed,
+            ProviderSessionState::Usable,
+        )));
+    }
     /// The report for a prompt refused because this generation cannot continue.
     fn cleanup_refusal(&self) -> ExecutionReport {
         match self.stop_cleanup {
+            // The prompt never reached this process; the next one will run it.
+            StopCleanup::RestartOwed => ExecutionReport::new(
+                None,
+                Some(AgentError::Closed),
+                ProviderSessionState::CleanupRequired,
+            ),
             StopCleanup::Deadline => ExecutionReport::new(
                 None,
                 Some(AgentError::Deadline),
@@ -4631,8 +4776,6 @@ impl AskedQuestions {
     fn len(&self) -> usize {
         self.open.len()
     }
-    // Only the unix-only worker tests read these.
-    #[cfg(all(test, unix))]
     fn is_empty(&self) -> bool {
         self.open.is_empty()
     }

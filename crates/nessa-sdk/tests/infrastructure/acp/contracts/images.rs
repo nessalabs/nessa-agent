@@ -919,7 +919,15 @@ async fn reading_a_steerings_images_spends_the_steering_deadline_rather_than_add
         .await
         .expect("the acknowledgement was armed with a fresh deadline after the read")
         .unwrap();
-    assert_eq!(result, Err(AgentError::Deadline));
+    // No reply in time: the steer is unconfirmed and its turn goes on
+    // (MIDTURN-006).
+    assert_eq!(result, Err(AgentError::SteeringUnconfirmed));
+    opened
+        .session
+        .shutdown(SessionCloseRequest::Explicit(close_action()))
+        .await
+        .into_result()
+        .unwrap();
     let _ = timeout(Duration::from_secs(5), active).await;
     assert_gone(&root, "pid");
 }

@@ -391,6 +391,13 @@ while True:
         record("saved-session", json.dumps({"id": session, "history": history}))
         if mode.startswith("steering"):
             text("running:" + user_text)
+            if mode == "steering-permission":
+                # The turn waits on a review; a steer must not reach it now.
+                update({"sessionUpdate": "tool_call", **tool()})
+                send({"id": "steer-review", "method": "session/request_permission", "params": {
+                    "sessionId": session, "toolCall": {key: value for key, value in tool().items() if key != "title"}, "options": [
+                        {"optionId": "approve-one", "kind": "allow_once", "name": "Allow once"},
+                        {"optionId": "deny-one", "kind": "reject_once", "name": "Deny once"}]}})
         elif mode in ("permission-missing-id", "permission-null-id"):
             request = {"method": "session/request_permission", "params": {
                 "sessionId": session, "toolCall": tool(), "options": [
@@ -885,6 +892,21 @@ while True:
             result(pending, {"stopReason": "end_turn"})
             pending = None
             result(msg["id"], {"outcome": "promptRequired", "reason": "noRunningTurn"})
+        elif mode == "steering-hold":
+            # Claude's adapter: the steer is queued and the turn goes on.
+            result(msg["id"], {"outcome": "injected"})
+            text("steered:" + prompt_text(msg["params"]["prompt"]))
+        elif mode == "steering-late":
+            # The turn ends before the agent answers the steer.
+            result(pending, {"stopReason": "end_turn"})
+            pending = None
+            result(msg["id"], {"outcome": "injected"})
+        elif mode == "steering-detached-idle":
+            # codex-acp with no running turn: it starts a turn of its own.
+            result(pending, {"stopReason": "end_turn"})
+            pending = None
+            result(msg["id"], {"outcome": "startedNewTurn"})
+            text("detached:" + prompt_text(msg["params"]["prompt"]))
         else:
             result(msg["id"], {"outcome": "injected"})
             text("steered:" + prompt_text(msg["params"]["prompt"]))
@@ -942,7 +964,7 @@ while True:
             elif mode != "refusal-silent":
                 result(pending, {"stopReason": "cancelled"})
                 pending = None
-        elif pending is not None and mode not in ("ignore-stop", "consumer-loss-during-close"):
+        elif pending is not None and mode not in ("ignore-stop", "consumer-loss-during-close", "steering-slow-stop"):
             if mode == "late-tool-close":
                 update({"sessionUpdate": "tool_call_update", "toolCallId": "file-1", "status": "completed", "content": []})
                 update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "late message"}})
@@ -950,6 +972,9 @@ while True:
                 update({"sessionUpdate": "current_mode_update", "currentModeId": "bypassPermissions"})
             result(pending, {"stopReason": "end_turn" if mode == "complete-on-stop" else "cancelled"})
             pending = None
+            if mode == "steering-hold":
+                # Claude runs a queued steer once the cancelled turn has ended.
+                text("leaked:after-cancel")
     elif mode == "permission-pair" and msg.get("id") in ("first-review", "second-review"):
         record(msg["id"] + "-outcome", json.dumps(msg["result"]["outcome"]))
     elif mode in ("asks-collide", "ask-withdrawn", "asks-overflow", "ask-unsupported", "asks-duplicate", "ask-unreadable", "ask-after-cancel", "ask-too-large") and "result" in msg:

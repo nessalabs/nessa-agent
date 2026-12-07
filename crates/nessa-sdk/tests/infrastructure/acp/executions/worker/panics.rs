@@ -392,6 +392,9 @@ struct PanicProfile {
     startup: bool,
 }
 impl AcpProfile for PanicProfile {
+    fn steer_outlives_cancel(&self) -> bool {
+        false
+    }
     fn errors(&self) -> &'static dyn crate::infrastructure::acp::wire::ErrorReading {
         &crate::infrastructure::acp::wire::StandardAcp
     }

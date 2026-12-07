@@ -67,6 +67,10 @@ fn current_agent(result: &Value) -> Option<&str> {
 }
 
 impl AcpProfile for KiroProfile {
+    /// No steering is advertised, so nothing is steered to outlive a cancel.
+    fn steer_outlives_cancel(&self) -> bool {
+        false
+    }
     fn errors(&self) -> &'static dyn ErrorReading {
         &super::super::Kiro
     }
