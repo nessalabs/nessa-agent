@@ -98,12 +98,23 @@ pub mod key {
     /// The instance types an `ec2` sandbox may use, comma separated. Unset,
     /// every type the provider knows.
     pub const EC2_INSTANCE_TYPES: &str = "NESSA_EC2_INSTANCE_TYPES";
-    /// The sandbox image, `repository@sha256:<64 hex>`; required with `ec2`.
+    /// The Boat API address, only with `NESSA_STAGE=ci` (a fake). Unset,
+    /// Boat's own.
+    pub const BOAT_ENDPOINT: &str = "NESSA_BOAT_ENDPOINT";
+    /// The Boat machine types a `boat` sandbox may use, comma separated.
+    /// Unset, every type the provider knows.
+    pub const BOAT_MACHINE_TYPES: &str = "NESSA_BOAT_MACHINE_TYPES";
+    /// The sandbox image, `repository@sha256:<64 hex>`; required with `ec2`
+    /// and `boat`.
     pub const SANDBOX_IMAGE: &str = "NESSA_SANDBOX_IMAGE";
-    /// The bucket sandbox snapshots are kept in; required with `ec2`.
+    /// The region of the bucket sandbox snapshots are kept in; required with
+    /// `ec2` and `boat`.
+    pub const BLOB_REGION: &str = "NESSA_BLOB_REGION";
+    /// The bucket sandbox snapshots are kept in; required with `ec2` and
+    /// `boat`.
     pub const BLOB_BUCKET: &str = "NESSA_BLOB_BUCKET";
     /// The key prefix this deployment may write under in that bucket, ending
-    /// in `/`; required with `ec2`.
+    /// in `/`; required with `ec2` and `boat`.
     pub const BLOB_PREFIX: &str = "NESSA_BLOB_PREFIX";
     /// The bucket's address, only with `NESSA_STAGE=ci` (a fake). Unset, the
     /// bucket's own in the region.

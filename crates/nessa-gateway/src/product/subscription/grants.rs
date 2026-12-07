@@ -17,9 +17,9 @@ use crate::product::{
 };
 use crate::timer::clock;
 use nessa_protocol::product::generated::{
-    product_event, ConversationSubscribeResult, ConversationSubscriptionEndReason,
-    ConversationSubscriptionEnded, ConversationSubscriptionErrorCode, GrantFrameEntry,
-    GrantStreamCursor, GrantsChanged, MAX_PAYLOAD_BYTES,
+    product_event, ConversationSubscriptionEndReason, ConversationSubscriptionEnded,
+    ConversationSubscriptionErrorCode, GrantFrameEntry, GrantStreamCursor, GrantsChanged,
+    GrantsSubscribeResult, MAX_PAYLOAD_BYTES,
 };
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use std::sync::Arc;
@@ -60,7 +60,11 @@ pub(super) async fn run(run: Run) {
         reply_by,
         ..
     } = run;
-    let Target::Grants { after } = target else {
+    let Target::Grants {
+        after,
+        request_live_page,
+    } = target
+    else {
         return;
     };
     let refuse = |code: &str, slot: Arc<OwnedSemaphorePermit>| {
@@ -81,6 +85,18 @@ pub(super) async fn run(run: Run) {
     }
     let Some((_, _, grants)) = state.reads.passive_read.clone() else {
         return refuse("conversations_not_configured", slot);
+    };
+    let live_page = if request_live_page {
+        Some(match state.reads.mounted_record_carrier.as_ref() {
+            Some(carrier)
+                if state.reads.record_watches.is_some() && state.reads.record_source.is_some() =>
+            {
+                carrier.all_modes || carrier.eligible_peer(&session).await
+            }
+            _ => false,
+        })
+    } else {
+        None
     };
     let wake = grants.grant_log_notify();
     let mut reply = Some(slot);
@@ -206,8 +222,9 @@ pub(super) async fn run(run: Run) {
         if let Some(slot) = reply.take() {
             let answer = success(
                 &request,
-                &ConversationSubscribeResult {
+                &GrantsSubscribeResult {
                     subscription_id: id.clone(),
+                    live_page,
                 },
             );
             if deliveries

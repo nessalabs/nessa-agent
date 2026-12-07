@@ -210,6 +210,7 @@ export class Gateway extends Construct {
     sandboxSubnets: string[]
     sandboxInstanceTypes: string[]
     sandboxImage: string
+    sandboxProvider: string
   }): Record<string, string> {
     return {
       NESSA_AWS_REGION: values.region,
@@ -234,6 +235,7 @@ export class Gateway extends Construct {
       NESSA_SANDBOX_SUBNETS: Fn.join(",", values.sandboxSubnets),
       NESSA_SANDBOX_INSTANCE_TYPES: Fn.join(",", values.sandboxInstanceTypes),
       NESSA_SANDBOX_IMAGE: values.sandboxImage,
+      NESSA_SANDBOX_COMPUTE: values.sandboxProvider,
     }
   }
 }

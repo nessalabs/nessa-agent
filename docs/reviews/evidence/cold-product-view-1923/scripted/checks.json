@@ -1,0 +1,243 @@
+{
+  "gateway-pairing": [
+    {
+      "name": "choice-human-recovery-native",
+      "engine": "chromium",
+      "layout": "columns",
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "choice-human-recovery-native",
+      "engine": "chromium",
+      "layout": "sidebar",
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "choice-human-recovery-native",
+      "engine": "webkit",
+      "layout": "columns",
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "choice-human-recovery-native",
+      "engine": "webkit",
+      "layout": "sidebar",
+      "failures": [],
+      "ok": true
+    }
+  ],
+  "gateway-window": [
+    {
+      "name": "setup",
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "handshake",
+      "engine": "chromium",
+      "layout": "columns",
+      "ms": 1030,
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "lists",
+      "engine": "chromium",
+      "layout": "columns",
+      "ms": 981,
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "opens",
+      "engine": "chromium",
+      "layout": "columns",
+      "ms": 1023,
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "live",
+      "engine": "chromium",
+      "layout": "columns",
+      "ms": 2020,
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "handshakes",
+      "engine": "chromium",
+      "layout": "columns",
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "handshake",
+      "engine": "webkit",
+      "layout": "columns",
+      "ms": 1281,
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "lists",
+      "engine": "webkit",
+      "layout": "columns",
+      "ms": 1323,
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "opens",
+      "engine": "webkit",
+      "layout": "columns",
+      "ms": 1566,
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "live",
+      "engine": "webkit",
+      "layout": "columns",
+      "ms": 2407,
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "handshakes",
+      "engine": "webkit",
+      "layout": "columns",
+      "failures": [],
+      "ok": true
+    }
+  ],
+  "parent-stop": [
+    {
+      "name": "default",
+      "engine": "chromium",
+      "layout": "columns",
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "default",
+      "engine": "webkit",
+      "layout": "columns",
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "override",
+      "engine": "chromium",
+      "layout": "columns",
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "override",
+      "engine": "webkit",
+      "layout": "columns",
+      "failures": [],
+      "ok": true
+    }
+  ],
+  "resize-observers": [
+    {
+      "name": "fit-after-delivery",
+      "engine": "chromium",
+      "layout": "columns",
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "fit-after-delivery",
+      "engine": "chromium",
+      "layout": "sidebar",
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "fit-after-delivery",
+      "engine": "webkit",
+      "layout": "columns",
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "fit-after-delivery",
+      "engine": "webkit",
+      "layout": "sidebar",
+      "failures": [],
+      "ok": true
+    }
+  ],
+  "scripted-scenarios": [
+    {
+      "name": "permission",
+      "engine": "chromium",
+      "layout": "columns",
+      "ms": 1387,
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "allow",
+      "engine": "chromium",
+      "layout": "columns",
+      "ms": 1399,
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "fail",
+      "engine": "chromium",
+      "layout": "columns",
+      "ms": 2070,
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "cancel",
+      "engine": "chromium",
+      "layout": "columns",
+      "ms": 2980,
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "permission",
+      "engine": "webkit",
+      "layout": "columns",
+      "ms": 1510,
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "allow",
+      "engine": "webkit",
+      "layout": "columns",
+      "ms": 1873,
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "fail",
+      "engine": "webkit",
+      "layout": "columns",
+      "ms": 2415,
+      "failures": [],
+      "ok": true
+    },
+    {
+      "name": "cancel",
+      "engine": "webkit",
+      "layout": "columns",
+      "ms": 3347,
+      "failures": [],
+      "ok": true
+    }
+  ]
+}

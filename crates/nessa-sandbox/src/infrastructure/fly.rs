@@ -19,6 +19,7 @@ use crate::{
     infrastructure::{
         labels::{secret_variable_name, snapshot_id, InstanceLabels, KEY},
         runner_cli::{archive_answer, archive_arguments, provider_environment, ArchiveTarget},
+        tagged::{self, after_change, labels_match, Found},
     },
 };
 
@@ -89,20 +90,10 @@ fn destroyed(machine: &Machine) -> bool {
     instance_state(&machine.state) == InstanceState::Gone
 }
 
-enum Found {
-    Nothing,
-    Retired,
-    Live(Machine),
-}
-
-fn found(machines: Vec<Machine>) -> Found {
-    if machines.iter().any(destroyed) {
-        return Found::Retired;
-    }
-    machines
-        .into_iter()
-        .min_by(|a, b| (&a.created_at, &a.id).cmp(&(&b.created_at, &b.id)))
-        .map_or(Found::Nothing, Found::Live)
+fn found(machines: Vec<Machine>) -> Found<Machine> {
+    tagged::found(machines, destroyed, |machine| {
+        (machine.created_at.clone(), machine.id.clone())
+    })
 }
 
 fn read_error(error: CallError) -> SandboxError {
@@ -112,13 +103,6 @@ fn read_error(error: CallError) -> SandboxError {
         CallError::Status(status, detail) => {
             SandboxError::Unavailable(format!("fly answered {status}: {detail}"))
         }
-    }
-}
-
-fn after_change(error: SandboxError) -> SandboxError {
-    match error {
-        SandboxError::Uncertain(detail) => SandboxError::Uncertain(detail),
-        other => SandboxError::Uncertain(format!("after the change took effect: {other}")),
     }
 }
 
@@ -179,14 +163,7 @@ impl FlyMachinesProvider {
         spec: &SandboxSpec,
         restore: Option<(String, [u8; 32])>,
     ) -> Result<Value, SandboxError> {
-        if spec.labels.store != key.store
-            || spec.labels.generation != key.generation
-            || spec.labels.conversation != key.sandbox.conversation()
-        {
-            return Err(SandboxError::InvalidSpec(
-                "labels name another instance key".to_owned(),
-            ));
-        }
+        labels_match(key, spec)?;
         let cpus = spec.size.vcpu_milli / 1000;
         if cpus == 0
             || spec.size.vcpu_milli % 1000 != 0

@@ -26,12 +26,32 @@ pub fn backoff(failures: u32) -> Duration {
         .min(MAX_BACKOFF)
 }
 
+#[derive(Clone, Default)]
+pub struct Dials(Arc<AtomicU32>);
+
+impl Dials {
+    pub fn wait(&self) -> Option<Duration> {
+        let failures = self.0.load(Ordering::Relaxed);
+        (failures > 0).then(|| backoff(failures - 1))
+    }
+
+    pub fn failed(&self) {
+        self.0.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn heard(&self, frame: &LeaderFrame) {
+        if matches!(frame, LeaderFrame::Adopt(_)) {
+            self.0.store(0, Ordering::Relaxed);
+        }
+    }
+}
+
 type Writers = Arc<Mutex<HashMap<ConnectionId, UnboundedSender<Option<Vec<u8>>>>>>;
 
 pub struct WebSocketLeader {
     url: String,
     next: AtomicU64,
-    failures: Arc<AtomicU32>,
+    dials: Dials,
     writers: Writers,
 }
 
@@ -41,7 +61,7 @@ impl WebSocketLeader {
         Self {
             url,
             next: AtomicU64::new(1),
-            failures: Arc::new(AtomicU32::new(0)),
+            dials: Dials::default(),
             writers: Arc::new(Mutex::new(HashMap::new())),
         }
     }
@@ -51,18 +71,17 @@ impl LeaderLink for WebSocketLeader {
     fn dial(&self, inbox: Inbox) {
         let url = self.url.clone();
         let connection = ConnectionId(self.next.fetch_add(1, Ordering::Relaxed));
-        let failures = self.failures.clone();
+        let dials = self.dials.clone();
         let writers = self.writers.clone();
         tokio::spawn(async move {
             let stream = loop {
-                let waited = failures.load(Ordering::Relaxed);
-                if waited > 0 {
-                    nessa_timer::clock::sleep(backoff(waited - 1)).await;
+                if let Some(wait) = dials.wait() {
+                    nessa_timer::clock::sleep(wait).await;
                 }
                 match tokio_tungstenite::connect_async(url.as_str()).await {
                     Ok((stream, _)) => break stream,
                     Err(error) => {
-                        failures.fetch_add(1, Ordering::Relaxed);
+                        dials.failed();
                         eprintln!("nessa-sandbox-runner: dial {url}: {error}");
                     }
                 }
@@ -92,7 +111,7 @@ impl LeaderLink for WebSocketLeader {
                 };
                 match LeaderFrame::decode(&bytes) {
                     Ok(frame) => {
-                        failures.store(0, Ordering::Relaxed);
+                        dials.heard(&frame);
                         if inbox.send(Event::Frame(connection, frame)).is_err() {
                             break;
                         }
@@ -104,7 +123,7 @@ impl LeaderLink for WebSocketLeader {
                 writers.remove(&connection);
             }
             writer.abort();
-            failures.fetch_add(1, Ordering::Relaxed);
+            dials.failed();
             let _ = inbox.send(Event::Disconnected(connection));
         });
     }
@@ -130,5 +149,51 @@ impl LeaderLink for WebSocketLeader {
                 let _ = writer.send(None);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nessa_protocol::sandbox_runner::{
+        Adopt, EgressPolicy, Keepalive, Refused, RefusedReason, Secret, WorkloadCertificatePem,
+    };
+
+    #[test]
+    fn a_refused_dial_backs_off_like_a_failed_one_and_only_an_adoption_starts_over() {
+        let dials = Dials::default();
+        assert_eq!(dials.wait(), None);
+        let mut waits = Vec::new();
+        for _ in 0..9 {
+            dials.heard(&LeaderFrame::Refused(Refused {
+                reason: RefusedReason::NotLeading,
+            }));
+            dials.heard(&LeaderFrame::Keepalive(Keepalive {}));
+            dials.failed();
+            waits.push(dials.wait().unwrap());
+        }
+        assert_eq!(waits[0], FIRST_BACKOFF);
+        assert!(waits.windows(2).all(|pair| pair[0] <= pair[1]));
+        assert_eq!(waits[8], MAX_BACKOFF);
+        dials.heard(&LeaderFrame::Adopt(Adopt {
+            epoch: 1,
+            store_incarnation: "store".to_owned(),
+            session: Secret("nss1.x.y".to_owned()),
+            proxy: "https://egress.invalid".to_owned(),
+            workload_certificate: WorkloadCertificatePem {
+                cert_pem: String::new(),
+                key_pem: Secret(String::new()),
+                chain_pem: String::new(),
+                subject: String::new(),
+                expires_at_ms: 0,
+            },
+            egress_policy: EgressPolicy {
+                revision: 1,
+                hosts: Vec::new(),
+                git_hosts: Vec::new(),
+            },
+            idle_report_ms: 0,
+        }));
+        assert_eq!(dials.wait(), None);
     }
 }

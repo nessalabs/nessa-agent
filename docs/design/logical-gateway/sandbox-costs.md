@@ -19,25 +19,35 @@ A write the audit refuses is not measured.
 | `nessa.sandbox.wakes` | counter | a `Waking` record is written |
 | `nessa.sandbox.wake.duration{phase="provider_start"}` | seconds | the provider's `create` or `restore` call |
 | `nessa.sandbox.wake.duration{phase="hello"}` | seconds | `Waking` written until the runner's hello is accepted |
+| `nessa.sandbox.wake.duration{phase="runner_setup"}` | seconds | the runner's first hello: its process start until it was ready to dial, the restore included |
+| `nessa.sandbox.wake.duration{phase="restore"}` | seconds | the runner's first hello: fetching and unpacking the snapshot |
+| `nessa.sandbox.wake.duration{phase="dial"}` | seconds | the runner's first hello: ready to dial until the connection opened |
+| `nessa.sandbox.wake.duration{phase="adopt"}` | seconds | the hub: a connection registered until the runner says it adopted |
+| `nessa.sandbox.hellos.refused{phase=reason}` | counter | the admission refuses a hello; the `phase` label carries the reason |
 | `nessa.sandbox.lost_wakes` | counter | a wake times out |
 | `nessa.sandbox.awake.seconds` | counter, seconds | a record leaves `Awake` |
 | `nessa.sandbox.snapshot.duration` | seconds | the provider's `snapshot` call |
 | `nessa.sandbox.snapshot.bytes` | bytes | a record takes a new snapshot |
 | `nessa.sandbox.orphans.swept` | counter | the sweep confirms it destroyed an instance no record names |
 
-The contract (section 8.3 of the P2-6 plan) also names the phases `record`,
-`boot`, `restore`, `dial`, `adopt`, `launch`, `resume` and `first_token`, and
-the measure `nessa.sandbox.frames.refused`. They are not built:
+The runner phases are the runner's own times, carried by its hello
+(`timings` in `protocol/internal/sandbox-runner.schema.json`) and recorded
+by the admission for a first hello only, so each wake has one of each. The
+machine's boot is what is left of `hello` after `provider_start`,
+`runner_setup` and `dial`. These four and the refused hellos are measured
+where they are known, not read off a record write.
 
-- `hello` covers the provider's start, the boot, the restore and the dial
-  together. Only the runner can tell boot, restore and dial apart, and its
-  hello frame carries no times. Splitting them is a wire change.
+The contract (section 8.3 of the P2-6 plan) also names the phases `record`,
+`launch`, `resume` and `first_token`, and the measure
+`nessa.sandbox.frames.refused`. They are not built:
+
 - `launch`, `resume` and `first_token` happen in the agent harness, which
   already logs its own start phases (`nessa_sdk::timing`). The experiment
   below measures them from outside as "wake and turn" against "warm turn".
 - `record` is one store write, too short to matter beside the others.
-  `adopt` and refused frames live in the runner hub and are left for a
-  follow-up.
+- Refused frames are counted where a connection is refused, at its hello
+  (`hellos.refused`). A frame the run table drops on an adopted connection
+  is logged, not counted.
 - `awake.seconds` has no `size` label: every sandbox of a deployment has the
   one size its template names.
 
@@ -56,19 +66,29 @@ almost all overhead. A turn holds the sandbox awake while the workspace is
 filled, and after every wake the script counts the restored files' bytes and
 stops if they are not the bytes it filled.
 
-| Workspace | Snapshot | Sleep (snapshot) p50 / p95 | Provider start p50 / p95 | Hello p50 / p95 | Wake and turn p50 / p95 | Warm turn p50 / p95 |
-| --- | --- | --- | --- | --- | --- | --- |
-| 14 MB, 20 wakes | 3.2 MB | 0.17 s / 0.25 s | 7 ms / 9 ms | 0.39 s / 0.50 s | 1.08 s / 1.26 s | 0.69 s / 0.74 s |
-| 526 MB, 20 wakes | 142 MB | 3.5 s / 4.3 s | 0.14 s / 0.39 s | 6.2 s / 7.2 s | 7.8 s / 9.0 s | 1.66 s / 1.73 s |
+| Workspace | Snapshot | Sleep (snapshot) p50 / p95 | Provider start p50 / p95 | Hello p50 / p95 | Restore p50 / p95 | Wake and turn p50 / p95 | Warm turn p50 / p95 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 14 MB, 5 wakes | 3.2 MB | 0.17 s / 0.22 s | 6 ms / 8 ms | 0.42 s / 0.47 s | 0.35 s / 0.41 s | 1.68 s / 1.76 s | 1.23 s / 1.24 s |
+| 526 MB, 5 wakes | 142 MB | 3.3 s / 4.6 s | 0.29 s / 2.3 s | 6.3 s / 7.3 s | 5.9 s / 7.1 s | 7.8 s / 8.8 s | 1.44 s / 1.54 s |
+
+Dial and adopt are 1 to 2 ms each on one machine. The first measurement of
+this table (twenty wakes, before sandbox chats had MCP servers) read a warm
+turn of 0.69 s at 14 MB; the five stand-ins every session now opens account
+for the rest.
 
 - **Target met locally.** The target is a p95 of 15 s from wake to first
   token at 500 MB. The local provider's p95 for the whole wake and turn is
-  9.0 s. Almost all of it is the restore (download and extract) inside
+  8.8 s. Almost all of it is the restore (download and extract) inside
   `hello`.
-- **A turn costs more in a big workspace.** A warm turn takes 1.0 s longer at
-  526 MB than at 14 MB. The likely cause is a walk of the workspace for every
-  run; that is a guess, not traced yet. It is worth an issue of its own, and
-  nothing here fixes it.
+- **The restore is the wake.** At 526 MB the restore is 5.9 s of the 6.3 s
+  hello; the runner's other setup, the dial and the adoption together are
+  under 10 ms.
+- **A turn in a big workspace.** A warm turn used to take 1.0 s longer at
+  526 MB than at 14 MB, because the runner hashed every file of the
+  workspace before and after each run to say whether the run changed it.
+  It now compares a stamp of each entry's size, mode, times and inode, which
+  reads no file, and the difference is 0.2 s: what is left is one `stat` per
+  file, twice, so it grows with the number of files and not their bytes.
 - **Not measured.** 5 GB: the local composition refuses a snapshot over
   256 MiB, and the build environment has 9 GB of disk. Cloudflare
   (`standard-1`), Fly (`shared-cpu-1x`, 2 GB) and EC2 (`t4g.medium`): no

@@ -3,6 +3,8 @@ import { TranscriptDivider } from "@nessa-ui/react/transcript-divider"
 import { KeptState } from "@nessa-ui/react/lib/kept-state"
 import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
 import { DesktopIcon } from "../../../ui/icons"
+import { openSettings, useUsageAccess } from "../../../settings"
+import { costLimitWords } from "../../../usage"
 import {
   PublishedFiles,
   MessageImages,
@@ -16,6 +18,7 @@ import { selectWidgetOpenElsewhere } from "../../adapters/store/selectors"
 import { useInlineWidgetHost } from "../../adapters/store/widget-hosts"
 import { InlineWidget, type WidgetRef } from "../../../widgets"
 import { handoffLine } from "../../model/handoff"
+import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
 import { paneItemKey, widgetItem } from "../../model/pane-item"
 import {
   groupSteps,
@@ -139,6 +142,9 @@ export const Message = memo(function Message({
           {message.retry?.phase === "failed" ? (
             <FailedRow sessionId={sessionId} failed={message.retry} />
           ) : null}
+          {message.terminal && !message.terminal.onMessage ? (
+            <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />
+          ) : null}
         </div>
       )
     return (
@@ -175,7 +181,7 @@ export const Message = memo(function Message({
           <FailedRow sessionId={sessionId} failed={message.retry} />
         ) : null}
         {message.terminal && !message.terminal.onMessage ? (
-          <TurnTerminalMark terminal={message.terminal} />
+          <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />
         ) : null}
       </div>
     )
@@ -269,7 +275,7 @@ export const Message = memo(function Message({
         })}
       </div>
       {message.terminal && !message.terminal.onMessage ? (
-        <TurnTerminalMark terminal={message.terminal} />
+        <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />
       ) : null}
     </div>
   )
@@ -312,7 +318,37 @@ function UserCaption({ message }: { message: TurnMessage }) {
   return <MessageCaption entries={entries} details={retry.details} />
 }
 
-function TurnTerminalMark({ terminal }: { terminal: TurnTerminal }) {
+function TurnTerminalMark({
+  sessionId,
+  terminal,
+}: {
+  sessionId: string
+  terminal: TurnTerminal
+}) {
+  const usage = useUsageAccess()
+  const changes =
+    usage === "open" && parseQualifiedId(sessionId).gatewayId === LOCAL_GATEWAY_ID
+  if (terminal.costLimit)
+    return (
+      <div
+        className="workspace-turn-terminal"
+        role="status"
+        data-usage-stop={terminal.costLimit.scope}
+      >
+        <span className="workspace-turn-terminal-error">
+          {costLimitWords(terminal.costLimit.scope)}
+        </span>
+        {changes ? (
+          <button
+            type="button"
+            className="workspace-turn-terminal-action"
+            onClick={() => openSettings("usage")}
+          >
+            Change limit
+          </button>
+        ) : null}
+      </div>
+    )
   return (
     <div
       className="workspace-turn-terminal"

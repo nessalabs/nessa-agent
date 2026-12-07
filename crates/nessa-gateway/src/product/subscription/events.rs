@@ -41,8 +41,7 @@ pub(super) async fn run(run: Run) {
         slot,
         read_by,
         reply_by,
-        pages: _,
-        issue_pages: _,
+        ..
     } = run;
     let mut slot = Some(slot);
     let Target::Events {
@@ -260,7 +259,7 @@ pub(in crate::product) async fn read_event(
             .acquire_owned()
             .await
             .map_err(|_| "unavailable".to_owned())?;
-        let (current, _) = match authorize_batch(state, session, target).await {
+        let admitted = match authorize_batch(state, session, target).await {
             Ok(current) => current,
             Err(code) => match backoff(
                 code == ConversationErrorCode::TemporarilyUnavailable.as_str(),
@@ -275,15 +274,15 @@ pub(in crate::product) async fn read_event(
                 None => return Err(code.to_owned()),
             },
         };
-        authorize_event_target(service, &current, conversation, request).await?;
+        authorize_event_target(service, &admitted.session, conversation, request).await?;
         let result = reader.read(limits).await;
         // E22: source I/O may outlive credential or target authority. Admit the
         // returned data/checkpoint for publication while capacity is still held.
         if matches!(&result, Ok(EventRead::Page(_) | EventRead::Idle(_))) {
-            let (current, _) = authorize_batch(state, session, target)
+            let admitted = authorize_batch(state, session, target)
                 .await
                 .map_err(str::to_owned)?;
-            authorize_event_target(service, &current, conversation, request).await?;
+            authorize_event_target(service, &admitted.session, conversation, request).await?;
         }
         drop(permit);
         match result {

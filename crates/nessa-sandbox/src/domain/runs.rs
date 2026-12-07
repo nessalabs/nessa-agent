@@ -501,8 +501,17 @@ impl RunTable {
             self.end(run, Ended::Lost(Lost::Superseded), effects);
             return Ok(());
         }
+        let adopted = self.adopted_on(&entry.key);
         if let Some(entry) = self.entries.get_mut(run) {
-            if sendable {
+            if entry.kind == EntryKind::Task {
+                entry.phase = Phase::Queued;
+                entry.queued_since_ms.get_or_insert(now_ms);
+                entry.refreshing = Some(Refreshing {
+                    execution: run.to_owned(),
+                    asked_on: None,
+                });
+                ask_refresh(run, entry, adopted, effects);
+            } else if sendable {
                 entry.phase = Phase::Launching;
                 effects.push(Effect::Send(to, frame.clone()));
                 entry.bind_owed = false;
@@ -578,10 +587,15 @@ impl RunTable {
         {
             return;
         }
+        let queued = entry.phase == Phase::Queued;
         if let Some(entry) = self.entries.get_mut(run) {
             entry.refreshing = None;
         }
-        self.flush_input(run, effects);
+        if queued {
+            self.send_queued(effects);
+        } else {
+            self.flush_input(run, effects);
+        }
     }
 
     pub fn refresh_failed(&mut self, run: &str, execution: &str, connection: u64) {
@@ -667,6 +681,10 @@ impl RunTable {
         let to = self.connection();
         for (run, entry) in &mut self.entries {
             if entry.key == key && entry.phase == Phase::Queued {
+                if entry.kind == EntryKind::Task && entry.refreshing.is_some() {
+                    ask_refresh(run, entry, Some(to), effects);
+                    continue;
+                }
                 if let Some(frame) = entry.launch.clone() {
                     entry.phase = Phase::Launching;
                     effects.push(Effect::Send(to, frame));

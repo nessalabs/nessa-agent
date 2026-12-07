@@ -100,7 +100,7 @@ through the instance metadata service, or fixed keys for a live test. There is
 no AWS SDK in the tree. `FakeEc2` (`ec2/fake.rs`) is an HTTP server that
 speaks the same API, checks every signature and keeps EC2's client token
 rules; the provider contract, `tests/ec2.rs` and the stress step `sandboxEc2`
-(fixture `ec2Host`, `local_sandbox_host --ec2-fake`) run the real adapter
+(fixture `ec2Host`, `local_sandbox_host --fake ec2`) run the real adapter
 against it.
 
 - **A retry may carry other parameters, and that is not an error.** The user

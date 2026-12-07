@@ -26,7 +26,7 @@ use crate::{
         runner::{Event, ACP_CHANNEL},
     },
     infrastructure::{
-        archive::workspace_digest,
+        archive::workspace_stamp,
         native_store::{self, Ownership},
     },
 };
@@ -399,6 +399,14 @@ async fn log_lines(mut reader: impl tokio::io::AsyncRead + Unpin, run: String) {
     }
 }
 
+async fn stamped(paths: &RunnerPaths) -> Option<[u8; 32]> {
+    let paths = paths.clone();
+    tokio::task::spawn_blocking(move || workspace_stamp(&paths).ok())
+        .await
+        .ok()
+        .flatten()
+}
+
 impl Processes for LocalProcesses {
     fn launch(&self, run: String, uid: u32, launch: Launch, inbox: Inbox) {
         let paths = self.paths.clone();
@@ -429,7 +437,7 @@ impl Processes for LocalProcesses {
             if native_store::copy_in(&paths, spec, ownership, &places.at(&home_text)).is_err() {
                 return refuse(LaunchRefusal::NativeStateCorrupt);
             }
-            let before = workspace_digest(&paths).ok();
+            let before = stamped(&paths).await;
             let environment = turn_environment(
                 spec,
                 &launch.binding,
@@ -511,7 +519,7 @@ impl Processes for LocalProcesses {
             drop_channels(&channels, &run);
             let _ = native_store::copy_out(&paths, spec);
             let _ = fs::remove_dir_all(paths.turn_directory(&run));
-            let after = workspace_digest(&paths).ok();
+            let after = stamped(&paths).await;
             let _ = inbox.send(Event::RunGone {
                 run,
                 cleanup,

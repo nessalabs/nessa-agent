@@ -1,0 +1,154 @@
+{
+  "direct": {
+    "revision": "4984a93aa45681475b3aa019145b393bd8f9d8e6",
+    "binarySha256": "60e8bd9180f459901bbc0b1aa99e0be99ecd08fa509c33a6a0901079e6ee0dbe",
+    "routeVerified": true,
+    "planned": 1000,
+    "samples": 1000,
+    "sessions": 20,
+    "qualified": 1000,
+    "within500": 998,
+    "misses": 0,
+    "paint": {
+      "p50": 235.61,
+      "p95": 304.19,
+      "p99": 343.11
+    },
+    "apply": {
+      "p50": 143.61,
+      "p95": 155.67,
+      "p99": 177.65
+    },
+    "perShardP95": [
+      302.72,
+      308.34,
+      307.64,
+      304.1,
+      281.09
+    ],
+    "productRecordRequests": 0,
+    "timing": {
+      "originObservedMs": {
+        "count": 1000,
+        "p50_p95_p99": [
+          40.8,
+          48.13,
+          54.45
+        ],
+        "max": 260.02
+      },
+      "localEchoMs": {
+        "count": 1000,
+        "p50_p95_p99": [
+          109.2,
+          174.1,
+          194.8
+        ],
+        "max": 360.3
+      },
+      "clockUncertaintyMs": {
+        "count": 1000,
+        "p50_p95_p99": [
+          0.81,
+          1.15,
+          1.31
+        ],
+        "max": 1.56
+      },
+      "originObservationToSqliteObservation": {
+        "count": 1000,
+        "p50_p95_p99": [
+          101.7,
+          110.69,
+          125.9
+        ],
+        "negative": 0
+      },
+      "sqliteObservationToPaint": {
+        "count": 1000,
+        "p50_p95_p99": [
+          94.25,
+          167.8,
+          193.99
+        ],
+        "negative": 0
+      }
+    }
+  },
+  "relay": {
+    "revision": "4984a93aa45681475b3aa019145b393bd8f9d8e6",
+    "binarySha256": "60e8bd9180f459901bbc0b1aa99e0be99ecd08fa509c33a6a0901079e6ee0dbe",
+    "routeVerified": true,
+    "planned": 1000,
+    "samples": 1000,
+    "sessions": 20,
+    "qualified": 1000,
+    "within500": 998,
+    "misses": 0,
+    "paint": {
+      "p50": 233.31,
+      "p95": 297.5,
+      "p99": 332.4
+    },
+    "apply": {
+      "p50": 132.22,
+      "p95": 154.94,
+      "p99": 188.53
+    },
+    "perShardP95": [
+      296.58,
+      312.85,
+      300.31,
+      301.66,
+      281.63
+    ],
+    "productRecordRequests": 0,
+    "timing": {
+      "originObservedMs": {
+        "count": 1000,
+        "p50_p95_p99": [
+          38.58,
+          47.64,
+          53.99
+        ],
+        "max": 366.64
+      },
+      "localEchoMs": {
+        "count": 1000,
+        "p50_p95_p99": [
+          104.7,
+          164.5,
+          183.3
+        ],
+        "max": 220.7
+      },
+      "clockUncertaintyMs": {
+        "count": 1000,
+        "p50_p95_p99": [
+          0.76,
+          1.1,
+          1.3
+        ],
+        "max": 1.76
+      },
+      "originObservationToSqliteObservation": {
+        "count": 1000,
+        "p50_p95_p99": [
+          94.25,
+          111.06,
+          137.86
+        ],
+        "negative": 0
+      },
+      "sqliteObservationToPaint": {
+        "count": 1000,
+        "p50_p95_p99": [
+          95.09,
+          158.03,
+          183.66
+        ],
+        "negative": 0
+      }
+    }
+  }
+}

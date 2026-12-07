@@ -1,0 +1,1623 @@
+{
+  "release": "4984a93aa45681475b3aa019145b393bd8f9d8e6",
+  "binarySha256": "60e8bd9180f459901bbc0b1aa99e0be99ecd08fa509c33a6a0901079e6ee0dbe",
+  "owner": {
+    "shardsExpected": 5,
+    "shardsObserved": 5,
+    "sessionsExpected": 20,
+    "sessionsObserved": 20,
+    "planned": 1000,
+    "attempted": 1000,
+    "visibleBy5s": 1000,
+    "missesAt5s": 0,
+    "withinTarget": 989,
+    "targetP95Ms": 350,
+    "unobservedEcho": 0,
+    "unobservedOrigin": 0,
+    "paint": {
+      "p50Ms": 196.37630999999965,
+      "p95Ms": 273.73800600001414,
+      "p99Ms": 351.33211999999185
+    },
+    "localEcho": {
+      "p50Ms": 100.5,
+      "p95Ms": 174.6999999999971,
+      "p99Ms": 209.1999999999971
+    },
+    "originObservation": {
+      "p50Ms": 34.017975999988266,
+      "p95Ms": 47.248603000014555,
+      "p99Ms": 96.30419900000561
+    },
+    "maxBrowserClockUncertaintyMs": 1.9096470000040426,
+    "shards": [
+      {
+        "file": "owner-owner01.json",
+        "complete": true,
+        "exit": 0,
+        "sessions": 4,
+        "samples": 200,
+        "browser": "153.0.8010.12",
+        "error": null
+      },
+      {
+        "file": "owner-owner02.json",
+        "complete": true,
+        "exit": 0,
+        "sessions": 4,
+        "samples": 200,
+        "browser": "153.0.8010.12",
+        "error": null
+      },
+      {
+        "file": "owner-owner03.json",
+        "complete": true,
+        "exit": 0,
+        "sessions": 4,
+        "samples": 200,
+        "browser": "153.0.8010.12",
+        "error": null
+      },
+      {
+        "file": "owner-owner04.json",
+        "complete": true,
+        "exit": 0,
+        "sessions": 4,
+        "samples": 200,
+        "browser": "153.0.8010.12",
+        "error": null
+      },
+      {
+        "file": "owner-owner05.json",
+        "complete": true,
+        "exit": 0,
+        "sessions": 4,
+        "samples": 200,
+        "browser": "153.0.8010.12",
+        "error": null
+      }
+    ]
+  },
+  "retained": [
+    {
+      "file": "reconnect-direct.json",
+      "transport": "direct",
+      "workload": "reconnect",
+      "fixtureExpectedCarrier": "live",
+      "complete": true,
+      "error": null,
+      "exit": 1,
+      "browser": "153.0.8010.12",
+      "sessions": 3,
+      "routeEvidence": [
+        {
+          "routeAtStart": {
+            "transport": "direct",
+            "directRefused": false,
+            "shapedConnections": 5,
+            "shapedBytes": {
+              "toOrigin": 7760,
+              "fromOrigin": 17488
+            }
+          },
+          "shapedConnections": 8,
+          "routeAtEnd": {
+            "transport": "direct",
+            "directRefused": false,
+            "shapedConnections": 10,
+            "shapedBytes": {
+              "toOrigin": 21513,
+              "fromOrigin": 111902
+            }
+          }
+        },
+        {
+          "routeAtStart": {
+            "transport": "direct",
+            "directRefused": false,
+            "shapedConnections": 5,
+            "shapedBytes": {
+              "toOrigin": 7530,
+              "fromOrigin": 17632
+            }
+          },
+          "shapedConnections": 8,
+          "routeAtEnd": {
+            "transport": "direct",
+            "directRefused": false,
+            "shapedConnections": 10,
+            "shapedBytes": {
+              "toOrigin": 22295,
+              "fromOrigin": 113438
+            }
+          }
+        },
+        {
+          "routeAtStart": {
+            "transport": "direct",
+            "directRefused": false,
+            "shapedConnections": 5,
+            "shapedBytes": {
+              "toOrigin": 7499,
+              "fromOrigin": 17512
+            }
+          },
+          "shapedConnections": 8,
+          "routeAtEnd": {
+            "transport": "direct",
+            "directRefused": false,
+            "shapedConnections": 10,
+            "shapedBytes": {
+              "toOrigin": 22578,
+              "fromOrigin": 112960
+            }
+          }
+        }
+      ],
+      "ordinaryMessages": {
+        "planned": 3,
+        "attempted": 3,
+        "visibleBy5s": 3,
+        "missesAt5s": 0,
+        "withinTarget": 3,
+        "targetP95Ms": 500,
+        "unobservedEcho": 0,
+        "unobservedOrigin": 0,
+        "paint": {
+          "p50Ms": 246.79144349994021,
+          "p95Ms": 293.42948250001064,
+          "p99Ms": 293.42948250001064
+        },
+        "localEcho": {
+          "p50Ms": 78.39999999996508,
+          "p95Ms": 115.70000000001164,
+          "p99Ms": 115.70000000001164
+        },
+        "originObservation": {
+          "p50Ms": 52.13938899998902,
+          "p95Ms": 60.03765149999526,
+          "p99Ms": 60.03765149999526
+        },
+        "maxBrowserClockUncertaintyMs": 1.3926145000004908
+      },
+      "warmCarrier": {
+        "live": 3
+      },
+      "durableApplyObservation": {
+        "p50Ms": 165.51794200004952,
+        "p95Ms": 173.26111350000429,
+        "p99Ms": 173.26111350000429
+      },
+      "reconnect": {
+        "burstsPlanned": 3,
+        "burstsAttempted": 3,
+        "markersPlanned": 9,
+        "markersOriginCommitted": 9,
+        "markersDurable": 9,
+        "burstsVisiblyComplete": 3,
+        "carrierByMarker": {
+          "product": 9
+        },
+        "bursts": [
+          {
+            "id": "chat1896-de8ee16f-50e2-4560-ae82-d243f66c2bef",
+            "originCommitted": 3,
+            "allAppearOnce": true,
+            "lastPaintAfterReconnectMs": 6326.189868999994,
+            "clockUncertaintyMs": 0.5411829999939073,
+            "transferredBytes": {
+              "toOrigin": 7335,
+              "fromOrigin": 45263
+            },
+            "markers": [
+              {
+                "marker": "burst-2be2e44d-8efd-49be-a3a6-c22350a3d7d5",
+                "carrier": "product",
+                "applied": {
+                  "marker": "burst-2be2e44d-8efd-49be-a3a6-c22350a3d7d5",
+                  "position": "000000000000002D",
+                  "applied": "000000000000003B",
+                  "ms": 5762.634294000003
+                },
+                "witness": {
+                  "marker": "burst-2be2e44d-8efd-49be-a3a6-c22350a3d7d5",
+                  "position": "000000000000002D",
+                  "acceptedMs": null,
+                  "lastArmBeforeSendMs": -270.297607421875,
+                  "coveringLiveCommitMs": null,
+                  "coveringPosition": null,
+                  "productRecordRequestsBeforeApply": [
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage"
+                  ]
+                }
+              },
+              {
+                "marker": "burst-1ad33fda-a430-4be1-b1e1-15ad53981f58",
+                "carrier": "product",
+                "applied": {
+                  "marker": "burst-1ad33fda-a430-4be1-b1e1-15ad53981f58",
+                  "position": "0000000000000040",
+                  "applied": "000000000000004C",
+                  "ms": 5988.6215530000045
+                },
+                "witness": {
+                  "marker": "burst-1ad33fda-a430-4be1-b1e1-15ad53981f58",
+                  "position": "0000000000000040",
+                  "acceptedMs": null,
+                  "lastArmBeforeSendMs": -270.297607421875,
+                  "coveringLiveCommitMs": null,
+                  "coveringPosition": null,
+                  "productRecordRequestsBeforeApply": [
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage"
+                  ]
+                }
+              },
+              {
+                "marker": "burst-1777db4e-d117-44a3-ab45-1fb725d41e37",
+                "carrier": "product",
+                "applied": {
+                  "marker": "burst-1777db4e-d117-44a3-ab45-1fb725d41e37",
+                  "position": "0000000000000053",
+                  "applied": "000000000000005C",
+                  "ms": 6236.901157
+                },
+                "witness": {
+                  "marker": "burst-1777db4e-d117-44a3-ab45-1fb725d41e37",
+                  "position": "0000000000000053",
+                  "acceptedMs": null,
+                  "lastArmBeforeSendMs": -270.297607421875,
+                  "coveringLiveCommitMs": null,
+                  "coveringPosition": null,
+                  "productRecordRequestsBeforeApply": [
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "chat1896-63777be8-6e3d-4962-bf93-bd3e7bfa0842",
+            "originCommitted": 3,
+            "allAppearOnce": true,
+            "lastPaintAfterReconnectMs": 6224.104235499995,
+            "clockUncertaintyMs": 0.7790564999959315,
+            "transferredBytes": {
+              "toOrigin": 8115,
+              "fromOrigin": 54928
+            },
+            "markers": [
+              {
+                "marker": "burst-6722e4a7-22e9-48e5-9f3a-d8cd40d621ba",
+                "carrier": "product",
+                "applied": {
+                  "marker": "burst-6722e4a7-22e9-48e5-9f3a-d8cd40d621ba",
+                  "position": "000000000000002D",
+                  "applied": "000000000000002E",
+                  "ms": 5406.226850999999
+                },
+                "witness": {
+                  "marker": "burst-6722e4a7-22e9-48e5-9f3a-d8cd40d621ba",
+                  "position": "000000000000002D",
+                  "acceptedMs": null,
+                  "lastArmBeforeSendMs": -293.68408203125,
+                  "coveringLiveCommitMs": null,
+                  "coveringPosition": null,
+                  "productRecordRequestsBeforeApply": [
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage"
+                  ]
+                }
+              },
+              {
+                "marker": "burst-99f6ab3c-3474-483b-8248-017346d0cd91",
+                "carrier": "product",
+                "applied": {
+                  "marker": "burst-99f6ab3c-3474-483b-8248-017346d0cd91",
+                  "position": "0000000000000040",
+                  "applied": "000000000000004E",
+                  "ms": 5873.564840000006
+                },
+                "witness": {
+                  "marker": "burst-99f6ab3c-3474-483b-8248-017346d0cd91",
+                  "position": "0000000000000040",
+                  "acceptedMs": null,
+                  "lastArmBeforeSendMs": -293.68408203125,
+                  "coveringLiveCommitMs": null,
+                  "coveringPosition": null,
+                  "productRecordRequestsBeforeApply": [
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage"
+                  ]
+                }
+              },
+              {
+                "marker": "burst-bee09913-bc72-4d7d-9ebc-ace72d985825",
+                "carrier": "product",
+                "applied": {
+                  "marker": "burst-bee09913-bc72-4d7d-9ebc-ace72d985825",
+                  "position": "0000000000000053",
+                  "applied": "000000000000005F",
+                  "ms": 6112.663864000002
+                },
+                "witness": {
+                  "marker": "burst-bee09913-bc72-4d7d-9ebc-ace72d985825",
+                  "position": "0000000000000053",
+                  "acceptedMs": null,
+                  "lastArmBeforeSendMs": -293.68408203125,
+                  "coveringLiveCommitMs": null,
+                  "coveringPosition": null,
+                  "productRecordRequestsBeforeApply": [
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "chat1896-a2c0bbad-cd37-4a73-a1a9-713a34b240fb",
+            "originCommitted": 3,
+            "allAppearOnce": true,
+            "lastPaintAfterReconnectMs": 6431.320851999975,
+            "clockUncertaintyMs": 0.5948970000026748,
+            "transferredBytes": {
+              "toOrigin": 8661,
+              "fromOrigin": 54927
+            },
+            "markers": [
+              {
+                "marker": "burst-c66112fd-7d0e-48ed-93fb-1f646a7cef7d",
+                "carrier": "product",
+                "applied": {
+                  "marker": "burst-c66112fd-7d0e-48ed-93fb-1f646a7cef7d",
+                  "position": "000000000000002D",
+                  "applied": "000000000000002E",
+                  "ms": 5580.660227000015
+                },
+                "witness": {
+                  "marker": "burst-c66112fd-7d0e-48ed-93fb-1f646a7cef7d",
+                  "position": "000000000000002D",
+                  "acceptedMs": null,
+                  "lastArmBeforeSendMs": -340.810302734375,
+                  "coveringLiveCommitMs": null,
+                  "coveringPosition": null,
+                  "productRecordRequestsBeforeApply": [
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage"
+                  ]
+                }
+              },
+              {
+                "marker": "burst-e5019cd6-62eb-4060-b327-e0dbf4eb8db6",
+                "carrier": "product",
+                "applied": {
+                  "marker": "burst-e5019cd6-62eb-4060-b327-e0dbf4eb8db6",
+                  "position": "0000000000000040",
+                  "applied": "000000000000004E",
+                  "ms": 6063.100388999999
+                },
+                "witness": {
+                  "marker": "burst-e5019cd6-62eb-4060-b327-e0dbf4eb8db6",
+                  "position": "0000000000000040",
+                  "acceptedMs": null,
+                  "lastArmBeforeSendMs": -340.810302734375,
+                  "coveringLiveCommitMs": null,
+                  "coveringPosition": null,
+                  "productRecordRequestsBeforeApply": [
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage"
+                  ]
+                }
+              },
+              {
+                "marker": "burst-b30d0ba1-ce39-42ac-83c0-047d3a9700db",
+                "carrier": "product",
+                "applied": {
+                  "marker": "burst-b30d0ba1-ce39-42ac-83c0-047d3a9700db",
+                  "position": "0000000000000053",
+                  "applied": "000000000000005F",
+                  "ms": 6298.749624000018
+                },
+                "witness": {
+                  "marker": "burst-b30d0ba1-ce39-42ac-83c0-047d3a9700db",
+                  "position": "0000000000000053",
+                  "acceptedMs": null,
+                  "lastArmBeforeSendMs": -340.810302734375,
+                  "coveringLiveCommitMs": null,
+                  "coveringPosition": null,
+                  "productRecordRequestsBeforeApply": [
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage"
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "reconnect-relay.json",
+      "transport": "relay",
+      "workload": "reconnect",
+      "fixtureExpectedCarrier": "live",
+      "complete": true,
+      "error": null,
+      "exit": 1,
+      "browser": "153.0.8010.12",
+      "sessions": 3,
+      "routeEvidence": [
+        {
+          "routeAtStart": {
+            "transport": "relay",
+            "directRefused": true,
+            "shapedConnections": 4,
+            "shapedBytes": {
+              "toOrigin": 5527,
+              "fromOrigin": 13547
+            }
+          },
+          "shapedConnections": 7,
+          "routeAtEnd": {
+            "transport": "relay",
+            "directRefused": true,
+            "shapedConnections": 9,
+            "shapedBytes": {
+              "toOrigin": 19808,
+              "fromOrigin": 108342
+            }
+          }
+        },
+        {
+          "routeAtStart": {
+            "transport": "relay",
+            "directRefused": true,
+            "shapedConnections": 4,
+            "shapedBytes": {
+              "toOrigin": 5503,
+              "fromOrigin": 14284
+            }
+          },
+          "shapedConnections": 7,
+          "routeAtEnd": {
+            "transport": "relay",
+            "directRefused": true,
+            "shapedConnections": 9,
+            "shapedBytes": {
+              "toOrigin": 20987,
+              "fromOrigin": 110102
+            }
+          }
+        },
+        {
+          "routeAtStart": {
+            "transport": "relay",
+            "directRefused": true,
+            "shapedConnections": 4,
+            "shapedBytes": {
+              "toOrigin": 5747,
+              "fromOrigin": 14260
+            }
+          },
+          "shapedConnections": 7,
+          "routeAtEnd": {
+            "transport": "relay",
+            "directRefused": true,
+            "shapedConnections": 10,
+            "shapedBytes": {
+              "toOrigin": 20226,
+              "fromOrigin": 113768
+            }
+          }
+        }
+      ],
+      "ordinaryMessages": {
+        "planned": 3,
+        "attempted": 3,
+        "visibleBy5s": 3,
+        "missesAt5s": 0,
+        "withinTarget": 3,
+        "targetP95Ms": 500,
+        "unobservedEcho": 0,
+        "unobservedOrigin": 0,
+        "paint": {
+          "p50Ms": 293.7212039999431,
+          "p95Ms": 320.1867684999306,
+          "p99Ms": 320.1867684999306
+        },
+        "localEcho": {
+          "p50Ms": 123.90000000002328,
+          "p95Ms": 126.70000000006985,
+          "p99Ms": 126.70000000006985
+        },
+        "originObservation": {
+          "p50Ms": 53.13385449993075,
+          "p95Ms": 56.107514500035904,
+          "p99Ms": 56.107514500035904
+        },
+        "maxBrowserClockUncertaintyMs": 1.6145735000027344
+      },
+      "warmCarrier": {
+        "live": 3
+      },
+      "durableApplyObservation": {
+        "p50Ms": 146.06806199997663,
+        "p95Ms": 154.75847549995524,
+        "p99Ms": 154.75847549995524
+      },
+      "reconnect": {
+        "burstsPlanned": 3,
+        "burstsAttempted": 3,
+        "markersPlanned": 9,
+        "markersOriginCommitted": 9,
+        "markersDurable": 9,
+        "burstsVisiblyComplete": 3,
+        "carrierByMarker": {
+          "product": 9
+        },
+        "bursts": [
+          {
+            "id": "chat1896-3446cfcb-e0f1-4454-a628-229296587049",
+            "originCommitted": 3,
+            "allAppearOnce": true,
+            "lastPaintAfterReconnectMs": 5901.0546575000335,
+            "clockUncertaintyMs": 0.5212045000007492,
+            "transferredBytes": {
+              "toOrigin": 7411,
+              "fromOrigin": 44917
+            },
+            "markers": [
+              {
+                "marker": "burst-0cd64350-790c-42bc-984b-a6e6d3431cf6",
+                "carrier": "product",
+                "applied": {
+                  "marker": "burst-0cd64350-790c-42bc-984b-a6e6d3431cf6",
+                  "position": "000000000000002D",
+                  "applied": "000000000000003B",
+                  "ms": 5364.534300999992
+                },
+                "witness": {
+                  "marker": "burst-0cd64350-790c-42bc-984b-a6e6d3431cf6",
+                  "position": "000000000000002D",
+                  "acceptedMs": null,
+                  "lastArmBeforeSendMs": -208.771728515625,
+                  "coveringLiveCommitMs": null,
+                  "coveringPosition": null,
+                  "productRecordRequestsBeforeApply": [
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage"
+                  ]
+                }
+              },
+              {
+                "marker": "burst-7df00095-e8c2-462d-ab51-805360307184",
+                "carrier": "product",
+                "applied": {
+                  "marker": "burst-7df00095-e8c2-462d-ab51-805360307184",
+                  "position": "0000000000000040",
+                  "applied": "000000000000004C",
+                  "ms": 5586.187003999992
+                },
+                "witness": {
+                  "marker": "burst-7df00095-e8c2-462d-ab51-805360307184",
+                  "position": "0000000000000040",
+                  "acceptedMs": null,
+                  "lastArmBeforeSendMs": -208.771728515625,
+                  "coveringLiveCommitMs": null,
+                  "coveringPosition": null,
+                  "productRecordRequestsBeforeApply": [
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage"
+                  ]
+                }
+              },
+              {
+                "marker": "burst-90d1b865-f647-4746-85be-0c968e3a03cb",
+                "carrier": "product",
+                "applied": {
+                  "marker": "burst-90d1b865-f647-4746-85be-0c968e3a03cb",
+                  "position": "0000000000000053",
+                  "applied": "000000000000005C",
+                  "ms": 5828.276759999993
+                },
+                "witness": {
+                  "marker": "burst-90d1b865-f647-4746-85be-0c968e3a03cb",
+                  "position": "0000000000000053",
+                  "acceptedMs": null,
+                  "lastArmBeforeSendMs": -208.771728515625,
+                  "coveringLiveCommitMs": null,
+                  "coveringPosition": null,
+                  "productRecordRequestsBeforeApply": [
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "chat1896-e9272e75-67b5-4b33-bc29-2b1be54aa14b",
+            "originCommitted": 3,
+            "allAppearOnce": true,
+            "lastPaintAfterReconnectMs": 6082.01131850011,
+            "clockUncertaintyMs": 0.5525445000021136,
+            "transferredBytes": {
+              "toOrigin": 8726,
+              "fromOrigin": 54928
+            },
+            "markers": [
+              {
+                "marker": "burst-0335af61-d5cc-427f-a90b-5e2c5987a53d",
+                "carrier": "product",
+                "applied": {
+                  "marker": "burst-0335af61-d5cc-427f-a90b-5e2c5987a53d",
+                  "position": "000000000000002D",
+                  "applied": "000000000000002E",
+                  "ms": 5236.6019490000035
+                },
+                "witness": {
+                  "marker": "burst-0335af61-d5cc-427f-a90b-5e2c5987a53d",
+                  "position": "000000000000002D",
+                  "acceptedMs": null,
+                  "lastArmBeforeSendMs": -267.249267578125,
+                  "coveringLiveCommitMs": null,
+                  "coveringPosition": null,
+                  "productRecordRequestsBeforeApply": [
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage"
+                  ]
+                }
+              },
+              {
+                "marker": "burst-6dffd946-de04-4058-a148-cd93c8a608a6",
+                "carrier": "product",
+                "applied": {
+                  "marker": "burst-6dffd946-de04-4058-a148-cd93c8a608a6",
+                  "position": "0000000000000040",
+                  "applied": "000000000000004E",
+                  "ms": 5719.989686000001
+                },
+                "witness": {
+                  "marker": "burst-6dffd946-de04-4058-a148-cd93c8a608a6",
+                  "position": "0000000000000040",
+                  "acceptedMs": null,
+                  "lastArmBeforeSendMs": -267.249267578125,
+                  "coveringLiveCommitMs": null,
+                  "coveringPosition": null,
+                  "productRecordRequestsBeforeApply": [
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage"
+                  ]
+                }
+              },
+              {
+                "marker": "burst-a2a613fe-333c-4897-9d10-9bf352ebc8f6",
+                "carrier": "product",
+                "applied": {
+                  "marker": "burst-a2a613fe-333c-4897-9d10-9bf352ebc8f6",
+                  "position": "0000000000000053",
+                  "applied": "000000000000005F",
+                  "ms": 5950.093579000008
+                },
+                "witness": {
+                  "marker": "burst-a2a613fe-333c-4897-9d10-9bf352ebc8f6",
+                  "position": "0000000000000053",
+                  "acceptedMs": null,
+                  "lastArmBeforeSendMs": -267.249267578125,
+                  "coveringLiveCommitMs": null,
+                  "coveringPosition": null,
+                  "productRecordRequestsBeforeApply": [
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "chat1896-567b04fb-d124-42e4-92e2-6137831a825d",
+            "originCommitted": 3,
+            "allAppearOnce": true,
+            "lastPaintAfterReconnectMs": 6794.294094499928,
+            "clockUncertaintyMs": 0.49206849999609403,
+            "transferredBytes": {
+              "toOrigin": 7953,
+              "fromOrigin": 50702
+            },
+            "markers": [
+              {
+                "marker": "burst-4caa8a8c-601e-4398-809b-ae000435709b",
+                "carrier": "product",
+                "applied": {
+                  "marker": "burst-4caa8a8c-601e-4398-809b-ae000435709b",
+                  "position": "000000000000002D",
+                  "applied": "000000000000003B",
+                  "ms": 6124.802152999997
+                },
+                "witness": {
+                  "marker": "burst-4caa8a8c-601e-4398-809b-ae000435709b",
+                  "position": "000000000000002D",
+                  "acceptedMs": null,
+                  "lastArmBeforeSendMs": -219.889404296875,
+                  "coveringLiveCommitMs": null,
+                  "coveringPosition": null,
+                  "productRecordRequestsBeforeApply": [
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage"
+                  ]
+                }
+              },
+              {
+                "marker": "burst-63b480a8-c2bf-4736-8b47-70f0fa999c59",
+                "carrier": "product",
+                "applied": {
+                  "marker": "burst-63b480a8-c2bf-4736-8b47-70f0fa999c59",
+                  "position": "0000000000000040",
+                  "applied": "000000000000004C",
+                  "ms": 6353.624968000018
+                },
+                "witness": {
+                  "marker": "burst-63b480a8-c2bf-4736-8b47-70f0fa999c59",
+                  "position": "0000000000000040",
+                  "acceptedMs": null,
+                  "lastArmBeforeSendMs": -219.889404296875,
+                  "coveringLiveCommitMs": null,
+                  "coveringPosition": null,
+                  "productRecordRequestsBeforeApply": [
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage"
+                  ]
+                }
+              },
+              {
+                "marker": "burst-7b86610c-75ed-44ad-b8d7-0f1e277a8165",
+                "carrier": "product",
+                "applied": {
+                  "marker": "burst-7b86610c-75ed-44ad-b8d7-0f1e277a8165",
+                  "position": "0000000000000053",
+                  "applied": "000000000000005C",
+                  "ms": 6597.3835770000005
+                },
+                "witness": {
+                  "marker": "burst-7b86610c-75ed-44ad-b8d7-0f1e277a8165",
+                  "position": "0000000000000053",
+                  "acceptedMs": null,
+                  "lastArmBeforeSendMs": -219.889404296875,
+                  "coveringLiveCommitMs": null,
+                  "coveringPosition": null,
+                  "productRecordRequestsBeforeApply": [
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage",
+                    "conversation.recordsHead",
+                    "conversation.recordsPage"
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "stream-direct.json",
+      "transport": "direct",
+      "workload": "stream",
+      "fixtureExpectedCarrier": "live",
+      "complete": true,
+      "error": null,
+      "exit": 0,
+      "browser": "153.0.8010.12",
+      "sessions": 3,
+      "routeEvidence": [
+        {
+          "routeAtStart": {
+            "transport": "direct",
+            "directRefused": false,
+            "shapedConnections": 5,
+            "shapedBytes": {
+              "toOrigin": 7746,
+              "fromOrigin": 17458
+            }
+          },
+          "shapedConnections": 8,
+          "routeAtEnd": {
+            "transport": "direct",
+            "directRefused": false,
+            "shapedConnections": 8,
+            "shapedBytes": {
+              "toOrigin": 14500,
+              "fromOrigin": 72120
+            }
+          }
+        },
+        {
+          "routeAtStart": {
+            "transport": "direct",
+            "directRefused": false,
+            "shapedConnections": 5,
+            "shapedBytes": {
+              "toOrigin": 8289,
+              "fromOrigin": 23594
+            }
+          },
+          "shapedConnections": 8,
+          "routeAtEnd": {
+            "transport": "direct",
+            "directRefused": false,
+            "shapedConnections": 8,
+            "shapedBytes": {
+              "toOrigin": 15155,
+              "fromOrigin": 78509
+            }
+          }
+        },
+        {
+          "routeAtStart": {
+            "transport": "direct",
+            "directRefused": false,
+            "shapedConnections": 5,
+            "shapedBytes": {
+              "toOrigin": 7500,
+              "fromOrigin": 17460
+            }
+          },
+          "shapedConnections": 8,
+          "routeAtEnd": {
+            "transport": "direct",
+            "directRefused": false,
+            "shapedConnections": 8,
+            "shapedBytes": {
+              "toOrigin": 14486,
+              "fromOrigin": 68461
+            }
+          }
+        }
+      ],
+      "ordinaryMessages": {
+        "planned": 3,
+        "attempted": 3,
+        "visibleBy5s": 3,
+        "missesAt5s": 0,
+        "withinTarget": 3,
+        "targetP95Ms": 500,
+        "unobservedEcho": 0,
+        "unobservedOrigin": 0,
+        "paint": {
+          "p50Ms": 238.04529700001876,
+          "p95Ms": 288.62087950001296,
+          "p99Ms": 288.62087950001296
+        },
+        "localEcho": {
+          "p50Ms": 87.19999999999709,
+          "p95Ms": 98,
+          "p99Ms": 98
+        },
+        "originObservation": {
+          "p50Ms": 46.779707000008784,
+          "p95Ms": 58.872914500010666,
+          "p99Ms": 58.872914500010666
+        },
+        "maxBrowserClockUncertaintyMs": 1.6284960000048159
+      },
+      "warmCarrier": {
+        "live": 3
+      },
+      "durableApplyObservation": {
+        "p50Ms": 156.16576200000418,
+        "p95Ms": 204.5091245000076,
+        "p99Ms": 204.5091245000076
+      },
+      "stream": {
+        "promptsPlanned": 3,
+        "promptsAttempted": 3,
+        "chunksPlanned": 9,
+        "chunksWithReceipt": 9,
+        "chunksVisibleBy5s": 9,
+        "carrierByChunk": {
+          "live": 9
+        },
+        "turns": [
+          {
+            "id": "chat1896-d67e28ba-ca2e-42bd-b80b-77a3d980bca4",
+            "clockUncertaintyMs": 1.6284960000048159,
+            "interPaintGapMs": [
+              0.10000000000582077,
+              294.1999999999971
+            ],
+            "chunks": [
+              {
+                "part": "first",
+                "marker": "first-cbd2bad7-9582-467a-bd0c-a32c8bab3859",
+                "carrier": "live",
+                "visibleBy5s": true,
+                "sendToPaintMs": 608.2452970000159,
+                "emitEarliestMs": 56.35397350000858,
+                "emitLatestMs": 66.5285705000133,
+                "emitToPaintLowerMs": 541.7167265000026,
+                "emitToPaintUpperMs": 551.8913235000073,
+                "durable": {
+                  "position": "0000000000000025",
+                  "applied": "0000000000000026",
+                  "observedMs": 305.1001995000115
+                },
+                "witness": {
+                  "acceptedMs": -591.871826171875,
+                  "lastArmBeforeSendMs": -584.871826171875,
+                  "coveringLiveCommitMs": 243.128173828125,
+                  "coveringPosition": "38",
+                  "productRecordRequestsBeforeApply": []
+                }
+              },
+              {
+                "part": "middle",
+                "marker": "middle-2ad62489-3bdd-4a8d-9356-d87b6230b773",
+                "carrier": "live",
+                "visibleBy5s": true,
+                "sendToPaintMs": 608.3452970000217,
+                "emitEarliestMs": 318.2518265000108,
+                "emitLatestMs": 323.45843450000393,
+                "emitToPaintLowerMs": 284.88686250001774,
+                "emitToPaintUpperMs": 290.0934705000109,
+                "durable": {
+                  "position": "0000000000000028",
+                  "applied": "0000000000000029",
+                  "observedMs": 525.2271385000058
+                },
+                "witness": {
+                  "acceptedMs": -853.769775390625,
+                  "lastArmBeforeSendMs": -18.769775390625,
+                  "coveringLiveCommitMs": 203.230224609375,
+                  "coveringPosition": "41",
+                  "productRecordRequestsBeforeApply": []
+                }
+              },
+              {
+                "part": "last",
+                "marker": "last-c0b26be0-0f89-45ba-af70-c787aa0a85ff",
+                "carrier": "live",
+                "visibleBy5s": true,
+                "sendToPaintMs": 902.5452970000188,
+                "emitEarliestMs": 589.9951175000024,
+                "emitLatestMs": 591.488127500008,
+                "emitToPaintLowerMs": 311.0571695000108,
+                "emitToPaintUpperMs": 312.5501795000164,
+                "durable": {
+                  "position": "000000000000002B",
+                  "applied": "0000000000000033",
+                  "observedMs": 725.4024155000079
+                },
+                "witness": {
+                  "acceptedMs": -1125.512939453125,
+                  "lastArmBeforeSendMs": -67.512939453125,
+                  "coveringLiveCommitMs": 121.487060546875,
+                  "coveringPosition": "51",
+                  "productRecordRequestsBeforeApply": []
+                }
+              }
+            ]
+          },
+          {
+            "id": "chat1896-41ce152d-ef98-47d6-87ea-204b22e426e6",
+            "clockUncertaintyMs": 1.4350334999980987,
+            "interPaintGapMs": [
+              184.89999999999418,
+              200.5
+            ],
+            "chunks": [
+              {
+                "part": "first",
+                "marker": "first-8711565e-8b98-42fb-93c7-f99e8cfbbab6",
+                "carrier": "live",
+                "visibleBy5s": true,
+                "sendToPaintMs": 505.52087950000714,
+                "emitEarliestMs": 49.28675199999998,
+                "emitLatestMs": 59.43145299999742,
+                "emitToPaintLowerMs": 446.0894265000097,
+                "emitToPaintUpperMs": 456.23412750000716,
+                "durable": {
+                  "position": "0000000000000025",
+                  "applied": "0000000000000026",
+                  "observedMs": 302.72309600000153
+                },
+                "witness": {
+                  "acceptedMs": -467.812744140625,
+                  "lastArmBeforeSendMs": -465.812744140625,
+                  "coveringLiveCommitMs": 226.187255859375,
+                  "coveringPosition": "38",
+                  "productRecordRequestsBeforeApply": []
+                }
+              },
+              {
+                "part": "middle",
+                "marker": "middle-d8843ea0-1dbc-4282-8ea7-9ad9270a6c84",
+                "carrier": "live",
+                "visibleBy5s": true,
+                "sendToPaintMs": 690.4208795000013,
+                "emitEarliestMs": 300.25462599999446,
+                "emitLatestMs": 310.12946500000544,
+                "emitToPaintLowerMs": 380.2914144999959,
+                "emitToPaintUpperMs": 390.16625350000686,
+                "durable": {
+                  "position": "0000000000000028",
+                  "applied": "0000000000000029",
+                  "observedMs": 504.7296789999964
+                },
+                "witness": {
+                  "acceptedMs": -718.78076171875,
+                  "lastArmBeforeSendMs": -23.78076171875,
+                  "coveringLiveCommitMs": 195.21923828125,
+                  "coveringPosition": "41",
+                  "productRecordRequestsBeforeApply": []
+                }
+              },
+              {
+                "part": "last",
+                "marker": "last-556b8c99-f45a-45e7-93c7-b5622fedab37",
+                "carrier": "live",
+                "visibleBy5s": true,
+                "sendToPaintMs": 890.9208795000013,
+                "emitEarliestMs": 555.7289359999995,
+                "emitLatestMs": 560.9750979999953,
+                "emitToPaintLowerMs": 329.945781500006,
+                "emitToPaintUpperMs": 335.1919435000018,
+                "durable": {
+                  "position": "000000000000002B",
+                  "applied": "0000000000000031",
+                  "observedMs": 666.8517010000069
+                },
+                "witness": {
+                  "acceptedMs": -974.255126953125,
+                  "lastArmBeforeSendMs": -60.255126953125,
+                  "coveringLiveCommitMs": 104.744873046875,
+                  "coveringPosition": "49",
+                  "productRecordRequestsBeforeApply": []
+                }
+              }
+            ]
+          },
+          {
+            "id": "chat1896-5204308b-dee4-46ba-ae42-eac431deccc2",
+            "clockUncertaintyMs": 1.090823000005912,
+            "interPaintGapMs": [
+              32.5,
+              187.89999999999418
+            ],
+            "chunks": [
+              {
+                "part": "first",
+                "marker": "first-fa426439-067b-4421-9703-f870cc863a5d",
+                "carrier": "live",
+                "visibleBy5s": true,
+                "sendToPaintMs": 540.2281690000091,
+                "emitEarliestMs": 44.74589900000137,
+                "emitLatestMs": 54.500313000025926,
+                "emitToPaintLowerMs": 485.72785599998315,
+                "emitToPaintUpperMs": 495.4822700000077,
+                "durable": {
+                  "position": "0000000000000025",
+                  "applied": "0000000000000026",
+                  "observedMs": 281.42729800002417
+                },
+                "witness": {
+                  "acceptedMs": -392.5078125,
+                  "lastArmBeforeSendMs": -387.5078125,
+                  "coveringLiveCommitMs": 232.4921875,
+                  "coveringPosition": "38",
+                  "productRecordRequestsBeforeApply": []
+                }
+              },
+              {
+                "part": "middle",
+                "marker": "middle-dcf5f115-5fee-4e5a-aacf-46168a9b5c9a",
+                "carrier": "live",
+                "visibleBy5s": true,
+                "sendToPaintMs": 572.7281690000091,
+                "emitEarliestMs": 302.0395000000135,
+                "emitLatestMs": 313.21105900002294,
+                "emitToPaintLowerMs": 259.51710999998613,
+                "emitToPaintUpperMs": 270.68866899999557,
+                "durable": {
+                  "position": "0000000000000028",
+                  "applied": "0000000000000029",
+                  "observedMs": 501.02197200001683
+                },
+                "witness": {
+                  "acceptedMs": -649.801513671875,
+                  "lastArmBeforeSendMs": -24.801513671875,
+                  "coveringLiveCommitMs": 193.198486328125,
+                  "coveringPosition": "41",
+                  "productRecordRequestsBeforeApply": []
+                }
+              },
+              {
+                "part": "last",
+                "marker": "last-50c3221f-0602-4fed-987c-7c507ea4fbd1",
+                "carrier": "live",
+                "visibleBy5s": true,
+                "sendToPaintMs": 760.6281690000033,
+                "emitEarliestMs": 547.7819680000248,
+                "emitLatestMs": 557.4926930000074,
+                "emitToPaintLowerMs": 203.13547599999583,
+                "emitToPaintUpperMs": 212.84620099997846,
+                "durable": {
+                  "position": "000000000000002B",
+                  "applied": "000000000000002D",
+                  "observedMs": 653.5000390000059
+                },
+                "witness": {
+                  "acceptedMs": -895.5439453125,
+                  "lastArmBeforeSendMs": -51.5439453125,
+                  "coveringLiveCommitMs": 97.4560546875,
+                  "coveringPosition": "45",
+                  "productRecordRequestsBeforeApply": []
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "stream-relay.json",
+      "transport": "relay",
+      "workload": "stream",
+      "fixtureExpectedCarrier": "live",
+      "complete": true,
+      "error": null,
+      "exit": 0,
+      "browser": "153.0.8010.12",
+      "sessions": 3,
+      "routeEvidence": [
+        {
+          "routeAtStart": {
+            "transport": "relay",
+            "directRefused": true,
+            "shapedConnections": 4,
+            "shapedBytes": {
+              "toOrigin": 5753,
+              "fromOrigin": 14291
+            }
+          },
+          "shapedConnections": 7,
+          "routeAtEnd": {
+            "transport": "relay",
+            "directRefused": true,
+            "shapedConnections": 7,
+            "shapedBytes": {
+              "toOrigin": 12615,
+              "fromOrigin": 66544
+            }
+          }
+        },
+        {
+          "routeAtStart": {
+            "transport": "relay",
+            "directRefused": true,
+            "shapedConnections": 4,
+            "shapedBytes": {
+              "toOrigin": 5759,
+              "fromOrigin": 13924
+            }
+          },
+          "shapedConnections": 7,
+          "routeAtEnd": {
+            "transport": "relay",
+            "directRefused": true,
+            "shapedConnections": 7,
+            "shapedBytes": {
+              "toOrigin": 12853,
+              "fromOrigin": 68955
+            }
+          }
+        },
+        {
+          "routeAtStart": {
+            "transport": "relay",
+            "directRefused": true,
+            "shapedConnections": 4,
+            "shapedBytes": {
+              "toOrigin": 5275,
+              "fromOrigin": 13913
+            }
+          },
+          "shapedConnections": 7,
+          "routeAtEnd": {
+            "transport": "relay",
+            "directRefused": true,
+            "shapedConnections": 7,
+            "shapedBytes": {
+              "toOrigin": 12369,
+              "fromOrigin": 67234
+            }
+          }
+        }
+      ],
+      "ordinaryMessages": {
+        "planned": 3,
+        "attempted": 3,
+        "visibleBy5s": 3,
+        "missesAt5s": 0,
+        "withinTarget": 3,
+        "targetP95Ms": 500,
+        "unobservedEcho": 0,
+        "unobservedOrigin": 0,
+        "paint": {
+          "p50Ms": 273.2236430000048,
+          "p95Ms": 298.24107349998667,
+          "p99Ms": 298.24107349998667
+        },
+        "localEcho": {
+          "p50Ms": 150,
+          "p95Ms": 191.60000000000582,
+          "p99Ms": 191.60000000000582
+        },
+        "originObservation": {
+          "p50Ms": 58.155292999974336,
+          "p95Ms": 62.96110400001635,
+          "p99Ms": 62.96110400001635
+        },
+        "maxBrowserClockUncertaintyMs": 1.502763500007859
+      },
+      "warmCarrier": {
+        "live": 3
+      },
+      "durableApplyObservation": {
+        "p50Ms": 171.7037510000082,
+        "p95Ms": 172.17908699998225,
+        "p99Ms": 172.17908699998225
+      },
+      "stream": {
+        "promptsPlanned": 3,
+        "promptsAttempted": 3,
+        "chunksPlanned": 9,
+        "chunksWithReceipt": 9,
+        "chunksVisibleBy5s": 9,
+        "carrierByChunk": {
+          "live": 9
+        },
+        "turns": [
+          {
+            "id": "chat1896-24d7ce84-863d-46f3-a7b6-fb98690326df",
+            "clockUncertaintyMs": 1.1911489999984042,
+            "interPaintGapMs": [
+              148.80000000001746,
+              129.39999999999418
+            ],
+            "chunks": [
+              {
+                "part": "first",
+                "marker": "first-7ccaa791-af99-483d-ab45-a79cfab1aaed",
+                "carrier": "live",
+                "visibleBy5s": true,
+                "sendToPaintMs": 509.83767100000114,
+                "emitEarliestMs": 47.76142500001879,
+                "emitLatestMs": 65.51476400000683,
+                "emitToPaintLowerMs": 444.3229069999943,
+                "emitToPaintUpperMs": 462.07624599998235,
+                "durable": {
+                  "position": "0000000000000025",
+                  "applied": "0000000000000026",
+                  "observedMs": 296.04000800001086
+                },
+                "witness": {
+                  "acceptedMs": -387.171875,
+                  "lastArmBeforeSendMs": -383.171875,
+                  "coveringLiveCommitMs": 240.828125,
+                  "coveringPosition": "38",
+                  "productRecordRequestsBeforeApply": []
+                }
+              },
+              {
+                "part": "middle",
+                "marker": "middle-5c75aa75-bee8-4b19-b610-6774a307a30f",
+                "carrier": "live",
+                "visibleBy5s": true,
+                "sendToPaintMs": 658.6376710000186,
+                "emitEarliestMs": 308.54887100000633,
+                "emitLatestMs": 319.2096090000123,
+                "emitToPaintLowerMs": 339.4280620000063,
+                "emitToPaintUpperMs": 350.08880000001227,
+                "durable": {
+                  "position": "0000000000000028",
+                  "applied": "0000000000000029",
+                  "observedMs": 531.1626240000187
+                },
+                "witness": {
+                  "acceptedMs": -647.95947265625,
+                  "lastArmBeforeSendMs": -19.95947265625,
+                  "coveringLiveCommitMs": 208.04052734375,
+                  "coveringPosition": "41",
+                  "productRecordRequestsBeforeApply": []
+                }
+              },
+              {
+                "part": "last",
+                "marker": "last-24a48a65-e2cd-4ac5-b455-ab3c3feae9b0",
+                "carrier": "live",
+                "visibleBy5s": true,
+                "sendToPaintMs": 788.0376710000128,
+                "emitEarliestMs": 567.9421020000154,
+                "emitLatestMs": 572.5275110000075,
+                "emitToPaintLowerMs": 215.51016000000527,
+                "emitToPaintUpperMs": 220.09556899999734,
+                "durable": {
+                  "position": "000000000000002B",
+                  "applied": "000000000000002F",
+                  "observedMs": 691.1528300000064
+                },
+                "witness": {
+                  "acceptedMs": -907.3525390625,
+                  "lastArmBeforeSendMs": -51.3525390625,
+                  "coveringLiveCommitMs": 114.6474609375,
+                  "coveringPosition": "47",
+                  "productRecordRequestsBeforeApply": []
+                }
+              }
+            ]
+          },
+          {
+            "id": "chat1896-8954d969-7865-4800-a8d4-3b144eb428fe",
+            "clockUncertaintyMs": 1.502763500007859,
+            "interPaintGapMs": [
+              224.59999999997672,
+              149.60000000003492
+            ],
+            "chunks": [
+              {
+                "part": "first",
+                "marker": "first-a82e9ace-d59a-47a1-b51f-2a89e4248712",
+                "carrier": "live",
+                "visibleBy5s": true,
+                "sendToPaintMs": 470.14107350000995,
+                "emitEarliestMs": 61.27443099998345,
+                "emitLatestMs": 70.84234199997445,
+                "emitToPaintLowerMs": 399.2987315000355,
+                "emitToPaintUpperMs": 408.8666425000265,
+                "durable": {
+                  "position": "0000000000000025",
+                  "applied": "0000000000000026",
+                  "observedMs": 324.3340699999826
+                },
+                "witness": {
+                  "acceptedMs": -458.1259765625,
+                  "lastArmBeforeSendMs": -447.1259765625,
+                  "coveringLiveCommitMs": 231.8740234375,
+                  "coveringPosition": "38",
+                  "productRecordRequestsBeforeApply": []
+                }
+              },
+              {
+                "part": "middle",
+                "marker": "middle-681f4892-f44f-4d9f-8285-c7f20b79d824",
+                "carrier": "live",
+                "visibleBy5s": true,
+                "sendToPaintMs": 694.7410734999867,
+                "emitEarliestMs": 317.21385499997996,
+                "emitLatestMs": 321.3122079999739,
+                "emitToPaintLowerMs": 373.42886550001276,
+                "emitToPaintUpperMs": 377.5272185000067,
+                "durable": {
+                  "position": "0000000000000028",
+                  "applied": "0000000000000029",
+                  "observedMs": 548.0189819999796
+                },
+                "witness": {
+                  "acceptedMs": -714.0654296875,
+                  "lastArmBeforeSendMs": -24.0654296875,
+                  "coveringLiveCommitMs": 217.9345703125,
+                  "coveringPosition": "41",
+                  "productRecordRequestsBeforeApply": []
+                }
+              },
+              {
+                "part": "last",
+                "marker": "last-a11431e0-464c-45a1-8458-17bdb5201e05",
+                "carrier": "live",
+                "visibleBy5s": true,
+                "sendToPaintMs": 844.3410735000216,
+                "emitEarliestMs": 566.3679059999849,
+                "emitLatestMs": 575.9752129999833,
+                "emitToPaintLowerMs": 268.36586050003825,
+                "emitToPaintUpperMs": 277.97316750003665,
+                "durable": {
+                  "position": "000000000000002B",
+                  "applied": "0000000000000033",
+                  "observedMs": 705.5959159999766
+                },
+                "witness": {
+                  "acceptedMs": -963.219482421875,
+                  "lastArmBeforeSendMs": -30.219482421875,
+                  "coveringLiveCommitMs": 137.780517578125,
+                  "coveringPosition": "51",
+                  "productRecordRequestsBeforeApply": []
+                }
+              }
+            ]
+          },
+          {
+            "id": "chat1896-6772572e-04f1-49c0-9714-91a6de9bc679",
+            "clockUncertaintyMs": 0.8360180000163382,
+            "interPaintGapMs": [
+              119,
+              142.40000000002328
+            ],
+            "chunks": [
+              {
+                "part": "first",
+                "marker": "first-cfcb6306-bb65-4b02-850c-990c2a0ae4f7",
+                "carrier": "live",
+                "visibleBy5s": true,
+                "sendToPaintMs": 485.82364299998153,
+                "emitEarliestMs": 58.15574099999503,
+                "emitLatestMs": 68.47747499999241,
+                "emitToPaintLowerMs": 417.3461679999891,
+                "emitToPaintUpperMs": 427.6679019999865,
+                "durable": {
+                  "position": "0000000000000025",
+                  "applied": "0000000000000026",
+                  "observedMs": 295.02446499999496
+                },
+                "witness": {
+                  "acceptedMs": -407.58251953125,
+                  "lastArmBeforeSendMs": -405.58251953125,
+                  "coveringLiveCommitMs": 231.41748046875,
+                  "coveringPosition": "38",
+                  "productRecordRequestsBeforeApply": []
+                }
+              },
+              {
+                "part": "middle",
+                "marker": "middle-119ec95b-3865-4256-875a-0f420c012c15",
+                "carrier": "live",
+                "visibleBy5s": true,
+                "sendToPaintMs": 604.8236429999815,
+                "emitEarliestMs": 311.77579799998784,
+                "emitLatestMs": 322.7900939999672,
+                "emitToPaintLowerMs": 282.0335490000143,
+                "emitToPaintUpperMs": 293.0478449999937,
+                "durable": {
+                  "position": "0000000000000028",
+                  "applied": "0000000000000029",
+                  "observedMs": 514.1565659999906
+                },
+                "witness": {
+                  "acceptedMs": -661.202392578125,
+                  "lastArmBeforeSendMs": -21.202392578125,
+                  "coveringLiveCommitMs": 191.797607421875,
+                  "coveringPosition": "41",
+                  "productRecordRequestsBeforeApply": []
+                }
+              },
+              {
+                "part": "last",
+                "marker": "last-e63fe9f2-a8f7-498b-bff2-4f6782b19a0f",
+                "carrier": "live",
+                "visibleBy5s": true,
+                "sendToPaintMs": 747.2236430000048,
+                "emitEarliestMs": 564.1995829999796,
+                "emitLatestMs": 574.4724709999864,
+                "emitToPaintLowerMs": 172.7511720000184,
+                "emitToPaintUpperMs": 183.0240600000252,
+                "durable": {
+                  "position": "000000000000002B",
+                  "applied": "0000000000000031",
+                  "observedMs": 666.587475999986
+                },
+                "witness": {
+                  "acceptedMs": -913.626220703125,
+                  "lastArmBeforeSendMs": -60.626220703125,
+                  "coveringLiveCommitMs": 99.373779296875,
+                  "coveringPosition": "49",
+                  "productRecordRequestsBeforeApply": []
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

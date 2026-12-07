@@ -69,6 +69,7 @@
  * them; with none, those tabs are pending and the hook rows rest.
  */
 export { openSettings, SettingsHost, useSettingsOpening } from "./ui/settings-view"
+export { useUsageAccess } from "./ui/teams-context"
 export {
   DecisionSettingsProvider,
   GatewayRegistryProvider,

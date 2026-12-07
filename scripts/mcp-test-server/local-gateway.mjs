@@ -360,7 +360,13 @@ export async function startLocalGateway(o) {
     )
     chmodSync(configPath, 0o600)
     if (o.beforeListen) {
-      await o.beforeListen({ directory, stage, instance: o.instance })
+      await o.beforeListen({
+        directory,
+        stage,
+        instance: o.instance,
+        env,
+        executable: nessa,
+      })
     }
     const launch = async () => {
       server = spawn(nessa, ["server", ...(o.serverArgs ?? [])], {

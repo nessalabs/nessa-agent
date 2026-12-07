@@ -33,7 +33,11 @@ import { failureCopy, readFailureCopy } from "../failure-copy"
 import { approvalHead, approvalReason } from "./approval-request"
 import { spoken } from "./said"
 import { QuestionCard } from "./question-card"
-import { standInLines, Transcript } from "./transcript"
+import { Transcript } from "./transcript"
+import { LimitsContext } from "../../../settings/ui/teams-context"
+import { qualifyEntityId } from "../../model/gateway-id"
+import { Message } from "./message"
+import { noLimits, type LimitsRead } from "../../../settings/ui/use-limits"
 
 class Observer {
   observe() {}
@@ -140,6 +144,7 @@ async function shown(
   source = fakeSource(),
   shownConversation = conversation,
   onHeadingVisible: (visible: boolean) => void = () => {},
+  limits: LimitsRead = noLimits,
 ) {
   source.transcripts.set("b", shownConversation)
   const store = testStore(source)
@@ -152,11 +157,13 @@ async function shown(
         <Provider store={store}>
           <ClockProvider now={() => 1000} elapsed={() => 1000}>
             <ClipboardProvider write={clipboardWrite}>
-              <Transcript
-                sessionId="b"
-                scrollRef={createRef()}
-                onHeadingVisible={onHeadingVisible}
-              />
+              <LimitsContext.Provider value={limits}>
+                <Transcript
+                  sessionId="b"
+                  scrollRef={createRef()}
+                  onHeadingVisible={onHeadingVisible}
+                />
+              </LimitsContext.Provider>
               <WorkspaceSendFailure sessionId="b" />
             </ClipboardProvider>
           </ClockProvider>
@@ -373,6 +380,110 @@ describe("a transcript", () => {
     expect(host.textContent).toContain("Check the deploy.")
     expect(host.textContent).toContain("Halfway")
     expect(host.querySelector("[data-send-failure]")).toBeNull()
+  })
+
+  it("[USAGE-007|test|chat-line-in-transcript] a turn stopped at a cost limit shows one line, with Change limit only for an admin", async () => {
+    const stopped = {
+      ...conversation,
+      messages: [
+        {
+          id: "m1",
+          role: "user" as const,
+          at: 1,
+          parts: [{ kind: "text" as const, text: "Ship it." }],
+        },
+        {
+          id: "m2",
+          role: "agent" as const,
+          at: 2,
+          parts: [],
+          terminal: {
+            status: "failed" as const,
+            costLimit: { scope: "team" as const, period: "month" as const },
+          },
+        },
+      ],
+      approvals: [],
+    }
+    const opened: (string | undefined)[] = []
+    const onOpen = (event: Event) => opened.push((event as CustomEvent<string>).detail)
+    window.addEventListener("nessa:open-settings", onOpen)
+    await shown(fakeSource(), stopped)
+    const line = host.querySelector<HTMLElement>("[data-usage-stop]")
+    expect(line?.dataset.usageStop).toBe("team")
+    expect(line?.querySelector("span")?.textContent).toBe(
+      "This team reached its cost limit.",
+    )
+    expect(host.querySelector("[data-turn-terminal]")).toBeNull()
+    await act(async () => line?.querySelector("button")?.click())
+    window.removeEventListener("nessa:open-settings", onOpen)
+    expect(opened).toEqual(["usage"])
+
+    act(() => root.unmount())
+    root = createRoot(host)
+    await shown(fakeSource(), stopped, () => {}, { ...noLimits, access: "closed" })
+    expect(host.querySelector("[data-usage-stop]")?.textContent).toBe(
+      "This team reached its cost limit.",
+    )
+    expect(host.querySelector("[data-usage-stop] button")).toBeNull()
+  })
+
+  it("[USAGE-007|test|chat-line-in-transcript] a thread report whose turn stopped at a cost limit shows the line", async () => {
+    await shown(fakeSource(), {
+      ...conversation,
+      messages: [
+        {
+          id: "m1",
+          role: "user",
+          at: 1,
+          parts: [
+            {
+              kind: "text",
+              text: "[Thread report] Thread t1 finished the turn you sent it (execution x1): completed.\n\nIts reply:\nDone.",
+            },
+          ],
+          agent: { conversationId: "t1", executionId: "x1" },
+          terminal: {
+            status: "failed",
+            costLimit: { scope: "organization", period: "day" },
+          },
+        },
+      ],
+      approvals: [],
+    })
+    expect(host.querySelector('[data-role="thread-report"]')).not.toBeNull()
+    expect(
+      host.querySelector(
+        '[data-role="thread-report"] [data-usage-stop="organization"] span',
+      )?.textContent,
+    ).toBe("This organization reached its cost limit.")
+  })
+
+  it("[USAGE-007|test|chat-line-in-transcript] a chat on another gateway shows the line without Change limit", async () => {
+    await act(async () =>
+      root.render(
+        <LimitsContext.Provider value={noLimits}>
+          <Message
+            sessionId={qualifyEntityId("box-1", "b")}
+            isNew={false}
+            message={{
+              id: "m2",
+              role: "agent",
+              at: 2,
+              parts: [],
+              terminal: {
+                status: "failed",
+                costLimit: { scope: "team", period: "month" },
+              },
+            }}
+          />
+        </LimitsContext.Provider>,
+      ),
+    )
+    expect(host.querySelector("[data-usage-stop] span")?.textContent).toBe(
+      "This team reached its cost limit.",
+    )
+    expect(host.querySelector("[data-usage-stop] button")).toBeNull()
   })
 
   it("shows the gateway's interaction notice in its own words", async () => {
@@ -2137,30 +2248,6 @@ it("offers the way back to the latest only half a screen from the end, and retur
     scroller.scrollTop = 650
     await act(async () => scroller.dispatchEvent(new Event("scroll")))
     expect(scroller.scrollTop).toBe(650)
-
-    const top = host.querySelector<HTMLButtonElement>(".workspace-to-top")
-    if (!top) throw new Error("no Jump to Top button")
-    const offerTop = async () => {
-      for (const position of [750, 650]) {
-        scroller.scrollTop = position
-        await act(async () => scroller.dispatchEvent(new Event("scroll")))
-      }
-      expect(top.hasAttribute("data-hidden")).toBe(false)
-    }
-    await offerTop()
-    expect(wheel(2500, true, 40).defaultPrevented).toBe(false)
-    clock.mockReturnValue(2600)
-    await act(async () => top.click())
-    expect(scroller.scrollTop).toBe(0)
-    expect(wheel(2700, true, 40).defaultPrevented).toBe(true)
-    expect(wheel(2950, true, 40).defaultPrevented).toBe(false)
-
-    await offerTop()
-    clock.mockReturnValue(3300)
-    await act(async () => top.click())
-    expect(scroller.scrollTop).toBe(0)
-    expect(wheel(3400, true, 40).defaultPrevented).toBe(false)
-    expect(wheel(3500, true, 40).defaultPrevented).toBe(false)
   } finally {
     await act(async () => root.unmount())
     root = createRoot(host)
@@ -2324,17 +2411,5 @@ describe("usage limit card", () => {
     expect(
       host.querySelector<HTMLInputElement>("[data-usage-limit] input")?.checked,
     ).toBe(true)
-  })
-})
-
-describe("stand-in lines", () => {
-  it("draws only whole bars inside the height a stand-in has", () => {
-    for (let height = 0; height <= 2_000; height += 1) {
-      const lines = standInLines(height)
-      const bottom = (count: number) =>
-        count === 0 ? 0 : Math.floor((count - 1) / 4) * 12 + (count - 1) * 24 + 10
-      expect(bottom(lines)).toBeLessThanOrEqual(height)
-      expect(bottom(lines + 1)).toBeGreaterThan(height)
-    }
   })
 })

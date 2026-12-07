@@ -15,8 +15,9 @@ use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::{Sink, Stream};
 use nessa_auth::application::{
-    pairing::DeviceConnectionProof,
+    pairing::{CredentialDevice, CredentialDeviceSource, DeviceConnectionProof},
     ports::{AccessError, CredentialEvidence, CredentialVerifier, PortFuture, VerifiedCredential},
+    session::AuthenticatedSession,
 };
 use nessa_auth::domain::AudienceId;
 use nessa_device_pairing::infrastructure::{
@@ -57,6 +58,23 @@ pub trait DeviceCredentials: Send + Sync {
     ) -> Result<bool, AccessError>;
 }
 
+#[derive(Clone)]
+pub(super) struct MountedRecordCarrier {
+    pub(super) all_modes: bool,
+    devices: Arc<dyn CredentialDeviceSource>,
+}
+
+impl MountedRecordCarrier {
+    pub(super) async fn eligible_peer(&self, session: &AuthenticatedSession) -> bool {
+        matches!(
+            self.devices
+                .credential_device(session.context().credential_id())
+                .await,
+            Ok(Some(CredentialDevice::Peer))
+        )
+    }
+}
+
 /// Product sessions for protected native connections, composed once.
 pub struct NativeSessions {
     state: ProductRouteState,
@@ -74,6 +92,23 @@ impl NativeSessions {
             #[cfg(feature = "test-support")]
             record_page_pair: false,
         }
+    }
+
+    pub fn with_record_mount(
+        mut self,
+        configured: Option<bool>,
+        devices: Arc<dyn CredentialDeviceSource>,
+    ) -> Self {
+        self.state.reads.mounted_record_carrier =
+            (configured != Some(false)).then_some(MountedRecordCarrier {
+                all_modes: configured == Some(true),
+                devices,
+            });
+        self
+    }
+
+    pub fn record_mounted(&self) -> bool {
+        self.state.reads.mounted_record_carrier.is_some()
     }
 }
 #[cfg(feature = "test-support")]

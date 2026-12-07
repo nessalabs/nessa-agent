@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_deployment::DeploymentId;
+use nessa_protocol::sandbox_runner::{Hello, RefusedReason};
 
 use super::{
     Asked, Clock, Created, Destroyed, EffectOutcome, EgressConnectionEvent, EgressDecisionEvent,
@@ -15,6 +16,10 @@ use crate::domain::{InstanceKey, SandboxId, SandboxSpec, SandboxState, SnapshotR
 pub enum WakePhase {
     ProviderStart,
     Hello,
+    RunnerSetup,
+    Restore,
+    Dial,
+    Adopt,
 }
 
 impl WakePhase {
@@ -22,6 +27,10 @@ impl WakePhase {
         match self {
             Self::ProviderStart => "provider_start",
             Self::Hello => "hello",
+            Self::RunnerSetup => "runner_setup",
+            Self::Restore => "restore",
+            Self::Dial => "dial",
+            Self::Adopt => "adopt",
         }
     }
 }
@@ -54,6 +63,40 @@ pub enum SandboxMeasure {
     OrphanSwept {
         provider: ProviderKind,
     },
+    HelloRefused {
+        provider: ProviderKind,
+        reason: RefusedReason,
+    },
+}
+
+pub fn refusal_label(reason: RefusedReason) -> &'static str {
+    match reason {
+        RefusedReason::ProtocolMismatch => "protocol_mismatch",
+        RefusedReason::BadCredential => "bad_credential",
+        RefusedReason::ForeignIncarnation => "foreign_incarnation",
+        RefusedReason::ForeignGeneration => "foreign_generation",
+        RefusedReason::Superseded => "superseded",
+        RefusedReason::NotLeading => "not_leading",
+        RefusedReason::Destroyed => "destroyed",
+    }
+}
+
+pub fn hello_measures(provider: ProviderKind, hello: &Hello) -> Vec<SandboxMeasure> {
+    if hello.adopted.is_some() {
+        return Vec::new();
+    }
+    [
+        (WakePhase::RunnerSetup, hello.timings.setup_ms),
+        (WakePhase::Restore, hello.timings.restore_ms),
+        (WakePhase::Dial, hello.timings.dial_ms),
+    ]
+    .into_iter()
+    .map(|(phase, millis)| SandboxMeasure::WakePhase {
+        provider,
+        phase,
+        millis,
+    })
+    .collect()
 }
 
 pub trait SandboxMeter: Send + Sync + 'static {

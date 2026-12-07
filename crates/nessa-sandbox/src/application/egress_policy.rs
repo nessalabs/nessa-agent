@@ -74,11 +74,13 @@ pub trait EgressHostPolicy: Send + Sync + 'static {
     ) -> Result<EgressVerdict, EgressError>;
 }
 
+pub type EgressReading = Vec<(EgressCandidate, EgressVerdict)>;
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AllowSet {
     pub hosts: Vec<EgressCandidate>,
     pub git_hosts: Vec<HostName>,
-    pub asked: Vec<EgressCandidate>,
+    pub read: EgressReading,
 }
 
 impl AllowSet {
@@ -115,10 +117,7 @@ impl EgressAllowSet {
         }
     }
 
-    pub async fn candidates(
-        &self,
-        conversation: &str,
-    ) -> Result<Vec<EgressCandidate>, EgressError> {
+    async fn candidates(&self, conversation: &str) -> Result<Vec<EgressCandidate>, EgressError> {
         let mut candidates = DEFAULT_HOSTS
             .iter()
             .map(|default| {
@@ -140,14 +139,21 @@ impl EgressAllowSet {
         Ok(candidates)
     }
 
+    pub async fn reading(&self, conversation: &str) -> Result<EgressReading, EgressError> {
+        let mut read = Vec::new();
+        for candidate in self.candidates(conversation).await? {
+            let verdict = self.policy.decide(conversation, &candidate).await?;
+            read.push((candidate, verdict));
+        }
+        Ok(read)
+    }
+
     pub async fn derive(&self, conversation: &str) -> Result<AllowSet, EgressError> {
         let candidates = self.candidates(conversation).await?;
-        let mut allowed = AllowSet {
-            asked: candidates.clone(),
-            ..AllowSet::default()
-        };
+        let mut allowed = AllowSet::default();
         for candidate in candidates {
             let verdict = self.policy.decide(conversation, &candidate).await?;
+            allowed.read.push((candidate.clone(), verdict.clone()));
             self.audit
                 .egress(EgressDecisionEvent {
                     conversation: conversation.to_owned(),

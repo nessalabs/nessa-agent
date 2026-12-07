@@ -4414,6 +4414,15 @@ pub struct GrantStreamCursor {
 pub struct GrantsSubscribeParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<GrantStreamCursor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_live_page: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GrantsSubscribeResult {
+    pub subscription_id: ConversationSubscriptionId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_page: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -11830,7 +11839,7 @@ impl ProductMethod {
             ProductMethod::RemoteAdd => Some(&["RemoteGateway"]),
             ProductMethod::RemoteRemove => Some(&["RemoteGateway"]),
             ProductMethod::RemoteCredential => Some(&["RemoteCredentialResult"]),
-            ProductMethod::GrantsSubscribe => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::GrantsSubscribe => Some(&["GrantsSubscribeResult"]),
             ProductMethod::GrantsPage => None,
             ProductMethod::GrantsUnsubscribe => Some(&["ConversationSubscribeResult"]),
             ProductMethod::ConversationSubscribe => Some(&["ConversationSubscribeResult"]),

@@ -68,7 +68,10 @@ if (signedForReal)
  * build is supposed to look like this.
  */
 if (signedForReal) {
-  const problems = Object.values(runtimeExecutables("darwin")).flatMap((name) => {
+  const staged = Object.values(runtimeExecutables("darwin"))
+  if (existsSync(resolve(runtime, "nessa-terminal-helper")))
+    staged.push("nessa-terminal-helper")
+  const problems = staged.flatMap((name) => {
     // codesign writes the display to stderr and nothing to stdout, so this
     // cannot be an execFileSync like every other call here.
     const shown = spawnSync(
