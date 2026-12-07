@@ -164,6 +164,10 @@ pub struct LaunchSourceEvidence {
     pub before: LaunchSourceChoice,
     /// The stored choice when the outcome record is written.
     pub after: Option<LaunchSourceChoice>,
+    /// The stored revision when the command's requested record was written.
+    /// Each change moves it by one, so a retry can tell whether anything
+    /// else changed the stored choice since its first attempt.
+    pub revision: u64,
 }
 
 impl LaunchSourceChange {
@@ -172,12 +176,14 @@ impl LaunchSourceChange {
         phase: LaunchSourcePhase,
         before: LaunchSourceChoice,
         after: Option<LaunchSourceChoice>,
+        revision: u64,
     ) -> LaunchSourceEvidence {
         LaunchSourceEvidence {
             change: self.clone(),
             phase,
             before,
             after,
+            revision,
         }
     }
 }
@@ -193,6 +199,9 @@ pub trait LaunchSourceAudit: Send + Sync {
         &self,
         change: &LaunchSourceChange,
     ) -> Result<Option<LaunchSourceEvidence>, LaunchSourceAuditFailed>;
+    /// Whether this command already wrote its outcome record. A command with
+    /// an outcome is finished: a retry of it changes nothing.
+    fn finished(&self, change: &LaunchSourceChange) -> Result<bool, LaunchSourceAuditFailed>;
     /// Write one record. A record already written for this command must
     /// agree with it, or the write fails.
     fn record(&self, evidence: &LaunchSourceEvidence) -> Result<(), LaunchSourceAuditFailed>;

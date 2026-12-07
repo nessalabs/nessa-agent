@@ -55,13 +55,20 @@ enum WriteFailure {
 /// The stored launch sources, and a wake for each change.
 pub struct LaunchSourcePreferences {
     directory: PathBuf,
-    selection: Mutex<LaunchSourceSelection>,
+    stored: Mutex<Stored>,
     changes: tokio::sync::watch::Sender<u64>,
     audit: Arc<dyn LaunchSourceAudit>,
     sync: DirectorySync,
 }
 
 type DirectorySync = fn(&Path) -> std::io::Result<()>;
+
+/// The file's content: the choices and how many changes made them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Stored {
+    selection: LaunchSourceSelection,
+    revision: u64,
+}
 
 impl LaunchSourcePreferences {
     /// Load `launch-sources.json` under `directory`. When there is no file,
@@ -82,17 +89,21 @@ impl LaunchSourcePreferences {
         sync: DirectorySync,
     ) -> Result<Arc<Self>, LaunchSourceError> {
         create_directory(&directory).map_err(|_| LaunchSourceError::Storage)?;
-        let selection = match read(&directory.join(FILE)) {
+        let stored = match read(&directory.join(FILE)) {
             Some(stored) => stored,
             None => {
-                let seeded =
-                    seed.iter()
-                        .fold(LaunchSourceSelection::default(), |selection, agent| {
+                let seeded = Stored {
+                    selection: seed.iter().fold(
+                        LaunchSourceSelection::default(),
+                        |selection, agent| {
                             selection
                                 .with(*agent, LaunchSourceChoice::Mock)
                                 .unwrap_or(selection)
-                        });
-                if seeded != LaunchSourceSelection::default() {
+                        },
+                    ),
+                    revision: 0,
+                };
+                if seeded != Stored::default() {
                     write(&directory, &seeded, sync).map_err(|_| LaunchSourceError::Storage)?;
                 }
                 seeded
@@ -100,7 +111,7 @@ impl LaunchSourcePreferences {
         };
         Ok(Arc::new(Self {
             directory,
-            selection: Mutex::new(selection),
+            stored: Mutex::new(stored),
             changes: tokio::sync::watch::Sender::new(0),
             audit,
             sync,
@@ -109,42 +120,66 @@ impl LaunchSourcePreferences {
 
     /// The choice stored now.
     pub fn selection(&self) -> LaunchSourceSelection {
-        self.selection
+        self.stored
             .lock()
             .unwrap_or_else(|p| p.into_inner())
+            .selection
             .clone()
     }
 
     /// Store the change's choice, recorded before and after. Answers whether
-    /// the stored choice changed. Asking again for the choice stored now
-    /// syncs its directory, which finishes a change whose sync failed.
+    /// this command changed the stored choice.
+    ///
+    /// A command is named by its agent, principal and request id. Once its
+    /// outcome is recorded it is finished, and a retry changes nothing. A
+    /// retry of an unfinished one goes on only when nothing else changed the
+    /// stored choice since its first attempt (the revision it recorded), or
+    /// when its own write is the one change since; otherwise it is refused,
+    /// as is the id reused for another choice. Asking again for the choice
+    /// stored now syncs its directory, which finishes a change whose sync
+    /// failed.
     pub fn set(&self, change: LaunchSourceChange) -> Result<bool, LaunchSourceError> {
-        let mut current = self.selection.lock().unwrap_or_else(|p| p.into_inner());
+        let mut current = self.stored.lock().unwrap_or_else(|p| p.into_inner());
         let next = current
+            .selection
             .with(change.agent, change.choice)
             .ok_or(LaunchSourceError::NotOffered)?;
-        let now = current.get(change.agent);
-        let before = match self
-            .audit
-            .requested(&change)
-            .map_err(|LaunchSourceAuditFailed| LaunchSourceError::Audit)?
-        {
-            Some(first) if first.change.choice != change.choice => {
-                return Err(LaunchSourceError::RequestReused)
-            }
-            Some(first) if now != first.before && now != change.choice => {
-                return Err(LaunchSourceError::RequestReused)
-            }
-            Some(first) => first.before,
-            None => now,
+        let audit = |failed: LaunchSourceAuditFailed| {
+            let LaunchSourceAuditFailed = failed;
+            LaunchSourceError::Audit
         };
-        self.record(&change.evidence(LaunchSourcePhase::Requested, before, None))?;
-        let applied = next != *current;
-        let written = if applied {
-            match write(&self.directory, &next, self.sync) {
+        let first = self.audit.requested(&change).map_err(audit)?;
+        if first
+            .as_ref()
+            .is_some_and(|first| first.change.choice != change.choice)
+        {
+            return Err(LaunchSourceError::RequestReused);
+        }
+        if self.audit.finished(&change).map_err(audit)? {
+            return Ok(false);
+        }
+        let now = current.selection.get(change.agent);
+        let (before, revision, landed) = match first {
+            None => (now, current.revision, false),
+            Some(first) if first.revision == current.revision => {
+                (first.before, first.revision, false)
+            }
+            Some(first) if first.revision + 1 == current.revision && now == change.choice => {
+                (first.before, first.revision, true)
+            }
+            Some(_) => return Err(LaunchSourceError::RequestReused),
+        };
+        self.record(&change.evidence(LaunchSourcePhase::Requested, before, None, revision))?;
+        let applied = landed || next != current.selection;
+        let written = if next != current.selection {
+            let stored = Stored {
+                selection: next,
+                revision: current.revision + 1,
+            };
+            match write(&self.directory, &stored, self.sync) {
                 Err(WriteFailure::Unpublished) => return Err(LaunchSourceError::Storage),
                 outcome => {
-                    *current = next;
+                    *current = stored;
                     self.changes.send_modify(|count| *count += 1);
                     outcome.map_err(|_| LaunchSourceError::Storage)
                 }
@@ -152,10 +187,10 @@ impl LaunchSourcePreferences {
         } else {
             (self.sync)(&self.directory).map_err(|_| LaunchSourceError::Storage)
         };
-        let after = current.get(change.agent);
+        let after = current.selection.get(change.agent);
         drop(current);
         written?;
-        self.record(&change.evidence(LaunchSourcePhase::Outcome, before, Some(after)))?;
+        self.record(&change.evidence(LaunchSourcePhase::Outcome, before, Some(after), revision))?;
         Ok(applied)
     }
 
@@ -174,28 +209,31 @@ impl LaunchSourcePreferences {
 /// The stored selection, or none when there is no file. A file that cannot
 /// be read or parsed runs every agent on its own program: the mock is a
 /// developer's choice, and its absence never stops the gateway.
-fn read(path: &Path) -> Option<LaunchSourceSelection> {
+fn read(path: &Path) -> Option<Stored> {
     let file = match open(path, OpenMode::Read) {
         Ok(file) => file,
         Err(error) if error.kind() == ErrorKind::NotFound => return None,
         Err(error) => {
             tracing::warn!(%error, path = %path.display(), "launch sources could not be opened; every agent runs its own program");
-            return Some(LaunchSourceSelection::default());
+            return Some(Stored::default());
         }
     };
     let mut bytes = Vec::new();
     if file.take(MAX_BYTES + 1).read_to_end(&mut bytes).is_err() || bytes.len() as u64 > MAX_BYTES {
         tracing::warn!(path = %path.display(), "launch sources could not be read; every agent runs its own program");
-        return Some(LaunchSourceSelection::default());
+        return Some(Stored::default());
     }
     Some(parse(&bytes))
 }
 
-fn parse(bytes: &[u8]) -> LaunchSourceSelection {
+const REVISION: &str = "revision";
+
+fn parse(bytes: &[u8]) -> Stored {
     let Ok(Value::Object(members)) = serde_json::from_slice::<Value>(bytes) else {
-        return LaunchSourceSelection::default();
+        return Stored::default();
     };
-    members
+    let revision = members.get(REVISION).and_then(Value::as_u64).unwrap_or(0);
+    let selection = members
         .iter()
         .filter_map(|(name, value)| {
             Some((
@@ -206,18 +244,20 @@ fn parse(bytes: &[u8]) -> LaunchSourceSelection {
         .fold(
             LaunchSourceSelection::default(),
             |selection, (agent, choice)| selection.with(agent, choice).unwrap_or(selection),
-        )
+        );
+    Stored {
+        selection,
+        revision,
+    }
 }
 
-fn write(
-    directory: &Path,
-    selection: &LaunchSourceSelection,
-    sync: DirectorySync,
-) -> Result<(), WriteFailure> {
-    let document: Map<String, Value> = selection
+fn write(directory: &Path, stored: &Stored, sync: DirectorySync) -> Result<(), WriteFailure> {
+    let mut document: Map<String, Value> = stored
+        .selection
         .choices()
         .map(|(agent, choice)| (agent.name().to_owned(), Value::from(choice.name())))
         .collect();
+    document.insert(REVISION.to_owned(), Value::from(stored.revision));
     let mut file = PrivateTempFile::new_in(directory).map_err(|_| WriteFailure::Unpublished)?;
     serde_json::to_writer(file.as_file_mut(), &document).map_err(|_| WriteFailure::Unpublished)?;
     file.as_file_mut()
@@ -285,6 +325,11 @@ fn without_time(mut record: Value) -> Value {
 }
 
 impl LaunchSourceAudit for DurableLaunchSourceAudit {
+    fn finished(&self, change: &LaunchSourceChange) -> Result<bool, LaunchSourceAuditFailed> {
+        let (_, path) = self.path(change, LaunchSourcePhase::Outcome);
+        Ok(Self::stored(&path)?.is_some())
+    }
+
     fn requested(
         &self,
         change: &LaunchSourceChange,
@@ -308,6 +353,7 @@ impl LaunchSourceAudit for DurableLaunchSourceAudit {
             phase: LaunchSourcePhase::Requested,
             before: choice("before")?,
             after: None,
+            revision: stored["revision"].as_u64().ok_or(LaunchSourceAuditFailed)?,
         }))
     }
 
@@ -332,6 +378,7 @@ impl LaunchSourceAudit for DurableLaunchSourceAudit {
                 "organizationId": change.organization_id,
             },
             "correlationId": change.request_id,
+            "revision": evidence.revision,
             "observedAtMs": self.clock.unix_milliseconds(),
         });
         let agrees = |stored: Option<Value>| {
@@ -375,6 +422,7 @@ mod tests {
     struct Recorded {
         records: Mutex<Vec<LaunchSourceEvidence>>,
         fail_from: Option<usize>,
+        fail_outcome_of: Option<&'static str>,
         calls: AtomicUsize,
     }
 
@@ -396,9 +444,20 @@ mod tests {
                 .cloned())
         }
 
+        fn finished(&self, change: &LaunchSourceChange) -> Result<bool, LaunchSourceAuditFailed> {
+            Ok(self.records.lock().unwrap().iter().any(|record| {
+                record.phase == LaunchSourcePhase::Outcome
+                    && record.change.request_id == change.request_id
+                    && record.change.agent == change.agent
+            }))
+        }
+
         fn record(&self, evidence: &LaunchSourceEvidence) -> Result<(), LaunchSourceAuditFailed> {
             let call = self.calls.fetch_add(1, Ordering::SeqCst);
-            if self.fail_from.is_some_and(|from| call >= from) {
+            if self.fail_from.is_some_and(|from| call >= from)
+                || (evidence.phase == LaunchSourcePhase::Outcome
+                    && self.fail_outcome_of == Some(evidence.change.request_id.as_str()))
+            {
                 return Err(LaunchSourceAuditFailed);
             }
             self.records.lock().unwrap().push(evidence.clone());
@@ -591,6 +650,54 @@ mod tests {
     }
 
     #[test]
+    fn a_retry_of_a_finished_command_never_undoes_a_later_one() {
+        let directory = private();
+        let path = directory.path().join("agents");
+        let preferences = LaunchSourcePreferences::open(path, &[], recorded()).expect("open");
+        let first = change(AgentId::CODEX, LaunchSourceChoice::Mock);
+        assert_eq!(preferences.set(first.clone()), Ok(true));
+        let later = LaunchSourceChange {
+            request_id: "request-2".into(),
+            ..change(AgentId::CODEX, LaunchSourceChoice::Default)
+        };
+        assert_eq!(preferences.set(later), Ok(true));
+        assert_eq!(preferences.set(first), Ok(false));
+        assert_eq!(
+            preferences.selection().get(AgentId::CODEX),
+            LaunchSourceChoice::Default
+        );
+    }
+
+    #[test]
+    fn an_unfinished_retry_after_a_later_change_is_refused() {
+        let directory = private();
+        let path = directory.path().join("agents");
+        let audit = Arc::new(Recorded {
+            fail_outcome_of: Some("request-1"),
+            ..Recorded::default()
+        });
+        let preferences = LaunchSourcePreferences::open(path, &[], audit).expect("open");
+        let first = change(AgentId::CODEX, LaunchSourceChoice::Mock);
+        assert_eq!(
+            preferences.set(first.clone()),
+            Err(LaunchSourceError::Audit)
+        );
+        let later = LaunchSourceChange {
+            request_id: "request-2".into(),
+            ..change(AgentId::CODEX, LaunchSourceChoice::Default)
+        };
+        assert_eq!(preferences.set(later), Ok(true));
+        assert_eq!(
+            preferences.set(first),
+            Err(LaunchSourceError::RequestReused)
+        );
+        assert_eq!(
+            preferences.selection().get(AgentId::CODEX),
+            LaunchSourceChoice::Default
+        );
+    }
+
+    #[test]
     fn durable_records_refuse_a_different_record_for_the_same_command() {
         struct Fixed;
         impl Clock for Fixed {
@@ -607,6 +714,7 @@ mod tests {
                 LaunchSourcePhase::Requested,
                 LaunchSourceChoice::Default,
                 None,
+                0,
             ))
             .expect("first");
         let found = audit.requested(&mock).expect("read").expect("stored");
@@ -617,7 +725,8 @@ mod tests {
             audit.record(&default.evidence(
                 LaunchSourcePhase::Requested,
                 LaunchSourceChoice::Mock,
-                None
+                None,
+                0
             )),
             Err(LaunchSourceAuditFailed)
         );
@@ -639,6 +748,7 @@ mod tests {
             LaunchSourcePhase::Requested,
             LaunchSourceChoice::Default,
             None,
+            0,
         );
         audit.record(&evidence).expect("first");
         audit.record(&evidence).expect("retry");
@@ -663,10 +773,12 @@ mod tests {
             br#"{"claude":true}"#,
             br#"{"claude":"installed"}"#,
         ] {
-            assert_eq!(parse(document), LaunchSourceSelection::default());
+            assert_eq!(parse(document), Stored::default());
         }
         assert_eq!(
-            parse(br#"{"claude":"mock","nobody":"mock"}"#).get(AgentId::CLAUDE),
+            parse(br#"{"claude":"mock","nobody":"mock","revision":3}"#)
+                .selection
+                .get(AgentId::CLAUDE),
             LaunchSourceChoice::Mock
         );
     }
