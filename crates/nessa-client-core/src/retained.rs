@@ -101,6 +101,7 @@ use std::time::Instant;
 
 mod active;
 mod artifact;
+mod chat_open;
 mod device;
 mod follow;
 #[cfg(feature = "joined-record-pilot")]
@@ -454,7 +455,27 @@ impl Stopping {
             .store(u64::MAX, std::sync::atomic::Ordering::SeqCst);
     }
     fn register(&self, socket: &TcpStream) -> IoResult<Arc<StopSocket>> {
-        self.stop.register(&self.owner, socket)
+        let handle = self.stop.register(&self.owner, socket)?;
+        if self.cause.load(Ordering::SeqCst) != END_OPEN {
+            let _ = handle.interrupt();
+        }
+        Ok(handle)
+    }
+    fn interrupt_owner(&self) {
+        if self
+            .cause
+            .compare_exchange(END_OPEN, END_CALLER, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+        {
+            for handle in self
+                .stop
+                .lock()
+                .iter()
+                .filter(|handle| Arc::ptr_eq(&handle.owner, &self.owner))
+            {
+                let _ = handle.interrupt();
+            }
+        }
     }
     fn release(&self) {
         self.stop.release(&self.owner);
@@ -919,6 +940,7 @@ struct FollowedChat {
 
 #[derive(Default)]
 struct FollowedChats {
+    opening: Option<chat_open::PendingOpen>,
     views: Vec<FollowedChat>,
     retry_at_ms: HashMap<String, u64>,
 }
@@ -1189,7 +1211,7 @@ impl RetainedCache {
                 .elapsed_ms()
                 .saturating_add(u64::try_from(budget.as_millis()).unwrap_or(u64::MAX)),
         ));
-        let result = std::thread::scope(|_workers| {
+        let result = std::thread::scope(|workers| {
             self.follow_until(
                 access,
                 follow,
@@ -1199,8 +1221,7 @@ impl RetainedCache {
                 withdrawn,
                 on_withdrawn,
                 on_synced,
-                #[cfg(feature = "joined-record-pilot")]
-                _workers,
+                workers,
                 #[cfg(feature = "joined-record-pilot")]
                 budget,
             )
@@ -1238,7 +1259,7 @@ impl RetainedCache {
         withdrawn: &mut Vec<String>,
         mut on_withdrawn: impl FnMut(&[String]),
         mut on_synced: impl FnMut(u64),
-        #[cfg(feature = "joined-record-pilot")] workers: &'scope std::thread::Scope<'scope, 'env>,
+        workers: &'scope std::thread::Scope<'scope, 'env>,
         #[cfg(feature = "joined-record-pilot")] budget: Duration,
     ) -> Result<ReadReport, ReadFailure> {
         #[cfg(feature = "joined-record-pilot")]
@@ -1305,7 +1326,7 @@ impl RetainedCache {
                 .as_ref()
                 .map(|selected| selected.scope.stream().as_str().to_owned());
             let chat_slots = native_follow_chat_slots(focused.is_some());
-            if chats.views.len() > chat_slots {
+            if chats.views.len() + usize::from(chats.opening.is_some()) > chat_slots {
                 let index = chats
                     .views
                     .iter()
@@ -1320,7 +1341,8 @@ impl RetainedCache {
                     .unwrap_or(chats.views.len() - 1);
                 chats.views.remove(index);
             }
-            let ready_lane = !chats.views.is_empty() || focused.is_some();
+            let ready_lane =
+                !chats.views.is_empty() || chats.opening.is_some() || focused.is_some();
             let grant_wait = if ready_lane {
                 FOLLOW_GRANT_WAIT_MS
             } else {
@@ -1379,6 +1401,7 @@ impl RetainedCache {
                             None => present,
                         };
                         self.open_chats(
+                            Some(workers),
                             &access,
                             ending,
                             &offline,
@@ -1480,6 +1503,9 @@ impl RetainedCache {
                 .views
                 .retain(|chat| !removed.contains(&chat.conversation));
             for id in &removed {
+                if let Some(opening) = chats.opening.as_ref().filter(|job| &job.target.0 == id) {
+                    opening.retire();
+                }
                 chats.retry_at_ms.remove(id);
             }
             let mut fresh = Vec::new();
@@ -1570,6 +1596,7 @@ impl RetainedCache {
                 )?;
             }
             self.open_chats(
+                synced.then_some(workers),
                 &access,
                 ending,
                 &offline,
@@ -1668,9 +1695,11 @@ impl RetainedCache {
     /// Subscribe the chats `present` names, up to the connection cap. A chat
     /// whose subscription ends is taken out of `live` so the next pass opens
     /// it again. The first view marks that chat ready for the next batch.
-    fn open_chats(
+    #[allow(clippy::too_many_arguments)]
+    fn open_chats<'scope, 'env: 'scope>(
         &mut self,
-        access: &ReaderAccess<'_>,
+        workers: Option<&'scope std::thread::Scope<'scope, 'env>>,
+        access: &ReaderAccess<'env>,
         ending: &Arc<Stopping>,
         offline: &Arc<AtomicBool>,
         present: &[(String, String, i64)],
@@ -1680,7 +1709,8 @@ impl RetainedCache {
         let now = self.clock.elapsed_ms();
         chats.retry_at_ms.retain(|_, retry| *retry > now);
         let chat_slots = native_follow_chat_slots(focused.is_some());
-        if chats.views.len() >= chat_slots {
+        chats.take_opened(present, chat_slots, now);
+        if chats.opening.is_some() || chats.views.len() >= chat_slots {
             return;
         }
         let is_focused = |conversation: &str| Some(conversation) == focused;
@@ -1688,54 +1718,45 @@ impl RetainedCache {
             .iter()
             .filter(|(id, _, _)| is_focused(id))
             .chain(present.iter().filter(|(id, _, _)| !is_focused(id)));
-        let Some((conversation, _, _)) = ordered
+        let Some(target) = ordered
             .filter(|(id, _, _)| !chats.views.iter().any(|chat| &chat.conversation == id))
             .find(|(id, _, _)| !chats.retry_at_ms.contains_key(id))
         else {
             return;
         };
+        let conversation = &target.0;
         let Ok(id) = ConversationId::new(conversation) else {
             return;
         };
-        let session = match self.open_session(access, ending, offline) {
-            Ok(session) => session,
-            Err(error) => {
-                chats.retry_at_ms.insert(
-                    conversation.clone(),
-                    self.clock.elapsed_ms().saturating_add(CHAT_OPEN_BACKOFF_MS),
-                );
-                tracing::debug!(
+        if let Some(workers) = workers {
+            match chat_open::PendingOpen::start(
+                workers,
+                *access,
+                ending,
+                offline.clone(),
+                target.clone(),
+                id,
+            ) {
+                Ok(opening) => {
+                    chats.opening = Some(opening);
+                    return;
+                }
+                Err(error) => tracing::debug!(
                     conversation,
                     ?error,
-                    "retained Product chat connection ended"
-                );
-                return;
+                    "retained Product worker creation failed"
+                ),
             }
-        };
-        let connection = GatewayConnection::new(session);
-        match connection.subscribe(&id) {
-            Ok(subscribed)
-                if matches!(
-                    subscribed.first,
-                    crate::read_only_sync::application::follow::Wait::View { .. }
-                ) =>
-            {
-                chats.retry_at_ms.remove(conversation);
-                tracing::debug!(conversation, "retained Product chat opened");
-                chats.views.push(FollowedChat {
-                    connection,
-                    conversation: conversation.clone(),
-                    pending: true,
-                });
-            }
-            result => {
-                chats.retry_at_ms.insert(
-                    conversation.clone(),
-                    self.clock.elapsed_ms().saturating_add(CHAT_OPEN_BACKOFF_MS),
-                );
-                tracing::debug!(conversation, error = ?result.err(), "retained Product chat subscribe ended");
-            }
+        } else if let Some(session) =
+            chat_open::open_view(access, &self.clock, ending, offline, &id)
+        {
+            chats.adopt_view(conversation, session);
+            return;
         }
+        chats.retry_at_ms.insert(
+            conversation.clone(),
+            self.clock.elapsed_ms().saturating_add(CHAT_OPEN_BACKOFF_MS),
+        );
     }
 
     /// Read each followed conversation through to its record head. A failure

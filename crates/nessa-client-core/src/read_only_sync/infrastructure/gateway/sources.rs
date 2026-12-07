@@ -73,6 +73,11 @@ impl GatewayConnection {
     pub(crate) fn new(session: Session) -> Self {
         Self(Rc::new(RefCell::new(session)))
     }
+    pub(crate) fn into_session(self) -> Result<Session, GatewayError> {
+        Rc::try_unwrap(self.0)
+            .map(RefCell::into_inner)
+            .map_err(|_| GatewayError::Busy)
+    }
     /// One product command on the admitted session. A typed refusal leaves the
     /// connection up; a lost exchange closes it.
     pub(crate) fn command<T: Serialize>(
