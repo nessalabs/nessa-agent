@@ -47,6 +47,16 @@
   animation: workspace-message-in var(--desktop-slow) var(--desktop-out) both;
 }
 
+.workspace-transcript-inner [data-virtual-row] > [data-new]:where([data-role="user"]) {
+  animation-name: workspace-user-message-in;
+}
+
+@keyframes workspace-user-message-in {
+  from {
+    transform: translateY(8px);
+  }
+}
+
 @keyframes workspace-message-in {
   from {
     opacity: 0;
