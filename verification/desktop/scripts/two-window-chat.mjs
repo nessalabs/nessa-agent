@@ -61,6 +61,7 @@ const { values } = parseArgs({
     "retained-chats": { type: "string", default: "1" },
     "background-notes": { type: "string", default: "0" },
     "cold-product": { type: "boolean", default: false },
+    "default-carrier": { type: "boolean", default: false },
     "idle-ms": { type: "string", default: "0" },
   },
 })
@@ -76,6 +77,7 @@ const sessions = Number(values.sessions)
 const retainedChats = Number(values["retained-chats"])
 const backgroundNotes = Number(values["background-notes"])
 const coldProduct = values["cold-product"]
+const defaultCarrier = values["default-carrier"]
 const idleMs = Number(values["idle-ms"])
 if (
   !["owner", "retained"].includes(route) ||
@@ -92,11 +94,11 @@ if (
   (backgroundNotes > 0 && retainedChats < 8) ||
   ![0, 30000].includes(idleMs) ||
   (idleMs > 0 && (route !== "retained" || process.platform !== "linux")) ||
-  (route === "owner" && (retainedChats !== 1 || coldProduct)) ||
+  (route === "owner" && (retainedChats !== 1 || coldProduct || defaultCarrier)) ||
   !values.output
 )
   throw new Error(
-    "Use --route owner|retained --carrier product|live --transport direct|relay --workload message|stream|reconnect --output PATH [--samples 1000 --sessions 3 --binary-revision SHA] [--retained-chats 1|8|9 --background-notes 0|64 --cold-product --idle-ms 0|30000]",
+    "Use --route owner|retained --carrier product|live --transport direct|relay --workload message|stream|reconnect --output PATH [--samples 1000 --sessions 3 --binary-revision SHA] [--retained-chats 1|8|9 --background-notes 0|64 --cold-product --default-carrier --idle-ms 0|30000]",
   )
 const agent = "claude"
 const binary = resolve(process.env.MCP_LIVE_NESSA ?? join(repoRoot, "target/debug/nessa"))
@@ -126,6 +128,7 @@ const report = {
   retainedChats: route === "retained" ? retainedChats : null,
   backgroundNotes,
   coldProduct,
+  nativeCarrierSettings: defaultCarrier ? "omitted" : "explicit",
   idleMs,
   plannedSamples: samples,
   plannedSessions: sessions,
@@ -394,7 +397,7 @@ async function runSession(browser, stack, recordRoute, number, total, evidence) 
           native: {
             enabled: true,
             listenAddress: "127.0.0.1:" + (await freePort()),
-            desktopLiveRecord: live,
+            ...(!defaultCarrier ? { desktopLiveRecord: live } : {}),
           },
         })
         close.push(() => viewerGateway.stop())
@@ -776,7 +779,9 @@ try {
     scenario,
     evidence,
     environment: tracing,
-    native: recordRoute ? { ...recordRoute.native, recordCarrier: true } : undefined,
+    native: recordRoute
+      ? { ...recordRoute.native, ...(!defaultCarrier ? { recordCarrier: true } : {}) }
+      : undefined,
   })
   for (let index = 0; index < sessions; index++)
     await runSession(
