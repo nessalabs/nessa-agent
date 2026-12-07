@@ -43,7 +43,6 @@ import { probes as guestBridge } from "./probes/guest-bridge.mjs"
 import { probes as conversationStoreReset } from "./probes/conversation-store-reset.mjs"
 import { probes as remoteHost } from "./probes/remote-host.mjs"
 import { probes as sshWeb } from "./probes/ssh-web.mjs"
-import { probes as tokenUsageLedger } from "./probes/token-usage-ledger.mjs"
 import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
@@ -142,7 +141,6 @@ const probes = [
   ...conversationStoreReset,
   ...remoteHost,
   ...sshWeb,
-  ...tokenUsageLedger,
   ...hostBundle,
   ...cloudBoxInstall,
   ...browserTabPreview,
