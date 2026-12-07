@@ -404,6 +404,7 @@ fn composed_catalog() -> AgentsListResult {
     serde_json::from_value(json!({
         "agents": [{
             "agent": "claude",
+            "launchSource": "default",
             "defaultModel": "test",
             "models": [{
                 "modelId": "test",
@@ -422,7 +423,8 @@ fn composed_catalog() -> AgentsListResult {
                 }]
             }]
         }],
-        "nativeHooks": {"claude": "off", "codex": "off"}
+        "nativeHooks": {"claude": "off", "codex": "off"},
+        "launchSources": []
     }))
     .unwrap()
 }

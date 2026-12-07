@@ -115,6 +115,9 @@ models link back to the source that owns those decisions.
 - [Set up a team gateway in the team's AWS account](aws-team-gateway-setup.md) (proposed)
 - [Restore one org deployment to a point in time, in place](hosted-restore.md) (proposed, ADR 1705)
 - [Hold every org, team and person cost limit at the egress proxy](cost-limits.md) (proposed, ADR 1705)
+- [Keep several accounts for an agent](agent-accounts.md) (proposed)
+- [Know which account needs signing in](agent-account-sign-in.md) (proposed)
+- [Run a chat on the account the person chose](conversation-account.md) (proposed)
 
 
 [Busy record discovery](record-read-discovery.md) owns the distinction between

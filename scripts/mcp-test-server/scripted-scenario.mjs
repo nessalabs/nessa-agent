@@ -65,7 +65,9 @@
  * `${session.systemPrompt}` are the folder the session was opened in and the
  * system prompt it was given (Claude's `_meta.systemPrompt`; empty for a
  * harness that takes none). `${session.id}` and `${session.opening}` expose the
- * ACP session ID and its opening method, `session/new` or `session/resume`.
+ * ACP session ID and its opening method, `session/new` or `session/resume`;
+ * `${session.accountFolder}` the account folder the harness was launched with
+ * (`default` when the launch left it to the agent).
  * With `times`, the same
  * call is made that many times at once, as a model's parallel calls are;
  * `save` then keeps every result in order, an error's `structuredContent`

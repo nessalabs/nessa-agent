@@ -73,12 +73,12 @@ async fn an_unopened_view_carries_the_conversations_model() {
         },
     );
     let catalog: AgentsListResult = serde_json::from_value(json!({
-        "agents":[{"agent":"claude","defaultModel":"selected-model","models":[{
+        "agents":[{"agent":"claude","launchSource":"default","defaultModel":"selected-model","models":[{
             "modelId":"selected-model","displayName":"Selected model",
             "maxContextWindowTokens":100000,"reasoning":false,"imageInput":false,
             "approvalModes":[{"id":"ask","name":"Ask","description":"Ask first"}]
         }]}],
-        "nativeHooks":{"claude":"off","codex":"off"}
+        "nativeHooks":{"claude":"off","codex":"off"},"launchSources":[]
     }))
     .unwrap();
     state.agents.catalog = Some(Arc::new(catalog));
@@ -121,12 +121,12 @@ async fn confirmed_effect(effect: ConversationModelChangeEffect, expected: &str)
         },
     );
     let catalog: AgentsListResult = serde_json::from_value(json!({
-        "agents":[{"agent":"claude","defaultModel":"selected-model","models":[{
+        "agents":[{"agent":"claude","launchSource":"default","defaultModel":"selected-model","models":[{
             "modelId":"selected-model","displayName":"Selected model",
             "maxContextWindowTokens":100000,"reasoning":false,"imageInput":false,
             "approvalModes":[{"id":"ask","name":"Ask","description":"Ask first"}]
         }]}],
-        "nativeHooks":{"claude":"off","codex":"off"}
+        "nativeHooks":{"claude":"off","codex":"off"},"launchSources":[]
     }))
     .unwrap();
     state.agents.catalog = Some(Arc::new(catalog));
@@ -497,12 +497,12 @@ fn reading_state() -> ProductRouteState {
         },
     );
     let catalog: AgentsListResult = serde_json::from_value(json!({
-        "agents":[{"agent":"claude","defaultModel":"selected-model","models":[{
+        "agents":[{"agent":"claude","launchSource":"default","defaultModel":"selected-model","models":[{
             "modelId":"selected-model","displayName":"Selected model",
             "maxContextWindowTokens":100000,"reasoning":false,"imageInput":false,
             "approvalModes":[{"id":"ask","name":"Ask","description":"Ask first"}]
         }]}],
-        "nativeHooks":{"claude":"off","codex":"off"}
+        "nativeHooks":{"claude":"off","codex":"off"},"launchSources":[]
     }))
     .unwrap();
     state.agents.catalog = Some(Arc::new(catalog));

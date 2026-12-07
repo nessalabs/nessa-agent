@@ -673,6 +673,7 @@ fn provider_dependencies(root: &Path) -> super::ProviderDependencies {
         agent_clock: Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         team_homes: None,
         gate: Arc::new(nessa_types::agents::launch::AdmitAll),
+        started_sources: Arc::default(),
     }
 }
 

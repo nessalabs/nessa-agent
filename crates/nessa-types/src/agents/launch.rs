@@ -18,7 +18,7 @@ pub enum AccountRef {
     /// The sign-in the agent finds on its own on this machine.
     Default,
     /// A registered account, by the id its registry gives it.
-    Registered(String),
+    Registered(super::accounts::AgentAccountId),
 }
 
 /// One launch's identity: the agent, the account and the model it runs.
@@ -60,14 +60,24 @@ pub enum LaunchSource {
 /// Why a process of an agent is about to start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum OpeningPurpose {
-    /// A conversation turn, first or resumed.
+    /// A conversation turn.
     Turn,
+    /// Resuming a session after a restart.
+    Resume,
+    /// Reading a session's history from the agent.
+    Read,
+    /// A scheduled continuation that is due.
+    Delivery,
+    /// A call an MCP app makes through the chat.
+    App,
     /// Warming a process up before the first turn.
     WarmUp,
     /// Asking the agent whether it is signed in, or its limits.
     StatusProbe,
     /// Deleting the agent's own record of a session.
     Delete,
+    /// A removal's own logout, the one opening on an account being removed.
+    Logout,
 }
 
 /// Why an opening was refused.

@@ -206,6 +206,8 @@ pub struct AgentRoutes {
     /// Claude and Codex native-hook choices. None when this route has no
     /// conversation directory. OpenCode is not in the store.
     pub native_hooks: Option<Arc<NativeHooksPreferences>>,
+    /// Which program each agent starts from at the next gateway start.
+    pub launch_sources: Option<Arc<crate::agents::infrastructure::LaunchSourcePreferences>>,
     /// The registry's principal kinds, for the native-hooks audit. None in a
     /// route that has no registry; a change then records `unknown`.
     pub caller_kinds: Option<Arc<dyn crate::agents::application::CallerKindSource>>,
@@ -984,6 +986,15 @@ impl ProductRouteState {
         self
     }
 
+    /// The stored launch sources `agents.setLaunchSource` changes.
+    pub fn with_launch_sources(
+        mut self,
+        launch_sources: Arc<crate::agents::infrastructure::LaunchSourcePreferences>,
+    ) -> Self {
+        self.agents.launch_sources = Some(launch_sources);
+        self
+    }
+
     /// The native-hook choices Claude and Codex launches read.
     pub fn with_native_hooks(mut self, native_hooks: Arc<NativeHooksPreferences>) -> Self {
         self.agents.native_hooks = Some(native_hooks);
@@ -1017,7 +1028,32 @@ impl ProductRouteState {
             .map(|hooks| hooks.selection())
             .unwrap_or_else(crate::agents::application::NativeHooksSelection::off);
         catalog["nativeHooks"] = native_hooks_value(selection);
+        let sources = self
+            .agents
+            .launch_sources
+            .as_ref()
+            .map(|sources| sources.selection())
+            .unwrap_or_default();
+        catalog["launchSources"] = Value::Array(
+            sources
+                .choices()
+                .map(|(agent, choice)| serde_json::json!({ "agent": agent.name(), "source": choice.name() }))
+                .collect(),
+        );
         Some(catalog)
+    }
+
+    /// A wake after each change of a stored choice the catalog shows.
+    pub fn agent_choice_changes(&self) -> Vec<watch::Receiver<u64>> {
+        self.native_hooks_changes()
+            .into_iter()
+            .chain(
+                self.agents
+                    .launch_sources
+                    .as_ref()
+                    .map(|sources| sources.changes()),
+            )
+            .collect()
     }
 
     /// A wake-up after each native hooks command, seen as of now; `None`

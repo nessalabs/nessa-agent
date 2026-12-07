@@ -124,3 +124,24 @@ fn spec_agent_001_registries_match_descriptors_profile_agents() {
         );
     }
 }
+
+#[test]
+fn account_ids_on_the_wire_are_the_ids_the_registry_parses() {
+    use nessa_types::agents::accounts::AgentAccountId;
+    let id = definition("AgentAccountId");
+    assert_eq!(id["pattern"], "^(default|acct_[a-z2-7]{10})$");
+    let shortest = id["minLength"].as_u64().unwrap() as usize;
+    let longest = id["maxLength"].as_u64().unwrap() as usize;
+    for text in ["default", "acct_abcde23456"] {
+        assert!(AgentAccountId::parse(text).is_ok());
+        assert!((shortest..=longest).contains(&text.len()), "{text}");
+    }
+}
+
+#[test]
+fn account_states_on_the_wire_are_active_and_removing() {
+    assert_eq!(
+        strings(&definition("AgentAccountState")["enum"]),
+        BTreeSet::from(["active".to_owned(), "removing".to_owned()])
+    );
+}

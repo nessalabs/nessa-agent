@@ -105,6 +105,7 @@ fn agent_catalog_uses_binding_choices_for_each_catalog_model() {
         &HashSet::from([AgentId::CLAUDE, AgentId::CODEX]),
         &[],
         true,
+        &Default::default(),
     )
     .unwrap();
     assert_eq!(offered.agents.len(), 2);
@@ -861,6 +862,7 @@ fn agent_catalog_intersects_model_images_with_the_shared_upload_offer() {
             &HashSet::from([AgentId::CODEX]),
             &[],
             normalizer.offers_images(),
+            &Default::default(),
         )
         .unwrap();
         let models = &offered.agents[0].models;

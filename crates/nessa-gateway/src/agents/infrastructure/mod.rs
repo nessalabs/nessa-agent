@@ -20,11 +20,14 @@
 //! The lower edge is separate from vendor sign-in discovery: it defines a
 //! Nessa-owned source and the one launched provider composition builds.
 //! Its macOS reader refuses any read that would require keychain UI.
+/// The agent accounts store.
+pub mod accounts;
 mod agent_credentials;
 #[cfg(target_os = "macos")]
 mod agent_credentials_macos;
 mod caller_kinds;
 pub(in crate::agents) mod credentials;
+mod launch_sources;
 mod launched_credentials;
 #[cfg(unix)]
 pub(crate) mod launched_provider;
@@ -32,6 +35,7 @@ mod local;
 mod native_hooks;
 pub(crate) mod vendors;
 pub use agent_credentials::LocalAgentCredentials;
+pub use launch_sources::{DurableLaunchSourceAudit, LaunchSourceError, LaunchSourcePreferences};
 pub use launched_credentials::LaunchedAgentCredentials;
 #[cfg(unix)]
 pub use launched_provider::{Launch, LaunchedProvider};

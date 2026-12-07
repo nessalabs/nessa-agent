@@ -138,6 +138,7 @@ mod gateway {
             serde_json::from_value(serde_json::json!({
                 "agents": [{
                     "agent": "claude",
+                    "launchSource": "default",
                     "defaultModel": "test",
                     "models": [{
                         "modelId": "test",
@@ -152,7 +153,8 @@ mod gateway {
                         }]
                     }]
                 }],
-                "nativeHooks": {"claude": "off", "codex": "off"}
+                "nativeHooks": {"claude": "off", "codex": "off"},
+                "launchSources": []
             }))
             .unwrap(),
         )

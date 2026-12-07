@@ -613,7 +613,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 275,
+          "maxItems": 276,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -8182,9 +8182,74 @@
           "items": { "$ref": "#/$defs/AgentModelOption" },
           "maxItems": 256,
           "description": "Models runnable by this agent."
+        },
+        "launchSource": {
+          "$ref": "#/$defs/AgentStartedSource",
+          "description": "The program this agent's processes start from on this run of the gateway."
         }
       },
-      "required": ["agent", "defaultModel", "models"]
+      "required": ["agent", "defaultModel", "models", "launchSource"]
+    },
+    "AgentLaunchSource": {
+      "type": "string",
+      "enum": ["default", "mock"],
+      "description": "The program an agent starts from: default is the agent's own program, however Nessa finds it; mock is its descriptor's mock command, found on the agent's search path, run with no account and no credential."
+    },
+    "AgentStartedSource": {
+      "type": "string",
+      "enum": ["default", "mock", "mockMissing"],
+      "description": "The source an agent's processes start from on this run of the gateway, read once at start. mockMissing: the mock was chosen but its command was not on the agent's search path at start, so the agent is refused rather than started on its own program."
+    },
+    "AgentLaunchSourceChoice": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One agent's stored launch source.",
+      "properties": {
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent, as agents.describe names it."
+        },
+        "source": { "$ref": "#/$defs/AgentLaunchSource" }
+      },
+      "required": ["agent", "source"]
+    },
+    "AgentsSetLaunchSourceParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Store which program an agent starts from. The gateway reads it once when it starts, so the change applies after the gateway restarts; agents.list shows the source the running gateway started with beside the choice stored now. Refused invalid_request for mock on an agent that has no mock, and for a requestId already used for another choice or whose first attempt's choice has since moved. Each change is recorded with its caller before the stored choice moves and again after; audit_unavailable means a record was not written: when the first one was not, nothing changed, and when the second was not, the change stands and agents.list shows it.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent, as agents.describe names it."
+        },
+        "source": { "$ref": "#/$defs/AgentLaunchSource" }
+      },
+      "required": ["requestId", "agent", "source"]
+    },
+    "AgentsSetLaunchSourceResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Whether the stored choice changed.",
+      "properties": {
+        "applied": {
+          "type": "boolean",
+          "description": "False when the agent already had that source stored."
+        }
+      },
+      "required": ["applied"]
     },
     "ConversationSetUsageLimitAutoContinueParams": {
       "type": "object",
@@ -8282,9 +8347,16 @@
         "nativeHooks": {
           "$ref": "#/$defs/AgentsNativeHooks",
           "description": "The stored choice the next process start of Claude and Codex reads, whether or not that agent is in this catalog. This is the catalog's only copy of it: agent rows do not repeat it. OpenCode has no entry and stays suppressed. agents.subscribe reads the catalog again each time this choice changes."
+        },
+        "launchSources": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AgentLaunchSourceChoice" },
+          "maxItems": 4,
+          "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
+          "description": "The launch source stored now for every agent, read again each time it changes. The next start of the gateway reads it; each agent row's launchSource is what this run started with."
         }
       },
-      "required": ["agents", "nativeHooks"]
+      "required": ["agents", "nativeHooks", "launchSources"]
     },
     "AgentsNativeHooks": {
       "type": "object",
@@ -8417,7 +8489,12 @@
         },
         "terminalApps": {
           "type": "array",
-          "items": { "type": "string", "minLength": 1, "maxLength": 64, "x-utf8MaxBytes": 64 },
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64
+          },
           "maxItems": 8,
           "uniqueItems": true,
           "description": "The names its program reports itself by inside a terminal."
@@ -8473,6 +8550,286 @@
       "type": "string",
       "enum": ["default", "folder", "apiKey"],
       "description": "Default is the sign-in the agent finds on its own; folder is a sign-in kept in a folder of its own; apiKey is a key Nessa keeps."
+    },
+    "AgentAccountId": {
+      "type": "string",
+      "pattern": "^(default|acct_[a-z2-7]{10})$",
+      "minLength": 7,
+      "maxLength": 15,
+      "x-utf8MaxBytes": 15,
+      "description": "An agent account's id: default, or acct_ and ten lowercase base32 characters. Ids are never reused."
+    },
+    "AgentAccountState": {
+      "type": "string",
+      "enum": ["active", "removing"],
+      "description": "Active accounts can be opened on; a removing account is being removed and only its removal's logout runs on it."
+    },
+    "AgentAccountSignIn": {
+      "type": "string",
+      "enum": ["signedIn", "signedOut", "unknown"],
+      "description": "The registry's cached answer from the agent's own status check for this account, checked again when the account's credential stamp moves. unknown until the first check answers."
+    },
+    "AgentAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One agent account on this gateway. default is the sign-in the agent finds on its own and is shared; every other account belongs to the person who added it, and only that person's own chats run on it.",
+      "properties": {
+        "id": { "$ref": "#/$defs/AgentAccountId" },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent, as agents.describe names it."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "x-utf8MaxBytes": 160,
+          "description": "What the person calls the account, unique per agent and person; trimmed, no control characters."
+        },
+        "kind": { "$ref": "#/$defs/AgentAccountKind" },
+        "state": { "$ref": "#/$defs/AgentAccountState" },
+        "signIn": { "$ref": "#/$defs/AgentAccountSignIn" },
+        "loginExpiresAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the account's login expires, in Unix milliseconds, when the agent's status check says."
+        },
+        "isDefault": {
+          "type": "boolean",
+          "description": "Whether it is the calling person's default for its agent."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Moves on every committed change of the account."
+        }
+      },
+      "required": [
+        "id",
+        "agent",
+        "label",
+        "kind",
+        "state",
+        "signIn",
+        "isDefault",
+        "revision"
+      ]
+    },
+    "AgentAccountListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Every account the calling person may run chats on, per agent, in listing order: default first, then their own accounts in the order they were added.",
+      "properties": {
+        "accounts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AgentAccount" },
+          "maxItems": 256,
+          "description": "The accounts."
+        }
+      },
+      "required": ["accounts"]
+    },
+    "AgentAccountAddParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Add an account for an agent. The kind must be one the agent's descriptor lists, other than default. A folder account's folder is made before its row commits.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent, as agents.describe names it."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "x-utf8MaxBytes": 160,
+          "description": "What the person calls the account, unique per agent and person; trimmed, no control characters."
+        },
+        "kind": { "$ref": "#/$defs/AgentAccountKind" }
+      },
+      "required": ["requestId", "agent", "label", "kind"]
+    },
+    "AgentAccountRenameParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Rename an account, including default, at the revision the person saw. Refused when the revision moved or the label is taken.",
+      "properties": {
+        "id": { "$ref": "#/$defs/AgentAccountId" },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent, as agents.describe names it."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "x-utf8MaxBytes": 160,
+          "description": "What the person calls the account, unique per agent and person; trimmed, no control characters."
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Moves on every committed change of the account."
+        }
+      },
+      "required": ["id", "agent", "label", "expectedRevision"]
+    },
+    "AgentAccountRemoveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Remove an account other than default. It is marked removing at once; idle chats on it are suspended, running turns are waited for, its own logout runs, then its folder or key and its row are deleted.",
+      "properties": {
+        "id": { "$ref": "#/$defs/AgentAccountId" },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent, as agents.describe names it."
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Moves on every committed change of the account."
+        }
+      },
+      "required": ["id", "agent", "expectedRevision"]
+    },
+    "AgentAccountSignInCommandParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The command that signs a folder account in, for the desktop to run in a terminal. Answered only for an active folder account on the local gateway.",
+      "properties": {
+        "id": { "$ref": "#/$defs/AgentAccountId" },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent, as agents.describe names it."
+        }
+      },
+      "required": ["id", "agent"]
+    },
+    "AgentAccountSignInCommandResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The agent's own login program, its arguments, and the environment that points it at the account's folder, spelled byte for byte as the status check and the vendor's keyring use it. The desktop quotes each word.",
+      "properties": {
+        "program": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "Absolute path of the program."
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "x-utf8MaxBytes": 4096,
+            "description": "One argument."
+          },
+          "maxItems": 16,
+          "description": "Its arguments."
+        },
+        "environment": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AgentAccountVariable" },
+          "maxItems": 8,
+          "description": "Variables to set for it."
+        }
+      },
+      "required": ["program", "args", "environment"]
+    },
+    "AgentAccountVariable": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One environment variable the sign-in command runs with.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The variable."
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "Its value."
+        }
+      },
+      "required": ["name", "value"]
+    },
+    "AgentAccountSetKeyParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Store the key of an apiKey account in Nessa's keychain. The registry is the only writer of that item.",
+      "properties": {
+        "id": { "$ref": "#/$defs/AgentAccountId" },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent, as agents.describe names it."
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The key. Never echoed back or logged."
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Moves on every committed change of the account."
+        }
+      },
+      "required": ["id", "agent", "key", "expectedRevision"]
+    },
+    "AgentAccountSetDefaultParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Make an active account the calling person's default for its agent: their new chats on that agent start on it. Cleared when the account is marked removing.",
+      "properties": {
+        "id": { "$ref": "#/$defs/AgentAccountId" },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent, as agents.describe names it."
+        }
+      },
+      "required": ["id", "agent"]
     },
     "AgentsListed": {
       "type": "object",

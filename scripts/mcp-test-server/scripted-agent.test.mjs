@@ -315,6 +315,50 @@ test("scenario templates expose the ACP session identity and opening method acro
   }
 })
 
+test("scenario templates say back the account folder the harness was launched with", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "scripted-account-"))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const scenario = join(root, "scenario.json")
+  writeFileSync(
+    scenario,
+    JSON.stringify({
+      turns: [{ steps: [{ do: "text", chunks: ["${session.accountFolder}"] }] }],
+    }),
+  )
+  const params = {
+    cwd: root,
+    mcpServers: [],
+    _meta: { claudeCode: { options: { model: "claude-test" } } },
+  }
+  const work = join(root, "accounts", "work")
+  const cases = [
+    ["claude", { CLAUDE_CONFIG_DIR: work }, work],
+    ["codex", { CODEX_HOME: work }, work],
+    ["claude", { CLAUDE_CONFIG_DIR: "" }, "default"],
+    ["opencode", { CLAUDE_CONFIG_DIR: work, CODEX_HOME: work }, "default"],
+  ]
+  for (const [profile, env, expected] of cases) {
+    const agent = start(
+      profile,
+      { CODEX_CONFIG: '{"model":"gpt-test"}', ...env },
+      "--scenario",
+      [scenario],
+    )
+    const { result: opened } = await agent.request("session/new", params)
+    const { notes } = await agent.request("session/prompt", {
+      sessionId: opened.sessionId,
+      prompt: [],
+    })
+    assert.equal(
+      notes.at(-1).params.update.content.text,
+      expected,
+      `${profile} ${JSON.stringify(env)}`,
+    )
+    agent.child.stdin.end()
+    assert.equal(await exited(agent.child, 5000), true)
+  }
+})
+
 /** The design's 2 s a stopped stand-in has before it is killed (#418; the agent's `STOP_GRACE_MS`). */
 const STOP_GRACE_MS = 2000
 

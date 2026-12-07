@@ -2455,6 +2455,61 @@ async fn authorize(
     .await
 }
 
+async fn set_launch_source(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    use crate::agents::application::{LaunchSourceChange, LaunchSourceChoice};
+    use crate::agents::infrastructure::LaunchSourceError;
+    use nessa_protocol::product::generated::{
+        AgentsSetLaunchSourceParams, AgentsSetLaunchSourceResult,
+    };
+    let Some(sources) = state.agents.launch_sources.clone() else {
+        return failure(&frame.id, "conversations_not_configured");
+    };
+    let Ok(params) = serde_json::from_value::<AgentsSetLaunchSourceParams>(frame.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let agent = nessa_types::agents::AgentId::parse(&params.agent);
+    let choice = serde_json::to_value(params.source)
+        .ok()
+        .and_then(|name| LaunchSourceChoice::named(name.as_str()?));
+    let (Some(agent), Some(choice)) = (agent, choice) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let context = session.context();
+    let caller_kind = state
+        .agents
+        .caller_kinds
+        .as_ref()
+        .map(|source| {
+            source
+                .caller_kind(context.principal_id().as_str())
+                .to_owned()
+        })
+        .unwrap_or_else(|| "unknown".to_owned());
+    let change = LaunchSourceChange {
+        agent,
+        choice,
+        request_id: params.request_id,
+        organization_id: context.organization_id().as_str().to_owned(),
+        principal_id: context.principal_id().as_str().to_owned(),
+        surface_id: context.credential_id().as_str().to_owned(),
+        caller_kind,
+    };
+    match tokio::task::spawn_blocking(move || sources.set(change)).await {
+        Ok(Ok(applied)) => success(&frame.id, &AgentsSetLaunchSourceResult { applied }),
+        Ok(Err(LaunchSourceError::NotOffered | LaunchSourceError::RequestReused)) => {
+            failure(&frame.id, "invalid_request")
+        }
+        Ok(Err(LaunchSourceError::Storage)) | Err(_) => {
+            failure(&frame.id, "temporarily_unavailable")
+        }
+        Ok(Err(LaunchSourceError::Audit)) => failure(&frame.id, "audit_unavailable"),
+    }
+}
+
 async fn set_native_hooks(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -2681,6 +2736,7 @@ async fn dispatch_authorized(
             success(&frame.id, &super::agents_describe::describe())
         }
         ProductMethod::AgentsSetNativeHooks => set_native_hooks(state, session, frame).await,
+        ProductMethod::AgentsSetLaunchSource => set_launch_source(state, session, frame).await,
         ProductMethod::AgentsInstallOptions | ProductMethod::AgentsInstall => {
             super::agent_install::dispatch(state, session, frame).await
         }
