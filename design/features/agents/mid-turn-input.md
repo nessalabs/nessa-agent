@@ -93,3 +93,16 @@ own that no prompt answer ever ends. The statechart and model are
   rather than waiting for the next message. Output with no turn open is
   dropped only once a restart is owed; before that it closes the agent, as
   output nobody asked for always has.
+- Code review round 1 (independent, 2026-12-07): two highs, four mediums,
+  two lows. Structural cause of the highs: a steer's ending and Stop's
+  choice to close each had more than one owner. Now one function ends every
+  sent-and-unconfirmed steer (no reply in time, a reply outside the turn,
+  output of a turn the agent started for it, a failed reply, Stop, worker
+  teardown) as `steering_unconfirmed`, and Stop's close is read after every
+  command in every branch of the worker's loop. Stop also closes once a
+  restart is owed. The window steers only while a turn runs and nothing
+  waits ahead of the message, so nothing typed later overtakes a queued
+  message, and it shows `steering_unconfirmed` as "May not have reached the
+  agent" with no Send again. Left as is: a mid-turn message that falls back
+  to the queue does not pick up waiting notes; Kiro and OpenCode advertise
+  no steering, so their cancel answer is unchecked until they do.

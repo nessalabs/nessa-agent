@@ -117,7 +117,6 @@ export const initializeResult = (agent) => ({
     sessionCapabilities: { resume: {} },
   },
   authMethods: [],
-  // Claude's and Codex's adapters take a message into the running turn.
   _meta: { steering: { supported: STEERS.has(agent) } },
 })
 

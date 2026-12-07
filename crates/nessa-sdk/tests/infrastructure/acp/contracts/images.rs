@@ -919,8 +919,6 @@ async fn reading_a_steerings_images_spends_the_steering_deadline_rather_than_add
         .await
         .expect("the acknowledgement was armed with a fresh deadline after the read")
         .unwrap();
-    // No reply in time: the steer is unconfirmed and its turn goes on
-    // (MIDTURN-006).
     assert_eq!(result, Err(AgentError::SteeringUnconfirmed));
     opened
         .session

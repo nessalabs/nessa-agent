@@ -198,16 +198,7 @@ async fn ambiguous_steering_errors_are_terminal_and_never_replayed() {
         .await
         .unwrap()
         .map_err(|failure| failure.into_error());
-        assert!(result.is_err(), "{mode}");
-        if mode == "steering-error" {
-            assert_eq!(
-                result,
-                Err(AgentError::Provider {
-                    code: -32001,
-                    diagnostic: Some(ProviderDiagnostic::new("ambiguous")),
-                })
-            );
-        }
+        assert_eq!(result, Err(AgentError::SteeringUnconfirmed), "{mode}");
         assert!(active.await.unwrap().is_err());
         opened
             .session
@@ -269,7 +260,10 @@ async fn pending_steering_blocks_new_prompts_and_close_settles_the_reply() {
         .await
         .into_result()
         .unwrap();
-    assert_eq!(steering.await.unwrap(), Err(AgentError::Closed));
+    assert_eq!(
+        steering.await.unwrap(),
+        Err(AgentError::SteeringUnconfirmed)
+    );
     assert_eq!(active.await.unwrap().unwrap(), ExecutionOutcome::Cancelled);
     assert_gone(&root, "pid");
 }
@@ -321,7 +315,6 @@ async fn a_steer_with_no_reply_in_time_is_unconfirmed_and_its_turn_goes_on() {
             AgentError::SteeringUnconfirmed
         ))
     );
-    // The turn is still running: nothing more is steered into it.
     assert!(!active.is_finished());
     assert_eq!(
         opened
@@ -357,7 +350,11 @@ async fn a_steer_with_no_reply_in_time_is_unconfirmed_and_its_turn_goes_on() {
 #[tokio::test]
 async fn a_steer_the_agent_took_outside_its_turn_is_unconfirmed_and_owes_a_restart() {
     let _slot = process_test_slot().await;
-    for mode in ["steering-late", "steering-detached-idle"] {
+    for mode in [
+        "steering-late",
+        "steering-detached-idle",
+        "steering-detached-output-first",
+    ] {
         let (root, mut opened) = steering_session(mode).await;
         let active = start(&opened, "first").await;
         next(&mut opened).await;
@@ -386,10 +383,60 @@ async fn a_steer_the_agent_took_outside_its_turn_is_unconfirmed_and_owes_a_resta
             Ok(ExecutionOutcome::Completed),
             "{mode}"
         );
-        // Nothing runs, so the process ends at once; the next prompt opens
-        // the session again on a fresh one.
         wait_until_gone(&root, "pid").await;
     }
+}
+
+/// Stop after a steer went unanswered closes the agent even where a cancel
+/// would end a steered turn: the agent may take the late steer after the
+/// cancel and start a turn of its own (MIDTURN-005).
+#[tokio::test]
+async fn stop_after_a_steer_timed_out_closes_the_agent() {
+    let _slot = process_test_slot().await;
+    let (root, mut config, model) = codex_configuration("steering-stall", 16);
+    config.execution_timeout = None;
+    let clock = manual_clock(&mut config);
+    let binding = AcpBinding::<Codex>::new(
+        config,
+        &model,
+        TokenLimits::new(900, 100).unwrap(),
+        Arc::new(RecordingAudit::default()),
+    )
+    .unwrap();
+    let mut opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    let active = start(&opened, "first").await;
+    next(&mut opened).await;
+    let session = opened.session.clone();
+    let steering = tokio::spawn(async move {
+        session
+            .steer(
+                ExecutionId::new("first").unwrap(),
+                prompt("pending"),
+                &session.capabilities(),
+                &|| {},
+            )
+            .await
+            .map_err(|failure| failure.into_error())
+    });
+    wait_for_file(&root, "steering-observed").await;
+    clock.advance(Duration::from_secs(6));
+    assert_eq!(
+        timeout(Duration::from_secs(5), steering)
+            .await
+            .unwrap()
+            .unwrap(),
+        Err(AgentError::SteeringUnconfirmed)
+    );
+    opened
+        .session
+        .cancel_turn(ExecutionId::new("first").unwrap())
+        .await
+        .unwrap();
+    assert_eq!(active.await.unwrap(), Ok(ExecutionOutcome::Cancelled));
+    wait_until_gone(&root, "pid").await;
 }
 
 /// The agent's startedNewTurn while a turn runs is unconfirmed too; the turn

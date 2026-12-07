@@ -1397,7 +1397,6 @@ test("a message steered into the running turn is read there; idle, each adapter 
     const ended = await turn
     assert.deepEqual(ended.result, { stopReason: "cancelled" })
     assert.ok(said(ended.notes).includes("Steered: also this"))
-    // Claude Code keeps a message it took before the cancel: the next prompt says it.
     const next = agent.request("session/prompt", {
       sessionId,
       prompt: [{ type: "text", text: "next" }],

@@ -108,6 +108,7 @@ const conversationFailure: Record<ConversationErrorCode, SharingFailure> = {
   [ConversationErrorCode.AgentStartupDeadline]: "other",
   [ConversationErrorCode.AgentSignInRequired]: "other",
   [ConversationErrorCode.AgentOperationFailed]: "other",
+  [ConversationErrorCode.SteeringUnconfirmed]: "other",
   [ConversationErrorCode.ImageInputUnsupported]: "other",
   [ConversationErrorCode.AttachmentNotFound]: "other",
   [ConversationErrorCode.AttachmentUnavailable]: "other",

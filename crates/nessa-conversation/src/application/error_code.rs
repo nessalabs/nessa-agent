@@ -147,6 +147,7 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
             }
             AgentError::SubmissionConflict => ConversationErrorCode::SubmissionConflict,
             AgentError::SubmissionUnresolved => ConversationErrorCode::SubmissionUnresolved,
+            AgentError::SteeringUnconfirmed => ConversationErrorCode::SteeringUnconfirmed,
             AgentError::Closed => ConversationErrorCode::ConversationClosed,
             AgentError::StalePermission => ConversationErrorCode::StalePermission,
             // A message naming an app no earlier MCP tool call drew is a

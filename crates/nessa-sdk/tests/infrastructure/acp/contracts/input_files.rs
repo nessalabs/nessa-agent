@@ -233,8 +233,6 @@ async fn file_preparation_spends_the_steering_reply_budget() {
     source.release.add_permits(1);
     wait_for_file(&root, "steering-observed").await;
     clock.advance(RESPONSE_TIMEOUT - RESPONSE_TIMEOUT / 2);
-    // No reply in time: the steer is unconfirmed and its turn goes on
-    // (MIDTURN-006).
     assert_eq!(
         promptly(clock.passing(a_grace, running)).await.unwrap(),
         Err(AgentError::SteeringUnconfirmed)

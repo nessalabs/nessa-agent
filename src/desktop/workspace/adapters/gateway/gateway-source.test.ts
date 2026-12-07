@@ -2529,6 +2529,29 @@ describe("writes", () => {
     ])
   })
 
+  it("MIDTURN-002: a message typed while another waits is queued behind it, never steered ahead", async () => {
+    const { gateway, source } = started()
+    gateway.views.set(
+      conversationA,
+      view(conversationA, {
+        messages: [running(), { ...running("waiting"), status: "queued" as const }],
+      }),
+    )
+    await source.transcript(conversationA)
+    await flush()
+    await source.send({
+      sessionId: conversationA,
+      messageId: "later",
+      text: "later",
+      model,
+      initiator: "person",
+    })
+    const sent = gateway.calls.filter((call) => call.method === "send")
+    expect(sent.map((call) => call.args[4])).toEqual([
+      { executionId: "later", requestId: expect.any(String) },
+    ])
+  })
+
   it("MIDTURN-002: a message typed while the turn runs is sent into it; one typed while nothing runs is queued", async () => {
     const { gateway, source } = started()
     gateway.views.set(conversationA, view(conversationA, { messages: [running()] }))

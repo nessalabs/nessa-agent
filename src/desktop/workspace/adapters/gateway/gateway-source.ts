@@ -1830,14 +1830,13 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       // the agent works, which may be another machine than this one.
       const images = drafts.filter((draft) => draft.kind === "image")
       const files = drafts.filter((draft) => draft.kind === "file")
-      // A message typed while the agent works joins that turn (MIDTURN-002,
-      // design/features/agents/mid-turn-input.md). The gateway decides: an
-      // agent that cannot take it live, or a turn that ended meanwhile,
-      // queues it as before.
+      const known = reads.get(sessionId)?.view
       const mode =
         !start &&
-        (reads.get(sessionId)?.view?.messages.some((turn) => turn.status === "running") ??
-          false)
+        known !== undefined &&
+        known.messages.some((turn) => turn.status === "running") &&
+        !known.messages.some((turn) => turn.status === "queued") &&
+        known.pending.length === 0
           ? "steering"
           : "queued"
       const submission = (
@@ -2905,6 +2904,7 @@ function reasonFor(
     case ConversationErrorCode.TemporarilyUnavailable:
     case ConversationErrorCode.AuditUnavailable:
     case ConversationErrorCode.SubmissionUnresolved:
+    case ConversationErrorCode.SteeringUnconfirmed:
     case ConversationErrorCode.AgentStartupDeadline:
     case ConversationErrorCode.SandboxUnavailable:
     case ConversationErrorCode.EnvironmentUnavailable:

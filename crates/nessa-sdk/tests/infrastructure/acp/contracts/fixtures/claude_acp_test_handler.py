@@ -901,6 +901,12 @@ while True:
             result(pending, {"stopReason": "end_turn"})
             pending = None
             result(msg["id"], {"outcome": "injected"})
+        elif mode == "steering-detached-output-first":
+            # codex-acp writes the turn it started before its reply says so.
+            result(pending, {"stopReason": "end_turn"})
+            pending = None
+            text("detached:" + prompt_text(msg["params"]["prompt"]))
+            result(msg["id"], {"outcome": "startedNewTurn"})
         elif mode == "steering-detached-idle":
             # codex-acp with no running turn: it starts a turn of its own.
             result(pending, {"stopReason": "end_turn"})

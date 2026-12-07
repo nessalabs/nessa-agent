@@ -481,10 +481,6 @@ async fn codex_steers_natively_like_every_agent_that_offers_the_extension() {
         .await
         .unwrap();
     // The fixture advertises `_meta.steering.supported` because the pinned
-    // adapter does, and Codex is steered like every agent that offers it.
-    // Its `startedNewTurn` (a steer that found no running turn) is read as
-    // unconfirmed and the agent restarted (`acp/executions/steering.rs`,
-    // design/features/agents/mid-turn-input.md).
     let capabilities = opened.session.operation_capabilities();
     assert!(capabilities.negotiated());
     assert_eq!(
