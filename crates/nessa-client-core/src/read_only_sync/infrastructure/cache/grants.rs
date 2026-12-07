@@ -57,6 +57,17 @@ impl ReadOnlyCache {
             .map_err(super::rows::database_error)
     }
 
+    /// Exact saved membership for one grant, using the grant table key.
+    pub(crate) fn has_grant(&self, receiver: &str, conversation: &str) -> Result<bool, CacheError> {
+        self.connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM grant_rows WHERE receiver=?1 AND conversation_id=?2)",
+                params![receiver, conversation],
+                |row| row.get(0),
+            )
+            .map_err(super::rows::database_error)
+    }
+
     /// The grants this receiver still holds, in conversation id order.
     pub(crate) fn grant_present(
         &self,
