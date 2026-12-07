@@ -32,7 +32,7 @@ window's own chart is
 - **USAGE-006** [property]: The gateway decides who sees usage and limits, and the window keeps no copy of who is an admin. Settings shows the Usage & limits tab, and finds it in search, only once the gateway has answered a limits read with anything but forbidden. The window asks when it connects and again each time Settings opens, and keeps showing the last answer while it asks, so the tab strip does not move under an admin. It is the same limits read the pages show, so the tab and its page never disagree; a read that fails for another reason still shows the tab, which offers Try again. When the gateway refuses the reads as forbidden the tab is not shown, an open tab says only an admin sees usage, and the team page shows no cost limit section and no cost limit item.
   Required scenarios: tab-follows-refusal, member-sees-no-tab, admin-sees-tab, asked-again-on-open, one-limits-read, member-sees-no-amounts
 - **USAGE-007**: A turn the gateway ended as `budgetExhausted` shows one line naming whose limit it was, with Change limit only where the window may open Usage & limits.
-  Required scenarios: chat-line
+  Required scenarios: chat-line, chat-wire, chat-line-in-transcript
 - **USAGE-008**: A read the tab or the team page's cost limit section depends on that fails for any reason but forbidden shows one line with Try again, which asks again for every read that failed; limits cannot be changed until the limits read answers. Limits that could not be read again after a change are treated as unread, not shown as they were.
   Required scenarios: limits-read-retried, team-limit-read-retried, limits-reread-retried
 
@@ -42,8 +42,8 @@ window's own chart is
 - [x] `filter` A quiet tone for `ChoiceMenu`, the one button-then-menu control.
 - [x] `tab` `usage-gateway.ts`, the Usage & limits tab and the limit editor.
 - [x] `team-page` Cost limit section and the person menu item.
-- [x] `chat-line` `CostLimitLine`, the line a chat shows.
-- [ ] `chat-wire` Show the line in a chat once `ConversationMessage.budgetExhausted` leaves `docs/design/logical-gateway/pending-wire.json`.
+- [x] `chat-line` `costLimitWords`, the words a chat shows.
+- [x] `chat-wire` A turn with `ConversationMessage.budgetExhausted` ends on the line in the transcript, drawn like the other turn endings, with no Send again and no Failed mark; Change limit opens Usage & limits only when the gateway answered the limits read. Checked by `turn-outcomes.mjs` (`terminals`) and stress step `budgetExhausted`.
 - [x] `stress` Step `usageTab`.
 
 ## Verification

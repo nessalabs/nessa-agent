@@ -5,7 +5,8 @@
  *
  * The view is the gateway's own shape. One turn failed before it said
  * anything, one was cancelled after a partial reply, one was left unresolved
- * with no diagnostic, and one is still running and asking. A notice says a
+ * with no diagnostic, one was stopped at its team's cost limit, and one is
+ * still running and asking. A notice says a
  * review was left out. The desktop reads the view through the real client's
  * check and `transcriptFrom`. The panel applies it as its follow does.
  * Answering on the desktop asks the gateway; the next frame is published and
@@ -118,6 +119,17 @@ const wire = view(conversation, {
       attachments: [],
       files: [],
       status: "unresolved",
+      parts: [],
+    },
+    {
+      turn: 0,
+      executionId: "run-budget",
+      userText: "Ship it.",
+      attachments: [],
+      files: [],
+      status: "failed",
+      error: "budget exhausted",
+      budgetExhausted: { scope: "team", period: "month", periodEndMs: 1 },
       parts: [],
     },
     {
