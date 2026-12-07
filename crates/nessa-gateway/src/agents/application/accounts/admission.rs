@@ -35,6 +35,8 @@ pub const ACCOUNT_STORE_UNAVAILABLE: &str = "account_store_unavailable";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProcessRecord {
     pub sequence: i64,
+    /// The gateway run that wrote it.
+    pub run: String,
     /// The process group and its leader's start time, once it was spawned.
     pub spawned: Option<(u32, u64)>,
 }
@@ -74,10 +76,13 @@ pub trait ProcessGroups: Send + Sync {
     /// at all). A record then keeps no start, and the start step goes by
     /// whether the group still has members.
     fn started(&self, group: u32) -> Option<u64>;
-    /// Whether `group` is still the group whose leader started at `started`:
-    /// its leader is there with that start, or the leader has exited and its
-    /// members still run (the system hands out no group id while it has
-    /// members, so a group of that id is still the same group).
+    /// When the machine last booted, in seconds since the epoch; `None` when
+    /// it cannot be read.
+    fn boot(&self) -> Option<u64>;
+    /// Whether `group`, recorded in this boot with its leader started at
+    /// `started`, is still that group: its leader is there with that start,
+    /// or the leader has exited and a member started at or after it still
+    /// runs. An unknown start (`0`) is never taken as still running.
     fn still_runs(&self, group: u32, started: u64) -> bool;
     /// End every process in `group`.
     fn end(&self, group: u32);
@@ -98,9 +103,27 @@ impl Leases {
 pub struct AdmissionParts {
     pub records: Box<dyn AccountProcessRecords>,
     pub groups: Box<dyn ProcessGroups>,
+    /// This gateway run's id, unique per run. [`gateway_run`] makes one that
+    /// names the boot it ran in.
     pub gateway_run: String,
     /// The wall clock, in milliseconds, for a record's admission time.
     pub now_ms: fn() -> i64,
+}
+
+/// A gateway run id that names the boot it runs in: `<boot>/<unique>`, or
+/// `unknown/<unique>` when the boot cannot be read.
+pub fn gateway_run(boot: Option<u64>, unique: &str) -> String {
+    match boot {
+        Some(boot) => format!("{boot}/{unique}"),
+        None => format!("unknown/{unique}"),
+    }
+}
+
+/// The boot a run id names, when it names one.
+fn boot_of(run: &str) -> Option<&str> {
+    run.split_once('/')
+        .map(|(boot, _)| boot)
+        .filter(|boot| *boot != "unknown")
 }
 
 fn store_name(purpose: OpeningPurpose) -> &'static str {
@@ -178,12 +201,16 @@ impl AgentAccounts {
             .unwrap_or(0)
     }
 
-    /// End every process group an older gateway run recorded that still
-    /// runs, then delete its record. Runs at start, before serving.
+    /// End every process group an older gateway run of this boot recorded
+    /// that still runs, then delete its record. A record from an earlier
+    /// boot, or from a run whose boot is unknown, names no process that can
+    /// still run, so it is only deleted. Runs at start, before serving.
     pub(super) fn end_older_processes(&self) -> Result<(), AccountCommandError> {
         let records = &self.admission.records;
+        let boot = boot_of(&self.admission.gateway_run);
         for record in records.left_by_other_runs(&self.admission.gateway_run)? {
-            if let Some((group, started)) = record.spawned {
+            let this_boot = boot.is_some() && boot_of(&record.run) == boot;
+            if let (true, Some((group, started))) = (this_boot, record.spawned) {
                 if self.admission.groups.still_runs(group, started) {
                     self.admission.groups.end(group);
                 }

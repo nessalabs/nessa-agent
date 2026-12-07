@@ -428,10 +428,13 @@ Phase 1, second part, as built:
   exec, so no held child keeps another's release pipe open, and a child
   that is not let run within 30 seconds fails its start too.
 - At start, before the folder sweep and before serving, every record another
-  gateway run wrote is read. Its group is ended (`killpg`, `SIGKILL`) when
-  the leader is still there with the recorded start time, or when the leader
-  has exited but members of its group still run (the system hands out no
-  group id while the group has members). Then the record is deleted.
+  gateway run wrote is read. A run id names the boot it ran in, so a record
+  from an earlier boot (or an unknown one) is only deleted: nothing it names
+  can still run. For a record of this boot, its group is ended (`killpg`,
+  `SIGKILL`) when the leader is still there with the recorded start time, or
+  when the leader has exited and a member of the group that started at or
+  after the leader still runs. A record whose start time could not be read
+  ends nothing. Then the record is deleted.
 - Not admitted yet: a harness started on another host (it runs with that
   host's own sign-in and `default` only), Codex's own login and limit reads,
   and Antigravity's usage read. Those arrive with the status checks and

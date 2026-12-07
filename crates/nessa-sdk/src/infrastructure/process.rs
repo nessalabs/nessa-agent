@@ -699,7 +699,8 @@ fn spawn_held(
             spawned
         });
         let mut pid = [0u8; 4];
-        let reported = read_exact(report_read.as_raw_fd(), &mut pid);
+        let reported = readable_within(report_read.as_raw_fd(), HOLD_LIMIT_MS)
+            && read_exact(report_read.as_raw_fd(), &mut pid);
         drop(report_read);
         let recorded = reported.then(|| lease.spawned(u32::from_ne_bytes(pid)));
         if matches!(recorded, Some(Ok(()))) {
@@ -737,6 +738,24 @@ fn write_all(fd: libc::c_int, mut bytes: &[u8]) -> bool {
         }
     }
     true
+}
+
+/// Whether `fd` has something to read, or has closed, within `limit_ms`.
+#[cfg(unix)]
+fn readable_within(fd: libc::c_int, limit_ms: libc::c_int) -> bool {
+    let mut waiting = libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    loop {
+        // SAFETY: polls one live descriptor the caller owns.
+        let ready = unsafe { libc::poll(&mut waiting, 1, limit_ms) };
+        if ready < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+            continue;
+        }
+        return ready == 1;
+    }
 }
 
 #[cfg(unix)]

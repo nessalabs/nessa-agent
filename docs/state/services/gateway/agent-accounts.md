@@ -538,9 +538,13 @@ plain safety rule so their runs end with a named result.
 - The start can tell a record from an older gateway run from its own, by the
   run id in the record, and can tell a still-running group from a reused
   process id, by the recorded start time.
-- A group "still runs" when its leader is there with the recorded start
-  time, or when its leader has exited and members remain: the system does
-  not hand out a group id while that group has members.
+- A group "still runs" when it was recorded in this boot and its leader is
+  there with the recorded start time, or its leader has exited and a member
+  that started at or after the leader remains. Once a group has emptied, its
+  id can be handed out again; a new group of that id whose leader exited and
+  whose members started later would be taken for the old one. Within one
+  boot that needs the id to wrap around while the gateway is down, which the
+  model treats as not happening.
 - Ending a process group at start ends every process in it. A harness that
   started its own separate group is not covered; the plan's harnesses do not.
 - A terminal sign-in makes the folder again only between the row delete and

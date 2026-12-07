@@ -454,7 +454,7 @@ impl AccountProcessRecords for SqliteAgentAccounts {
         let connection = self.connection();
         let mut statement = connection
             .prepare(
-                "SELECT sequence, process_group, process_start FROM agent_account_processes \
+                "SELECT sequence, process_group, process_start, gateway_run FROM agent_account_processes \
                  WHERE gateway_run <> ?1 ORDER BY sequence",
             )
             .map_err(failed)?;
@@ -464,12 +464,13 @@ impl AccountProcessRecords for SqliteAgentAccounts {
                     row.get::<_, i64>(0)?,
                     row.get::<_, Option<i64>>(1)?,
                     row.get::<_, Option<i64>>(2)?,
+                    row.get::<_, String>(3)?,
                 ))
             })
             .map_err(failed)?;
         let mut records = Vec::new();
         for row in rows {
-            let (sequence, group, started) = row.map_err(failed)?;
+            let (sequence, group, started, run) = row.map_err(failed)?;
             let spawned = match (group, started) {
                 (Some(group), Some(started)) => Some((
                     u32::try_from(group).map_err(failed)?,
@@ -477,7 +478,11 @@ impl AccountProcessRecords for SqliteAgentAccounts {
                 )),
                 _ => None,
             };
-            records.push(ProcessRecord { sequence, spawned });
+            records.push(ProcessRecord {
+                sequence,
+                run,
+                spawned,
+            });
         }
         Ok(records)
     }
@@ -492,11 +497,22 @@ impl ProcessGroups for SystemProcessGroups {
         SystemProcesses.facts(group).map(|facts| facts.started)
     }
 
+    fn boot(&self) -> Option<u64> {
+        boot_time()
+    }
+
     fn still_runs(&self, group: u32, started: u64) -> bool {
         use crate::terminal::processes::{Processes, SystemProcesses};
+        if started == 0 {
+            return false;
+        }
         match SystemProcesses.facts(group) {
-            Some(facts) if started != 0 => facts.started == started,
-            _ => group_has_members(group),
+            Some(facts) => facts.started == started,
+            None => group_members(group).into_iter().any(|member| {
+                SystemProcesses
+                    .facts(member)
+                    .is_some_and(|facts| facts.started >= started)
+            }),
         }
     }
 
@@ -513,18 +529,82 @@ impl ProcessGroups for SystemProcessGroups {
     }
 }
 
-#[cfg(unix)]
-fn group_has_members(group: u32) -> bool {
-    let Ok(group) = libc::pid_t::try_from(group) else {
-        return false;
+/// The processes whose process group is `group`.
+#[cfg(target_os = "linux")]
+fn group_members(group: u32) -> Vec<u32> {
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return Vec::new();
     };
-    // SAFETY: signal 0 sends nothing; it only asks whether the group exists.
-    group > 1 && unsafe { libc::killpg(group, 0) } == 0
+    entries
+        .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse::<u32>().ok())
+        .filter(|pid| {
+            std::fs::read_to_string(format!("/proc/{pid}/stat"))
+                .ok()
+                .and_then(|stat| {
+                    let rest = &stat[stat.rfind(')')? + 1..];
+                    rest.split_whitespace().nth(2)?.parse::<u32>().ok()
+                })
+                == Some(group)
+        })
+        .collect()
 }
 
-#[cfg(not(unix))]
-fn group_has_members(_: u32) -> bool {
-    false
+#[cfg(target_os = "macos")]
+fn group_members(group: u32) -> Vec<u32> {
+    const PROC_PGRP_ONLY: u32 = 2;
+    let mut pids = vec![0 as libc::pid_t; 4096];
+    let bytes = libc::c_int::try_from(pids.len() * std::mem::size_of::<libc::pid_t>())
+        .unwrap_or(libc::c_int::MAX);
+    // SAFETY: proc_listpids writes at most `bytes` into the buffer it is given.
+    let wrote =
+        unsafe { libc::proc_listpids(PROC_PGRP_ONLY, group, pids.as_mut_ptr().cast(), bytes) };
+    let count = usize::try_from(wrote).unwrap_or(0) / std::mem::size_of::<libc::pid_t>();
+    pids.into_iter()
+        .take(count)
+        .filter_map(|pid| u32::try_from(pid).ok())
+        .filter(|pid| *pid > 0)
+        .collect()
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn group_members(_: u32) -> Vec<u32> {
+    Vec::new()
+}
+
+/// When the machine booted, in seconds since the epoch.
+#[cfg(target_os = "linux")]
+fn boot_time() -> Option<u64> {
+    std::fs::read_to_string("/proc/stat")
+        .ok()?
+        .lines()
+        .find_map(|line| line.strip_prefix("btime ")?.trim().parse().ok())
+}
+
+#[cfg(target_os = "macos")]
+fn boot_time() -> Option<u64> {
+    let mut booted: libc::timeval = libc::timeval {
+        tv_sec: 0,
+        tv_usec: 0,
+    };
+    let mut size = std::mem::size_of::<libc::timeval>();
+    // SAFETY: sysctlbyname writes at most `size` bytes into the timeval it is given.
+    let read = unsafe {
+        libc::sysctlbyname(
+            c"kern.boottime".as_ptr(),
+            (&mut booted as *mut libc::timeval).cast(),
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    (read == 0)
+        .then(|| u64::try_from(booted.tv_sec).ok())
+        .flatten()
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn boot_time() -> Option<u64> {
+    None
 }
 
 /// `accounts/<agent>/<id>/` under the gateway's data directory, each made

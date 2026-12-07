@@ -404,7 +404,7 @@ impl AgentAccounts {
 mod admission;
 use admission::Leases;
 pub use admission::{
-    purpose_name, AccountGate, AccountLease, AccountProcessRecords, AdmissionParts,
+    gateway_run, purpose_name, AccountGate, AccountLease, AccountProcessRecords, AdmissionParts,
     NewProcessRecord, ProcessGroups, ProcessRecord, ACCOUNT_STORE_UNAVAILABLE, ACCOUNT_UNAVAILABLE,
 };
 

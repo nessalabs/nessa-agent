@@ -260,6 +260,7 @@ impl AccountProcessRecords for Shared {
             .filter(|(_, record)| record.run != run)
             .map(|(&sequence, record)| ProcessRecord {
                 sequence,
+                run: record.run.clone(),
                 spawned: record.spawned,
             })
             .collect())
@@ -287,6 +288,9 @@ impl Groups {
 impl ProcessGroups for Groups {
     fn started(&self, group: u32) -> Option<u64> {
         self.world().leaders.get(&group).copied()
+    }
+    fn boot(&self) -> Option<u64> {
+        Some(7)
     }
     fn still_runs(&self, group: u32, started: u64) -> bool {
         let world = self.world();
@@ -372,7 +376,7 @@ fn person(id: &str) -> PrincipalId {
 }
 
 fn registry(shared: &Shared) -> AgentAccounts {
-    registry_in_run(shared, &Groups::default(), "run-1")
+    registry_in_run(shared, &Groups::default(), "7/run-1")
 }
 
 fn registry_in_run(shared: &Shared, groups: &Groups, run: &str) -> AgentAccounts {
@@ -724,7 +728,7 @@ fn mark_removing(shared: &Shared, made: &AgentAccount) {
 fn an_admitted_process_holds_a_record_and_a_lease_until_it_ends() {
     let shared = Shared::default();
     let groups = Groups::default();
-    let accounts = Arc::new(registry_in_run(&shared, &groups, "run-1"));
+    let accounts = Arc::new(registry_in_run(&shared, &groups, "7/run-1"));
     let default = AgentAccountId::default_account();
     let mut lease = accounts
         .admit(AgentId::CLAUDE, &default, OpeningPurpose::Turn)
@@ -742,7 +746,7 @@ fn an_admitted_process_holds_a_record_and_a_lease_until_it_ends() {
             agent: AgentId::CLAUDE,
             account: default.clone(),
             purpose: "turn",
-            run: "run-1".to_owned(),
+            run: "7/run-1".to_owned(),
             spawned: None,
         }]
     );
@@ -768,7 +772,7 @@ fn an_admitted_process_holds_a_record_and_a_lease_until_it_ends() {
 #[test]
 fn a_removing_account_admits_only_its_logout_and_a_gone_one_nothing() {
     let shared = Shared::default();
-    let accounts = Arc::new(registry_in_run(&shared, &Groups::default(), "run-1"));
+    let accounts = Arc::new(registry_in_run(&shared, &Groups::default(), "7/run-1"));
     let made = accounts
         .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1"))
         .expect("add");
@@ -815,7 +819,7 @@ fn a_removing_account_admits_only_its_logout_and_a_gone_one_nothing() {
 fn the_start_ends_older_runs_groups_that_still_run_and_deletes_their_records() {
     let shared = Shared::default();
     let groups = Groups::default();
-    let before = Arc::new(registry_in_run(&shared, &groups, "run-1"));
+    let before = Arc::new(registry_in_run(&shared, &groups, "7/run-1"));
     let default = AgentAccountId::default_account();
     let mut leases = Vec::new();
     for (group, started) in [(101, 1), (102, 2), (103, 3), (104, 4)] {
@@ -838,7 +842,7 @@ fn the_start_ends_older_runs_groups_that_still_run_and_deletes_their_records() {
     }
     std::mem::forget(leases);
     std::mem::forget(unspawned);
-    let after = Arc::new(registry_in_run(&shared, &groups, "run-2"));
+    let after = Arc::new(registry_in_run(&shared, &groups, "7/run-2"));
     let mine = after
         .admit(AgentId::CLAUDE, &default, OpeningPurpose::Turn)
         .expect("admitted");
@@ -855,7 +859,7 @@ fn the_start_ends_older_runs_groups_that_still_run_and_deletes_their_records() {
         .values()
         .map(|record| record.run.clone())
         .collect();
-    assert_eq!(left, vec!["run-2".to_owned()]);
+    assert_eq!(left, vec!["7/run-2".to_owned()]);
     drop(mine);
 }
 
@@ -864,7 +868,7 @@ fn the_start_ends_older_runs_groups_that_still_run_and_deletes_their_records() {
 fn the_gate_admits_a_launch_on_its_account() {
     use nessa_types::agents::launch::{AccountRef, LaunchIdentity, OpeningGate};
     let shared = Shared::default();
-    let accounts = Arc::new(registry_in_run(&shared, &Groups::default(), "run-1"));
+    let accounts = Arc::new(registry_in_run(&shared, &Groups::default(), "7/run-1"));
     let made = accounts
         .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1"))
         .expect("add");
@@ -887,4 +891,26 @@ fn the_gate_admits_a_launch_on_its_account() {
             OpeningPurpose::Turn
         )
         .is_ok());
+}
+
+/// A record from an earlier boot, or a run whose boot was unknown, names no
+/// process that can still run: the start deletes it and ends nothing, even
+/// when a group of that id runs now.
+#[test]
+fn the_start_ends_nothing_an_earlier_boot_recorded() {
+    let shared = Shared::default();
+    let groups = Groups::default();
+    let default = AgentAccountId::default_account();
+    for run in ["6/run-0", "unknown/run-0"] {
+        let before = Arc::new(registry_in_run(&shared, &groups, run));
+        let mut lease = before
+            .admit(AgentId::CLAUDE, &default, OpeningPurpose::Turn)
+            .expect("admitted");
+        groups.world().leaders.insert(301, 5);
+        lease.spawned(301).expect("recorded");
+        std::mem::forget(lease);
+    }
+    let _after = registry_in_run(&shared, &groups, "7/run-1");
+    assert!(groups.world().ended.is_empty());
+    assert!(shared.world().processes.is_empty());
 }

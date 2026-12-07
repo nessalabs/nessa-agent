@@ -2645,7 +2645,9 @@ impl nessa_auth::application::group_admin::GroupClosureReader for LiveClosure {
 fn agent_accounts(
     directory: &std::path::Path,
 ) -> Result<Arc<nessa_gateway::agents::application::AgentAccounts>, RunError> {
-    use nessa_gateway::agents::application::{AdmissionParts, AgentAccounts};
+    use nessa_gateway::agents::application::{
+        gateway_run, AdmissionParts, AgentAccounts, ProcessGroups,
+    };
     use nessa_gateway::agents::infrastructure::accounts::{
         agent_accounts_path, CedarAgentAccountPolicy, DiskAccountFolders, RandomAccountIds,
         SqliteAgentAccounts, SystemProcessGroups,
@@ -2663,7 +2665,7 @@ fn agent_accounts(
         AdmissionParts {
             records: Box::new(store),
             groups: Box::new(SystemProcessGroups),
-            gateway_run: Uuid::new_v4().to_string(),
+            gateway_run: gateway_run(SystemProcessGroups.boot(), &Uuid::new_v4().to_string()),
             now_ms: || {
                 nessa_timer::clock::wall_now()
                     .duration_since(std::time::UNIX_EPOCH)
