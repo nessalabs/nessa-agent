@@ -31,6 +31,27 @@ export async function deletingReadsGone({ host, g2, restored, named, destroy, sa
     say("a create of a key being deleted reached the cloud")
   await host.call("fault", { deletionPolls: 0 })
   await destroy(g2)
+
+  const g3 = { ...g2, generation: 3 }
+  const made = (await host.call("create", g3)).ok?.name
+  await host.call("fault", { refusedDeletes: 1 })
+  const refusedDelete = await host.call("destroy", g3)
+  await host.call("fault", { refusedDeletes: 0 })
+  if (refusedDelete.ok === "Confirmed")
+    say("a destroy whose delete Boat refused answered confirmed")
+  if ((await host.call("state", g3)).ok !== "gone")
+    say("a key whose delete Boat refused did not read gone")
+  if ((await named(made)).length !== 1)
+    say("a sandbox whose delete Boat refused is not left to the sweep")
+  const swept = await host.call("leaderSweep", {
+    conversation: g3.conversation,
+    deployment: g3.deployment,
+  })
+  if (!swept.ok?.destroyed?.includes(made))
+    say(
+      `the sweep did not destroy a sandbox whose delete was refused: ${JSON.stringify(swept)}`,
+    )
+  if ((await named(made)).length) say("the swept sandbox is still at Boat")
 }
 
 async function settles(host, fields, wanted) {

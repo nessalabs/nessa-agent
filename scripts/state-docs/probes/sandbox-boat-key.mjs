@@ -8,6 +8,12 @@ const witness = (claim) => (spec) =>
 
 const scope = (claim) => (spec) =>
   replaceOnce(spec, "\nControlScope == TRUE", `\nControlScope == ${claim}`)
+const safetyOnly = (spec) =>
+  replaceOnce(
+    spec,
+    '\nSweptAway == \\A m \\in Ids : (sandboxes[m] = "retiring") ~> (sandboxes[m] = "gone")',
+    "\nSweptAway == []TypeOK",
+  )
 const both =
   (...changes) =>
   (spec) =>
@@ -36,6 +42,12 @@ export const probes = [
   },
   {
     document,
+    name: "A deployment listing that hides a labelled sandbox Boat still holds",
+    expectedRules: ["RetiredIsSwept"],
+    mutate: both(off("SweepSeesRetired"), safetyOnly),
+  },
+  {
+    document,
     name: "Witness: a create answers a sandbox",
     expectedRules: ["Witness"],
     mutate: witness("NoAnswer"),
@@ -57,5 +69,11 @@ export const probes = [
     name: "Witness: Boat forgets the key of a sandbox",
     expectedRules: ["Witness"],
     mutate: witness("NoForgottenKey"),
+  },
+  {
+    document,
+    name: "Witness: Boat refuses a delete after the label went on",
+    expectedRules: ["Witness"],
+    mutate: witness("NoRefusedDelete"),
   },
 ]

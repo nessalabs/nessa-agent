@@ -20,6 +20,7 @@ sources:
   - crates/nessa-sandbox/tests/boat.rs
   - verification/desktop/scripts/stress-steps/sandboxBoat.mjs
   - verification/desktop/scripts/lib/sandbox-cloud-play.mjs
+  - crates/nessa-sandbox/src/domain/lifecycle.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SandboxBoatKey.tla
@@ -34,15 +35,18 @@ model:
       makes the sandbox, answers the one it made before, or the adapter reads
       another body's answer as refused; the answer may be lost."
     Retire: "The controller destroys the key: the adapter labels every sandbox it
-      lists nessa_retired and asks Boat to delete it."
-    Delete: "Boat completes the deletion of a retired sandbox, which leaves the
+      lists nessa_retired and asks Boat to delete it; each delete may be refused
+      or lost after the label went on."
+    SweepDelete: "The leader's sweep lists the deployment, which still shows a
+      labelled sandbox Boat holds, and destroys it again."
+    Delete: "Boat completes a deletion it accepted, and the sandbox leaves the
       listing."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-07T03:33:59.336Z
+  date: 2026-12-07T04:46:53.426Z
   config: tla/services/gateway/SandboxBoatKey.cfg
-  modelDigest: e891d4a33c2aa0c00bebc7e81c7e3f4c65ddf62fb088e4f901cd8b419acb8c5c
-  states: 664
+  modelDigest: 69b9213d9a257b76d4da0533ce907a1efb9472bb6443619172ea83def31451dc
+  states: 807
   held:
     - TypeOK
     - AtMostOneLive
@@ -50,7 +54,9 @@ modelCheck:
     - NoDeadAnswer
     - NoCreateAfterRetire
     - RetiredAnswered
+    - RetiredIsSwept
     - Witness
+    - SweptAway
   broke: []
   unchecked: []
 ---
@@ -115,17 +121,24 @@ the same modules.
   finds the key's sandboxes by the label `nessa_key`, and the deployment's by
   `nessa_deployment`.
 - **A destroy labels before it deletes.** It sets `nessa_retired` on every
-  listed sandbox of the key, then deletes each. A retiring sandbox still
-  lists, and reads as `Gone`, until Boat completes its deletion. The destroy
+  listed sandbox of the key, then deletes each. The key of a retiring
+  sandbox reads as `Gone` until Boat completes its deletion. The destroy
   answers `Confirmed` only when every deletion operation completed.
+- **A labelled sandbox Boat still holds stays listed.** The label retires the
+  key, not the machine: a delete Boat refused, or one whose answer was lost,
+  leaves the sandbox running with its label. The key and deployment listings
+  report it with the state Boat gives it, so the leader's sweep, which
+  destroys every listed sandbox it is not serving, asks Boat to delete it
+  again until it is gone.
 - **The sandbox Boat answers is read before it is believed.** A repeated
   create answers the sandbox of the first, whatever happened to it since. One
   labelled retired, or one Boat no longer has, means the key was destroyed,
   so the create answers `KeyRetired`.
 - **Boat's states read as the port's.** `init`, `provisioning`,
   `provisioned`, `cloning` are Starting; `ready`, `idle`, `running` Running;
-  `archiving` Stopping; `archived`, `error`, `cancelled` Stopped; a sandbox
-  labelled `nessa_retired` is Gone whatever its state.
+  `archiving` Stopping; `archived`, `error`, `cancelled` Stopped. A key whose
+  sandbox is labelled `nessa_retired` reads as Gone; the listings keep the
+  sandbox's own state.
 - **Every spec field reaches the sandbox, or the create is refused.** The
   image is the Boat named snapshot `nessa-sbx-<digest>` that
   `deploy/boat/build-image.sh` makes from the sandbox image; none is
@@ -168,6 +181,8 @@ the same modules.
 | `NoDeadAnswer` | No create answers a sandbox that was retiring or deleted when it answered. |
 | `NoCreateAfterRetire` | After a destroy that saw every sandbox of the key, no create that began while Boat remembered the key makes another: Boat answers it the one it made before, which reads as retired. |
 | `RetiredAnswered` | A create that starts after that destroy, while Boat remembers the key, answers `KeyRetired` (contract case 2). |
+| `RetiredIsSwept` | A labelled sandbox Boat still holds and lists can always be deleted again: the deployment listing shows it, so the sweep asks. |
+| `SweptAway` | Every labelled sandbox Boat still holds is deleted in the end, however many of its deletes Boat refused. |
 
 The lookup's own retired answer (`RetireCheck`) is not a defence: reading the
 answered sandbox holds every rule without it. It saves a create for a key that
@@ -206,6 +221,7 @@ has: retired); the live checks in the real-account issue confirm them.
 | `Post`: a second caller's create lands while the first sandbox is not yet listed | `IdempotencyIsKey` | An adapter that sends a fresh Idempotency-Key with each create | `AtMostOneLive`, `AnswersAgree` |
 | `Post`: a repeated create lands after the destroy and Boat answers the retired sandbox | `ReturnedStateRead` | A create that answers the sandbox Boat names without reading it | `NoDeadAnswer`, `RetiredAnswered` |
 | `Retire`: Boat still lists, and answers, a sandbox it is deleting in the background | `LabelBeforeDelete` | A destroy that deletes without the retired label first | `NoDeadAnswer`, `RetiredAnswered` |
+| `Retire`: Boat refuses the delete after the label went on | `SweepSeesRetired` | A deployment listing that hides a labelled sandbox Boat still holds | `RetiredIsSwept` |
 
 ## Negative controls and witnesses
 
@@ -216,7 +232,9 @@ Probes in `scripts/state-docs/probes/sandbox-boat-key.mjs`.
 | An adapter that sends a fresh Idempotency-Key with each create | `AtMostOneLive`, `AnswersAgree` |
 | A create that answers the sandbox Boat names without reading it | `NoDeadAnswer`, `RetiredAnswered` |
 | A destroy that deletes without the retired label first | `NoDeadAnswer`, `RetiredAnswered` |
+| A deployment listing that hides a labelled sandbox Boat still holds | `RetiredIsSwept` |
 | Witness: a create answers a sandbox | `Witness` |
 | Witness: a create after the destroy answers retired | `Witness` |
 | Witness: a create with another body is refused and still answers the sandbox | `Witness` |
 | Witness: Boat forgets the key of a sandbox | `Witness` |
+| Witness: Boat refuses a delete after the label went on | `Witness` |

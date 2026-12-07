@@ -216,6 +216,9 @@ impl FakeCloud for FakeBoat {
         if let Some(polls) = count(request, "deletionPolls") {
             state.deletion_polls = polls;
         }
+        if let Some(refused) = count(request, "refusedDeletes") {
+            state.refused_deletes = refused;
+        }
         if let Some(name) = request["hide"].as_str() {
             for sandbox in &mut state.sandboxes {
                 if sandbox.labels.get("nessa_key").map(String::as_str) == Some(name) {

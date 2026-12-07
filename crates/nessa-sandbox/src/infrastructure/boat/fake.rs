@@ -73,6 +73,7 @@ pub struct Boat {
     pub forgets_keys: bool,
     pub settles_slowly: bool,
     pub lost_runners: BTreeSet<String>,
+    pub refused_deletes: u32,
 }
 
 #[derive(Clone)]
@@ -390,6 +391,14 @@ impl Boat {
                 StatusCode::BAD_REQUEST,
                 "confirmation_required",
                 "the confirmation header must name the sandbox",
+            );
+        }
+        if self.refused_deletes > 0 {
+            self.refused_deletes -= 1;
+            return failure(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "out_of_capacity",
+                "the delete was refused",
             );
         }
         let polls = self.deletion_polls;

@@ -9,7 +9,10 @@
 \* Unlike EC2, a deleted Boat sandbox leaves the listing as soon as its
 \* deletion completes. So the adapter destroys in two steps: it labels every
 \* listed sandbox of the key nessa_retired (still listed, read as retiring),
-\* then deletes it (gone, no longer listed). Boat keeps an Idempotency-Key for
+\* then asks Boat to delete it (deleting), and Boat deletes it in the
+\* background (gone, no longer listed). The delete can be refused or lost after
+\* the label went on; then only the leader's sweep asks again, so the deployment
+\* listing keeps showing a labelled sandbox Boat still holds. Boat keeps an Idempotency-Key for
 \* 24 hours, whether or not its sandbox still exists; the model lets Boat forget
 \* it only when no create is in flight, which is what 24 hours means next to a
 \* create's call budget, and only once the listing shows the sandbox.
@@ -25,6 +28,10 @@
 \*                       key's sandboxes.
 \*   RetiredAnswered     a create that begins after that destroy, while Boat
 \*                       still remembers the key, answers "retired".
+\*   RetiredIsSwept      a labelled sandbox Boat still holds and lists can
+\*                       always be deleted again by the sweep.
+\*   SweptAway           every such sandbox is deleted in the end, however
+\*                       many deletes were refused.
 EXTENDS Naturals, FiniteSets, TLC
 
 CONSTANTS
@@ -39,14 +46,17 @@ ReturnedStateRead == TRUE  \* a create reads the sandbox Boat answered before be
 RetireCheck == TRUE        \* a lookup that lists a retiring sandbox answers retired
 LabelBeforeDelete == TRUE  \* a destroy labels every sandbox nessa_retired before it asks
                            \* Boat to delete it, so a read tells one being deleted apart
+SweepSeesRetired == TRUE   \* the deployment listing shows a labelled sandbox Boat still
+                           \* holds, so the sweep destroys it again
 
 Ids == 1..MaxIds
+States == {"none", "live", "retiring", "deleting", "gone"}
 Answers == [kind : {"none", "retired", "uncertain", "unavailable", "sandbox"}, m : 0..MaxIds]
 Say(kind) == [kind |-> kind, m |-> 0]
 Sandbox(m) == [kind |-> "sandbox", m |-> m]
 
 VARIABLES
-  sandboxes, \* [Ids -> {"none", "live", "retiring", "gone"}]: Boat's sandboxes for the key
+  sandboxes, \* [Ids -> States]: Boat's sandboxes for the key
   listed,    \* sandboxes the label listing shows (lags creates; gone ones leave it)
   token,     \* [m, par]: the sandbox and body Boat remembers for the key (m = 0: none)
   differ,    \* whether the two callers send different bodies
@@ -64,18 +74,19 @@ vars == <<sandboxes, listed, token, differ, pc, tries, answer, late, blind,
 
 Live == {m \in Ids : sandboxes[m] = "live"}
 Made == {m \in Ids : sandboxes[m] # "none"}
-Ended(m) == sandboxes[m] \in {"retiring", "gone"}
+Ended(m) == sandboxes[m] \in {"retiring", "deleting", "gone"}
+Held(m) == sandboxes[m] \in {"retiring", "deleting"}
 \* What a read can tell: Boat deletes in the background and lists a sandbox it
 \* is deleting like any other, so only the nessa_retired label shows that one
 \* ended before its deletion completes.
-SeenEnded(m) == sandboxes[m] = "gone" \/ (LabelBeforeDelete /\ sandboxes[m] = "retiring")
-SeenLive(m) == sandboxes[m] = "live" \/ (~LabelBeforeDelete /\ sandboxes[m] = "retiring")
+SeenEnded(m) == sandboxes[m] = "gone" \/ (LabelBeforeDelete /\ Held(m))
+SeenLive(m) == sandboxes[m] = "live" \/ (~LabelBeforeDelete /\ Held(m))
 Min(S) == CHOOSE m \in S : \A n \in S : m <= n
 First == CHOOSE c \in Callers : TRUE
 Par(c) == IF differ /\ c # First THEN 2 ELSE 1
 
 TypeOK ==
-  /\ sandboxes \in [Ids -> {"none", "live", "retiring", "gone"}]
+  /\ sandboxes \in [Ids -> States]
   /\ listed \subseteq Made
   /\ token \in [m : 0..MaxIds, par : 0..2]
   /\ differ \in BOOLEAN
@@ -110,7 +121,7 @@ Begin(c) ==
 
 \* The label listing catches up with a sandbox Boat made.
 Appear(m) ==
-  /\ sandboxes[m] \in {"live", "retiring"}
+  /\ sandboxes[m] \in {"live", "retiring", "deleting"}
   /\ m \notin listed
   /\ listed' = listed \cup {m}
   /\ UNCHANGED <<sandboxes, token, differ, pc, tries, answer, late, blind,
@@ -183,28 +194,45 @@ Post(c) ==
   /\ UNCHANGED <<listed, differ, late, blind, destroyed>>
 
 \* The controller destroys the key: the adapter labels every sandbox it lists
-\* nessa_retired and asks Boat to delete it. Boat deletes in the background.
+\* nessa_retired and asks Boat to delete it. Each delete may be refused or
+\* lost, which leaves that sandbox labelled and held.
 Retire ==
   /\ destroyed = "no"
-  /\ sandboxes' = [m \in Ids |->
-                     IF m \in listed /\ sandboxes[m] = "live" THEN "retiring" ELSE sandboxes[m]]
+  /\ \E accepted \in SUBSET Ids :
+       sandboxes' = [m \in Ids |->
+                       IF m \in listed /\ sandboxes[m] = "live"
+                       THEN IF m \in accepted THEN "deleting" ELSE "retiring"
+                       ELSE sandboxes[m]]
   /\ destroyed' = IF Made # {} /\ Made \subseteq listed THEN "all" ELSE "partial"
   /\ UNCHANGED <<listed, token, differ, pc, tries, answer, late, blind, log, dead>>
 
-\* Boat completes the deletion of a retiring sandbox: it leaves the listing.
-Delete(m) ==
+\* The leader's sweep lists the deployment and destroys every sandbox it is not
+\* serving. Only a refusal-free attempt is a step; a refused one changes nothing.
+SweepDelete(m) ==
+  /\ SweepSeesRetired
   /\ sandboxes[m] = "retiring"
+  /\ m \in listed
+  /\ sandboxes' = [sandboxes EXCEPT ![m] = "deleting"]
+  /\ UNCHANGED <<listed, token, differ, pc, tries, answer, late, blind,
+                 destroyed, log, dead>>
+
+\* Boat completes the deletion it accepted: the sandbox leaves the listing.
+Delete(m) ==
+  /\ sandboxes[m] = "deleting"
   /\ sandboxes' = [sandboxes EXCEPT ![m] = "gone"]
   /\ listed' = listed \ {m}
   /\ UNCHANGED <<token, differ, pc, tries, answer, late, blind, destroyed, log, dead>>
 
 Next ==
   \/ \E c \in Callers : Begin(c) \/ Lookup(c) \/ Post(c)
-  \/ \E m \in Ids : Appear(m) \/ Delete(m)
+  \/ \E m \in Ids : Appear(m) \/ SweepDelete(m) \/ Delete(m)
   \/ Forget
   \/ Retire
 
-Spec == Init /\ [][Next]_vars
+Spec ==
+  /\ Init
+  /\ [][Next]_vars
+  /\ \A m \in Ids : WF_vars(Appear(m)) /\ WF_vars(SweepDelete(m)) /\ WF_vars(Delete(m))
 
 AtMostOneLive == Cardinality(Live) <= 1
 
@@ -225,6 +253,13 @@ NoCreateAfterRetire == log = {}
 RetiredAnswered ==
   \A c \in Callers : (late[c] /\ pc[c] = "done") => answer[c].kind # "sandbox"
 
+\* A labelled sandbox Boat still holds and lists can always be deleted again.
+RetiredIsSwept ==
+  \A m \in Ids : (sandboxes[m] = "retiring" /\ m \in listed) => ENABLED SweepDelete(m)
+
+\* Every labelled sandbox is deleted in the end, whatever deletes were refused.
+SweptAway == \A m \in Ids : (sandboxes[m] = "retiring") ~> (sandboxes[m] = "gone")
+
 \* Witnesses: claims the model must be able to break, so the rules above are
 \* not vacuous.
 NoAnswer == \A c \in Callers : answer[c].kind # "sandbox"
@@ -234,6 +269,7 @@ NoAnswerAfterRefusal == \A c \in Callers : ~(tries[c] > 0 /\ answer[c].kind = "s
 NoDeletedReplay == ~(token.m # 0 /\ sandboxes[token.m] = "gone" /\ token.m \notin listed
                      /\ \E c \in Callers : late[c] /\ answer[c].kind = "retired")
 NoForgottenKey == ~(token.m = 0 /\ Made # {})
+NoRefusedDelete == \A m \in Ids : sandboxes[m] # "retiring"
 
 \* Witness slot. It holds in the design. A witness probe replaces it.
 Witness == TRUE

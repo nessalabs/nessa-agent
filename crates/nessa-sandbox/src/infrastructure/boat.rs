@@ -123,9 +123,6 @@ fn retired(sandbox: &Sandbox) -> bool {
 }
 
 pub fn instance_state(sandbox: &Sandbox) -> InstanceState {
-    if retired(sandbox) {
-        return InstanceState::Gone;
-    }
     match sandbox.state {
         SandboxState::Ready | SandboxState::Idle | SandboxState::Running => InstanceState::Running,
         SandboxState::Archiving => InstanceState::Stopping,
@@ -488,7 +485,6 @@ impl BoatSandboxProvider {
     fn listed(sandboxes: Vec<Sandbox>) -> Result<Vec<Listed>, SandboxError> {
         sandboxes
             .into_iter()
-            .filter(|sandbox| !retired(sandbox))
             .map(|sandbox| {
                 let labels = InstanceLabels::from_pairs(&sandbox.labels).ok_or_else(|| {
                     SandboxError::Unavailable(format!(

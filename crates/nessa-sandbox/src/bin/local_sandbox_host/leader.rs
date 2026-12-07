@@ -242,6 +242,7 @@ impl Leader {
                     json!({
                         "abandoned": swept.abandoned.iter().map(ToString::to_string).collect::<Vec<_>>(),
                         "settled": swept.settled.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                        "destroyed": swept.destroyed.iter().map(InstanceKey::name).collect::<Vec<_>>(),
                         "failed": swept.failed.iter().map(|(sandbox, error)| format!("{sandbox}: {error:?}")).collect::<Vec<_>>(),
                     })
                 })

@@ -39,10 +39,12 @@ cloud adapter shares are in `crates/nessa-sandbox/src/infrastructure/tagged.rs`.
   Required scenarios: a-snapshot-goes-into-the-supplied-upload
 - **BSBX-009**: A start resumes an archived sandbox and a stop archives it, keeping its disk; neither touches another generation's sandbox. A start of a sandbox that is being deleted is `NotFound`.
   Required scenarios: a-stop-keeps-the-disk-and-a-start-resumes-it, a-start-of-a-retired-key-is-not-found
+- **BSBX-010** [model]: The retired label ends the key, not the machine. A sandbox Boat still holds after a destroy (its delete refused, lost or still running) stays in the key and deployment listings with the state Boat gives it, so the leader's sweep, which destroys every listed sandbox it is not serving, asks Boat to delete it again until it is gone. The key itself reads `Gone` and a create of it answers `KeyRetired`.
+  Required scenarios: a-refused-delete-is-swept-again
 
 ## Plan
 
-- [x] `model` SandboxBoatKey with negative controls for the Idempotency-Key, the read of the answered sandbox and the retired label.
+- [x] `model` SandboxBoatKey with negative controls for the Idempotency-Key, the read of the answered sandbox, the retired label and a listing that hides a labelled sandbox Boat still holds.
 - [x] `client` The Boat client (boat-client-rs, vendored by workspace-sdk) carries create name, labels, files and network, sandbox labels, list filters and update labels.
 - [x] `shared` `infrastructure/tagged.rs`, `infrastructure/boot_environment.rs` and `infrastructure/runner_upload.rs`: what Fly, EC2 and Boat share, owned once.
 - [x] `adapter` `BoatSandboxProvider`, `FakeBoat`, the provider contract.
@@ -57,11 +59,15 @@ The Boat client change had a separate quality and adversarial review
 (workspace-sdk `docs/reviews/boat-client-labels.md`): absent or null labels
 now read as none, and a label update replaces every label, so the adapter
 only retires sandboxes it found by their key label. The provider pull request
-is reviewed by Codex.
+is reviewed by Codex. Codex round 1 found that a delete refused after the
+label went on left the sandbox running and hidden from the sweep, because
+`Gone` stood for both "the key is retired" and "the machine is going". The
+listings now keep the machine's own state; only the key reads `Gone`
+(BSBX-010, rules `RetiredIsSwept` and `SweptAway`).
 
 ## Verification
 
-- Model: `node scripts/state-docs/check.mjs --models --page=gateway-sandbox-boat-key`: 664 states, every rule held; `probe-models.mjs --page=gateway-sandbox-boat-key` catches each negative control (Idempotency-Key off, answered sandbox not read, delete without the retired label) and each witness.
-- Adapter: `cargo test -p nessa-sandbox --features contract-tests --test boat`: 22 tests, the provider contract among them, through the real `boat_client` against `FakeBoat`. `--test ec2`, `--test fly` and the library tests still pass after the shared modules moved.
-- Stress: `node verification/desktop/scripts/conversation-stress.mjs --only sandboxEc2,sandboxBoat` held at the defaults and at `NESSA_STRESS_SANDBOXBOATS=3 NESSA_STRESS_SANDBOXEC2S=2` (9/9).
+- Model: `node scripts/state-docs/check.mjs --models --page=gateway-sandbox-boat-key`: 807 states, every rule held, the liveness rule `SweptAway` among them; `probe-models.mjs --page=gateway-sandbox-boat-key` catches each negative control (Idempotency-Key off, answered sandbox not read, delete without the retired label, a listing that hides a labelled sandbox) and each witness.
+- Adapter: `cargo test -p nessa-sandbox --features contract-tests --test boat`: 23 tests, the provider contract among them, through the real `boat_client` against `FakeBoat`. `--test ec2`, `--test fly` and the library tests still pass after the shared modules moved.
+- Stress: `node verification/desktop/scripts/conversation-stress.mjs --only sandboxEc2,sandboxBoat` held at the defaults (the Boat step now also refuses a delete and checks the leader's sweep destroys the sandbox) and at `NESSA_STRESS_SANDBOXBOATS=3 NESSA_STRESS_SANDBOXEC2S=2` (9/9).
 - Not yet: a real Boat account (plan item `live`).

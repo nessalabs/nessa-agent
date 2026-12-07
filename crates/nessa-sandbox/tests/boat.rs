@@ -15,6 +15,7 @@ use nessa_sandbox::{
         Destroyed, EgressEnforcement, InstanceState, SandboxError, SandboxProvider, SandboxRefusal,
         SecretSource, SecretValue, SnapshotBlobs, SnapshotMode, SnapshotRequest,
     },
+    domain::lifecycle,
     infrastructure::{
         boat::{
             fake::{self, FakeBoat},
@@ -429,7 +430,9 @@ async fn spec_bsbx_001_a_sandbox_being_deleted_reads_gone() {
         setup.provider.state(&key).await.unwrap(),
         InstanceState::Gone
     );
-    assert!(setup.provider.list(&key.sandbox).await.unwrap().is_empty());
+    let listed = setup.provider.list(&key.sandbox).await.unwrap();
+    assert_eq!(listed.len(), 1, "a sandbox Boat still holds stays listed");
+    assert_ne!(listed[0].state, InstanceState::Gone);
     assert_eq!(
         setup.provider.create(&key, &spec_for(&key)).await,
         Err(SandboxError::Refused(SandboxRefusal::KeyRetired))
@@ -447,6 +450,54 @@ async fn spec_bsbx_001_a_sandbox_being_deleted_reads_gone() {
         "the retired label goes on before the delete: {order:?}"
     );
     assert_eq!(boat.sandboxes.len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_bsbx_010_a_refused_delete_is_swept_again() {
+    let setup = setup().await;
+    let fixture = Fixture::new();
+    let key = fixture.key(A, 1);
+    setup.provider.create(&key, &spec_for(&key)).await.unwrap();
+    setup.boat.lock().refused_deletes = 1;
+    assert!(
+        setup.provider.destroy(&key).await.is_err(),
+        "a refused delete is not a destroy"
+    );
+    {
+        let boat = setup.boat.lock();
+        assert_eq!(boat.sandboxes.len(), 1, "Boat still holds the sandbox");
+        assert!(boat.sandboxes[0].labels.contains_key(RETIRED));
+    }
+    assert_eq!(
+        setup.provider.state(&key).await.unwrap(),
+        InstanceState::Gone,
+        "the key is retired"
+    );
+    let listed = setup
+        .provider
+        .list_deployment(&fixture.deployment)
+        .await
+        .unwrap();
+    let orphans = lifecycle::orphans(None, &listed);
+    assert_eq!(
+        orphans.iter().map(|orphan| &orphan.key).collect::<Vec<_>>(),
+        vec![&key],
+        "the sweep sees the sandbox Boat still holds"
+    );
+    assert_eq!(
+        setup.provider.destroy(&orphans[0].key).await.unwrap(),
+        Destroyed::Confirmed
+    );
+    assert!(
+        setup.boat.lock().sandboxes.is_empty(),
+        "the sweep deleted it"
+    );
+    assert!(setup
+        .provider
+        .list_deployment(&fixture.deployment)
+        .await
+        .unwrap()
+        .is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]
