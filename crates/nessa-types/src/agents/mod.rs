@@ -9,6 +9,8 @@
 //! entry in the list (design/features/agents/agent-descriptors.md).
 
 mod agent_id;
+/// One launch's identity, program and opening gate.
+pub mod launch;
 /// The descriptor of every agent Nessa can run, one module each.
 pub mod vendors;
 
