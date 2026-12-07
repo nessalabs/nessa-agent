@@ -772,8 +772,8 @@ export const probes = [
     expectedRules: ["LiveTitleAfterAccept"],
     mutate: (spec) =>
       spec.replace(
-        '/\\ asked\' = TRUE\n  /\\ UNCHANGED <<step, bound, life, pending, audit, noted, title, person, file, stop, shown, accepted>>',
-        '/\\ asked\' = TRUE\n  /\\ shown\' = "new"\n  /\\ UNCHANGED <<step, bound, life, pending, audit, noted, title, person, file, stop, accepted>>',
+        "/\\ asked' = TRUE\n  /\\ UNCHANGED <<step, bound, life, pending, audit, noted, title, person, file, stop, shown, accepted>>",
+        "/\\ asked' = TRUE\n  /\\ shown' = \"new\"\n  /\\ UNCHANGED <<step, bound, life, pending, audit, noted, title, person, file, stop, accepted>>",
       ),
   },
   {
