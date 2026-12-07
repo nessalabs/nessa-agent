@@ -37,7 +37,7 @@ export default {
     const scenario = join(scratch, "stress.json")
     writeFileSync(scenario, JSON.stringify(stressScenario({ agent: SANDBOX_AGENT })))
     const drop = join(scratch, "drop-next-start")
-    const { wrapper } = runnerWrapper(
+    const { wrapper, standIn } = runnerWrapper(
       scratch,
       "sandboxRunners",
       scenario,
@@ -69,6 +69,7 @@ export default {
       environment: {
         NESSA_SANDBOX_PROVIDER: "local-process",
         NESSA_SANDBOX_RUNNER: wrapper,
+        NESSA_SANDBOX_MCP_STAND_IN: standIn,
         NESSA_SANDBOX_RUNNER_URL: front.url,
         NESSA_SANDBOX_WAKE_MS: String(WAKE_MS),
         NESSA_SANDBOX_LOST_RUNNER_MS: String(LOST_RUNNER_MS),
