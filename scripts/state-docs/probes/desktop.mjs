@@ -800,6 +800,16 @@ export const probes = [
   })),
   {
     document: "desktop-terminal-record",
+    name: "An accepted rename leaves a save made during the ask at its old title",
+    expectedRules: ["AcceptedTitleIsSaved"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ savedTitle\' = IF file = "kept" THEN "new" ELSE "absent"',
+        "/\\ UNCHANGED savedTitle",
+      ),
+  },
+  {
+    document: "desktop-terminal-record",
     name: "Owe a title without the person's audit",
     expectedRules: ["TitleIntent"],
     mutate: (spec) =>

@@ -67,19 +67,6 @@ enum DeferredDuringRestore {
     },
 }
 
-enum RenamePlan {
-    Stored(String),
-    Live(String),
-}
-
-impl RenamePlan {
-    fn title(&self) -> &str {
-        match self {
-            Self::Stored(title) | Self::Live(title) => title,
-        }
-    }
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RestoreOpen {
     Started,
@@ -1788,7 +1775,7 @@ impl TerminalHub {
     /// The person's own name for `id`; every list shows it from now on.
     ///
     /// A saved title is committed, with its audit and its intent, before the
-    /// helper is told. The helper answer is not a lane input. An unknown
+    /// helper is told. The helper answer is applied on the lane. An unknown
     /// answer leaves the intent; the next inventory tells the helper the
     /// committed title. An unsaved title is shown only after the helper
     /// accepts it. A refusal leaves the title the row already has.
@@ -1798,86 +1785,55 @@ impl TerminalHub {
         id: &str,
         title: String,
     ) -> Result<(), TerminalError> {
+        let owner = owner.clone();
+        let id = id.to_owned();
         if super::lane::on_this_thread() {
-            let plan = self.write_rename_intent(owner, id, title)?;
-            let Some(plan) = plan else {
-                return Ok(());
-            };
             let Some(me) = self.me.upgrade() else {
                 return Ok(());
             };
-            let id = id.to_owned();
-            let _started = std::thread::Builder::new()
+            std::thread::Builder::new()
                 .name("terminal-rename".into())
                 .spawn(move || {
-                    let key = id.clone();
-                    me.with_terminal_tx(&key, || {
-                        let _ = me.complete_rename(id, plan);
-                    });
-                });
+                    let _ = me.rename_in(owner, id, title);
+                })
+                .map_err(|error| TerminalError::Spawn(error.to_string()))?;
             return Ok(());
         }
-        let owner = owner.clone();
-        let id = id.to_owned();
-        let key = id.clone();
-        self.with_terminal_tx(&key, || {
-            let plan = self.on_lane({
-                let owner = owner.clone();
-                let id = id.clone();
-                let title = title.clone();
-                move |hub| hub.write_rename_intent(&owner, &id, title)
-            })?;
-            let Some(plan) = plan else {
-                return Ok(());
-            };
-            self.complete_rename(id, plan)
-        })
+        self.rename_in(owner, id, title)
     }
 
-    fn complete_rename(&self, id: String, plan: RenamePlan) -> Result<(), TerminalError> {
-        let title = plan.title().to_owned();
-        let stored = matches!(plan, RenamePlan::Stored(_));
-        let recorded = if let Some(engine) = &self.engine {
-            engine.rename_session(&id, &title)
-        } else {
-            Ok(None)
-        };
-        match recorded {
-            Ok(recorded) => {
-                let accepted = recorded
-                    .as_ref()
-                    .map(|recorded| recorded.title == title)
-                    .unwrap_or(true);
-                self.apply_record(
-                    &id,
-                    super::record::RecordEvent::RenameAck {
-                        title,
-                        outcome: if accepted {
-                            super::record::Ack::Ok
-                        } else {
-                            super::record::Ack::Refused
-                        },
-                        stored,
-                        generation: None,
-                    },
-                )?;
-                Ok(())
-            }
-            Err(error) => {
-                if matches!(error, TerminalError::Unknown) {
-                    let _ = self.apply_record(
-                        &id,
-                        super::record::RecordEvent::RenameAck {
-                            title,
-                            outcome: super::record::Ack::Unknown,
-                            stored,
-                            generation: None,
-                        },
-                    );
+    fn rename_in(
+        &self,
+        owner: TerminalOwner,
+        id: String,
+        title: String,
+    ) -> Result<(), TerminalError> {
+        let key = id.clone();
+        self.with_terminal_tx(&key, || {
+            let initiator = resume::actor(&owner);
+            let plan = self.on_lane({
+                let id = id.clone();
+                move |hub| hub.write_rename_intent(&owner, &id, title)
+            })?;
+            let Some(title) = plan else {
+                return Ok(());
+            };
+            if let Some(engine) = &self.engine {
+                if engine
+                    .rename_session(&id, &title)?
+                    .is_some_and(|recorded| recorded.title != title)
+                {
+                    return Err(TerminalError::Refused);
                 }
-                Err(error)
             }
-        }
+            self.on_lane(move |hub| {
+                hub.apply_record(
+                    &id,
+                    super::record::RecordEvent::RenameAccepted { title, initiator },
+                )
+                .map(|_| ())
+            })
+        })
     }
 
     /// Commit the target title before any helper effect. `None` means the
@@ -1888,7 +1844,7 @@ impl TerminalHub {
         owner: &TerminalOwner,
         id: &str,
         title: String,
-    ) -> Result<Option<RenamePlan>, TerminalError> {
+    ) -> Result<Option<String>, TerminalError> {
         let known = {
             let hub = self.lock();
             let live = hub
@@ -1920,10 +1876,7 @@ impl TerminalHub {
             },
         )?;
         Ok(match outcome.ask {
-            Some(super::record::Ask::Rename { .. }) if outcome.wrote_file => {
-                Some(RenamePlan::Stored(title))
-            }
-            Some(super::record::Ask::Rename { .. }) => Some(RenamePlan::Live(title)),
+            Some(super::record::Ask::Rename { title }) => Some(title),
             _ => None,
         })
     }

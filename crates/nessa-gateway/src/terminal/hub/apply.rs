@@ -219,6 +219,18 @@ impl TerminalHub {
                         }
                     },
                     Effect::RemoveFile => remove.push(item.id.clone()),
+                    Effect::WriteTitle(title) => {
+                        let mut saved = resume
+                            .store
+                            .saved()
+                            .into_iter()
+                            .find(|saved| saved.id == item.id)
+                            .ok_or_else(|| {
+                                TerminalError::Storage("saved terminal is missing".to_owned())
+                            })?;
+                        saved.title = title.clone();
+                        save.push(saved);
+                    }
                     Effect::SaveFile {
                         title,
                         generation,
@@ -322,6 +334,7 @@ impl TerminalHub {
                 }
                 Effect::Pending(_)
                 | Effect::RemoveFile
+                | Effect::WriteTitle(_)
                 | Effect::SaveFile { .. }
                 | Effect::Audit { .. }
                 | Effect::Ask(_) => {}
@@ -338,7 +351,7 @@ fn outcome(effects: &[Effect]) -> RecordOutcome {
         }),
         wrote_file: effects
             .iter()
-            .any(|effect| matches!(effect, Effect::SaveFile { .. })),
+            .any(|effect| matches!(effect, Effect::SaveFile { .. } | Effect::WriteTitle(_))),
         wrote_pending: effects
             .iter()
             .any(|effect| matches!(effect, Effect::Pending(Some(_)))),

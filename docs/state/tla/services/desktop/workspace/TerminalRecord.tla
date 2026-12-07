@@ -15,8 +15,8 @@
 \* helper accepts it, or let a resume clear discharge a close.
 EXTENDS Naturals
 
-VARIABLES step, bound, life, pending, audit, noted, title, person, file, stop, shown, asked, accepted, resume
-vars == <<step, bound, life, pending, audit, noted, title, person, file, stop, shown, asked, accepted, resume>>
+VARIABLES step, bound, life, pending, audit, noted, title, person, file, stop, shown, asked, accepted, resume, savedTitle
+vars == <<step, bound, life, pending, audit, noted, title, person, file, stop, shown, asked, accepted, resume, savedTitle>>
 
 Init ==
   /\ step = 0
@@ -33,6 +33,7 @@ Init ==
   /\ asked = FALSE
   /\ accepted = FALSE
   /\ resume = "on"
+  /\ savedTitle = "old"
 
 \* Open. A row appears. It does not create a file.
 Open ==
@@ -44,12 +45,14 @@ Open ==
   /\ title' = "same"
   /\ resume' = resume
   /\ UNCHANGED <<step, pending, audit, noted, person, file, stop, shown, asked, accepted>>
+  /\ UNCHANGED savedTitle
 
 BeginInventory ==
   /\ step = 0
   /\ step' = 1
   /\ resume' = resume
   /\ UNCHANGED <<bound, life, pending, audit, noted, title, person, file, stop, shown, asked, accepted>>
+  /\ UNCHANGED savedTitle
 
 \* Queued, not applied. The row is not bound yet.
 NoteExit ==
@@ -58,6 +61,7 @@ NoteExit ==
   /\ noted' = "queued"
   /\ resume' = resume
   /\ UNCHANGED <<step, bound, life, pending, audit, title, person, file, stop, shown, asked, accepted>>
+  /\ UNCHANGED savedTitle
 
 FinishInventory ==
   /\ step = 1
@@ -66,6 +70,7 @@ FinishInventory ==
   /\ life' = "running"
   /\ resume' = resume
   /\ UNCHANGED <<pending, audit, noted, title, person, file, stop, shown, asked, accepted>>
+  /\ UNCHANGED savedTitle
 
 \* Exited, or an exited inventory row. Termination.
 ApplyExit ==
@@ -79,6 +84,7 @@ ApplyExit ==
   /\ pending' = "none"
   /\ stop' = "exit"
   /\ file' = "absent"
+  /\ savedTitle' = "absent"
   /\ resume' = resume
   /\ UNCHANGED <<step, bound, title, person, shown, asked, accepted>>
 
@@ -94,6 +100,7 @@ ApplySettledExit ==
   /\ life' = "ended"
   /\ resume' = resume
   /\ UNCHANGED <<step, bound, pending, audit, title, person, file, stop, shown, asked, accepted>>
+  /\ UNCHANGED savedTitle
 
 \* ThreadEnded, or a running row the inventory dropped. Termination.
 \* A queued exit belongs to ApplyExit, so this does not rewrite that audit.
@@ -107,6 +114,7 @@ EndMissing ==
   /\ life' = "ended"
   /\ pending' = "none"
   /\ file' = "absent"
+  /\ savedTitle' = "absent"
   /\ stop' = "exit"
   /\ title' = "same"
   /\ audit' = IF pending = "person" THEN "person" ELSE IF person THEN audit ELSE "helper"
@@ -123,6 +131,7 @@ WriteIntent ==
   /\ person' = TRUE
   /\ resume' = resume
   /\ UNCHANGED <<step, bound, life, noted, title, file, stop, shown, asked, accepted>>
+  /\ UNCHANGED savedTitle
 
 \* CloseAck Ok. Termination. The initiator already on the audit is not rewritten.
 SettleClose ==
@@ -131,6 +140,7 @@ SettleClose ==
   /\ pending' = "none"
   /\ stop' = "close"
   /\ file' = "absent"
+  /\ savedTitle' = "absent"
   /\ resume' = resume
   /\ UNCHANGED <<step, bound, noted, audit, title, person, shown, asked, accepted>>
 
@@ -143,6 +153,7 @@ RefuseClose ==
   /\ person' = FALSE
   /\ resume' = resume
   /\ UNCHANGED <<step, bound, life, audit, noted, title, file, shown, asked, accepted>>
+  /\ UNCHANGED savedTitle
 
 \* CloseAck Unknown. The intent stays.
 CloseUnknown ==
@@ -158,6 +169,7 @@ ClearResume ==
   /\ resume' = resume
   /\ file' = "absent"
   /\ UNCHANGED <<step, bound, life, pending, audit, noted, title, person, stop, shown, asked, accepted>>
+  /\ savedTitle' = "absent"
 
 \* ResumeClear while a title is open. The file drops and that title intent
 \* clears. A person's close is not this action.
@@ -168,6 +180,7 @@ ClearResumeTitle ==
   /\ ~person
   /\ resume = "on"
   /\ file' = "absent"
+  /\ savedTitle' = "absent"
   /\ pending' = "none"
   /\ title' = "same"
   /\ resume' = resume
@@ -185,6 +198,7 @@ WriteTitle ==
   /\ title = "same"
   /\ title' = "owed"
   /\ audit' = "person"
+  /\ savedTitle' = "new"
   /\ pending' = "title"
   /\ UNCHANGED <<step, bound, life, noted, person, file, stop, shown, asked, accepted>>
 
@@ -197,6 +211,7 @@ SettleTitle ==
   /\ pending' = "none"
   /\ resume' = resume
   /\ UNCHANGED <<step, bound, life, audit, noted, person, file, stop, shown, asked, accepted>>
+  /\ UNCHANGED savedTitle
 
 \* RenameRequest with no saved file. The live title stays.
 AskLive ==
@@ -208,15 +223,20 @@ AskLive ==
   /\ resume' = resume
   /\ asked' = TRUE
   /\ UNCHANGED <<step, bound, life, pending, audit, noted, title, person, file, stop, shown, accepted>>
+  /\ UNCHANGED savedTitle
 
-\* RenameAck Ok, not stored. The row shows the title from that acceptance.
+\* RenameAck Ok. A save during the ask gets the accepted title and its audit.
 AcceptLive ==
   /\ asked
+  /\ life \in {"running", "ended"}
+  /\ pending = "none"
   /\ shown' = "new"
+  /\ savedTitle' = IF file = "kept" THEN "new" ELSE "absent"
+  /\ audit' = IF file = "kept" /\ savedTitle # "new" THEN "person" ELSE audit
   /\ accepted' = TRUE
   /\ asked' = FALSE
   /\ resume' = resume
-  /\ UNCHANGED <<step, bound, life, pending, audit, noted, title, person, file, stop>>
+  /\ UNCHANGED <<step, bound, life, pending, noted, title, person, file, stop>>
 
 \* RenameAck Refused for an unsaved title. The title stays, so the same
 \* title can be asked again.
@@ -225,6 +245,7 @@ RefuseLive ==
   /\ asked' = FALSE
   /\ resume' = resume
   /\ UNCHANGED <<step, bound, life, pending, audit, noted, title, person, file, stop, shown, accepted>>
+  /\ UNCHANGED savedTitle
 
 \* RenameAck Unknown, or a stored refusal. The title intent stays.
 RenameUnknown ==
@@ -242,6 +263,7 @@ InventoryTitle ==
   /\ accepted' = TRUE
   /\ resume' = resume
   /\ UNCHANGED <<step, bound, life, pending, audit, noted, title, person, file, stop, asked>>
+  /\ UNCHANGED savedTitle
 
 \* Adopt. The file title is not the helper's title, and nothing is pending.
 \* That debt is not the person's rename, so the title value is not "owed".
@@ -255,6 +277,7 @@ Adopt ==
   /\ pending' = "title"
   /\ resume' = resume
   /\ UNCHANGED <<step, bound, life, audit, noted, person, file, stop, shown, asked, accepted>>
+  /\ UNCHANGED savedTitle
 
 \* RenameAck Ok for an adopted debt.
 SettleAdopted ==
@@ -264,6 +287,7 @@ SettleAdopted ==
   /\ pending' = "none"
   /\ resume' = resume
   /\ UNCHANGED <<step, bound, life, audit, noted, person, file, stop, shown, asked, accepted>>
+  /\ UNCHANGED savedTitle
 
 \* SaveReport. Only while resume is on. A person's close stays.
 SaveReport ==
@@ -271,6 +295,7 @@ SaveReport ==
   /\ resume = "on"
   /\ life = "running"
   /\ file' = "kept"
+  /\ savedTitle' = IF title = "owed" THEN "new" ELSE shown
   /\ pending' = IF pending = "person" THEN "person" ELSE IF pending = "title" THEN "title" ELSE "none"
   /\ resume' = resume
   /\ UNCHANGED <<step, bound, life, audit, noted, title, person, stop, shown, asked, accepted>>
@@ -281,16 +306,17 @@ ResumeOff ==
   /\ resume = "on"
   /\ resume' = "off"
   /\ file' = "absent"
+  /\ savedTitle' = "absent"
   /\ pending' = IF pending = "person" THEN "person" ELSE "none"
   /\ title' = "same"
-  /\ asked' = FALSE
-  /\ UNCHANGED <<step, bound, life, audit, noted, person, stop, shown, accepted>>
+  /\ UNCHANGED <<step, bound, life, audit, noted, person, stop, shown, asked, accepted>>
 
 \* ResumeOn. It does not create a file.
 ResumeOn ==
   /\ resume = "off"
   /\ resume' = "on"
   /\ UNCHANGED <<step, bound, life, pending, audit, noted, title, person, file, stop, shown, asked, accepted>>
+  /\ UNCHANGED savedTitle
 
 \* Reconnect. A person's close is not launched again.
 Reconnect ==
@@ -303,6 +329,7 @@ Reconnect ==
   /\ bound' = TRUE
   /\ resume' = resume
   /\ UNCHANGED <<step, pending, audit, noted, title, person, file, stop, shown, asked, accepted>>
+  /\ UNCHANGED savedTitle
 
 \* Reconcile while the row is running and a close is open. The close stays.
 RetryClose ==
@@ -318,6 +345,7 @@ ReconcileEnded ==
   /\ pending = "person"
   /\ pending' = "none"
   /\ file' = "absent"
+  /\ savedTitle' = "absent"
   /\ stop' = "exit"
   /\ audit' = "person"
   /\ resume' = resume
@@ -328,6 +356,7 @@ ForgetSaved ==
   /\ step = 2
   /\ file = "kept"
   /\ file' = "absent"
+  /\ savedTitle' = "absent"
   /\ pending' = IF pending = "person" THEN "person" ELSE "none"
   /\ title' = "same"
   /\ UNCHANGED <<step, bound, life, noted, person, audit, stop, resume, shown, asked, accepted>>
@@ -338,6 +367,7 @@ RestoreFailed ==
   /\ pending = "person"
   /\ file = "kept"
   /\ file' = "absent"
+  /\ savedTitle' = "absent"
   /\ resume' = resume
   /\ UNCHANGED <<step, bound, life, pending, audit, noted, title, person, stop, shown, asked, accepted>>
 
@@ -390,6 +420,7 @@ TypeOK ==
   /\ asked \in BOOLEAN
   /\ accepted \in BOOLEAN
   /\ resume \in {"on", "off"}
+  /\ savedTitle \in {"old", "new", "absent"}
 
 \* An applied exit has a bound row that is ended. Dropping the exit first
 \* leaves `noted = "applied"` while the row is still absent or running.
@@ -429,5 +460,8 @@ LiveTitleAfterAccept ==
 \* Resume off stores no file. A save or a rename does not put one back.
 NoSaveWhileOff ==
   resume = "off" => file = "absent"
+
+AcceptedTitleIsSaved ==
+  (shown = "new" /\ file = "kept") => savedTitle = "new"
 
 =============================================================================

@@ -65,11 +65,12 @@ pub(crate) enum RecordEvent {
         title: String,
         initiator: String,
     },
-    RenameAck {
+    RenameAccepted {
         title: String,
-        outcome: Ack,
-        stored: bool,
-        generation: Option<u64>,
+        initiator: String,
+    },
+    TitleReconciled {
+        title: String,
     },
     CloseRequest {
         initiator: String,
@@ -100,7 +101,7 @@ pub(crate) enum RecordEvent {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Ask {
-    Rename { title: String, generation: u64 },
+    Rename { title: String },
     Close,
 }
 
@@ -108,6 +109,7 @@ pub(crate) enum Ask {
 pub(crate) enum Effect {
     Pending(Option<ResumePending>),
     RemoveFile,
+    WriteTitle(String),
     SaveFile {
         title: String,
         generation: u64,
@@ -143,12 +145,10 @@ pub(crate) fn step(state: &RecordState, event: &RecordEvent) -> Step {
         RecordEvent::InventoryExited => finish_life(state, false),
         RecordEvent::InventoryDropped => finish_life(state, true),
         RecordEvent::RenameRequest { title, initiator } => rename_request(state, title, initiator),
-        RecordEvent::RenameAck {
-            title,
-            outcome,
-            stored,
-            generation,
-        } => rename_ack(state, title, *outcome, *stored, *generation),
+        RecordEvent::RenameAccepted { title, initiator } => {
+            rename_accepted(state, title, initiator)
+        }
+        RecordEvent::TitleReconciled { title } => settle_title(state, title),
         RecordEvent::CloseRequest { initiator } => close_request(state, initiator),
         RecordEvent::CloseAck { outcome, initiator } => close_ack(state, *outcome, initiator),
         RecordEvent::Exited => finish_life(state, false),
@@ -216,7 +216,7 @@ fn inventory_running(state: &RecordState, helper_title: &str) -> Step {
         .as_ref()
         .is_some_and(|file| file.title == row.title)
     {
-        return same(state);
+        return adopt(state, helper_title);
     }
     show_title(state, helper_title)
 }
@@ -231,94 +231,89 @@ fn rename_request(state: &RecordState, title: &str, initiator: &str) -> Step {
     if matches!(state.pending, Some(ResumePending::Forget { .. })) {
         return Step::Closing;
     }
-    let Some(file) = &state.file else {
-        return ask_rename(state, title, 0);
+    let ask = rename_ask(title);
+    let Some(file) = state.file.as_ref().filter(|_| state.retention.retained) else {
+        return next(state.clone(), vec![ask]);
     };
-    if !row.saved_memory || !state.retention.retained {
-        return ask_rename(state, title, 0);
-    }
     if file.title == title {
         return show_title(state, title);
     }
-    let generation = file.generation;
-    let before = file.title.clone();
-    let pending = ResumePending::Title { generation };
+    let pending = ResumePending::Title {
+        generation: file.generation,
+    };
     let mut renamed = state.clone();
-    renamed.file = Some(FileState {
-        generation,
-        title: title.to_owned(),
-    });
     renamed.pending = Some(pending.clone());
-    if let Some(row) = renamed.row.as_mut() {
+    write_title(
+        renamed,
+        &file.title,
+        title,
+        initiator,
+        vec![Effect::Pending(Some(pending)), ask],
+    )
+}
+
+fn rename_ask(title: &str) -> Effect {
+    Effect::Ask(Ask::Rename {
+        title: title.to_owned(),
+    })
+}
+
+fn write_title(
+    mut state: RecordState,
+    previous: &str,
+    title: &str,
+    initiator: &str,
+    mut effects: Vec<Effect>,
+) -> Step {
+    if let Some(file) = state.file.as_mut() {
+        file.title = title.to_owned();
+    }
+    if let Some(row) = state.row.as_mut() {
         row.title = title.to_owned();
     }
-    next(
-        renamed,
-        vec![
-            Effect::SaveFile {
-                title: title.to_owned(),
-                generation,
-                resumed: false,
-            },
-            Effect::Pending(Some(pending)),
-            audit(
-                ResumeFact::Title,
-                ResumeCause::Person,
-                initiator,
-                &before,
-                title,
-            ),
-            Effect::ShowTitle(title.to_owned()),
-            Effect::Ask(Ask::Rename {
-                title: title.to_owned(),
-                generation,
-            }),
-        ],
-    )
+    effects.extend([
+        Effect::WriteTitle(title.to_owned()),
+        audit(
+            ResumeFact::Title,
+            ResumeCause::Person,
+            initiator,
+            previous,
+            title,
+        ),
+        Effect::ShowTitle(title.to_owned()),
+    ]);
+    next(state, effects)
 }
 
-fn ask_rename(state: &RecordState, title: &str, generation: u64) -> Step {
-    next(
-        state.clone(),
-        vec![Effect::Ask(Ask::Rename {
-            title: title.to_owned(),
-            generation,
-        })],
-    )
-}
-
-fn rename_ack(
-    state: &RecordState,
-    title: &str,
-    outcome: Ack,
-    stored: bool,
-    generation: Option<u64>,
-) -> Step {
-    if outcome != Ack::Ok {
+fn rename_accepted(state: &RecordState, title: &str, initiator: &str) -> Step {
+    if state.row.is_none() {
         return same(state);
     }
-    if !stored {
-        return show_title(state, title);
+    match &state.pending {
+        Some(ResumePending::Forget { .. }) => return same(state),
+        Some(ResumePending::Title { .. }) => return settle_title(state, title),
+        Some(ResumePending::Save { .. }) | None => {}
     }
-    let Some(ResumePending::Title { generation: owed }) = &state.pending else {
-        return same(state);
-    };
-    let clear = match generation {
-        None => true,
-        Some(generation) => {
-            *owed == generation
-                && state
-                    .file
-                    .as_ref()
-                    .is_some_and(|file| file.title == title && file.generation == generation)
+    if let Some(file) = state.file.as_ref().filter(|_| state.retention.retained) {
+        if file.title != title {
+            return write_title(state.clone(), &file.title, title, initiator, Vec::new());
         }
+    }
+    show_title(state, title)
+}
+
+fn settle_title(state: &RecordState, title: &str) -> Step {
+    let Some(ResumePending::Title { generation }) = &state.pending else {
+        return same(state);
     };
-    if !clear {
+    if !state
+        .file
+        .as_ref()
+        .is_some_and(|file| file.title == title && file.generation == *generation)
+    {
         return same(state);
     }
-    let mut cleared = state.clone();
-    cleared.pending = None;
-    next(cleared, vec![Effect::Pending(None)])
+    clear_pending(state, None, false)
 }
 
 fn close_request(state: &RecordState, initiator: &str) -> Step {
@@ -648,7 +643,7 @@ fn reconcile(state: &RecordState) -> Step {
         }
         Some(ResumePending::Title { generation }) => match &state.file {
             Some(file) if file.generation == *generation => {
-                ask_rename(state, &file.title, file.generation)
+                next(state.clone(), vec![rename_ask(&file.title)])
             }
             _ => clear_pending(state, None, false),
         },
@@ -928,30 +923,11 @@ mod tests {
                 retry_close: false,
             },
             Golden {
-                name: "a refused live rename leaves the title",
-                state: running_live(),
-                event: RecordEvent::RenameAck {
-                    title: "logs".into(),
-                    outcome: Ack::Refused,
-                    stored: false,
-                    generation: None,
-                },
-                closing: false,
-                title: Some("old"),
-                file: Some(None),
-                pending_kind: Some(PendingKind::None),
-                ask: None,
-                person_audit: false,
-                retry_close: false,
-            },
-            Golden {
                 name: "an accepted live rename shows the title",
                 state: running_live(),
-                event: RecordEvent::RenameAck {
+                event: RecordEvent::RenameAccepted {
                     title: "logs".into(),
-                    outcome: Ack::Ok,
-                    stored: false,
-                    generation: None,
+                    initiator: "org:ana".into(),
                 },
                 closing: false,
                 title: Some("logs"),
@@ -1136,6 +1112,59 @@ mod tests {
                 retry_close: false,
             },
         ]
+    }
+
+    #[test]
+    fn rename_replies_preserve_a_newer_intent_and_settle_the_matching_current_title() {
+        let state = RecordState {
+            row: Some(row("build")),
+            file: Some(file(3, "build")),
+            pending: Some(ResumePending::Title { generation: 3 }),
+            retention: retention_on(),
+        };
+        for event in [
+            RecordEvent::RenameAccepted {
+                title: "logs".into(),
+                initiator: "org:ana".into(),
+            },
+            RecordEvent::TitleReconciled {
+                title: "logs".into(),
+            },
+        ] {
+            assert_eq!(step(&state, &event), same(&state));
+        }
+        for event in [
+            RecordEvent::RenameAccepted {
+                title: "build".into(),
+                initiator: "org:ana".into(),
+            },
+            RecordEvent::TitleReconciled {
+                title: "build".into(),
+            },
+        ] {
+            let Step::Next {
+                state: settled,
+                effects,
+            } = step(&state, &event)
+            else {
+                panic!("expected title settlement");
+            };
+            assert_eq!(settled.file, state.file);
+            assert_eq!(settled.row, state.row);
+            assert!(settled.pending.is_none());
+            assert_eq!(effects, vec![Effect::Pending(None)]);
+        }
+        let closing = with_pending(state, person_close(3));
+        assert_eq!(
+            step(
+                &closing,
+                &RecordEvent::RenameAccepted {
+                    title: "logs".into(),
+                    initiator: "org:ana".into(),
+                }
+            ),
+            same(&closing)
+        );
     }
 
     #[test]
@@ -1415,11 +1444,8 @@ mod tests {
             assert!(
                 matches!(
                     event,
-                    RecordEvent::RenameAck {
-                        outcome: Ack::Ok,
-                        stored: false,
-                        ..
-                    } | RecordEvent::InventoryRunning { .. }
+                    RecordEvent::RenameAccepted { .. }
+                        | RecordEvent::InventoryRunning { .. }
                         | RecordEvent::Open { .. }
                 ),
                 "unsaved title changed on {event:?}"
@@ -1428,16 +1454,11 @@ mod tests {
         }
         match event {
             RecordEvent::RenameRequest { .. } => {
-                assert!(effects.iter().any(|effect| matches!(
-                    effect,
-                    Effect::SaveFile { .. } | Effect::ShowTitle(_)
-                )));
+                assert!(effects
+                    .iter()
+                    .any(|effect| matches!(effect, Effect::WriteTitle(_) | Effect::ShowTitle(_))));
             }
-            RecordEvent::RenameAck {
-                outcome: Ack::Ok,
-                stored: false,
-                ..
-            }
+            RecordEvent::RenameAccepted { .. }
             | RecordEvent::InventoryRunning { .. }
             | RecordEvent::Open { .. } => {}
             other => panic!("title changed on {other:?}"),
@@ -1462,7 +1483,7 @@ mod tests {
         assert!(
             !effects
                 .iter()
-                .any(|effect| matches!(effect, Effect::SaveFile { .. })),
+                .any(|effect| matches!(effect, Effect::SaveFile { .. } | Effect::WriteTitle(_))),
             "save while off on {event:?}"
         );
     }
@@ -1581,21 +1602,16 @@ mod tests {
                 initiator: "org:ana".into(),
             });
         }
+        for title in ["old", "new"] {
+            events.push(RecordEvent::RenameAccepted {
+                title: title.into(),
+                initiator: "org:ana".into(),
+            });
+            events.push(RecordEvent::TitleReconciled {
+                title: title.into(),
+            });
+        }
         for outcome in [Ack::Ok, Ack::Refused, Ack::Unknown] {
-            for stored in [false, true] {
-                events.push(RecordEvent::RenameAck {
-                    title: "new".into(),
-                    outcome,
-                    stored,
-                    generation: None,
-                });
-                events.push(RecordEvent::RenameAck {
-                    title: "new".into(),
-                    outcome,
-                    stored,
-                    generation: Some(1),
-                });
-            }
             for initiator in ["org:ana", "org:other"] {
                 events.push(RecordEvent::CloseAck {
                     outcome,

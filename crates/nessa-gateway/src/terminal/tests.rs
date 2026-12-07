@@ -57,6 +57,7 @@ struct FakeEngine {
     renames: Mutex<Vec<String>>,
     hook: Mutex<Option<ipc::InventoryHook>>,
     during_close: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    during_rename: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     confirm_close: std::sync::atomic::AtomicBool,
     retried: Mutex<Vec<String>>,
     forgotten: Mutex<Vec<String>>,
@@ -143,6 +144,10 @@ impl TerminalEngine for FakeEngine {
             return Err(TerminalError::Unavailable);
         }
         self.renames.lock().unwrap().push(title.to_owned());
+        let during = self.during_rename.lock().unwrap().take();
+        if let Some(during) = during {
+            during();
+        }
         if let Some(pause) = self.rename_pause.lock().unwrap().clone() {
             pause
                 .entered
@@ -1722,6 +1727,219 @@ fn a_rename_the_record_refuses_leaves_the_row() {
             .title,
         "logs"
     );
+}
+
+#[test]
+fn an_accepted_rename_updates_an_exited_terminal_that_is_still_listed() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store);
+    let person = owner("ana");
+    let (link, _out) = hub.connect(person.clone());
+    let opened = link
+        .open(request(&person, "r-live"), "/bin/sh".into())
+        .unwrap();
+    let events = engine.events.lock().unwrap().clone().unwrap();
+    events.exited(&opened.id, Some(0), None);
+    hub.finish_lane();
+    assert!(hub.list(&person)[0].ended.is_some());
+    link.rename(&opened.id, "logs".into()).unwrap();
+    assert_eq!(hub.list(&person)[0].title, "logs");
+}
+
+#[test]
+fn a_rename_from_the_lane_waits_before_committing_its_intent() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(FileResumeStore::new(dir.path().to_owned()));
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let concurrent = Arc::downgrade(&hub);
+    let persisted = store.clone();
+    *engine.during_rename.lock().unwrap() = Some(Box::new(move || {
+        concurrent.upgrade().unwrap().run_on_lane(|hub| {
+            hub.rename(&owner("ana"), "t_kept", "build".into()).unwrap();
+        });
+        assert_eq!(persisted.saved()[0].title, "logs");
+    }));
+    hub.rename(&owner("ana"), "t_kept", "logs".into()).unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while engine.renames.lock().unwrap().len() < 2 && std::time::Instant::now() < deadline {
+        std::thread::yield_now();
+    }
+    assert_eq!(engine.renames.lock().unwrap().as_slice(), ["logs", "build"]);
+    assert_eq!(store.saved()[0].title, "build");
+    assert_eq!(hub.list(&owner("ana"))[0].title, "build");
+}
+
+#[test]
+fn a_first_save_during_rename_keeps_the_accepted_title_after_adoption() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(FileResumeStore::new(dir.path().to_owned()));
+    let (hub, engine) = resuming(store.clone());
+    store.remove("t_kept").unwrap();
+    let person = owner("ana");
+    let opened = hub
+        .open(request(&person, "r-live"), "/bin/sh".into())
+        .unwrap();
+    let id = opened.id.clone();
+    let events = engine.events.lock().unwrap().clone().unwrap();
+    let while_waiting = store.clone();
+    *engine.during_rename.lock().unwrap() = Some(Box::new(move || {
+        events.resume(
+            &id,
+            ResumeChange::Saved(AcceptedRecord {
+                pid: 9,
+                started: None,
+                uid: 501,
+                argv: vec!["vim".into()],
+                cwd: None,
+                owner_cwd: None,
+                time: 2,
+            }),
+            0,
+        );
+        assert_eq!(while_waiting.saved()[0].title, "sh");
+    }));
+    assert_eq!(hub.rename(&person, &opened.id, "logs".into()), Ok(()));
+    assert_eq!(hub.list(&person)[0].title, "logs");
+    drop(hub);
+    drop(engine);
+
+    let reopened = Arc::new(FileResumeStore::new(dir.path().to_owned()));
+    assert_eq!(reopened.saved()[0].title, "logs");
+    assert_eq!(reopened.saved()[0].generation, 1);
+    assert!(reopened.record().pending.is_empty());
+    let log = std::fs::read_to_string(dir.path().join("audit.jsonl")).unwrap();
+    let titles: Vec<ResumeAudit> = log
+        .lines()
+        .map(|line| serde_json::from_str::<ResumeAudit>(line).unwrap())
+        .filter(|row| row.fact == ResumeFact::Title)
+        .collect();
+    assert_eq!(titles.len(), 1);
+    assert_eq!(titles[0].target, opened.id);
+    assert_eq!(titles[0].initiator, "org:ana");
+    assert_eq!(titles[0].cause, ResumeCause::Person);
+    assert_eq!(titles[0].before, "sh");
+    assert_eq!(titles[0].after, "logs");
+
+    let mut session = described(&opened.id, ipc::SessionLife::Running);
+    session.spec.identity.as_mut().unwrap().title = "logs".into();
+    let engine = Arc::new(SnapshotEngine {
+        sessions: Mutex::new(vec![session]),
+        omitted: Mutex::new(Vec::new()),
+        starts: std::sync::atomic::AtomicUsize::new(0),
+        hook: Mutex::new(None),
+        bound: Mutex::new(Vec::new()),
+        refuse_rename: std::sync::atomic::AtomicBool::new(false),
+        retain: std::sync::atomic::AtomicBool::new(true),
+    });
+    let hub = TerminalHub::with_resume(
+        Some(engine.clone()),
+        Arc::new(Fixed),
+        Some(ResumeParts {
+            store: reopened.clone(),
+            processes: Arc::new(OneAccount),
+        }),
+    );
+    assert!(hub.restore());
+    hub.finish_title_reconcile();
+    assert_eq!(hub.list(&person)[0].title, "logs");
+    assert_eq!(hub.resume_saved(&Here), 0);
+    assert_eq!(engine.starts.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert!(reopened.record().pending.is_empty());
+}
+
+#[test]
+fn a_late_rename_audit_failure_leaves_the_title_uncommitted() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(FileResumeStore::new(dir.path().to_owned()));
+    let (hub, engine) = resuming(store.clone());
+    store.remove("t_kept").unwrap();
+    let person = owner("ana");
+    let opened = hub
+        .open(request(&person, "r-live"), "/bin/sh".into())
+        .unwrap();
+    let id = opened.id.clone();
+    let events = engine.events.lock().unwrap().clone().unwrap();
+    let audit = dir.path().join("audit.jsonl");
+    let backup = dir.path().join("audit-backup");
+    *engine.during_rename.lock().unwrap() = Some(Box::new({
+        let audit = audit.clone();
+        let backup = backup.clone();
+        move || {
+            events.resume(
+                &id,
+                ResumeChange::Saved(AcceptedRecord {
+                    pid: 9,
+                    started: None,
+                    uid: 501,
+                    argv: vec!["vim".into()],
+                    cwd: None,
+                    owner_cwd: None,
+                    time: 2,
+                }),
+                0,
+            );
+            std::fs::rename(&audit, backup).unwrap();
+            std::fs::create_dir(audit).unwrap();
+        }
+    }));
+    assert!(matches!(
+        hub.rename(&person, &opened.id, "logs".into()),
+        Err(TerminalError::Storage(_))
+    ));
+    assert_eq!(hub.list(&person)[0].title, "sh");
+    assert_eq!(store.saved()[0].title, "sh");
+    std::fs::remove_dir(&audit).unwrap();
+    std::fs::rename(backup, &audit).unwrap();
+    let mut described = described(&opened.id, ipc::SessionLife::Running);
+    described.spec.identity.as_mut().unwrap().title = "logs".into();
+    let inventory = engine.hook.lock().unwrap().clone().unwrap();
+    inventory(vec![described], Vec::new());
+    hub.finish_title_reconcile();
+    assert_eq!(engine.renames.lock().unwrap().as_slice(), ["logs", "sh"]);
+    assert_eq!(store.saved()[0].title, "sh");
+    assert!(store.record().pending.is_empty());
+
+    hub.rename(&person, &opened.id, "logs".into()).unwrap();
+    let log = std::fs::read_to_string(audit).unwrap();
+    let titles: Vec<ResumeAudit> = log
+        .lines()
+        .map(|line| serde_json::from_str::<ResumeAudit>(line).unwrap())
+        .filter(|row| row.fact == ResumeFact::Title)
+        .collect();
+    assert_eq!(titles.len(), 1);
+    assert_eq!(titles[0].initiator, "org:ana");
+    assert_eq!(titles[0].target, opened.id);
+    assert_eq!(store.saved()[0].title, "logs");
+}
+
+#[test]
+fn an_accepted_rename_does_not_recreate_a_file_cleared_while_waiting() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(FileResumeStore::new(dir.path().to_owned()));
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let events = engine.events.lock().unwrap().clone().unwrap();
+    let during = store.clone();
+    *engine.during_rename.lock().unwrap() = Some(Box::new(move || {
+        assert_eq!(during.saved()[0].title, "logs");
+        events.resume("t_kept", ResumeChange::Forget, 0);
+        assert!(during.saved().is_empty());
+    }));
+    assert_eq!(hub.rename(&owner("ana"), "t_kept", "logs".into()), Ok(()));
+    assert_eq!(hub.list(&owner("ana"))[0].title, "logs");
+    let reopened = FileResumeStore::new(dir.path().to_owned());
+    assert!(reopened.saved().is_empty());
+    assert!(reopened.record().pending.is_empty());
+    let log = std::fs::read_to_string(dir.path().join("audit.jsonl")).unwrap();
+    let titles: Vec<ResumeAudit> = log
+        .lines()
+        .map(|line| serde_json::from_str::<ResumeAudit>(line).unwrap())
+        .filter(|row| row.fact == ResumeFact::Title)
+        .collect();
+    assert_eq!(titles.len(), 1);
+    assert_eq!(titles[0].initiator, "org:ana");
+    assert_eq!(titles[0].target, "t_kept");
 }
 
 #[test]

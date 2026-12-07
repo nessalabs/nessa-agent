@@ -276,6 +276,8 @@ One terminal has one intent. A close is terminal.
 | A complete inventory omits the description of a known session, or the gateway cannot bind a listed session | Keep the intent for the next inventory. |
 | A complete inventory confirms a pending close has no session, or reports the session exited | Settle the close with its original initiator regardless of the saved-command generation. When the saved command was already absent, audit the close itself. |
 | Resume is disabled while the gateway is adopting a helper session | Serialize the saved-command read and live-row publication with the settings commit. |
+| An explicit rename waits while a save or inventory lands | The terminal gate covers planning through acknowledgement. The lane applies the acknowledgement to the current file and lifecycle intent under the resume lock. |
+| An accepted rename cannot commit its title and audit | Report the storage error. A subsequent inventory that differs from the retained title schedules the same reconciliation as adoption. |
 | A title retry acquires the terminal gate after another operation | Read the current intent and file under the resume lock. Send the title only if the record still owes it. |
 | A save reports a new command | Build the candidate from the report. Publish the command to the live row after the file and audit commit. |
 | Writing or syncing the audit fails | Restore the prior audit length and the replaced files before releasing the store's write lock. Surface rollback errors together with the original error. |
@@ -301,20 +303,22 @@ A close is terminal. Title may become Forget. Forget is not replaced except by t
 | Adopt | File retained, its title is not the helper's, nothing pending | Title intent at the file's generation | Write that intent. No audit |
 | Adopt | Otherwise | Unchanged | None |
 | Inventory, running | No title intent, the helper's title differs, and the file title is not the live title | Live title is the helper's | Show it |
+| Inventory, running | The row agrees with the retained file and the helper title differs | Recorded title stays | Use the same title reconciliation as adoption |
 | Inventory, running | Otherwise | Unchanged | None |
 | Inventory, exited | See termination | Row ended | The termination effects |
 | Inventory dropped a running row | See termination | No row | The termination effects |
 | Rename | The live title is already that title | Unchanged | None |
 | Rename | No row | Unchanged | None |
 | Rename | A close is pending | Unchanged. The caller is told the terminal is closing | None |
-| Rename | No file, or the row has no saved command, or resume is not retaining | Unchanged title | Ask the helper |
+| Rename | No file, or resume is not retaining | Unchanged title | Ask the helper |
 | Rename | The file title is already that title | Live title is the file title | Show it |
 | Rename | A saved title is changing | File and live title updated, title intent at the same generation | Save the file, write the intent, audit Title as that person, show the title, ask the helper |
-| Rename ack, not ok | Any | Unchanged | None. A stored intent stays, so a retry asks again |
-| Rename ack, ok, not a stored title | Any | Live title is the accepted title | Show it |
-| Rename ack, ok, stored, generation omitted | A title intent is open | No title intent | Clear the intent |
-| Rename ack, ok, stored, generation present | The title intent, the file title, and the generation all match | No title intent | Clear the intent |
-| Rename ack, ok, stored | Otherwise | Unchanged | None |
+| Rename rejected or unknown | Any | Unchanged | An existing title intent remains available for recovery |
+| Person's rename accepted | A close is pending or the row is gone | Unchanged | The lifecycle owns the row |
+| Person's rename accepted | A title intent is pending | Clear only a matching current file title and intent | Keep the original audit |
+| Person's rename accepted | A retained file appeared while the request waited, and its title differs | The current file and row have the accepted title | Update the file title and audit the change together using the original person's identity |
+| Person's rename accepted | No retained file | Live title is the accepted title | Show the title without recreating the file |
+| Title reconciliation accepted | The current file title and pending title still match | No title intent | Clear the intent. Keep the original audit |
 | Close | A close is already pending | That same close, including its initiator | Ask the helper. Do not rewrite the initiator |
 | Close | Otherwise | Forget at the file generation, or 0, as that person | Write the intent, ask the helper. No audit yet |
 | Close ack, refused | The pending close is that same person | No intent. The file stays | Clear the intent. No audit |

@@ -412,7 +412,7 @@ impl TerminalHub {
             else {
                 return;
             };
-            let Some(super::super::record::Ask::Rename { title, generation }) = outcome.ask else {
+            let Some(super::super::record::Ask::Rename { title }) = outcome.ask else {
                 return;
             };
             if !matches!(engine.rename_session(&id, &title), Ok(recorded)
@@ -420,15 +420,13 @@ impl TerminalHub {
             {
                 return;
             }
-            let _ = self.apply_record(
-                &id,
-                super::super::record::RecordEvent::RenameAck {
-                    title,
-                    outcome: super::super::record::Ack::Ok,
-                    stored: true,
-                    generation: Some(generation),
-                },
-            );
+            let id = id.clone();
+            self.on_lane(move |hub| {
+                let _ = hub.apply_record(
+                    &id,
+                    super::super::record::RecordEvent::TitleReconciled { title },
+                );
+            });
         });
     }
 
