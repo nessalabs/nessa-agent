@@ -1,0 +1,794 @@
+{
+  "claude": {
+    "acp-auth-required": {
+      "diagnostic": "Authentication required",
+      "signIn": true
+    },
+    "acp-auth-required-bare": {
+      "diagnostic": null,
+      "signIn": true
+    },
+    "claude-action-prefix": {
+      "leavesWorkOwed": false,
+      "usageLimit": {
+        "diagnostic": "Your org is out of usage · add funds to continue",
+        "kind": "Unspecified",
+        "provider": "claude",
+        "recovery": "UserAction",
+        "resetsAtMs": null
+      }
+    },
+    "claude-credits": {
+      "leavesWorkOwed": false,
+      "usageLimit": {
+        "diagnostic": "buy",
+        "kind": "Unspecified",
+        "provider": "claude",
+        "recovery": "UserAction",
+        "resetsAtMs": null
+      }
+    },
+    "claude-credits-billing": {
+      "leavesWorkOwed": false,
+      "usageLimit": {
+        "diagnostic": "pay",
+        "kind": "Unspecified",
+        "provider": "claude",
+        "recovery": "UserAction",
+        "resetsAtMs": null
+      }
+    },
+    "claude-credits-on-hold": {
+      "leavesWorkOwed": false,
+      "usageLimit": {
+        "diagnostic": "pay",
+        "kind": "Unspecified",
+        "provider": "claude",
+        "recovery": "UserAction",
+        "resetsAtMs": null
+      }
+    },
+    "claude-other-text": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"something else failed\")) }"
+    },
+    "claude-overage": {
+      "leavesWorkOwed": false,
+      "usageLimit": {
+        "diagnostic": "slow",
+        "kind": "Overage",
+        "provider": "claude",
+        "recovery": "TimedReset",
+        "resetsAtMs": 1800000000000
+      }
+    },
+    "claude-prefix-no-observed": {
+      "leavesWorkOwed": false,
+      "usageLimit": {
+        "diagnostic": "You've hit your weekly limit",
+        "kind": "Unspecified",
+        "provider": "claude",
+        "recovery": "Unknown",
+        "resetsAtMs": null
+      }
+    },
+    "claude-prefix-wrong-code": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32001, diagnostic: Some(ProviderDiagnostic(\"You've hit your weekly limit\")) }"
+    },
+    "claude-reached-prefix": {
+      "leavesWorkOwed": false,
+      "usageLimit": {
+        "diagnostic": "You've reached your five-hour limit",
+        "kind": "SevenDay",
+        "provider": "claude",
+        "recovery": "TimedReset",
+        "resetsAtMs": 1800000000000
+      }
+    },
+    "claude-reset-earliest": {
+      "leavesWorkOwed": false,
+      "usageLimit": {
+        "diagnostic": null,
+        "kind": "FiveHour",
+        "provider": "claude",
+        "recovery": "TimedReset",
+        "resetsAtMs": 1704067200000
+      }
+    },
+    "claude-reset-latest": {
+      "leavesWorkOwed": false,
+      "usageLimit": {
+        "diagnostic": null,
+        "kind": "FiveHour",
+        "provider": "claude",
+        "recovery": "TimedReset",
+        "resetsAtMs": 4102444800000
+      }
+    },
+    "claude-reset-past": {
+      "leavesWorkOwed": false,
+      "usageLimit": {
+        "diagnostic": null,
+        "kind": "FiveHour",
+        "provider": "claude",
+        "recovery": "Unknown",
+        "resetsAtMs": null
+      }
+    },
+    "claude-reset-unparseable": {
+      "leavesWorkOwed": false,
+      "usageLimit": {
+        "diagnostic": null,
+        "kind": "FiveHour",
+        "provider": "claude",
+        "recovery": "Unknown",
+        "resetsAtMs": null
+      }
+    },
+    "claude-warning": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"ok\")) }"
+    },
+    "claude-weekly-prefix": {
+      "leavesWorkOwed": false,
+      "usageLimit": {
+        "diagnostic": "You've hit your weekly limit",
+        "kind": "SevenDay",
+        "provider": "claude",
+        "recovery": "TimedReset",
+        "resetsAtMs": 1800000000000
+      }
+    },
+    "codex-429": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-context-window": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-http-503": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-http-null": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-overloaded": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-rate-limit": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-session-budget": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-stream-401": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-unauthorized": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-unauthorized-message": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-unauthorized-retry": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-usage-limit": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-usage-limit-retry": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "error-kind-account_on_hold": {
+      "leavesWorkOwed": false,
+      "usageLimit": {
+        "diagnostic": "Failed to authenticate: OAuth session expired and could not be refreshed",
+        "kind": "Unspecified",
+        "provider": "claude",
+        "recovery": "UserAction",
+        "resetsAtMs": null
+      }
+    },
+    "error-kind-authentication_failed": {
+      "diagnostic": "Failed to authenticate: OAuth session expired and could not be refreshed",
+      "signIn": true
+    },
+    "error-kind-billing_error": {
+      "leavesWorkOwed": false,
+      "usageLimit": {
+        "diagnostic": "Failed to authenticate: OAuth session expired and could not be refreshed",
+        "kind": "Unspecified",
+        "provider": "claude",
+        "recovery": "UserAction",
+        "resetsAtMs": null
+      }
+    },
+    "error-kind-empty": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"x\")) }"
+    },
+    "error-kind-number": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"x\")) }"
+    },
+    "error-kind-oauth_org_not_allowed": {
+      "diagnostic": "Failed to authenticate: OAuth session expired and could not be refreshed",
+      "signIn": true
+    },
+    "error-kind-overloaded": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-rate_limit": {
+      "leavesWorkOwed": false,
+      "usageLimit": {
+        "diagnostic": "Failed to authenticate: OAuth session expired and could not be refreshed",
+        "kind": "Unspecified",
+        "provider": "claude",
+        "recovery": "Unknown",
+        "resetsAtMs": null
+      }
+    },
+    "error-kind-server_error": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-wrong-code": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32602, diagnostic: Some(ProviderDiagnostic(\"x\")) }"
+    },
+    "internal-no-data": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"something else failed\")) }"
+    },
+    "invalid-params": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32602, diagnostic: Some(ProviderDiagnostic(\"bad params\")) }"
+    },
+    "plain-failure": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"boom\")) }"
+    }
+  },
+  "codex": {
+    "acp-auth-required": {
+      "diagnostic": "Authentication required",
+      "signIn": true
+    },
+    "acp-auth-required-bare": {
+      "diagnostic": null,
+      "signIn": true
+    },
+    "claude-action-prefix": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Your org is out of usage · add funds to continue\")) }"
+    },
+    "claude-credits": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"buy\")) }"
+    },
+    "claude-credits-billing": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"pay\")) }"
+    },
+    "claude-credits-on-hold": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"pay\")) }"
+    },
+    "claude-other-text": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"something else failed\")) }"
+    },
+    "claude-overage": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"slow\")) }"
+    },
+    "claude-prefix-no-observed": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"You've hit your weekly limit\")) }"
+    },
+    "claude-prefix-wrong-code": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32001, diagnostic: Some(ProviderDiagnostic(\"You've hit your weekly limit\")) }"
+    },
+    "claude-reached-prefix": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"You've reached your five-hour limit\")) }"
+    },
+    "claude-reset-earliest": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: None }"
+    },
+    "claude-reset-latest": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: None }"
+    },
+    "claude-reset-past": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: None }"
+    },
+    "claude-reset-unparseable": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: None }"
+    },
+    "claude-warning": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"ok\")) }"
+    },
+    "claude-weekly-prefix": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"You've hit your weekly limit\")) }"
+    },
+    "codex-429": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-context-window": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-http-503": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-http-null": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-overloaded": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-rate-limit": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-session-budget": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-stream-401": {
+      "diagnostic": "limit",
+      "signIn": true
+    },
+    "codex-unauthorized": {
+      "diagnostic": "limit",
+      "signIn": true
+    },
+    "codex-unauthorized-message": {
+      "diagnostic": "limit",
+      "signIn": true
+    },
+    "codex-unauthorized-retry": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-usage-limit": {
+      "leavesWorkOwed": false,
+      "usageLimit": {
+        "diagnostic": "limit",
+        "kind": "Unspecified",
+        "provider": "codex",
+        "recovery": "Unknown",
+        "resetsAtMs": null
+      }
+    },
+    "codex-usage-limit-retry": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "error-kind-account_on_hold": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-authentication_failed": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-billing_error": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-empty": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"x\")) }"
+    },
+    "error-kind-number": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"x\")) }"
+    },
+    "error-kind-oauth_org_not_allowed": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-overloaded": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-rate_limit": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-server_error": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-wrong-code": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32602, diagnostic: Some(ProviderDiagnostic(\"x\")) }"
+    },
+    "internal-no-data": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"something else failed\")) }"
+    },
+    "invalid-params": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32602, diagnostic: Some(ProviderDiagnostic(\"bad params\")) }"
+    },
+    "plain-failure": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"boom\")) }"
+    }
+  },
+  "kiro": {
+    "acp-auth-required": {
+      "diagnostic": "Authentication required",
+      "signIn": true
+    },
+    "acp-auth-required-bare": {
+      "diagnostic": null,
+      "signIn": true
+    },
+    "claude-action-prefix": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Your org is out of usage · add funds to continue\")) }"
+    },
+    "claude-credits": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"buy\")) }"
+    },
+    "claude-credits-billing": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"pay\")) }"
+    },
+    "claude-credits-on-hold": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"pay\")) }"
+    },
+    "claude-other-text": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"something else failed\")) }"
+    },
+    "claude-overage": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"slow\")) }"
+    },
+    "claude-prefix-no-observed": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"You've hit your weekly limit\")) }"
+    },
+    "claude-prefix-wrong-code": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32001, diagnostic: Some(ProviderDiagnostic(\"You've hit your weekly limit\")) }"
+    },
+    "claude-reached-prefix": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"You've reached your five-hour limit\")) }"
+    },
+    "claude-reset-earliest": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: None }"
+    },
+    "claude-reset-latest": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: None }"
+    },
+    "claude-reset-past": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: None }"
+    },
+    "claude-reset-unparseable": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: None }"
+    },
+    "claude-warning": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"ok\")) }"
+    },
+    "claude-weekly-prefix": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"You've hit your weekly limit\")) }"
+    },
+    "codex-429": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-context-window": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-http-503": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-http-null": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-overloaded": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-rate-limit": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-session-budget": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-stream-401": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-unauthorized": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-unauthorized-message": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-unauthorized-retry": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-usage-limit": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-usage-limit-retry": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "error-kind-account_on_hold": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-authentication_failed": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-billing_error": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-empty": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"x\")) }"
+    },
+    "error-kind-number": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"x\")) }"
+    },
+    "error-kind-oauth_org_not_allowed": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-overloaded": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-rate_limit": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-server_error": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-wrong-code": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32602, diagnostic: Some(ProviderDiagnostic(\"x\")) }"
+    },
+    "internal-no-data": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"something else failed\")) }"
+    },
+    "invalid-params": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32602, diagnostic: Some(ProviderDiagnostic(\"bad params\")) }"
+    },
+    "plain-failure": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"boom\")) }"
+    }
+  },
+  "opencode": {
+    "acp-auth-required": {
+      "diagnostic": "Authentication required",
+      "signIn": true
+    },
+    "acp-auth-required-bare": {
+      "diagnostic": null,
+      "signIn": true
+    },
+    "claude-action-prefix": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Your org is out of usage · add funds to continue\")) }"
+    },
+    "claude-credits": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"buy\")) }"
+    },
+    "claude-credits-billing": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"pay\")) }"
+    },
+    "claude-credits-on-hold": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"pay\")) }"
+    },
+    "claude-other-text": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"something else failed\")) }"
+    },
+    "claude-overage": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"slow\")) }"
+    },
+    "claude-prefix-no-observed": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"You've hit your weekly limit\")) }"
+    },
+    "claude-prefix-wrong-code": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32001, diagnostic: Some(ProviderDiagnostic(\"You've hit your weekly limit\")) }"
+    },
+    "claude-reached-prefix": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"You've reached your five-hour limit\")) }"
+    },
+    "claude-reset-earliest": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: None }"
+    },
+    "claude-reset-latest": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: None }"
+    },
+    "claude-reset-past": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: None }"
+    },
+    "claude-reset-unparseable": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: None }"
+    },
+    "claude-warning": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"ok\")) }"
+    },
+    "claude-weekly-prefix": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"You've hit your weekly limit\")) }"
+    },
+    "codex-429": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-context-window": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-http-503": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-http-null": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-overloaded": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-rate-limit": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-session-budget": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-stream-401": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-unauthorized": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-unauthorized-message": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-unauthorized-retry": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-usage-limit": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "codex-usage-limit-retry": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"limit\")) }"
+    },
+    "error-kind-account_on_hold": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-authentication_failed": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-billing_error": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-empty": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"x\")) }"
+    },
+    "error-kind-number": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"x\")) }"
+    },
+    "error-kind-oauth_org_not_allowed": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-overloaded": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-rate_limit": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-server_error": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Failed to authenticate: OAuth session expired and could not be refreshed\")) }"
+    },
+    "error-kind-wrong-code": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32602, diagnostic: Some(ProviderDiagnostic(\"x\")) }"
+    },
+    "internal-no-data": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"something else failed\")) }"
+    },
+    "invalid-params": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32602, diagnostic: Some(ProviderDiagnostic(\"bad params\")) }"
+    },
+    "plain-failure": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"boom\")) }"
+    }
+  }
+}

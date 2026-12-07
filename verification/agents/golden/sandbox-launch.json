@@ -1,0 +1,212 @@
+{
+  "claude": {
+    "configFile": null,
+    "spec": {
+      "agent": "claude",
+      "arguments": [],
+      "copyOut": [
+        "projects/**/*.jsonl"
+      ],
+      "executable": "/opt/nessa/agents/claude/claude-agent-acp",
+      "fingerprint": "5335467a92ae447142c0c9182d08deb2f914fd4dae402f68e6ccf87def6c3920",
+      "identityEnvironment": {
+        "ANTHROPIC_BASE_URL": [
+          {
+            "placeholder": "ModelBaseUrl"
+          },
+          {
+            "literal": "/anthropic"
+          }
+        ],
+        "CLAUDE_CONFIG_DIR": [
+          {
+            "literal": "/var/lib/nessa/agents/claude"
+          }
+        ]
+      },
+      "nativeHome": {
+        "path": "/var/lib/nessa/agents/claude",
+        "variable": "CLAUDE_CONFIG_DIR"
+      },
+      "provider": "anthropic",
+      "removedCredentials": [
+        "ANTHROPIC_API_KEY",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "ANTHROPIC_AUTH_TOKEN"
+      ],
+      "runtimeEnvironment": {
+        "CLAUDE_CODE_API_KEY_HELPER_TTL_MS": [
+          {
+            "literal": "5000"
+          }
+        ],
+        "DISABLE_ERROR_REPORTING": [
+          {
+            "literal": "1"
+          }
+        ],
+        "DISABLE_TELEMETRY": [
+          {
+            "literal": "1"
+          }
+        ],
+        "GIT_CONFIG_COUNT": [
+          {
+            "literal": "1"
+          }
+        ],
+        "GIT_CONFIG_KEY_0": [
+          {
+            "literal": "http.proxy"
+          }
+        ],
+        "GIT_CONFIG_VALUE_0": [
+          {
+            "placeholder": "EgressProxy"
+          }
+        ],
+        "HTTPS_PROXY": [
+          {
+            "placeholder": "EgressProxy"
+          }
+        ],
+        "HTTP_PROXY": [
+          {
+            "placeholder": "EgressProxy"
+          }
+        ],
+        "NESSA_TOKEN_HELPER": [
+          {
+            "placeholder": "TokenHelper"
+          }
+        ],
+        "NO_PROXY": [
+          {
+            "literal": "127.0.0.1,localhost"
+          }
+        ],
+        "http_proxy": [
+          {
+            "placeholder": "EgressProxy"
+          }
+        ],
+        "https_proxy": [
+          {
+            "placeholder": "EgressProxy"
+          }
+        ],
+        "no_proxy": [
+          {
+            "literal": "127.0.0.1,localhost"
+          }
+        ]
+      },
+      "session": {
+        "agent": "claude",
+        "apiKeyHelper": [
+          {
+            "literal": "\"$NESSA_TOKEN_HELPER\" anthropic"
+          }
+        ]
+      },
+      "version": "0.76.0"
+    }
+  },
+  "codex": {
+    "configFile": "model_provider = \"nessa\"\nweb_search = \"disabled\"\n\n[model_providers.nessa]\nname = \"nessa\"\nbase_url = \"<ModelBaseUrl>/openai/v1\"\nwire_api = \"responses\"\nrequires_openai_auth = false\n\n[model_providers.nessa.auth]\ncommand = \"<TokenHelper>\"\nargs = [\"openai\"]\nrefresh_interval_ms = 5000\n",
+    "spec": {
+      "agent": "codex",
+      "arguments": [],
+      "copyOut": [
+        "sessions/**/*.jsonl"
+      ],
+      "executable": "/opt/nessa/agents/codex/codex-acp",
+      "fingerprint": "924f3c0319fa2cc7bcf2e3352ede459d7cf0835c67accf312452071adc55d7bf",
+      "identityEnvironment": {
+        "CODEX_HOME": [
+          {
+            "literal": "/var/lib/nessa/agents/codex"
+          }
+        ]
+      },
+      "nativeHome": {
+        "path": "/var/lib/nessa/agents/codex",
+        "variable": "CODEX_HOME"
+      },
+      "provider": "openai",
+      "removedCredentials": [
+        "OPENAI_API_KEY",
+        "CODEX_API_KEY"
+      ],
+      "runtimeEnvironment": {
+        "GIT_CONFIG_COUNT": [
+          {
+            "literal": "1"
+          }
+        ],
+        "GIT_CONFIG_KEY_0": [
+          {
+            "literal": "http.proxy"
+          }
+        ],
+        "GIT_CONFIG_VALUE_0": [
+          {
+            "placeholder": "EgressProxy"
+          }
+        ],
+        "HTTPS_PROXY": [
+          {
+            "placeholder": "EgressProxy"
+          }
+        ],
+        "HTTP_PROXY": [
+          {
+            "placeholder": "EgressProxy"
+          }
+        ],
+        "NO_PROXY": [
+          {
+            "literal": "127.0.0.1,localhost"
+          }
+        ],
+        "http_proxy": [
+          {
+            "placeholder": "EgressProxy"
+          }
+        ],
+        "https_proxy": [
+          {
+            "placeholder": "EgressProxy"
+          }
+        ],
+        "no_proxy": [
+          {
+            "literal": "127.0.0.1,localhost"
+          }
+        ]
+      },
+      "session": {
+        "agent": "codex",
+        "authArgs": [
+          "openai"
+        ],
+        "authCommand": [
+          {
+            "placeholder": "TokenHelper"
+          }
+        ],
+        "baseUrl": [
+          {
+            "placeholder": "ModelBaseUrl"
+          },
+          {
+            "literal": "/openai/v1"
+          }
+        ],
+        "codexDelivery": "configFile",
+        "refreshIntervalMs": 5000
+      },
+      "version": "1.12.0"
+    }
+  }
+}

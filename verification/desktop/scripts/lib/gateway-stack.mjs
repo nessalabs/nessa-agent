@@ -92,14 +92,17 @@ export async function panelTarget(stack, fields = {}) {
 }
 
 const recorder = join(repoRoot, "scripts/mcp-test-server/acp-recorder.mjs")
+const launchRecorder = join(repoRoot, "scripts/mcp-test-server/acp-launch-recorder.mjs")
 
 /**
  * How the gateway starts the scripted agent as `agent`'s runtime, and how it
  * starts `mcptest`. `tool` is the recorded-frame default; `scenario` is a
  * scenario file, and the two are not combined. With `evidence`, both
  * processes are wrapped so the run keeps `acp.jsonl` and `mcp.jsonl` (the
- * same direction names the live check records). Always signed out: the
- * scripted agent reads no credential.
+ * same direction names the live check records). With `launch`, a directory,
+ * the agent alone is wrapped by `acp-launch-recorder.mjs`, each process
+ * logging how it was started and its frames to a file of its own there.
+ * Always signed out: the scripted agent reads no credential.
  */
 /** The agents that launch as their own binary and sign in with a key Nessa keeps. */
 const keyed = ["opencode", "kiro"]
@@ -113,6 +116,7 @@ export function scriptedLaunch(
     nativeContext,
     refusals,
     holdsAsks,
+    launch,
     model = MODELS[agent],
   } = {},
 ) {
@@ -151,6 +155,12 @@ export function scriptedLaunch(
       command: process.execPath,
       args: [recorder, mcpLog, process.execPath, serverScript],
     }
+  }
+  if (launch) {
+    mkdirSync(launch, { recursive: true })
+    const marker = join(launch, "launches")
+    writeFileSync(marker, "")
+    stagedRuntime = [launchRecorder, marker, process.execPath, script]
   }
   const argv = [process.execPath, ...stagedRuntime, ...semanticArgs]
   return {

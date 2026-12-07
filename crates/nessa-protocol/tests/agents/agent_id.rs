@@ -54,3 +54,23 @@ fn an_unknown_name_is_never_resolved_to_some_other_agent() {
         assert_eq!(AgentId::parse(name), None, "{name:?}");
     }
 }
+
+#[path = "../../../../verification/agents/golden.rs"]
+mod golden;
+
+/// AGENT-003 (e): every agent keeps the name and provider name stored records
+/// and the wire already carry, in listing order.
+#[test]
+fn spec_agent_003_golden_unchanged_agent_names() {
+    let agents: Vec<serde_json::Value> = AgentId::ALL
+        .iter()
+        .map(|agent| {
+            serde_json::json!({
+                "name": agent.name(),
+                "providerName": agent.provider_name(),
+                "needsSignIn": agent.needs_sign_in(),
+            })
+        })
+        .collect();
+    golden::assert_golden("agent-names.json", &serde_json::Value::Array(agents));
+}

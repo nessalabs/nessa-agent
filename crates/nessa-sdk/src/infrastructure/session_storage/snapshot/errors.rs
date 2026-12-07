@@ -885,3 +885,7 @@ mod unknown_app_tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/infrastructure/session_storage/snapshot/stored_golden.rs"]
+mod stored_golden;

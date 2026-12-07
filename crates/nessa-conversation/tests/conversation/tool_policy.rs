@@ -354,3 +354,25 @@ fn one_evaluator_decides_each_grant_by_the_rules_it_holds_now() {
         );
     }
 }
+
+#[path = "../../../../verification/agents/golden.rs"]
+mod golden;
+
+/// AGENT-003 (e): permission rules keep comparing the source names stored
+/// policies already use.
+#[test]
+fn spec_agent_003_golden_unchanged_permission_rule_sources() {
+    let sources: Vec<serde_json::Value> = [
+        ToolSource::Claude,
+        ToolSource::Codex,
+        ToolSource::OpenCode,
+        ToolSource::Gateway,
+    ]
+    .into_iter()
+    .map(|kind| serde_json::Value::from(source(kind)))
+    .collect();
+    golden::assert_golden(
+        "permission-rule-sources.json",
+        &serde_json::Value::Array(sources),
+    );
+}
