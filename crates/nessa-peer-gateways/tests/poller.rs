@@ -71,7 +71,7 @@ fn only_a_synced_focused_follow_gets_one_short_retry_on_transport_loss() {
     ] {
         assert_eq!(
             Unread::Status(failed_status).retry_pace(Some(SyncState::Unreachable), focus),
-            Pace::Unreachable
+            Pace::StatusUnreachable
         );
     }
 }
@@ -99,10 +99,14 @@ fn a_focused_peer_retries_early_without_spending_its_original_retry() {
             (Pace::Unreachable, attempt_at + 100),
             (Pace::ProbeDeferred, original_at),
         ] {
-            let mut due = Due {
-                reconnect: Some(early),
-                ..Due::new(attempt_at)
-            };
+            let mut due = Due::new(dropped_at);
+            due.reschedule(
+                &POLICY,
+                dropped_at,
+                Pace::Reconnect(public_intent()),
+                || draw,
+            );
+            assert!(due.start(attempt_at).is_some());
             due.reschedule(&POLICY, finished_at, miss, || {
                 panic!("keeps the original jitter")
             });
@@ -115,6 +119,79 @@ fn a_focused_peer_retries_early_without_spending_its_original_retry() {
             assert_eq!((due.at, due.failures), (original_at + 180_000, 2));
         }
     }
+}
+
+#[test]
+fn a_pinned_status_miss_spreads_bounded_probes_until_the_original_retry() {
+    let unreachable = Some(SyncState::Unreachable);
+    let missed_probe = Unread::Status(NativeClientError::Handshake(
+        PairingCryptoError::InvalidProof,
+    ))
+    .retry_pace(unreachable, || None);
+
+    for (draw, first, spacing, original) in [
+        (LOW, 200, 500, 3_000),
+        (MIDDLE, 250, 625, 3_750),
+        (HIGH, 300, 750, 4_500),
+    ] {
+        let dropped_at = 10_000;
+        let mut due = Due::new(dropped_at);
+        due.reschedule(
+            &POLICY,
+            dropped_at,
+            Pace::Reconnect(public_intent()),
+            || draw,
+        );
+        for attempt in 0..6 {
+            let at = dropped_at + first + attempt * spacing;
+            assert_eq!(due.at, at, "pinned status attempt {}", attempt + 1);
+            let early = due.start(at).unwrap();
+            assert_eq!(early.original_at, dropped_at + original);
+            assert_eq!(early.intent, public_intent());
+            due.reschedule(&POLICY, at, missed_probe, || {
+                panic!("reuses the original jitter")
+            });
+            assert_eq!(due.failures, 0);
+        }
+        assert_eq!(due.at, dropped_at + original);
+        assert!(due.start(due.at).is_none());
+        due.reschedule(&POLICY, due.at, missed_probe, || MIDDLE);
+        assert_eq!((due.at, due.failures), (dropped_at + original + 60_000, 1));
+    }
+}
+
+#[test]
+fn a_slow_miss_gets_spacing_from_completion_and_cannot_push_out_the_original_retry() {
+    let missed_probe = Unread::Status(NativeClientError::Io(ErrorKind::ConnectionRefused))
+        .retry_pace(Some(SyncState::Unreachable), || None);
+    let mut due = Due::new(0);
+    due.reschedule(&POLICY, 0, Pace::Reconnect(public_intent()), || MIDDLE);
+    assert_eq!(due.start(250).unwrap().original_at, 3_750);
+    due.reschedule(&POLICY, 1_100, missed_probe, || {
+        panic!("reuses the original jitter")
+    });
+    assert_eq!(due.at, 1_725);
+    assert_eq!(due.start(due.at).unwrap().original_at, 3_750);
+    due.reschedule(&POLICY, 3_300, missed_probe, || {
+        panic!("keeps the original jitter")
+    });
+    assert_eq!(due.at, 3_750);
+    assert!(due.start(due.at).is_none());
+}
+
+#[test]
+fn closing_focus_during_a_retry_series_keeps_only_the_original_retry() {
+    let mut due = Due::new(0);
+    due.reschedule(&POLICY, 0, Pace::Reconnect(public_intent()), || MIDDLE);
+    assert!(due.start(250).is_some());
+    due.reschedule(&POLICY, 250, Pace::StatusUnreachable, || MIDDLE);
+    assert_eq!(due.at, 875);
+    assert!(due.start(due.at).is_some());
+    due.reschedule(&POLICY, 875, Pace::ProbeDeferred, || {
+        panic!("keeps the original jitter")
+    });
+    assert_eq!((due.at, due.failures), (3_750, 0));
+    assert!(due.start(due.at).is_none());
 }
 
 #[test]
@@ -154,104 +231,168 @@ fn a_peer_first_admitted_at_the_original_due_time_gets_the_regular_attempt() {
 
 #[tokio::test]
 async fn an_early_status_handshake_can_close_or_stall_without_spending_the_original_retry() {
-    use tokio::io::AsyncReadExt;
-    for stalls in [false, true] {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let clock = Arc::new(Manual(AtomicU64::new(250)));
-        let root = tempfile::tempdir().unwrap();
-        let storage = root.path().join("gateway");
-        let peers = std::path::Path::new("peers");
-        nessa_local_storage::create_directory(&storage).unwrap();
-        nessa_local_storage::create_directory_beneath(&storage, peers).unwrap();
-        let wall = Arc::new(Ticks(AtomicU64::new(1)));
-        let records = Arc::new(
-            PeerRecords::open(
-                &storage,
-                peers,
-                Arc::new(SavedKey),
-                AudienceId::new("gateway").unwrap(),
-                wall.clone(),
-            )
-            .unwrap(),
-        );
-        let peer =
-            NativeIdentity::restore(PrivateKeyMaterial::new(zeroize::Zeroizing::new([8; 32])))
-                .unwrap();
-        let slot = records.enrolling(address, None);
-        let intent = public_intent();
-        slot.save_pending(&saved_key(), &peer.public_spki(), intent, None)
-            .unwrap();
-        slot.save_credential(
-            &CredentialId::new("credential").unwrap(),
-            &ResourceId::new("receiver").unwrap(),
-            intent,
-        )
-        .unwrap();
-        let [PeerEntry::Readable(record)] = <[PeerEntry; 1]>::try_from(records.list().unwrap())
-            .ok()
-            .unwrap()
-        else {
-            panic!("expected a readable active peer");
-        };
-        let entropy: EnrollmentEntropySource =
-            Arc::new(|| Box::new(nessa_auth::adapters::pairing::OsEntropy));
-        let (_stop, stopped) = watch::channel(false);
-        let shared = Shared {
-            commands: Arc::new(PeerCommands::new(
-                records,
-                clock.clone(),
-                Arc::new(FollowEvidence::default()),
-                Arc::new(crate::infrastructure::TcpPeerConnector),
-                entropy.clone(),
-            )),
-            inputs: PollInputs {
-                policy: POLICY,
-                wall,
-                entropy,
-                transcript_advanced: None,
-            },
-            stopped,
-        };
-        let mut due = Due::new(0);
-        due.reschedule(&POLICY, 0, Pace::Reconnect(intent), || MIDDLE);
-        let early = due.start(clock.0.load(Ordering::SeqCst)).unwrap();
-        let cycle = CycleStop::new();
+    for reply in [ProbeReply::Closed, ProbeReply::Stalled] {
+        early_status_reply(reply).await;
+    }
+}
 
-        let (advance, advanced) = tokio::sync::oneshot::channel();
-        let server = async {
-            let (mut socket, _) = listener.accept().await.unwrap();
-            if stalls {
+#[tokio::test]
+async fn a_later_retry_time_does_not_interrupt_pinned_status_on_an_earlier_probe() {
+    early_status_reply(ProbeReply::SlowStatus).await;
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum ProbeReply {
+    Closed,
+    Stalled,
+    SlowStatus,
+}
+
+async fn early_status_reply(reply: ProbeReply) {
+    use nessa_auth::adapters::pairing::NativeTransport;
+    use nessa_protocol::pairing::{
+        wire::{decode_request, encode_status, NativePairingRequest},
+        DevicePairingStatus, EnrollmentChannel,
+    };
+    use tokio::io::AsyncReadExt;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let clock = Arc::new(Manual(AtomicU64::new(250)));
+    let root = tempfile::tempdir().unwrap();
+    let storage = root.path().join("gateway");
+    let peers = std::path::Path::new("peers");
+    nessa_local_storage::create_directory(&storage).unwrap();
+    nessa_local_storage::create_directory_beneath(&storage, peers).unwrap();
+    let wall = Arc::new(Ticks(AtomicU64::new(1)));
+    let records = Arc::new(
+        PeerRecords::open(
+            &storage,
+            peers,
+            Arc::new(SavedKey),
+            AudienceId::new("gateway").unwrap(),
+            wall.clone(),
+        )
+        .unwrap(),
+    );
+    let peer =
+        NativeIdentity::restore(PrivateKeyMaterial::new(zeroize::Zeroizing::new([8; 32]))).unwrap();
+    let slot = records.enrolling(address, None);
+    let intent = public_intent();
+    slot.save_pending(&saved_key(), &peer.public_spki(), intent, None)
+        .unwrap();
+    slot.save_credential(
+        &CredentialId::new("credential").unwrap(),
+        &ResourceId::new("receiver").unwrap(),
+        intent,
+    )
+    .unwrap();
+    let [PeerEntry::Readable(record)] = <[PeerEntry; 1]>::try_from(records.list().unwrap())
+        .ok()
+        .unwrap()
+    else {
+        panic!("expected a readable active peer");
+    };
+    let entropy: EnrollmentEntropySource =
+        Arc::new(|| Box::new(nessa_auth::adapters::pairing::OsEntropy));
+    let (_stop, stopped) = watch::channel(false);
+    let shared = Shared {
+        commands: Arc::new(PeerCommands::new(
+            records,
+            clock.clone(),
+            Arc::new(FollowEvidence::default()),
+            Arc::new(crate::infrastructure::TcpPeerConnector),
+            entropy.clone(),
+        )),
+        inputs: PollInputs {
+            policy: POLICY,
+            wall,
+            entropy,
+            transcript_advanced: None,
+        },
+        stopped,
+    };
+    let mut due = Due::new(0);
+    due.reschedule(&POLICY, 0, Pace::Reconnect(intent), || MIDDLE);
+    let early = due.start(clock.0.load(Ordering::SeqCst)).unwrap();
+    let cycle = CycleStop::new();
+
+    let (advance, advanced) = tokio::sync::oneshot::channel();
+    let server = async {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        match reply {
+            ProbeReply::Closed => {}
+            ProbeReply::Stalled => {
                 socket.read_u8().await.unwrap();
                 clock.0.store(early.original_at, Ordering::SeqCst);
                 let _ = advanced.await;
             }
-        };
-        let status = async {
-            let mut changes = Vec::new();
-            let result = shared
-                .status(&record, &cycle, &mut changes, Some(early))
-                .await;
-            let _ = advance.send(());
-            assert!(changes.is_empty());
-            result
-        };
-        let (_, status) = tokio::time::timeout(Duration::from_secs(5), async {
-            tokio::join!(server, status)
-        })
-        .await
-        .expect("early status and its worker close");
-        let pace = match status {
-            Some(Err(Unread::ProbeExpired)) if stalls => Pace::ProbeDeferred,
+            ProbeReply::SlowStatus => {
+                let socket = socket.into_std().unwrap();
+                socket.set_nonblocking(false).unwrap();
+                socket
+                    .set_read_timeout(Some(Duration::from_secs(3)))
+                    .unwrap();
+                socket
+                    .set_write_timeout(Some(Duration::from_secs(3)))
+                    .unwrap();
+                let (entered, entered_status) = tokio::sync::oneshot::channel();
+                let (resume, send_status) = std::sync::mpsc::channel();
+                let worker = tokio::task::spawn_blocking(move || {
+                    let mut channel =
+                        EnrollmentChannel::new(NativeTransport::accept(socket, &peer).unwrap());
+                    let request = decode_request(&channel.receive_envelope().unwrap()).unwrap();
+                    assert!(
+                        matches!(request, NativePairingRequest::Status(found) if found == intent)
+                    );
+                    entered.send(()).unwrap();
+                    send_status.recv_timeout(Duration::from_secs(3)).unwrap();
+                    channel
+                        .send_envelope(
+                            &encode_status(intent, &DevicePairingStatus::Pending).unwrap(),
+                        )
+                        .unwrap();
+                });
+                entered_status.await.unwrap();
+                clock.0.store(1_500, Ordering::SeqCst);
+                tokio::time::sleep(WAKE_TICK * 2).await;
+                resume.send(()).unwrap();
+                worker.await.unwrap();
+            }
+        }
+    };
+    let status = async {
+        let mut changes = Vec::new();
+        let result = shared
+            .status(&record, &cycle, &mut changes, Some(early))
+            .await;
+        let _ = advance.send(());
+        assert!(changes.is_empty());
+        result
+    };
+    let (_, status) = tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(server, status)
+    })
+    .await
+    .expect("early status and its worker close");
+    let pace = match (reply, status) {
+        (ProbeReply::Stalled, Some(Err(Unread::ProbeExpired))) => Pace::ProbeDeferred,
+        (
+            ProbeReply::Closed,
             Some(Err(
                 why
                 @ Unread::Status(NativeClientError::Handshake(PairingCryptoError::InvalidProof)),
-            )) if !stalls => why.retry_pace(Some(SyncState::Unreachable), || None),
-            _ => panic!("expected early status to expire or return the incomplete TLS proof"),
-        };
-        due.reschedule(&POLICY, clock.0.load(Ordering::SeqCst), pace, || {
-            panic!("keeps the original jitter")
-        });
+            )),
+        ) => why.retry_pace(Some(SyncState::Unreachable), || None),
+        (ProbeReply::SlowStatus, Some(Ok(Status::Waiting))) => return,
+        _ => panic!("expected the scripted status outcome"),
+    };
+    due.reschedule(&POLICY, clock.0.load(Ordering::SeqCst), pace, || {
+        panic!("keeps the original jitter")
+    });
+    if reply == ProbeReply::Closed {
+        assert_eq!(due.at, 875);
+        assert_eq!(due.start(due.at).unwrap().original_at, early.original_at);
+    } else {
         assert_eq!(due.at, early.original_at);
         assert!(due.start(early.original_at).is_none());
     }

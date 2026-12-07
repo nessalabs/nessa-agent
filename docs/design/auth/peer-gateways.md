@@ -1527,15 +1527,24 @@ sequenceDiagram
   a peer is scheduled for. A peer that is due while every read slot is taken
   waits for a slot, and is not failed for it. A read stopped at a bound, or
   by an owner command, continues sooner. A synced peer whose focused chat loses
-  its transport is reported as unreachable immediately. The poller can retry
-  once after 200–300 ms while keeping the original retry due after an eighth
-  of the interval (3–4.5 s with the default interval). Both waits use the
-  same jitter draw. If finding the peer still fails, including an incomplete
-  TLS handshake, the original retry keeps its due time and failure count.
-  The original retry checks the saved pin again and backs off normally after
-  failure. Each retry rechecks the enrolled peer and its grants. Every wait
-  is on the injected monotonic clock and the jitter is drawn from injected
-  entropy.
+  its transport is reported as unreachable immediately. The poller can try
+  after 200–300 ms and make up to five further early attempts, each due
+  500–750 ms after a failed status connection ends. The first wait, spacing
+  and the original retry share one draw of jitter. The original retry keeps
+  its due time and failure count. It is due after an eighth of the interval
+  (3–4.5 s with the default interval).
+
+  Repeated early attempts are for failures to reach pinned status, which
+  include an incomplete TLS handshake. Each attempt checks the same current
+  enrollment and requires a focused chat when it takes the turn. A status
+  that reaches an enrollment result follows the regular decision for that
+  result. After an Active status, a later read failure keeps the original
+  retry and does not add an early attempt. An in-flight status or read keeps
+  the original setup deadline. A stalled connection or unavailable read
+  slot can use the time for later early attempts. The configured spacing is
+  the wait after a finished miss, before waiting for a read slot. The original
+  retry checks the saved pin again and backs off normally after failure. Every
+  wait is on the injected monotonic clock.
   `POLL_INTERVAL`, `POLL_BACKOFF_CAP`, `READ_BUDGET`, `READS_AT_ONCE` and
   `PREEMPT` are rows of [`limits.md`](../../limits.md).
 - **`peer.list` shows the reading.** Beside each pending or active peer:
@@ -1603,8 +1612,8 @@ original stop assertions are unchanged.
 | R27 | A peer kept with a relay whose address stops answering | Its status dial and its read race the address with the relay and go through the relay; the grant is read as over a direct connection | `a_peer_whose_address_stops_answering_is_read_through_its_relay`; the race itself in `crates/nessa-peer-gateways/tests/connector.rs` |
 | R28 | A peer kept with a relay whose address does not answer, and whose relay says it is not registered there; or says `NoAnswer` | `away`, backed off as `unreachable`, the cache kept; a relay's `NoAnswer` (a busy peer) or a timeout stays `unreachable` | `a_peer_whose_relay_says_it_is_offline_is_listed_away`; the relay's answer kept in `both_failing_is_the_relays_refusal` |
 | R17 | The wait after each cycle | The interval when settled, and when a peer is still pending after one soon retry; an eighth of it the first time a peer is seen pending, and when incomplete or stopped; doubling from the interval on each failure in a row; spread 80 to 120 percent; never past the cap; a failing entropy source draws the middle | `a_peer_seen_pending_is_read_again_soon_and_then_waits_the_interval`, `failures_double_the_wait_up_to_the_cap`, `jitter_spreads_a_wait_over_80_to_120_percent_and_the_cap_still_holds` |
-| R17a | A synced peer loses its transport while a chat is focused | The current enrollment may read early once, if it can start before the original retry is due. It takes the normal read slot and the peer's turn. A synced snapshot ends the early attempt and the follow stays up. | `a_focused_peer_retries_early_without_spending_its_original_retry` |
-| R17b | The early attempt fails to reach the peer, or cannot finish setting up before the original retry | The early attempt drains its worker and keeps the original deadline and failure count. The retry at that deadline backs off normally after failure. Once due, that retry may wait for the original attempt to give back its turn or for a read slot. | `a_focused_peer_retries_early_without_spending_its_original_retry`, `an_early_status_handshake_can_close_or_stall_without_spending_the_original_retry` |
+| R17a | A synced peer loses its transport while a chat is focused | The current enrollment may start an early attempt before the original retry is due. It takes the normal read slot and the peer's turn. A synced snapshot ends early setup and the follow stays up. | `a_focused_peer_retries_early_without_spending_its_original_retry` |
+| R17b | Pinned status ends with a transport failure, an early read fails after reaching Active, or early setup reaches the original deadline | A finished status transport miss can add one early attempt if the count allows it and its spacing fits before the original retry. A post-Active transport failure or exhausted deadline keeps just the original retry. The original due time and failure count stay fixed. | `a_pinned_status_miss_spreads_bounded_probes_until_the_original_retry`, `a_slow_miss_gets_spacing_from_completion_and_cannot_push_out_the_original_retry`, `an_early_status_handshake_can_close_or_stall_without_spending_the_original_retry` |
 | R17c | Focus went away or the enrollment changed before early admission, or the early read gets an enrollment, authorization or other non-transport result | Skip the early attempt if it has no matching enrollment or focus. An authenticated or other non-transport result goes through the regular reporting, audit and cadence. | `only_a_synced_focused_follow_gets_one_short_retry_on_transport_loss` |
 | R29 | One peer's connection is accepted and never speaks, and another peer is enrolled while that connection is still held | The second peer is `synced` inside a wait shorter than the handshake deadline. The first peer's held connection is the same one | `a_slow_peer_does_not_hold_up_the_others` |
 | R29b | Both peers are enrolled, approved and granted records; both authenticated record sources are held; A is released only after C's live cycle is captured, and completes its first sync before final observation | A is already `synced` without waiting for another poll interval. The same captured C read remains active, with no replacement connection. Ending C before observation fails the concurrency proof even if a retained socket count is unchanged | `a_first_sync_completed_before_observation_is_not_lost`, `an_ended_peer_read_cannot_prove_concurrent_first_sync`, `an_unfinished_a_cannot_be_hidden_by_an_ended_c` |
