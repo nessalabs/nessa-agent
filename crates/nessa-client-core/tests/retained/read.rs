@@ -1186,3 +1186,62 @@ fn request_quiet(
     let text = socket.read_text()?;
     nessa_protocol::protocol::RequestFrame::decode(&text).ok()
 }
+
+#[test]
+fn focusing_live_with_backfill_trims_two_views_and_counts_the_pending_open() {
+    use crate::read_only_sync::infrastructure::gateway::tests::session::{connect, peer, request};
+
+    let mut peers = Vec::new();
+    let mut chats = FollowedChats::default();
+    let focused = "8e024fc9-0c9d-4952-8427-bcb2b3b07f8f";
+    for conversation in [
+        focused, "quiet-1", "quiet-2", "quiet-3", "quiet-4", "quiet-5",
+    ] {
+        let (endpoint, gateway) = peer(|socket| while socket.read_text().is_some() {});
+        chats.adopt_view(conversation, connect(&endpoint));
+        chats.views.last_mut().unwrap().pending = false;
+        peers.push(gateway);
+    }
+    let (started, subscribed) = std::sync::mpsc::channel();
+    let (opening, opening_peer) = peer(move |socket| {
+        let asked = request(socket);
+        assert_eq!(asked.method, "conversation.subscribe");
+        started.send(()).unwrap();
+        while socket.read_text().is_some() {}
+    });
+    std::thread::scope(|workers| {
+        let stop = ReadStop::new();
+        let ending = Arc::new(Stopping::new(stop.clone(), Arc::new(Still), u64::MAX));
+        let mut chats = chats;
+        chats.opening = Some(
+            chat_open::PendingOpen::start(
+                workers,
+                opening.reader_access(),
+                &ending,
+                Arc::new(AtomicBool::new(false)),
+                (focused.to_owned(), "read".to_owned(), 1),
+                ConversationId::new(focused).unwrap(),
+            )
+            .unwrap(),
+        );
+        assert_eq!(
+            chats.views.len() + 1,
+            native_follow_chat_slots(false, false)
+        );
+        subscribed.recv_timeout(Duration::from_secs(3)).unwrap();
+        let slots = native_follow_chat_slots(true, true);
+        chats.trim_to_slots(slots, Some(focused));
+        assert_eq!(chats.views.len() + 1, slots);
+        assert!(chats.opening.is_some());
+        assert!(chats.views.iter().any(|view| view.conversation == focused));
+        assert!(!chats
+            .views
+            .iter()
+            .any(|view| ["quiet-4", "quiet-5"].contains(&view.conversation.as_str())));
+        stop.stop();
+    });
+    for gateway in peers {
+        gateway.join().unwrap();
+    }
+    opening_peer.join().unwrap();
+}
