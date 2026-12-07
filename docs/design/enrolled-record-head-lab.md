@@ -218,5 +218,4 @@ wake to refresh the view. Product keeps copying until explicit LivePage
 acceptance. Leaving the focused pane withdraws its lease and resumes Product
 for that scope, even while the ordinary view subscription stays warm.
 
-For the native app, select its ordinary app route to use Product after the
-pilot. For desktop, clear the follower's `desktopLiveRecord` setting.
+For the development native app, select its ordinary fixed-target Page route. For desktop, clear the follower's `desktopLiveRecord` setting.
