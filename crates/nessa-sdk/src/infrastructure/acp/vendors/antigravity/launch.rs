@@ -57,6 +57,11 @@ impl VendorWire for Antigravity {
             approval_mode: binding.preset(),
             effort_level: binding.effort(),
             servers: Arc::new([]),
+            plan: None,
+            usage: binding
+                .host()
+                .is_none()
+                .then(|| Arc::new(usage::AgyUsage::new(binding.config()))),
         }
     }
 

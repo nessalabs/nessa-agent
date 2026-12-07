@@ -32,6 +32,8 @@ fn profile(mode: ApprovalMode, effort: Option<&str>) -> AntigravityProfile {
         approval_mode: mode,
         effort_level: effort.map(|level| EffortLevel::new(level.into()).unwrap()),
         servers: ["mcptest".to_owned(), "mcp".to_owned()].into(),
+        plan: None,
+        usage: None,
     }
 }
 
@@ -186,4 +188,34 @@ fn spec_agent_020_antigravity_model_and_thinking_model_change_refuses_other_mode
         profile.change_model("<session-1>", &carbon).unwrap();
         assert!(profile.confirm_model(&reply, &carbon).is_err(), "{mode}");
     }
+}
+
+#[test]
+fn spec_agent_021_antigravity_limit_plan_row_names_the_recorded_plan() {
+    let mut profile = profile(ApprovalMode::Ask, None);
+    assert_eq!(profile.account_plan(), None);
+    profile.session_opened(&recorded()["frames"]["sessionNew"]);
+    let plan = profile.account_plan().unwrap();
+    assert_eq!(plan.name(), "Google AI Pro");
+    assert_eq!(
+        plan.upgrade_url(),
+        Some("https://antigravity.google/g1-upgrade")
+    );
+}
+
+#[test]
+fn spec_agent_021_antigravity_limit_plan_row_keeps_only_an_https_upgrade_link() {
+    for (url, kept) in [
+        ("https://antigravity.google/g1-upgrade", true),
+        ("http://antigravity.google/g1-upgrade", false),
+        ("javascript:alert(1)", false),
+        ("https://", false),
+        ("https:///path", false),
+        ("https://example.com/a b", false),
+    ] {
+        let plan = AccountPlan::new("Google AI Pro", Some(url)).unwrap();
+        assert_eq!(plan.upgrade_url().is_some(), kept, "{url}");
+    }
+    assert!(AccountPlan::new("  ", None).is_none());
+    assert!(AccountPlan::new(&"x".repeat(81), None).is_none());
 }

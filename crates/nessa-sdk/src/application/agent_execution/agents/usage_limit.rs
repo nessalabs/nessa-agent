@@ -49,6 +49,59 @@ pub enum UsageLimitRecovery {
     Unknown,
 }
 
+/// The plan of the account that hit the limit, as the agent reported it, and
+/// where the person can upgrade it. The limit row shows it; nothing decides on it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountPlan {
+    name: String,
+    upgrade_url: Option<String>,
+}
+
+impl AccountPlan {
+    /// The longest plan name kept, in characters.
+    pub const MAX_NAME_CHARS: usize = 80;
+    /// The longest upgrade link kept, in bytes.
+    pub const MAX_URL_BYTES: usize = 512;
+
+    /// A plan from what the agent reported. A blank or overlong name is no
+    /// plan; an upgrade link that is not a plain `https` URL is dropped.
+    pub fn new(name: &str, upgrade_url: Option<&str>) -> Option<Self> {
+        let name = name.trim();
+        if name.is_empty()
+            || name.chars().count() > Self::MAX_NAME_CHARS
+            || name.chars().any(char::is_control)
+        {
+            return None;
+        }
+        Some(Self {
+            name: name.to_owned(),
+            upgrade_url: upgrade_url
+                .filter(|url| Self::upgrade_url_kept(url))
+                .map(str::to_owned),
+        })
+    }
+
+    /// Whether `url` is a link the limit row may open: `https`, a host, no
+    /// spaces or control characters, inside the length bound.
+    pub fn upgrade_url_kept(url: &str) -> bool {
+        url.len() <= Self::MAX_URL_BYTES
+            && url
+                .strip_prefix("https://")
+                .is_some_and(|rest| !rest.is_empty() && !rest.starts_with('/'))
+            && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+    }
+
+    /// The plan's name, such as "Google AI Pro".
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Where the person can upgrade the plan.
+    pub fn upgrade_url(&self) -> Option<&str> {
+        self.upgrade_url.as_deref()
+    }
+}
+
 /// One usage-limit failure. `resets_at_ms` is set only for [`UsageLimitRecovery::TimedReset`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UsageLimit {
@@ -57,6 +110,8 @@ pub struct UsageLimit {
     recovery: UsageLimitRecovery,
     resets_at_ms: Option<u64>,
     diagnostic: Option<ProviderDiagnostic>,
+    /// Boxed so the plan does not grow every [`AgentError`](super::AgentError).
+    plan: Option<Box<AccountPlan>>,
 }
 
 impl UsageLimit {
@@ -73,6 +128,7 @@ impl UsageLimit {
             recovery: UsageLimitRecovery::TimedReset,
             resets_at_ms: Some(resets_at_ms),
             diagnostic,
+            plan: None,
         }
     }
 
@@ -88,6 +144,7 @@ impl UsageLimit {
             recovery: UsageLimitRecovery::UserAction,
             resets_at_ms: None,
             diagnostic,
+            plan: None,
         }
     }
 
@@ -103,6 +160,7 @@ impl UsageLimit {
             recovery: UsageLimitRecovery::Unknown,
             resets_at_ms: None,
             diagnostic,
+            plan: None,
         }
     }
 
@@ -160,5 +218,16 @@ impl UsageLimit {
     /// Bounded provider prose. It does not choose the recovery.
     pub fn diagnostic(&self) -> Option<&ProviderDiagnostic> {
         self.diagnostic.as_ref()
+    }
+
+    /// The plan of the account that hit the limit, when the agent reports one.
+    pub fn plan(&self) -> Option<&AccountPlan> {
+        self.plan.as_deref()
+    }
+
+    /// This limit naming the account's plan.
+    pub fn with_plan(mut self, plan: Option<AccountPlan>) -> Self {
+        self.plan = plan.map(Box::new);
+        self
     }
 }

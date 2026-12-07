@@ -28,6 +28,9 @@ impl ErrorReading for Claude {
     fn usage_limit(&self, frame: &UsageLimitFrame<'_>) -> Option<UsageLimit> {
         errors::usage_limit(frame)
     }
+    fn reads_usage(&self, _frame: &UsageLimitFrame<'_>) -> bool {
+        false
+    }
     fn rate_limit_report<'a>(&self, update: &'a Value) -> Option<&'a Value> {
         update
             .get("_meta")

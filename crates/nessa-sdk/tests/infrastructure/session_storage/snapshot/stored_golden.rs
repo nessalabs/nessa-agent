@@ -26,3 +26,26 @@ fn spec_agent_003_golden_unchanged_saved_usage_limit_provider() {
     }
     golden::assert_golden("saved-usage-limit-provider.json", &Value::Object(spellings));
 }
+
+#[test]
+fn spec_agent_021_antigravity_limit_plan_row_the_plan_is_saved_with_the_limit() {
+    use super::SavedAccountPlan;
+    use crate::application::agent_execution::agents::AccountPlan;
+    let plan = AccountPlan::new(
+        "Google AI Pro",
+        Some("https://antigravity.google/g1-upgrade"),
+    )
+    .unwrap();
+    let saved = serde_json::to_value(SavedAccountPlan::from(&plan)).unwrap();
+    assert_eq!(
+        saved,
+        serde_json::json!({"name": "Google AI Pro", "upgrade_url": "https://antigravity.google/g1-upgrade"})
+    );
+    let back: SavedAccountPlan = serde_json::from_value(saved).unwrap();
+    assert_eq!(back.restore().unwrap(), plan);
+    let tampered: SavedAccountPlan = serde_json::from_value(
+        serde_json::json!({"name": "Google AI Pro", "upgrade_url": "http://example.com"}),
+    )
+    .unwrap();
+    assert!(tampered.restore().is_err());
+}

@@ -1,6 +1,7 @@
+use super::executions::usage_limit::UsageRead;
 use super::sessions::AcpConfig;
 use super::wire::ErrorReading;
-use crate::application::agent_execution::agents::AgentError;
+use crate::application::agent_execution::agents::{AccountPlan, AgentError};
 use crate::application::agent_execution::executions::ExecutionRequest;
 use crate::application::agent_execution::providers::{
     ApprovalMode, ModelChangeTiming, NativeHookSuppressionCapability, PermissionDenialCapability,
@@ -228,6 +229,21 @@ pub(crate) trait AcpProfile: Send + Sync + 'static {
     /// A selection request is about to be sent: what the agent reported
     /// before it no longer describes the session the answer will.
     fn selection_sent(&mut self) {}
+    /// Take in the agent's answer to `session/new` or `session/load` before it
+    /// is checked: a profile keeps what the session reports about its
+    /// account here.
+    fn session_opened(&mut self, _result: &Value) {}
+    /// The plan of the account this session runs on, which a usage limit
+    /// from it names.
+    fn account_plan(&self) -> Option<AccountPlan> {
+        None
+    }
+    /// The agent's own usage read, for an agent whose limit errors carry no
+    /// window ([`ErrorReading::reads_usage`]). `None` makes such a limit
+    /// Unknown.
+    fn usage_port(&self) -> Option<std::sync::Arc<dyn UsageRead>> {
+        None
+    }
     fn validate_execution(
         &self,
         input: &ExecutionRequest,
