@@ -1250,6 +1250,7 @@ fn a_pending_product_subscribe_does_not_delay_the_next_grant_frame() {
 
     const CHAT: &str = "e8b0a286-25bb-4992-b55b-77a23b2ba884";
     const UNRELATED: &str = "9cc1fd07-02d9-47d5-8b63-9eaa879b1d9c";
+    #[cfg(not(feature = "joined-record-pilot"))]
     const HEADS_FOR_INITIAL_COPY: usize = 3;
     const CONTROL_DEADLINE: Duration = Duration::from_secs(2);
 
@@ -1293,7 +1294,15 @@ fn a_pending_product_subscribe_does_not_delay_the_next_grant_frame() {
         };
         let mut grants = accept();
         thread::scope(|workers| {
+            #[cfg(feature = "joined-record-pilot")]
+            let copy_scope = scope.clone();
             workers.spawn(move || {
+                #[cfg(feature = "joined-record-pilot")]
+                {
+                    let mut copy = accept();
+                    let read = request_for_head(&mut copy, CHAT);
+                    answer_empty_records_head(&mut copy, read, &copy_scope);
+                }
                 let mut chat = accept();
                 let opened = request(&mut chat);
                 assert_eq!(opened.method, product_method::CONVERSATION_SUBSCRIBE);
@@ -1307,6 +1316,7 @@ fn a_pending_product_subscribe_does_not_delay_the_next_grant_frame() {
             grant_frame(&mut grants, 1, None);
             initial_synced_at_peer.recv_timeout(TEST_IO_BUDGET).unwrap();
             grant_frame(&mut grants, 2, Some((CHAT, false)));
+            #[cfg(not(feature = "joined-record-pilot"))]
             for _ in 0..HEADS_FOR_INITIAL_COPY {
                 let read = request_for_head(&mut grants, CHAT);
                 answer_empty_records_head(&mut grants, read, &scope);
@@ -1421,3 +1431,6 @@ fn grant_frame(socket: &mut PeerSocket, position: usize, entry: Option<(&str, bo
         ),
     );
 }
+
+#[path = "grant_history.rs"]
+mod grant_history;

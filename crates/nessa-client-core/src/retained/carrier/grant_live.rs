@@ -1,6 +1,7 @@
 use super::*;
 use crate::protected::DeadlineStream;
 use crate::read_only_sync::application::driver::finish_records;
+use crate::read_only_sync::infrastructure::cache::CheckpointAccess;
 use crate::retained::CachedProgress;
 use nessa_sync::replication::application::{OpenRecordSource, ReplicaStore};
 use nessa_sync::replication::domain::{
@@ -508,10 +509,27 @@ impl RetainedCache {
         if revision != pending.grant_revision || saved != pending.saved {
             return Ok(None);
         }
-        let expected = Checkpoint::new(saved.scope, saved.downloaded);
+        self.publish_record_plan(
+            scope,
+            saved.downloaded,
+            CheckpointAccess::Held,
+            stop,
+            validate,
+        )
+    }
+
+    pub(in crate::retained) fn publish_record_plan(
+        &mut self,
+        scope: &Scope,
+        after: u64,
+        access: CheckpointAccess,
+        stop: &ReadStop,
+        validate: impl FnOnce(&Checkpoint) -> Result<(u64, Option<CommitPlan>), SyncError>,
+    ) -> Result<Option<u64>, ReadFailure> {
+        let expected = Checkpoint::new(scope.clone(), after);
         let refused = Cell::new(false);
         let result = {
-            let mut records = self.cache.records_with_admission(|_| {
+            let mut records = self.cache.records_with_admission_mode(access, |_| {
                 let gate = stop.publication_lock();
                 if stop.is_stopped() {
                     refused.set(true);
@@ -520,8 +538,11 @@ impl RetainedCache {
                 Ok(gate)
             });
             let page = (|| {
-                let loaded = records.load(scope).map_err(SyncError::Store)?;
-                if loaded.as_ref() != Some(&expected) {
+                let loaded = records
+                    .load(scope)
+                    .map_err(SyncError::Store)?
+                    .unwrap_or_else(|| Checkpoint::new(scope.clone(), 0));
+                if loaded != expected {
                     return Err(SyncError::Store(StoreError::Failed));
                 }
                 let (head, plan) = validate(&expected)?;
@@ -531,6 +552,16 @@ impl RetainedCache {
                 }
                 Ok((head, position))
             })();
+            let _empty_checkpoint =
+                if access == CheckpointAccess::Normal && matches!(page, Ok((0, None))) {
+                    let gate = stop.publication_lock();
+                    if stop.is_stopped() {
+                        return Err(ReadFailure::Stopped);
+                    }
+                    Some(gate)
+                } else {
+                    None
+                };
             finish_records(scope, &mut records, None, page)
         };
         self.finish_selected_record_read(result, refused.get().then_some(ReadFailure::Stopped))

@@ -25,6 +25,9 @@ mod raw_records;
 mod records;
 mod reset;
 mod rows;
+pub(crate) use grants::last_present;
+#[cfg(feature = "joined-record-pilot")]
+pub(crate) use records::CheckpointAccess;
 #[cfg(feature = "test-support")]
 pub use records::RecordCommitIntent;
 #[cfg(all(feature = "joined-record-pilot", not(feature = "test-support")))]

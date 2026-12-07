@@ -15,4 +15,24 @@ Only the grant loop can adopt a completed view. It rechecks the followed convers
 
 - **FOLLOW-SCHED-005** Selected multi-chat follow reserves one Product backfill socket alongside the grant and LivePage sockets. The transport worker fetches one bounded Head/Page result at a time. The grant writer checks the exact current grant revision, scope and checkpoint before passing validated records to the existing fenced SQLite transaction. Both idle and complete grant dispatches advance the same worker. When selected multi-chat follow ends, the slot returns to the view pool after any pending worker closes. Required scenarios are the Product backfill grant and checkpoint regressions and the last-ranked retained view rehearsal with eight and nine grants.
 
-A failed or canceled Product backfill returns its exact pending view to the ready set before a later attempt. The initial grant snapshot and a newly granted transcript use the grant cursor’s bootstrap copy. If that copy fails, the prior cursor replays the addition while applicable withdrawals stand. The 64-note workload updates an already retained transcript.
+A failed or canceled Product backfill returns its exact pending view to the ready set before a later attempt. The initial grant snapshot uses the grant cursor’s bootstrap copy. If that copy fails, the prior cursor replays the addition while applicable withdrawals stand. The 64-note workload updates an already retained transcript.
+## Grants received after initial sync
+
+**FOLLOW-SCHED-006** A newly shared transcript uses the existing bounded
+Product worker after a native peer has synced. The grant writer stays available
+for grant control, selected LivePage replies and ready Product views while the worker
+fetches its one page. Its socket counts against the same pool when LivePage is absent. The
+`warm_grant_uses_a_product_slot_returned_by_an_existing_view` scenario fills
+the pool with the grant socket and seven Product views before sharing the new chat.
+The standalone reader services ready views between its record pages. The grant cursor marks the last
+complete frame whose copies reached their heads. The record checkpoint marks
+the prefix already copied for each conversation. The Product grant subscription
+sends its frames from the opening cursor, or sends a replacement snapshot.
+
+| Current state | Input | Effects | Next state | Check |
+|---|---|---|---|---|
+| Following | Complete grant frame | Apply withdrawals. Hold the frame and its remaining copies in memory. Pause other lanes for changed grants until their rows are current. | Copying or following when there are no copies | `a_ready_chat_copies_before_a_newly_shared_history_finishes` |
+| Copying | Next scheduler pass | Check grant control and service ready unrelated chats. An accepted record receipt can apply one page after the writer checks the staged grant and saved checkpoint. | Copying if records remain | `a_ready_chat_copies_before_a_newly_shared_history_finishes` |
+| Copying | Final copy reaches head | Store the completed frame's grant rows and cursor together. | Following | `a_ready_chat_copies_before_a_newly_shared_history_finishes` |
+| Copying | Complete newer frame | Apply its withdrawals, including any partial transcript without a grant row. Replace the pending frame and use the record checkpoints of the grants that remain. | Copying or following | `a_newer_grant_frame_removes_a_partial_history_before_copying_the_next` |
+| Copying | Disconnect or stop | Drop the in-memory frame. The saved grant cursor and retained record checkpoints are available on reconnect. | Following after a new subscription | `interrupted_grant_copy_reuses_the_saved_record_prefix_and_grant_cursor` |
