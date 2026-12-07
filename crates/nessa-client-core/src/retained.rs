@@ -622,6 +622,7 @@ pub fn dial_gateway(
 
 enum SocketRoute {
     PreferDirect,
+    #[cfg(feature = "joined-record-pilot")]
     Selected,
 }
 
