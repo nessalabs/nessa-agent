@@ -6,7 +6,8 @@ use crate::agents::application::{
     purpose_name, AccountChange, AccountEvidence, AccountFolders, AccountIds,
     AccountProcessRecords, AccountStoreFailed, AccountView, AddedRequest, AgentAccountStore,
     ChangedBy, DefaultSet, FolderEntry, FolderFailed, GroupEnd, Inserted, KeyRequest, KeySet,
-    NewProcessRecord, ProcessGroups, ProcessRecord, Renamed, MAX_OWN_ACCOUNTS,
+    LogoutOutcome, MarkedRemoving, NewProcessRecord, ProcessGroups, ProcessRecord, Renamed,
+    MAX_OWN_ACCOUNTS,
 };
 use crate::agents::domain::accounts::{AccountLabel, AccountState, AgentAccount};
 use nessa_auth::domain::PrincipalId;
@@ -151,6 +152,7 @@ fn record_change(
     evidence: &AccountEvidence,
 ) -> Result<(), AccountStoreFailed> {
     let mut fingerprint = None;
+    let mut logout = None;
     let (change, request_id, kind, before, after, revision, default_before) = match &evidence.change
     {
         AccountChange::Added {
@@ -204,13 +206,30 @@ fn record_change(
                 None,
             )
         }
+        AccountChange::Removing { revision } => (
+            "removing",
+            None,
+            None,
+            None,
+            None,
+            Some(i64::try_from(*revision).map_err(failed)?),
+            None,
+        ),
+        AccountChange::Removed { logout: ended } => {
+            logout = Some(match ended {
+                LogoutOutcome::Done => "done",
+                LogoutOutcome::Failed => "failed",
+                LogoutOutcome::Skipped => "skipped",
+            });
+            ("removed", None, None, None, None, None, None)
+        }
     };
     connection
         .execute(
             "INSERT INTO agent_account_changes (change, agent, account, principal, role, \
              surface, committed_at_ms, request_id, kind, label_before, label_after, revision, \
-             default_before, key_fingerprint) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+             default_before, key_fingerprint, logout) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             params![
                 change,
                 evidence.agent.name(),
@@ -226,6 +245,7 @@ fn record_change(
                 revision,
                 default_before,
                 fingerprint,
+                logout,
             ],
         )
         .map_err(failed)?;
@@ -597,6 +617,99 @@ impl AgentAccountStore for SqliteAgentAccounts {
         )?;
         transaction.commit().map_err(failed)?;
         Ok(KeySet::Committed(keyed))
+    }
+
+    fn mark_removing(
+        &self,
+        by: &ChangedBy,
+        agent: AgentId,
+        id: &AgentAccountId,
+        expected_revision: u64,
+    ) -> Result<MarkedRemoving, AccountStoreFailed> {
+        let mut connection = self.connection();
+        let transaction = connection.transaction().map_err(failed)?;
+        let Some(account) = owned_row(&transaction, &by.principal, agent, id)? else {
+            return Ok(MarkedRemoving::NotFound);
+        };
+        if account.state() == AccountState::Removing {
+            return Ok(MarkedRemoving::AlreadyRemoving(account));
+        }
+        if account.revision() != expected_revision {
+            return Ok(MarkedRemoving::RevisionMoved);
+        }
+        let Ok(marked) = account.marked_removing() else {
+            return Ok(MarkedRemoving::NotFound);
+        };
+        transaction
+            .execute(
+                "UPDATE agent_accounts SET state = 'removing', revision = ?3 \
+                 WHERE agent = ?1 AND id = ?2",
+                params![
+                    agent.name(),
+                    id.as_str(),
+                    i64::try_from(marked.revision()).map_err(failed)?
+                ],
+            )
+            .map_err(failed)?;
+        record_change(
+            &transaction,
+            &AccountEvidence {
+                by: by.clone(),
+                agent,
+                account: id.clone(),
+                change: AccountChange::Removing {
+                    revision: marked.revision(),
+                },
+            },
+        )?;
+        transaction.commit().map_err(failed)?;
+        Ok(MarkedRemoving::Committed(marked))
+    }
+
+    fn removing(&self) -> Result<Vec<AgentAccount>, AccountStoreFailed> {
+        let connection = self.connection();
+        let mut statement = connection
+            .prepare(&format!(
+                "SELECT {COLUMNS} FROM agent_accounts WHERE state = 'removing' ORDER BY rowid"
+            ))
+            .map_err(failed)?;
+        let rows = statement.query_map([], read_row).map_err(failed)?;
+        let mut removing = Vec::new();
+        for row in rows {
+            removing.push(row.map_err(failed)?.ok_or(AccountStoreFailed)?);
+        }
+        Ok(removing)
+    }
+
+    fn delete_removed(
+        &self,
+        by: &ChangedBy,
+        agent: AgentId,
+        id: &AgentAccountId,
+        logout: LogoutOutcome,
+    ) -> Result<(), AccountStoreFailed> {
+        let mut connection = self.connection();
+        let transaction = connection.transaction().map_err(failed)?;
+        let deleted = transaction
+            .execute(
+                "DELETE FROM agent_accounts WHERE agent = ?1 AND id = ?2 AND state = 'removing'",
+                params![agent.name(), id.as_str()],
+            )
+            .map_err(failed)?;
+        if deleted == 0 {
+            return Ok(());
+        }
+        record_change(
+            &transaction,
+            &AccountEvidence {
+                by: by.clone(),
+                agent,
+                account: id.clone(),
+                change: AccountChange::Removed { logout },
+            },
+        )?;
+        transaction.commit().map_err(failed)?;
+        Ok(())
     }
 
     fn added(&self) -> Result<Vec<(AgentId, AgentAccountId)>, AccountStoreFailed> {

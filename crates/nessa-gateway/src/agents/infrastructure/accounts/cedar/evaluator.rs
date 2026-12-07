@@ -179,6 +179,7 @@ mod tests {
             AccountManagement::Rename,
             AccountManagement::Choose,
             AccountManagement::SignIn,
+            AccountManagement::Remove,
         ] {
             assert!(allowed(
                 &caller("p1", "member", true),
@@ -208,6 +209,8 @@ mod tests {
         assert!(allowed(&admin, AccountManagement::Rename, &account(None)));
         assert!(!allowed(&admin, AccountManagement::SignIn, &account(None)));
         assert!(!allowed(&member, AccountManagement::SignIn, &account(None)));
+        assert!(!allowed(&admin, AccountManagement::Remove, &account(None)));
+        assert!(!allowed(&member, AccountManagement::Remove, &account(None)));
     }
 
     #[test]

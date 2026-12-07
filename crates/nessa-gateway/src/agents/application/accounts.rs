@@ -85,6 +85,12 @@ pub enum AccountChange {
         revision: u64,
         fingerprint: String,
     },
+    /// The account was marked for removal; `revision` is the account's
+    /// after the mark.
+    Removing { revision: u64 },
+    /// The account's row was deleted at the end of its removal, after its
+    /// logout ended as `logout`.
+    Removed { logout: LogoutOutcome },
 }
 
 /// The record of one change, written with it.
@@ -148,6 +154,16 @@ pub enum KeySet {
     RevisionMoved,
     /// The account does not keep a key.
     NotApiKey,
+}
+
+/// What marking an account for removal found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MarkedRemoving {
+    Committed(AgentAccount),
+    /// It was already being removed: a retry, answered with the row.
+    AlreadyRemoving(AgentAccount),
+    NotFound,
+    RevisionMoved,
 }
 
 /// What setting a default found.
@@ -232,6 +248,27 @@ pub trait AgentAccountStore: Send + Sync {
         request_id: &str,
         fingerprint: &str,
     ) -> Result<KeySet, AccountStoreFailed>;
+    /// Mark the account `by.principal` owns for removal, when its revision
+    /// is still `expected_revision`. Its label stays taken and every
+    /// person's default on it is cleared in the same transaction.
+    fn mark_removing(
+        &self,
+        by: &ChangedBy,
+        agent: AgentId,
+        id: &AgentAccountId,
+        expected_revision: u64,
+    ) -> Result<MarkedRemoving, AccountStoreFailed>;
+    /// Every account being removed.
+    fn removing(&self) -> Result<Vec<AgentAccount>, AccountStoreFailed>;
+    /// Delete a removing account's row, recording how its logout ended. A
+    /// row already gone is done.
+    fn delete_removed(
+        &self,
+        by: &ChangedBy,
+        agent: AgentId,
+        id: &AgentAccountId,
+        logout: LogoutOutcome,
+    ) -> Result<(), AccountStoreFailed>;
     /// Every added account with a row, active or removing.
     fn added(&self) -> Result<Vec<(AgentId, AgentAccountId)>, AccountStoreFailed>;
     /// The row of `agent`'s account `id`, whoever owns it.
@@ -337,6 +374,7 @@ pub struct AgentAccounts {
     leases: Leases,
     keys: std::sync::Arc<dyn AccountKeys>,
     programs: std::sync::Arc<dyn AgentPrograms>,
+    removal: RemovalParts,
     /// Held by every change of an account's key and by a removal's steps,
     /// so a key is never written beside a removal of its account
     /// (docs/state/services/gateway/agent-account-keys.md, `Locking`), and
@@ -364,6 +402,7 @@ impl AgentAccounts {
             leases: Leases::default(),
             keys: std::sync::Arc::new(NoAccountKeys),
             programs: std::sync::Arc::new(NoAgentPrograms),
+            removal: RemovalParts::default(),
             changing: std::sync::Arc::default(),
         }
     }
@@ -584,6 +623,7 @@ impl AgentAccounts {
 mod admission;
 mod keys;
 mod launch;
+mod removal;
 mod sign_in;
 use admission::Leases;
 pub use admission::{
@@ -593,6 +633,11 @@ pub use admission::{
 };
 pub use keys::{AccountKey, AccountKeys, KeyFailed, NoAccountKeys, SetKey, MAX_KEY_BYTES};
 pub use launch::{account_environment, AccountLaunch, AccountLaunches, NoAccountLaunches};
+use removal::RemovalParts;
+pub use removal::{
+    AccountSignOut, IdleHarnesses, LogoutOutcome, NoAccountSignOut, NoIdleHarnesses,
+    SignOutCommand, SignOutFailed, REMOVAL_RECHECK,
+};
 pub use sign_in::{AgentPrograms, NoAgentPrograms, ProgramUnknown, SignInCommand};
 
 #[cfg(test)]

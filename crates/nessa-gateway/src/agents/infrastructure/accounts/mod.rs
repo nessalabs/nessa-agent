@@ -13,10 +13,14 @@ pub fn agent_accounts_path(namespace: &Path) -> PathBuf {
         .join("agent-accounts.sqlite3")
 }
 
-/// The steps that bring an older store to the current version. Version 1 has
-/// no account keys: its step adds `key_set` as 0 to every row and lets the
-/// change log take key changes, keeping every row.
-static UPGRADES: [Upgrade; 1] = [Upgrade::new(1, include_str!("accounts_from_1.sql"))];
+/// The steps that bring an older store to the current version, keeping every
+/// row. Version 1 has no account keys: its step adds `key_set` as 0 to every
+/// row and lets the change log take key changes. Version 2 has no removal:
+/// its step lets the change log take a removal and its sign-out outcome.
+static UPGRADES: [Upgrade; 2] = [
+    Upgrade::new(1, include_str!("accounts_from_1.sql")),
+    Upgrade::new(2, include_str!("accounts_from_2.sql")),
+];
 
 /// Open or create the store. An older store is upgraded in one transaction; a
 /// file at any other version is refused and left as it was.
@@ -32,9 +36,11 @@ pub use cedar::CedarAgentAccountPolicy;
 mod keys;
 pub use keys::KeychainAccountKeys;
 mod registry;
+mod sign_out;
 pub use registry::{
     DiskAccountFolders, RandomAccountIds, SqliteAgentAccounts, SystemProcessGroups,
 };
+pub use sign_out::ProcessAccountSignOut;
 
 #[cfg(test)]
 mod tests;

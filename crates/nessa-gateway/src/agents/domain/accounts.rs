@@ -147,6 +147,19 @@ impl AgentAccount {
         }
     }
 
+    /// The same account marked for removal, one revision on. `default` is
+    /// never removed.
+    pub fn marked_removing(&self) -> Result<Self, AccountError> {
+        if self.kind == AccountKind::Default {
+            return Err(AccountError::DefaultIsBuiltIn);
+        }
+        Ok(Self {
+            state: AccountState::Removing,
+            revision: self.revision + 1,
+            ..self.clone()
+        })
+    }
+
     /// The same account under `label`, one revision on.
     pub fn renamed(&self, label: AccountLabel) -> Self {
         Self {

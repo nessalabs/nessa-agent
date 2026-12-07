@@ -107,7 +107,7 @@ export const TENANT_GLOBALS = {
   },
   "crates/nessa-gateway/src/agents/infrastructure/accounts/mod.rs": {
     UPGRADES: fixed(
-      "[Upgrade; 1]",
+      "[Upgrade; 2]",
       "the agent accounts store's upgrade steps, compiled in",
     ),
   },

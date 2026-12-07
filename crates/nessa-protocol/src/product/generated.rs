@@ -8834,6 +8834,7 @@ pub mod product_method {
     pub const AGENT_ACCOUNT_RENAME: &str = "agentAccount.rename";
     pub const AGENT_ACCOUNT_SET_DEFAULT: &str = "agentAccount.setDefault";
     pub const AGENT_ACCOUNT_SET_KEY: &str = "agentAccount.setKey";
+    pub const AGENT_ACCOUNT_REMOVE: &str = "agentAccount.remove";
     pub const AGENT_ACCOUNT_SIGN_IN_COMMAND: &str = "agentAccount.signInCommand";
     pub const AGENTS_LIST: &str = "agents.list";
     pub const AGENTS_DESCRIBE: &str = "agents.describe";
@@ -9262,7 +9263,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 283
+                items.len() <= 284
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -9353,6 +9354,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "agentAccount.rename",
     "agentAccount.setDefault",
     "agentAccount.setKey",
+    "agentAccount.remove",
     "agentAccount.signInCommand",
     "agents.list",
     "agents.describe",
@@ -9769,6 +9771,8 @@ pub enum ProductMethod {
     AgentAccountSetDefault,
     /// `agentAccount.setKey`
     AgentAccountSetKey,
+    /// `agentAccount.remove`
+    AgentAccountRemove,
     /// `agentAccount.signInCommand`
     AgentAccountSignInCommand,
     /// `agents.list`
@@ -10277,6 +10281,7 @@ impl ProductMethod {
         ProductMethod::AgentAccountRename,
         ProductMethod::AgentAccountSetDefault,
         ProductMethod::AgentAccountSetKey,
+        ProductMethod::AgentAccountRemove,
         ProductMethod::AgentAccountSignInCommand,
         ProductMethod::AgentsList,
         ProductMethod::AgentsDescribe,
@@ -10569,6 +10574,7 @@ impl ProductMethod {
             "agentAccount.rename" => Some(ProductMethod::AgentAccountRename),
             "agentAccount.setDefault" => Some(ProductMethod::AgentAccountSetDefault),
             "agentAccount.setKey" => Some(ProductMethod::AgentAccountSetKey),
+            "agentAccount.remove" => Some(ProductMethod::AgentAccountRemove),
             "agentAccount.signInCommand" => Some(ProductMethod::AgentAccountSignInCommand),
             "agents.list" => Some(ProductMethod::AgentsList),
             "agents.describe" => Some(ProductMethod::AgentsDescribe),
@@ -10864,6 +10870,7 @@ impl ProductMethod {
             ProductMethod::AgentAccountRename => "agentAccount.rename",
             ProductMethod::AgentAccountSetDefault => "agentAccount.setDefault",
             ProductMethod::AgentAccountSetKey => "agentAccount.setKey",
+            ProductMethod::AgentAccountRemove => "agentAccount.remove",
             ProductMethod::AgentAccountSignInCommand => "agentAccount.signInCommand",
             ProductMethod::AgentsList => "agents.list",
             ProductMethod::AgentsDescribe => "agents.describe",
@@ -11157,6 +11164,7 @@ impl ProductMethod {
             ProductMethod::AgentAccountRename => Some("conversation.write"),
             ProductMethod::AgentAccountSetDefault => Some("conversation.write"),
             ProductMethod::AgentAccountSetKey => Some("conversation.write"),
+            ProductMethod::AgentAccountRemove => Some("conversation.write"),
             ProductMethod::AgentAccountSignInCommand => Some("conversation.write"),
             ProductMethod::AgentsList => Some("server.read"),
             ProductMethod::AgentsDescribe => Some("server.read"),
@@ -11449,6 +11457,7 @@ impl ProductMethod {
             ProductMethod::AgentAccountRename => false,
             ProductMethod::AgentAccountSetDefault => false,
             ProductMethod::AgentAccountSetKey => false,
+            ProductMethod::AgentAccountRemove => false,
             ProductMethod::AgentAccountSignInCommand => false,
             ProductMethod::AgentsList => false,
             ProductMethod::AgentsDescribe => false,
@@ -11739,6 +11748,7 @@ impl ProductMethod {
             ProductMethod::AgentAccountRename => ProductLane::Requests,
             ProductMethod::AgentAccountSetDefault => ProductLane::Requests,
             ProductMethod::AgentAccountSetKey => ProductLane::Requests,
+            ProductMethod::AgentAccountRemove => ProductLane::Requests,
             ProductMethod::AgentAccountSignInCommand => ProductLane::Requests,
             ProductMethod::AgentsList => ProductLane::Requests,
             ProductMethod::AgentsDescribe => ProductLane::Requests,
@@ -12036,6 +12046,7 @@ impl ProductMethod {
             ProductMethod::AgentAccountRename => Some(&["AgentAccount"]),
             ProductMethod::AgentAccountSetDefault => Some(&["EmptyResult"]),
             ProductMethod::AgentAccountSetKey => Some(&["AgentAccount"]),
+            ProductMethod::AgentAccountRemove => Some(&["AgentAccount"]),
             ProductMethod::AgentAccountSignInCommand => Some(&["AgentAccountSignInCommandResult"]),
             ProductMethod::AgentsList => Some(&["AgentsListResult"]),
             ProductMethod::AgentsDescribe => Some(&["AgentsDescribeResult"]),
@@ -12483,6 +12494,9 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::AgentAccountSetKey => ProductParams::AgentAccountSetKey(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AgentAccountRemove => ProductParams::AgentAccountRemove(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::AgentAccountSignInCommand => ProductParams::AgentAccountSignInCommand(
@@ -13270,6 +13284,7 @@ pub enum ProductParams {
     AgentAccountRename(AgentAccountRenameParams),
     AgentAccountSetDefault(AgentAccountSetDefaultParams),
     AgentAccountSetKey(AgentAccountSetKeyParams),
+    AgentAccountRemove(AgentAccountRemoveParams),
     AgentAccountSignInCommand(AgentAccountSignInCommandParams),
     AgentsList,
     AgentsDescribe,
@@ -13570,6 +13585,7 @@ impl ProductParams {
             ProductParams::AgentAccountRename(_) => ProductMethod::AgentAccountRename,
             ProductParams::AgentAccountSetDefault(_) => ProductMethod::AgentAccountSetDefault,
             ProductParams::AgentAccountSetKey(_) => ProductMethod::AgentAccountSetKey,
+            ProductParams::AgentAccountRemove(_) => ProductMethod::AgentAccountRemove,
             ProductParams::AgentAccountSignInCommand(_) => ProductMethod::AgentAccountSignInCommand,
             ProductParams::AgentsList => ProductMethod::AgentsList,
             ProductParams::AgentsDescribe => ProductMethod::AgentsDescribe,

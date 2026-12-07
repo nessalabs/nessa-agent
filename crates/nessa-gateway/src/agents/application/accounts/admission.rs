@@ -13,6 +13,7 @@
 //!                                    that group ──▶ confirmed gone? delete the record
 //!                                    : keep it and hold its account ──▶ folder sweep
 //! admit on a held account        ─[lock]─▶ held group gone? forget it : refuse
+//! admit a logout                  ─[lock]─▶ refused while any other lease holds the account
 //! ```
 //!
 //! A group the start cannot confirm gone (a process can sit in
@@ -24,8 +25,9 @@
 //! The check, the record and the lease count change under one lock. The
 //! registry is the only writer of an account's state, and marking an account
 //! removing must take this same lock (`AtomicLease`), so no opening is granted
-//! on an account a removal has already marked. Removal arrives in a later
-//! part of phase 1; until then nothing marks an account removing.
+//! on an account a removal has already marked. A logout, the removal's own
+//! opening, is admitted only once no other lease holds the account
+//! (`WaitLeases`).
 
 use super::{AccountCommandError, AccountStoreFailed, AgentAccounts};
 use nessa_types::agents::accounts::{admissible, AccountPresence, AgentAccountId};
@@ -206,7 +208,12 @@ impl AgentAccounts {
             .records
             .presence(agent, account)
             .map_err(unavailable)?;
-        if !admissible(presence, true, purpose) || self.still_held(&mut leases, agent, account) {
+        let busy = purpose == OpeningPurpose::Logout
+            && leases.counts.contains_key(&(agent, account.clone()));
+        if !admissible(presence, true, purpose)
+            || busy
+            || self.still_held(&mut leases, agent, account)
+        {
             return Err(OpeningRefusal {
                 code: ACCOUNT_UNAVAILABLE,
             });

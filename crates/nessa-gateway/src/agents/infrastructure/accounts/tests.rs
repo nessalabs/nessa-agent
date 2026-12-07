@@ -107,7 +107,7 @@ fn a_version_1_store_is_upgraded_with_every_row_kept() {
     let version: i64 = upgraded
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("version");
-    assert_eq!(version, 2);
+    assert_eq!(version, 3);
     let rows: Vec<(String, i64)> = upgraded
         .prepare("SELECT id, key_set FROM agent_accounts ORDER BY id")
         .expect("rows")
@@ -146,6 +146,54 @@ fn a_version_1_store_is_upgraded_with_every_row_kept() {
             []
         )
         .is_err());
+    let (_fresh_directory, fresh) = store();
+    assert_eq!(shape(&upgraded), shape(&fresh));
+}
+
+#[test]
+fn a_version_2_store_is_upgraded_to_take_removals_with_every_row_kept() {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let path = agent_accounts_path(directory.path());
+    nessa_local_storage::create_directory(path.parent().expect("parent")).expect("store directory");
+    {
+        let old = nessa_local_database::open(
+            &path,
+            &Schema::new(include_str!("schema_v2.test.sql")).expect("version 2 schema"),
+        )
+        .expect("version 2 store");
+        insert(
+            &old,
+            "claude",
+            "acct_abcde23456",
+            Some("p1"),
+            "Work",
+            "apiKey",
+            "active",
+        )
+        .expect("work");
+        old.execute(
+            "INSERT INTO agent_account_changes (change, agent, account, principal, role, surface, committed_at_ms, request_id, revision, key_fingerprint) \
+             VALUES ('keySet', 'claude', 'acct_abcde23456', 'p1', 'member', 'app', 8, 'r2', 2, ?1)",
+            params!["b".repeat(64)],
+        )
+        .expect("a key change's record");
+    }
+    let upgraded = open(&path).expect("version 2 store opens upgraded");
+    let kept: (String, String) = upgraded
+        .query_row(
+            "SELECT request_id, key_fingerprint FROM agent_account_changes WHERE change = 'keySet'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .expect("the key change's record is kept");
+    assert_eq!(kept, ("r2".to_owned(), "b".repeat(64)));
+    upgraded
+        .execute(
+            "INSERT INTO agent_account_changes (change, agent, account, principal, role, surface, committed_at_ms, logout) \
+             VALUES ('removed', 'claude', 'acct_abcde23456', 'p1', 'registry', 'removal', 9, 'skipped')",
+            [],
+        )
+        .expect("the upgraded log takes a removal");
     let (_fresh_directory, fresh) = store();
     assert_eq!(shape(&upgraded), shape(&fresh));
 }
@@ -677,6 +725,74 @@ mod registry_adapters {
                 .expect("fingerprint");
         assert_eq!(fingerprint.len(), 64);
         assert!(!fingerprint.contains("sk-one"));
+    }
+
+    #[test]
+    fn a_removal_marks_the_row_then_deletes_folder_and_row_with_its_records() {
+        let data = tempfile::tempdir().expect("data");
+        let accounts = std::sync::Arc::new(registry(data.path()));
+        let me = caller("p1");
+        let made = accounts.add(add("Work", "r1")).expect("add");
+        let folder = DiskAccountFolders::new(data.path()).path(AgentId::CODEX, made.id());
+        assert!(folder.exists());
+        assert_eq!(
+            accounts.remove(&me, AgentId::CODEX, made.id(), made.revision() + 1),
+            Err(AccountCommandError::RevisionMoved)
+        );
+        let marked = accounts
+            .remove(&me, AgentId::CODEX, made.id(), made.revision())
+            .expect("marked");
+        assert_eq!(marked.revision(), made.revision() + 1);
+        assert_eq!(
+            registry(data.path()).removals_left(),
+            Ok(vec![(AgentId::CODEX, made.id().clone())]),
+            "the mark survives a restart"
+        );
+        assert_eq!(
+            accounts.finish_removal(AgentId::CODEX, made.id()),
+            Ok(Some(crate::agents::application::LogoutOutcome::Skipped)),
+            "no installed program: nothing to sign out"
+        );
+        assert!(!folder.exists());
+        assert!(accounts
+            .list(&me)
+            .expect("list")
+            .iter()
+            .all(|view| view.account.id() != made.id()));
+        let recorded: Vec<(String, Option<i64>, Option<String>)> = {
+            let connection =
+                nessa_local_database::rusqlite::Connection::open(agent_accounts_path(data.path()))
+                    .expect("read");
+            let mut statement = connection
+                .prepare(
+                    "SELECT change, revision, logout FROM agent_account_changes \
+                     WHERE change IN ('removing', 'removed') ORDER BY sequence",
+                )
+                .expect("changes");
+            statement
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+                .expect("rows")
+                .collect::<Result<_, _>>()
+                .expect("rows")
+        };
+        assert_eq!(
+            recorded,
+            vec![
+                (
+                    "removing".to_owned(),
+                    Some(i64::try_from(marked.revision()).expect("revision")),
+                    None
+                ),
+                ("removed".to_owned(), None, Some("skipped".to_owned())),
+            ]
+        );
+        assert_eq!(
+            accounts
+                .add(add("Work", "r2"))
+                .map(|again| again.id() == made.id()),
+            Ok(false),
+            "the label is free again and the id is never reused"
+        );
     }
 
     #[test]

@@ -20,12 +20,14 @@ pub use account_policy::{
 pub use accounts::{
     account_environment, gateway_run, purpose_name, AccountChange, AccountCommandError,
     AccountEvidence, AccountFolders, AccountGate, AccountIds, AccountKey, AccountKeys,
-    AccountLaunch, AccountLaunches, AccountLease, AccountProcessRecords, AccountStoreFailed,
-    AccountView, AddAccount, AddedRequest, AdmissionParts, AgentAccountStore, AgentAccounts,
-    AgentPrograms, ChangedBy, DefaultSet, FolderEntry, FolderFailed, GroupEnd, Inserted, KeyFailed,
-    KeyRequest, KeySet, NewProcessRecord, NoAccountKeys, NoAccountLaunches, NoAgentPrograms,
-    ProcessGroups, ProcessRecord, ProgramUnknown, Renamed, SetKey, SignInCommand,
-    ACCOUNT_STORE_UNAVAILABLE, ACCOUNT_UNAVAILABLE, DEFAULT_LABEL, MAX_KEY_BYTES, MAX_OWN_ACCOUNTS,
+    AccountLaunch, AccountLaunches, AccountLease, AccountProcessRecords, AccountSignOut,
+    AccountStoreFailed, AccountView, AddAccount, AddedRequest, AdmissionParts, AgentAccountStore,
+    AgentAccounts, AgentPrograms, ChangedBy, DefaultSet, FolderEntry, FolderFailed, GroupEnd,
+    IdleHarnesses, Inserted, KeyFailed, KeyRequest, KeySet, LogoutOutcome, MarkedRemoving,
+    NewProcessRecord, NoAccountKeys, NoAccountLaunches, NoAccountSignOut, NoAgentPrograms,
+    NoIdleHarnesses, ProcessGroups, ProcessRecord, ProgramUnknown, Renamed, SetKey, SignInCommand,
+    SignOutCommand, SignOutFailed, ACCOUNT_STORE_UNAVAILABLE, ACCOUNT_UNAVAILABLE, DEFAULT_LABEL,
+    MAX_KEY_BYTES, MAX_OWN_ACCOUNTS, REMOVAL_RECHECK,
 };
 mod launch_sources;
 pub use launch_sources::{

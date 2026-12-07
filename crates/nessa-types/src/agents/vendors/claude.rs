@@ -58,6 +58,7 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
             named("ANTHROPIC_AUTH_TOKEN"),
             named("CLAUDE_CODE_OAUTH_TOKEN"),
         ],
+        terminal_sign_out: Some(named("claude auth logout")),
     },
     mark: named("claude"),
     figure: Some(named("clawd")),

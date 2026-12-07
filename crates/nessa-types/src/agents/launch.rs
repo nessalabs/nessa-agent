@@ -171,6 +171,12 @@ pub struct LaunchFacts {
     /// other than `default` hands it none of them but the account's own key,
     /// so nothing outranks the account's login.
     pub login_variables: &'static [&'static str],
+    /// The command that signs it out of the folder its home variable names,
+    /// written as a person types it (its program first); none for an agent
+    /// with no folder account. Removing a folder account runs the words
+    /// after the program with the installed program, so a login the vendor
+    /// keeps outside the folder (a keyring entry named for it) goes too.
+    pub terminal_sign_out: Option<&'static str>,
 }
 
 /// How an agent's interactive program is recognised from a terminal title.

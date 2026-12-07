@@ -340,7 +340,7 @@ refused at delivery and shows the same card a send would.
 | `agentAccount.list` | accounts per agent with sign-in state, `loginExpiresAt` when known, revision | readiness folds in here |
 | `agentAccount.add {agent, label, kind, requestId}` | the account | folder made before the row commits; a crash leaves an orphan folder the next start sweeps |
 | `agentAccount.rename {id, label, expectedRevision}` | the account | |
-| `agentAccount.remove {id, expectedRevision}` | `removing`, then a change event when gone | |
+| `agentAccount.remove {agent, id, expectedRevision}` | the account, `removing`; gone from the next list once its removal ends | how its logout ended is in the change record |
 | `agentAccount.signInCommand {id}` | program and environment for the desktop to run | local gateway only; the desktop quotes it |
 | `agentAccount.setKey {agent, id, key, expectedRevision, requestId}` | the account (`keySet`, never the key) | Claude `apiKey` accounts, the owner's own; the registry is the only keychain writer |
 | `agentAccount.setDefault {agent, id}` | | the person's own default per agent |
@@ -374,10 +374,11 @@ Phase 0 as built:
   `account_for` in phase 2.
 - Store: `agents/infrastructure/accounts/schema.sql` (rows, ids never reused,
   labels unique per agent and owner while removing, per-person defaults
-  cleared by marking removing, process records that keep their row). A
-  store from before account keys (version 1) is upgraded in one transaction
-  by `accounts_from_1.sql`: every row is kept, `key_set` starts at 0, and the
-  upgraded file has the same tables as a new one.
+  cleared by marking removing, process records that keep their row). An
+  older store is upgraded in one transaction, keeping every row, and the
+  upgraded file has the same tables as a new one: `accounts_from_1.sql`
+  (before account keys) adds `key_set` as 0, and `accounts_from_2.sql`
+  (before removal) lets the change log take removals.
 - Wire: the `AgentAccount*` shapes in `protocol/product/v1.json`. The
   `agentAccount.*` methods join `manifest.json` in phase 1 with their
   handlers; `conversation.switchAgent` gains `account` in phase 2.
@@ -551,6 +552,43 @@ Phase 1, fifth part (signing a folder account in), as built:
   answer points `CODEX_HOME` at the account's own folder with an absolute
   program, or `agent_not_installed` on a gateway with no installed Codex;
   `default` and an API key account are refused).
+
+Phase 1, sixth part (removing an account), as built (model: the removal
+steps of `AgentAccounts.tla` and `Locking` of `AgentAccountKeys.tla`):
+
+- `agentAccount.remove {agent, id, expectedRevision}` (grant
+  `conversation.write`, Cedar action `remove`: the owner's own accounts only,
+  never `default`) marks the row `removing` at the revision read, under the
+  change lock and the lease lock admission reads presence under, and answers
+  the account, `removing`, one revision on. A retry on an account being
+  removed answers it as it is. Every person's default on it is cleared in
+  the same transaction; its label stays taken until the row goes.
+- `AgentAccounts::finish_removal` then runs in the background (one per
+  account): it asks `IdleHarnesses` to suspend idle harnesses on the account
+  (no chat names an added account until phase 2, which wires the
+  conversation service in), and asks admission for the logout. Admission
+  refuses a logout while any other lease or an unconfirmed older process
+  group holds the account (`WaitLeases`), so the removal looks again every
+  250 ms until none does.
+- A folder account's logout runs the agent's own sign-out
+  (`LaunchFacts::terminal_sign_out`: `codex logout`, `claude auth logout`)
+  on the account's folder, every login variable removed, in its own process
+  group named to the lease, ended after a minute. An API key account, or an
+  agent with no installed program, has nothing to sign out (`skipped`).
+- Then, under the change lock, the folder, the account's key and the row go;
+  the `removed` change record keeps how the logout ended (`done`, `failed`,
+  `skipped`), since the answer was sent before it ran. The removed account's
+  own path is swept once more. A failed step leaves the row `removing`; the
+  next start finds it (`removals_left`) and carries the removal on after the
+  start sweep, from its logout.
+- Checked by registry tests (the mark, the retry, the refusals, the wait for
+  a running lease, one removal per account, the sign-out command, a key
+  account's key deleted, a failed sign-out recorded, a removal carried on
+  after a restart), a store test (both change records, the label freed, the
+  id not reused), a socket test (answered `removing`, then not listed), the
+  sign-out runner's own tests, and the stress step `agentAccounts` (after the
+  restart a folder account and the API key account are removed and their
+  folders are gone; default and a stale revision are refused).
 
 Stress steps (one file each in `verification/desktop/scripts/stress-steps/`):
 `agentAccounts` (two folder accounts, each chat launches with its own folder,

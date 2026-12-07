@@ -337,6 +337,85 @@ impl AgentAccountStore for Shared {
         Ok(KeySet::Committed(keyed))
     }
 
+    fn mark_removing(
+        &self,
+        by: &ChangedBy,
+        agent: AgentId,
+        id: &AgentAccountId,
+        expected_revision: u64,
+    ) -> Result<MarkedRemoving, AccountStoreFailed> {
+        let owner = &by.principal;
+        let mut world = self.world();
+        let Some(index) = world.rows.iter().position(|(row, _)| {
+            row.agent() == agent
+                && row.id() == id
+                && row.owner().is_none_or(|made_by| made_by == owner)
+        }) else {
+            return Ok(MarkedRemoving::NotFound);
+        };
+        let row = world.rows[index].0.clone();
+        if row.state() == AccountState::Removing {
+            return Ok(MarkedRemoving::AlreadyRemoving(row));
+        }
+        if row.revision() != expected_revision {
+            return Ok(MarkedRemoving::RevisionMoved);
+        }
+        let marked = row.marked_removing().expect("not default");
+        world.record(AccountEvidence {
+            by: by.clone(),
+            agent,
+            account: id.clone(),
+            change: AccountChange::Removing {
+                revision: marked.revision(),
+            },
+        })?;
+        world.rows[index].0 = marked.clone();
+        world
+            .defaults
+            .retain(|(_, of, account)| !(*of == agent && account == id));
+        Ok(MarkedRemoving::Committed(marked))
+    }
+
+    fn removing(&self) -> Result<Vec<AgentAccount>, AccountStoreFailed> {
+        Ok(self
+            .world()
+            .rows
+            .iter()
+            .filter(|(row, _)| row.state() == AccountState::Removing)
+            .map(|(row, _)| row.clone())
+            .collect())
+    }
+
+    fn delete_removed(
+        &self,
+        by: &ChangedBy,
+        agent: AgentId,
+        id: &AgentAccountId,
+        logout: LogoutOutcome,
+    ) -> Result<(), AccountStoreFailed> {
+        let mut world = self.world();
+        if world
+            .processes
+            .values()
+            .any(|record| record.agent == agent && &record.account == id)
+        {
+            return Err(AccountStoreFailed);
+        }
+        let Some(index) = world.rows.iter().position(|(row, _)| {
+            row.agent() == agent && row.id() == id && row.state() == AccountState::Removing
+        }) else {
+            return Ok(());
+        };
+        world.record(AccountEvidence {
+            by: by.clone(),
+            agent,
+            account: id.clone(),
+            change: AccountChange::Removed { logout },
+        })?;
+        world.rows.remove(index);
+        Ok(())
+    }
+
     fn added(&self) -> Result<Vec<(AgentId, AgentAccountId)>, AccountStoreFailed> {
         Ok(self
             .world()
@@ -971,7 +1050,8 @@ fn an_admitted_process_holds_a_record_and_a_lease_until_it_ends() {
 }
 
 /// `OneAdmission`: every purpose asks the same rule. A removing account
-/// admits only its removal's logout; a gone one admits nothing.
+/// admits only its removal's logout, once no other lease holds it; a gone
+/// one admits nothing.
 #[test]
 fn a_removing_account_admits_only_its_logout_and_a_gone_one_nothing() {
     let shared = Shared::default();
@@ -999,11 +1079,18 @@ fn a_removing_account_admits_only_its_logout_and_a_gone_one_nothing() {
             Some(ACCOUNT_UNAVAILABLE)
         );
     }
+    assert!(
+        accounts
+            .admit(AgentId::CODEX, made.id(), OpeningPurpose::Logout)
+            .is_err(),
+        "the logout waits for the eraser's lease"
+    );
+    drop(eraser);
     let logout = accounts
         .admit(AgentId::CODEX, made.id(), OpeningPurpose::Logout)
         .expect("the removal's logout");
-    assert_eq!(accounts.leases_on(AgentId::CODEX, made.id()), 2);
-    drop((eraser, logout));
+    assert_eq!(accounts.leases_on(AgentId::CODEX, made.id()), 1);
+    drop(logout);
     let gone = AgentAccountId::parse("acct_zzzzzzzzzz").expect("id");
     assert_eq!(
         accounts
@@ -1955,4 +2042,292 @@ fn a_launch_reads_the_key_only_between_key_changes() {
     drop(in_flight);
     assert_eq!(read.recv(), Ok(true));
     reader.join().expect("joined");
+}
+
+#[derive(Clone, Default)]
+struct SignOuts(Arc<Mutex<SignOutWorld>>);
+
+#[derive(Default)]
+struct SignOutWorld {
+    ran: Vec<SignOutCommand>,
+    fail: bool,
+}
+
+impl AccountSignOut for SignOuts {
+    fn sign_out(
+        &self,
+        command: &SignOutCommand,
+        _: &mut dyn OpeningLease,
+    ) -> Result<(), SignOutFailed> {
+        let mut world = self.0.lock().expect("sign-outs");
+        world.ran.push(command.clone());
+        if world.fail {
+            Err(SignOutFailed)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+struct Suspended(Arc<Mutex<Vec<(AgentId, AgentAccountId)>>>);
+
+impl IdleHarnesses for Suspended {
+    fn suspend_idle(&self, agent: AgentId, id: &AgentAccountId) {
+        self.0.lock().expect("suspended").push((agent, id.clone()));
+    }
+}
+
+fn removing_registry(
+    shared: &Shared,
+    sign_outs: &SignOuts,
+    suspended: &Arc<Mutex<Vec<(AgentId, AgentAccountId)>>>,
+) -> Arc<AgentAccounts> {
+    Arc::new(
+        with_program(shared, Ok(Some("/nessa/agents/codex/bin/codex"))).with_removal(
+            Arc::new(Suspended(suspended.clone())),
+            Arc::new(sign_outs.clone()),
+        ),
+    )
+}
+
+fn removed_with(shared: &Shared, id: &AgentAccountId) -> Option<LogoutOutcome> {
+    shared
+        .world()
+        .changes
+        .iter()
+        .find_map(|evidence| match evidence.change {
+            AccountChange::Removed { logout } if &evidence.account == id => Some(logout),
+            _ => None,
+        })
+}
+
+/// `MarkRemoving`, `ProtectDefault`: a removal is the owner's, at the
+/// revision they read; from the mark on, nothing but its logout opens it.
+#[test]
+fn a_removal_marks_the_owners_account_at_the_revision_read_and_closes_it_to_openings() {
+    let shared = Shared::default();
+    let accounts = Arc::new(registry(&shared));
+    let made = accounts
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1"))
+        .expect("add");
+    accounts
+        .set_default(&caller("p1"), AgentId::CODEX, made.id())
+        .expect("default");
+    let refused = |who: &str, id: &AgentAccountId, revision| {
+        accounts
+            .remove(&caller(who), AgentId::CODEX, id, revision)
+            .err()
+    };
+    assert_eq!(
+        refused("p1", &AgentAccountId::default_account(), 0),
+        Some(AccountCommandError::Forbidden)
+    );
+    assert_eq!(
+        refused("p2", made.id(), made.revision()),
+        Some(AccountCommandError::NotFound)
+    );
+    assert_eq!(
+        refused("p1", made.id(), made.revision() + 5),
+        Some(AccountCommandError::RevisionMoved)
+    );
+    let marked = accounts
+        .remove(&caller("p1"), AgentId::CODEX, made.id(), made.revision())
+        .expect("marked");
+    assert_eq!(
+        (marked.state(), marked.revision()),
+        (AccountState::Removing, made.revision() + 1)
+    );
+    assert_eq!(
+        accounts.remove(&caller("p1"), AgentId::CODEX, made.id(), made.revision()),
+        Ok(marked.clone()),
+        "a retry answers the account being removed"
+    );
+    assert!(shared.world().defaults.is_empty(), "its default is cleared");
+    assert!(accounts
+        .admit(AgentId::CODEX, made.id(), OpeningPurpose::Turn)
+        .is_err());
+    assert_eq!(
+        accounts.launch(AgentId::CODEX, made.id()).err(),
+        Some(AccountCommandError::NotActive)
+    );
+    assert_eq!(
+        accounts.removals_left(),
+        Ok(vec![(AgentId::CODEX, made.id().clone())])
+    );
+}
+
+/// `Logout`, `Delete`, `SweepAfter`: a folder account's sign-out runs on its
+/// own folder, then its folder and row go, with how the sign-out ended.
+#[test]
+fn a_finished_removal_signs_the_folder_out_then_deletes_folder_and_row() {
+    let shared = Shared::default();
+    let sign_outs = SignOuts::default();
+    let suspended = Arc::new(Mutex::new(Vec::new()));
+    let accounts = removing_registry(&shared, &sign_outs, &suspended);
+    let made = accounts
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1"))
+        .expect("add");
+    let home = accounts
+        .launch(AgentId::CODEX, made.id())
+        .expect("launch")
+        .home
+        .expect("home");
+    accounts
+        .remove(&caller("p1"), AgentId::CODEX, made.id(), made.revision())
+        .expect("marked");
+    assert_eq!(
+        accounts.finish_removal(AgentId::CODEX, made.id()),
+        Ok(Some(LogoutOutcome::Done))
+    );
+    assert_eq!(
+        *suspended.lock().expect("suspended"),
+        vec![(AgentId::CODEX, made.id().clone())]
+    );
+    assert_eq!(
+        sign_outs.0.lock().expect("ran").ran,
+        vec![SignOutCommand {
+            program: "/nessa/agents/codex/bin/codex".into(),
+            args: vec!["logout".to_owned()],
+            home: ("CODEX_HOME".to_owned(), home),
+            removed: vec!["CODEX_API_KEY".to_owned(), "OPENAI_API_KEY".to_owned()],
+        }]
+    );
+    let world = shared.world();
+    assert!(!world.folders.contains(&(AgentId::CODEX, made.id().clone())));
+    assert!(world.rows.iter().all(|(row, _)| row.id() != made.id()));
+    assert!(world.processes.is_empty(), "the logout's record is gone");
+    drop(world);
+    assert_eq!(removed_with(&shared, made.id()), Some(LogoutOutcome::Done));
+    assert_eq!(
+        accounts.finish_removal(AgentId::CODEX, made.id()),
+        Ok(Some(LogoutOutcome::Skipped)),
+        "a removal finished already only sweeps its own path"
+    );
+    assert_eq!(accounts.removals_left(), Ok(Vec::new()));
+}
+
+/// `WaitLeases`: the logout waits for a running turn's lease.
+#[test]
+fn a_removal_waits_for_the_running_opening_on_its_account() {
+    let shared = Shared::default();
+    let sign_outs = SignOuts::default();
+    let suspended = Arc::new(Mutex::new(Vec::new()));
+    let accounts = removing_registry(&shared, &sign_outs, &suspended);
+    let made = accounts
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1"))
+        .expect("add");
+    let turn = accounts
+        .admit(AgentId::CODEX, made.id(), OpeningPurpose::Turn)
+        .expect("turn");
+    accounts
+        .remove(&caller("p1"), AgentId::CODEX, made.id(), made.revision())
+        .expect("marked");
+    assert!(
+        accounts
+            .admit(AgentId::CODEX, made.id(), OpeningPurpose::Logout)
+            .is_err(),
+        "no logout while another lease holds the account"
+    );
+    let finishing = {
+        let accounts = accounts.clone();
+        let id = made.id().clone();
+        std::thread::spawn(move || accounts.finish_removal(AgentId::CODEX, &id))
+    };
+    nessa_timer::clock::os::sleep(REMOVAL_RECHECK * 2);
+    assert!(sign_outs.0.lock().expect("ran").ran.is_empty());
+    assert!(shared
+        .world()
+        .folders
+        .contains(&(AgentId::CODEX, made.id().clone())));
+    assert_eq!(
+        accounts.finish_removal(AgentId::CODEX, made.id()),
+        Ok(None),
+        "one removal runs per account"
+    );
+    drop(turn);
+    assert_eq!(
+        finishing.join().expect("joined"),
+        Ok(Some(LogoutOutcome::Done))
+    );
+    assert_eq!(sign_outs.0.lock().expect("ran").ran.len(), 1);
+}
+
+/// An API key account has nothing to sign out: its key goes with it. A
+/// failed sign-out still removes the account and records that it failed.
+#[test]
+fn a_key_account_loses_its_key_and_a_failed_sign_out_is_recorded() {
+    let shared = Shared::default();
+    let sign_outs = SignOuts::default();
+    sign_outs.0.lock().expect("world").fail = true;
+    let suspended = Arc::new(Mutex::new(Vec::new()));
+    let accounts = removing_registry(&shared, &sign_outs, &suspended);
+    let keyed = accounts
+        .add(add("p1", AgentId::CLAUDE, "Key", AccountKind::ApiKey, "r1"))
+        .expect("add");
+    let keyed = accounts
+        .set_key(set_key(
+            &caller("p1"),
+            AgentId::CLAUDE,
+            keyed.id(),
+            "sk-one",
+            keyed.revision(),
+            "k1",
+        ))
+        .expect("keyed");
+    let folder = accounts
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r2"))
+        .expect("add");
+    for made in [&keyed, &folder] {
+        accounts
+            .remove(&caller("p1"), made.agent(), made.id(), made.revision())
+            .expect("marked");
+    }
+    assert_eq!(
+        accounts.finish_removal(AgentId::CLAUDE, keyed.id()),
+        Ok(Some(LogoutOutcome::Skipped))
+    );
+    assert_eq!(key_in(&shared, &keyed), None);
+    assert!(sign_outs.0.lock().expect("ran").ran.is_empty());
+    assert_eq!(
+        accounts.finish_removal(AgentId::CODEX, folder.id()),
+        Ok(Some(LogoutOutcome::Failed))
+    );
+    assert_eq!(
+        removed_with(&shared, folder.id()),
+        Some(LogoutOutcome::Failed)
+    );
+    assert_eq!(accounts.removals_left(), Ok(Vec::new()));
+}
+
+/// A removal the gateway stopped in the middle is still owed at the next
+/// start, and carries on from its logout.
+#[test]
+fn a_removal_marked_before_a_restart_is_carried_on_after_it() {
+    let shared = Shared::default();
+    let made = registry(&shared)
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1"))
+        .expect("add");
+    registry(&shared)
+        .remove(&caller("p1"), AgentId::CODEX, made.id(), made.revision())
+        .expect("marked");
+    let sign_outs = SignOuts::default();
+    let accounts = removing_registry(&shared, &sign_outs, &Arc::new(Mutex::new(Vec::new())));
+    assert!(
+        shared
+            .world()
+            .folders
+            .contains(&(AgentId::CODEX, made.id().clone())),
+        "the start sweep keeps a removing account's folder"
+    );
+    for (agent, id) in accounts.removals_left().expect("left") {
+        assert_eq!(
+            accounts.finish_removal(agent, &id),
+            Ok(Some(LogoutOutcome::Done))
+        );
+    }
+    assert!(shared
+        .world()
+        .rows
+        .iter()
+        .all(|(row, _)| row.id() != made.id()));
 }

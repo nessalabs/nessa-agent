@@ -1,4 +1,4 @@
-// Who may see, rename, choose and sign in an agent account. The owner and the role
+// Who may see, rename, choose, sign in and remove an agent account. The owner and the role
 // are facts; the account with no owner is the agent's shared default.
 // The store's queries hand this policy only default and the caller's own
 // rows (registry.rs owned_row, visible): a rule that widens what a person
@@ -16,7 +16,8 @@ permit (
         NessaAgentAccount::Action::"see",
         NessaAgentAccount::Action::"rename",
         NessaAgentAccount::Action::"choose",
-        NessaAgentAccount::Action::"signIn"
+        NessaAgentAccount::Action::"signIn",
+        NessaAgentAccount::Action::"remove"
     ],
     resource is NessaAgentAccount::Account
 )
