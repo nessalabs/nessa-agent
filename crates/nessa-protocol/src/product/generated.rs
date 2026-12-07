@@ -3436,6 +3436,8 @@ pub enum InstallableAgent {
     Opencode,
     #[serde(rename = "kiro")]
     Kiro,
+    #[serde(rename = "antigravity")]
+    Antigravity,
 }
 impl InstallableAgent {
     pub fn as_str(self) -> &'static str {
@@ -3444,6 +3446,7 @@ impl InstallableAgent {
             Self::Codex => "codex",
             Self::Opencode => "opencode",
             Self::Kiro => "kiro",
+            Self::Antigravity => "antigravity",
         }
     }
 }

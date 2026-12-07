@@ -8274,7 +8274,7 @@
         "agents": {
           "type": "array",
           "items": { "$ref": "#/$defs/AgentOption" },
-          "maxItems": 4,
+          "maxItems": 5,
           "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
           "description": "Configured agents."
         },
@@ -8609,7 +8609,7 @@
         "agents": {
           "type": "array",
           "items": { "$ref": "#/$defs/AgentInstallOffer" },
-          "maxItems": 4,
+          "maxItems": 5,
           "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
           "description": "Supported native downloads; unsupported agents are absent."
         }
@@ -8644,7 +8644,7 @@
     },
     "InstallableAgent": {
       "type": "string",
-      "enum": ["claude", "codex", "opencode", "kiro"],
+      "enum": ["claude", "codex", "opencode", "kiro", "antigravity"],
       "description": "Native runtimes the authenticated installer can offer."
     },
     "RecordScope": {

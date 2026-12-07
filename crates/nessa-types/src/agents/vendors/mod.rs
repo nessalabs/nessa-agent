@@ -1,5 +1,7 @@
 use super::{AgentDescriptor, AgentId};
 
+/// Antigravity, through `agy acp`.
+pub mod antigravity;
 /// Claude, through `claude-agent-acp`.
 pub mod claude;
 /// Codex, through `codex-acp`.
@@ -19,22 +21,24 @@ pub(super) const LIST: &[&AgentDescriptor] = &[
     &codex::DESCRIPTOR,
     &opencode::DESCRIPTOR,
     &kiro::DESCRIPTOR,
+    &antigravity::DESCRIPTOR,
     #[cfg(feature = "fixture-agent")]
     &fixture::DESCRIPTOR,
 ];
 
 /// How many agents there are; the wire's agent lists are at most this long.
 #[cfg(not(feature = "fixture-agent"))]
-pub const AGENT_COUNT: usize = 4;
+pub const AGENT_COUNT: usize = 5;
 /// How many agents there are; the wire's agent lists are at most this long.
 #[cfg(feature = "fixture-agent")]
-pub const AGENT_COUNT: usize = 5;
+pub const AGENT_COUNT: usize = 6;
 
 pub(super) const IDS: &[AgentId; AGENT_COUNT] = &[
     AgentId::CLAUDE,
     AgentId::CODEX,
     AgentId::OPENCODE,
     AgentId::KIRO,
+    AgentId::ANTIGRAVITY,
     #[cfg(feature = "fixture-agent")]
     AgentId::FIXTURE,
 ];

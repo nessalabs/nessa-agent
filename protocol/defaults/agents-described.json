@@ -19,8 +19,8 @@
       "terminalApps": ["claude", "claude-code"],
       "bundledEntry": "claude-acp/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
       "bundledModel": "claude-sonnet-5",
-      "composerDefaultModel": "claude-opus-5",
-      "folderVariable": "CLAUDE_CONFIG_DIR"
+      "folderVariable": "CLAUDE_CONFIG_DIR",
+      "composerDefaultModel": "claude-opus-5"
     },
     {
       "name": "codex",
@@ -78,6 +78,23 @@
       "signInArt": "kiro",
       "keyHint": "Kiro signs in with an API key from your Kiro account.",
       "terminalApps": []
+    },
+    {
+      "name": "antigravity",
+      "displayName": "Antigravity",
+      "needsSignIn": true,
+      "accountKinds": ["default"],
+      "credential": "native",
+      "nativeHooks": false,
+      "hasMock": true,
+      "terminalSignIn": "agy acp --login",
+      "usageLimits": false,
+      "offeredAtSetup": true,
+      "catalogProvider": "google",
+      "asksBeforeEveryTool": false,
+      "mark": "antigravity",
+      "signInArt": "antigravity",
+      "terminalApps": ["agy"]
     }
   ]
 }

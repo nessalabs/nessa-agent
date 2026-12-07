@@ -1,5 +1,12 @@
 /// Every string a descriptor holds, and what the rename build (AGENT-007) calls it.
 pub const RENAMES: &[(&str, &str)] = &[
+    ("antigravity", "nagvtenivgl"),
+    ("Antigravity", "Nagvtenivgl"),
+    ("antigravity-acp", "nagvtenivgl-npc"),
+    ("mock-agy", "zbpx-ntl"),
+    ("agy acp --login", "ntl npc --ybtva"),
+    ("google", "tbbtyr"),
+    ("agy", "ntl"),
     ("OpenCode connects through Zen using your API key. Depending on the configured model, messages may be metered.", "BcraPbqr pbaarpgf guebhtu Mra hfvat lbhe NCV xrl. Qrcraqvat ba gur pbasvtherq zbqry, zrffntrf znl or zrgrerq."),
     ("claude-acp/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js", "pynhqr-npc/abqr_zbqhyrf/@ntragpyvragcebgbpby/pynhqr-ntrag-npc/qvfg/vaqrk.wf"),
     ("codex-acp/node_modules/@agentclientprotocol/codex-acp/dist/index.js", "pbqrk-npc/abqr_zbqhyrf/@ntragpyvragcebgbpby/pbqrk-npc/qvfg/vaqrk.wf"),
@@ -80,6 +87,7 @@ mod tests {
         include_str!("codex.rs"),
         include_str!("opencode.rs"),
         include_str!("kiro.rs"),
+        include_str!("antigravity.rs"),
         #[cfg(feature = "fixture-agent")]
         include_str!("fixture.rs"),
     ];
