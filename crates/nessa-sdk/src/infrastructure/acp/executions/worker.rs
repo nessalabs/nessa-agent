@@ -1356,6 +1356,7 @@ impl<P: AcpProfile> Worker<P> {
         // the last response is checked as fully configured; the ones before it
         // are checked against what the profile has settled so far.
         let configuration = self.profile.session_configuration(execution.id().as_str());
+        self.profile.session_opened(&result);
         // Which makes this result the final state exactly when there is nothing
         // to apply after it. A profile is allowed to pin everything in its
         // session parameters and return no requests at all; for such a profile
@@ -1364,7 +1365,6 @@ impl<P: AcpProfile> Worker<P> {
         // with every test green, because every profile that exists today
         // returns at least one request (the mode, after a model and an effort
         // level where it selects them).
-        self.profile.session_opened(&result);
         self.profile
             .verify_session(&result, &self.capabilities, configuration.is_empty())?;
         let last = configuration.len().saturating_sub(1);

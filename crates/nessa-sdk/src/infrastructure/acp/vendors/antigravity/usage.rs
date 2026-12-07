@@ -38,6 +38,7 @@ static IN_FLIGHT: LazyLock<Mutex<HashMap<Command, Read>>> = LazyLock::new(Defaul
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Command {
     program: PathBuf,
+    workspace: PathBuf,
     arguments: Vec<OsString>,
     environment: Vec<(OsString, OsString)>,
 }
@@ -59,26 +60,34 @@ impl AgyUsage {
             .chain(&config.credential_environment)
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
+        let usage = ["usage", "--output-format", "json"].map(OsString::from);
         let mut arguments: Vec<OsString> = config.command_arguments().map(OsString::from).collect();
-        if arguments.last().is_some_and(|last| last == "acp") {
-            arguments.pop();
+        match arguments.iter().position(|argument| argument == "acp") {
+            Some(at) => {
+                arguments.splice(at..=at, usage);
+            }
+            None => arguments.extend(usage),
         }
-        arguments.extend(["usage", "--output-format", "json"].map(OsString::from));
         Self {
             command: Command {
                 program: config.executable.executable().to_path_buf(),
+                workspace: config.workspace.clone(),
                 arguments,
                 environment,
             },
         }
     }
 
-    /// The command's read in flight, or a new one.
+    /// The command's read in flight, or a new one. A read every waiter left
+    /// is being killed: a new waiter starts its own instead of joining it.
     fn join(&self) -> Settled {
         let mut in_flight = IN_FLIGHT
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(read) = in_flight.get(&self.command) {
+        if let Some(read) = in_flight
+            .get(&self.command)
+            .filter(|read| read.receiver_count() > 0)
+        {
             return read.subscribe();
         }
         let (answer, settled) = watch::channel(None);
@@ -87,6 +96,7 @@ impl AgyUsage {
         let mut command = tokio::process::Command::new(&self.command.program);
         command
             .args(&self.command.arguments)
+            .current_dir(&self.command.workspace)
             .env_clear()
             .envs(
                 self.command
@@ -109,7 +119,6 @@ impl AgyUsage {
                 () = nessa_timer::clock::sleep(BOUND) => None,
                 () = answer.closed() => None,
             };
-            let _ = answer.send(Some(read));
             let mut in_flight = IN_FLIGHT
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -119,6 +128,7 @@ impl AgyUsage {
             {
                 in_flight.remove(&key);
             }
+            let _ = answer.send(Some(read));
         });
         settled
     }

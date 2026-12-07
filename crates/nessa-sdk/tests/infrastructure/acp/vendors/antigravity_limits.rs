@@ -150,3 +150,20 @@ fn the_upgrade_link_rule_is_the_wire_pattern() {
         }
     }
 }
+
+#[test]
+fn a_bucket_without_remaining_fraction_is_spent() {
+    let mut answer = usage(1.0, "2026-12-07T16:00:09Z", 1.0, "2026-12-14T00:16:12Z");
+    let buckets = answer
+        .pointer_mut("/command/data/groups/0/buckets")
+        .and_then(Value::as_array_mut)
+        .unwrap();
+    for bucket in buckets.iter_mut() {
+        if bucket["id"] == "gemini-5h" {
+            bucket.as_object_mut().unwrap().remove("remaining_fraction");
+        }
+    }
+    let limit = read(QUOTA, Some(&answer)).unwrap();
+    assert_eq!(limit.recovery(), UsageLimitRecovery::TimedReset);
+    assert_eq!(limit.resets_at_ms(), Some(FIVE_HOUR));
+}

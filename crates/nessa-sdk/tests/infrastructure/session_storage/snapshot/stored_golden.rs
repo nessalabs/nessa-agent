@@ -43,9 +43,11 @@ fn spec_agent_021_antigravity_limit_plan_row_the_plan_is_saved_with_the_limit() 
     );
     let back: SavedAccountPlan = serde_json::from_value(saved).unwrap();
     assert_eq!(back.restore().unwrap(), plan);
-    let tampered: SavedAccountPlan = serde_json::from_value(
+    let refused_link: SavedAccountPlan = serde_json::from_value(
         serde_json::json!({"name": "Google AI Pro", "upgrade_url": "http://example.com"}),
     )
     .unwrap();
-    assert!(tampered.restore().is_err());
+    let restored = refused_link.restore().unwrap();
+    assert_eq!(restored.name(), "Google AI Pro");
+    assert_eq!(restored.upgrade_url(), None);
 }

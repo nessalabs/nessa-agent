@@ -100,7 +100,11 @@ fn latest_reset(usage: &Value, now_ms: u64) -> Option<(UsageLimitKind, u64)> {
         else {
             continue;
         };
-        if bucket.get("remaining_fraction").and_then(Value::as_f64)? != 0.0 {
+        let remaining = match bucket.get("remaining_fraction") {
+            None => 0.0,
+            Some(value) => value.as_f64()?,
+        };
+        if remaining != 0.0 {
             continue;
         }
         let reset = bucket

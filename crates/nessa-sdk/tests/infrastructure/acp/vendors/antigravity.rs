@@ -201,6 +201,8 @@ fn spec_agent_021_antigravity_limit_plan_row_names_the_recorded_plan() {
         plan.upgrade_url(),
         Some("https://antigravity.google/g1-upgrade")
     );
+    profile.session_opened(&json!({"sessionId": "later"}));
+    assert_eq!(profile.account_plan(), None);
 }
 
 #[test]

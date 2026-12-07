@@ -64,14 +64,8 @@ pub(super) struct SavedAccountPlan {
 }
 impl SavedAccountPlan {
     fn restore(self) -> Result<AccountPlan, StorageError> {
-        let plan = AccountPlan::new(&self.name, self.upgrade_url.as_deref())
-            .ok_or_else(|| StorageError::Corrupt("a saved plan has no name".into()))?;
-        if plan.upgrade_url() != self.upgrade_url.as_deref() {
-            return Err(StorageError::Corrupt(
-                "a saved upgrade link is not one the limit row may open".into(),
-            ));
-        }
-        Ok(plan)
+        AccountPlan::new(&self.name, self.upgrade_url.as_deref())
+            .ok_or_else(|| StorageError::Corrupt("a saved plan has no name".into()))
     }
 }
 impl From<&AccountPlan> for SavedAccountPlan {

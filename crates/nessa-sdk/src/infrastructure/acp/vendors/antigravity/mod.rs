@@ -133,6 +133,9 @@ impl AcpProfile for AntigravityProfile {
     }
 
     fn for_open(mut self, config: &AcpConfig) -> Self {
+        if self.usage.is_some() {
+            self.usage = Some(Arc::new(usage::AgyUsage::new(config)));
+        }
         self.servers = config
             .mcp_servers
             .current()
@@ -289,9 +292,7 @@ impl AcpProfile for AntigravityProfile {
     fn begin_execution(&mut self) {}
 
     fn session_opened(&mut self, result: &Value) {
-        if let Some(plan) = reported_plan(result) {
-            self.plan = Some(plan);
-        }
+        self.plan = reported_plan(result);
     }
 
     fn account_plan(&self) -> Option<AccountPlan> {
