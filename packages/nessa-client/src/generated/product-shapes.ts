@@ -371,6 +371,7 @@ export type ProductShapeName =
   | "GrantsChanged"
   | "GrantsPageParams"
   | "GrantsSubscribeParams"
+  | "GrantsSubscribeResult"
   | "GrantsUnsubscribeParams"
   | "GroupChangeResult"
   | "GroupCreateParams"
@@ -909,7 +910,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "remote.add": ["RemoteGateway"],
   "remote.remove": ["RemoteGateway"],
   "remote.credential": ["RemoteCredentialResult"],
-  "grants.subscribe": ["ConversationSubscribeResult"],
+  "grants.subscribe": ["GrantsSubscribeResult"],
   "grants.page": null,
   "grants.unsubscribe": ["ConversationSubscribeResult"],
   "conversation.subscribe": ["ConversationSubscribeResult"],
@@ -1800,7 +1801,9 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   GrantsPageParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"subscriptionId":{"$ref":"ConversationSubscriptionId"},"snapshotId":{"type":["string"],"minLength":1,"maxLength":20,"pattern":"^[1-9][0-9]{0,19}$"},"after":{"$ref":"GrantStreamCursor"}},"required":["subscriptionId","snapshotId"]}',
   GrantsSubscribeParams:
-    '{"type":["object"],"additionalProperties":false,"properties":{"after":{"$ref":"GrantStreamCursor"}},"required":[]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"after":{"$ref":"GrantStreamCursor"},"requestLivePage":{"type":["boolean"]}},"required":[]}',
+  GrantsSubscribeResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"subscriptionId":{"$ref":"ConversationSubscriptionId"},"livePage":{"type":["boolean"]}},"required":["subscriptionId"]}',
   GrantsUnsubscribeParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"subscriptionId":{"$ref":"ConversationSubscriptionId"}},"required":["subscriptionId"]}',
   GroupChangeResult:

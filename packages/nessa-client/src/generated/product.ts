@@ -4108,6 +4108,14 @@ export interface GrantStreamCursor {
 export interface GrantsSubscribeParams {
   /** The cursor of the last complete grant frame this client applied. No record behind it in the same incarnation is sent. */
   after?: GrantStreamCursor
+  /** Ask whether this native gateway offers desktop LivePage to this enrolled peer. Absent preserves the ordinary subscription reply. */
+  requestLivePage?: boolean
+}
+/** The admitted grant subscription on this connection. */
+export interface GrantsSubscribeResult {
+  subscriptionId: ConversationSubscriptionId
+  /** When requested, whether the authenticated native peer can attempt desktop LivePage. The selected record binding still requires its own current admission. */
+  livePage?: boolean
 }
 /** Continue one incomplete grant snapshot. A grant change since that snapshot replaces it. */
 export interface GrantsPageParams {

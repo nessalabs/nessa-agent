@@ -102,7 +102,7 @@ impl SubagentsConfig {
 pub(super) struct NativeConfig {
     pub listen_address: SocketAddr,
     #[serde(default)]
-    pub record_carrier: bool,
+    pub record_carrier: Option<bool>,
     #[serde(default)]
     pub desktop_live_record: bool,
     /// A relay to serve through as well (issue #266): readers that cannot
@@ -214,6 +214,13 @@ where
     }
 }
 
+fn record_carrier_override<'de, D>(deserializer: D) -> Result<Option<bool>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    bool::deserialize(deserializer).map(Some)
+}
+
 /// `native` as written: [`NativeConfig`]'s fields and `enabled`. False keeps
 /// native pairing off while keeping the addresses, so turning it back on from
 /// Settings finds them again; absent is on. Off reads as no section.
@@ -227,9 +234,9 @@ where
         #[serde(default = "on")]
         enabled: bool,
         listen_address: SocketAddr,
-        #[serde(default)]
-        record_carrier: bool,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "record_carrier_override")]
+        record_carrier: Option<bool>,
+        #[serde(default = "on")]
         desktop_live_record: bool,
         #[serde(default)]
         relay: Option<RelayAddress>,
@@ -569,13 +576,13 @@ mod tests {
         }
     }
     #[test]
-    fn native_record_carrier_requires_explicit_opt_in() {
+    fn native_record_carrier_defaults_to_desktop_peers_and_can_be_disabled() {
         let omitted = RuntimeConfig::parse(br#"{"native":{"listenAddress":"127.0.0.1:47650"}}"#)
             .unwrap()
             .native
             .unwrap();
-        assert!(!omitted.record_carrier);
-        assert!(!omitted.desktop_live_record);
+        assert_eq!(omitted.record_carrier, None);
+        assert!(omitted.desktop_live_record);
         let desktop = RuntimeConfig::parse(
             br#"{"native":{"listenAddress":"127.0.0.1:47650","desktopLiveRecord":true}}"#,
         )
@@ -583,24 +590,27 @@ mod tests {
         .native
         .unwrap();
         assert!(desktop.desktop_live_record);
-        assert!(!desktop.record_carrier);
+        assert_eq!(desktop.record_carrier, None);
         for value in [false, true] {
             let enabled = format!(
-                r#"{{"native":{{"listenAddress":"127.0.0.1:47650","recordCarrier":{value}}}}}"#
+                r#"{{"native":{{"listenAddress":"127.0.0.1:47650","recordCarrier":{value},"desktopLiveRecord":{value}}}}}"#
             );
             let config = RuntimeConfig::parse(enabled.as_bytes())
                 .unwrap()
                 .native
                 .unwrap();
-            assert_eq!(config.record_carrier, value);
+            assert_eq!(config.record_carrier, Some(value));
+            assert_eq!(config.desktop_live_record, value);
         }
         assert!(RuntimeConfig::parse(
             br#"{"native":{"enabled":false,"listenAddress":"127.0.0.1:47650","recordCarrier":true}}"#
         ).unwrap().native.is_none());
-        assert!(RuntimeConfig::parse(
-            br#"{"native":{"listenAddress":"127.0.0.1:47650","recordCarrier":"true"}}"#
-        )
-        .is_err());
+        for value in [r#""true""#, "null"] {
+            let config = format!(
+                r#"{{"native":{{"listenAddress":"127.0.0.1:47650","recordCarrier":{value}}}}}"#
+            );
+            assert!(RuntimeConfig::parse(config.as_bytes()).is_err());
+        }
     }
 
     /// A relay is optional, may be named by host or address, and anything

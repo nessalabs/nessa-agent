@@ -300,7 +300,10 @@ impl ConnectionSubscriptions {
                 Some(None) => return Some(invalid()),
                 after => after.flatten(),
             };
-            Target::Grants { after }
+            Target::Grants {
+                after,
+                request_live_page: params.request_live_page == Some(true),
+            }
         } else if frame.method == product_method::AGENTS_SUBSCRIBE {
             // Asked as `agents.list` is: no parameters.
             if frame.params != json!({}) {
