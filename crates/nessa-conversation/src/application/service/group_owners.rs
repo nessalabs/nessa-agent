@@ -12,8 +12,8 @@
 //! list ──▶ reached_owners(caller) ──▶ [person, closure groups…] (read now)
 //!      ──▶ one listing per owner ──▶ merged ──▶ Cedar per row
 //! transfer(channel) ──▶ OwnerMoving held ──▶ Cedar on both owners
-//!      ──▶ channel row moves ──▶ each conversation in it: usage ledgered,
-//!      then moved ──▶ OwnerMoving released
+//!      ──▶ channel row moves ──▶ each conversation in it moved
+//!      ──▶ OwnerMoving released
 //! create in a channel ──▶ OwnersSteady held ──▶ channel owner read
 //!      ──▶ row written under it ──▶ released (a transfer waits, then moves it)
 //! ```
