@@ -109,8 +109,8 @@ const FETCH_SCRIPT = [
 
 /** The phrase each kind of turn is asked by. */
 /**
- * Said in a prompt, it has the scripted agent start a process in its own
- * process group that ignores the agent's input closing: what a harness's tool
+ * Said in a prompt, it has the scripted agent start a process in the
+ * harness's process group that ignores the agent's input closing: what a harness's tool
  * process looks like when it outlives a killed gateway.
  */
 export const CHILD_OUTLIVES_INPUT = "[a child outlives the gateway]"

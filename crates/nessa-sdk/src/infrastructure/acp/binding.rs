@@ -559,7 +559,12 @@ impl<V: VendorWire> AgentProvider for AcpBinding<V> {
             config: self.config.with_open_credentials(),
             ..self.clone()
         };
-        let process = opened.process_factory(allowed, OpeningPurpose::Turn);
+        let purpose = if request.restores() {
+            OpeningPurpose::Resume
+        } else {
+            OpeningPurpose::Turn
+        };
+        let process = opened.process_factory(allowed, purpose);
         Box::pin(async move {
             acp_binding::open(
                 process,

@@ -409,7 +409,10 @@ Phase 1, second part, as built:
   (`AccountGate`). The gate is asked once per process, not once per open:
   the ACP binding calls its `ProcessAdmission` for each local process it
   spawns, with `turn` for a session's harness and `erase` for the eraser,
-  so a harness started again inside one open is admitted again.
+  so a harness started again inside one open is admitted again. An open that
+  restores a saved context is admitted as `resume`; warm-ups, reads,
+  deliveries and app calls are still admitted as `turn` until the
+  conversation service names its purpose in phase 2.
 - `admit` checks `admissible`, writes the process record and counts the
   lease under one lock (`AtomicLease`). Sign-in is treated as yes until the
   status checks land. The lease is the process's own: it is dropped when the
@@ -421,7 +424,9 @@ Phase 1, second part, as built:
   runs on a thread of its own meanwhile. If the gateway dies first, or the
   record is refused, the release pipe closes unwritten and the child fails
   its start without running its program, so no account process runs that
-  its record does not name.
+  its record does not name. Held starts run one at a time from fork to
+  exec, so no held child keeps another's release pipe open, and a child
+  that is not let run within 30 seconds fails its start too.
 - At start, before the folder sweep and before serving, every record another
   gateway run wrote is read. Its group is ended (`killpg`, `SIGKILL`) when
   the leader is still there with the recorded start time, or when the leader

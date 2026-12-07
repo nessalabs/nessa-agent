@@ -78,6 +78,11 @@ impl ProviderOpenRequest {
         self.session.as_ref().map(|session| session.as_str())
     }
 
+    /// Whether this open restores a saved provider context.
+    pub fn restores(&self) -> bool {
+        self.restore.is_some()
+    }
+
     /// Split the request into the SDK session it opens for (when it names
     /// one), the requested restoration identity, and startup stop observation.
     ///

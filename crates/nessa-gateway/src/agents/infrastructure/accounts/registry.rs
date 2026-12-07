@@ -495,8 +495,8 @@ impl ProcessGroups for SystemProcessGroups {
     fn still_runs(&self, group: u32, started: u64) -> bool {
         use crate::terminal::processes::{Processes, SystemProcesses};
         match SystemProcesses.facts(group) {
-            Some(facts) => facts.started == started,
-            None => group_has_members(group),
+            Some(facts) if started != 0 => facts.started == started,
+            _ => group_has_members(group),
         }
     }
 

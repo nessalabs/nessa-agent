@@ -585,3 +585,36 @@ async fn a_refused_lease_ends_the_held_child_unrun() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(!marker.exists(), "the refused child never ran its program");
 }
+
+/// Two held starts at once, both refused: neither child keeps the other's
+/// release open, so both fail unrun and both starts return.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn two_refused_held_starts_at_once_both_return() {
+    let folder = tempfile::tempdir().unwrap();
+    let starts: Vec<_> = (0..2)
+        .map(|n| {
+            let marker = folder.path().join(format!("ran-{n}"));
+            tokio::task::spawn_blocking(move || {
+                let (lease, _) = watched(&marker, true);
+                let refused =
+                    ProcessScope::spawn_admitted(marking_command(&marker), Box::new(lease));
+                (refused.is_err(), marker)
+            })
+        })
+        .collect();
+    let ended = tokio::time::timeout(Duration::from_secs(10), async {
+        let mut ended = Vec::new();
+        for start in starts {
+            ended.push(start.await);
+        }
+        ended
+    })
+    .await
+    .expect("both held starts return");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    for started in ended {
+        let (refused, marker) = started.unwrap();
+        assert!(refused);
+        assert!(!marker.exists());
+    }
+}

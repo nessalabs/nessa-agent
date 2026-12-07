@@ -11,9 +11,11 @@
 //!                                    that group ──▶ delete the record ──▶ folder sweep
 //! ```
 //!
-//! The check, the record and the lease count change under one lock, the lock
-//! a removal takes to mark an account removing, so no opening is granted on
-//! an account a removal has already marked.
+//! The check, the record and the lease count change under one lock. The
+//! registry is the only writer of an account's state, and marking an account
+//! removing must take this same lock (`AtomicLease`), so no opening is granted
+//! on an account a removal has already marked. Removal arrives in a later
+//! part of phase 1; until then nothing marks an account removing.
 
 use super::{AccountCommandError, AccountStoreFailed, AgentAccounts};
 use nessa_types::agents::accounts::{admissible, AccountPresence, AgentAccountId};
@@ -68,7 +70,9 @@ pub trait AccountProcessRecords: Send + Sync {
 /// The machine's process groups.
 pub trait ProcessGroups: Send + Sync {
     /// When the process `group` is named after started, in the system's own
-    /// units; `None` when it cannot be read.
+    /// units; `None` when it cannot be read (or on a system this cannot read
+    /// at all). A record then keeps no start, and the start step goes by
+    /// whether the group still has members.
     fn started(&self, group: u32) -> Option<u64>;
     /// Whether `group` is still the group whose leader started at `started`:
     /// its leader is there with that start, or the leader has exited and its
@@ -190,14 +194,22 @@ impl AgentAccounts {
     }
 
     fn release(&self, agent: AgentId, account: &AgentAccountId, sequence: i64) {
-        let mut leases = self.leases.lock();
-        let _ = self.admission.records.forget(sequence);
-        let key = (agent, account.clone());
-        if let Some(count) = leases.get_mut(&key) {
-            *count -= 1;
-            if *count == 0 {
-                leases.remove(&key);
+        {
+            let mut leases = self.leases.lock();
+            let key = (agent, account.clone());
+            if let Some(count) = leases.get_mut(&key) {
+                *count -= 1;
+                if *count == 0 {
+                    leases.remove(&key);
+                }
             }
+        }
+        if self.admission.records.forget(sequence).is_err() {
+            tracing::warn!(
+                agent = agent.name(),
+                sequence,
+                "an ended process's record could not be deleted; the next start sweeps it"
+            );
         }
     }
 }
@@ -216,12 +228,7 @@ impl OpeningLease for AccountLease {
         let unavailable = OpeningRefusal {
             code: ACCOUNT_STORE_UNAVAILABLE,
         };
-        let started = self
-            .registry
-            .admission
-            .groups
-            .started(group)
-            .ok_or(unavailable.clone())?;
+        let started = self.registry.admission.groups.started(group).unwrap_or(0);
         self.registry
             .admission
             .records

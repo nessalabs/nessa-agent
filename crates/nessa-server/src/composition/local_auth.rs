@@ -619,7 +619,10 @@ pub(super) async fn product_state(
     let mut creation_counts: Option<
         Arc<dyn nessa_gateway::conversation::application::ConversationCreations>,
     > = None;
-    let agent_accounts = agent_accounts(directory)?;
+    let agent_accounts = match (&settings.agents, &receivers) {
+        (Some(_), Some(_)) => Some(agent_accounts(directory)?),
+        _ => None,
+    };
     let (conversations, agent_probe, warm_ups, mcp, (conversation_work, channel_work)) =
         match (&settings.agents, receivers.clone()) {
             (Some(agents), Some(receivers)) => {
@@ -654,7 +657,9 @@ pub(super) async fn product_state(
                         sandboxes: sandboxes.clone(),
                         #[cfg(unix)]
                         local_team: local_team.clone(),
-                        agent_accounts: agent_accounts.clone(),
+                        agent_accounts: agent_accounts
+                            .clone()
+                            .expect("opened for a gateway that composes agents"),
                     },
                 )
                 .await?;
@@ -1117,7 +1122,11 @@ pub(super) async fn product_state(
             .with_agents_catalog(agents_catalog)
             .with_native_hooks(native_hooks)
             .with_launch_sources(launch_sources)
-            .with_agent_accounts(agent_accounts.clone());
+            .with_agent_accounts(
+                agent_accounts
+                    .clone()
+                    .expect("opened for a gateway that composes agents"),
+            );
         // The route redeems on the store the conversation service issues on.
         if let Some((tickets, audit)) = resource_route {
             product = product.with_resource_tickets(tickets, audit);

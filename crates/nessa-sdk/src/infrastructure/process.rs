@@ -624,6 +624,18 @@ impl ProcessScope {
 /// itself waits for the child's exec, so it runs on a thread of its own while
 /// this one records and releases. If the parent dies, or the lease refuses,
 /// the release pipe closes unwritten and the child fails its start unrun.
+/// Held spawns run one at a time, from fork until the child has exec'd or
+/// failed: a held child never execs while another holds, so it never keeps
+/// that other's release pipe open.
+#[cfg(unix)]
+static HELD_SPAWNS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The longest a child waits to be let run. A child that inherited no release
+/// in this time (its gateway died, or an unrelated fork kept the pipe open)
+/// fails its start unrun.
+#[cfg(unix)]
+const HOLD_LIMIT_MS: libc::c_int = 30_000;
+
 #[cfg(unix)]
 fn spawn_held(
     mut command: Command,
@@ -639,7 +651,7 @@ fn spawn_held(
         release_read.as_raw_fd(),
         release_write.as_raw_fd(),
     );
-    // SAFETY: the forked child's hook calls only async-signal-safe getpid, close, read and write.
+    // SAFETY: the forked child's hook calls only async-signal-safe getpid, close, poll, read and write.
     unsafe {
         command.pre_exec(move || {
             let (report_read, report_write, release_read, release_write) = ends;
@@ -650,8 +662,20 @@ fn spawn_held(
                 return Err(io::Error::from(io::ErrorKind::BrokenPipe));
             }
             libc::close(report_write);
-            let mut byte = 0u8;
+            let mut waiting = libc::pollfd {
+                fd: release_read,
+                events: libc::POLLIN,
+                revents: 0,
+            };
             loop {
+                let ready = libc::poll(&mut waiting, 1, HOLD_LIMIT_MS);
+                if ready < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
+                if ready != 1 {
+                    return Err(io::Error::from(io::ErrorKind::TimedOut));
+                }
+                let mut byte = 0u8;
                 let read = libc::read(release_read, (&mut byte as *mut u8).cast(), 1);
                 if read == 1 {
                     return Ok(());
@@ -663,6 +687,9 @@ fn spawn_held(
             }
         });
     }
+    let _one_at_a_time = HELD_SPAWNS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let runtime = tokio::runtime::Handle::try_current().ok();
     std::thread::scope(|scope| {
         let spawner = scope.spawn(move || {
@@ -749,12 +776,30 @@ fn cloexec_pipe() -> io::Result<(std::os::fd::OwnedFd, std::os::fd::OwnedFd)> {
         return Err(io::Error::last_os_error());
     }
     // SAFETY: both descriptors were just made and nothing else owns them.
-    Ok(unsafe {
+    let (read, write) = unsafe {
         (
             std::os::fd::OwnedFd::from_raw_fd(ends[0]),
             std::os::fd::OwnedFd::from_raw_fd(ends[1]),
         )
-    })
+    };
+    Ok((above_stdio(read)?, above_stdio(write)?))
+}
+
+/// `fd`, moved to a number above 2 if it is one of them: the child's standard
+/// streams are put on 0 to 2 before its hold runs, and would replace it.
+#[cfg(unix)]
+fn above_stdio(fd: std::os::fd::OwnedFd) -> io::Result<std::os::fd::OwnedFd> {
+    use std::os::fd::{AsRawFd, FromRawFd};
+    if fd.as_raw_fd() > 2 {
+        return Ok(fd);
+    }
+    // SAFETY: F_DUPFD_CLOEXEC makes a new descriptor at 3 or above for a live one.
+    let moved = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 3) };
+    if moved < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the descriptor was just made and nothing else owns it.
+    Ok(unsafe { std::os::fd::OwnedFd::from_raw_fd(moved) })
 }
 
 impl Drop for ProcessScope {
