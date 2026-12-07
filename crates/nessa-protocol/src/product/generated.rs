@@ -8809,6 +8809,10 @@ pub mod product_method {
     pub const ARTIFACT_UNPUBLISH: &str = "artifact.unpublish";
     pub const ATTACHMENT_BEGIN: &str = "attachment.begin";
     pub const ATTACHMENT_WRITE: &str = "attachment.write";
+    pub const AGENT_ACCOUNT_LIST: &str = "agentAccount.list";
+    pub const AGENT_ACCOUNT_ADD: &str = "agentAccount.add";
+    pub const AGENT_ACCOUNT_RENAME: &str = "agentAccount.rename";
+    pub const AGENT_ACCOUNT_SET_DEFAULT: &str = "agentAccount.setDefault";
     pub const AGENTS_LIST: &str = "agents.list";
     pub const AGENTS_DESCRIBE: &str = "agents.describe";
     pub const AGENTS_SET_LAUNCH_SOURCE: &str = "agents.setLaunchSource";
@@ -9235,7 +9239,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 276
+                items.len() <= 280
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -9321,6 +9325,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "artifact.unpublish",
     "attachment.begin",
     "attachment.write",
+    "agentAccount.list",
+    "agentAccount.add",
+    "agentAccount.rename",
+    "agentAccount.setDefault",
     "agents.list",
     "agents.describe",
     "agents.setLaunchSource",
@@ -9725,6 +9733,14 @@ pub enum ProductMethod {
     AttachmentBegin,
     /// `attachment.write`
     AttachmentWrite,
+    /// `agentAccount.list`
+    AgentAccountList,
+    /// `agentAccount.add`
+    AgentAccountAdd,
+    /// `agentAccount.rename`
+    AgentAccountRename,
+    /// `agentAccount.setDefault`
+    AgentAccountSetDefault,
     /// `agents.list`
     AgentsList,
     /// `agents.describe`
@@ -10224,6 +10240,10 @@ impl ProductMethod {
         ProductMethod::ArtifactUnpublish,
         ProductMethod::AttachmentBegin,
         ProductMethod::AttachmentWrite,
+        ProductMethod::AgentAccountList,
+        ProductMethod::AgentAccountAdd,
+        ProductMethod::AgentAccountRename,
+        ProductMethod::AgentAccountSetDefault,
         ProductMethod::AgentsList,
         ProductMethod::AgentsDescribe,
         ProductMethod::AgentsSetLaunchSource,
@@ -10509,6 +10529,10 @@ impl ProductMethod {
             "artifact.unpublish" => Some(ProductMethod::ArtifactUnpublish),
             "attachment.begin" => Some(ProductMethod::AttachmentBegin),
             "attachment.write" => Some(ProductMethod::AttachmentWrite),
+            "agentAccount.list" => Some(ProductMethod::AgentAccountList),
+            "agentAccount.add" => Some(ProductMethod::AgentAccountAdd),
+            "agentAccount.rename" => Some(ProductMethod::AgentAccountRename),
+            "agentAccount.setDefault" => Some(ProductMethod::AgentAccountSetDefault),
             "agents.list" => Some(ProductMethod::AgentsList),
             "agents.describe" => Some(ProductMethod::AgentsDescribe),
             "agents.setLaunchSource" => Some(ProductMethod::AgentsSetLaunchSource),
@@ -10797,6 +10821,10 @@ impl ProductMethod {
             ProductMethod::ArtifactUnpublish => "artifact.unpublish",
             ProductMethod::AttachmentBegin => "attachment.begin",
             ProductMethod::AttachmentWrite => "attachment.write",
+            ProductMethod::AgentAccountList => "agentAccount.list",
+            ProductMethod::AgentAccountAdd => "agentAccount.add",
+            ProductMethod::AgentAccountRename => "agentAccount.rename",
+            ProductMethod::AgentAccountSetDefault => "agentAccount.setDefault",
             ProductMethod::AgentsList => "agents.list",
             ProductMethod::AgentsDescribe => "agents.describe",
             ProductMethod::AgentsSetLaunchSource => "agents.setLaunchSource",
@@ -11083,6 +11111,10 @@ impl ProductMethod {
             ProductMethod::ArtifactUnpublish => Some("conversation.write"),
             ProductMethod::AttachmentBegin => Some("conversation.write"),
             ProductMethod::AttachmentWrite => Some("conversation.write"),
+            ProductMethod::AgentAccountList => Some("server.read"),
+            ProductMethod::AgentAccountAdd => Some("conversation.write"),
+            ProductMethod::AgentAccountRename => Some("conversation.write"),
+            ProductMethod::AgentAccountSetDefault => Some("conversation.write"),
             ProductMethod::AgentsList => Some("server.read"),
             ProductMethod::AgentsDescribe => Some("server.read"),
             ProductMethod::AgentsSetLaunchSource => Some("credential.manage"),
@@ -11368,6 +11400,10 @@ impl ProductMethod {
             ProductMethod::ArtifactUnpublish => false,
             ProductMethod::AttachmentBegin => false,
             ProductMethod::AttachmentWrite => false,
+            ProductMethod::AgentAccountList => false,
+            ProductMethod::AgentAccountAdd => false,
+            ProductMethod::AgentAccountRename => false,
+            ProductMethod::AgentAccountSetDefault => false,
             ProductMethod::AgentsList => false,
             ProductMethod::AgentsDescribe => false,
             ProductMethod::AgentsSetLaunchSource => false,
@@ -11651,6 +11687,10 @@ impl ProductMethod {
             ProductMethod::ArtifactUnpublish => ProductLane::Controls,
             ProductMethod::AttachmentBegin => ProductLane::UploadBegins,
             ProductMethod::AttachmentWrite => ProductLane::Requests,
+            ProductMethod::AgentAccountList => ProductLane::Requests,
+            ProductMethod::AgentAccountAdd => ProductLane::Requests,
+            ProductMethod::AgentAccountRename => ProductLane::Requests,
+            ProductMethod::AgentAccountSetDefault => ProductLane::Requests,
             ProductMethod::AgentsList => ProductLane::Requests,
             ProductMethod::AgentsDescribe => ProductLane::Requests,
             ProductMethod::AgentsSetLaunchSource => ProductLane::Requests,
@@ -11941,6 +11981,10 @@ impl ProductMethod {
             ProductMethod::ArtifactUnpublish => Some(&["ConversationMutationResult"]),
             ProductMethod::AttachmentBegin => Some(&["AttachmentBeginResult"]),
             ProductMethod::AttachmentWrite => Some(&["AttachmentWriteResult"]),
+            ProductMethod::AgentAccountList => Some(&["AgentAccountListResult"]),
+            ProductMethod::AgentAccountAdd => Some(&["AgentAccount"]),
+            ProductMethod::AgentAccountRename => Some(&["AgentAccount"]),
+            ProductMethod::AgentAccountSetDefault => Some(&["EmptyResult"]),
             ProductMethod::AgentsList => Some(&["AgentsListResult"]),
             ProductMethod::AgentsDescribe => Some(&["AgentsDescribeResult"]),
             ProductMethod::AgentsSetLaunchSource => Some(&["AgentsSetLaunchSourceResult"]),
@@ -12370,6 +12414,19 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::AttachmentWrite => ProductParams::AttachmentWrite(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AgentAccountList => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::AgentAccountList,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::AgentAccountAdd => ProductParams::AgentAccountAdd(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AgentAccountRename => ProductParams::AgentAccountRename(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AgentAccountSetDefault => ProductParams::AgentAccountSetDefault(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::AgentsList => match params {
@@ -13146,6 +13203,10 @@ pub enum ProductParams {
     ArtifactUnpublish(ArtifactUnpublishParams),
     AttachmentBegin(AttachmentBeginParams),
     AttachmentWrite(AttachmentWriteParams),
+    AgentAccountList,
+    AgentAccountAdd(AgentAccountAddParams),
+    AgentAccountRename(AgentAccountRenameParams),
+    AgentAccountSetDefault(AgentAccountSetDefaultParams),
     AgentsList,
     AgentsDescribe,
     AgentsSetLaunchSource(AgentsSetLaunchSourceParams),
@@ -13439,6 +13500,10 @@ impl ProductParams {
             ProductParams::ArtifactUnpublish(_) => ProductMethod::ArtifactUnpublish,
             ProductParams::AttachmentBegin(_) => ProductMethod::AttachmentBegin,
             ProductParams::AttachmentWrite(_) => ProductMethod::AttachmentWrite,
+            ProductParams::AgentAccountList => ProductMethod::AgentAccountList,
+            ProductParams::AgentAccountAdd(_) => ProductMethod::AgentAccountAdd,
+            ProductParams::AgentAccountRename(_) => ProductMethod::AgentAccountRename,
+            ProductParams::AgentAccountSetDefault(_) => ProductMethod::AgentAccountSetDefault,
             ProductParams::AgentsList => ProductMethod::AgentsList,
             ProductParams::AgentsDescribe => ProductMethod::AgentsDescribe,
             ProductParams::AgentsSetLaunchSource(_) => ProductMethod::AgentsSetLaunchSource,

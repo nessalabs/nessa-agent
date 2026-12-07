@@ -2737,6 +2737,12 @@ async fn dispatch_authorized(
         }
         ProductMethod::AgentsSetNativeHooks => set_native_hooks(state, session, frame).await,
         ProductMethod::AgentsSetLaunchSource => set_launch_source(state, session, frame).await,
+        ProductMethod::AgentAccountList
+        | ProductMethod::AgentAccountAdd
+        | ProductMethod::AgentAccountRename
+        | ProductMethod::AgentAccountSetDefault => {
+            super::agent_accounts::dispatch(state, session, frame).await
+        }
         ProductMethod::AgentsInstallOptions | ProductMethod::AgentsInstall => {
             super::agent_install::dispatch(state, session, frame).await
         }
@@ -9354,4 +9360,167 @@ mod tests {
     include!("../../tests/attachments/gateway.rs");
     include!("../../tests/agent_install/gateway.rs");
     include!("../../tests/mcp_servers/gateway.rs");
+
+    mod agent_account_routes {
+        use super::*;
+        use crate::agents::application::AgentAccounts;
+        use crate::agents::infrastructure::accounts::{
+            agent_accounts_path, CedarAgentAccountPolicy, DiskAccountFolders, RandomAccountIds,
+            SqliteAgentAccounts,
+        };
+
+        fn state(directory: &std::path::Path) -> ProductRouteState {
+            state_as(directory, MembershipRole::Admin)
+        }
+
+        fn state_as(directory: &std::path::Path, role: MembershipRole) -> ProductRouteState {
+            let accounts = AgentAccounts::new(
+                Box::new(SqliteAgentAccounts::open(&agent_accounts_path(directory)).unwrap()),
+                Box::new(CedarAgentAccountPolicy::new().unwrap()),
+                Box::new(DiskAccountFolders::new(directory)),
+                Box::new(RandomAccountIds),
+                vec![AgentId::CLAUDE, AgentId::CODEX],
+            );
+            accounts.start().unwrap();
+            let (state, authority) = fixture(role);
+            *authority.snapshot.lock().unwrap() = snapshot_with(
+                role,
+                MembershipStatus::Active,
+                &["server.read", "conversation.write"],
+            );
+            state.with_agent_accounts(Arc::new(accounts))
+        }
+
+        async fn call(
+            state: &ProductRouteState,
+            method: &str,
+            params: Value,
+        ) -> Result<Value, String> {
+            let session = authenticate(state).await;
+            let mut frame = request("accounts", method);
+            frame.params = params;
+            let OutgoingMessage::Response(response) = dispatch(state, &session, frame).await else {
+                panic!("response expected")
+            };
+            match response.error {
+                Some(error) => Err(error.code),
+                None => Ok(response.payload.unwrap()),
+            }
+        }
+
+        #[tokio::test]
+        async fn a_person_adds_renames_and_picks_a_default_account() {
+            let directory = tempfile::tempdir().unwrap();
+            let state = state(directory.path());
+            let listed = call(&state, "agentAccount.list", json!({})).await.unwrap();
+            assert_eq!(listed["accounts"].as_array().unwrap().len(), 2);
+            let add = json!({
+                "requestId": "r1", "agent": "codex", "label": "Work", "kind": "folder"
+            });
+            let work = call(&state, "agentAccount.add", add.clone()).await.unwrap();
+            assert_eq!(work["state"], "active");
+            assert_eq!(work["signIn"], "unknown");
+            assert_eq!(call(&state, "agentAccount.add", add).await.unwrap(), work);
+            let id = work["id"].as_str().unwrap().to_owned();
+            assert!(directory.path().join("accounts/codex").join(&id).is_dir());
+            assert_eq!(
+                call(
+                    &state,
+                    "agentAccount.add",
+                    json!({ "requestId": "r2", "agent": "codex", "label": "Work", "kind": "folder" })
+                )
+                .await,
+                Err("label_taken".into())
+            );
+            assert_eq!(
+                call(
+                    &state,
+                    "agentAccount.add",
+                    json!({ "requestId": "r3", "agent": "codex", "label": "Key", "kind": "apiKey" })
+                )
+                .await,
+                Err("invalid_request".into())
+            );
+            let renamed = call(
+                &state,
+                "agentAccount.rename",
+                json!({ "agent": "codex", "id": id, "label": "Job", "expectedRevision": 1 }),
+            )
+            .await
+            .unwrap();
+            assert_eq!(renamed["revision"], 2);
+            assert_eq!(
+                call(
+                    &state,
+                    "agentAccount.rename",
+                    json!({ "agent": "codex", "id": id, "label": "Old", "expectedRevision": 1 })
+                )
+                .await,
+                Err("revision_conflict".into())
+            );
+            assert_eq!(
+                call(
+                    &state,
+                    "agentAccount.setDefault",
+                    json!({ "agent": "codex", "id": id })
+                )
+                .await,
+                Ok(json!({}))
+            );
+            assert_eq!(
+                call(
+                    &state,
+                    "agentAccount.setDefault",
+                    json!({ "agent": "codex", "id": "acct_zzzzzzzzzz" })
+                )
+                .await,
+                Err("account_not_found".into())
+            );
+            let listed = call(&state, "agentAccount.list", json!({})).await.unwrap();
+            let accounts = listed["accounts"].as_array().unwrap();
+            assert_eq!(accounts.len(), 3);
+            assert_eq!(accounts[2]["label"], "Job");
+            assert_eq!(accounts[2]["isDefault"], true);
+        }
+
+        #[tokio::test]
+        async fn a_member_adds_their_own_account_but_does_not_rename_the_shared_default() {
+            let directory = tempfile::tempdir().unwrap();
+            let state = state_as(directory.path(), MembershipRole::Member);
+            let work = call(
+                &state,
+                "agentAccount.add",
+                json!({ "requestId": "r1", "agent": "codex", "label": "Work", "kind": "folder" }),
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                call(
+                    &state,
+                    "agentAccount.rename",
+                    json!({ "agent": "codex", "id": "default", "label": "Mine", "expectedRevision": 0 })
+                )
+                .await,
+                Err("forbidden".into())
+            );
+            assert_eq!(
+                call(
+                    &state,
+                    "agentAccount.setDefault",
+                    json!({ "agent": "codex", "id": work["id"] })
+                )
+                .await,
+                Ok(json!({}))
+            );
+        }
+
+        #[tokio::test]
+        async fn a_gateway_without_the_registry_says_so() {
+            let state = fixture(MembershipRole::Admin).0;
+            assert_eq!(
+                call(&state, "agentAccount.list", json!({})).await,
+                Err("account_store_unavailable".into())
+            );
+        }
+    }
 }

@@ -1114,7 +1114,8 @@ pub(super) async fn product_state(
             .with_attachments(attachments.0, attachments.1)
             .with_agents_catalog(agents_catalog)
             .with_native_hooks(native_hooks)
-            .with_launch_sources(launch_sources);
+            .with_launch_sources(launch_sources)
+            .with_agent_accounts(agent_accounts(directory)?);
         // The route redeems on the store the conversation service issues on.
         if let Some((tickets, audit)) = resource_route {
             product = product.with_resource_tickets(tickets, audit);
@@ -2618,4 +2619,31 @@ impl nessa_auth::application::group_admin::GroupClosureReader for LiveClosure {
             .ok_or(nessa_auth::application::ports::AccessError::Unavailable)?
             .closure(organization, principal)
     }
+}
+
+/// The account registry for the agents beside `directory`, its start-up
+/// sweep done before the gateway serves.
+fn agent_accounts(
+    directory: &std::path::Path,
+) -> Result<Arc<nessa_gateway::agents::application::AgentAccounts>, RunError> {
+    use nessa_gateway::agents::application::AgentAccounts;
+    use nessa_gateway::agents::infrastructure::accounts::{
+        agent_accounts_path, CedarAgentAccountPolicy, DiskAccountFolders, RandomAccountIds,
+        SqliteAgentAccounts,
+    };
+    let unavailable = |_| RunError::Agent("the agent accounts store could not be opened".into());
+    let store = SqliteAgentAccounts::open(&agent_accounts_path(directory)).map_err(unavailable)?;
+    let policy = CedarAgentAccountPolicy::new()
+        .map_err(|_| RunError::Agent("the agent account policy did not validate".into()))?;
+    let accounts = AgentAccounts::new(
+        Box::new(store),
+        Box::new(policy),
+        Box::new(DiskAccountFolders::new(directory)),
+        Box::new(RandomAccountIds),
+        nessa_types::agents::AgentId::ALL.to_vec(),
+    );
+    accounts
+        .start()
+        .map_err(|_| RunError::Agent("the agent accounts sweep could not run".into()))?;
+    Ok(Arc::new(accounts))
 }

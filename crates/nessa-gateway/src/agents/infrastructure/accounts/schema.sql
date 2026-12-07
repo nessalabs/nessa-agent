@@ -13,7 +13,9 @@ CREATE TABLE agent_accounts (
     kind TEXT NOT NULL CHECK (kind IN ('default', 'folder', 'apiKey')),
     state TEXT NOT NULL CHECK (state IN ('active', 'removing')),
     revision INTEGER NOT NULL CHECK (revision >= 0),
+    request_id TEXT,
     PRIMARY KEY (agent, id),
+    CHECK (id <> 'default' OR request_id IS NULL),
     CHECK ((id = 'default') = (kind = 'default')),
     CHECK ((id = 'default') = (owner IS NULL)),
     CHECK (id <> 'default' OR state = 'active')
@@ -24,6 +26,10 @@ CREATE UNIQUE INDEX agent_accounts_id ON agent_accounts (id) WHERE id <> 'defaul
 
 -- A removing row keeps its label taken until it is deleted.
 CREATE UNIQUE INDEX agent_accounts_label ON agent_accounts (agent, owner, label)
+    WHERE owner IS NOT NULL;
+
+-- An add names itself with a request id; a retry finds the row it made.
+CREATE UNIQUE INDEX agent_accounts_request ON agent_accounts (owner, request_id)
     WHERE owner IS NOT NULL;
 
 -- Ids an add or a removal used: never handed out again.

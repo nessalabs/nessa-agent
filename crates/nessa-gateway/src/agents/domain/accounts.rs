@@ -96,6 +96,42 @@ impl AgentAccount {
         })
     }
 
+    /// A row as the store keeps it, checked as an add would check it.
+    pub fn restored(
+        id: AgentAccountId,
+        agent: AgentId,
+        owner: Option<PrincipalId>,
+        label: AccountLabel,
+        kind: AccountKind,
+        state: AccountState,
+        revision: u64,
+    ) -> Result<Self, AccountError> {
+        if id.is_default() != owner.is_none() || id.is_default() != (kind == AccountKind::Default) {
+            return Err(AccountError::DefaultIsBuiltIn);
+        }
+        if !agent.descriptor().account_kinds.contains(&kind) {
+            return Err(AccountError::KindNotOffered);
+        }
+        Ok(Self {
+            id,
+            agent,
+            owner,
+            label,
+            kind,
+            state,
+            revision,
+        })
+    }
+
+    /// The same account under `label`, one revision on.
+    pub fn renamed(&self, label: AccountLabel) -> Self {
+        Self {
+            label,
+            revision: self.revision + 1,
+            ..self.clone()
+        }
+    }
+
     pub fn id(&self) -> &AgentAccountId {
         &self.id
     }

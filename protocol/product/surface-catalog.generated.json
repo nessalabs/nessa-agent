@@ -554,6 +554,34 @@
       "destructive": false
     },
     {
+      "name": "agentAccount.list",
+      "params": null,
+      "grant": "server.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "agentAccount.add",
+      "params": "AgentAccountAddParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "agentAccount.rename",
+      "params": "AgentAccountRenameParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "agentAccount.setDefault",
+      "params": "AgentAccountSetDefaultParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "agents.list",
       "params": null,
       "grant": "server.read",

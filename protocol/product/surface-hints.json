@@ -273,6 +273,22 @@
     "readOnly": false,
     "destructive": false
   },
+  "agentAccount.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "agentAccount.add": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agentAccount.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agentAccount.setDefault": {
+    "readOnly": false,
+    "destructive": false
+  },
   "agents.list": {
     "readOnly": true,
     "destructive": false

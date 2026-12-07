@@ -376,6 +376,30 @@
       "lane": "requests",
       "result": "AttachmentWriteResult"
     },
+    "agentAccount.list": {
+      "params": null,
+      "grant": "server.read",
+      "lane": "requests",
+      "result": "AgentAccountListResult"
+    },
+    "agentAccount.add": {
+      "params": "AgentAccountAddParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "AgentAccount"
+    },
+    "agentAccount.rename": {
+      "params": "AgentAccountRenameParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "AgentAccount"
+    },
+    "agentAccount.setDefault": {
+      "params": "AgentAccountSetDefaultParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
     "agents.list": {
       "params": null,
       "grant": "server.read",

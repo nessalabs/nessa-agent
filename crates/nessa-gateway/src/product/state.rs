@@ -211,6 +211,8 @@ pub struct AgentRoutes {
     /// The registry's principal kinds, for the native-hooks audit. None in a
     /// route that has no registry; a change then records `unknown`.
     pub caller_kinds: Option<Arc<dyn crate::agents::application::CallerKindSource>>,
+    /// The account registry, for `agentAccount.*`.
+    pub accounts: Option<Arc<crate::agents::application::AgentAccounts>>,
 }
 
 /// Attachments: uploads in pieces, and held files read back.
@@ -992,6 +994,15 @@ impl ProductRouteState {
         launch_sources: Arc<crate::agents::infrastructure::LaunchSourcePreferences>,
     ) -> Self {
         self.agents.launch_sources = Some(launch_sources);
+        self
+    }
+
+    /// The account registry, started before the gateway serves.
+    pub fn with_agent_accounts(
+        mut self,
+        accounts: Arc<crate::agents::application::AgentAccounts>,
+    ) -> Self {
+        self.agents.accounts = Some(accounts);
         self
     }
 

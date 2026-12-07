@@ -379,6 +379,30 @@ Phase 0 as built:
   handlers; `conversation.switchAgent` gains `account` in phase 2.
 - Fixture: the scripted agent says `${session.accountFolder}` back.
 
+Phase 1, first part, as built:
+
+- `agents::application::AgentAccounts` is the registry: `start` seeds each
+  agent's `default` and deletes every account folder with no row before the
+  gateway serves; `add` makes a folder account's folder before its row
+  commits and deletes only its own folder when the row is refused; a retry
+  with the same request id answers the first account. Rows are scoped to the
+  caller (default plus their own) as an index only: whether a person may
+  add, see, rename or choose an account is the Cedar bundle in
+  `agents/infrastructure/accounts/cedar` (the owner manages their own;
+  anyone sees and chooses `default`; only an admin renames it). A label must
+  be free among the person's own rows and the agent's `default`. One person
+  adds at most `MAX_OWN_ACCOUNTS`. Writes need `conversation.write`, like a
+  person's other own settings.
+- Adapters: `SqliteAgentAccounts` (the store above, plus `request_id`),
+  `DiskAccountFolders` (`accounts/<agent>/<id>/`, mode 0700),
+  `RandomAccountIds`.
+- Wire: `agentAccount.list`, `add`, `rename`, `setDefault`. `signIn` reads
+  `unknown` until the status checks land. `remove`, `signInCommand` and
+  `setKey` arrive with admission, launch identity and keys.
+- Stress step `agentAccounts`: adds, retry, taken label, stale rename,
+  default, and a restart that keeps the accounts and sweeps a folder with no
+  row.
+
 Stress steps (one file each in `verification/desktop/scripts/stress-steps/`):
 `agentAccounts` (two folder accounts, each chat launches with its own folder,
 removal suspends an idle chat and waits for a running one, a harness from

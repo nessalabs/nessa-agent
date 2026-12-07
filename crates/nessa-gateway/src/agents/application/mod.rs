@@ -12,7 +12,16 @@
 //!
 //! Arrows are pure reads. The file and the audit adapter are infrastructure.
 mod account_policy;
-pub use account_policy::{AccountUseDecision, AccountUseFacts, AgentAccountPolicyEvaluator};
+mod accounts;
+pub use account_policy::{
+    AccountCaller, AccountManagement, AccountUseDecision, AccountUseFacts,
+    AgentAccountManagementPolicyEvaluator, AgentAccountPolicyEvaluator,
+};
+pub use accounts::{
+    AccountCommandError, AccountFolders, AccountIds, AccountStoreFailed, AccountView, AddAccount,
+    AgentAccountStore, AgentAccounts, DefaultSet, FolderEntry, FolderFailed, Inserted, Renamed,
+    DEFAULT_LABEL, MAX_OWN_ACCOUNTS,
+};
 mod launch_sources;
 pub use launch_sources::{
     LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange, LaunchSourceChoice,

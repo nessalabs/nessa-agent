@@ -1,0 +1,190 @@
+//! `agentAccount.*`: the account registry on the wire. The caller's
+//! principal is the owner the registry scopes every read and change to.
+//!
+//! ```text
+//! agentAccount.list | add | rename | setDefault ──▶ AgentAccounts ──▶ rows, folders
+//! ```
+
+use super::socket::{failure, success};
+use super::state::ProductRouteState;
+use crate::agents::application::{AccountCaller, AccountCommandError, AccountView, AddAccount};
+use crate::agents::domain::accounts::{AccountState, AgentAccount};
+use nessa_auth::application::ports::AccessError;
+use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
+use nessa_auth::domain::MembershipRole;
+use nessa_protocol::product::generated::{
+    AgentAccount as WireAccount, AgentAccountAddParams, AgentAccountKind, AgentAccountListResult,
+    AgentAccountRenameParams, AgentAccountSetDefaultParams, AgentAccountSignIn, AgentAccountState,
+    EmptyResult,
+};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_types::agents::accounts::AgentAccountId;
+use nessa_types::agents::{AccountKind, AgentId};
+
+fn wire(account: &AgentAccount, is_default: bool) -> WireAccount {
+    WireAccount {
+        id: account.id().as_str().to_owned(),
+        agent: account.agent().name().to_owned(),
+        label: account.label().as_str().to_owned(),
+        kind: match account.kind() {
+            AccountKind::Default => AgentAccountKind::Default,
+            AccountKind::Folder => AgentAccountKind::Folder,
+            AccountKind::ApiKey => AgentAccountKind::ApiKey,
+        },
+        state: match account.state() {
+            AccountState::Active => AgentAccountState::Active,
+            AccountState::Removing => AgentAccountState::Removing,
+        },
+        sign_in: AgentAccountSignIn::Unknown,
+        login_expires_at: None,
+        is_default,
+        revision: account.revision(),
+    }
+}
+
+fn refusal(error: AccountCommandError) -> &'static str {
+    match error {
+        AccountCommandError::InvalidLabel
+        | AccountCommandError::KindNotOffered
+        | AccountCommandError::RequestReused => "invalid_request",
+        AccountCommandError::NotFound => "account_not_found",
+        AccountCommandError::Forbidden => "forbidden",
+        AccountCommandError::LabelTaken => "label_taken",
+        AccountCommandError::RevisionMoved => "revision_conflict",
+        AccountCommandError::NotActive => "account_not_active",
+        AccountCommandError::TooMany => "account_limit_reached",
+        AccountCommandError::Unavailable => "account_store_unavailable",
+    }
+}
+
+fn kind(kind: AgentAccountKind) -> AccountKind {
+    match kind {
+        AgentAccountKind::Default => AccountKind::Default,
+        AgentAccountKind::Folder => AccountKind::Folder,
+        AgentAccountKind::ApiKey => AccountKind::ApiKey,
+    }
+}
+
+fn target(agent: &str, id: &str) -> Option<(AgentId, AgentAccountId)> {
+    Some((AgentId::parse(agent)?, AgentAccountId::parse(id).ok()?))
+}
+
+pub(super) async fn dispatch(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let Some(accounts) = state.agents.accounts.clone() else {
+        return failure(&frame.id, "account_store_unavailable");
+    };
+    let id = frame.id.clone();
+    let snapshot = match (ReadCurrentSession {
+        access: state.access.as_ref(),
+        clock: state.clock.as_ref(),
+    })
+    .execute(session)
+    .await
+    {
+        Ok(snapshot) => snapshot,
+        Err(AccessError::Unavailable | AccessError::Unsupported) => {
+            return failure(&id, "temporarily_unavailable");
+        }
+        Err(_) => return failure(&id, "forbidden"),
+    };
+    let caller = AccountCaller {
+        principal: snapshot.credential.principal_id().clone(),
+        role: match snapshot.membership.role() {
+            MembershipRole::Admin => "admin",
+            MembershipRole::Member => "member",
+        }
+        .to_owned(),
+        active: snapshot.membership.is_active(),
+    };
+    let owner = caller.principal.clone();
+    let answer = match frame.method.as_str() {
+        "agentAccount.list" => {
+            if frame.params != serde_json::json!({}) {
+                return failure(&id, "invalid_request");
+            }
+            tokio::task::spawn_blocking(move || {
+                accounts.list(&caller).map(|views| {
+                    let accounts = views
+                        .iter()
+                        .map(|view: &AccountView| wire(&view.account, view.is_default))
+                        .collect();
+                    serde_json::to_value(AgentAccountListResult { accounts })
+                })
+            })
+            .await
+        }
+        "agentAccount.add" => {
+            let Ok(params) = serde_json::from_value::<AgentAccountAddParams>(frame.params) else {
+                return failure(&id, "invalid_request");
+            };
+            let Some(agent) = AgentId::parse(&params.agent) else {
+                return failure(&id, "invalid_request");
+            };
+            let add = AddAccount {
+                owner,
+                role: caller.role.clone(),
+                active: caller.active,
+                agent,
+                label: params.label,
+                kind: kind(params.kind),
+                request_id: params.request_id,
+            };
+            tokio::task::spawn_blocking(move || {
+                accounts
+                    .add(add)
+                    .map(|account| serde_json::to_value(wire(&account, false)))
+            })
+            .await
+        }
+        "agentAccount.rename" => {
+            let Ok(params) = serde_json::from_value::<AgentAccountRenameParams>(frame.params)
+            else {
+                return failure(&id, "invalid_request");
+            };
+            let Some((agent, account)) = target(&params.agent, &params.id) else {
+                return failure(&id, "invalid_request");
+            };
+            tokio::task::spawn_blocking(move || {
+                let renamed = accounts.rename(
+                    &caller,
+                    agent,
+                    &account,
+                    &params.label,
+                    params.expected_revision,
+                )?;
+                let is_default = accounts.list(&caller)?.iter().any(|view| {
+                    view.is_default
+                        && view.account.agent() == agent
+                        && view.account.id() == &account
+                });
+                Ok(serde_json::to_value(wire(&renamed, is_default)))
+            })
+            .await
+        }
+        "agentAccount.setDefault" => {
+            let Ok(params) = serde_json::from_value::<AgentAccountSetDefaultParams>(frame.params)
+            else {
+                return failure(&id, "invalid_request");
+            };
+            let Some((agent, account)) = target(&params.agent, &params.id) else {
+                return failure(&id, "invalid_request");
+            };
+            tokio::task::spawn_blocking(move || {
+                accounts
+                    .set_default(&caller, agent, &account)
+                    .map(|()| serde_json::to_value(EmptyResult {}))
+            })
+            .await
+        }
+        _ => return failure(&id, "unknown_method"),
+    };
+    match answer {
+        Ok(Ok(Ok(value))) => success(&id, &value),
+        Ok(Err(error)) => failure(&id, refusal(error)),
+        Ok(Ok(Err(_))) | Err(_) => failure(&id, "internal_error"),
+    }
+}

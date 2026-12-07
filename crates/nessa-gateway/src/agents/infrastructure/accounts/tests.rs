@@ -304,3 +304,196 @@ fn every_label_the_domain_accepts_fits_the_wire() {
         );
     }
 }
+
+mod registry_adapters {
+    use super::super::{
+        agent_accounts_path, CedarAgentAccountPolicy, DiskAccountFolders, SqliteAgentAccounts,
+    };
+    use crate::agents::application::{
+        AccountCaller, AccountCommandError, AccountFolders, AccountIds, AddAccount, AgentAccounts,
+    };
+    use crate::agents::infrastructure::accounts::RandomAccountIds;
+    use nessa_auth::domain::PrincipalId;
+    use nessa_types::agents::accounts::AgentAccountId;
+    use nessa_types::agents::{AccountKind, AgentId};
+
+    fn person(id: &str) -> PrincipalId {
+        PrincipalId::new(id).expect("principal")
+    }
+
+    fn registry(data: &std::path::Path) -> AgentAccounts {
+        let store = SqliteAgentAccounts::open(&agent_accounts_path(data)).expect("store");
+        let accounts = AgentAccounts::new(
+            Box::new(store),
+            Box::new(CedarAgentAccountPolicy::new().expect("policy")),
+            Box::new(DiskAccountFolders::new(data)),
+            Box::new(RandomAccountIds),
+            vec![AgentId::CLAUDE, AgentId::CODEX],
+        );
+        accounts.start().expect("start");
+        accounts
+    }
+
+    fn caller(id: &str) -> AccountCaller {
+        AccountCaller {
+            principal: person(id),
+            role: "member".to_owned(),
+            active: true,
+        }
+    }
+
+    fn add(label: &str, request: &str) -> AddAccount {
+        AddAccount {
+            owner: person("p1"),
+            role: "member".to_owned(),
+            active: true,
+            agent: AgentId::CODEX,
+            label: label.to_owned(),
+            kind: AccountKind::Folder,
+            request_id: request.to_owned(),
+        }
+    }
+
+    #[test]
+    fn rows_survive_a_restart_and_list_default_first_then_in_added_order() {
+        let data = tempfile::tempdir().expect("data");
+        let first = {
+            let accounts = registry(data.path());
+            let work = accounts.add(add("Work", "r1")).expect("work");
+            let home = accounts.add(add("Home", "r2")).expect("home");
+            accounts
+                .set_default(&caller("p1"), AgentId::CODEX, home.id())
+                .expect("default");
+            (work, home)
+        };
+        let accounts = registry(data.path());
+        let listed = accounts.list(&caller("p1")).expect("list");
+        let names: Vec<_> = listed
+            .iter()
+            .map(|view| {
+                (
+                    view.account.agent().name(),
+                    view.account.label().as_str().to_owned(),
+                    view.is_default,
+                )
+            })
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                ("claude", "Default".to_owned(), false),
+                ("codex", "Default".to_owned(), false),
+                ("codex", "Work".to_owned(), false),
+                ("codex", "Home".to_owned(), true),
+            ]
+        );
+        assert_eq!(listed[2].account, first.0);
+        assert_eq!(accounts.add(add("Work", "r1")).expect("retry"), first.0);
+        assert_eq!(
+            accounts.add(add("Work", "r3")),
+            Err(AccountCommandError::LabelTaken)
+        );
+        let renamed = accounts
+            .rename(&caller("p1"), AgentId::CODEX, first.1.id(), "Work", 1)
+            .err();
+        assert_eq!(renamed, Some(AccountCommandError::LabelTaken));
+        assert_eq!(
+            accounts
+                .rename(&caller("p1"), AgentId::CODEX, first.1.id(), "Personal", 1)
+                .expect("rename")
+                .revision(),
+            2
+        );
+        assert_eq!(
+            accounts.rename(&caller("p1"), AgentId::CODEX, first.1.id(), "Again", 1),
+            Err(AccountCommandError::RevisionMoved)
+        );
+        assert_eq!(
+            accounts.set_default(&caller("p2"), AgentId::CODEX, first.0.id()),
+            Err(AccountCommandError::NotFound)
+        );
+    }
+
+    #[test]
+    fn a_label_is_free_only_if_neither_default_nor_the_person_holds_it() {
+        let data = tempfile::tempdir().expect("data");
+        let accounts = registry(data.path());
+        assert_eq!(
+            accounts.add(add("Default", "r1")),
+            Err(AccountCommandError::LabelTaken)
+        );
+        let work = accounts.add(add("Work", "r2")).expect("work");
+        assert_eq!(
+            accounts.rename(&caller("p1"), AgentId::CODEX, work.id(), "Default", 1),
+            Err(AccountCommandError::LabelTaken)
+        );
+        let admin = AccountCaller {
+            role: "admin".to_owned(),
+            ..caller("p1")
+        };
+        let default = AgentAccountId::default_account();
+        assert_eq!(
+            accounts.rename(&admin, AgentId::CODEX, &default, "Work", 0),
+            Err(AccountCommandError::LabelTaken)
+        );
+        let other = AddAccount {
+            owner: person("p2"),
+            ..add("Theirs", "r3")
+        };
+        accounts.add(other).expect("p2 adds");
+        assert_eq!(
+            accounts.rename(&admin, AgentId::CODEX, &default, "Theirs", 0),
+            Err(AccountCommandError::LabelTaken)
+        );
+    }
+
+    #[test]
+    fn one_person_adds_at_most_the_cap_and_a_refused_add_leaves_no_folder() {
+        use crate::agents::application::MAX_OWN_ACCOUNTS;
+        let data = tempfile::tempdir().expect("data");
+        let accounts = registry(data.path());
+        for index in 0..MAX_OWN_ACCOUNTS {
+            accounts
+                .add(add(&format!("Account {index}"), &format!("r{index}")))
+                .expect("under the cap");
+        }
+        assert_eq!(
+            accounts.add(add("One more", "over")),
+            Err(AccountCommandError::TooMany)
+        );
+        let folders = DiskAccountFolders::new(data.path());
+        assert_eq!(folders.listed().expect("listed").len(), MAX_OWN_ACCOUNTS);
+        let listed = accounts.list(&caller("p1")).expect("list");
+        assert_eq!(listed.len(), MAX_OWN_ACCOUNTS + 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_is_private_and_the_start_sweep_deletes_one_with_no_row() {
+        use std::os::unix::fs::PermissionsExt;
+        let data = tempfile::tempdir().expect("data");
+        let accounts = registry(data.path());
+        let work = accounts.add(add("Work", "r1")).expect("work");
+        let folders = DiskAccountFolders::new(data.path());
+        let path = folders.path(AgentId::CODEX, work.id());
+        let mode = std::fs::metadata(&path)
+            .expect("folder")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o700);
+        let orphan = RandomAccountIds.next();
+        folders.make(AgentId::CLAUDE, &orphan).expect("orphan");
+        std::fs::write(folders.path(AgentId::CLAUDE, &orphan).join("x"), b"x").expect("file");
+        std::fs::create_dir_all(data.path().join("accounts").join("nobody").join("x"))
+            .expect("foreign");
+        drop(accounts);
+        registry(data.path());
+        assert!(path.is_dir());
+        assert!(!folders.path(AgentId::CLAUDE, &orphan).exists());
+        assert!(data.path().join("accounts").join("nobody").is_dir());
+        assert_eq!(
+            folders.delete(AgentId::CLAUDE, &AgentAccountId::default_account()),
+            Err(crate::agents::application::FolderFailed)
+        );
+    }
+}

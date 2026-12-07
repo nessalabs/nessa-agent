@@ -613,7 +613,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 276,
+          "maxItems": 280,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -8574,7 +8574,7 @@
       "additionalProperties": false,
       "description": "One agent account on this gateway. default is the sign-in the agent finds on its own and is shared; every other account belongs to the person who added it, and only that person's own chats run on it.",
       "properties": {
-        "id": { "$ref": "#/$defs/AgentAccountId" },
+        "id": { "$ref": "#/$defs/AgentAccountId", "description": "The account's id." },
         "agent": {
           "type": "string",
           "minLength": 1,
@@ -8589,9 +8589,9 @@
           "x-utf8MaxBytes": 160,
           "description": "What the person calls the account, unique per agent and person; trimmed, no control characters."
         },
-        "kind": { "$ref": "#/$defs/AgentAccountKind" },
-        "state": { "$ref": "#/$defs/AgentAccountState" },
-        "signIn": { "$ref": "#/$defs/AgentAccountSignIn" },
+        "kind": { "$ref": "#/$defs/AgentAccountKind", "description": "What the account is." },
+        "state": { "$ref": "#/$defs/AgentAccountState", "description": "Whether it takes new chats or is being removed." },
+        "signIn": { "$ref": "#/$defs/AgentAccountSignIn", "description": "Whether the agent says this account is signed in." },
         "loginExpiresAt": {
           "type": "integer",
           "minimum": 0,
@@ -8626,6 +8626,7 @@
       "description": "Every account the calling person may run chats on, per agent, in listing order: default first, then their own accounts in the order they were added.",
       "properties": {
         "accounts": {
+          "x-whole": "crates/nessa-gateway/src/agents/application/accounts.rs#MAX_OWN_ACCOUNTS+6",
           "type": "array",
           "items": { "$ref": "#/$defs/AgentAccount" },
           "maxItems": 256,
@@ -8637,7 +8638,7 @@
     "AgentAccountAddParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Add an account for an agent. The kind must be one the agent's descriptor lists, other than default. A folder account's folder is made before its row commits.",
+      "description": "Add an account for an agent. The kind must be one the agent's descriptor lists, other than default. A folder account's folder is made before its row commits. A retry with the same requestId answers the account the first attempt made; the same requestId for another agent, label or kind is refused invalid_request. Refused label_taken when the caller already has that label for the agent, account_limit_reached when the caller already has as many accounts as one person may add, and account_store_unavailable when the store or the folder could not be written.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -8667,7 +8668,7 @@
     "AgentAccountRenameParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Rename an account, including default, at the revision the person saw. Refused when the revision moved or the label is taken.",
+      "description": "Rename an account, including default, at the revision the person saw. Refused when the revision moved or the label is taken. Only default and the caller's own accounts can be named; any other is refused account_not_found. A moved revision is refused revision_conflict, a taken label label_taken.",
       "properties": {
         "id": { "$ref": "#/$defs/AgentAccountId" },
         "agent": {
@@ -8818,7 +8819,7 @@
     "AgentAccountSetDefaultParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Make an active account the calling person's default for its agent: their new chats on that agent start on it. Cleared when the account is marked removing.",
+      "description": "Make an active account the calling person's default for its agent: their new chats on that agent start on it. Cleared when the account is marked removing. Only default and the caller's own accounts can be named; any other is refused account_not_found, and an account being removed account_not_active.",
       "properties": {
         "id": { "$ref": "#/$defs/AgentAccountId" },
         "agent": {
