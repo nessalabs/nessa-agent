@@ -9,3 +9,7 @@ pub mod domain;
 pub mod infrastructure;
 
 pub use application::agent_execution::agents::Agent;
+
+#[cfg(test)]
+#[path = "../../../verification/agents/golden.rs"]
+mod golden;

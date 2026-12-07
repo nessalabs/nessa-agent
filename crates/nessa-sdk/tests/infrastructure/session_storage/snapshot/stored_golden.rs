@@ -4,8 +4,7 @@ use super::SavedUsageLimitProvider;
 use crate::application::agent_execution::agents::UsageLimitProvider;
 use serde_json::{Map, Value};
 
-#[path = "../../../../../../verification/agents/golden.rs"]
-mod golden;
+use crate::golden;
 
 #[test]
 fn spec_agent_003_golden_unchanged_saved_usage_limit_provider() {

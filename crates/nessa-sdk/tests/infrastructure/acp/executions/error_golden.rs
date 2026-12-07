@@ -7,8 +7,7 @@ use crate::infrastructure::acp::profile::ErrorWire;
 use crate::infrastructure::json_rpc::RpcError;
 use serde_json::{json, Map, Value};
 
-#[path = "../../../../../../verification/agents/golden.rs"]
-mod golden;
+use crate::golden;
 
 const AGENTS: &[(&str, Option<ErrorWire>)] = &[
     ("claude", Some(ErrorWire::Claude)),
