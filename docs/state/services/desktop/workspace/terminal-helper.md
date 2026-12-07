@@ -3,7 +3,7 @@ id: desktop-terminal-helper
 title: Supervised terminal helper
 kind: statechart
 status: proposed
-sourceRevision: "50a45a21ed125cfcdd82b8fd506922d72f78f96e"
+sourceRevision: "00b1291c9dc36d7c3291267e4f1c37f2f9d65bd7"
 summary: One kept helper owns the PTY pump and the Ghostty model. A server restart adopts that process instead of ending its shells.
 parent: desktop-workspace
 sources:
