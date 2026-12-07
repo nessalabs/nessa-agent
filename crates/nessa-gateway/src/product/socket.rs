@@ -2500,7 +2500,9 @@ async fn set_launch_source(
     };
     match tokio::task::spawn_blocking(move || sources.set(change)).await {
         Ok(Ok(applied)) => success(&frame.id, &AgentsSetLaunchSourceResult { applied }),
-        Ok(Err(LaunchSourceError::NotOffered)) => failure(&frame.id, "invalid_request"),
+        Ok(Err(LaunchSourceError::NotOffered | LaunchSourceError::RequestReused)) => {
+            failure(&frame.id, "invalid_request")
+        }
         Ok(Err(LaunchSourceError::Storage)) | Err(_) => {
             failure(&frame.id, "temporarily_unavailable")
         }

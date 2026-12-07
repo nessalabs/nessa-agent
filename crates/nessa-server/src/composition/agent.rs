@@ -1059,6 +1059,13 @@ pub(super) struct ProviderDependencies {
 #[derive(Debug, Default)]
 pub(super) struct StartedSources(HashMap<AgentId, StartedSource>);
 
+#[cfg(test)]
+impl From<HashMap<AgentId, StartedSource>> for StartedSources {
+    fn from(sources: HashMap<AgentId, StartedSource>) -> Self {
+        Self(sources)
+    }
+}
+
 impl StartedSources {
     #[cfg_attr(not(unix), expect(dead_code, reason = "non-Unix builds no providers"))]
     pub(super) fn at_start(selection: &LaunchSourceSelection) -> Self {

@@ -290,6 +290,14 @@ struct ResolverTestInput {
 }
 
 fn resolver_from(root: &Path, input: ResolverTestInput) -> CurrentAgentResolver {
+    resolver_started(root, input, Arc::default())
+}
+
+fn resolver_started(
+    root: &Path,
+    input: ResolverTestInput,
+    started_sources: Arc<super::super::agent::StartedSources>,
+) -> CurrentAgentResolver {
     let ResolverTestInput {
         config,
         packaged,
@@ -318,7 +326,7 @@ fn resolver_from(root: &Path, input: ResolverTestInput) -> CurrentAgentResolver 
         provider_directory: root.join("providers"),
         clock: Arc::new(SystemClock),
         images: Arc::new(NoImages),
-        started_sources: Arc::default(),
+        started_sources,
         native_hooks: crate::agents::infrastructure::NativeHooksPreferences::open(
             root.join("providers"),
             Arc::new(SystemClock),
@@ -2012,4 +2020,28 @@ async fn managed_model_and_mode_refusals_match_fixed_provider_semantics() {
             "unsupported presets are refused before managed-store lookup"
         );
     }
+}
+
+#[test]
+fn a_selected_agent_whose_mock_is_missing_stays_configured_with_no_provider() {
+    let root = tempfile::tempdir().unwrap();
+    let started = super::super::agent::StartedSources::from(HashMap::from([(
+        AgentId::CLAUDE,
+        crate::agents::application::StartedSource::MockMissing,
+    )]));
+    let resolver = resolver_started(
+        root.path(),
+        ResolverTestInput {
+            config: config(root.path(), AgentId::CLAUDE),
+            packaged: false,
+            host: host_platform(),
+            captured_environment: None,
+            store: Arc::new(Store::new(StoreAnswer::Missing)),
+            credentials: Arc::new(Credentials::new(CredentialAnswer::Missing)),
+            fixed: HashMap::new(),
+        },
+        Arc::new(started),
+    );
+    assert_eq!(resolver.default_agent().unwrap(), AgentId::CLAUDE);
+    assert!(resolver.configured().contains(&AgentId::CLAUDE));
 }

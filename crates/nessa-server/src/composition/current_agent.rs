@@ -163,7 +163,22 @@ impl CurrentAgentResolver {
             .chain(self.managed_adapters.iter().copied())
             .collect();
         configured.extend(self.configured_keyed());
+        configured.extend(self.mock_missing());
         configured
+    }
+
+    /// Agents started on a mock that was not found. They stay configured so
+    /// a selected one still lets the gateway start and serve the switch back;
+    /// they have no provider, so each launch on one is refused.
+    fn mock_missing(&self) -> impl Iterator<Item = AgentId> + '_ {
+        self.config
+            .agents()
+            .into_iter()
+            .map(|(agent, _)| agent)
+            .filter(|agent| {
+                self.provider.started_sources.get(*agent)
+                    == crate::agents::application::StartedSource::MockMissing
+            })
     }
 
     /// The keyed agents configured here.

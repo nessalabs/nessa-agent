@@ -186,6 +186,15 @@ impl LaunchSourceChange {
 /// is not written stops the change; an outcome record that is not written
 /// fails the command, and the requested record still says who asked.
 pub trait LaunchSourceAudit: Send + Sync {
+    /// The requested record an earlier attempt of this command (same agent,
+    /// principal and request id) wrote, if any. A retry keeps its before
+    /// value; a reuse of the id for another choice is refused.
+    fn requested(
+        &self,
+        change: &LaunchSourceChange,
+    ) -> Result<Option<LaunchSourceEvidence>, LaunchSourceAuditFailed>;
+    /// Write one record. A record already written for this command must
+    /// agree with it, or the write fails.
     fn record(&self, evidence: &LaunchSourceEvidence) -> Result<(), LaunchSourceAuditFailed>;
 }
 
