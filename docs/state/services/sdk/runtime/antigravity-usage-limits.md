@@ -127,8 +127,8 @@ both, so their answers and the AGENT-003 goldens do not change.
 - **Only the Gemini group counts.** The `3p-*` buckets never stop a Nessa turn,
   and their 1970 resets never make a Gemini limit Unknown.
 - **The latest reset wins.** Both Gemini windows at 0 means both must refresh.
-  Kind: `FiveHour`, `SevenDay`, or the later one's when both; `Unspecified`
-  when Unknown.
+  Kind: `FiveHour`, `SevenDay`, or the later one's when both; when Unknown,
+  the text's window (`FiveHour` for the five-hour text, else `Unspecified`).
 - **Unknown stays Unknown.** A Gemini window at 0 with no reported reset, a
   reset not after the clock the worker reads (`nessa_timer::clock`, the
   gateway's own on a local turn; the runner's in a sandbox), no Gemini window
