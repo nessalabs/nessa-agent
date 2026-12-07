@@ -4,29 +4,41 @@ EXTENDS Naturals, FiniteSets
 CONSTANTS MaxTurns, MaxSettles, MaxVersion
 
 Accounts == {"personal", "work"}
+Kind == [personal |-> "default", work |-> "folder"]
+NessaItem == TRUE
 Removable == {"work"}
 Expiring == {"personal"}
 
 KeyByAccount == TRUE
 VersionByAccount == TRUE
+VersionFromStamp == TRUE
 ProbeByAccount == TRUE
+StoredByAccount == TRUE
+WorkedWinsTie == TRUE
+NewerOnly == TRUE
 DropOnRemove == TRUE
 IgnoreRemoved == TRUE
 
-None == [at |-> 0, kind |-> "none", ver |-> 0, runVer |-> 0]
+None == [at |-> 0, kind |-> "none", ver |-> 0, seen |-> 0, runStamp |-> 0]
 
-VARIABLES login, version, present, clock, settled, pending, evidence, newestAt, newestWorked, crossed
+VARIABLES login, stamp, statusMark, present, clock, settled, pending, evidence, newestAt, newestWorked, crossed
 
-vars == <<login, version, present, clock, settled, pending, evidence, newestAt, newestWorked, crossed>>
+vars == <<login, stamp, statusMark, present, clock, settled, pending, evidence, newestAt, newestWorked, crossed>>
 
-Logins == {"none", "good", "expired"}
+ControlScope == TRUE
+
+Logins == {"none", "good", "revoked"}
 Kinds == {"refused", "worked"}
-Observation == [acct : Accounts, at : 1..MaxTurns, kind : Kinds, runVer : 0..MaxVersion]
-Evidence == [at : 0..MaxTurns, kind : Kinds \cup {"none"}, ver : 0..MaxVersion, runVer : 0..MaxVersion]
+Credentials == {"none", "nessa", "ownKey"}
+Observation == [acct : Accounts, at : 1..MaxTurns, kind : Kinds, via : {"own", "stored"},
+                runStamp : 0..MaxVersion]
+Evidence == [at : 0..MaxTurns, kind : Kinds \cup {"none"}, ver : 0..(2 * MaxVersion),
+             seen : 0..MaxVersion, runStamp : 0..MaxVersion]
 
 TypeOK ==
     /\ login \in [Accounts -> Logins]
-    /\ version \in [Accounts -> 0..MaxVersion]
+    /\ stamp \in [Accounts -> 0..MaxVersion]
+    /\ statusMark \in [Accounts -> 0..MaxVersion]
     /\ present \in [Accounts -> BOOLEAN]
     /\ clock \in 0..MaxTurns
     /\ settled \in 0..MaxSettles
@@ -38,7 +50,8 @@ TypeOK ==
 
 Init ==
     /\ login = [personal |-> "good", work |-> "none"]
-    /\ version = [a \in Accounts |-> 0]
+    /\ stamp = [a \in Accounts |-> 0]
+    /\ statusMark = [a \in Accounts |-> 0]
     /\ present = [a \in Accounts |-> TRUE]
     /\ clock = 0
     /\ settled = 0
@@ -48,11 +61,31 @@ Init ==
     /\ newestWorked = [a \in Accounts |-> FALSE]
     /\ crossed = FALSE
 
+CredentialWith(a, s) ==
+    IF ~StoredByAccount THEN (IF s THEN "nessa" ELSE "none")
+    ELSE CASE Kind[a] = "default" -> (IF s THEN "nessa" ELSE "none")
+           [] Kind[a] = "apiKey" -> "ownKey"
+           [] OTHER -> "none"
+
+Credential(a) == CredentialWith(a, NessaItem)
+
+Borrowed(a) == Kind[a] # "default" /\ Credential(a) # "none"
+
 ProbeHome(a) == IF ProbeByAccount THEN a ELSE "personal"
 
-ProbeSaysSignedIn(a) == login[ProbeHome(a)] # "none"
+ProbeWith(a, s) ==
+    \/ Kind[a] # "default" /\ CredentialWith(a, s) # "none"
+    \/ login[ProbeHome(a)] # "none"
 
-StillRefused(a) == evidence[a].kind = "refused" /\ evidence[a].ver = version[a]
+ProbeSaysSignedIn(a) == ProbeWith(a, NessaItem)
+
+OwnVersion(a) == IF VersionFromStamp THEN stamp[a] ELSE statusMark[a]
+
+Version(a) ==
+    IF VersionByAccount THEN OwnVersion(a)
+    ELSE OwnVersion("personal") + OwnVersion("work")
+
+StillRefused(a) == evidence[a].kind = "refused" /\ evidence[a].ver = Version(a)
 
 Readiness(a) ==
     IF ~present[a] THEN "gone"
@@ -63,42 +96,51 @@ Readiness(a) ==
 Mark(a) ==
     crossed' = (crossed \/ \E b \in Accounts \ {a} : Readiness(b)' # Readiness(b))
 
-Result(a, t) == [acct |-> a, at |-> t,
-                 kind |-> IF login[a] = "good" THEN "worked" ELSE "refused",
-                 runVer |-> version[a]]
+CanRun(a) == login[a] # "none" \/ Borrowed(a)
+
+Result(a, t) ==
+    [acct |-> a, at |-> t,
+     kind |-> IF Borrowed(a) \/ login[a] = "good" THEN "worked" ELSE "refused",
+     via |-> IF Borrowed(a) THEN "stored" ELSE "own",
+     runStamp |-> stamp[a]]
 
 Settle(a) ==
     /\ present[a]
-    /\ login[a] # "none"
+    /\ CanRun(a)
     /\ clock < MaxTurns
     /\ settled < MaxSettles
     /\ clock' = clock + 1
     /\ settled' = settled + 1
     /\ pending' = pending \cup {Result(a, clock + 1)}
-    /\ UNCHANGED <<login, version, present, evidence, newestAt, newestWorked>>
+    /\ UNCHANGED <<login, stamp, statusMark, present, evidence, newestAt, newestWorked>>
     /\ Mark(a)
 
 SettleSameMoment(a) ==
+    /\ a \in Expiring
     /\ present[a]
-    /\ login[a] # "none"
+    /\ CanRun(a)
     /\ clock > 0
     /\ settled < MaxSettles
     /\ settled' = settled + 1
     /\ pending' = pending \cup {Result(a, clock)}
-    /\ UNCHANGED <<login, version, present, clock, evidence, newestAt, newestWorked>>
+    /\ UNCHANGED <<login, stamp, statusMark, present, clock, evidence, newestAt, newestWorked>>
     /\ Mark(a)
 
 Outranks(o, e) ==
     \/ o.at > e.at
-    \/ o.at = e.at /\ o.kind = "worked" /\ e.kind = "refused"
+    \/ WorkedWinsTie /\ o.at = e.at /\ o.kind = "worked" /\ e.kind = "refused"
 
 Slot(a) == IF KeyByAccount THEN {a} ELSE Accounts
 
-Entry(o) == [at |-> o.at, kind |-> o.kind,
-             ver |-> IF o.kind = "refused" THEN version[o.acct] ELSE 0,
-             runVer |-> o.runVer]
+Entry(o) ==
+    [at |-> o.at, kind |-> o.kind,
+     ver |-> IF o.kind = "refused" THEN Version(o.acct) ELSE 0,
+     seen |-> IF o.kind = "refused" THEN stamp[o.acct] ELSE 0,
+     runStamp |-> o.runStamp]
 
-Take(o) == Outranks(o, evidence[o.acct]) /\ (present[o.acct] \/ ~IgnoreRemoved)
+Take(o) ==
+    /\ Outranks(o, evidence[o.acct]) \/ ~NewerOnly
+    /\ present[o.acct] \/ ~IgnoreRemoved
 
 Observe(o) ==
     /\ o \in pending
@@ -110,26 +152,36 @@ Observe(o) ==
                           ELSE @]
     /\ evidence' = [b \in Accounts |->
                       IF Take(o) /\ b \in Slot(o.acct) THEN Entry(o) ELSE evidence[b]]
-    /\ UNCHANGED <<login, version, present, clock, settled>>
+    /\ UNCHANGED <<login, stamp, statusMark, present, clock, settled>>
     /\ Mark(o.acct)
 
-ObserveOne == \E o \in pending : Observe(o)
+ObserveOne ==
+    \E o \in pending : Observe(o)
 
-Expire(a) ==
+Revoke(a) ==
     /\ a \in Expiring
     /\ present[a]
     /\ login[a] = "good"
-    /\ login' = [login EXCEPT ![a] = "expired"]
-    /\ UNCHANGED <<version, present, clock, settled, pending, evidence, newestAt, newestWorked>>
+    /\ login' = [login EXCEPT ![a] = "revoked"]
+    /\ UNCHANGED <<stamp, statusMark, present, clock, settled, pending, evidence, newestAt, newestWorked>>
+    /\ Mark(a)
+
+Refresh(a) ==
+    /\ a \in Expiring
+    /\ present[a]
+    /\ login[a] = "revoked"
+    /\ statusMark[a] < MaxVersion
+    /\ statusMark' = [statusMark EXCEPT ![a] = @ + 1]
+    /\ UNCHANGED <<login, stamp, present, clock, settled, pending, evidence, newestAt, newestWorked>>
     /\ Mark(a)
 
 SignIn(a) ==
     /\ present[a]
     /\ login[a] # "good"
-    /\ \A b \in Accounts : (b = a \/ ~VersionByAccount) => version[b] < MaxVersion
+    /\ stamp[a] < MaxVersion
     /\ login' = [login EXCEPT ![a] = "good"]
-    /\ version' = [b \in Accounts |->
-                     IF b = a \/ ~VersionByAccount THEN version[b] + 1 ELSE version[b]]
+    /\ stamp' = [stamp EXCEPT ![a] = @ + 1]
+    /\ statusMark' = [statusMark EXCEPT ![a] = IF login[a] = "none" THEN @ + 1 ELSE @]
     /\ UNCHANGED <<present, clock, settled, pending, evidence, newestAt, newestWorked>>
     /\ Mark(a)
 
@@ -138,21 +190,22 @@ Remove(a) ==
     /\ present[a]
     /\ present' = [present EXCEPT ![a] = FALSE]
     /\ evidence' = IF DropOnRemove THEN [evidence EXCEPT ![a] = None] ELSE evidence
-    /\ UNCHANGED <<login, version, clock, settled, pending, newestAt, newestWorked>>
+    /\ UNCHANGED <<login, stamp, statusMark, clock, settled, pending, newestAt, newestWorked>>
     /\ Mark(a)
 
 Next ==
     \/ \E a \in Accounts :
           \/ Settle(a)
           \/ SettleSameMoment(a)
-          \/ Expire(a)
+          \/ Revoke(a)
+          \/ Refresh(a)
           \/ SignIn(a)
           \/ Remove(a)
     \/ ObserveOne
 
 Spec == Init /\ [][Next]_vars
 
-OwnProbe(a) == IF login[a] = "none" THEN "needs" ELSE "ready"
+OwnProbe(a) == IF CanRun(a) THEN "ready" ELSE "needs"
 
 KeepsNewest == \A a \in Accounts : present[a] => evidence[a].at = newestAt[a]
 
@@ -164,19 +217,28 @@ WorkedMeansReady ==
 
 RefusedUnchangedMeansNeeds ==
     \A a \in Accounts :
-        (present[a] /\ evidence[a].kind = "refused" /\ evidence[a].runVer = version[a])
+        (present[a] /\ evidence[a].kind = "refused" /\ evidence[a].runStamp = stamp[a])
             => Readiness(a) = "needs"
 
 SignInClears ==
     \A a \in Accounts :
-        (present[a] /\ evidence[a].kind = "refused" /\ version[a] > evidence[a].ver)
+        (present[a] /\ evidence[a].kind = "refused" /\ stamp[a] > evidence[a].seen)
             => Readiness(a) = OwnProbe(a)
 
 NoEvidenceIsProbe ==
     \A a \in Accounts : (present[a] /\ evidence[a].kind = "none") => Readiness(a) = OwnProbe(a)
 
+OwnKey(a) == Kind[a] = "apiKey"
+
 ProbeReadsOwnAccount ==
-    \A a \in Accounts : (present[a] /\ login[a] = "none") => Readiness(a) = "needs"
+    \A a \in Accounts :
+        (present[a] /\ login[a] = "none" /\ ~OwnKey(a)) => Readiness(a) = "needs"
+
+FolderUsesOwnLogin ==
+    \A a \in Accounts :
+        (present[a] /\ Kind[a] = "folder")
+            => /\ ProbeWith(a, TRUE) = ProbeWith(a, FALSE)
+               /\ \A o \in pending : o.acct = a => o.via = "own"
 
 RemovedAccountIgnored ==
     \A a \in Accounts : ~present[a] => evidence[a] = None
