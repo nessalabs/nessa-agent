@@ -114,6 +114,10 @@
       {
         "agent": "kiro",
         "source": "default"
+      },
+      {
+        "agent": "antigravity",
+        "source": "default"
       }
     ]
   },
