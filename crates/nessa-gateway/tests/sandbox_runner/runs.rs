@@ -1,7 +1,10 @@
 use std::{collections::BTreeMap, ffi::OsString, path::Path};
 
-use nessa_conversation::application::{
-    LeaseRelease, OrgSandboxes, SandboxOpen, SandboxPhase, SandboxResetError, SandboxRun,
+use nessa_conversation::{
+    application::{
+        LeaseRelease, OrgSandboxes, SandboxOpen, SandboxPhase, SandboxResetError, SandboxRun,
+    },
+    domain::{BackgroundCommand, TaskCause, TaskInitiator, TaskStop},
 };
 use nessa_protocol::{
     lease::Data,
@@ -17,7 +20,10 @@ use nessa_sdk::{
     },
     domain::agent_execution::leases::{LeaseEndCause, LeaseId, LeaseRefusal},
 };
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    sync::watch,
+};
 
 use super::*;
 
@@ -99,6 +105,56 @@ fn launch() -> HarnessLaunch {
             OsString::from("claude-sonnet"),
         )]),
     }
+}
+
+#[tokio::test]
+async fn stop_during_runner_startup_releases_the_task_without_sending_start_task() {
+    let world = World::with_runs(HubTiming::default(), RunTiming::default()).await;
+    let service = world.service();
+    let (stop, stopping) = watch::channel(None);
+    let command = BackgroundCommand::new("true", 1).unwrap();
+    let mut task =
+        tokio::spawn(async move { service.task(CHAT.to_owned(), command, stopping).await });
+    let key = world.waking().await;
+    let mut client = world.adopted(&key).await;
+    stop.send(Some(TaskStop::Requested {
+        execution: "exec-1".into(),
+        initiator: TaskInitiator::new("user:ana".into(), "desktop".into(), "stop".into()).unwrap(),
+    }))
+    .unwrap();
+    send(
+        &mut client,
+        RunnerFrame::Adopted(Adopted {
+            epoch: 3,
+            killed: Vec::new(),
+        }),
+    )
+    .await;
+
+    let outcome = tokio::select! {
+        biased;
+        frame = run_frame(&mut client) => panic!("unexpected runner frame: {frame:?}"),
+        outcome = &mut task => outcome.unwrap(),
+    };
+    assert_eq!(outcome.cause, TaskCause::Cancelled);
+    assert_eq!(outcome.error, None);
+
+    world.hub.refresh_egress(&key).await.unwrap();
+    let frame = next(&mut client).await;
+    assert!(
+        matches!(frame, Some(LeaderFrame::EgressPolicy(_))),
+        "expected the policy refresh, got {frame:?}"
+    );
+
+    let reset = tokio::time::timeout(
+        Duration::from_secs(10),
+        world.service().reset(CHAT, "user:ana"),
+    )
+    .await
+    .expect("reset completes after cancellation")
+    .unwrap()
+    .unwrap();
+    assert_eq!(reset.phase, SandboxPhase::Asleep);
 }
 
 #[tokio::test]
