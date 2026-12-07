@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { createHash, randomUUID } from "node:crypto"
-import { DatabaseSync } from "node:sqlite"
-import { basename, join, resolve } from "node:path"
+import { join, resolve } from "node:path"
 import {
   mkdtempSync,
   readdirSync,
@@ -46,6 +45,7 @@ import { openStressConversation } from "./lib/stress-conversation.mjs"
 import { freePort } from "./lib/server.mjs"
 import { css, composerControls } from "./lib/selectors.mjs"
 import { chatLink } from "./lib/chat-link.mjs"
+import { applyProbe } from "./lib/chat-retained-receipt.mjs"
 import { armPaint, clockOffset, summarize } from "./lib/chat-paint.mjs"
 
 const { values } = parseArgs({
@@ -200,38 +200,6 @@ async function openWindow(browser, origin, gw, endpoint, id, title, track) {
   }
 }
 
-function applyProbe(directory, peerKey) {
-  const name = Buffer.from(peerKey).toString("hex") + ".sqlite3"
-  const path = readdirSync(directory, { recursive: true }).find(
-    (path) => basename(path) === name,
-  )
-  if (!path) throw new Error("The enrolled peer has no retained database")
-  const db = new DatabaseSync(join(directory, path), { readOnly: true })
-  db.exec("PRAGMA busy_timeout = 50")
-  const stmt = db.prepare(`SELECT hex(r.position) AS position, hex(p.applied) AS applied
-    FROM transcript_records r JOIN transcript_progress p USING(receiver, origin, stream)
-    WHERE r.position > ? AND r.position <= p.applied AND instr(r.payload, ?) > 0
-    ORDER BY r.position LIMIT 1`)
-  let previous = Buffer.alloc(8)
-  return {
-    read(marker, lowerBound) {
-      let hit
-      try {
-        hit = stmt.get(
-          lowerBound ? Buffer.from(lowerBound, "hex") : previous,
-          Buffer.from(marker),
-        )
-      } catch (error) {
-        if (error.errcode === 5 || error.errcode === 6) return null
-        throw error
-      }
-      if (hit && !lowerBound) previous = Buffer.from(hit.position, "hex")
-      return hit ?? null
-    },
-    close: () => db.close(),
-  }
-}
-
 async function measure(sender, viewer, sent, accepted, db, raw, evidence) {
   const prompt = streams?.prompts[nextStream++]
   const marker = prompt?.text ?? "chat1896-" + randomUUID()
@@ -373,7 +341,7 @@ async function runSession(browser, stack, recordRoute, number, total, evidence) 
         link = binding.link
         checkPeerRoute = binding.check
         session.routeAtStart = await checkPeerRoute()
-        db = applyProbe(viewerGateway.directory, binding.peerKey)
+        db = applyProbe(viewerGateway.directory, binding.peerKey, id)
         close.push(() => db.close())
         viewerEndpoint = viewerGateway.url.replace(/^http/, "ws")
       }

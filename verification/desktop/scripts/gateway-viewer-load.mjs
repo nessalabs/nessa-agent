@@ -18,13 +18,21 @@ import {
 import { chatLink } from "./lib/chat-link.mjs"
 import { armPaint, clockOffset, summarize } from "./lib/chat-paint.mjs"
 import { css, composerControls } from "./lib/selectors.mjs"
-import { grantChat } from "./lib/grant-chat.mjs"
+import { applyProbe } from "./lib/chat-retained-receipt.mjs"
+import {
+  readCarrierTrace,
+  sampleWitness,
+  verifiedCarrier,
+} from "./lib/chat-carrier-witness.mjs"
+import { startChatRecordRoute } from "./lib/chat-record-route.mjs"
 import { freePort } from "./lib/server.mjs"
 import { openStressConversation } from "./lib/stress-conversation.mjs"
 
 const { values } = parseArgs({
   options: {
     route: { type: "string", default: "owner" },
+    carrier: { type: "string" },
+    transport: { type: "string", default: "direct" },
     viewers: { type: "string", default: "1" },
     history: { type: "string", default: "0" },
     samples: { type: "string", default: "6" },
@@ -35,11 +43,16 @@ const { values } = parseArgs({
   },
 })
 const retained = values.route === "retained"
+const carrier = values.carrier ?? "product"
+const selectedLive = retained && carrier === "live"
 const viewers = Number(values.viewers)
 const history = Number(values.history)
 const samples = Number(values.samples)
 if (
   !["owner", "retained"].includes(values.route) ||
+  !["product", "live"].includes(carrier) ||
+  (!retained && values.carrier !== undefined) ||
+  values.transport !== "direct" ||
   ![1, 10, 50].includes(viewers) ||
   ![0, 32].includes(history) ||
   !Number.isSafeInteger(samples) ||
@@ -48,12 +61,14 @@ if (
   !values.output
 )
   throw new Error(
-    "Use --route owner|retained --viewers 1|10|50 --history 0|32 --samples COUNT --output PATH [--slow]",
+    "Use --route owner|retained --viewers 1|10|50 --history 0|32 --samples COUNT --output PATH [--slow] [--carrier product|live --transport direct]",
   )
 
 const rows = []
 const report = {
   route: values.route,
+  carrier: retained ? carrier : null,
+  recordTransport: retained ? values.transport : null,
   viewers,
   history,
   slow: values.slow,
@@ -68,6 +83,9 @@ const rustLog = [
   process.env.RUST_LOG || "info",
   "nessa_gateway::product::conversation=debug",
   "nessa_gateway::product::subscription::target=debug",
+  ...(retained
+    ? ["nessa_client_core::retained=debug", "nessa_gateway::product::record_read=debug"]
+    : []),
   ...(values["fingerprints-output"]
     ? ["nessa_gateway::product::subscription::fingerprint=trace"]
     : []),
@@ -129,9 +147,7 @@ function frameListeners(page, id, incoming, outgoing) {
 const portOf = (gateway) => Number(new URL(gateway.url).port)
 const through = (gateway, link) => ({ ...gateway, url: "http://" + link.address })
 
-async function followerFor(origin, hot, idle) {
-  const originLink = await chatLink(origin.nativePort, { rttMs: 100, megabits: 10 })
-  cleanups.push(() => originLink.close())
+async function followerFor(originClient, route, hot, idle) {
   const launch = scriptedLaunch(agent, { scenario: TEXT_REPLY_SCENARIO }).command
   const gateway = await startLocalGateway({
     stage: "ci",
@@ -144,35 +160,41 @@ async function followerFor(origin, hot, idle) {
     model: launch.model,
     mcpServers: [],
     signedOut: true,
-    native: { enabled: true, listenAddress: "127.0.0.1:" + (await freePort()) },
+    native: {
+      enabled: true,
+      listenAddress: "127.0.0.1:" + (await freePort()),
+      ...(selectedLive ? {} : { desktopLiveRecord: false }),
+    },
     environment: { RUST_LOG: rustLog },
   })
   cleanups.push(() => gateway.stop())
   const control = await connectClient(gateway, "retained-fanout-control", "panel")
   cleanups.push(() => control.close())
-  const enrolled = {}
-  const credentialId = await grantChat(
-    control,
-    { client: origin.client, address: originLink.address },
-    hot,
-    enrolled,
-  )
-  await origin.client.conversation.share(idle, credentialId, ["read"])
-  await control.peer.follow({
-    peerKey: enrolled.peerKey,
-    conversations: [hot, idle],
-    keepBytes: 268435456,
+  const binding = await route.openFollower({
+    follower: control,
+    grantor: originClient,
+    id: hot,
+    ids: [hot, idle],
   })
-  async function checkRoute() {
-    const people = await control.peer.list()
-    const peer = people.items.find((item) =>
-      Buffer.from(item.peerKey).equals(Buffer.from(enrolled.peerKey)),
+  cleanups.push(() => binding.close())
+  const peer = async () =>
+    (await control.peer.list()).items.find((item) =>
+      Buffer.from(item.peerKey).equals(Buffer.from(binding.peerKey)),
     )
-    if (peer?.phase !== "active" || peer.address !== originLink.address || peer.relay)
-      throw new Error("The measured follower left its enrolled direct route")
-    return peer.sync ?? null
+  if (!binding.credentialId) {
+    const credentialId = (await peer())?.credentialId
+    if (!credentialId) throw new Error("The enrolled follower has no read credential")
+    await originClient.conversation.share(idle, credentialId, ["read"])
+    await control.peer.follow({
+      peerKey: binding.peerKey,
+      conversations: [hot, idle],
+      keepBytes: 268435456,
+    })
   }
-  await checkRoute()
+  async function checkRoute() {
+    await binding.check()
+    return (await peer())?.sync ?? null
+  }
   if (
     !(await waitFor(async () => {
       const rows = (await control.conversation.list({})).conversations
@@ -189,7 +211,14 @@ async function followerFor(origin, hot, idle) {
   cleanups.push(() => viewerLink.close())
   const idleLink = await chatLink(portOf(gateway), { rttMs: 0, megabits: Infinity })
   cleanups.push(() => idleLink.close())
-  return { gateway, originLink, viewerLink, idleLink, checkRoute, warm }
+  return {
+    gateway,
+    originLink: binding.link,
+    viewerLink,
+    idleLink,
+    checkRoute,
+    peerKey: binding.peerKey,
+  }
 }
 
 function difference(before, after) {
@@ -288,13 +317,21 @@ async function observer(gateway, id, label, connections = []) {
 try {
   const browser = await launch("chromium", { channel: "bundled" })
   cleanups.push(() => browser.close())
-  const nativePort = retained ? await freePort() : null
+  const recordRoute = retained
+    ? await startChatRecordRoute({
+        transport: values.transport,
+        binary: process.env.MCP_LIVE_NESSA,
+        nativePort: await freePort(),
+        network: { rttMs: 100, megabits: 10 },
+      })
+    : null
+  if (recordRoute) cleanups.push(() => recordRoute.close())
   const stack = await startGatewayStack({ agent, mode: "prod" }, "gateway-viewer-load", {
     as: "panel",
     scenario: TEXT_REPLY_SCENARIO,
     environment: { RUST_LOG: rustLog },
-    native: nativePort
-      ? { enabled: true, listenAddress: "127.0.0.1:" + nativePort }
+    native: recordRoute
+      ? { ...recordRoute.native, ...(selectedLive ? {} : { recordCarrier: false }) }
       : undefined,
   })
   cleanups.push(() => stack.close())
@@ -331,7 +368,7 @@ try {
     .digest("hex")
   const ready = history ? "history " + (history - 1) : "hello from the grantor"
   const follower = retained
-    ? await followerFor({ client: stack.client, nativePort }, id, other)
+    ? await followerFor(stack.client, recordRoute, id, other)
     : null
   const viewing = follower
     ? through(follower.gateway, follower.viewerLink)
@@ -370,6 +407,20 @@ try {
       incoming: browserViewer,
     },
   )
+  let probe, trace
+  if (retained) {
+    probe = applyProbe(follower.gateway.directory, follower.peerKey, id)
+    cleanups.push(() => probe.close())
+    trace = () => readCarrierTrace(stack.gateway, follower.gateway, id, values.transport)
+    if (
+      selectedLive &&
+      !(await waitFor(() => {
+        const state = trace()
+        return state.accept.length && state.arms.length
+      }, 30_000))
+    )
+      throw new Error("The focused browser did not arm a direct LivePage")
+  }
   const watchers = []
   const idle = []
   await observer(
@@ -459,9 +510,16 @@ try {
       return paint === null ? null : { time: paint }
     }, 5_000)
     const peerPaintMs = painted ? painted.time + viewerClock.offsetMs - action : null
+    const receiptDeadline = action + 5_000
     const healthy = values.slow ? watchers.slice(0, -1) : watchers
     if (
-      !(await waitFor(() => healthy.every((watcher) => watcher.seen.has(marker)), 5_000))
+      !(await waitFor(
+        () =>
+          healthy.every(
+            (watcher) => (watcher.seen.get(marker) ?? Infinity) <= receiptDeadline,
+          ),
+        Math.max(1, receiptDeadline - performance.now()),
+      ))
     )
       throw new Error("A healthy viewer missed a measured change")
     const row = {
@@ -502,6 +560,24 @@ try {
         records: originRecords,
       }
       row.healthyViewerMs.unshift(browserViewer.seen.get(marker) - action)
+      if (row.healthyViewerMs[0] > 5_000)
+        throw new Error("Browser view receipt missed its deadline")
+      const applied = await waitFor(() => probe.read(marker), 5_000)
+      row.carrierReceipt = applied && {
+        ...applied,
+        route: values.transport,
+        witness: sampleWitness(
+          {
+            actionNodeMs: action,
+            applied: { position: applied.position, observedMs: row.healthyViewerMs[0] },
+          },
+          trace(),
+        ),
+      }
+      if (!verifiedCarrier(row.carrierReceipt?.witness, carrier)) {
+        save()
+        throw new Error("No exact " + carrier + " carrier witness for a browser sample")
+      }
       row.healthySettledMs = survived.map(
         (viewer) => viewer.settled.get(marker).at - action,
       )
