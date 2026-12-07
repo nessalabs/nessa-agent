@@ -64,7 +64,7 @@ fn receive(
             worker: threads.spawn(|| {}),
             request: None,
             reply,
-            pending: true,
+            pending: None,
         }
         .receive(cache, lifetime, None)
     })
@@ -123,7 +123,7 @@ async fn product_copy_ignores_an_old_error_and_forwards_a_current_reset() {
     let lifetime = ReadStop::new();
     assert_eq!(
         receive(&mut cache, old, Err(ReadFailure::ResetRequired), &lifetime),
-        Ok(None)
+        Ok(Some((scope.stream().as_str().to_owned(), CopyStop::More)))
     );
     let current = cache.prepare_grant_page(&scope).unwrap().unwrap();
     assert_eq!(
@@ -135,4 +135,165 @@ async fn product_copy_ignores_an_old_error_and_forwards_a_current_reset() {
         ),
         Err(ReadFailure::ResetRequired)
     );
+}
+
+#[tokio::test]
+async fn one_ready_view_is_retried_after_transient_product_worker_failure() {
+    use crate::read_only_sync::infrastructure::gateway::tests::session::{connect, peer};
+    use crate::retained::{DeferredProductReads, FollowedChat};
+    use std::time::{Duration, Instant};
+
+    let (_root, mut cache, scope, records) = granted().await;
+    use nessa_sync::replication::catalogue::{
+        CataloguePagePlan, CatalogueStore, ManifestPage, ManifestRequest,
+    };
+    let catalogue = super::super::super::Scope::new(
+        scope.receiver().clone(),
+        scope.origin().clone(),
+        Id::new("catalogue").unwrap(),
+        Id::new("catalogue-incarnation").unwrap(),
+        Id::new("catalogue-schema").unwrap(),
+        scope.access_epoch().clone(),
+    );
+    let pass = CatalogueStore::begin(&mut cache.cache, &catalogue, None, 1)
+        .unwrap()
+        .active
+        .unwrap();
+    CatalogueStore::apply_page(
+        &mut cache.cache,
+        CataloguePagePlan::new(
+            ManifestPage {
+                request: ManifestRequest {
+                    pass,
+                    max_entries: 1,
+                },
+                entries: vec![],
+                has_more: false,
+            },
+            vec![],
+            vec![],
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let stream = scope.stream().as_str().to_owned();
+    let present = vec![(stream.clone(), "{}".to_owned(), 1)];
+    let (endpoint, gateway) = peer(|socket| while socket.read_text().is_some() {});
+    let mut views = vec![FollowedChat {
+        connection: GatewayConnection::new(connect(&endpoint)),
+        conversation: stream,
+        pending: true,
+    }];
+    let mut access = endpoint.reader_access();
+    access.receiver = scope.receiver().as_str();
+    let stop = ReadStop::new();
+    thread::scope(|workers| {
+        let mailbox = || {
+            let (request, requests) = mpsc::sync_channel(1);
+            let (replies, reply) = mpsc::sync_channel(1);
+            (
+                ProductBackfill {
+                    stop: ReadStop::new(),
+                    worker: workers.spawn(|| {}),
+                    request: Some(request),
+                    reply,
+                    pending: None,
+                },
+                requests,
+                replies,
+            )
+        };
+        let (worker, requests, replies) = mailbox();
+        let mut backfill = DeferredProductReads {
+            worker: Some(worker),
+            ..Default::default()
+        };
+        cache
+            .service_product_backfill(
+                workers,
+                access,
+                &stop,
+                &present,
+                &mut views,
+                None,
+                &mut backfill,
+            )
+            .unwrap();
+        assert!(!views[0].pending);
+        let pending = requests.try_recv().unwrap();
+        assert!(replies
+            .try_send(WorkerReply::Read(Box::new((
+                pending,
+                Err(ReadFailure::Unreachable)
+            ))))
+            .is_ok());
+        cache
+            .service_product_backfill(
+                workers,
+                access,
+                &stop,
+                &present,
+                &mut views,
+                None,
+                &mut backfill,
+            )
+            .unwrap();
+        assert!(views[0].pending);
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while backfill.worker.is_some() && Instant::now() < deadline {
+            backfill.reserve_slot(true, &mut views);
+            thread::yield_now();
+        }
+        assert!(backfill.worker.is_none());
+
+        let (worker, retry, replies) = mailbox();
+        backfill.worker = Some(worker);
+        cache
+            .service_product_backfill(
+                workers,
+                access,
+                &stop,
+                &present,
+                &mut views,
+                None,
+                &mut backfill,
+            )
+            .unwrap();
+        let pending = retry.try_recv().unwrap();
+        let first = records.into_iter().next().unwrap();
+        let committed = first.position;
+        let page = Page {
+            request: pending.request.for_target(committed),
+            records: vec![first],
+        };
+        assert!(replies
+            .try_send(WorkerReply::Read(Box::new((
+                pending,
+                Ok(Fetched::Page(page))
+            ))))
+            .is_ok());
+        cache
+            .service_product_backfill(
+                workers,
+                access,
+                &stop,
+                &present,
+                &mut views,
+                None,
+                &mut backfill,
+            )
+            .unwrap();
+        assert!(!views[0].pending);
+        assert_eq!(
+            cache
+                .prepare_grant_page(&scope)
+                .unwrap()
+                .unwrap()
+                .request
+                .after,
+            committed
+        );
+    });
+    drop(views);
+    gateway.join().unwrap();
 }

@@ -30,7 +30,7 @@ pub(in crate::retained) struct ProductBackfill<'scope> {
     worker: ScopedJoinHandle<'scope, ()>,
     request: Option<SyncSender<PendingPage>>,
     reply: Receiver<WorkerReply>,
-    pending: bool,
+    pending: Option<String>,
 }
 
 impl<'scope> ProductBackfill<'scope> {
@@ -78,13 +78,14 @@ impl<'scope> ProductBackfill<'scope> {
             worker,
             request: Some(request),
             reply,
-            pending: false,
+            pending: None,
         })
     }
 
-    pub(in crate::retained) fn stop(&mut self) {
+    pub(in crate::retained) fn stop(&mut self) -> Option<String> {
         self.stop.stop();
         self.request.take();
+        self.pending.take()
     }
 
     pub(in crate::retained) fn stopped(&self) -> bool {
@@ -96,16 +97,17 @@ impl<'scope> ProductBackfill<'scope> {
     }
 
     pub(in crate::retained) fn idle(&self) -> bool {
-        !self.pending && !self.stopped()
+        self.pending.is_none() && !self.stopped()
     }
 
     pub(in crate::retained) fn request(&mut self, pending: PendingPage) -> Result<(), ReadFailure> {
+        let stream = pending.request.scope.stream().as_str().to_owned();
         self.request
             .as_ref()
             .ok_or(ReadFailure::Stopped)?
             .try_send(pending)
             .map_err(|_| ReadFailure::Unreachable)?;
-        self.pending = true;
+        self.pending = Some(stream);
         Ok(())
     }
 
@@ -120,60 +122,66 @@ impl<'scope> ProductBackfill<'scope> {
         }
         let (pending, outcome) = match self.reply.try_recv() {
             Ok(WorkerReply::ConnectionFailed(error)) => return Err(error),
-            Ok(WorkerReply::Read(reply)) => {
-                self.pending = false;
-                *reply
-            }
+            Ok(WorkerReply::Read(reply)) => *reply,
             Err(TryRecvError::Empty) => return Ok(None),
             Err(TryRecvError::Disconnected) => return Err(ReadFailure::Unreachable),
         };
-        let stream = pending.request.scope.stream().as_str();
-        if Some(stream) == selected {
-            return Ok(None);
-        }
-        let fetched = match outcome {
-            Ok(Fetched::Withdrawn) if cache.grant_page_is_current(&pending)? => {
-                return Ok(Some((stream.to_owned(), CopyStop::Gone)));
+        let handled = (|| {
+            let stream = pending.request.scope.stream().as_str();
+            if Some(stream) == selected {
+                return Ok(None);
             }
-            Ok(Fetched::Withdrawn) => return Ok(None),
-            Err(error) if cache.grant_page_is_current(&pending)? => return Err(error),
-            Err(_) => return Ok(None),
-            Ok(fetched) => fetched,
-        };
-        let head = match &fetched {
-            Fetched::Page(page) => page.request.target,
-            Fetched::AtHead(head) => *head,
-            Fetched::Withdrawn => unreachable!(),
-        };
-        let position =
-            match cache.publish_grant_plan(&pending, follow_stop, |expected| match fetched {
-                Fetched::Page(page) => {
-                    let target = page.request.target;
-                    let request = pending.request.for_target(target);
-                    let plan = validate_page(expected, &request, page, pending.limits)
-                        .map_err(SyncError::Validation)?;
-                    Ok((target, Some(plan)))
+            let fetched = match outcome {
+                Ok(Fetched::Withdrawn) if cache.grant_page_is_current(&pending)? => {
+                    return Ok(Some((stream.to_owned(), CopyStop::Gone)));
                 }
-                Fetched::AtHead(head) => Ok((head, None)),
-                Fetched::Withdrawn => unreachable!(),
-            }) {
-                Ok(position) => position,
-                Err(ReadFailure::Refused) => return Ok(None),
-                Err(error) => return Err(error),
+                Err(error) if cache.grant_page_is_current(&pending)? => return Err(error),
+                Ok(Fetched::Withdrawn) | Err(_) => {
+                    return Ok(cache
+                        .has_live_grant(&pending.request.scope)?
+                        .then(|| (stream.to_owned(), CopyStop::More)));
+                }
+                Ok(fetched) => fetched,
             };
-        cache.progressed |= position.is_some();
-        let copied = if position.unwrap_or(pending.request.after) < head {
-            CopyStop::More
-        } else {
-            CopyStop::Held
-        };
-        Ok(Some((stream.to_owned(), copied)))
+            let head = match &fetched {
+                Fetched::Page(page) => page.request.target,
+                Fetched::AtHead(head) => *head,
+                Fetched::Withdrawn => unreachable!(),
+            };
+            let position =
+                match cache.publish_grant_plan(&pending, follow_stop, |expected| match fetched {
+                    Fetched::Page(page) => {
+                        let target = page.request.target;
+                        let request = pending.request.for_target(target);
+                        let plan = validate_page(expected, &request, page, pending.limits)
+                            .map_err(SyncError::Validation)?;
+                        Ok((target, Some(plan)))
+                    }
+                    Fetched::AtHead(head) => Ok((head, None)),
+                    Fetched::Withdrawn => unreachable!(),
+                }) {
+                    Ok(position) => position,
+                    Err(ReadFailure::Refused) => return Ok(None),
+                    Err(error) => return Err(error),
+                };
+            cache.progressed |= position.is_some();
+            let copied = if position.unwrap_or(pending.request.after) < head {
+                CopyStop::More
+            } else {
+                CopyStop::Held
+            };
+            Ok(Some((stream.to_owned(), copied)))
+        })();
+        if handled.is_ok() {
+            self.pending = None;
+        }
+        handled
     }
 }
 
 impl Drop for ProductBackfill<'_> {
     fn drop(&mut self) {
-        self.stop();
+        drop(self.stop());
     }
 }
 

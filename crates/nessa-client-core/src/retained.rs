@@ -955,16 +955,28 @@ struct DeferredProductReads<'scope> {
 
 #[cfg(feature = "joined-record-pilot")]
 impl DeferredProductReads<'_> {
-    fn reserve_slot(&mut self, enabled: bool) -> bool {
-        if let Some(worker) = self.worker.as_mut() {
-            if !enabled {
-                worker.stop();
-            }
-            if worker.finished() && worker.stopped() {
-                self.worker = None;
-            }
+    fn reserve_slot(&mut self, enabled: bool, views: &mut [FollowedChat]) -> bool {
+        if !enabled {
+            self.retire_worker(views);
+        }
+        if self
+            .worker
+            .as_ref()
+            .is_some_and(|worker| worker.finished() && worker.stopped())
+        {
+            self.worker = None;
         }
         enabled || self.worker.is_some()
+    }
+
+    fn retire_worker(&mut self, views: &mut [FollowedChat]) {
+        let pending = self.worker.as_mut().and_then(|worker| worker.stop());
+        if let Some(view) = views
+            .iter_mut()
+            .find(|view| pending.as_ref() == Some(&view.conversation))
+        {
+            view.pending = true;
+        }
     }
 }
 
@@ -1376,7 +1388,7 @@ impl RetainedCache {
             #[cfg(not(feature = "joined-record-pilot"))]
             let reserves_backfill = false;
             #[cfg(feature = "joined-record-pilot")]
-            let reserves_backfill = backfill.reserve_slot(uses_backfill);
+            let reserves_backfill = backfill.reserve_slot(uses_backfill, &mut chats.views);
             let chat_slots = native_follow_chat_slots(focused.is_some(), reserves_backfill);
             chats.trim_to_slots(chat_slots, focused.as_deref());
             let ready_lane =
@@ -1781,7 +1793,7 @@ impl RetainedCache {
                 }
                 Ok(_) => {}
                 Err(ReadFailure::Unreachable | ReadFailure::Away) => {
-                    worker.stop();
+                    backfill.retire_worker(views);
                     backfill.retry_at_ms = self.clock.elapsed_ms().saturating_add(500);
                 }
                 Err(error) => return Err(error),
@@ -1799,10 +1811,7 @@ impl RetainedCache {
         else {
             return Ok(None);
         };
-        let stream = pending.request.scope.stream().as_str();
-        if let Some(view) = views.iter_mut().find(|view| view.conversation == stream) {
-            view.pending = false;
-        }
+        let stream = pending.request.scope.stream().as_str().to_owned();
         let worker = match backfill.worker.as_mut() {
             Some(worker) => worker,
             None => backfill
@@ -1811,7 +1820,18 @@ impl RetainedCache {
                     workers, self, access,
                 )?),
         };
-        worker.request(pending)?;
+        match worker.request(pending) {
+            Ok(()) => {}
+            Err(ReadFailure::Unreachable | ReadFailure::Away) => {
+                backfill.retire_worker(views);
+                backfill.retry_at_ms = self.clock.elapsed_ms().saturating_add(500);
+                return Ok(None);
+            }
+            Err(error) => return Err(error),
+        }
+        if let Some(view) = views.iter_mut().find(|view| view.conversation == stream) {
+            view.pending = false;
+        }
         backfill.cursor = index.saturating_add(1);
         Ok(None)
     }
