@@ -22,7 +22,9 @@ pub fn open(path: &Path) -> Result<Connection, OpenError> {
 mod cedar;
 pub use cedar::CedarAgentAccountPolicy;
 mod registry;
-pub use registry::{DiskAccountFolders, RandomAccountIds, SqliteAgentAccounts};
+pub use registry::{
+    DiskAccountFolders, RandomAccountIds, SqliteAgentAccounts, SystemProcessGroups,
+};
 
 #[cfg(test)]
 mod tests;

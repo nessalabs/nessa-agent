@@ -1,0 +1,255 @@
+//! The one admission every process on an account goes through, and the
+//! start step that ends what older gateway runs left running
+//! (docs/state/services/gateway/agent-accounts.md: `AtomicLease`,
+//! `OneAdmission`, `StartProcessSweep`).
+//!
+//! ```text
+//! admit(agent, account, purpose) ─[lock]─▶ presence ─▶ admissible? ─▶ record ─▶ lease
+//! lease.spawned(group)           ──▶ record names group and start ──▶ child runs
+//! lease dropped                  ─[lock]─▶ record deleted, lease count down
+//! start                          ──▶ every record of an older run: end its group if still
+//!                                    that group ──▶ delete the record ──▶ folder sweep
+//! ```
+//!
+//! The check, the record and the lease count change under one lock, the lock
+//! a removal takes to mark an account removing, so no opening is granted on
+//! an account a removal has already marked.
+
+use super::{AccountCommandError, AccountStoreFailed, AgentAccounts};
+use nessa_types::agents::accounts::{admissible, AccountPresence, AgentAccountId};
+use nessa_types::agents::launch::{
+    AccountRef, LaunchIdentity, OpeningGate, OpeningLease, OpeningPurpose, OpeningRefusal,
+};
+use nessa_types::agents::AgentId;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+/// The refusal an opening on an account it may not use gets.
+pub const ACCOUNT_UNAVAILABLE: &str = "account_unavailable";
+/// The refusal an opening gets when the registry could not record it.
+pub const ACCOUNT_STORE_UNAVAILABLE: &str = "account_store_unavailable";
+
+/// One process record: what the registry wrote at admission.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProcessRecord {
+    pub sequence: i64,
+    /// The process group and its leader's start time, once it was spawned.
+    pub spawned: Option<(u32, u64)>,
+}
+
+/// What a new record holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewProcessRecord<'a> {
+    pub agent: AgentId,
+    pub account: &'a AgentAccountId,
+    pub purpose: OpeningPurpose,
+    pub gateway_run: &'a str,
+    pub admitted_at_ms: i64,
+}
+
+/// The durable process records. Only the registry writes them.
+pub trait AccountProcessRecords: Send + Sync {
+    /// Whether the account's row is there, and in which state.
+    fn presence(
+        &self,
+        agent: AgentId,
+        account: &AgentAccountId,
+    ) -> Result<AccountPresence, AccountStoreFailed>;
+    /// Write a record before the process starts; its sequence names it.
+    fn record(&self, record: &NewProcessRecord<'_>) -> Result<i64, AccountStoreFailed>;
+    /// The spawned process's group and its leader's start time.
+    fn spawned(&self, sequence: i64, group: u32, started: u64) -> Result<(), AccountStoreFailed>;
+    /// Delete a record once its process has ended.
+    fn forget(&self, sequence: i64) -> Result<(), AccountStoreFailed>;
+    /// Every record another gateway run wrote.
+    fn left_by_other_runs(&self, run: &str) -> Result<Vec<ProcessRecord>, AccountStoreFailed>;
+}
+
+/// The machine's process groups.
+pub trait ProcessGroups: Send + Sync {
+    /// When the process `group` is named after started, in the system's own
+    /// units; `None` when it cannot be read.
+    fn started(&self, group: u32) -> Option<u64>;
+    /// Whether `group` is still the group whose leader started at `started`:
+    /// its leader is there with that start, or the leader has exited and its
+    /// members still run (the system hands out no group id while it has
+    /// members, so a group of that id is still the same group).
+    fn still_runs(&self, group: u32, started: u64) -> bool;
+    /// End every process in `group`.
+    fn end(&self, group: u32);
+}
+
+/// Openings that hold each account now, in the gateway's memory.
+#[derive(Default)]
+pub(super) struct Leases(Mutex<BTreeMap<(AgentId, AgentAccountId), usize>>);
+
+impl Leases {
+    pub(super) fn lock(&self) -> MutexGuard<'_, BTreeMap<(AgentId, AgentAccountId), usize>> {
+        self.0.lock().unwrap_or_else(|poison| poison.into_inner())
+    }
+}
+
+/// What admission needs besides the rows: the records, the machine's
+/// process groups and this gateway run's id.
+pub struct AdmissionParts {
+    pub records: Box<dyn AccountProcessRecords>,
+    pub groups: Box<dyn ProcessGroups>,
+    pub gateway_run: String,
+    /// The wall clock, in milliseconds, for a record's admission time.
+    pub now_ms: fn() -> i64,
+}
+
+fn store_name(purpose: OpeningPurpose) -> &'static str {
+    match purpose {
+        OpeningPurpose::Turn => "turn",
+        OpeningPurpose::Resume => "resume",
+        OpeningPurpose::Read => "read",
+        OpeningPurpose::Delivery => "delivery",
+        OpeningPurpose::App => "app",
+        OpeningPurpose::WarmUp => "warmup",
+        OpeningPurpose::Delete => "erase",
+        OpeningPurpose::StatusProbe => "status",
+        OpeningPurpose::Logout => "logout",
+    }
+}
+
+/// The name a purpose has in the process records.
+pub fn purpose_name(purpose: OpeningPurpose) -> &'static str {
+    store_name(purpose)
+}
+
+impl AgentAccounts {
+    /// Admit one process of `agent` on `account` for `purpose`. On yes the
+    /// record is written and the lease taken in the same step, under the
+    /// lock a removal marks an account with.
+    ///
+    /// Whether the account is signed in is the sign-in checks' answer, which
+    /// arrive later; until then admission treats it as signed in.
+    pub fn admit(
+        self: &Arc<Self>,
+        agent: AgentId,
+        account: &AgentAccountId,
+        purpose: OpeningPurpose,
+    ) -> Result<AccountLease, OpeningRefusal> {
+        let unavailable = |_| OpeningRefusal {
+            code: ACCOUNT_STORE_UNAVAILABLE,
+        };
+        let mut leases = self.leases.lock();
+        let presence = self
+            .admission
+            .records
+            .presence(agent, account)
+            .map_err(unavailable)?;
+        if !admissible(presence, true, purpose) {
+            return Err(OpeningRefusal {
+                code: ACCOUNT_UNAVAILABLE,
+            });
+        }
+        let sequence = self
+            .admission
+            .records
+            .record(&NewProcessRecord {
+                agent,
+                account,
+                purpose,
+                gateway_run: &self.admission.gateway_run,
+                admitted_at_ms: (self.admission.now_ms)(),
+            })
+            .map_err(unavailable)?;
+        *leases.entry((agent, account.clone())).or_default() += 1;
+        Ok(AccountLease {
+            registry: self.clone(),
+            agent,
+            account: account.clone(),
+            sequence,
+        })
+    }
+
+    /// How many openings hold `account` now.
+    pub fn leases_on(&self, agent: AgentId, account: &AgentAccountId) -> usize {
+        self.leases
+            .lock()
+            .get(&(agent, account.clone()))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// End every process group an older gateway run recorded that still
+    /// runs, then delete its record. Runs at start, before serving.
+    pub(super) fn end_older_processes(&self) -> Result<(), AccountCommandError> {
+        let records = &self.admission.records;
+        for record in records.left_by_other_runs(&self.admission.gateway_run)? {
+            if let Some((group, started)) = record.spawned {
+                if self.admission.groups.still_runs(group, started) {
+                    self.admission.groups.end(group);
+                }
+            }
+            records.forget(record.sequence)?;
+        }
+        Ok(())
+    }
+
+    fn release(&self, agent: AgentId, account: &AgentAccountId, sequence: i64) {
+        let mut leases = self.leases.lock();
+        let _ = self.admission.records.forget(sequence);
+        let key = (agent, account.clone());
+        if let Some(count) = leases.get_mut(&key) {
+            *count -= 1;
+            if *count == 0 {
+                leases.remove(&key);
+            }
+        }
+    }
+}
+
+/// One admitted process's hold on its account. Dropping it, once the
+/// process has ended, deletes the record and gives the lease back.
+pub struct AccountLease {
+    registry: Arc<AgentAccounts>,
+    agent: AgentId,
+    account: AgentAccountId,
+    sequence: i64,
+}
+
+impl OpeningLease for AccountLease {
+    fn spawned(&mut self, group: u32) -> Result<(), OpeningRefusal> {
+        let unavailable = OpeningRefusal {
+            code: ACCOUNT_STORE_UNAVAILABLE,
+        };
+        let started = self
+            .registry
+            .admission
+            .groups
+            .started(group)
+            .ok_or(unavailable.clone())?;
+        self.registry
+            .admission
+            .records
+            .spawned(self.sequence, group, started)
+            .map_err(|_| unavailable)
+    }
+}
+
+impl Drop for AccountLease {
+    fn drop(&mut self) {
+        self.registry
+            .release(self.agent, &self.account, self.sequence);
+    }
+}
+
+/// The registry as the gate every agent launch asks.
+pub struct AccountGate(pub Arc<AgentAccounts>);
+
+impl OpeningGate for AccountGate {
+    fn admit(
+        &self,
+        identity: &LaunchIdentity,
+        purpose: OpeningPurpose,
+    ) -> Result<Box<dyn OpeningLease>, OpeningRefusal> {
+        let account = match &identity.account {
+            AccountRef::Default => AgentAccountId::default_account(),
+            AccountRef::Registered(id) => id.clone(),
+        };
+        Ok(Box::new(self.0.admit(identity.agent, &account, purpose)?))
+    }
+}

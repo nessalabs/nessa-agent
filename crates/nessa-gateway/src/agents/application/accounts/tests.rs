@@ -1,5 +1,6 @@
 use super::*;
 use crate::agents::domain::accounts::AccountState;
+use nessa_types::agents::launch::{OpeningLease, OpeningPurpose};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
@@ -10,6 +11,17 @@ struct World {
     folders: BTreeSet<(AgentId, AgentAccountId)>,
     folder_at_insert: Vec<bool>,
     fail_insert: bool,
+    processes: std::collections::BTreeMap<i64, Recorded>,
+    next_sequence: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Recorded {
+    agent: AgentId,
+    account: AgentAccountId,
+    purpose: &'static str,
+    run: String,
+    spawned: Option<(u32, u64)>,
 }
 
 #[derive(Clone, Default)]
@@ -187,6 +199,110 @@ impl AgentAccountStore for Shared {
     }
 }
 
+impl AccountProcessRecords for Shared {
+    fn presence(
+        &self,
+        agent: AgentId,
+        account: &AgentAccountId,
+    ) -> Result<nessa_types::agents::accounts::AccountPresence, AccountStoreFailed> {
+        use nessa_types::agents::accounts::AccountPresence;
+        let world = self.world();
+        Ok(
+            match world
+                .rows
+                .iter()
+                .find(|(row, _)| row.agent() == agent && row.id() == account)
+            {
+                None => AccountPresence::Gone,
+                Some((row, _)) if row.state() == AccountState::Active => AccountPresence::Active,
+                Some(_) => AccountPresence::Removing,
+            },
+        )
+    }
+
+    fn record(&self, record: &NewProcessRecord<'_>) -> Result<i64, AccountStoreFailed> {
+        let mut world = self.world();
+        world.next_sequence += 1;
+        let sequence = world.next_sequence;
+        world.processes.insert(
+            sequence,
+            Recorded {
+                agent: record.agent,
+                account: record.account.clone(),
+                purpose: purpose_name(record.purpose),
+                run: record.gateway_run.to_owned(),
+                spawned: None,
+            },
+        );
+        Ok(sequence)
+    }
+
+    fn spawned(&self, sequence: i64, group: u32, started: u64) -> Result<(), AccountStoreFailed> {
+        let mut world = self.world();
+        let record = world
+            .processes
+            .get_mut(&sequence)
+            .ok_or(AccountStoreFailed)?;
+        record.spawned = Some((group, started));
+        Ok(())
+    }
+
+    fn forget(&self, sequence: i64) -> Result<(), AccountStoreFailed> {
+        self.world().processes.remove(&sequence);
+        Ok(())
+    }
+
+    fn left_by_other_runs(&self, run: &str) -> Result<Vec<ProcessRecord>, AccountStoreFailed> {
+        Ok(self
+            .world()
+            .processes
+            .iter()
+            .filter(|(_, record)| record.run != run)
+            .map(|(&sequence, record)| ProcessRecord {
+                sequence,
+                spawned: record.spawned,
+            })
+            .collect())
+    }
+}
+
+/// Process groups by id: the start time of each leader still running, and
+/// groups whose leader exited but whose members still run.
+#[derive(Clone, Default)]
+struct Groups(Arc<Mutex<GroupWorld>>);
+
+#[derive(Default)]
+struct GroupWorld {
+    leaders: std::collections::BTreeMap<u32, u64>,
+    orphaned: BTreeSet<u32>,
+    ended: Vec<u32>,
+}
+
+impl Groups {
+    fn world(&self) -> std::sync::MutexGuard<'_, GroupWorld> {
+        self.0.lock().expect("groups")
+    }
+}
+
+impl ProcessGroups for Groups {
+    fn started(&self, group: u32) -> Option<u64> {
+        self.world().leaders.get(&group).copied()
+    }
+    fn still_runs(&self, group: u32, started: u64) -> bool {
+        let world = self.world();
+        match world.leaders.get(&group) {
+            Some(&leader) => leader == started,
+            None => world.orphaned.contains(&group),
+        }
+    }
+    fn end(&self, group: u32) {
+        let mut world = self.world();
+        world.leaders.remove(&group);
+        world.orphaned.remove(&group);
+        world.ended.push(group);
+    }
+}
+
 impl AccountFolders for Shared {
     fn make(&self, agent: AgentId, id: &AgentAccountId) -> Result<(), FolderFailed> {
         self.world().folders.insert((agent, id.clone()));
@@ -256,12 +372,22 @@ fn person(id: &str) -> PrincipalId {
 }
 
 fn registry(shared: &Shared) -> AgentAccounts {
+    registry_in_run(shared, &Groups::default(), "run-1")
+}
+
+fn registry_in_run(shared: &Shared, groups: &Groups, run: &str) -> AgentAccounts {
     let accounts = AgentAccounts::new(
         Box::new(shared.clone()),
         Box::new(Owners),
         Box::new(shared.clone()),
-        Box::new(Counter(Mutex::new(0))),
+        Box::new(Counter(Mutex::new(shared.world().rows.len() as u32 * 100))),
         vec![AgentId::CLAUDE, AgentId::CODEX],
+        AdmissionParts {
+            records: Box::new(shared.clone()),
+            groups: Box::new(groups.clone()),
+            gateway_run: run.to_owned(),
+            now_ms: || 1_000,
+        },
     );
     accounts.start().expect("start");
     accounts
@@ -571,4 +697,194 @@ fn the_start_sweep_keeps_a_removing_accounts_folder() {
         .world()
         .folders
         .contains(&(AgentId::CODEX, made.id().clone())));
+}
+
+fn mark_removing(shared: &Shared, made: &AgentAccount) {
+    let mut world = shared.world();
+    let row = world
+        .rows
+        .iter_mut()
+        .find(|(row, _)| row.id() == made.id())
+        .expect("row");
+    row.0 = AgentAccount::restored(
+        made.id().clone(),
+        made.agent(),
+        made.owner().cloned(),
+        made.label().clone(),
+        made.kind(),
+        AccountState::Removing,
+        made.revision() + 1,
+    )
+    .expect("row");
+}
+
+/// `AtomicLease`: an admitted process has its record and lease from the one
+/// step, and gives both back when it ends.
+#[test]
+fn an_admitted_process_holds_a_record_and_a_lease_until_it_ends() {
+    let shared = Shared::default();
+    let groups = Groups::default();
+    let accounts = Arc::new(registry_in_run(&shared, &groups, "run-1"));
+    let default = AgentAccountId::default_account();
+    let mut lease = accounts
+        .admit(AgentId::CLAUDE, &default, OpeningPurpose::Turn)
+        .expect("admitted");
+    assert_eq!(accounts.leases_on(AgentId::CLAUDE, &default), 1);
+    let recorded = shared
+        .world()
+        .processes
+        .values()
+        .cloned()
+        .collect::<Vec<_>>();
+    assert_eq!(
+        recorded,
+        vec![Recorded {
+            agent: AgentId::CLAUDE,
+            account: default.clone(),
+            purpose: "turn",
+            run: "run-1".to_owned(),
+            spawned: None,
+        }]
+    );
+    groups.world().leaders.insert(4242, 77);
+    lease.spawned(4242).expect("recorded");
+    assert_eq!(
+        shared
+            .world()
+            .processes
+            .values()
+            .next()
+            .expect("record")
+            .spawned,
+        Some((4242, 77))
+    );
+    drop(lease);
+    assert_eq!(accounts.leases_on(AgentId::CLAUDE, &default), 0);
+    assert!(shared.world().processes.is_empty());
+}
+
+/// `OneAdmission`: every purpose asks the same rule. A removing account
+/// admits only its removal's logout; a gone one admits nothing.
+#[test]
+fn a_removing_account_admits_only_its_logout_and_a_gone_one_nothing() {
+    let shared = Shared::default();
+    let accounts = Arc::new(registry_in_run(&shared, &Groups::default(), "run-1"));
+    let made = accounts
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1"))
+        .expect("add");
+    let eraser = accounts
+        .admit(AgentId::CODEX, made.id(), OpeningPurpose::Delete)
+        .expect("an active account admits the eraser");
+    assert!(accounts
+        .admit(AgentId::CODEX, made.id(), OpeningPurpose::Logout)
+        .is_err());
+    mark_removing(&shared, &made);
+    for purpose in [
+        OpeningPurpose::Turn,
+        OpeningPurpose::Delete,
+        OpeningPurpose::StatusProbe,
+    ] {
+        assert_eq!(
+            accounts
+                .admit(AgentId::CODEX, made.id(), purpose)
+                .err()
+                .map(|refusal| refusal.code),
+            Some(ACCOUNT_UNAVAILABLE)
+        );
+    }
+    let logout = accounts
+        .admit(AgentId::CODEX, made.id(), OpeningPurpose::Logout)
+        .expect("the removal's logout");
+    assert_eq!(accounts.leases_on(AgentId::CODEX, made.id()), 2);
+    drop((eraser, logout));
+    let gone = AgentAccountId::parse("acct_zzzzzzzzzz").expect("id");
+    assert_eq!(
+        accounts
+            .admit(AgentId::CODEX, &gone, OpeningPurpose::Turn)
+            .err()
+            .map(|refusal| refusal.code),
+        Some(ACCOUNT_UNAVAILABLE)
+    );
+    assert!(shared.world().processes.is_empty());
+}
+
+/// `StartProcessSweep`: the start ends each group an older run recorded that
+/// still runs (its leader, or members whose leader exited), leaves a reused
+/// id alone, and deletes every older record; this run's records stay.
+#[test]
+fn the_start_ends_older_runs_groups_that_still_run_and_deletes_their_records() {
+    let shared = Shared::default();
+    let groups = Groups::default();
+    let before = Arc::new(registry_in_run(&shared, &groups, "run-1"));
+    let default = AgentAccountId::default_account();
+    let mut leases = Vec::new();
+    for (group, started) in [(101, 1), (102, 2), (103, 3), (104, 4)] {
+        let mut lease = before
+            .admit(AgentId::CLAUDE, &default, OpeningPurpose::Turn)
+            .expect("admitted");
+        groups.world().leaders.insert(group, started);
+        lease.spawned(group).expect("recorded");
+        leases.push(lease);
+    }
+    let unspawned = before
+        .admit(AgentId::CLAUDE, &default, OpeningPurpose::Turn)
+        .expect("admitted");
+    {
+        let mut world = groups.world();
+        world.leaders.insert(102, 99);
+        world.leaders.remove(&103);
+        world.orphaned.insert(103);
+        world.leaders.remove(&104);
+    }
+    std::mem::forget(leases);
+    std::mem::forget(unspawned);
+    let after = Arc::new(registry_in_run(&shared, &groups, "run-2"));
+    let mine = after
+        .admit(AgentId::CLAUDE, &default, OpeningPurpose::Turn)
+        .expect("admitted");
+    let mut ended = groups.world().ended.clone();
+    ended.sort_unstable();
+    assert_eq!(ended, vec![101, 103], "still running, by leader or members");
+    assert!(
+        groups.world().leaders.contains_key(&102),
+        "a reused id is left alone"
+    );
+    let left: Vec<String> = shared
+        .world()
+        .processes
+        .values()
+        .map(|record| record.run.clone())
+        .collect();
+    assert_eq!(left, vec!["run-2".to_owned()]);
+    drop(mine);
+}
+
+/// The gate maps a launch's account to the registry's row.
+#[test]
+fn the_gate_admits_a_launch_on_its_account() {
+    use nessa_types::agents::launch::{AccountRef, LaunchIdentity, OpeningGate};
+    let shared = Shared::default();
+    let accounts = Arc::new(registry_in_run(&shared, &Groups::default(), "run-1"));
+    let made = accounts
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1"))
+        .expect("add");
+    let gate = AccountGate(accounts.clone());
+    let lease = gate
+        .admit(
+            &LaunchIdentity {
+                agent: AgentId::CODEX,
+                account: AccountRef::Registered(made.id().clone()),
+                model: None,
+            },
+            OpeningPurpose::Turn,
+        )
+        .expect("admitted");
+    assert_eq!(accounts.leases_on(AgentId::CODEX, made.id()), 1);
+    drop(lease);
+    assert!(gate
+        .admit(
+            &LaunchIdentity::default_of(AgentId::CLAUDE),
+            OpeningPurpose::Turn
+        )
+        .is_ok());
 }

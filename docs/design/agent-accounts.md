@@ -403,6 +403,38 @@ Phase 1, first part, as built:
   default, and a restart that keeps the accounts and sweeps a folder with no
   row.
 
+Phase 1, second part, as built:
+
+- The registry is the `OpeningGate` every agent launch asks
+  (`AccountGate`). The gate is asked once per process, not once per open:
+  the ACP binding calls its `ProcessAdmission` for each local process it
+  spawns, with `turn` for a session's harness and `erase` for the eraser,
+  so a harness started again inside one open is admitted again.
+- `admit` checks `admissible`, writes the process record and counts the
+  lease under one lock (`AtomicLease`). Sign-in is treated as yes until the
+  status checks land. The lease is the process's own: it is dropped when the
+  SDK's process scope is, after the process has ended or been killed.
+- The child is held after fork and before exec: it sends its pid to the
+  parent on one close-on-exec pipe and waits on another. The parent records
+  that pid as the process group, with the leader's start time, then writes
+  one byte to let it run. The spawn call waits for the child's exec, so it
+  runs on a thread of its own meanwhile. If the gateway dies first, or the
+  record is refused, the release pipe closes unwritten and the child fails
+  its start without running its program, so no account process runs that
+  its record does not name.
+- At start, before the folder sweep and before serving, every record another
+  gateway run wrote is read. Its group is ended (`killpg`, `SIGKILL`) when
+  the leader is still there with the recorded start time, or when the leader
+  has exited but members of its group still run (the system hands out no
+  group id while the group has members). Then the record is deleted.
+- Not admitted yet: a harness started on another host (it runs with that
+  host's own sign-in and `default` only), Codex's own login and limit reads,
+  and Antigravity's usage read. Those arrive with the status checks and
+  launch identity.
+- Stress step `agentAccounts` also runs a chat, checks its harness has a
+  record naming a running group, kills the gateway with `SIGKILL`, and checks
+  the start ended that group and deleted the old run's records.
+
 Stress steps (one file each in `verification/desktop/scripts/stress-steps/`):
 `agentAccounts` (two folder accounts, each chat launches with its own folder,
 removal suspends an idle chat and waits for a running one, a harness from

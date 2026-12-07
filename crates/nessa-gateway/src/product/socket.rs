@@ -9374,12 +9374,19 @@ mod tests {
         }
 
         fn state_as(directory: &std::path::Path, role: MembershipRole) -> ProductRouteState {
+            let store = SqliteAgentAccounts::open(&agent_accounts_path(directory)).unwrap();
             let accounts = AgentAccounts::new(
-                Box::new(SqliteAgentAccounts::open(&agent_accounts_path(directory)).unwrap()),
+                Box::new(store.clone()),
                 Box::new(CedarAgentAccountPolicy::new().unwrap()),
                 Box::new(DiskAccountFolders::new(directory)),
                 Box::new(RandomAccountIds),
                 vec![AgentId::CLAUDE, AgentId::CODEX],
+                crate::agents::application::AdmissionParts {
+                    records: Box::new(store),
+                    groups: Box::new(crate::agents::infrastructure::accounts::SystemProcessGroups),
+                    gateway_run: "run".to_owned(),
+                    now_ms: || 0,
+                },
             );
             accounts.start().unwrap();
             let (state, authority) = fixture(role);

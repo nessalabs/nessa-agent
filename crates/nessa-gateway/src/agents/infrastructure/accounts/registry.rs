@@ -3,21 +3,25 @@
 
 use super::open;
 use crate::agents::application::{
-    AccountFolders, AccountIds, AccountStoreFailed, AccountView, AgentAccountStore, DefaultSet,
-    FolderEntry, FolderFailed, Inserted, Renamed, MAX_OWN_ACCOUNTS,
+    purpose_name, AccountFolders, AccountIds, AccountProcessRecords, AccountStoreFailed,
+    AccountView, AgentAccountStore, DefaultSet, FolderEntry, FolderFailed, Inserted,
+    NewProcessRecord, ProcessGroups, ProcessRecord, Renamed, MAX_OWN_ACCOUNTS,
 };
 use crate::agents::domain::accounts::{AccountLabel, AccountState, AgentAccount};
 use nessa_auth::domain::PrincipalId;
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, Row};
+use nessa_types::agents::accounts::AccountPresence;
 use nessa_types::agents::accounts::AgentAccountId;
 use nessa_types::agents::{AccountKind, AgentId};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
-/// The rows, in the agent accounts store.
+/// The rows and process records, in the agent accounts store. A clone
+/// shares the one connection.
+#[derive(Clone)]
 pub struct SqliteAgentAccounts {
-    connection: Mutex<Connection>,
+    connection: Arc<Mutex<Connection>>,
 }
 
 impl SqliteAgentAccounts {
@@ -27,7 +31,7 @@ impl SqliteAgentAccounts {
         }
         let connection = open(path).map_err(|_| AccountStoreFailed)?;
         Ok(Self {
-            connection: Mutex::new(connection),
+            connection: Arc::new(Mutex::new(connection)),
         })
     }
 
@@ -375,6 +379,152 @@ impl AgentAccountStore for SqliteAgentAccounts {
         }
         Ok(added)
     }
+}
+
+impl AccountProcessRecords for SqliteAgentAccounts {
+    fn presence(
+        &self,
+        agent: AgentId,
+        account: &AgentAccountId,
+    ) -> Result<AccountPresence, AccountStoreFailed> {
+        let state: Option<String> = self
+            .connection()
+            .query_row(
+                "SELECT state FROM agent_accounts WHERE agent = ?1 AND id = ?2",
+                params![agent.name(), account.as_str()],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(failed)?;
+        Ok(match state.as_deref() {
+            None => AccountPresence::Gone,
+            Some("active") => AccountPresence::Active,
+            Some("removing") => AccountPresence::Removing,
+            Some(_) => return Err(AccountStoreFailed),
+        })
+    }
+
+    fn record(&self, record: &NewProcessRecord<'_>) -> Result<i64, AccountStoreFailed> {
+        let connection = self.connection();
+        connection
+            .execute(
+                "INSERT INTO agent_account_processes \
+                 (agent, account, purpose, gateway_run, admitted_at_ms) \
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    record.agent.name(),
+                    record.account.as_str(),
+                    purpose_name(record.purpose),
+                    record.gateway_run,
+                    record.admitted_at_ms,
+                ],
+            )
+            .map_err(failed)?;
+        Ok(connection.last_insert_rowid())
+    }
+
+    fn spawned(&self, sequence: i64, group: u32, started: u64) -> Result<(), AccountStoreFailed> {
+        let started = i64::try_from(started).map_err(failed)?;
+        let changed = self
+            .connection()
+            .execute(
+                "UPDATE agent_account_processes SET process_group = ?2, process_start = ?3 \
+                 WHERE sequence = ?1",
+                params![sequence, i64::from(group), started],
+            )
+            .map_err(failed)?;
+        if changed == 1 {
+            Ok(())
+        } else {
+            Err(AccountStoreFailed)
+        }
+    }
+
+    fn forget(&self, sequence: i64) -> Result<(), AccountStoreFailed> {
+        self.connection()
+            .execute(
+                "DELETE FROM agent_account_processes WHERE sequence = ?1",
+                params![sequence],
+            )
+            .map_err(failed)?;
+        Ok(())
+    }
+
+    fn left_by_other_runs(&self, run: &str) -> Result<Vec<ProcessRecord>, AccountStoreFailed> {
+        let connection = self.connection();
+        let mut statement = connection
+            .prepare(
+                "SELECT sequence, process_group, process_start FROM agent_account_processes \
+                 WHERE gateway_run <> ?1 ORDER BY sequence",
+            )
+            .map_err(failed)?;
+        let rows = statement
+            .query_map(params![run], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, Option<i64>>(1)?,
+                    row.get::<_, Option<i64>>(2)?,
+                ))
+            })
+            .map_err(failed)?;
+        let mut records = Vec::new();
+        for row in rows {
+            let (sequence, group, started) = row.map_err(failed)?;
+            let spawned = match (group, started) {
+                (Some(group), Some(started)) => Some((
+                    u32::try_from(group).map_err(failed)?,
+                    u64::try_from(started).map_err(failed)?,
+                )),
+                _ => None,
+            };
+            records.push(ProcessRecord { sequence, spawned });
+        }
+        Ok(records)
+    }
+}
+
+/// The machine's process groups, read and ended through the system.
+pub struct SystemProcessGroups;
+
+impl ProcessGroups for SystemProcessGroups {
+    fn started(&self, group: u32) -> Option<u64> {
+        use crate::terminal::processes::{Processes, SystemProcesses};
+        SystemProcesses.facts(group).map(|facts| facts.started)
+    }
+
+    fn still_runs(&self, group: u32, started: u64) -> bool {
+        use crate::terminal::processes::{Processes, SystemProcesses};
+        match SystemProcesses.facts(group) {
+            Some(facts) => facts.started == started,
+            None => group_has_members(group),
+        }
+    }
+
+    fn end(&self, group: u32) {
+        #[cfg(unix)]
+        if let Ok(group) = libc::pid_t::try_from(group) {
+            if group > 1 {
+                // SAFETY: killpg only sends a signal to the named group.
+                unsafe {
+                    libc::killpg(group, libc::SIGKILL);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+fn group_has_members(group: u32) -> bool {
+    let Ok(group) = libc::pid_t::try_from(group) else {
+        return false;
+    };
+    // SAFETY: signal 0 sends nothing; it only asks whether the group exists.
+    group > 1 && unsafe { libc::killpg(group, 0) } == 0
+}
+
+#[cfg(not(unix))]
+fn group_has_members(_: u32) -> bool {
+    false
 }
 
 /// `accounts/<agent>/<id>/` under the gateway's data directory, each made

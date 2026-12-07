@@ -529,13 +529,18 @@ plain safety rule so their runs end with a named result.
 ## What the model assumes
 
 - The process record is written at admission, before the process starts, and
-  deleted when the process ends. A record whose process is already gone when
+  deleted when the process ends. "Starts" means runs its own program: the
+  code forks the child and holds it on a pipe until the record names its
+  group, and a child whose gateway died while it was held exits unrun. A record whose process is already gone when
   the start reads it is simply deleted. A process from before a restart that
   exits by itself only shortens the start's work, so the model leaves that
   step out.
 - The start can tell a record from an older gateway run from its own, by the
   run id in the record, and can tell a still-running group from a reused
   process id, by the recorded start time.
+- A group "still runs" when its leader is there with the recorded start
+  time, or when its leader has exited and members remain: the system does
+  not hand out a group id while that group has members.
 - Ending a process group at start ends every process in it. A harness that
   started its own separate group is not covered; the plan's harnesses do not.
 - A terminal sign-in makes the folder again only between the row delete and

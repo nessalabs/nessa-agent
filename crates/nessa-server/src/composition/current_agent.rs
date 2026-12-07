@@ -115,6 +115,8 @@ pub(super) struct CurrentAgentResolverInput {
     /// The clock every agent binding measures on (`ProviderDependencies`).
     pub(super) agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
     pub(super) team_homes: Option<std::path::PathBuf>,
+    /// The account registry's gate every agent process is admitted by.
+    pub(super) gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
 }
 
 struct Observation {
@@ -146,7 +148,7 @@ impl CurrentAgentResolver {
                 telemetry: input.telemetry,
                 agent_clock: input.agent_clock,
                 team_homes: input.team_homes,
-                gate: Arc::new(nessa_types::agents::launch::AdmitAll),
+                gate: input.gate,
                 started_sources: input.started_sources,
             },
             warm_up: input.warm_up,

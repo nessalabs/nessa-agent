@@ -18,8 +18,9 @@ use crate::application::agent_execution::agents::AgentError;
 use crate::application::agent_execution::executions::ExecutionAudit;
 use crate::application::agent_execution::providers::{
     AgentProvider, ApprovalMode, ApprovalModeChoice, HarnessHost, HarnessHostIdentity,
-    HarnessLaunch, NativeHooksSwitch, ProviderIdentity, ProviderOpenFuture, ProviderOpenRequest,
-    ProviderSessionDeleter, ProviderSessionDeletion, ProviderSessionDeletionFuture,
+    HarnessLaunch, NativeHooksSwitch, ProcessAdmission, ProviderIdentity, ProviderOpenFuture,
+    ProviderOpenRequest, ProviderSessionDeleter, ProviderSessionDeletion,
+    ProviderSessionDeletionFuture,
 };
 use crate::application::agent_execution::traces::LocalTraceStore;
 use crate::domain::agent_execution::leases::SandboxProfiles;
@@ -37,6 +38,7 @@ use crate::infrastructure::acp::sessions::{
     identity, thought_level, AcpConfig,
 };
 use crate::infrastructure::process::ProcessScope;
+use nessa_types::agents::launch::OpeningPurpose;
 use nessa_types::agents::AgentDescriptor;
 use std::{
     collections::BTreeMap,
@@ -153,6 +155,8 @@ pub struct AcpBinding<V: VendorWire> {
     traces: Arc<LocalTraceStore>,
     /// A directory of this agent's own on this gateway.
     state_directory: Option<PathBuf>,
+    /// Who admits each local process this binding starts.
+    admission: Option<Arc<dyn ProcessAdmission>>,
     #[cfg(test)]
     process: Option<acp_binding::ProcessFactory>,
     vendor: PhantomData<V>,
@@ -173,6 +177,7 @@ impl<V: VendorWire> Clone for AcpBinding<V> {
             host: self.host.clone(),
             traces: self.traces.clone(),
             state_directory: self.state_directory.clone(),
+            admission: self.admission.clone(),
             #[cfg(test)]
             process: self.process.clone(),
             vendor: PhantomData,
@@ -253,10 +258,17 @@ impl<V: VendorWire> AcpBinding<V> {
             host: None,
             traces: LocalTraceStore::new(),
             state_directory: None,
+            admission: None,
             #[cfg(test)]
             process: None,
             vendor: PhantomData,
         })
+    }
+
+    /// Ask `admission` before each local process this binding starts.
+    pub fn with_admission(mut self, admission: Option<Arc<dyn ProcessAdmission>>) -> Self {
+        self.admission = admission;
+        self
     }
 
     /// Record this factory's turns into `traces`.
@@ -412,12 +424,29 @@ impl<V: VendorWire> AcpBinding<V> {
     /// How every connection this provider opens is launched. The closure
     /// reads `allowed`, which the profile writes from the one switch read at
     /// the start of that process.
-    pub(crate) fn process_factory(&self, allowed: Arc<AtomicBool>) -> acp_binding::ProcessFactory {
+    ///
+    /// A local process is admitted for `purpose` before it is spawned, and
+    /// held until its lease has recorded it.
+    pub(crate) fn process_factory(
+        &self,
+        allowed: Arc<AtomicBool>,
+        purpose: OpeningPurpose,
+    ) -> acp_binding::ProcessFactory {
         #[cfg(test)]
         if let Some(process) = self.process.clone() {
             return process;
         }
         let factory = self.clone();
+        let admit = move |admission: &Option<Arc<dyn ProcessAdmission>>| {
+            admission
+                .as_ref()
+                .map(|admission| {
+                    admission.admit(purpose).map_err(|refusal| {
+                        AgentError::Configuration(format!("opening refused: {}", refusal.code))
+                    })
+                })
+                .transpose()
+        };
         match &self.host {
             Some(host) => {
                 let host = host.clone();
@@ -427,14 +456,24 @@ impl<V: VendorWire> AcpBinding<V> {
                 })
             }
             None if V::PRIVATE_HOME => Arc::new(move || {
-                ProcessScope::spawn_with_private_directory(|private_home| {
+                let build = |private_home: &Path| {
                     factory.launch_command(allowed.load(Ordering::Relaxed), Some(private_home))
-                })
+                };
+                match admit(&factory.admission)? {
+                    Some(lease) => {
+                        ProcessScope::spawn_admitted_with_private_directory(build, lease)
+                    }
+                    None => ProcessScope::spawn_with_private_directory(build),
+                }
                 .map(|(scope, _)| scope)
             }),
             None => Arc::new(move || {
-                ProcessScope::spawn(factory.launch_command(allowed.load(Ordering::Relaxed), None))
-                    .map_err(Into::into)
+                let command = factory.launch_command(allowed.load(Ordering::Relaxed), None);
+                match admit(&factory.admission)? {
+                    Some(lease) => ProcessScope::spawn_admitted(command, lease),
+                    None => ProcessScope::spawn(command),
+                }
+                .map_err(Into::into)
             }),
         }
     }
@@ -520,7 +559,7 @@ impl<V: VendorWire> AgentProvider for AcpBinding<V> {
             config: self.config.with_open_credentials(),
             ..self.clone()
         };
-        let process = opened.process_factory(allowed);
+        let process = opened.process_factory(allowed, OpeningPurpose::Turn);
         Box::pin(async move {
             acp_binding::open(
                 process,
@@ -541,7 +580,7 @@ impl<V: VendorWire> ProviderSessionDeleter for AcpBinding<V> {
     fn delete_session(&self, session: ExecutionSessionId) -> ProviderSessionDeletionFuture<'_> {
         Box::pin(async move {
             let answer = acp_deletion::delete_session(
-                self.process_factory(Arc::new(AtomicBool::new(false))),
+                self.process_factory(Arc::new(AtomicBool::new(false)), OpeningPurpose::Delete),
                 self.config.clone(),
                 &self.suppressed_profile(),
                 &session,

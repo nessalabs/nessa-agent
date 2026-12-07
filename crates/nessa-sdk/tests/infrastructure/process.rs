@@ -79,7 +79,8 @@ async fn cancelled_directory_release_keeps_the_same_owned_task_for_retry() {
         release: Mutex::new(Some(release_rx)),
     });
     let (mut scope, directory) =
-        ProcessScope::spawn_with_private_directory_using(|_| waiting_command(), releaser).unwrap();
+        ProcessScope::spawn_with_private_directory_using(|_| waiting_command(), None, releaser)
+            .unwrap();
 
     {
         let cleanup = scope.cleanup(Duration::from_millis(50), Duration::from_secs(2));
@@ -109,7 +110,8 @@ async fn timed_out_directory_release_is_awaited_again_without_starting_another()
         release: Mutex::new(Some(release_rx)),
     });
     let (mut scope, directory) =
-        ProcessScope::spawn_with_private_directory_using(|_| exiting_command(), releaser).unwrap();
+        ProcessScope::spawn_with_private_directory_using(|_| exiting_command(), None, releaser)
+            .unwrap();
 
     assert_eq!(
         scope.cleanup(Duration::from_secs(2), Duration::ZERO).await,
@@ -131,7 +133,8 @@ async fn failed_directory_release_is_retried_after_process_cleanup() {
         steps: Mutex::new(VecDeque::from([ReleaseStep::Fail, ReleaseStep::Remove])),
     });
     let (mut scope, directory) =
-        ProcessScope::spawn_with_private_directory_using(|_| waiting_command(), releaser).unwrap();
+        ProcessScope::spawn_with_private_directory_using(|_| waiting_command(), None, releaser)
+            .unwrap();
 
     assert_eq!(
         scope
@@ -163,6 +166,7 @@ async fn spawn_failure_retains_directory_until_failed_release_is_retried() {
             *observed.lock().unwrap() = Some(directory.to_path_buf());
             Command::new("/definitely/not/a/real/nessa-agent-provider")
         },
+        None,
         releaser,
     ) {
         Ok(_) => panic!("invalid executable unexpectedly spawned"),
@@ -461,4 +465,123 @@ fn an_interrupted_reap_keeps_the_same_cleanup_budget() {
     assert_eq!(watch_scope(Ok(()), Ok(false)), ScopeWatch::Gone);
     let lost = io::Error::from_raw_os_error(libc::EIO);
     assert_eq!(watch_scope(Err(lost), Ok(false)), ScopeWatch::Lost);
+}
+
+struct WatchedLease {
+    marker: PathBuf,
+    ran_before_record: Arc<Mutex<Option<bool>>>,
+    group: Arc<Mutex<Option<u32>>>,
+    dropped: Arc<std::sync::atomic::AtomicBool>,
+    refuse: bool,
+}
+
+impl OpeningLease for WatchedLease {
+    fn spawned(&mut self, group: u32) -> Result<(), nessa_types::agents::launch::OpeningRefusal> {
+        std::thread::sleep(Duration::from_millis(200));
+        *self.ran_before_record.lock().unwrap() = Some(self.marker.exists());
+        *self.group.lock().unwrap() = Some(group);
+        if self.refuse {
+            Err(nessa_types::agents::launch::OpeningRefusal {
+                code: "account_unavailable",
+            })
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl Drop for WatchedLease {
+    fn drop(&mut self) {
+        self.dropped.store(true, Ordering::SeqCst);
+    }
+}
+
+fn marking_command(marker: &Path) -> Command {
+    let mut command = Command::new("/bin/sh");
+    command
+        .arg("-c")
+        .arg("touch \"$1\"; while :; do sleep 1; done")
+        .arg("sh")
+        .arg(marker);
+    command
+}
+
+/// What a [`WatchedLease`] saw, read after the spawn.
+struct Watch {
+    ran: Arc<Mutex<Option<bool>>>,
+    group: Arc<Mutex<Option<u32>>>,
+    dropped: Arc<std::sync::atomic::AtomicBool>,
+}
+
+fn watched(marker: &Path, refuse: bool) -> (WatchedLease, Watch) {
+    let watch = Watch {
+        ran: Arc::new(Mutex::new(None)),
+        group: Arc::new(Mutex::new(None)),
+        dropped: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+    };
+    (
+        WatchedLease {
+            marker: marker.to_path_buf(),
+            ran_before_record: watch.ran.clone(),
+            group: watch.group.clone(),
+            dropped: watch.dropped.clone(),
+            refuse,
+        },
+        watch,
+    )
+}
+
+/// docs/state/services/gateway/agent-accounts.md: the record names the
+/// process group before the process runs anything, and the lease goes when
+/// the process does.
+#[tokio::test]
+async fn an_admitted_child_runs_only_once_its_lease_recorded_its_group() {
+    let folder = tempfile::tempdir().unwrap();
+    let marker = folder.path().join("ran");
+    let (
+        lease,
+        Watch {
+            ran,
+            group,
+            dropped,
+        },
+    ) = watched(&marker, false);
+    let mut scope =
+        ProcessScope::spawn_admitted(marking_command(&marker), Box::new(lease)).unwrap();
+    assert_eq!(*ran.lock().unwrap(), Some(false), "held until recorded");
+    assert_eq!(*group.lock().unwrap(), Some(scope.group()));
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while !marker.exists() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "released child runs"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(
+        !dropped.load(Ordering::SeqCst),
+        "the lease is held while it runs"
+    );
+    scope
+        .cleanup(Duration::from_millis(50), Duration::from_secs(2))
+        .await
+        .unwrap();
+    drop(scope);
+    assert!(
+        dropped.load(Ordering::SeqCst),
+        "the lease goes with the process"
+    );
+}
+
+#[tokio::test]
+async fn a_refused_lease_ends_the_held_child_unrun() {
+    let folder = tempfile::tempdir().unwrap();
+    let marker = folder.path().join("ran");
+    let (lease, Watch { ran, dropped, .. }) = watched(&marker, true);
+    let refused = ProcessScope::spawn_admitted(marking_command(&marker), Box::new(lease));
+    assert!(matches!(refused, Err(AgentError::Configuration(_))));
+    assert_eq!(*ran.lock().unwrap(), Some(false));
+    assert!(dropped.load(Ordering::SeqCst));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!marker.exists(), "the refused child never ran its program");
 }

@@ -1,15 +1,21 @@
+import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import { setTimeout as sleep } from "node:timers/promises"
+import {
+  CHILD_OUTLIVES_INPUT,
+  STRESS,
+} from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { connectClient } from "../lib/gateway-stack.mjs"
-import { INSTANCE } from "../lib/stress-shared.mjs"
+import { INSTANCE, explain, prompt, settled } from "../lib/stress-shared.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
   knob: "agentAccountRounds",
   default: 1,
-  what: "agentAccount.*: every agent lists its default; two Codex folder accounts are added, each with a private folder of its own; a retry of one add answers the same account and a taken label is refused; a rename at a stale revision is refused; a default is set and listed; after a gateway restart the accounts and their folders are still there and a folder with no row is gone",
+  what: "agentAccount.*: every agent lists its default; two Codex folder accounts are added, each with a private folder of its own; a retry of one add answers the same account and a taken label is refused; a rename at a stale revision is refused; a default is set and listed; a chat's harness is admitted with a process record naming its group; after the gateway is killed and started again the accounts and their folders are still there, a folder with no row is gone, and the harness the killed gateway left is ended and its record deleted",
   after: 904,
 }
 
@@ -35,6 +41,52 @@ function accountsRoot(directory) {
   return undefined
 }
 
+/** The process records the registry keeps, as the store has them now. */
+function processRecords(directory) {
+  const path = join(directory, "agent-accounts", "agent-accounts.sqlite3")
+  const pending = [directory]
+  let found = existsSync(path) ? path : undefined
+  while (!found && pending.length) {
+    const next = pending.pop()
+    let entries
+    try {
+      entries = readdirSync(next, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue
+      const candidate = join(next, entry.name, "agent-accounts", "agent-accounts.sqlite3")
+      if (existsSync(candidate)) found = candidate
+      else pending.push(join(next, entry.name))
+    }
+  }
+  if (!found) return undefined
+  const database = new DatabaseSync(found, { readOnly: true, timeout: 5_000 })
+  try {
+    return database
+      .prepare(
+        "SELECT gateway_run AS run, process_group AS grp, purpose FROM agent_account_processes",
+      )
+      .all()
+  } finally {
+    database.close()
+  }
+}
+
+/**
+ * Whether any process of `group` still runs. A process that has exited but
+ * that nobody has reaped yet (its parent was the killed gateway) is not
+ * running, so `ps` is asked rather than a signal, which reaches it too.
+ */
+function groupRuns(group) {
+  const listed = execFileSync("ps", ["-A", "-o", "pgid=,stat="], { encoding: "utf8" })
+  return listed
+    .split("\n")
+    .map((line) => line.trim().split(/\s+/))
+    .some(([pgid, stat]) => Number(pgid) === group && stat && !stat.startsWith("Z"))
+}
+
 const refused = async (call) => {
   try {
     await call()
@@ -49,7 +101,7 @@ const refused = async (call) => {
  * across a restart (the start sweep).
  */
 export default async function agentAccountsStep(run, step, failures) {
-  const say = (text) => failures.push(`${step}: ${text}`)
+  const say = (text) => failures.push(text)
   const accounts = () => run.client.agentAccounts
   const listed = await accounts().list()
   const agents = (await run.client.agents.describe()).agents.map((agent) => agent.name)
@@ -92,6 +144,23 @@ export default async function agentAccountsStep(run, step, failures) {
     else if ((statSync(path).mode & 0o777) !== 0o700)
       say(`${made.id}'s folder is not private to this user`)
   }
+  const conversationId = randomUUID()
+  const first = prompt(run, STRESS.reply, step, ` account lease ${CHILD_OUTLIVES_INPUT}`)
+  try {
+    await run.client.conversation.create({ conversationId, agent: run.stack.agent })
+    run.checked.push(conversationId)
+    await run.client.conversation.submit(
+      run.client.conversation.prepare(conversationId, first),
+    )
+    await settled(run, conversationId, new Set(), first, "completed", failures)
+  } catch (error) {
+    say(`a chat to hold a harness was refused: ${explain(error)}`)
+  }
+  const records = processRecords(run.stack.gateway.directory) ?? []
+  const held = records.filter((record) => record.grp && groupRuns(record.grp))
+  if (!held.length) say(`no running harness has a process record naming its group`)
+  const oldRun = held[0]?.run
+  let survived = []
   const orphan = join(root, "codex", "acct_zzzzzzzzzz")
   await run.exclusive(async () => {
     await run.restartConsole.during(run.opened, async () => {
@@ -112,8 +181,11 @@ export default async function agentAccountsStep(run, step, failures) {
       const old = run.client
       run.restarts += 1
       try {
-        await run.stack.gateway.restart("SIGTERM", {
-          whileStopped: async () => mkdirSync(orphan, { recursive: true, mode: 0o700 }),
+        await run.stack.gateway.restart("SIGKILL", {
+          whileStopped: async () => {
+            mkdirSync(orphan, { recursive: true, mode: 0o700 })
+            survived = held.map((record) => record.grp).filter(groupRuns)
+          },
         })
         old.close()
         run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
@@ -126,6 +198,16 @@ export default async function agentAccountsStep(run, step, failures) {
     })
   })
   if (existsSync(orphan)) say(`the start sweep kept a folder with no account`)
+  if (held.length && !survived.length)
+    say(`no harness process outlived the killed gateway, so the start had nothing to end`)
+  for (const group of survived)
+    if (groupRuns(group))
+      say(`a harness the killed gateway left (group ${group}) still runs after the start`)
+  if (
+    oldRun &&
+    (processRecords(run.stack.gateway.directory) ?? []).some((r) => r.run === oldRun)
+  )
+    say(`a process record from the killed gateway run is still there`)
   const after = (await accounts().list()).accounts
   const mine = after.filter((row) => row.id === work.id || row.id === home.id)
   if (mine.length !== 2) say(`the accounts did not survive the restart`)

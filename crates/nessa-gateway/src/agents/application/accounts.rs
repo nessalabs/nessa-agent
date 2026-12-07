@@ -5,7 +5,9 @@
 //!
 //! ```text
 //! agentAccount.add ──▶ AgentAccounts::add ──▶ folder made ──▶ row committed
-//! gateway start   ──▶ AgentAccounts::start ──▶ folders with no row deleted ──▶ serve
+//! gateway start   ──▶ AgentAccounts::start ──▶ older runs' processes ended
+//!                 ──▶ folders with no row deleted ──▶ serve
+//! each process    ──▶ AgentAccounts::admit ──▶ record + lease ──▶ runs ──▶ lease dropped
 //! ```
 //!
 //! A folder is made before its row commits (`FolderFirst`), so an active
@@ -211,6 +213,8 @@ pub struct AgentAccounts {
     folders: Box<dyn AccountFolders>,
     ids: Box<dyn AccountIds>,
     agents: Vec<AgentId>,
+    admission: AdmissionParts,
+    leases: Leases,
 }
 
 impl AgentAccounts {
@@ -221,6 +225,7 @@ impl AgentAccounts {
         folders: Box<dyn AccountFolders>,
         ids: Box<dyn AccountIds>,
         agents: Vec<AgentId>,
+        admission: AdmissionParts,
     ) -> Self {
         Self {
             store,
@@ -228,15 +233,19 @@ impl AgentAccounts {
             folders,
             ids,
             agents,
+            admission,
+            leases: Leases::default(),
         }
     }
 
-    /// Seed each agent's `default`, then delete every account folder that
-    /// has no row. Runs once, before the gateway serves, so no add is in
-    /// flight.
+    /// Seed each agent's `default`, end every process an older gateway run
+    /// left running on an account, then delete every account folder that
+    /// has no row. Runs once, before the gateway serves, so no add and no
+    /// opening is in flight.
     pub fn start(&self) -> Result<(), AccountCommandError> {
         let label = AccountLabel::parse(DEFAULT_LABEL)?;
         self.store.seed_defaults(&self.agents, &label)?;
+        self.end_older_processes()?;
         let rows = self.store.added()?;
         for entry in self.folders.listed()? {
             if !rows.contains(&(entry.agent, entry.id.clone())) {
@@ -391,6 +400,13 @@ impl AgentAccounts {
         }
     }
 }
+
+mod admission;
+use admission::Leases;
+pub use admission::{
+    purpose_name, AccountGate, AccountLease, AccountProcessRecords, AdmissionParts,
+    NewProcessRecord, ProcessGroups, ProcessRecord, ACCOUNT_STORE_UNAVAILABLE, ACCOUNT_UNAVAILABLE,
+};
 
 #[cfg(test)]
 mod tests;

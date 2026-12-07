@@ -308,9 +308,11 @@ fn every_label_the_domain_accepts_fits_the_wire() {
 mod registry_adapters {
     use super::super::{
         agent_accounts_path, CedarAgentAccountPolicy, DiskAccountFolders, SqliteAgentAccounts,
+        SystemProcessGroups,
     };
     use crate::agents::application::{
-        AccountCaller, AccountCommandError, AccountFolders, AccountIds, AddAccount, AgentAccounts,
+        AccountCaller, AccountCommandError, AccountFolders, AccountIds, AddAccount, AdmissionParts,
+        AgentAccounts,
     };
     use crate::agents::infrastructure::accounts::RandomAccountIds;
     use nessa_auth::domain::PrincipalId;
@@ -324,11 +326,17 @@ mod registry_adapters {
     fn registry(data: &std::path::Path) -> AgentAccounts {
         let store = SqliteAgentAccounts::open(&agent_accounts_path(data)).expect("store");
         let accounts = AgentAccounts::new(
-            Box::new(store),
+            Box::new(store.clone()),
             Box::new(CedarAgentAccountPolicy::new().expect("policy")),
             Box::new(DiskAccountFolders::new(data)),
             Box::new(RandomAccountIds),
             vec![AgentId::CLAUDE, AgentId::CODEX],
+            AdmissionParts {
+                records: Box::new(store),
+                groups: Box::new(SystemProcessGroups),
+                gateway_run: format!("run-{}", std::process::id()),
+                now_ms: || 0,
+            },
         );
         accounts.start().expect("start");
         accounts

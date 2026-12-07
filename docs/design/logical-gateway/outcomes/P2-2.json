@@ -91,6 +91,18 @@
     "note": "Personal agent accounts (docs/design/agent-accounts.md): chats on a team gateway run on the default account only."
   },
   {
+    "id": "S18o",
+    "item": "Agent account leases (in memory)",
+    "sites": ["crates/nessa-gateway/src/agents/application/accounts/admission.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "Which processes hold an account now: each replica counts the harnesses it started itself; their durable process records are in S18n."
+  },
+  {
     "id": "S18f",
     "item": "`conversations/warm-up/`",
     "sites": ["crates/nessa-server/src/composition/local_auth.rs"],
