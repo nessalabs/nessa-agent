@@ -1291,8 +1291,10 @@ failure is replayed by passing the same numbers again.
   every conversation is at rest: no turn left running, no review left open,
   nothing denied automatically or hidden behind a display limit.
 - **The numbers are knobs.** Each count is a flag (`--rounds 60`) or an
-  environment variable (`NESSA_STRESS_ROUNDS=60`). Pull requests run the
-  defaults in the `conversation-stress` job; `conversation-stress-load.yml`
+  environment variable (`NESSA_STRESS_ROUNDS=60`). The `conversation-stress`
+  job runs the defaults on `main` every six hours and when started by hand,
+  not on each pull request, so the step a pull request adds is run by its
+  author (`--only <kind>`) before review; `conversation-stress-load.yml`
   runs them raised every night, or by hand with any number changed.
 - **A failure is a bug until shown otherwise.** Fix it in the pull request
   that found it, with a test at the layer that owns it, and keep the step.

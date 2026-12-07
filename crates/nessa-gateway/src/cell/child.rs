@@ -1,0 +1,601 @@
+use super::host::{Runtime, RuntimeFactory, StartError};
+use async_trait::async_trait;
+use nessa_deployment::application::OrgTenancy;
+use nessa_deployment::DeploymentId;
+use nessa_timer::clock;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::{oneshot, watch};
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Phase {
+    Starting,
+    Ready,
+    Stopping,
+    Abandoning,
+    Killing,
+    Exited,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Signal {
+    Healthy,
+    Close,
+    Deadline,
+    Exited,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Act {
+    Nothing,
+    Started,
+    Terminate,
+    Kill,
+    Failed,
+    Lost,
+    Stopped,
+}
+
+pub fn step(phase: Phase, signal: Signal) -> (Phase, Act) {
+    match (phase, signal) {
+        (Phase::Starting, Signal::Healthy) => (Phase::Ready, Act::Started),
+        (Phase::Starting, Signal::Close | Signal::Deadline) => (Phase::Abandoning, Act::Kill),
+        (Phase::Starting | Phase::Abandoning, Signal::Exited) => (Phase::Exited, Act::Failed),
+        (Phase::Ready, Signal::Close) => (Phase::Stopping, Act::Terminate),
+        (Phase::Ready, Signal::Exited) => (Phase::Exited, Act::Lost),
+        (Phase::Stopping, Signal::Deadline) => (Phase::Killing, Act::Kill),
+        (Phase::Stopping | Phase::Killing, Signal::Exited) => (Phase::Exited, Act::Stopped),
+        _ => (phase, Act::Nothing),
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Launch {
+    pub program: PathBuf,
+    pub arguments: Vec<String>,
+    pub environment: Vec<(String, String)>,
+    pub sockets: PathBuf,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Timing {
+    pub start: Duration,
+    pub probe_every: Duration,
+    pub grace: Duration,
+}
+
+impl Default for Timing {
+    fn default() -> Self {
+        Self {
+            start: Duration::from_secs(120),
+            probe_every: Duration::from_millis(250),
+            grace: Duration::from_secs(30),
+        }
+    }
+}
+
+#[async_trait]
+pub trait Process: Send + 'static {
+    async fn exited(&mut self);
+
+    fn terminate(&mut self);
+
+    fn kill(&mut self);
+}
+
+#[async_trait]
+pub trait Spawner: Send + Sync + 'static {
+    async fn spawn(&self, launch: &Launch) -> Result<Box<dyn Process>, String>;
+}
+
+#[async_trait]
+pub trait Probe: Send + Sync + 'static {
+    async fn healthy(&self, sockets: &Path) -> Option<PathBuf>;
+}
+
+pub trait Launches: Send + Sync + 'static {
+    fn launch(&self, tenancy: &OrgTenancy) -> Result<Launch, String>;
+}
+
+pub struct ChildGateway {
+    deployment: DeploymentId,
+    socket: PathBuf,
+    close: watch::Sender<bool>,
+    ended: watch::Receiver<bool>,
+}
+
+impl ChildGateway {
+    pub fn deployment(&self) -> &DeploymentId {
+        &self.deployment
+    }
+
+    pub fn socket(&self) -> &Path {
+        &self.socket
+    }
+
+    pub fn closing(&self) -> bool {
+        *self.close.borrow() || *self.ended.borrow()
+    }
+
+    pub async fn gone(&self) {
+        self.ended().await;
+    }
+
+    async fn ended(&self) {
+        let mut ended = self.ended.clone();
+        let _ = ended.wait_for(|ended| *ended).await;
+    }
+}
+
+#[async_trait]
+impl Runtime for ChildGateway {
+    fn close(&self) {
+        self.close.send_replace(true);
+    }
+
+    async fn stopped(&self) {
+        self.ended().await;
+    }
+}
+
+pub struct ChildFactory {
+    spawner: Arc<dyn Spawner>,
+    probe: Arc<dyn Probe>,
+    launches: Arc<dyn Launches>,
+    timing: Timing,
+}
+
+impl ChildFactory {
+    pub fn new(
+        spawner: Arc<dyn Spawner>,
+        probe: Arc<dyn Probe>,
+        launches: Arc<dyn Launches>,
+        timing: Timing,
+    ) -> Self {
+        Self {
+            spawner,
+            probe,
+            launches,
+            timing,
+        }
+    }
+}
+
+struct Drive {
+    deployment: DeploymentId,
+    process: Box<dyn Process>,
+    probe: Arc<dyn Probe>,
+    sockets: PathBuf,
+    timing: Timing,
+    close: watch::Receiver<bool>,
+    started: Option<oneshot::Sender<Option<PathBuf>>>,
+    ended: watch::Sender<bool>,
+}
+
+impl Drive {
+    async fn signal(
+        &mut self,
+        phase: Phase,
+        deadline: Option<tokio::time::Instant>,
+        closed: bool,
+    ) -> (Signal, Option<PathBuf>) {
+        let probe = self.probe.clone();
+        let sockets = self.sockets.clone();
+        let every = self.timing.probe_every;
+        loop {
+            tokio::select! {
+                () = self.process.exited() => return (Signal::Exited, None),
+                () = async { clock::sleep_until(deadline.unwrap_or_else(clock::now)).await },
+                    if deadline.is_some() => return (Signal::Deadline, None),
+                _ = self.close.wait_for(|close| *close), if !closed => return (Signal::Close, None),
+                healthy = async { clock::sleep(every).await; probe.healthy(&sockets).await },
+                    if phase == Phase::Starting => if healthy.is_some() {
+                        return (Signal::Healthy, healthy);
+                    },
+            }
+        }
+    }
+
+    async fn run(mut self) {
+        let mut phase = Phase::Starting;
+        let mut deadline = Some(clock::now() + self.timing.start);
+        let mut closed = false;
+        while phase != Phase::Exited {
+            let (signal, socket) = self.signal(phase, deadline, closed).await;
+            closed |= signal == Signal::Close;
+            if signal == Signal::Deadline {
+                deadline = None;
+            }
+            let (next, act) = step(phase, signal);
+            phase = next;
+            match act {
+                Act::Started => {
+                    deadline = None;
+                    if let Some(started) = self.started.take() {
+                        let _ = started.send(socket);
+                    }
+                }
+                Act::Terminate => {
+                    deadline = Some(clock::now() + self.timing.grace);
+                    self.process.terminate();
+                }
+                Act::Kill => {
+                    deadline = None;
+                    self.process.kill();
+                }
+                Act::Failed => {
+                    if let Some(started) = self.started.take() {
+                        let _ = started.send(None);
+                    }
+                }
+                Act::Lost => {
+                    tracing::warn!(
+                        nessa.deployment = %self.deployment.as_str(),
+                        "a gateway process ended by itself"
+                    );
+                }
+                Act::Nothing | Act::Stopped => {}
+            }
+        }
+        drop(self.process);
+        self.ended.send_replace(true);
+    }
+}
+
+#[async_trait]
+impl RuntimeFactory<ChildGateway> for ChildFactory {
+    async fn start(&self, tenancy: &OrgTenancy) -> Result<Arc<ChildGateway>, StartError> {
+        let launch = self.launches.launch(tenancy).map_err(StartError)?;
+        let process = self.spawner.spawn(&launch).await.map_err(StartError)?;
+        let (close, closing) = watch::channel(false);
+        let (ended, ending) = watch::channel(false);
+        let (started, starting) = oneshot::channel();
+        tokio::spawn(
+            Drive {
+                deployment: tenancy.deployment.clone(),
+                process,
+                probe: self.probe.clone(),
+                sockets: launch.sockets,
+                timing: self.timing,
+                close: closing,
+                started: Some(started),
+                ended,
+            }
+            .run(),
+        );
+        let Some(socket) = starting.await.ok().flatten() else {
+            return Err(StartError(format!(
+                "the gateway of {} did not become healthy",
+                tenancy.deployment.as_str()
+            )));
+        };
+        let runtime = Arc::new(ChildGateway {
+            deployment: tenancy.deployment.clone(),
+            socket,
+            close,
+            ended: ending,
+        });
+        Ok(runtime)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cell::{DeploymentHost, Refusal, Slot};
+    use nessa_deployment::application::{Revision, TenancyState, TenancyStore};
+    use nessa_deployment::infrastructure::MemoryTenancy;
+    use nessa_deployment::Epoch;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Mutex;
+    use tokio::sync::Notify;
+
+    const SIGNALS: [Signal; 4] = [
+        Signal::Healthy,
+        Signal::Close,
+        Signal::Deadline,
+        Signal::Exited,
+    ];
+
+    fn walk(phase: Phase, acts: &mut Vec<Act>, depth: usize, seen: &mut usize) {
+        *seen += 1;
+        let ends = acts
+            .iter()
+            .filter(|act| matches!(act, Act::Failed | Act::Lost | Act::Stopped))
+            .count();
+        let started = acts.iter().position(|act| *act == Act::Started);
+        let signalled = acts
+            .iter()
+            .position(|act| matches!(act, Act::Terminate | Act::Kill));
+        assert_eq!(ends, usize::from(phase == Phase::Exited), "{acts:?}");
+        assert!(
+            acts.iter().filter(|act| **act == Act::Started).count() <= 1,
+            "{acts:?}"
+        );
+        if let (Some(started), Some(signalled)) = (started, signalled) {
+            assert!(started < signalled, "{acts:?}");
+        }
+        assert!(
+            acts.iter().filter(|act| **act == Act::Terminate).count() <= 1
+                && acts.iter().filter(|act| **act == Act::Kill).count() <= 1,
+            "{acts:?}"
+        );
+        if acts.contains(&Act::Lost) {
+            assert!(started.is_some() && signalled.is_none(), "{acts:?}");
+        }
+        if acts.contains(&Act::Failed) {
+            assert!(started.is_none(), "{acts:?}");
+        }
+        if acts.contains(&Act::Stopped) {
+            assert!(
+                started.is_some() && acts.contains(&Act::Terminate),
+                "{acts:?}"
+            );
+        }
+        if depth == 0 {
+            return;
+        }
+        for signal in SIGNALS {
+            let (next, act) = step(phase, signal);
+            if phase == Phase::Exited {
+                assert_eq!((next, act), (Phase::Exited, Act::Nothing));
+            }
+            if act != Act::Nothing {
+                acts.push(act);
+            }
+            walk(next, acts, depth - 1, seen);
+            if act != Act::Nothing {
+                acts.pop();
+            }
+        }
+    }
+
+    #[test]
+    fn spec_cellchild_001_every_order_of_signals_keeps_the_process_rules() {
+        let mut seen = 0;
+        walk(Phase::Starting, &mut Vec::new(), 7, &mut seen);
+        assert!(seen > 10_000, "{seen}");
+    }
+
+    #[derive(Default)]
+    struct World {
+        spawned: AtomicUsize,
+        healthy: AtomicBool,
+        refuse: AtomicBool,
+        ignore_terminate: AtomicBool,
+        made: Mutex<Vec<Arc<Fake>>>,
+    }
+
+    #[derive(Default)]
+    struct Fake {
+        exit: Notify,
+        gone: AtomicBool,
+        terminated: AtomicBool,
+        killed: AtomicBool,
+        stubborn: AtomicBool,
+    }
+
+    struct Handle(Arc<Fake>);
+
+    #[async_trait]
+    impl Process for Handle {
+        async fn exited(&mut self) {
+            if !self.0.gone.load(Ordering::SeqCst) {
+                self.0.exit.notified().await;
+                self.0.gone.store(true, Ordering::SeqCst);
+            }
+        }
+
+        fn terminate(&mut self) {
+            assert!(!self.0.gone.load(Ordering::SeqCst), "signal after exit");
+            self.0.terminated.store(true, Ordering::SeqCst);
+            if !self.0.stubborn.load(Ordering::SeqCst) {
+                self.0.exit.notify_one();
+            }
+        }
+
+        fn kill(&mut self) {
+            assert!(!self.0.gone.load(Ordering::SeqCst), "signal after exit");
+            self.0.killed.store(true, Ordering::SeqCst);
+            self.0.exit.notify_one();
+        }
+    }
+
+    #[async_trait]
+    impl Spawner for World {
+        async fn spawn(&self, _launch: &Launch) -> Result<Box<dyn Process>, String> {
+            if self.refuse.load(Ordering::SeqCst) {
+                return Err("no such program".into());
+            }
+            self.spawned.fetch_add(1, Ordering::SeqCst);
+            let fake = Arc::new(Fake::default());
+            fake.stubborn.store(
+                self.ignore_terminate.load(Ordering::SeqCst),
+                Ordering::SeqCst,
+            );
+            self.made.lock().unwrap().push(fake.clone());
+            Ok(Box::new(Handle(fake)))
+        }
+    }
+
+    #[async_trait]
+    impl Probe for World {
+        async fn healthy(&self, sockets: &Path) -> Option<PathBuf> {
+            self.healthy
+                .load(Ordering::SeqCst)
+                .then(|| sockets.join("gateway.sock"))
+        }
+    }
+
+    impl Launches for World {
+        fn launch(&self, tenancy: &OrgTenancy) -> Result<Launch, String> {
+            Ok(Launch {
+                program: "nessa".into(),
+                arguments: vec!["server".into()],
+                environment: vec![(
+                    "NESSA_DEPLOYMENT_ID".into(),
+                    tenancy.deployment.as_str().into(),
+                )],
+                sockets: format!("/run/cell/{}", self.spawned.load(Ordering::SeqCst)).into(),
+            })
+        }
+    }
+
+    impl World {
+        fn made(&self, index: usize) -> Arc<Fake> {
+            self.made.lock().unwrap()[index].clone()
+        }
+    }
+
+    fn acme() -> DeploymentId {
+        DeploymentId::new("acme").unwrap()
+    }
+
+    async fn put(store: &MemoryTenancy, state: TenancyState) {
+        let stored = store.read(&acme()).await.unwrap();
+        store
+            .put(
+                stored.map(|row| row.revision),
+                OrgTenancy {
+                    deployment: acme(),
+                    organization: "o1".into(),
+                    state,
+                    placement_epoch: Epoch::new(1).unwrap(),
+                    revision: Revision::new(1),
+                },
+            )
+            .await
+            .unwrap();
+    }
+
+    fn cell(
+        world: &Arc<World>,
+        store: &MemoryTenancy,
+    ) -> (DeploymentHost<ChildGateway>, Arc<ChildFactory>) {
+        let factory = Arc::new(ChildFactory::new(
+            world.clone(),
+            world.clone(),
+            world.clone(),
+            Timing {
+                start: Duration::from_secs(10),
+                probe_every: Duration::from_millis(100),
+                grace: Duration::from_secs(5),
+            },
+        ));
+        let host = DeploymentHost::new(Arc::new(store.clone()), factory.clone());
+        (host, factory)
+    }
+
+    async fn settled() {
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn spec_cellchild_002_a_gateway_is_handed_out_once_it_is_healthy() {
+        let world = Arc::new(World::default());
+        let store = MemoryTenancy::new();
+        put(&store, TenancyState::Serving).await;
+        let (host, _factory) = cell(&world, &store);
+        let asking = {
+            let host = host.clone();
+            tokio::spawn(async move { host.admit(&acme()).await })
+        };
+        tokio::time::advance(Duration::from_secs(2)).await;
+        settled().await;
+        assert!(!asking.is_finished());
+        world.healthy.store(true, Ordering::SeqCst);
+        let runtime = asking.await.unwrap().unwrap();
+        assert_eq!(runtime.deployment(), &acme());
+        assert_eq!(runtime.socket(), Path::new("/run/cell/0/gateway.sock"));
+        assert!(!runtime.closing());
+        assert_eq!(world.spawned.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn spec_cellchild_002_a_gateway_that_never_gets_healthy_is_killed_and_refused() {
+        let world = Arc::new(World::default());
+        let store = MemoryTenancy::new();
+        put(&store, TenancyState::Serving).await;
+        let (host, _factory) = cell(&world, &store);
+        assert_eq!(host.admit(&acme()).await.err(), Some(Refusal::Unavailable));
+        let fake = world.made(0);
+        assert!(fake.killed.load(Ordering::SeqCst));
+        assert!(!fake.terminated.load(Ordering::SeqCst));
+        assert_eq!(host.slot(&acme()), Some(Slot::Idle));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn spec_cellchild_002_a_gateway_that_exits_before_it_is_healthy_is_refused() {
+        let world = Arc::new(World::default());
+        let store = MemoryTenancy::new();
+        put(&store, TenancyState::Serving).await;
+        let (host, _factory) = cell(&world, &store);
+        let asking = {
+            let host = host.clone();
+            tokio::spawn(async move { host.admit(&acme()).await })
+        };
+        settled().await;
+        world.made(0).exit.notify_one();
+        assert_eq!(asking.await.unwrap().err(), Some(Refusal::Unavailable));
+        assert!(!world.made(0).killed.load(Ordering::SeqCst));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn spec_cellchild_002_a_program_that_cannot_be_started_is_refused() {
+        let world = Arc::new(World::default());
+        world.refuse.store(true, Ordering::SeqCst);
+        let store = MemoryTenancy::new();
+        put(&store, TenancyState::Serving).await;
+        let (host, _factory) = cell(&world, &store);
+        assert_eq!(host.admit(&acme()).await.err(), Some(Refusal::Unavailable));
+        assert_eq!(host.slot(&acme()), Some(Slot::Idle));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn spec_cellchild_003_a_suspended_gateway_is_asked_to_stop_and_the_slot_waits_for_exit() {
+        let world = Arc::new(World::default());
+        world.healthy.store(true, Ordering::SeqCst);
+        world.ignore_terminate.store(true, Ordering::SeqCst);
+        let store = MemoryTenancy::new();
+        put(&store, TenancyState::Serving).await;
+        let (host, _factory) = cell(&world, &store);
+        let runtime = host.admit(&acme()).await.unwrap();
+        put(&store, TenancyState::Suspended).await;
+        host.observe().await.unwrap();
+        settled().await;
+        let fake = world.made(0);
+        assert!(runtime.closing());
+        assert!(fake.terminated.load(Ordering::SeqCst));
+        assert!(!fake.killed.load(Ordering::SeqCst));
+        assert!(matches!(host.slot(&acme()), Some(Slot::Closing { .. })));
+        tokio::time::advance(Duration::from_secs(4)).await;
+        settled().await;
+        assert!(!fake.killed.load(Ordering::SeqCst));
+        tokio::time::advance(Duration::from_secs(2)).await;
+        settled().await;
+        assert!(fake.killed.load(Ordering::SeqCst));
+        assert_eq!(host.slot(&acme()), Some(Slot::Idle));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn spec_cellchild_004_a_gateway_that_exits_by_itself_is_replaced_on_the_next_request() {
+        let world = Arc::new(World::default());
+        world.healthy.store(true, Ordering::SeqCst);
+        let store = MemoryTenancy::new();
+        put(&store, TenancyState::Serving).await;
+        let (host, _factory) = cell(&world, &store);
+        let first = host.admit(&acme()).await.unwrap();
+        world.made(0).exit.notify_one();
+        settled().await;
+        assert!(first.closing());
+        assert_eq!(host.slot(&acme()), Some(Slot::Idle));
+        assert!(!world.made(0).terminated.load(Ordering::SeqCst));
+        assert!(!world.made(0).killed.load(Ordering::SeqCst));
+        let second = host.admit(&acme()).await.unwrap();
+        assert!(!Arc::ptr_eq(&first, &second));
+        assert_eq!(world.spawned.load(Ordering::SeqCst), 2);
+    }
+}

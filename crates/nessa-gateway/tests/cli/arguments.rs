@@ -486,6 +486,69 @@ fn call_and_mcp_take_a_method_or_only_a_credential_file() {
 }
 
 #[test]
+fn spec_cellsettings_003_cell_commands_parse_and_anything_else_prints_their_help() {
+    use crate::cli::entrypoint::{CellCommand, CELL_HELP};
+    assert_eq!(
+        parse(&args(&["cell", "serve"])).unwrap(),
+        Command::Cell(CellCommand::Serve)
+    );
+    assert_eq!(
+        parse(&args(&["cell", "tenancy", "list"])).unwrap(),
+        Command::Cell(CellCommand::TenancyList)
+    );
+    let put = [
+        "cell",
+        "tenancy",
+        "put",
+        "acme",
+        "--organization",
+        "org_1",
+        "--state",
+        "serving",
+        "--placement-epoch",
+        "4",
+    ];
+    assert_eq!(
+        parse(&args(&put)).unwrap(),
+        Command::Cell(CellCommand::TenancyPut {
+            deployment: "acme".into(),
+            organization: "org_1".into(),
+            state: "serving".into(),
+            placement_epoch: 4,
+            expected_revision: None,
+        })
+    );
+    let mut again = put.to_vec();
+    again.extend(["--expected-revision", "2"]);
+    assert!(matches!(
+        parse(&args(&again)).unwrap(),
+        Command::Cell(CellCommand::TenancyPut {
+            expected_revision: Some(2),
+            ..
+        })
+    ));
+    for help in [vec!["cell"], vec!["cell", "--help"]] {
+        assert_eq!(
+            parse(&args(&help)).unwrap(),
+            Command::Cell(CellCommand::Help)
+        );
+    }
+    let mut extra = again.clone();
+    extra.push("more");
+    let mut unnumbered = put.to_vec();
+    unnumbered[9] = "four";
+    for words in [
+        vec!["cell", "serve", "now"],
+        vec!["cell", "tenancy"],
+        vec!["cell", "tenancy", "put", "acme"],
+        extra,
+        unnumbered,
+    ] {
+        assert_eq!(parse(&args(&words)).unwrap_err(), CELL_HELP, "{words:?}");
+    }
+}
+
+#[test]
 fn deployment_commands_parse_and_anything_else_prints_their_help() {
     use crate::cli::entrypoint::{DeploymentCommand, DEPLOYMENT_HELP};
     assert_eq!(

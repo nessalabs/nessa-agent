@@ -6,7 +6,7 @@ members = [
     "crates/nessa-backup", "crates/nessa-app-package", "crates/nessa-desktop-notices", "crates/nessa-telemetry", "crates/nessa-conversation", "crates/nessa-issues", "crates/nessa-changes", "crates/nessa-gateway", "crates/nessa-host-core", "crates/nessa-deployment", "crates/nessa-agent-launch", "crates/nessa-sandbox", "crates/nessa-aws-setup", "crates/nessa-aws", "crates/nessa-kms-aws", "crates/nessa-cognito-aws", "crates/nessa-sandbox-runner", "crates/nessa-postgres", "crates/nessa-sql", "crates/nessa-secrets", "crates/nessa-model-egress", "src-tauri"]
 
 [workspace.dependencies]
-nessa-sync = { git = "https://github.com/nessalabs/sync-engine", rev = "341c9b844257403bb297f27d7ed9aecbe93e4406", default-features = false, features = ["transport"] }
+nessa-sync = { git = "https://github.com/nessalabs/sync-engine", rev = "5ad46a93c650e5fc20f18e2f728b3f38ab6542a2", default-features = false, features = ["transport"] }
 
 [workspace.package]
 version = "0.1.0"

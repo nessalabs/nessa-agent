@@ -1,5 +1,5 @@
 import catalog from "../../../crates/nessa-sdk/data/models.json"
-import type { AgentId } from "../../onboarding/model/onboarding"
+import { agentForCatalogProvider, type AgentId } from "../../onboarding/model/onboarding"
 
 /**
  * What the composer offers: the SDK's model catalog, grouped by provider, and
@@ -35,16 +35,9 @@ export function providerLabel(id: string): string {
   return Object.hasOwn(providerLabels, id) ? providerLabels[id] : id
 }
 
-const providerAgents: Record<string, AgentId> = {
-  anthropic: "claude",
-  openai: "codex",
-  opencode: "opencode",
-  kiro: "kiro",
-}
-
 /** The agent whose mark stands for a catalog provider, if nessa runs one for it. */
 export function agentForProvider(id: string): AgentId | undefined {
-  return Object.hasOwn(providerAgents, id) ? providerAgents[id] : undefined
+  return agentForCatalogProvider(id)
 }
 
 /** Groups models by provider, keeping the catalog's order within and between groups. */

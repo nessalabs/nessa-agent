@@ -19,8 +19,8 @@ import {
 import { DesktopIcon } from "../../ui/icons"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import type { UsageGateway } from "../adapters/usage-gateway"
-import { TeamsContext, UsageContext } from "./teams-context"
-import { recoverable, useLimits } from "./use-limits"
+import { LimitsContext, TeamsContext, UsageContext } from "./teams-context"
+import { recoverable } from "./use-limits"
 
 const minute = 60_000
 
@@ -75,7 +75,7 @@ function Usage({ usage, teams }: { usage: UsageGateway; teams: TeamsGateway }) {
     ),
     windowId === "today" ? "" : `${from}:${to}:${today}:${teamId ?? ""}`,
   )
-  const limits = useLimits(usage)
+  const limits = useContext(LimitsContext)
 
   const people = everyone.kind === "read" ? everyone.value : undefined
   const nameOf = useCallback(
@@ -120,7 +120,6 @@ function Usage({ usage, teams }: { usage: UsageGateway; teams: TeamsGateway }) {
         team={team ? { id: team.id, name: team.name } : undefined}
         onOpenTeam={setTeamId}
         scope={scope}
-        scopeName={nameOf(scope)}
         today={today}
         summary={shown}
         days={days}

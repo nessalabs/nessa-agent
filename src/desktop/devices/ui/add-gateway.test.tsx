@@ -43,7 +43,7 @@ beforeEach(() => {
   scope = {
     close: vi.fn(),
     pairing: {
-      pending: vi.fn(async () => ({ items: [] })),
+      pending: vi.fn(async () => ({ complete: true as const, items: [] })),
       create: vi.fn(async () => ({ code: "ABCD-EFGH", status: saved() })),
       status: vi.fn(async () => saved()),
       approve: vi.fn(),
@@ -150,6 +150,7 @@ it("creates false on the panel and requires a successful pending read after a lo
 it("recovers an immutable saved choice without regenerating a code or inferring a legacy value", async () => {
   vi.mocked(scope.pairing.status).mockResolvedValue(saved(false))
   vi.mocked(scope.pairing.pending).mockResolvedValue({
+    complete: true,
     items: [
       saved(false),
       { ...saved(), invitationId: Array(16).fill(3), samePerson: undefined },
@@ -224,7 +225,10 @@ it("refuses creation while the initial pending read is unavailable", async () =>
 })
 
 it("resumes Human invitations without asking their immutable choice again", async () => {
-  vi.mocked(scope.pairing.pending).mockResolvedValue({ items: [saved()] })
+  vi.mocked(scope.pairing.pending).mockResolvedValue({
+    complete: true as const,
+    items: [saved()],
+  })
   await mount()
   await click("Resume owner invitations")
   expect(container.querySelector('[type="checkbox"]')).toBeNull()
@@ -341,6 +345,7 @@ it("withholds approval if the fingerprint cannot be computed", async () => {
 
 it("keeps worker and owner-phone pending invitations outside the PeerRead entry", async () => {
   vi.mocked(scope.pairing.pending).mockResolvedValue({
+    complete: true,
     items: [
       { ...saved(), class: "peer-gateway-environment-serve" },
       {
@@ -361,6 +366,7 @@ it("keeps worker and owner-phone pending invitations outside the PeerRead entry"
 it("shows an absent saved choice as unknown after recovery", async () => {
   vi.mocked(scope.pairing.status).mockResolvedValue({ ...saved(), samePerson: undefined })
   vi.mocked(scope.pairing.pending).mockResolvedValue({
+    complete: true,
     items: [{ ...saved(), samePerson: undefined }],
   })
   await mount()
@@ -423,7 +429,10 @@ it.each([false, true])(
 
 it("reads fresh status before resuming removal and preserves the canonical choice", async () => {
   const terminal = { ...saved(false), phase: "terminal" as const, cleanupPending: true }
-  vi.mocked(scope.pairing.pending).mockResolvedValue({ items: [terminal] })
+  vi.mocked(scope.pairing.pending).mockResolvedValue({
+    complete: true as const,
+    items: [terminal],
+  })
   vi.mocked(scope.pairing.status).mockResolvedValue(terminal)
   vi.mocked(scope.pairing.cancel).mockResolvedValue({
     ...terminal,
@@ -452,6 +461,7 @@ it("reads fresh status before resuming removal and preserves the canonical choic
 
 it("retires a stale pending terminal receipt whose cleanup already completed", async () => {
   vi.mocked(scope.pairing.pending).mockResolvedValue({
+    complete: true,
     items: [{ ...saved(), phase: "terminal", cleanupPending: true }],
   })
   vi.mocked(scope.pairing.status).mockResolvedValue({

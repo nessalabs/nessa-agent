@@ -2,7 +2,7 @@
 //! (`cloud.boxes.{list,create,ensure,wake,sleep,rename,delete}`).
 
 #[cfg(unix)]
-use super::socket::success;
+use super::socket::{bounded_success, success};
 use super::{socket::failure, state::ProductRouteState};
 #[cfg(unix)]
 use crate::workspaces::domain::{
@@ -38,9 +38,10 @@ pub(super) async fn dispatch(
 
         match frame.method.as_str() {
             "cloud.boxes.list" if empty => match service.list() {
-                Ok(boxes) => success(
+                Ok(boxes) => bounded_success(
                     &frame.id,
                     &CloudBoxesListResult {
+                        complete: true,
                         boxes: boxes.into_iter().map(wire_summary).collect(),
                     },
                 ),

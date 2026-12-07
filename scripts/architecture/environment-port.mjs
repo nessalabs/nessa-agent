@@ -1,12 +1,14 @@
 import { normalizedPath } from "./rust-boundaries.mjs"
 
 /** The files that may implement the port in product source: the in-process
- * adapter, and the org sandbox adapter (P2-6d), which runs a team chat's
- * turns in its organization's sandbox. Every gateway runs only its own
- * agents (ADR 1417). */
+ * adapter, the org sandbox adapter (P2-6d), which runs a team chat's turns
+ * in its organization's sandbox, and the local team adapter (P2-5a), which
+ * runs a team chat's turns here through the gateway's own egress. Every
+ * gateway runs only its own agents (ADR 1417). */
 const ADAPTERS = [
   "crates/nessa-conversation/src/infrastructure/environment.rs",
   "crates/nessa-conversation/src/infrastructure/sandbox_environment.rs",
+  "crates/nessa-conversation/src/infrastructure/team_environment.rs",
 ]
 
 /** Where product source may name the port: the service, its adapter, and composition. */

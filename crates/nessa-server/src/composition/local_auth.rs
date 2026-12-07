@@ -124,11 +124,7 @@ use nessa_sdk::infrastructure::session_storage::{InMemoryStorage, SqliteOwnershi
 #[cfg(unix)]
 use nessa_sdk::{
     application::agent_execution::providers::{ApprovalMode, ApprovalModeChoice},
-    infrastructure::{
-        claude_acp::sessions::ClaudeAcpProvider, codex_acp::sessions::CodexAcpProvider,
-        kiro_acp::sessions::KiroAcpProvider, model_metadata_json::load_catalog,
-        opencode_acp::sessions::OpencodeAcpProvider,
-    },
+    infrastructure::model_metadata_json::load_catalog,
 };
 use nessa_sync::replication::domain::Id as RecordId;
 use nessa_webhooks::infrastructure::{HttpsWebhook, SystemResolver};
@@ -551,6 +547,18 @@ pub(super) async fn product_state(
         github_app.as_ref(),
         telemetry.clone(),
     )?;
+    #[cfg(unix)]
+    let local_team = match &settings.agents {
+        Some(agents) => super::local_team::LocalTeamTurns::compose(
+            config,
+            namespace,
+            &agents.workspace,
+            deployment_secrets.as_ref(),
+            ledger.as_ref().map(|ledger| ledger.revocations.clone()),
+            leader.scheduler().as_ref(),
+        )?,
+        None => None,
+    };
     let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
         CedarConversationAccessPolicy::new()
             .map_err(RunError::Agent)?
@@ -643,6 +651,8 @@ pub(super) async fn product_state(
                         telemetry: telemetry.clone(),
                         issues: issues.clone(),
                         sandboxes: sandboxes.clone(),
+                        #[cfg(unix)]
+                        local_team: local_team.clone(),
                     },
                 )
                 .await?;
@@ -1240,6 +1250,9 @@ struct ConversationSettings {
     /// The issues a thread works, when their store opened.
     issues: Option<super::issues::ComposedIssues>,
     sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
+    /// Team chats here run their agents through the in-process egress.
+    #[cfg(unix)]
+    local_team: Option<Arc<super::local_team::LocalTeamTurns>>,
     /// The origin this gateway's records carry when another reads them.
     record_origin: RecordId,
 }
@@ -1593,6 +1606,7 @@ async fn conversations(
         issues,
         record_origin,
         sandboxes,
+        local_team,
     } = settings;
     let mut warm_ups = Vec::new();
     // The gateway holds the one connection to each MCP server (ADR 344), so
@@ -1756,8 +1770,12 @@ async fn conversations(
         ),
         clock.clone(),
     )?;
-    let managed_adapters: HashSet<_> = if packaged_agents {
-        HashSet::from([AgentId::Claude, AgentId::Codex])
+    let managed_adapters: HashSet<AgentId> = if packaged_agents {
+        AgentId::ALL
+            .iter()
+            .copied()
+            .filter(|agent| agent.descriptor().launch.bundled.is_some())
+            .collect()
     } else {
         HashSet::new()
     };
@@ -1767,9 +1785,7 @@ async fn conversations(
         .map(|(agent, _)| *agent)
         .collect();
     let mut deferred = configured_keyed.clone();
-    if packaged_agents {
-        deferred.extend([AgentId::Claude, AgentId::Codex]);
-    }
+    deferred.extend(managed_adapters.iter().copied());
     // One clock for every agent binding this server composes, including the
     // ones a later model change switches to (`ProviderDependencies`).
     let agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock> =
@@ -1783,6 +1799,9 @@ async fn conversations(
         &deferred,
         telemetry.clone(),
         agent_clock.clone(),
+        local_team
+            .as_ref()
+            .map(|local_team| local_team.team_homes()),
     )?;
     let permission_memory = built.permission_memory.clone();
     // One warm-up per configured agent, because each runs its own runtime
@@ -1884,7 +1903,9 @@ async fn conversations(
             .collect(),
         credentials.clone(),
     );
-    let warm_current_opencode = configured_keyed.contains(&AgentId::Opencode);
+    let warm_current_keyed = configured_keyed
+        .iter()
+        .any(|agent| super::keyed_profile::warms_up_at_start(*agent));
     let mut configured: HashSet<AgentId> = built.providers.keys().copied().collect();
     configured.extend(configured_keyed.iter().copied());
     configured.extend(managed_adapters.iter().copied());
@@ -1919,6 +1940,9 @@ async fn conversations(
         warm_up: CurrentOpenCodeWarmUp::new(records.clone(), warm_up_audit.clone(), clock.clone()),
         telemetry: telemetry.clone(),
         agent_clock,
+        team_homes: local_team
+            .as_ref()
+            .map(|local_team| local_team.team_homes()),
     }));
     let selected = resolver.default_agent()?;
     // The one registry of how each agent deletes its own record of a session:
@@ -1934,9 +1958,13 @@ async fn conversations(
         )),
         None => Arc::new(NoMcpToolUis),
     };
-    let environment = match &sandboxes {
-        Some(sandboxes) => sandboxes.environments(environments(&root)),
+    let environment = match &local_team {
+        Some(local_team) => local_team.environments(environments(&root)),
         None => environments(&root),
+    };
+    let environment = match &sandboxes {
+        Some(sandboxes) => sandboxes.environments(environment),
+        None => environment,
     };
     let dependencies = ConversationDependencies {
         input_files: Some(Arc::new(
@@ -2143,6 +2171,9 @@ async fn conversations(
         background_environment,
         Arc::new(shepherd::SystemClock),
     ));
+    if let Some(local_team) = &local_team {
+        local_team.attach(&service);
+    }
     let background_runner = match &sandboxes {
         Some(sandboxes) => {
             sandboxes.attach(&service);
@@ -2220,7 +2251,7 @@ async fn conversations(
         resolver.clone(),
         sign_in_evidence.clone(),
     )));
-    if warm_current_opencode {
+    if warm_current_keyed {
         warm_ups.push(StartupWarmUp::Current(resolver.clone()));
     }
     Ok(BuiltConversations {
@@ -2285,7 +2316,12 @@ fn agent_catalog(
             let default_model = match keyed(agent) {
                 Some(spec) => keyed_profile
                     .map(|profile| profile.model_id())
-                    .ok_or_else(|| RunError::Agent(format!("{} profile missing", spec.name)))?,
+                    .ok_or_else(|| {
+                        RunError::Agent(format!(
+                            "{} profile missing",
+                            spec.agent.descriptor().display_name
+                        ))
+                    })?,
                 None => config
                     .runtime(agent)
                     .map(|runtime| runtime.model.as_str())
@@ -2295,19 +2331,17 @@ fn agent_catalog(
             // A keyed agent that runs one model launches its one validated
             // static profile. Do not advertise catalog entries its current
             // resolver cannot compose.
-            let one_model = keyed(agent).is_some_and(|spec| !spec.model_per_conversation);
+            let one_model = keyed(agent).is_some_and(|spec| !spec.launch.model_per_conversation);
             let options = models
                 .iter()
                 .filter(|model| {
                     model.provider == provider && (!one_model || model.model_id == default_model)
                 })
                 .map(|model| {
-                    let modes = match agent {
-                        AgentId::Claude => ClaudeAcpProvider::approval_modes(&model.model_id),
-                        AgentId::Codex => CodexAcpProvider::approval_modes(&model.model_id),
-                        AgentId::Opencode => OpencodeAcpProvider::approval_modes(),
-                        AgentId::Kiro => KiroAcpProvider::approval_modes(),
-                    };
+                    let modes = nessa_sdk::infrastructure::acp::vendors::approval_modes(
+                        agent,
+                        &model.model_id,
+                    );
                     AgentModelOption {
                         model_id: model.model_id.clone(),
                         display_name: model.display_name.clone(),
@@ -2503,7 +2537,7 @@ impl crate::conversation::application::AgentBillings for LaunchBillings {
             Some(AgentCredentialKind::ApiKey) => AgentBilling::ApiKey,
             Some(AgentCredentialKind::OAuthToken) | None => AgentBilling::Subscription,
         };
-        if agent == nessa_protocol::agents::AgentId::Claude {
+        if !agent.descriptor().kept_environment().is_empty() {
             if let Some(started) =
                 conversation.and_then(|conversation| self.0.started_with(&conversation.to_string()))
             {

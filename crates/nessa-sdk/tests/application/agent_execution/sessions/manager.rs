@@ -493,6 +493,7 @@ async fn measure_save_cost_as_history_grows() {
             artifacts: Vec::new(),
             handoffs: Vec::new(),
             plan: None,
+            turn_outcomes: Vec::new(),
             unreleased: Vec::new(),
             notes: Vec::new(),
             id: id.clone(),
@@ -852,6 +853,7 @@ async fn manager_asked(
         artifacts: Vec::new(),
         handoffs: Vec::new(),
         plan: None,
+        turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
         notes: Vec::new(),
         id: id.clone(),
@@ -1644,6 +1646,7 @@ fn a_restored_tool_call_that_changes_its_mcp_identity_is_corrupt() {
             artifacts: Vec::new(),
             handoffs: Vec::new(),
             plan: None,
+            turn_outcomes: Vec::new(),
             unreleased: Vec::new(),
             notes: Vec::new(),
         }
@@ -3534,5 +3537,81 @@ mod plan_records {
         assert_eq!(next.sequence, 2);
         let saved = lease.load().await.unwrap();
         assert_eq!(saved.snapshot().unwrap().plan, Some(next));
+    }
+}
+
+mod turn_outcome_records {
+    use super::*;
+    use crate::application::agent_execution::sessions::{HostTurnOutcome, TurnOutcomeError};
+
+    fn outcome(text: &str) -> HostTurnOutcome {
+        HostTurnOutcome::new(text.as_bytes().to_vec()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn spec_ttoken_012_a_turn_keeps_its_first_outcome_saved_once() {
+        let (manager, lease, active) = manager(1).await;
+        let first = manager
+            .record_turn_outcome(active.clone(), outcome("refused"))
+            .await
+            .unwrap();
+        let saves = lease.changes.lock().unwrap().len();
+        assert_eq!(
+            lease.changes.lock().unwrap().last().unwrap(),
+            &vec![SessionChange::TurnOutcome(first.clone())]
+        );
+        let again = manager
+            .record_turn_outcome(active.clone(), outcome("refused"))
+            .await
+            .unwrap();
+        assert_eq!(again, first);
+        assert_eq!(lease.changes.lock().unwrap().len(), saves);
+        assert!(matches!(
+            manager.record_turn_outcome(active, outcome("other")).await,
+            Err(TurnOutcomeError::Recorded(kept)) if kept == first
+        ));
+        let saved = lease.load().await.unwrap();
+        assert_eq!(saved.snapshot().unwrap().turn_outcomes, vec![first]);
+    }
+
+    #[tokio::test]
+    async fn spec_ttoken_012_a_retry_after_a_failed_save_saves_the_kept_outcome() {
+        let (manager, lease, active) = manager(1).await;
+        lease.fail_save.store(true, Ordering::SeqCst);
+        assert!(matches!(
+            manager
+                .record_turn_outcome(active.clone(), outcome("refused"))
+                .await,
+            Err(TurnOutcomeError::Storage(_))
+        ));
+        assert!(lease
+            .load()
+            .await
+            .unwrap()
+            .snapshot()
+            .unwrap()
+            .turn_outcomes
+            .is_empty());
+        lease.fail_save.store(false, Ordering::SeqCst);
+        let again = manager
+            .record_turn_outcome(active, outcome("refused"))
+            .await
+            .unwrap();
+        let saved = lease.load().await.unwrap();
+        assert_eq!(saved.snapshot().unwrap().turn_outcomes, vec![again]);
+    }
+
+    #[tokio::test]
+    async fn spec_ttoken_012_an_outcome_for_an_unknown_turn_records_nothing() {
+        let (manager, lease, _) = manager(0).await;
+        let saves = lease.changes.lock().unwrap().len();
+        assert!(matches!(
+            manager
+                .record_turn_outcome(ExecutionId::new("elsewhere").unwrap(), outcome("x"))
+                .await,
+            Err(TurnOutcomeError::UnknownTurn)
+        ));
+        assert_eq!(lease.changes.lock().unwrap().len(), saves);
+        assert!(manager.snapshot().await.unwrap().turn_outcomes.is_empty());
     }
 }

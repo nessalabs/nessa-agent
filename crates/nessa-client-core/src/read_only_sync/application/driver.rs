@@ -56,8 +56,7 @@ pub(crate) fn run_records<A: ScopeAuthorizer, S: RecordSource, D: TranscriptCach
 ) -> Result<RecordRun, RecordDriverError> {
     let mut captured_check = None;
     let result = (|| {
-        let mut pass =
-            begin_pass(scope, authorizer, source, cache).map_err(RecordDriverCause::Core)?;
+        let mut pass = begin_pass(scope, authorizer, source, cache)?;
         let checked_at_ms = clock.unix_milliseconds();
         captured_check = Some(CapturedCheck {
             head: pass.target(),
@@ -65,25 +64,42 @@ pub(crate) fn run_records<A: ScopeAuthorizer, S: RecordSource, D: TranscriptCach
         });
         let mut pages = 0;
         while pages < max_pages && !pass.is_complete() {
-            step(&mut pass, limits, authorizer, source, cache).map_err(RecordDriverCause::Core)?;
+            step(&mut pass, limits, authorizer, source, cache)?;
             pages += 1;
         }
-        cache
-            .observe_head(scope, pass.target())
-            .map_err(RecordDriverCause::Cache)?;
-        Ok(RecordRun {
-            checked_head: pass.target(),
-            checked_at_ms,
-            downloaded: pass.position(),
-            pages,
-            complete: pass.is_complete(),
-        })
+        Ok((
+            pass.target(),
+            RecordRun {
+                checked_head: pass.target(),
+                checked_at_ms,
+                downloaded: pass.position(),
+                pages,
+                complete: pass.is_complete(),
+            },
+        ))
     })();
-    result.map_err(|cause| RecordDriverError {
-        cause,
-        freshness_failure: cache.mark_unknown(scope).err(),
-        captured_check,
-    })
+    finish_records(scope, cache, captured_check, result)
+}
+
+pub(crate) fn finish_records<T>(
+    scope: &Scope,
+    cache: &mut impl TranscriptCache,
+    captured_check: Option<CapturedCheck>,
+    result: Result<(u64, T), SyncError>,
+) -> Result<T, RecordDriverError> {
+    result
+        .map_err(RecordDriverCause::Core)
+        .and_then(|(head, value)| {
+            cache
+                .observe_head(scope, head)
+                .map_err(RecordDriverCause::Cache)?;
+            Ok(value)
+        })
+        .map_err(|cause| RecordDriverError {
+            cause,
+            freshness_failure: cache.mark_unknown(scope).err(),
+            captured_check,
+        })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -52,6 +52,7 @@ use nessa_auth::{
     },
     domain::{pairing::OwnerPhoneRequest, AudienceId, Resource},
 };
+use nessa_client_core::retained::TranscriptAdvanced;
 use nessa_device_pairing::application::{Announced, LinkingAnnouncement, LinkingAnnouncer};
 use nessa_device_pairing::infrastructure::{
     restore_gateway_identity, GatewayPairing, InvitationEntropy, NativeEnrollmentConnections,
@@ -354,6 +355,7 @@ pub(super) struct BoundNative {
     gateway: Arc<GatewayPairing>,
     audience: String,
     listener: NativeEnrollmentListener<NativeAccept>,
+    transcript_advanced: Option<TranscriptAdvanced>,
     address: SocketAddr,
     /// The address as configured: an ephemeral port reads 0 here, while
     /// `address` holds the port the operating system chose.
@@ -406,6 +408,7 @@ impl BoundNative {
             self.peers.clone(),
             PollInputs {
                 policy: PollPolicy::default(),
+                transcript_advanced: self.transcript_advanced.clone(),
                 wall: self.clock.clone(),
                 entropy: Arc::new(|| Box::new(OsEntropy) as Box<dyn EnrollmentEntropy>),
             },
@@ -473,6 +476,11 @@ pub(super) async fn bind(
                 .map_err(|error| RunError::Native(NativeFailure::Open(error)))?;
         }
     }
+    let transcript_advanced = product
+        .conversation
+        .service
+        .as_ref()
+        .map(|service| service.retained_transcript_publisher());
     let sessions = NativeSessions::new(product, Arc::new(RegistryDevices(registry.clone())));
     #[cfg(test)]
     let sessions = if record_page_pair {
@@ -593,6 +601,7 @@ pub(super) async fn bind(
         gateway,
         audience,
         listener: NativeEnrollmentListener::new(accept, connections),
+        transcript_advanced,
         address: bound,
         configured: address,
         announcer: None,

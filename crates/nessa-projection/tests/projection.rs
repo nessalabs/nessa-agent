@@ -422,6 +422,7 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
         artifacts: Vec::new(),
         handoffs: Vec::new(),
         plan: None,
+        turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
         notes: Vec::new(),
     }
@@ -2559,7 +2560,7 @@ fn authentication_recovery_keeps_independent_required_work_failure() {
 #[test]
 fn a_usage_limit_is_published_without_the_provider_failure_sentence() {
     let limit = nessa_sdk::application::agent_execution::agents::UsageLimit::timed_reset(
-        UsageLimitProvider::Claude,
+        UsageLimitProvider::of(nessa_protocol::agents::AgentId::Claude),
         UsageLimitKind::FiveHour,
         1_800_000_000_000,
         Some(ProviderDiagnostic::new("You've hit your limit")),
@@ -2589,7 +2590,9 @@ fn a_usage_limit_is_published_without_the_provider_failure_sentence() {
     let usage = message.usage_limit.as_ref().expect("usage limit");
     assert_eq!(
         usage.provider,
-        nessa_protocol::conversation::view::ConversationUsageLimitProvider::Claude
+        nessa_protocol::conversation::view::ConversationUsageLimitProvider(
+            nessa_protocol::agents::AgentId::Claude
+        )
     );
     assert_eq!(
         usage.recovery,
@@ -2668,14 +2671,16 @@ fn a_usage_limit_in_a_later_aggregate_error_is_published_without_a_provider_repo
     let usage = message.usage_limit.as_ref().expect("usage limit");
     assert_eq!(
         usage.provider,
-        nessa_protocol::conversation::view::ConversationUsageLimitProvider::Claude
+        nessa_protocol::conversation::view::ConversationUsageLimitProvider(
+            nessa_protocol::agents::AgentId::Claude
+        )
     );
     assert_eq!(message.required_work_failed, Some(true));
 }
 
 fn weekly_limit() -> nessa_sdk::application::agent_execution::agents::UsageLimit {
     nessa_sdk::application::agent_execution::agents::UsageLimit::unknown(
-        UsageLimitProvider::Claude,
+        UsageLimitProvider::of(nessa_protocol::agents::AgentId::Claude),
         UsageLimitKind::Unspecified,
         Some(ProviderDiagnostic::new("You've hit your weekly limit")),
     )
@@ -3829,7 +3834,7 @@ mod notes {
         let view = bound_view(shown_snapshot(&snapshot));
         let expected: Vec<String> = (3..count).map(|i| format!("note-{i}")).collect();
         assert_eq!(ids(&view), expected);
-        assert!(!view.truncated);
+        assert!(view.truncated);
         // An older message yields before any note does.
         let full = serde_json::to_vec(&view).unwrap().len();
         let mut longer = view.clone();
@@ -4476,4 +4481,102 @@ fn a_cut_off_turn_the_host_stops_resuming_stays_cancelled() {
         projected(vec![cut]).messages[0].status,
         ConversationMessageStatus::Cancelled
     );
+}
+
+#[test]
+fn spec_ttoken_012_a_refused_team_turn_shows_budget_exhausted_in_place_of_its_own_failure() {
+    use nessa_agent_launch::protocol::{
+        BudgetExhaustedOutcome, BudgetPeriodKind, BudgetScopeKind, TurnOutcomeRecord,
+    };
+    use nessa_protocol::conversation::view::{
+        ConversationBudgetExhausted, ConversationBudgetPeriod, ConversationBudgetScope,
+    };
+    use nessa_sdk::application::agent_execution::sessions::{
+        HostTurnOutcome, TurnOutcomeRecord as SavedOutcome,
+    };
+    let id = ExecutionId::new("execution").unwrap();
+    let outcome = TurnOutcomeRecord::budget_exhausted(BudgetExhaustedOutcome {
+        scope: BudgetScopeKind::Team,
+        period: BudgetPeriodKind::Month,
+        period_end_ms: 1_800_000_000_000,
+    });
+    let read = |record: InvocationRecord, bytes: Option<Vec<u8>>| {
+        let mut snapshot = review_snapshot(Vec::new());
+        snapshot.invocations = vec![record];
+        snapshot.turn_outcomes = bytes
+            .into_iter()
+            .map(|bytes| SavedOutcome {
+                turn: id.clone(),
+                outcome: HostTurnOutcome::new(bytes).unwrap(),
+            })
+            .collect();
+        Projection::new(
+            "conversation".into(),
+            ConversationCapabilities::read_only(),
+            Some(&snapshot),
+        )
+        .read()
+        .messages[0]
+            .clone()
+    };
+    let signed_out = || {
+        failed_turn(
+            &id,
+            AgentError::AuthenticationRequired {
+                diagnostic: Some(ProviderDiagnostic::new("authentication_failed")),
+            },
+        )
+    };
+    let refused = read(signed_out(), outcome.encode());
+    assert_eq!(
+        refused.budget_exhausted,
+        Some(ConversationBudgetExhausted {
+            scope: ConversationBudgetScope::Team,
+            period: ConversationBudgetPeriod::Month,
+            period_end_ms: 1_800_000_000_000,
+        })
+    );
+    assert_eq!(refused.authentication_required, None);
+    assert_eq!(refused.usage_limit, None);
+
+    let without = read(signed_out(), None);
+    assert_eq!(without.budget_exhausted, None);
+    assert_eq!(without.authentication_required, Some(true));
+
+    let mut history = review_snapshot(Vec::new());
+    let later = ExecutionId::new("later").unwrap();
+    let mut next = failed_turn(&later, overloaded());
+    next.request.execution_id = later.clone();
+    history.invocations = vec![signed_out(), next];
+    history.turn_outcomes = vec![SavedOutcome {
+        turn: id.clone(),
+        outcome: HostTurnOutcome::new(outcome.encode().unwrap()).unwrap(),
+    }];
+    let earlier = crate::projection::earlier_turns(
+        "conversation",
+        &history,
+        std::sync::Arc::new(crate::tool_uis::NoMcpToolUis),
+        &nessa_protocol::conversation::view::ConversationBound::Point(
+            nessa_protocol::conversation::view::ConversationPoint {
+                execution_id: later.as_str().to_owned(),
+                at: None,
+            },
+        ),
+        None,
+        &Default::default(),
+    )
+    .unwrap();
+    let paged = &earlier.messages[0];
+    assert_eq!(paged.execution_id, id.as_str());
+    assert_eq!(paged.budget_exhausted, refused.budget_exhausted);
+    assert_eq!(paged.authentication_required, None);
+
+    let unreadable = read(signed_out(), Some(b"not an outcome".to_vec()));
+    assert_eq!(unreadable.budget_exhausted, None);
+
+    let mut completed = failed_turn(&id, overloaded());
+    completed.result = Some(Ok(ExecutionOutcome::Completed));
+    completed.provider_report = None;
+    completed.scheduling[2].cause = SchedulingCause::ExecutionSettled;
+    assert_eq!(read(completed, outcome.encode()).budget_exhausted, None);
 }

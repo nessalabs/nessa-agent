@@ -1991,6 +1991,43 @@ impl SessionManager {
             .map_err(super::PlanRecordError::Storage)?;
         Ok(record)
     }
+    /// Record why `turn` ended, as the host found it, and save it. A turn
+    /// keeps its first outcome: asking again with the same one returns it,
+    /// and a different one is [`TurnOutcomeError::Recorded`](super::TurnOutcomeError::Recorded).
+    ///
+    /// # Errors
+    /// [`TurnOutcomeError::NotLoaded`](super::TurnOutcomeError::NotLoaded) before the conversation is loaded;
+    /// [`TurnOutcomeError::UnknownTurn`](super::TurnOutcomeError::UnknownTurn) for a turn it does not hold;
+    /// [`TurnOutcomeError::Storage`](super::TurnOutcomeError::Storage) when retained but not saved.
+    pub async fn record_turn_outcome(
+        &self,
+        turn: ExecutionId,
+        outcome: super::HostTurnOutcome,
+    ) -> Result<super::TurnOutcomeRecord, super::TurnOutcomeError> {
+        let mut evidence = self.evidence.lock().await;
+        let snapshot = evidence
+            .observed()
+            .ok_or(super::TurnOutcomeError::NotLoaded)?;
+        let Some(record) = super::turn_outcomes::next(
+            snapshot,
+            |turn| evidence.invocation(turn).is_some(),
+            turn.clone(),
+            outcome.clone(),
+        )?
+        else {
+            self.save_observed(&mut evidence)
+                .await
+                .map_err(super::TurnOutcomeError::Storage)?;
+            return Ok(super::TurnOutcomeRecord { turn, outcome });
+        };
+        evidence
+            .record(vec![SessionChange::TurnOutcome(record.clone())])
+            .map_err(super::TurnOutcomeError::Storage)?;
+        self.save_observed(&mut evidence)
+            .await
+            .map_err(super::TurnOutcomeError::Storage)?;
+        Ok(record)
+    }
     /// Ask back the note the host left under `mark`, under the lock a turn's
     /// admission takes its notes under, so a take and a withdraw never both
     /// happen: one of them is first.

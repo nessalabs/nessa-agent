@@ -160,8 +160,8 @@ The pinned 1.12.0 harness sends `webSearch` identity at announcement and fills
 `query`/`action` in the completed `tool_call_update`. These two fields describe
 the completed search observation; they do not replace the original input retained
 for permission review. The adapter owns this normalization in
-`infrastructure/codex_acp/tools/wire.rs`. Tests below live in
-`tests/infrastructure/codex_acp/tools/wire.rs`.
+`infrastructure/acp/vendors/codex/tools/wire.rs`. Tests below live in
+`tests/infrastructure/acp/vendors/codex/tools/wire.rs`.
 
 | Prior observation and arriving frame | Result | Regression |
 | --- | --- | --- |

@@ -142,6 +142,27 @@ describe("team profiles and connectors", () => {
     ])
   })
 
+  it("sends an implicit binding with the supplied request ID", async () => {
+    const { api, asked } = recording({ requestId: "implicit", applied: false })
+    await expect(
+      api.setProfile("conversation-1", "pf_aaaaaaaaaa", {
+        requestId: "implicit",
+        ifUnbound: true,
+      }),
+    ).resolves.toEqual({ requestId: "implicit", applied: false })
+    expect(asked).toEqual([
+      [
+        "conversation.setProfile",
+        {
+          conversationId: "conversation-1",
+          profileId: "pf_aaaaaaaaaa",
+          requestId: "implicit",
+          ifUnbound: true,
+        },
+      ],
+    ])
+  })
+
   it("rejects an answer that is not the declared shape", async () => {
     const { api } = recording({ revision: 8 })
     await expect(api.removeProfile(1, "pf_aaaaaaaaaa")).rejects.toThrow()

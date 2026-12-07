@@ -186,7 +186,7 @@ export function describe(steps) {
     .map((step) => {
       const extra =
         step.kind === "switch" || step.kind === "refused-access" || step.kind === "raise"
-          ? ` ${step.from}→${step.to}${step.during ? " during a turn" : ""}`
+          ? ` ${step.from}→${step.to}${step.during ? " during a turn" : ""}${step.setup ? " (shard setup)" : ""}`
           : step.kind === "restart"
             ? ` ${step.signal}`
             : step.kind === "long"
@@ -203,11 +203,76 @@ export function describe(steps) {
     .join("\n")
 }
 
+const MODE_KINDS = new Set(["switch", "raise", "refused-access"])
+
+function kindHash(kind) {
+  let hash = 0x811c9dc5
+  for (const char of kind) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193) >>> 0
+  return hash
+}
+
+export function parseShard(shard) {
+  const match = /^(\d+)\/(\d+)$/.exec(String(shard))
+  const index = match ? Number(match[1]) : NaN
+  const count = match ? Number(match[2]) : NaN
+  if (!(count >= 1 && index >= 1 && index <= count))
+    throw new Error(`shard is i/n with 1 <= i <= n: ${JSON.stringify(shard)}`)
+  return { index, count }
+}
+
+export function shardOf(planned, count) {
+  const shards = []
+  for (const step of planned) {
+    if (step.after && shards.length > 0) shards.push(shards[shards.length - 1])
+    else if (
+      count === 1 ||
+      MODE_KINDS.has(step.kind) ||
+      "mode" in step ||
+      step.kind === "reply"
+    )
+      shards.push(1)
+    else shards.push(2 + (kindHash(step.kind) % (count - 1)))
+  }
+  return shards
+}
+
 /** Select existing planned steps without changing a single knob or deadline.
  * The unfiltered plan remains the full qualification; a selected run reports
  * its scope explicitly and cannot stand in for the unselected feature checks. */
-export function selectedPlan(knobs, only, accessScenario = "full", agent = "claude") {
+export function selectedPlan(
+  knobs,
+  only,
+  accessScenario = "full",
+  agent = "claude",
+  shard,
+) {
   const planned = plan(knobs, accessScenario, agent)
+  if (shard !== undefined) {
+    if (only) throw new Error("--only and --shard select a plan in two ways; pick one")
+    const { index, count } = parseShard(shard)
+    const shards = shardOf(planned, count)
+    const part = []
+    let inForce = "ask"
+    let current = "ask"
+    planned.forEach((step, n) => {
+      if (shards[n] === index) {
+        if (index > 1 && inForce !== current) {
+          part.push({
+            index: step.index,
+            kind: "switch",
+            from: current,
+            to: inForce,
+            during: false,
+            setup: true,
+          })
+          current = inForce
+        }
+        part.push(step)
+      }
+      if (step.kind === "switch" || step.kind === "raise") inForce = step.to
+    })
+    return part
+  }
   if (!only) return planned
   const selected = new Set(
     only

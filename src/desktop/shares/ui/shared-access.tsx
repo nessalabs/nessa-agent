@@ -5,6 +5,7 @@ import { tooltip } from "../../ui/tooltip"
 import type { Viewer } from "../../workspace/model/viewer"
 import {
   dayLabel,
+  personSubject,
   reachingShare,
   subjectName,
   type Candidates,
@@ -62,12 +63,21 @@ export function placeNames(
   owner: ShareSubject,
   known: Candidates | undefined,
 ): { owner: string; of: (personId: string) => string } {
-  const person = (id: string) => subjectName({ kind: "person", id }, known)
+  const person = (id: string) => subjectName(personSubject(id), known)
   const from = place.from
-  if (from === undefined) return { owner: subjectName(owner, known), of: person }
+  if (from === undefined)
+    return {
+      owner: subjectName(
+        owner.kind === "person" && owner.organizationId === undefined
+          ? personSubject(owner.id)
+          : owner,
+        known,
+      ),
+      of: person,
+    }
   return {
-    owner: person(from),
-    of: (id) => person(id === owner.id ? from : id.replace(/^org:[^/]+\//, "")),
+    owner: subjectName(from, known),
+    of: (id) => (id === owner.id ? subjectName(from, known) : person(id)),
   }
 }
 

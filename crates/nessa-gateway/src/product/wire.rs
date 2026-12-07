@@ -22,6 +22,7 @@ pub fn ready_frame(
         audience_id: context.audience_id().as_str().to_owned(),
         expires_at: session.expires_at(),
         grants,
+        complete: true,
         methods,
     }
 }

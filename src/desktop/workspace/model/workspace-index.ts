@@ -5,7 +5,11 @@ import type { Viewer } from "./viewer"
  * each a conversation with one agent on one model. These are what the
  * workspace shows; the source that supplies them owns them.
  */
-import { agentChoice, type AgentId } from "../../../onboarding/model/onboarding"
+import {
+  agentChoice,
+  agentChoices,
+  type AgentId,
+} from "../../../onboarding/model/onboarding"
 import type { AccessMode } from "./access"
 import type { TranscriptQuestion } from "./transcript"
 import {
@@ -292,9 +296,9 @@ export function sameModel(a: ModelRef, b: ModelRef): boolean {
   return a.provider === b.provider && a.modelId === b.modelId
 }
 
-/** The agent that runs a model, by its provider; Claude for a provider nessa runs no agent for. */
+/** The agent that runs a model, by its provider; the first described agent for a provider nessa runs no agent for. */
 export function agentOf(model: ModelRef): AgentId {
-  return agentForProvider(model.provider) ?? "claude"
+  return agentForProvider(model.provider) ?? agentChoices()[0]?.id ?? model.provider
 }
 
 /** The agent's name as people say it. */

@@ -21,6 +21,8 @@ pub(crate) mod profile;
 pub(crate) mod questions;
 pub mod sessions;
 pub(crate) mod tools;
+pub mod vendors;
+pub(crate) mod wire;
 
 // Kept in the shared tests tree, compiled internally for crate-private controls.
 #[cfg(all(test, unix))]

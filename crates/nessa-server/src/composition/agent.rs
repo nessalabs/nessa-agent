@@ -40,7 +40,7 @@ use super::managed_adapter::ManagedAdapter;
 #[cfg(unix)]
 use crate::agents::application::AgentCredentialSource;
 #[cfg(unix)]
-use crate::agents::infrastructure::{CredentialedClaudeProvider, NativeHooksPreferences};
+use crate::agents::infrastructure::NativeHooksPreferences;
 #[cfg(unix)]
 use crate::conversation::application::{ConversationAgent, ProviderSessionErasers};
 #[cfg(any(unix, test))]
@@ -60,10 +60,7 @@ use nessa_sdk::{
         common::value_objects::TokenLimits,
         model_metadata::{entities::ModelMetadata, value_objects::ImageInputLimits},
     },
-    infrastructure::{
-        kiro_acp::sessions::KiroAcpProvider, model_metadata_json::load_catalog,
-        opencode_acp::sessions::OpencodeAcpProvider,
-    },
+    infrastructure::model_metadata_json::load_catalog,
 };
 use serde::{Deserialize, Deserializer};
 #[cfg(any(unix, test))]
@@ -228,6 +225,10 @@ pub(super) struct AgentRuntime {
         expect(dead_code, reason = "non-Unix parses but cannot launch providers")
     )]
     pub tools_enabled: bool,
+    /// Whether this agent runs its mock, the descriptor's `mock_command`
+    /// found on the agent's search path, with no account and no credential.
+    #[serde(default)]
+    pub mock: bool,
 }
 
 impl AgentRuntime {
@@ -472,16 +473,7 @@ fn inherited_environment(
     lookup: impl Fn(&str) -> Option<OsString>,
 ) -> BTreeMap<OsString, OsString> {
     let mut environment = BTreeMap::new();
-    let vendor: &[&str] = match agent {
-        AgentId::Claude => &["CLAUDE_CONFIG_DIR"],
-        AgentId::Codex => &["CODEX_HOME"],
-        AgentId::Opencode | AgentId::Kiro => &[
-            "XDG_CONFIG_HOME",
-            "XDG_DATA_HOME",
-            "XDG_CACHE_HOME",
-            "XDG_STATE_HOME",
-        ],
-    };
+    let vendor = agent.descriptor().launch.inherited_environment;
     // `PATH` is not in this list: it is decided above rather than inherited.
     let shared = ["HOME", "USER", "LOGNAME", "TMPDIR"];
     for key in shared.into_iter().chain(vendor.iter().copied()) {
@@ -505,21 +497,12 @@ fn inherited_environment(
 #[cfg(unix)]
 fn credential_environment(agent: AgentId) -> BTreeMap<OsString, OsString> {
     let mut environment = BTreeMap::new();
-    for key in credential_names(agent) {
+    for key in agent.descriptor().credential_variables() {
         if let Some(value) = std::env::var_os(key) {
-            environment.insert((*key).into(), value);
+            environment.insert(key.into(), value);
         }
     }
     environment
-}
-
-#[cfg(unix)]
-fn credential_names(agent: AgentId) -> &'static [&'static str] {
-    match agent {
-        AgentId::Claude => &["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"],
-        AgentId::Codex => &["CODEX_API_KEY", "OPENAI_API_KEY"],
-        AgentId::Opencode | AgentId::Kiro => &[],
-    }
 }
 
 /// Exactly what a launched agent's environment is, for anything that has to
@@ -545,12 +528,7 @@ pub(super) fn launch_environment(agent: AgentId) -> BTreeMap<OsString, OsString>
 /// reach, and saying so at startup beats a provider refusing every prompt.
 #[cfg(unix)]
 pub(super) fn catalog_provider(agent: AgentId) -> &'static str {
-    match agent {
-        AgentId::Claude => "anthropic",
-        AgentId::Codex => "openai",
-        AgentId::Opencode => "opencode",
-        AgentId::Kiro => "kiro",
-    }
+    agent.descriptor().catalog_provider
 }
 
 /// The model this agent runs, as the catalog records it.
@@ -609,21 +587,13 @@ pub(super) fn validate_keyed_policy(
     let model = model(agent, config, runtime)?;
     let limits = TokenLimits::new(runtime.context_tokens, runtime.output_tokens)
         .map_err(|error| RunError::Agent(error.to_string()))?;
-    let validated = match agent {
-        AgentId::Opencode => {
-            OpencodeAcpProvider::validate_policy(&model, limits, runtime.tools_enabled, true)
-        }
-        AgentId::Kiro => {
-            KiroAcpProvider::validate_policy(&model, limits, runtime.tools_enabled, true)
-        }
-        AgentId::Claude | AgentId::Codex => {
-            return Err(RunError::Agent(format!(
-                "{} is not an API-key agent",
-                agent.name()
-            )))
-        }
-    };
-    validated.map_err(|error| RunError::Agent(error.to_string()))?;
+    nessa_sdk::infrastructure::acp::vendors::validate_policy(
+        agent,
+        &model,
+        limits,
+        runtime.tools_enabled,
+    )
+    .map_err(|error| RunError::Agent(error.to_string()))?;
     Ok(ValidatedKeyedPolicy {
         agent,
         model,
@@ -750,6 +720,7 @@ pub(super) fn providers(
     deferred: &HashSet<AgentId>,
     telemetry: nessa_telemetry::Telemetry,
     agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
+    team_homes: Option<PathBuf>,
 ) -> Result<ConfiguredAgents, RunError> {
     let configured: HashSet<_> = config
         .agents()
@@ -787,6 +758,8 @@ pub(super) fn providers(
         review_notices: permission_memory.clone(),
         telemetry,
         agent_clock,
+        team_homes,
+        gate: Arc::new(nessa_types::agents::launch::AdmitAll),
     };
     for (agent, runtime) in config.agents() {
         if super::keyed_profile::is_keyed(agent) || deferred.contains(&agent) {
@@ -1056,6 +1029,27 @@ pub(super) struct ProviderDependencies {
     /// store, whose telemetry exporter turns span times into wall time with
     /// the clock it was installed with, so every binding must share it.
     pub(super) agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
+    /// Where team chats run here keep their agents' native homes, when local
+    /// team turns are on: a deletion asks there before the agent's own home.
+    pub(super) team_homes: Option<PathBuf>,
+    /// Admits or refuses each opening of an agent before its process starts.
+    pub(super) gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
+}
+
+/// The variables that put `agent` in the native home team chats run in
+/// under `team_homes`, for an agent the launch spec names.
+#[cfg(unix)]
+fn team_context(team_homes: &Path, agent: AgentId) -> Option<Vec<(OsString, OsString)>> {
+    let launch = nessa_agent_launch::spec::LaunchAgent::named(agent.name())?;
+    Some(vec![(
+        nessa_agent_launch::spec::launch_spec(launch)
+            .native_home
+            .variable
+            .into(),
+        team_homes
+            .join(nessa_gateway::local_team::native_home_name(launch))
+            .into_os_string(),
+    )])
 }
 
 /// Claude and Codex keep the composed rules. OpenCode is given none, so it
@@ -1071,24 +1065,22 @@ pub(super) fn remembered_rules(
     use nessa_sdk::application::agent_execution::permissions::{
         IdlePermissionRules, IdleReviewNotices,
     };
-    match agent {
-        AgentId::Claude | AgentId::Codex => (
+    if agent.descriptor().launch.remembers_rules {
+        (
             dependencies.permission_rules.clone(),
             dependencies.review_notices.clone(),
-        ),
-        AgentId::Opencode | AgentId::Kiro => {
-            (Arc::new(IdlePermissionRules), Arc::new(IdleReviewNotices))
-        }
+        )
+    } else {
+        (Arc::new(IdlePermissionRules), Arc::new(IdleReviewNotices))
     }
 }
 #[cfg(unix)]
 pub(super) mod build {
     use super::super::agent_budgets as budgets;
     use super::{
-        AgentId, AgentRuntime, AgentsConfig, CredentialedClaudeProvider, ProviderDependencies,
-        RunError, ValidatedKeyedPolicy,
+        AgentId, AgentRuntime, AgentsConfig, ProviderDependencies, RunError, ValidatedKeyedPolicy,
     };
-    use crate::agents::application::NativeHooksAgent;
+    use crate::agents::infrastructure::{Launch, LaunchedProvider};
     use crate::conversation::{
         application::ProviderSessionEraser,
         infrastructure::{
@@ -1116,13 +1108,11 @@ pub(super) mod build {
         },
         infrastructure::{
             acp::sessions::{AcpConfig, McpServerList, StandInSessions},
-            claude_acp::sessions::ClaudeAcpProvider,
+            acp::vendors::BindingRequest,
             clock::RuntimeClock,
-            codex_acp::sessions::CodexAcpProvider,
-            kiro_acp::sessions::KiroAcpProvider,
-            opencode_acp::sessions::OpencodeAcpProvider,
         },
     };
+    use nessa_types::agents::launch::{AccountRef, LaunchIdentity};
     use std::{collections::BTreeMap, ffi::OsString, path::PathBuf, sync::Arc};
 
     pub(in crate::composition) struct ProviderComposition {
@@ -1364,6 +1354,46 @@ pub(super) mod build {
         }
     }
 
+    /// `runtime` and `environment` made to start `agent`'s mock instead of
+    /// the agent: an adapter that drives the agent's program is pointed at
+    /// the mock through its executable variable, and an agent with no such
+    /// adapter is replaced by its mock. Neither carries a credential.
+    fn mock(
+        agent: AgentId,
+        runtime: &AgentRuntime,
+        mut environment: LaunchEnvironment,
+    ) -> Result<(AgentRuntime, LaunchEnvironment), RunError> {
+        let descriptor = agent.descriptor();
+        let name = descriptor
+            .mock_command
+            .ok_or_else(|| RunError::Agent(format!("{} has no mock", agent.name())))?;
+        let found = environment
+            .process
+            .get(std::ffi::OsStr::new("PATH"))
+            .into_iter()
+            .flat_map(std::env::split_paths)
+            .map(|directory| directory.join(name))
+            .find(|candidate| candidate.is_file())
+            .ok_or_else(|| {
+                RunError::Agent(format!("{name} is not on {}'s search path", agent.name()))
+            })?;
+        environment.credentials.clear();
+        let runtime = match &descriptor.launch.bundled {
+            Some(adapter) => {
+                environment
+                    .process
+                    .insert(adapter.executable_variable.into(), found.into_os_string());
+                runtime.clone()
+            }
+            None => AgentRuntime {
+                command: nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot::unmanaged(found),
+                staged_runtime: Vec::new(),
+                ..runtime.clone()
+            },
+        };
+        Ok((runtime, environment))
+    }
+
     pub(super) struct LaunchEnvironment {
         pub process: BTreeMap<OsString, OsString>,
         credentials: BTreeMap<OsString, OsString>,
@@ -1388,6 +1418,12 @@ pub(super) mod build {
         environment: LaunchEnvironment,
         validated_keyed: Option<&ValidatedKeyedPolicy>,
     ) -> Result<ProviderComposition, RunError> {
+        let (mocked, environment) = if runtime.mock {
+            mock(agent, runtime, environment)?
+        } else {
+            (runtime.clone(), environment)
+        };
+        let runtime = &mocked;
         let invalid = |error| RunError::Agent(format!("{error}"));
         let model = match validated_keyed {
             Some(policy) if policy.agent == agent => policy.model.clone(),
@@ -1443,83 +1479,36 @@ pub(super) mod build {
         acp.clock = dependencies.agent_clock.clone();
         let prompt = system_prompt(config)?;
         let failed = |e: AgentError| RunError::Agent(format!("{}: {e}", agent.name()));
-        // One entry per agent: its provider, and the same binding as the way
-        // it deletes its own record of a session.
-        let (provider, binding, sandbox): (
-            Arc<dyn AgentProvider>,
-            Arc<dyn ProviderSessionDeleter>,
-            SandboxProfiles,
-        ) = match agent {
-            AgentId::Claude => bound(
-                ClaudeAcpProvider::SANDBOX_PROFILES,
-                CredentialedClaudeProvider::new(
-                    acp,
-                    model,
-                    limits,
-                    audit.clone(),
-                    prompt,
-                    dependencies.credentials.clone(),
-                )
-                .map_err(failed)?
-                .with_approval_mode(approval_mode)
-                .map_err(failed)?
-                .with_native_hooks(dependencies.native_hooks.switch(NativeHooksAgent::Claude)),
-            ),
-            AgentId::Codex => bound(
-                CodexAcpProvider::SANDBOX_PROFILES,
-                CodexAcpProvider::new(acp, &model, limits, audit.clone())
-                    .map_err(failed)?
-                    .with_system_prompt(prompt)
-                    .with_approval_mode(approval_mode)
-                    .map_err(failed)?
-                    .with_native_hooks(dependencies.native_hooks.switch(NativeHooksAgent::Codex)),
-            ),
-            // No prompt, because there is nowhere to put one that Opencode can
-            // be shown to read: its binding offers no `with_system_prompt` for
-            // exactly that reason, and this arm not calling one is the compiler
-            // enforcing it rather than a convention someone has to remember.
-            // Opencode therefore runs under its own instructions. What keeps
-            // that difference from mattering yet is not the session mode, which
-            // only denies edits, but the permission policy its binding launches
-            // it with: reading and searching allowed, everything else denied,
-            // including this server's own MCP shell tool.
-            AgentId::Opencode => {
-                if approval_mode != ApprovalMode::Ask {
-                    return Err(RunError::Agent(
-                        "OpenCode approval policy is fixed to ask".into(),
-                    ));
-                }
-                // One sessions database for every OpenCode conversation here,
-                // outside each process's private home, so a session survives
-                // its agent being stopped: parked, or the gateway restarting.
-                let sessions = dependencies.directory.join("opencode");
-                nessa_local_storage::create_directory(&sessions).map_err(|error| {
-                    RunError::Agent(format!("OpenCode's sessions directory: {error}"))
-                })?;
-                bound(
-                    OpencodeAcpProvider::SANDBOX_PROFILES,
-                    OpencodeAcpProvider::new(acp, &model, limits, audit.clone())
-                        .map_err(failed)?
-                        .with_session_database(sessions.join("sessions.sqlite3")),
-                )
-            }
-            AgentId::Kiro => {
-                if approval_mode != ApprovalMode::Ask {
-                    return Err(RunError::Agent(
-                        "Kiro approval policy is fixed to ask".into(),
-                    ));
-                }
-                let state = dependencies.directory.join("kiro");
-                nessa_local_storage::create_directory(&state)
-                    .map_err(|error| RunError::Agent(format!("Kiro's state directory: {error}")))?;
-                bound(
-                    KiroAcpProvider::SANDBOX_PROFILES,
-                    KiroAcpProvider::new(acp, &model, limits, audit.clone())
-                        .map_err(failed)?
-                        .with_state_directory(state),
-                )
-            }
+        let state_directory = dependencies.directory.join(agent.name());
+        nessa_local_storage::create_directory(&state_directory).map_err(|error| {
+            RunError::Agent(format!("{}'s state directory: {error}", agent.name()))
+        })?;
+        let identity = LaunchIdentity {
+            agent,
+            account: AccountRef::Default,
+            model: Some(runtime.model.clone()),
         };
+        let Launch {
+            provider: launched,
+            sandbox,
+        } = LaunchedProvider::launch(
+            identity,
+            dependencies.gate.clone(),
+            BindingRequest {
+                config: acp,
+                model,
+                limits,
+                audit: audit.clone(),
+                prompt: Some(prompt),
+                approval_mode,
+                native_hooks: dependencies.native_hooks.switch(agent),
+                state_directory,
+            },
+            (!runtime.mock).then(|| dependencies.credentials.clone()),
+        )
+        .map_err(failed)?;
+        let provider: Arc<dyn AgentProvider> = launched.clone();
+        let binding: Arc<dyn ProviderSessionDeleter> = launched;
         // The SDK's tool and model spans, told inside each turn's span. With
         // telemetry off the store keeps them for views only. A store that
         // captures content is never forwarded: a captured tool title can be
@@ -1540,23 +1529,21 @@ pub(super) mod build {
             provider,
             execution_audit: audit,
             sandbox,
-            session_eraser: Arc::new(BindingSessionEraser::new(binding)),
+            session_eraser: Arc::new(BindingSessionEraser::new(
+                match dependencies
+                    .team_homes
+                    .as_deref()
+                    .and_then(|homes| super::team_context(homes, agent))
+                {
+                    Some(context) => Arc::new(
+                        nessa_sdk::application::agent_execution::providers::BothContexts::new(
+                            binding, context,
+                        ),
+                    ),
+                    None => binding,
+                },
+            )),
         })
-    }
-
-    /// One binding, as the provider that runs its agent, as the way that
-    /// agent deletes its own record of a session, and with the sandbox
-    /// profiles it declares.
-    fn bound<B: AgentProvider + ProviderSessionDeleter + 'static>(
-        sandbox: SandboxProfiles,
-        binding: B,
-    ) -> (
-        Arc<dyn AgentProvider>,
-        Arc<dyn ProviderSessionDeleter>,
-        SandboxProfiles,
-    ) {
-        let binding = Arc::new(binding);
-        (binding.clone(), binding, sandbox)
     }
 }
 

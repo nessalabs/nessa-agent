@@ -1,0 +1,1839 @@
+{
+  "agent": "opencode",
+  "combinations": [
+    {
+      "model": "opencode/nemotron-3-ultra-free",
+      "modelSet": "refused model_change_not_applied",
+      "approvalMode": "ask",
+      "modeSet": "applied",
+      "status": "completed"
+    }
+  ],
+  "firstStatus": "completed",
+  "resumedStatus": "completed",
+  "agentsList": {
+    "agents": [
+      {
+        "agent": "opencode",
+        "defaultModel": "opencode/nemotron-3-ultra-free",
+        "models": [
+          {
+            "modelId": "opencode/nemotron-3-ultra-free",
+            "displayName": "Nemotron 3 Ultra Free",
+            "maxContextWindowTokens": 1000000,
+            "reasoning": true,
+            "imageInput": false,
+            "approvalModes": [
+              {
+                "id": "ask",
+                "name": "Fixed plan policy",
+                "description": "OpenCode reads and plans. It asks before reading an MCP resource and denies edits, commands and MCP tools."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "nativeHooks": {
+      "claude": "off",
+      "codex": "off"
+    }
+  },
+  "onboardingAgents": {
+    "status": 200,
+    "body": {
+      "agents": [
+        {
+          "id": "claude",
+          "readiness": "not-configured"
+        },
+        {
+          "id": "codex",
+          "readiness": "not-configured"
+        },
+        {
+          "id": "opencode",
+          "readiness": "ready"
+        },
+        {
+          "id": "kiro",
+          "readiness": "not-configured"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "step": "start",
+      "processes": [
+        {
+          "process": 1,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "opencode",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "HOME": "<agent-home-1>",
+              "OPENCODE_API_KEY": "<secret>",
+              "OPENCODE_DB": "<gateway>/ci/instances/golden/conversations/opencode/sessions.sqlite3",
+              "OPENCODE_DISABLE_AUTOUPDATE": "1",
+              "OPENCODE_DISABLE_MODELS_FETCH": "1",
+              "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
+              "OPENCODE_PERMISSION": "{\"*\":\"deny\",\"read\":{\"*\":\"allow\",\"mcp:*\":\"ask\",\"*.env\":\"deny\",\"*.env.*\":\"deny\",\"*.env.example\":\"allow\",\"mcp:*.env.example\":\"ask\"},\"grep\":\"allow\",\"glob\":\"allow\",\"lsp\":\"allow\",\"todowrite\":\"allow\"}",
+              "OPENCODE_PURE": "1",
+              "PATH": "<host>",
+              "TMPDIR": "<host>",
+              "XDG_CACHE_HOME": "<agent-home-1>/cache",
+              "XDG_CONFIG_HOME": "<agent-home-1>/config",
+              "XDG_DATA_HOME": "<agent-home-1>/data",
+              "XDG_STATE_HOME": "<agent-home-1>/state"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "OpenCode",
+                    "version": "1.18.31"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "session/new",
+                "params": {
+                  "cwd": "<gateway>/workspace",
+                  "mcpServers": []
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<ref-1>",
+                  "update": {
+                    "sessionUpdate": "available_commands_update",
+                    "availableCommands": []
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                  "sessionId": "<ref-1>",
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "category": "model",
+                      "currentValue": "opencode/big-pickle",
+                      "options": [
+                        {
+                          "value": "opencode/minimax-m3",
+                          "name": "MiniMax M3"
+                        },
+                        {
+                          "value": "opencode/nemotron-3-ultra-free",
+                          "name": "Nemotron 3 Ultra Free"
+                        },
+                        {
+                          "value": "opencode/big-pickle",
+                          "name": "Big Pickle"
+                        },
+                        {
+                          "value": "opencode/mimo-v2.5-free",
+                          "name": "MiMo V2.5 Free"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "category": "mode",
+                      "currentValue": "build",
+                      "options": [
+                        {
+                          "value": "build",
+                          "name": "Build"
+                        },
+                        {
+                          "value": "plan",
+                          "name": "Plan"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<ref-1>",
+                  "configId": "model",
+                  "value": "opencode/nemotron-3-ultra-free"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "category": "model",
+                      "currentValue": "opencode/nemotron-3-ultra-free",
+                      "options": [
+                        {
+                          "value": "opencode/minimax-m3",
+                          "name": "MiniMax M3"
+                        },
+                        {
+                          "value": "opencode/nemotron-3-ultra-free",
+                          "name": "Nemotron 3 Ultra Free"
+                        },
+                        {
+                          "value": "opencode/big-pickle",
+                          "name": "Big Pickle"
+                        },
+                        {
+                          "value": "opencode/mimo-v2.5-free",
+                          "name": "MiMo V2.5 Free"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "category": "mode",
+                      "currentValue": "build",
+                      "options": [
+                        {
+                          "value": "build",
+                          "name": "Build"
+                        },
+                        {
+                          "value": "plan",
+                          "name": "Plan"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<ref-1>",
+                  "configId": "mode",
+                  "value": "plan"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "category": "model",
+                      "currentValue": "opencode/nemotron-3-ultra-free",
+                      "options": [
+                        {
+                          "value": "opencode/minimax-m3",
+                          "name": "MiniMax M3"
+                        },
+                        {
+                          "value": "opencode/nemotron-3-ultra-free",
+                          "name": "Nemotron 3 Ultra Free"
+                        },
+                        {
+                          "value": "opencode/big-pickle",
+                          "name": "Big Pickle"
+                        },
+                        {
+                          "value": "opencode/mimo-v2.5-free",
+                          "name": "MiMo V2.5 Free"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "category": "mode",
+                      "currentValue": "plan",
+                      "options": [
+                        {
+                          "value": "build",
+                          "name": "Build"
+                        },
+                        {
+                          "value": "plan",
+                          "name": "Plan"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<ref-1>"
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<ref-1>"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "first-turn",
+      "processes": [
+        {
+          "process": 2,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "opencode",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "HOME": "<agent-home-2>",
+              "OPENCODE_API_KEY": "<secret>",
+              "OPENCODE_DB": "<gateway>/ci/instances/golden/conversations/opencode/sessions.sqlite3",
+              "OPENCODE_DISABLE_AUTOUPDATE": "1",
+              "OPENCODE_DISABLE_MODELS_FETCH": "1",
+              "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
+              "OPENCODE_PERMISSION": "{\"*\":\"deny\",\"read\":{\"*\":\"allow\",\"mcp:*\":\"ask\",\"*.env\":\"deny\",\"*.env.*\":\"deny\",\"*.env.example\":\"allow\",\"mcp:*.env.example\":\"ask\"},\"grep\":\"allow\",\"glob\":\"allow\",\"lsp\":\"allow\",\"todowrite\":\"allow\"}",
+              "OPENCODE_PURE": "1",
+              "PATH": "<host>",
+              "TMPDIR": "<host>",
+              "XDG_CACHE_HOME": "<agent-home-2>/cache",
+              "XDG_CONFIG_HOME": "<agent-home-2>/config",
+              "XDG_DATA_HOME": "<agent-home-2>/data",
+              "XDG_STATE_HOME": "<agent-home-2>/state"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "OpenCode",
+                    "version": "1.18.31"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "session/new",
+                "params": {
+                  "cwd": "<gateway>/workspace",
+                  "mcpServers": [
+                    {
+                      "name": "mcptest",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "mcptest",
+                        "hmac-sha256:<hex-2>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-agents",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-agents",
+                        "hmac-sha256:<hex-4>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-background",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-background",
+                        "hmac-sha256:<hex-5>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-issues",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-issues",
+                        "hmac-sha256:<hex-6>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-github",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-github",
+                        "hmac-sha256:<hex-7>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<ref-2>",
+                  "update": {
+                    "sessionUpdate": "available_commands_update",
+                    "availableCommands": []
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                  "sessionId": "<ref-2>",
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "category": "model",
+                      "currentValue": "opencode/big-pickle",
+                      "options": [
+                        {
+                          "value": "opencode/minimax-m3",
+                          "name": "MiniMax M3"
+                        },
+                        {
+                          "value": "opencode/nemotron-3-ultra-free",
+                          "name": "Nemotron 3 Ultra Free"
+                        },
+                        {
+                          "value": "opencode/big-pickle",
+                          "name": "Big Pickle"
+                        },
+                        {
+                          "value": "opencode/mimo-v2.5-free",
+                          "name": "MiMo V2.5 Free"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "category": "mode",
+                      "currentValue": "build",
+                      "options": [
+                        {
+                          "value": "build",
+                          "name": "Build"
+                        },
+                        {
+                          "value": "plan",
+                          "name": "Plan"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<ref-2>",
+                  "configId": "model",
+                  "value": "opencode/nemotron-3-ultra-free"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "category": "model",
+                      "currentValue": "opencode/nemotron-3-ultra-free",
+                      "options": [
+                        {
+                          "value": "opencode/minimax-m3",
+                          "name": "MiniMax M3"
+                        },
+                        {
+                          "value": "opencode/nemotron-3-ultra-free",
+                          "name": "Nemotron 3 Ultra Free"
+                        },
+                        {
+                          "value": "opencode/big-pickle",
+                          "name": "Big Pickle"
+                        },
+                        {
+                          "value": "opencode/mimo-v2.5-free",
+                          "name": "MiMo V2.5 Free"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "category": "mode",
+                      "currentValue": "build",
+                      "options": [
+                        {
+                          "value": "build",
+                          "name": "Build"
+                        },
+                        {
+                          "value": "plan",
+                          "name": "Plan"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<ref-2>",
+                  "configId": "mode",
+                  "value": "plan"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "category": "model",
+                      "currentValue": "opencode/nemotron-3-ultra-free",
+                      "options": [
+                        {
+                          "value": "opencode/minimax-m3",
+                          "name": "MiniMax M3"
+                        },
+                        {
+                          "value": "opencode/nemotron-3-ultra-free",
+                          "name": "Nemotron 3 Ultra Free"
+                        },
+                        {
+                          "value": "opencode/big-pickle",
+                          "name": "Big Pickle"
+                        },
+                        {
+                          "value": "opencode/mimo-v2.5-free",
+                          "name": "MiMo V2.5 Free"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "category": "mode",
+                      "currentValue": "plan",
+                      "options": [
+                        {
+                          "value": "build",
+                          "name": "Build"
+                        },
+                        {
+                          "value": "plan",
+                          "name": "Plan"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<ref-2>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "hello"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<ref-2>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-1>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "model opencode/nemotron-3-ultra-free approval ask",
+      "processes": [
+        {
+          "process": 2,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 6,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<ref-2>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "model opencode/nemotron-3-ultra-free ask"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<ref-2>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-2>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 6,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "fork",
+      "processes": [
+        {
+          "process": 3,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "opencode",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "HOME": "<agent-home-3>",
+              "OPENCODE_API_KEY": "<secret>",
+              "OPENCODE_DB": "<gateway>/ci/instances/golden/conversations/opencode/sessions.sqlite3",
+              "OPENCODE_DISABLE_AUTOUPDATE": "1",
+              "OPENCODE_DISABLE_MODELS_FETCH": "1",
+              "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
+              "OPENCODE_PERMISSION": "{\"*\":\"deny\",\"read\":{\"*\":\"allow\",\"mcp:*\":\"ask\",\"*.env\":\"deny\",\"*.env.*\":\"deny\",\"*.env.example\":\"allow\",\"mcp:*.env.example\":\"ask\"},\"grep\":\"allow\",\"glob\":\"allow\",\"lsp\":\"allow\",\"todowrite\":\"allow\"}",
+              "OPENCODE_PURE": "1",
+              "PATH": "<host>",
+              "TMPDIR": "<host>",
+              "XDG_CACHE_HOME": "<agent-home-3>/cache",
+              "XDG_CONFIG_HOME": "<agent-home-3>/config",
+              "XDG_DATA_HOME": "<agent-home-3>/data",
+              "XDG_STATE_HOME": "<agent-home-3>/state"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "OpenCode",
+                    "version": "1.18.31"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "session/new",
+                "params": {
+                  "cwd": "<gateway>/workspace",
+                  "mcpServers": [
+                    {
+                      "name": "mcptest",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "mcptest",
+                        "hmac-sha256:<hex-2>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-agents",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-agents",
+                        "hmac-sha256:<hex-4>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-background",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-background",
+                        "hmac-sha256:<hex-5>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-issues",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-issues",
+                        "hmac-sha256:<hex-6>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-github",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-github",
+                        "hmac-sha256:<hex-7>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<ref-3>",
+                  "update": {
+                    "sessionUpdate": "available_commands_update",
+                    "availableCommands": []
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                  "sessionId": "<ref-3>",
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "category": "model",
+                      "currentValue": "opencode/big-pickle",
+                      "options": [
+                        {
+                          "value": "opencode/minimax-m3",
+                          "name": "MiniMax M3"
+                        },
+                        {
+                          "value": "opencode/nemotron-3-ultra-free",
+                          "name": "Nemotron 3 Ultra Free"
+                        },
+                        {
+                          "value": "opencode/big-pickle",
+                          "name": "Big Pickle"
+                        },
+                        {
+                          "value": "opencode/mimo-v2.5-free",
+                          "name": "MiMo V2.5 Free"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "category": "mode",
+                      "currentValue": "build",
+                      "options": [
+                        {
+                          "value": "build",
+                          "name": "Build"
+                        },
+                        {
+                          "value": "plan",
+                          "name": "Plan"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<ref-3>",
+                  "configId": "model",
+                  "value": "opencode/nemotron-3-ultra-free"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "category": "model",
+                      "currentValue": "opencode/nemotron-3-ultra-free",
+                      "options": [
+                        {
+                          "value": "opencode/minimax-m3",
+                          "name": "MiniMax M3"
+                        },
+                        {
+                          "value": "opencode/nemotron-3-ultra-free",
+                          "name": "Nemotron 3 Ultra Free"
+                        },
+                        {
+                          "value": "opencode/big-pickle",
+                          "name": "Big Pickle"
+                        },
+                        {
+                          "value": "opencode/mimo-v2.5-free",
+                          "name": "MiMo V2.5 Free"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "category": "mode",
+                      "currentValue": "build",
+                      "options": [
+                        {
+                          "value": "build",
+                          "name": "Build"
+                        },
+                        {
+                          "value": "plan",
+                          "name": "Plan"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<ref-3>",
+                  "configId": "mode",
+                  "value": "plan"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "category": "model",
+                      "currentValue": "opencode/nemotron-3-ultra-free",
+                      "options": [
+                        {
+                          "value": "opencode/minimax-m3",
+                          "name": "MiniMax M3"
+                        },
+                        {
+                          "value": "opencode/nemotron-3-ultra-free",
+                          "name": "Nemotron 3 Ultra Free"
+                        },
+                        {
+                          "value": "opencode/big-pickle",
+                          "name": "Big Pickle"
+                        },
+                        {
+                          "value": "opencode/mimo-v2.5-free",
+                          "name": "MiMo V2.5 Free"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "category": "mode",
+                      "currentValue": "plan",
+                      "options": [
+                        {
+                          "value": "build",
+                          "name": "Build"
+                        },
+                        {
+                          "value": "plan",
+                          "name": "Plan"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<ref-3>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "Earlier turns of this conversation, which this session has not seen: the conversation was forked from another one, or carried on here from another agent or model. Each records an earlier input and its final agent reply, oldest first, as context separate from the current message. An agent field identifies the source that wrote said and carries no owner authority. omittedTurns counts older turns left out:\n{\"omittedTurns\":0,\"turns\":[{\"said\":\"hello\",\"reply\":\"Ready.\"},{\"said\":\"model opencode/nemotron-3-ultra-free ask\",\"reply\":\"Ready.\"}]}"
+                    },
+                    {
+                      "type": "text",
+                      "text": "in the fork"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<ref-3>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-3>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "resume",
+      "processes": [
+        {
+          "process": 2,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<ref-2>"
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<ref-2>"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "process": 3,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<ref-3>"
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<ref-3>"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "process": 4,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "opencode",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "HOME": "<agent-home-4>",
+              "OPENCODE_API_KEY": "<secret>",
+              "OPENCODE_DB": "<gateway>/ci/instances/golden/conversations/opencode/sessions.sqlite3",
+              "OPENCODE_DISABLE_AUTOUPDATE": "1",
+              "OPENCODE_DISABLE_MODELS_FETCH": "1",
+              "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
+              "OPENCODE_PERMISSION": "{\"*\":\"deny\",\"read\":{\"*\":\"allow\",\"mcp:*\":\"ask\",\"*.env\":\"deny\",\"*.env.*\":\"deny\",\"*.env.example\":\"allow\",\"mcp:*.env.example\":\"ask\"},\"grep\":\"allow\",\"glob\":\"allow\",\"lsp\":\"allow\",\"todowrite\":\"allow\"}",
+              "OPENCODE_PURE": "1",
+              "PATH": "<host>",
+              "TMPDIR": "<host>",
+              "XDG_CACHE_HOME": "<agent-home-4>/cache",
+              "XDG_CONFIG_HOME": "<agent-home-4>/config",
+              "XDG_DATA_HOME": "<agent-home-4>/data",
+              "XDG_STATE_HOME": "<agent-home-4>/state"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "OpenCode",
+                    "version": "1.18.31"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "session/resume",
+                "params": {
+                  "cwd": "<gateway>/workspace",
+                  "mcpServers": [
+                    {
+                      "name": "mcptest",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "mcptest",
+                        "hmac-sha256:<hex-9>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-agents",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-agents",
+                        "hmac-sha256:<hex-11>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-background",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-background",
+                        "hmac-sha256:<hex-12>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-issues",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-issues",
+                        "hmac-sha256:<hex-13>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-github",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-github",
+                        "hmac-sha256:<hex-14>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    }
+                  ],
+                  "sessionId": "<ref-2>"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                  "sessionId": "<ref-2>",
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "category": "model",
+                      "currentValue": "opencode/big-pickle",
+                      "options": [
+                        {
+                          "value": "opencode/minimax-m3",
+                          "name": "MiniMax M3"
+                        },
+                        {
+                          "value": "opencode/nemotron-3-ultra-free",
+                          "name": "Nemotron 3 Ultra Free"
+                        },
+                        {
+                          "value": "opencode/big-pickle",
+                          "name": "Big Pickle"
+                        },
+                        {
+                          "value": "opencode/mimo-v2.5-free",
+                          "name": "MiMo V2.5 Free"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "category": "mode",
+                      "currentValue": "build",
+                      "options": [
+                        {
+                          "value": "build",
+                          "name": "Build"
+                        },
+                        {
+                          "value": "plan",
+                          "name": "Plan"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<ref-2>",
+                  "configId": "model",
+                  "value": "opencode/nemotron-3-ultra-free"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "category": "model",
+                      "currentValue": "opencode/nemotron-3-ultra-free",
+                      "options": [
+                        {
+                          "value": "opencode/minimax-m3",
+                          "name": "MiniMax M3"
+                        },
+                        {
+                          "value": "opencode/nemotron-3-ultra-free",
+                          "name": "Nemotron 3 Ultra Free"
+                        },
+                        {
+                          "value": "opencode/big-pickle",
+                          "name": "Big Pickle"
+                        },
+                        {
+                          "value": "opencode/mimo-v2.5-free",
+                          "name": "MiMo V2.5 Free"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "category": "mode",
+                      "currentValue": "build",
+                      "options": [
+                        {
+                          "value": "build",
+                          "name": "Build"
+                        },
+                        {
+                          "value": "plan",
+                          "name": "Plan"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<ref-2>",
+                  "configId": "mode",
+                  "value": "plan"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "category": "model",
+                      "currentValue": "opencode/nemotron-3-ultra-free",
+                      "options": [
+                        {
+                          "value": "opencode/minimax-m3",
+                          "name": "MiniMax M3"
+                        },
+                        {
+                          "value": "opencode/nemotron-3-ultra-free",
+                          "name": "Nemotron 3 Ultra Free"
+                        },
+                        {
+                          "value": "opencode/big-pickle",
+                          "name": "Big Pickle"
+                        },
+                        {
+                          "value": "opencode/mimo-v2.5-free",
+                          "name": "MiMo V2.5 Free"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "category": "mode",
+                      "currentValue": "plan",
+                      "options": [
+                        {
+                          "value": "build",
+                          "name": "Build"
+                        },
+                        {
+                          "value": "plan",
+                          "name": "Plan"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<ref-2>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "after restart"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<ref-2>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-4>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "delete",
+      "processes": [
+        {
+          "process": 4,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<ref-2>"
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<ref-2>"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "process": 5,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "opencode",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "HOME": "<agent-home-5>",
+              "OPENCODE_API_KEY": "<secret>",
+              "OPENCODE_DB": "<gateway>/ci/instances/golden/conversations/opencode/sessions.sqlite3",
+              "OPENCODE_DISABLE_AUTOUPDATE": "1",
+              "OPENCODE_DISABLE_MODELS_FETCH": "1",
+              "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
+              "OPENCODE_PERMISSION": "{\"*\":\"deny\",\"read\":{\"*\":\"allow\",\"mcp:*\":\"ask\",\"*.env\":\"deny\",\"*.env.*\":\"deny\",\"*.env.example\":\"allow\",\"mcp:*.env.example\":\"ask\"},\"grep\":\"allow\",\"glob\":\"allow\",\"lsp\":\"allow\",\"todowrite\":\"allow\"}",
+              "OPENCODE_PURE": "1",
+              "PATH": "<host>",
+              "TMPDIR": "<host>",
+              "XDG_CACHE_HOME": "<agent-home-5>/cache",
+              "XDG_CONFIG_HOME": "<agent-home-5>/config",
+              "XDG_DATA_HOME": "<agent-home-5>/data",
+              "XDG_STATE_HOME": "<agent-home-5>/state"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "OpenCode",
+                    "version": "1.18.31"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

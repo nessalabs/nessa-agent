@@ -19,7 +19,7 @@ import {
 // Setup owns what an agent is called and how its mark is drawn. These two
 // modules are imported directly, not through the onboarding barrel, which also
 // carries the setup gate and with it the host.
-import { AGENT_CHOICES } from "../../onboarding/model/onboarding"
+import { agentChoice } from "../../onboarding/model/onboarding"
 import { AgentMark } from "../../onboarding/ui/agent-mark"
 import type { Conversation, ConversationLease } from "../model"
 
@@ -73,7 +73,7 @@ function ConversationFacts({ conversation }: { conversation: Conversation }) {
   const remote = conversation.remote
   const runtime = remote?.runtime
   // Narrowed by asking setup's list, which owns what an agent is called.
-  const agent = AGENT_CHOICES.find((choice) => choice.id === runtime?.agent)
+  const agent = runtime?.agent === undefined ? undefined : agentChoice(runtime.agent)
   return (
     <div className="flex flex-col gap-7 pb-4">
       {runtime ? (

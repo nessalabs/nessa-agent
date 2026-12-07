@@ -164,7 +164,7 @@ from Nessa, not maintained as a second policy in the probe.
 | REPL, Workflow, Artifact, SendFeedback | Already absent | Remained absent in those modes |
 
 The existing Rust adapter wire suite also passed on macOS: `cargo test -p
-nessa-sdk --lib infrastructure::claude_acp::tools::wire::tests:: -- --nocapture`
+nessa-sdk --lib infrastructure::acp::vendors::claude::tools::wire::tests:: -- --nocapture`
 ran **10 tests, 10 passed**, including
 `execution_and_escaping_tools_are_denied_even_though_admission_is_open`, which
 checks each current deny-list entry's local rejection. That proves the local

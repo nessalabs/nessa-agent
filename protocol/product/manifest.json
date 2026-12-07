@@ -57,7 +57,7 @@
       "result": ["IssuedCredentialResult", "ExistingCredentialResult"]
     },
     "credential.list": {
-      "params": null,
+      "params": "CredentialListParams",
       "grant": "credential.manage",
       "lane": "requests",
       "result": "CredentialListResult"
@@ -381,6 +381,12 @@
       "grant": "server.read",
       "lane": "requests",
       "result": "AgentsListResult"
+    },
+    "agents.describe": {
+      "params": null,
+      "grant": "server.read",
+      "lane": "requests",
+      "result": "AgentsDescribeResult"
     },
     "agents.setNativeHooks": {
       "params": "AgentsSetNativeHooksParams",
@@ -829,7 +835,7 @@
       "result": "DirectoryRevokeResult"
     },
     "directory.grants": {
-      "params": null,
+      "params": "DirectoryGrantsParams",
       "grant": "credential.manage",
       "lane": "requests",
       "result": "DirectoryGrantsResult"

@@ -3,7 +3,11 @@ import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { TerminalResumeSettings, TerminalResumeState } from "@nessa/client"
+import {
+  productBounds,
+  type TerminalResumeSettings,
+  type TerminalResumeState,
+} from "@nessa/client"
 import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
 import { RuleRefused } from "../model/terminal-resume"
 import { TerminalResumeRows } from "./terminal-resume-rows"
@@ -40,6 +44,7 @@ function keeping(start: TerminalResumeState) {
         throw new RuleRefused("program")
       kept = {
         settings,
+        more: settings.enabled && kept.more,
         saved: settings.enabled
           ? kept.saved.map((saved) => ({
               ...saved,
@@ -89,6 +94,7 @@ const button = (text: string) =>
 
 const off: TerminalResumeState = {
   settings: { enabled: false, rules: [] },
+  more: false,
   saved: [],
 }
 
@@ -96,6 +102,7 @@ it("is off until the person turns it on, and says nothing comes back without a r
   const gateway = keeping(off)
   await draw(gateway)
   expect(toggle()?.getAttribute("aria-checked")).toBe("false")
+  expect(container.textContent).not.toContain("Older kept programs are hidden.")
   act(() => toggle()?.click())
   await settle()
   expect(gateway.set).toHaveBeenCalledWith({ enabled: true, rules: [] })
@@ -140,9 +147,29 @@ it("says why the gateway refused a rule and keeps it to fix", async () => {
   expect(container.querySelector("[data-terminal-resume-rule]")).toBeNull()
 })
 
+it("shows the overflow notice with a full page of kept programs", async () => {
+  const saved = Array.from(
+    { length: productBounds.maxSavedTerminalPrograms },
+    (_, index) => ({
+      terminalId: `t_${index.toString(16).padStart(32, "0")}`,
+      title: "zsh",
+      command: "nvim",
+      savedAtMs: index,
+      comesBack: false,
+      open: false,
+    }),
+  )
+  await draw(keeping({ settings: { enabled: true, rules: [] }, more: true, saved }))
+  expect(container.textContent).toContain("Older kept programs are hidden.")
+  expect(container.querySelectorAll("[data-terminal-resume-kept]")).toHaveLength(
+    saved.length,
+  )
+})
+
 it("lists kept programs, whether each comes back, and forgets one", async () => {
   const gateway = keeping({
     settings: { enabled: true, rules: [{ program: "nvim", action: "allow" }] },
+    more: false,
     saved: [
       {
         terminalId: "t_1",

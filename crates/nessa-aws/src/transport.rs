@@ -55,7 +55,7 @@ fn error_kind(error: &reqwest::Error) -> String {
     kind.to_owned()
 }
 
-pub struct SignedPost {
+pub struct SignedCalls {
     client: reqwest::Client,
     service: String,
     endpoint: String,
@@ -97,7 +97,7 @@ async fn read_within(
     Ok(body)
 }
 
-impl SignedPost {
+impl SignedCalls {
     pub fn new(
         service: &str,
         endpoint: &str,
@@ -140,6 +140,36 @@ impl SignedPost {
         target: Option<&str>,
         body: &[u8],
     ) -> Result<Answered, SendError> {
+        self.send(
+            call,
+            &Sent {
+                method: reqwest::Method::POST,
+                path: "/",
+                query: "",
+                content_type: Some(content_type),
+                target,
+                body,
+            },
+        )
+        .await
+    }
+
+    pub async fn get(&self, call: &str, path: &str, query: &str) -> Result<Answered, SendError> {
+        self.send(
+            call,
+            &Sent {
+                method: reqwest::Method::GET,
+                path,
+                query,
+                content_type: None,
+                target: None,
+                body: &[],
+            },
+        )
+        .await
+    }
+
+    async fn send(&self, call: &str, sent: &Sent<'_>) -> Result<Answered, SendError> {
         let keys = self
             .credentials
             .keys()
@@ -148,11 +178,13 @@ impl SignedPost {
         let amz_date = sigv4::amz_date(i64::try_from(wall_ms() / 1000).unwrap_or(i64::MAX))
             .ok_or(SendError::Clock)?;
         let mut headers = vec![
-            ("content-type", content_type),
             ("host", self.host.as_str()),
             ("x-amz-date", amz_date.as_str()),
         ];
-        if let Some(target) = target {
+        if let Some(content_type) = sent.content_type {
+            headers.push(("content-type", content_type));
+        }
+        if let Some(target) = sent.target {
             headers.push(("x-amz-target", target));
         }
         if let Some(token) = &keys.session_token {
@@ -167,18 +199,25 @@ impl SignedPost {
                 amz_date: &amz_date,
             },
             &Request {
-                method: "POST",
-                path: "/",
-                query: "",
+                method: sent.method.as_str(),
+                path: sent.path,
+                query: sent.query,
                 headers: &headers,
-                payload: body,
+                payload: sent.body,
             },
         );
+        let asked = if sent.query.is_empty() {
+            format!("{}{}", self.endpoint, sent.path)
+        } else {
+            format!("{}{}?{}", self.endpoint, sent.path, sent.query)
+        };
         let mut request = self
             .client
-            .post(format!("{}/", self.endpoint))
-            .header("authorization", authorization)
-            .body(body.to_vec());
+            .request(sent.method.clone(), asked)
+            .header("authorization", authorization);
+        if !sent.body.is_empty() || sent.method == reqwest::Method::POST {
+            request = request.body(sent.body.to_vec());
+        }
         for (name, value) in headers {
             if name != "host" {
                 request = request.header(name, value);
@@ -199,6 +238,15 @@ impl SignedPost {
         tracing::debug!(service = self.service, call, status, "aws call");
         Ok(Answered { status, body })
     }
+}
+
+struct Sent<'a> {
+    method: reqwest::Method,
+    path: &'a str,
+    query: &'a str,
+    content_type: Option<&'a str>,
+    target: Option<&'a str>,
+    body: &'a [u8],
 }
 
 #[cfg(test)]

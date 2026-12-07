@@ -91,12 +91,7 @@ impl ToolPolicyEvaluator for CedarToolPolicyEvaluator {
 
 /// Who named a tool, as `tools.cedar` compares it.
 fn source(source: ToolSource) -> &'static str {
-    match source {
-        ToolSource::Claude => "claude",
-        ToolSource::Codex => "codex",
-        ToolSource::OpenCode => "opencode",
-        ToolSource::Gateway => "gateway",
-    }
+    source.name()
 }
 
 #[cfg(test)]

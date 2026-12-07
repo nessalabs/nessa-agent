@@ -240,6 +240,7 @@ pub struct ProductSessionReady {
     pub audience_id: String,
     #[serde(deserialize_with = "Option::deserialize")]
     pub expires_at: Option<u64>,
+    pub complete: bool,
     pub grants: Vec<CredentialGrantDto>,
     pub methods: Vec<String>,
 }
@@ -256,7 +257,10 @@ pub struct CredentialIssueParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CredentialListParams {}
+pub struct CredentialListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CredentialRevokeParams {
@@ -279,6 +283,8 @@ pub struct ExistingCredentialResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CredentialListResult {
     pub credentials: Vec<CredentialMetadataDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1392,6 +1398,8 @@ pub struct ConversationMessage {
     pub required_work_failed: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage_limit: Option<ConversationUsageLimit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget_exhausted: Option<ConversationBudgetExhausted>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn_facts: Option<ConversationTurnFacts>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2925,6 +2933,7 @@ pub struct McpServersAuthorizationHeldDetails {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersListResult {
+    pub complete: bool,
     pub revision: String,
     pub servers: Vec<McpServerListEntry>,
 }
@@ -3309,6 +3318,45 @@ pub struct AgentsListResult {
 pub struct AgentsNativeHooks {
     pub claude: NativeHooksChoice,
     pub codex: NativeHooksChoice,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentsDescribeResult {
+    pub agents: Vec<AgentDescription>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentDescription {
+    pub name: String,
+    pub display_name: String,
+    pub needs_sign_in: bool,
+    pub account_kinds: Vec<AgentAccountKind>,
+    pub credential: String,
+    pub native_hooks: bool,
+    pub has_mock: bool,
+    pub terminal_sign_in: String,
+    pub usage_limits: bool,
+    pub offered_at_setup: bool,
+    pub catalog_provider: String,
+    pub asks_before_every_tool: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentAccountKind {
+    #[serde(rename = "default")]
+    Default,
+    #[serde(rename = "folder")]
+    Folder,
+    #[serde(rename = "apiKey")]
+    ApiKey,
+}
+impl AgentAccountKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Folder => "folder",
+            Self::ApiKey => "apiKey",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3758,6 +3806,7 @@ pub struct PairingCreateResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PairingPendingResult {
+    pub complete: bool,
     pub items: Vec<PairingOwnerStatus>,
 }
 #[derive(Deserialize, Serialize)]
@@ -5914,8 +5963,6 @@ pub struct AwsSetupBeginParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AwsSetupForm {
     pub gateway_address: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hosted_zone_id: Option<String>,
     pub admin_email: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -5947,6 +5994,9 @@ pub struct AwsSetupGatewayParams {
 pub struct AwsSetupGatewayResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub point_at: Option<String>,
+    pub recorded: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum CloudBoxState {
@@ -6010,6 +6060,7 @@ pub struct CloudBoxRenameParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CloudBoxesListResult {
+    pub complete: bool,
     pub boxes: Vec<CloudBoxSummary>,
 }
 #[derive(Deserialize, Serialize)]
@@ -6483,6 +6534,7 @@ pub struct TerminalSavedProgram {
 pub struct TerminalResumeState {
     pub settings: TerminalResumeSettings,
     pub saved: Vec<TerminalSavedProgram>,
+    pub more: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -7316,8 +7368,16 @@ pub struct DirectoryGrant {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryGrantsParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DirectoryGrantsResult {
     pub grants: Vec<DirectoryGrant>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -8065,6 +8125,8 @@ pub struct ConversationSetProfileParams {
     pub conversation_id: String,
     pub request_id: String,
     pub profile_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub if_unbound: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -8458,6 +8520,12 @@ pub const MAX_RECORD_PAGE_PAYLOAD_BYTES: usize = 65546;
 /// Published bound from the product schema.
 pub const MAX_RECORD_RESPONSE_BYTES: usize = 131072;
 /// Published bound from the product schema.
+pub const MAX_SAVED_TERMINAL_PROGRAMS: usize = 64;
+/// Published bound from the product schema.
+pub const MAX_LISTED_CREDENTIALS: usize = 1000;
+/// Published bound from the product schema.
+pub const MAX_LISTED_DIRECTORY_GRANTS: usize = 1000;
+/// Published bound from the product schema.
 pub const MAX_SHARE_PAGE: usize = 8;
 /// Published bound from the product schema.
 pub const MAX_REVIEW_RANGE_BYTES: usize = 32768;
@@ -8553,6 +8621,7 @@ pub mod product_method {
     pub const ATTACHMENT_BEGIN: &str = "attachment.begin";
     pub const ATTACHMENT_WRITE: &str = "attachment.write";
     pub const AGENTS_LIST: &str = "agents.list";
+    pub const AGENTS_DESCRIBE: &str = "agents.describe";
     pub const AGENTS_SET_NATIVE_HOOKS: &str = "agents.setNativeHooks";
     pub const AGENTS_SUBSCRIBE: &str = "agents.subscribe";
     pub const AGENTS_UNSUBSCRIBE: &str = "agents.unsubscribe";
@@ -8965,15 +9034,18 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
                 || field
                     .as_u64()
                     .is_some_and(|number| number <= 9007199254740991)
+        }) && object.get("complete").is_some_and(|field| {
+            let _ = field;
+            field.as_bool() == Some(true)
         }) && object.get("grants").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 16 && items.iter().all(wire_shape_product_grant)
+                items.len() <= 65536 && items.iter().all(wire_shape_product_grant)
             })
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 274
+                items.len() <= 275
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -8990,6 +9062,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
                 "credentialId",
                 "audienceId",
                 "expiresAt",
+                "complete",
                 "grants",
                 "methods",
             ]
@@ -9059,6 +9132,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "attachment.begin",
     "attachment.write",
     "agents.list",
+    "agents.describe",
     "agents.setNativeHooks",
     "agents.subscribe",
     "agents.unsubscribe",
@@ -9462,6 +9536,8 @@ pub enum ProductMethod {
     AttachmentWrite,
     /// `agents.list`
     AgentsList,
+    /// `agents.describe`
+    AgentsDescribe,
     /// `agents.setNativeHooks`
     AgentsSetNativeHooks,
     /// `agents.subscribe`
@@ -9956,6 +10032,7 @@ impl ProductMethod {
         ProductMethod::AttachmentBegin,
         ProductMethod::AttachmentWrite,
         ProductMethod::AgentsList,
+        ProductMethod::AgentsDescribe,
         ProductMethod::AgentsSetNativeHooks,
         ProductMethod::AgentsSubscribe,
         ProductMethod::AgentsUnsubscribe,
@@ -10239,6 +10316,7 @@ impl ProductMethod {
             "attachment.begin" => Some(ProductMethod::AttachmentBegin),
             "attachment.write" => Some(ProductMethod::AttachmentWrite),
             "agents.list" => Some(ProductMethod::AgentsList),
+            "agents.describe" => Some(ProductMethod::AgentsDescribe),
             "agents.setNativeHooks" => Some(ProductMethod::AgentsSetNativeHooks),
             "agents.subscribe" => Some(ProductMethod::AgentsSubscribe),
             "agents.unsubscribe" => Some(ProductMethod::AgentsUnsubscribe),
@@ -10525,6 +10603,7 @@ impl ProductMethod {
             ProductMethod::AttachmentBegin => "attachment.begin",
             ProductMethod::AttachmentWrite => "attachment.write",
             ProductMethod::AgentsList => "agents.list",
+            ProductMethod::AgentsDescribe => "agents.describe",
             ProductMethod::AgentsSetNativeHooks => "agents.setNativeHooks",
             ProductMethod::AgentsSubscribe => "agents.subscribe",
             ProductMethod::AgentsUnsubscribe => "agents.unsubscribe",
@@ -10809,6 +10888,7 @@ impl ProductMethod {
             ProductMethod::AttachmentBegin => Some("conversation.write"),
             ProductMethod::AttachmentWrite => Some("conversation.write"),
             ProductMethod::AgentsList => Some("server.read"),
+            ProductMethod::AgentsDescribe => Some("server.read"),
             ProductMethod::AgentsSetNativeHooks => Some("credential.manage"),
             ProductMethod::AgentsSubscribe => Some("server.read"),
             ProductMethod::AgentsUnsubscribe => Some("server.read"),
@@ -11092,6 +11172,7 @@ impl ProductMethod {
             ProductMethod::AttachmentBegin => false,
             ProductMethod::AttachmentWrite => false,
             ProductMethod::AgentsList => false,
+            ProductMethod::AgentsDescribe => false,
             ProductMethod::AgentsSetNativeHooks => false,
             ProductMethod::AgentsSubscribe => false,
             ProductMethod::AgentsUnsubscribe => false,
@@ -11373,6 +11454,7 @@ impl ProductMethod {
             ProductMethod::AttachmentBegin => ProductLane::UploadBegins,
             ProductMethod::AttachmentWrite => ProductLane::Requests,
             ProductMethod::AgentsList => ProductLane::Requests,
+            ProductMethod::AgentsDescribe => ProductLane::Requests,
             ProductMethod::AgentsSetNativeHooks => ProductLane::Requests,
             ProductMethod::AgentsSubscribe => ProductLane::Requests,
             ProductMethod::AgentsUnsubscribe => ProductLane::Requests,
@@ -11661,6 +11743,7 @@ impl ProductMethod {
             ProductMethod::AttachmentBegin => Some(&["AttachmentBeginResult"]),
             ProductMethod::AttachmentWrite => Some(&["AttachmentWriteResult"]),
             ProductMethod::AgentsList => Some(&["AgentsListResult"]),
+            ProductMethod::AgentsDescribe => Some(&["AgentsDescribeResult"]),
             ProductMethod::AgentsSetNativeHooks => Some(&["AgentsSetNativeHooksResult"]),
             ProductMethod::AgentsSubscribe => Some(&["ConversationSubscribeResult"]),
             ProductMethod::AgentsUnsubscribe => Some(&["ConversationSubscribeResult"]),
@@ -11927,10 +12010,9 @@ impl ProductMethod {
             ProductMethod::CredentialIssue => ProductParams::CredentialIssue(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
-            ProductMethod::CredentialList => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::CredentialList,
-                _ => return Err(ParamsRefused),
-            },
+            ProductMethod::CredentialList => ProductParams::CredentialList(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::CredentialRevoke => ProductParams::CredentialRevoke(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -12092,6 +12174,10 @@ impl ProductMethod {
             ),
             ProductMethod::AgentsList => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::AgentsList,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::AgentsDescribe => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::AgentsDescribe,
                 _ => return Err(ParamsRefused),
             },
             ProductMethod::AgentsSetNativeHooks => ProductParams::AgentsSetNativeHooks(
@@ -12339,10 +12425,9 @@ impl ProductMethod {
             ProductMethod::DirectoryRevoke => ProductParams::DirectoryRevoke(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
-            ProductMethod::DirectoryGrants => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::DirectoryGrants,
-                _ => return Err(ParamsRefused),
-            },
+            ProductMethod::DirectoryGrants => ProductParams::DirectoryGrants(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ConversationPermissionRules => {
                 ProductParams::ConversationPermissionRules(
                     serde_json::from_value(params).map_err(|_| ParamsRefused)?,
@@ -12807,7 +12892,7 @@ pub enum ProductParams {
     ServerDrain,
     ServerReopen,
     CredentialIssue(CredentialIssueParams),
-    CredentialList,
+    CredentialList(CredentialListParams),
     CredentialRevoke(CredentialRevokeParams),
     GroupList,
     GroupMembers(GroupMembersParams),
@@ -12859,6 +12944,7 @@ pub enum ProductParams {
     AttachmentBegin(AttachmentBeginParams),
     AttachmentWrite(AttachmentWriteParams),
     AgentsList,
+    AgentsDescribe,
     AgentsSetNativeHooks(AgentsSetNativeHooksParams),
     AgentsSubscribe,
     AgentsUnsubscribe(ConversationUnsubscribeParams),
@@ -12933,7 +13019,7 @@ pub enum ProductParams {
     ConversationShares(ConversationSharesParams),
     DirectoryShare(DirectoryShareParams),
     DirectoryRevoke(DirectoryRevokeParams),
-    DirectoryGrants,
+    DirectoryGrants(DirectoryGrantsParams),
     ConversationPermissionRules(ConversationPermissionRulesParams),
     ConversationRevokePermissionRule(ConversationRevokePermissionRuleParams),
     WorkspacePublish(WorkspacePublishParams),
@@ -13088,7 +13174,7 @@ impl ProductParams {
             ProductParams::ServerDrain => ProductMethod::ServerDrain,
             ProductParams::ServerReopen => ProductMethod::ServerReopen,
             ProductParams::CredentialIssue(_) => ProductMethod::CredentialIssue,
-            ProductParams::CredentialList => ProductMethod::CredentialList,
+            ProductParams::CredentialList(_) => ProductMethod::CredentialList,
             ProductParams::CredentialRevoke(_) => ProductMethod::CredentialRevoke,
             ProductParams::GroupList => ProductMethod::GroupList,
             ProductParams::GroupMembers(_) => ProductMethod::GroupMembers,
@@ -13150,6 +13236,7 @@ impl ProductParams {
             ProductParams::AttachmentBegin(_) => ProductMethod::AttachmentBegin,
             ProductParams::AttachmentWrite(_) => ProductMethod::AttachmentWrite,
             ProductParams::AgentsList => ProductMethod::AgentsList,
+            ProductParams::AgentsDescribe => ProductMethod::AgentsDescribe,
             ProductParams::AgentsSetNativeHooks(_) => ProductMethod::AgentsSetNativeHooks,
             ProductParams::AgentsSubscribe => ProductMethod::AgentsSubscribe,
             ProductParams::AgentsUnsubscribe(_) => ProductMethod::AgentsUnsubscribe,
@@ -13232,7 +13319,7 @@ impl ProductParams {
             ProductParams::ConversationShares(_) => ProductMethod::ConversationShares,
             ProductParams::DirectoryShare(_) => ProductMethod::DirectoryShare,
             ProductParams::DirectoryRevoke(_) => ProductMethod::DirectoryRevoke,
-            ProductParams::DirectoryGrants => ProductMethod::DirectoryGrants,
+            ProductParams::DirectoryGrants(_) => ProductMethod::DirectoryGrants,
             ProductParams::ConversationPermissionRules(_) => {
                 ProductMethod::ConversationPermissionRules
             }

@@ -1,0 +1,22 @@
+[
+  {
+    "name": "claude",
+    "needsSignIn": true,
+    "providerName": "claude-acp"
+  },
+  {
+    "name": "codex",
+    "needsSignIn": true,
+    "providerName": "codex-acp"
+  },
+  {
+    "name": "opencode",
+    "needsSignIn": true,
+    "providerName": "opencode-acp"
+  },
+  {
+    "name": "kiro",
+    "needsSignIn": true,
+    "providerName": "kiro-acp"
+  }
+]

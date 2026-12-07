@@ -26,3 +26,20 @@ fn a_selected_route_cannot_turn_a_bad_relay_into_direct() {
         Some("[::1]:47651".parse().unwrap()),
     );
 }
+
+#[test]
+fn live_routes_require_positive_page_credit_and_an_explicit_relay() {
+    assert!(NativeOwnerRecordRoute::LiveDirect { pages: 0 }
+        .live_pages()
+        .is_err());
+    let route = NativeOwnerRecordRoute::LiveRelay {
+        address: "0.0.0.0:47651".into(),
+        pages: 2,
+    };
+    assert_eq!(route.live_pages().unwrap().unwrap().get(), 2);
+    assert!(route.relay().is_err());
+    assert!(NativeOwnerRecordRoute::Direct
+        .live_pages()
+        .unwrap()
+        .is_none());
+}

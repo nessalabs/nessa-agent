@@ -47,6 +47,8 @@ mod terminals;
 mod thread_report_admission;
 mod thread_reports;
 mod turn_origins;
+mod turn_outcomes;
+pub use turn_outcomes::TurnOutcomeWrite;
 mod workspace_windows;
 use self::mutation::SubmissionPermit;
 use super::background_tasks::BackgroundTarget;
@@ -2653,6 +2655,7 @@ impl ConversationService {
                                 None => service.ownership_gate(&id, &actor, Some(owner.acquisition.clone())).await
                                     .map_err(|cause| OpeningFailure { cause, holds: false })?,
                             };
+                            service.team_session_opened(&id).await;
                             let environment = service
                                 .inner
                                 .environment
@@ -3678,6 +3681,12 @@ impl ConversationService {
         Ok(live
             .and_then(|live| live.agent.active_execution_id())
             .map(|execution| execution.as_str().to_owned()))
+    }
+
+    /// Wakes an open view when a peer commits new facts for that conversation.
+    pub fn retained_transcript_publisher(&self) -> Arc<dyn Fn(&ConversationId) + Send + Sync> {
+        let changes = self.inner.live_changes.clone();
+        Arc::new(move |id| changes.publish(id))
     }
 
     /// Follow `id`'s live facts: subscribe before [`Self::read_at`], and a
@@ -7389,7 +7398,7 @@ impl ConversationService {
             if let Err(error) = self.inner.environment.erase(&id).await {
                 failures.summary.get_or_insert(error);
             }
-            if let Err(error) = self.forget_profile(&id).await {
+            if let Err(error) = self.forget_profile(&id, record.organization()).await {
                 failures.summary.get_or_insert(error);
             }
             if let Some(store) = self.inner.scheduled_messages.get() {

@@ -6,7 +6,7 @@ use std::{
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_aws::{
-    transport::{SendError, SignedPost},
+    transport::{SendError, SignedCalls},
     AwsCredentials,
 };
 use nessa_secrets::{
@@ -36,7 +36,7 @@ pub struct Kms {
 }
 
 struct Calls {
-    post: SignedPost,
+    post: SignedCalls,
 }
 
 fn plain(text: &str, allowed: &[u8]) -> bool {
@@ -135,7 +135,7 @@ impl Kms {
         let endpoint = config
             .endpoint
             .unwrap_or_else(|| format!("https://kms.{}.amazonaws.com", config.region));
-        let post = SignedPost::new(
+        let post = SignedCalls::new(
             SERVICE,
             &endpoint,
             &config.region,

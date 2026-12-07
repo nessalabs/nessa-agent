@@ -1,0 +1,114 @@
+//! The product schema, the stored credential accounts and the recorded MCP
+//! clients name agents by hand; each list must be the descriptor list, or
+//! the part of it a descriptor fact selects, so a new agent cannot be missed
+//! in one of them (design/features/agents/agent-descriptors.md, AGENT-001).
+
+use std::collections::BTreeSet;
+
+use nessa_types::agents::{self, AgentDescriptor, Credential};
+use serde_json::Value;
+
+fn schema() -> Value {
+    serde_json::from_str(include_str!("../../../protocol/product/v1.json")).unwrap()
+}
+
+fn definition(name: &str) -> Value {
+    schema()["$defs"][name].clone()
+}
+
+fn strings(values: &Value) -> BTreeSet<String> {
+    values
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|value| value.as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn keys(object: &Value) -> BTreeSet<String> {
+    object.as_object().unwrap().keys().cloned().collect()
+}
+
+fn agents_where(fact: impl Fn(&AgentDescriptor) -> bool) -> BTreeSet<String> {
+    agents::all()
+        .iter()
+        .filter(|agent| fact(agent))
+        .map(|agent| agent.name.to_owned())
+        .collect()
+}
+
+#[test]
+fn spec_agent_001_registries_match_descriptors_installable_agents() {
+    assert_eq!(
+        strings(&definition("InstallableAgent")["enum"]),
+        agents_where(|_| true)
+    );
+}
+
+#[test]
+fn spec_agent_001_registries_match_descriptors_agent_lists_hold_every_agent() {
+    for (definition_name, field) in [
+        ("AgentsListResult", "agents"),
+        ("AgentInstallOptionsResult", "agents"),
+        ("AgentsDescribeResult", "agents"),
+    ] {
+        let most = definition(definition_name)["properties"][field]["maxItems"]
+            .as_u64()
+            .unwrap();
+        assert!(
+            most >= agents::all().len() as u64,
+            "{definition_name}.{field} holds at most {most}"
+        );
+    }
+}
+
+#[test]
+fn spec_agent_001_registries_match_descriptors_native_hooks() {
+    let hooks = agents_where(|agent| agent.native_hooks);
+    assert_eq!(strings(&definition("NativeHooksAgent")["enum"]), hooks);
+    let choices = definition("AgentsNativeHooks");
+    assert_eq!(keys(&choices["properties"]), hooks);
+    assert_eq!(strings(&choices["required"]), hooks);
+}
+
+#[test]
+fn spec_agent_001_registries_match_descriptors_usage_limit_providers() {
+    assert_eq!(
+        strings(&definition("ConversationUsageLimit")["properties"]["provider"]["enum"]),
+        agents_where(|agent| agent.reports_usage_limits)
+    );
+}
+
+#[test]
+fn spec_agent_001_registries_match_descriptors_permission_sources() {
+    assert_eq!(
+        strings(&definition("PermissionRule")["properties"]["source"]["enum"]),
+        agents_where(|agent| agent.asks_before_every_tool)
+    );
+}
+
+#[test]
+fn spec_agent_001_registries_match_descriptors_credential_accounts() {
+    let accounts: Value = serde_json::from_str(include_str!(
+        "../../../protocol/defaults/agent-credentials.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        keys(&accounts["accounts"]),
+        agents_where(|agent| matches!(agent.credential, Credential::Kept { .. }))
+    );
+}
+
+#[test]
+fn spec_agent_001_registries_match_descriptors_mcp_clients() {
+    let clients: Value =
+        serde_json::from_str(include_str!("../../../scripts/agents/mcp-clients.json")).unwrap();
+    assert_eq!(keys(&clients["agents"]), agents_where(|_| true));
+}
+
+#[test]
+fn spec_agent_001_registries_match_descriptors_negative_control() {
+    let mut planted = agents_where(|agent| agent.native_hooks);
+    planted.insert("planted".to_owned());
+    assert_ne!(strings(&definition("NativeHooksAgent")["enum"]), planted);
+}

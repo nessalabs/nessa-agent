@@ -185,11 +185,12 @@ fn a_missing_credentials_file_has_no_version() {
 fn the_keychain_version_is_the_modified_date_attribute_only() {
     let attributes = "keychain: \"/Users/a/Library/Keychains/login.keychain-db\"\nattributes:\n    \"acct\"<blob>=\"a\"\n    \"mdat\"<timedate>=0x3230323631323032  \"20261202081500Z\\000\"\n    \"svce\"<blob>=\"Claude Code-credentials\"\n";
     assert_eq!(
-        super::super::claude::modified_attribute(attributes).as_deref(),
+        crate::agents::infrastructure::vendors::claude::probe::modified_attribute(attributes)
+            .as_deref(),
         Some("\"mdat\"<timedate>=0x3230323631323032  \"20261202081500Z\\000\"")
     );
     assert_eq!(
-        super::super::claude::modified_attribute("attributes:\n"),
+        crate::agents::infrastructure::vendors::claude::probe::modified_attribute("attributes:\n"),
         None
     );
 }

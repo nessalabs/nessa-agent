@@ -7,7 +7,7 @@
  */
 
 export type UsageLimitNotice = {
-  readonly provider: "claude" | "codex"
+  readonly provider: string
   readonly recovery: "timed_reset" | "user_action" | "unknown"
   /** Absolute reset instant from the gateway. Display uses this. */
   readonly resetsAtMs?: number

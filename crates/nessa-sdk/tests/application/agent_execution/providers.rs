@@ -1,3 +1,4 @@
+mod deletion;
 mod opening;
 
 use super::support::*;
@@ -216,6 +217,7 @@ pub(super) async fn provider_agent_with_review(
         artifacts: Vec::new(),
         handoffs: Vec::new(),
         plan: None,
+        turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
         notes: Vec::new(),
     };

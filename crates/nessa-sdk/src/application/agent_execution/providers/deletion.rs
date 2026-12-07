@@ -2,7 +2,7 @@
 
 use crate::application::agent_execution::agents::AgentError;
 use crate::domain::agent_execution::sessions::ExecutionSessionId;
-use std::{future::Future, pin::Pin};
+use std::{ffi::OsString, future::Future, pin::Pin, sync::Arc};
 
 /// What became of an agent's own record of a session when it was asked to
 /// delete it, through [`ProviderSessionDeleter::delete_session`].
@@ -107,6 +107,20 @@ pub trait ProviderSessionDeleter: Send + Sync {
     /// again is how to find out.
     fn delete_session(&self, session: ExecutionSessionId) -> ProviderSessionDeletionFuture<'_>;
 
+    /// As [`Self::delete_session`], with the agent launched in the native
+    /// context `environment` selects (its config home, for one): where a
+    /// host that ran the agent on this machine in a home of its own kept the
+    /// session. A binding whose context no variable selects answers
+    /// [`ProviderSessionDeletion::NotSupported`], the default, asking nothing.
+    fn delete_session_in(
+        &self,
+        session: ExecutionSessionId,
+        environment: Vec<(OsString, OsString)>,
+    ) -> ProviderSessionDeletionFuture<'_> {
+        let _ = (session, environment);
+        Box::pin(async { Ok(ProviderSessionDeletion::NotSupported) })
+    }
+
     /// Resolves once every deletion this binding started, and whose caller
     /// stopped waiting, has stopped its process and released what its launch
     /// made — or once stopping them has had its whole budget. A host awaits
@@ -128,4 +142,82 @@ pub trait ProviderSessionDeleter: Send + Sync {
     /// be asked at any time from any thread, including while `settled` runs,
     /// and must not wait.
     fn cleanup_outstanding(&self) -> bool;
+}
+
+/// Deletes a session in the native context `environment` selects and in
+/// the binding's own context at once: one binding's sessions kept in two
+/// homes, as when a host here runs a team's chats in a home of their own
+/// while a person's chats keep theirs. Both are asked together, so the whole
+/// deletion takes one exchange's budget, the one clients wait for.
+pub struct BothContexts {
+    own: Arc<dyn ProviderSessionDeleter>,
+    environment: Vec<(OsString, OsString)>,
+}
+
+impl BothContexts {
+    /// Ask `own` in `environment` and as it is.
+    pub fn new(
+        own: Arc<dyn ProviderSessionDeleter>,
+        environment: Vec<(OsString, OsString)>,
+    ) -> Self {
+        Self { own, environment }
+    }
+}
+
+/// One answer for a session asked in two homes, which can hold it in at
+/// most one: an accepted delete in either, else either's failure, else not
+/// listed when neither lists it, else not supported.
+fn either_home(
+    there: Result<ProviderSessionDeletion, AgentError>,
+    own: Result<ProviderSessionDeletion, AgentError>,
+) -> Result<ProviderSessionDeletion, AgentError> {
+    let accepted = |answer: &Result<ProviderSessionDeletion, AgentError>| {
+        matches!(
+            answer,
+            Ok(ProviderSessionDeletion::Deleted
+                | ProviderSessionDeletion::Archived
+                | ProviderSessionDeletion::Acknowledged)
+        )
+    };
+    if accepted(&there) {
+        return there;
+    }
+    if accepted(&own) {
+        return own;
+    }
+    match (there?, own?) {
+        (ProviderSessionDeletion::NotListed, ProviderSessionDeletion::NotListed) => {
+            Ok(ProviderSessionDeletion::NotListed)
+        }
+        _ => Ok(ProviderSessionDeletion::NotSupported),
+    }
+}
+
+impl ProviderSessionDeleter for BothContexts {
+    fn delete_session(&self, session: ExecutionSessionId) -> ProviderSessionDeletionFuture<'_> {
+        Box::pin(async move {
+            let (there, own) = tokio::join!(
+                self.own
+                    .delete_session_in(session.clone(), self.environment.clone()),
+                self.own.delete_session(session),
+            );
+            either_home(there, own)
+        })
+    }
+
+    fn delete_session_in(
+        &self,
+        session: ExecutionSessionId,
+        environment: Vec<(OsString, OsString)>,
+    ) -> ProviderSessionDeletionFuture<'_> {
+        self.own.delete_session_in(session, environment)
+    }
+
+    fn settled(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        self.own.settled()
+    }
+
+    fn cleanup_outstanding(&self) -> bool {
+        self.own.cleanup_outstanding()
+    }
 }

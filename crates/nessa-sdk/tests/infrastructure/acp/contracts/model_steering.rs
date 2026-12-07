@@ -11,11 +11,11 @@ use crate::domain::agent_execution::tools::ToolCallUpdate;
 use crate::domain::common::value_objects::ImageMediaType;
 use crate::domain::effective_capabilities::value_objects::EffectiveCapabilities;
 use crate::domain::model_metadata::value_objects::EffortLevel;
+use crate::infrastructure::acp::vendors::claude::sessions::profile::ClaudeProfile;
 use crate::infrastructure::acp::{
     profile::AcpProfile,
     sessions::{binding, identity},
 };
-use crate::infrastructure::claude_acp::sessions::profile::ClaudeProfile;
 use crate::infrastructure::session_storage::{InMemoryStorage, RuntimeMessageCommitClock};
 use serde_json::Value;
 
@@ -25,6 +25,9 @@ struct NativeBindingProfile {
     timing: ModelChangeTiming,
 }
 impl AcpProfile for NativeBindingProfile {
+    fn wire(&self) -> &'static dyn crate::infrastructure::acp::wire::VendorWire {
+        &crate::infrastructure::acp::wire::StandardAcp
+    }
     fn supports_steering(&self, value: &Value) -> bool {
         self.inner.supports_steering(value)
     }

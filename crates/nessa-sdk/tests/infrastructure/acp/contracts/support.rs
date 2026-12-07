@@ -14,10 +14,10 @@ pub(super) use crate::domain::agent_execution::{
 pub(super) use crate::domain::common::value_objects::TokenLimits;
 pub(super) use crate::domain::model_metadata::entities::ModelMetadata;
 pub(super) use crate::infrastructure::acp::sessions::AcpConfig;
-pub(super) use crate::infrastructure::claude_acp::sessions::ClaudeAcpProvider;
+pub(super) use crate::infrastructure::acp::vendors::claude::sessions::ClaudeAcpProvider;
+pub(super) use crate::infrastructure::acp::vendors::codex::sessions::CodexAcpProvider;
+pub(super) use crate::infrastructure::acp::vendors::opencode::sessions::OpencodeAcpProvider;
 pub(super) use crate::infrastructure::clock::manual::{ManualClock, Wait};
-pub(super) use crate::infrastructure::codex_acp::sessions::CodexAcpProvider;
-pub(super) use crate::infrastructure::opencode_acp::sessions::OpencodeAcpProvider;
 pub(super) use std::{
     collections::BTreeMap,
     path::PathBuf,

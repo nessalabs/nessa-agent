@@ -1,0 +1,2292 @@
+{
+  "agent": "codex",
+  "combinations": [
+    {
+      "model": "gpt-6-astra",
+      "modelSet": "applied",
+      "approvalMode": "ask",
+      "modeSet": "applied",
+      "status": "completed"
+    },
+    {
+      "model": "gpt-6-astra",
+      "modelSet": "applied",
+      "approvalMode": "auto",
+      "modeSet": "applied",
+      "status": "completed"
+    },
+    {
+      "model": "gpt-6-astra",
+      "modelSet": "applied",
+      "approvalMode": "full",
+      "modeSet": "applied",
+      "status": "completed"
+    },
+    {
+      "model": "gpt-5.6-sol",
+      "modelSet": "applied",
+      "approvalMode": "ask",
+      "modeSet": "applied",
+      "status": "completed"
+    }
+  ],
+  "firstStatus": "completed",
+  "resumedStatus": "completed",
+  "agentsList": {
+    "agents": [
+      {
+        "agent": "codex",
+        "defaultModel": "gpt-5.6-terra",
+        "models": [
+          {
+            "modelId": "gpt-6-astra",
+            "displayName": "GPT-6 Astra",
+            "maxContextWindowTokens": 1050000,
+            "reasoning": true,
+            "imageInput": false,
+            "approvalModes": [
+              {
+                "id": "ask",
+                "name": "Codex asks for escalation",
+                "description": "Codex may work in the workspace and requests approval for tested escalations."
+              },
+              {
+                "id": "auto",
+                "name": "Codex automatic review",
+                "description": "Codex's Guardian reviews escalations and may approve them without asking."
+              },
+              {
+                "id": "full",
+                "name": "Codex full access",
+                "description": "Codex runs in its native full-access preset without user approval requests."
+              }
+            ]
+          },
+          {
+            "modelId": "gpt-5.6-sol",
+            "displayName": "GPT-5.6 Sol",
+            "maxContextWindowTokens": 1050000,
+            "reasoning": true,
+            "imageInput": false,
+            "approvalModes": [
+              {
+                "id": "ask",
+                "name": "Codex asks for escalation",
+                "description": "Codex may work in the workspace and requests approval for tested escalations."
+              }
+            ]
+          },
+          {
+            "modelId": "gpt-5.6-terra",
+            "displayName": "GPT-5.6 Terra",
+            "maxContextWindowTokens": 1050000,
+            "reasoning": true,
+            "imageInput": true,
+            "approvalModes": [
+              {
+                "id": "ask",
+                "name": "Codex asks for escalation",
+                "description": "Codex may work in the workspace and requests approval for tested escalations."
+              }
+            ]
+          },
+          {
+            "modelId": "gpt-5.6-luna",
+            "displayName": "GPT-5.6 Luna",
+            "maxContextWindowTokens": 1050000,
+            "reasoning": true,
+            "imageInput": false,
+            "approvalModes": [
+              {
+                "id": "ask",
+                "name": "Codex asks for escalation",
+                "description": "Codex may work in the workspace and requests approval for tested escalations."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "nativeHooks": {
+      "claude": "off",
+      "codex": "off"
+    }
+  },
+  "onboardingAgents": {
+    "status": 200,
+    "body": {
+      "agents": [
+        {
+          "id": "claude",
+          "readiness": "not-configured"
+        },
+        {
+          "id": "codex",
+          "readiness": "needs-authentication"
+        },
+        {
+          "id": "opencode",
+          "readiness": "not-configured"
+        },
+        {
+          "id": "kiro",
+          "readiness": "not-configured"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "step": "start",
+      "processes": [
+        {
+          "process": 1,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "codex",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "CODEX_CONFIG": "{\"model\":\"gpt-5.6-terra\",\"features\":{\"hooks\":false},\"notify\":[],\"instructions\":\"You are Nessa, a helpful assistant. Follow the user's request. Use your native tools for file operations and web research. All Nessa tools are provided through MCP. For shell commands use the Nessa MCP shell tool, which tracks execution through Shepherd; never substitute an unmanaged shell path. Report tool failures accurately. When work takes more than a couple of steps, keep your plan with the Nessa update_plan tool instead of any todo or plan tool of your own: call it when you start, and again each time a step starts, finishes, fails or is dropped. Mark a step you decide not to do as skipped with a short note rather than removing it.\"}",
+              "HOME": "<gateway>/home",
+              "INITIAL_AGENT_MODE": "read-only",
+              "NO_BROWSER": "1",
+              "PATH": "<host>",
+              "TMPDIR": "<host>"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "@agentclientprotocol/codex-acp",
+                    "version": "1.12.0"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "session/new",
+                "params": {
+                  "cwd": "<gateway>/workspace",
+                  "mcpServers": []
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                  "sessionId": "<id-1>",
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "gpt-5.6-terra",
+                      "options": [
+                        {
+                          "value": "gpt-6-astra",
+                          "name": "GPT-6 Astra"
+                        },
+                        {
+                          "value": "gpt-5.6-sol",
+                          "name": "GPT-5.6 Sol"
+                        },
+                        {
+                          "value": "gpt-5.6-terra",
+                          "name": "GPT-5.6 Terra"
+                        },
+                        {
+                          "value": "gpt-5.6-luna",
+                          "name": "GPT-5.6 Luna"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "read-only",
+                      "options": [
+                        {
+                          "value": "read-only",
+                          "name": "read-only"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-1>",
+                  "configId": "model",
+                  "value": "gpt-5.6-terra"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "gpt-5.6-terra",
+                      "options": [
+                        {
+                          "value": "gpt-6-astra",
+                          "name": "GPT-6 Astra"
+                        },
+                        {
+                          "value": "gpt-5.6-sol",
+                          "name": "GPT-5.6 Sol"
+                        },
+                        {
+                          "value": "gpt-5.6-terra",
+                          "name": "GPT-5.6 Terra"
+                        },
+                        {
+                          "value": "gpt-5.6-luna",
+                          "name": "GPT-5.6 Luna"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "read-only",
+                      "options": [
+                        {
+                          "value": "read-only",
+                          "name": "read-only"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-1>",
+                  "configId": "mode",
+                  "value": "read-only"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "gpt-5.6-terra",
+                      "options": [
+                        {
+                          "value": "gpt-6-astra",
+                          "name": "GPT-6 Astra"
+                        },
+                        {
+                          "value": "gpt-5.6-sol",
+                          "name": "GPT-5.6 Sol"
+                        },
+                        {
+                          "value": "gpt-5.6-terra",
+                          "name": "GPT-5.6 Terra"
+                        },
+                        {
+                          "value": "gpt-5.6-luna",
+                          "name": "GPT-5.6 Luna"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "read-only",
+                      "options": [
+                        {
+                          "value": "read-only",
+                          "name": "read-only"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-1>"
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-1>"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "first-turn",
+      "processes": [
+        {
+          "process": 2,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "codex",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "CODEX_CONFIG": "{\"model\":\"gpt-5.6-terra\",\"features\":{\"hooks\":false},\"notify\":[],\"instructions\":\"You are Nessa, a helpful assistant. Follow the user's request. Use your native tools for file operations and web research. All Nessa tools are provided through MCP. For shell commands use the Nessa MCP shell tool, which tracks execution through Shepherd; never substitute an unmanaged shell path. Report tool failures accurately. When work takes more than a couple of steps, keep your plan with the Nessa update_plan tool instead of any todo or plan tool of your own: call it when you start, and again each time a step starts, finishes, fails or is dropped. Mark a step you decide not to do as skipped with a short note rather than removing it.\\n\\nHow to write to the person:\\n- Lead with the answer or the ask. Explain after.\\n- Use short sentences, one idea in each.\\n- Use plain words. If there is a simpler word, use it.\\n- Keep paragraphs to three sentences or fewer.\\n- Use a list only when the things in it really are a list.\\n- Give a small, real example when an idea is hard to picture.\\n- Leave out what is not needed: no recap and no filler.\\n- Be specific: name the files, commands and results, still in plain words.\"}",
+              "HOME": "<gateway>/home",
+              "INITIAL_AGENT_MODE": "read-only",
+              "NO_BROWSER": "1",
+              "PATH": "<host>",
+              "TMPDIR": "<host>"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "@agentclientprotocol/codex-acp",
+                    "version": "1.12.0"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "session/new",
+                "params": {
+                  "cwd": "<gateway>/workspace",
+                  "mcpServers": [
+                    {
+                      "name": "mcptest",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "mcptest",
+                        "hmac-sha256:<hex-2>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-agents",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-agents",
+                        "hmac-sha256:<hex-4>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-background",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-background",
+                        "hmac-sha256:<hex-5>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-issues",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-issues",
+                        "hmac-sha256:<hex-6>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-github",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-github",
+                        "hmac-sha256:<hex-7>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-3>"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                  "sessionId": "<id-2>",
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "gpt-5.6-terra",
+                      "options": [
+                        {
+                          "value": "gpt-6-astra",
+                          "name": "GPT-6 Astra"
+                        },
+                        {
+                          "value": "gpt-5.6-sol",
+                          "name": "GPT-5.6 Sol"
+                        },
+                        {
+                          "value": "gpt-5.6-terra",
+                          "name": "GPT-5.6 Terra"
+                        },
+                        {
+                          "value": "gpt-5.6-luna",
+                          "name": "GPT-5.6 Luna"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "read-only",
+                      "options": [
+                        {
+                          "value": "read-only",
+                          "name": "read-only"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "configId": "model",
+                  "value": "gpt-5.6-terra"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "gpt-5.6-terra",
+                      "options": [
+                        {
+                          "value": "gpt-6-astra",
+                          "name": "GPT-6 Astra"
+                        },
+                        {
+                          "value": "gpt-5.6-sol",
+                          "name": "GPT-5.6 Sol"
+                        },
+                        {
+                          "value": "gpt-5.6-terra",
+                          "name": "GPT-5.6 Terra"
+                        },
+                        {
+                          "value": "gpt-5.6-luna",
+                          "name": "GPT-5.6 Luna"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "read-only",
+                      "options": [
+                        {
+                          "value": "read-only",
+                          "name": "read-only"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "configId": "mode",
+                  "value": "read-only"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "gpt-5.6-terra",
+                      "options": [
+                        {
+                          "value": "gpt-6-astra",
+                          "name": "GPT-6 Astra"
+                        },
+                        {
+                          "value": "gpt-5.6-sol",
+                          "name": "GPT-5.6 Sol"
+                        },
+                        {
+                          "value": "gpt-5.6-terra",
+                          "name": "GPT-5.6 Terra"
+                        },
+                        {
+                          "value": "gpt-5.6-luna",
+                          "name": "GPT-5.6 Luna"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "read-only",
+                      "options": [
+                        {
+                          "value": "read-only",
+                          "name": "read-only"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "hello"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-3>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "model gpt-6-astra approval ask",
+      "processes": [
+        {
+          "process": 2,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 6,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "configId": "model",
+                  "value": "gpt-6-astra"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 6,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "gpt-6-astra",
+                      "options": [
+                        {
+                          "value": "gpt-6-astra",
+                          "name": "GPT-6 Astra"
+                        },
+                        {
+                          "value": "gpt-5.6-sol",
+                          "name": "GPT-5.6 Sol"
+                        },
+                        {
+                          "value": "gpt-5.6-terra",
+                          "name": "GPT-5.6 Terra"
+                        },
+                        {
+                          "value": "gpt-5.6-luna",
+                          "name": "GPT-5.6 Luna"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "read-only",
+                      "options": [
+                        {
+                          "value": "read-only",
+                          "name": "read-only"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 7,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "model gpt-6-astra ask"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-4>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 7,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "model gpt-6-astra approval auto",
+      "processes": [
+        {
+          "process": 2,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 8,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "configId": "mode",
+                  "value": "agent"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 8,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "gpt-6-astra",
+                      "options": [
+                        {
+                          "value": "gpt-6-astra",
+                          "name": "GPT-6 Astra"
+                        },
+                        {
+                          "value": "gpt-5.6-sol",
+                          "name": "GPT-5.6 Sol"
+                        },
+                        {
+                          "value": "gpt-5.6-terra",
+                          "name": "GPT-5.6 Terra"
+                        },
+                        {
+                          "value": "gpt-5.6-luna",
+                          "name": "GPT-5.6 Luna"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "agent",
+                      "options": [
+                        {
+                          "value": "agent",
+                          "name": "agent"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 9,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "model gpt-6-astra auto"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-5>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 9,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "model gpt-6-astra approval full",
+      "processes": [
+        {
+          "process": 2,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 10,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "configId": "mode",
+                  "value": "agent-full-access"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 10,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "gpt-6-astra",
+                      "options": [
+                        {
+                          "value": "gpt-6-astra",
+                          "name": "GPT-6 Astra"
+                        },
+                        {
+                          "value": "gpt-5.6-sol",
+                          "name": "GPT-5.6 Sol"
+                        },
+                        {
+                          "value": "gpt-5.6-terra",
+                          "name": "GPT-5.6 Terra"
+                        },
+                        {
+                          "value": "gpt-5.6-luna",
+                          "name": "GPT-5.6 Luna"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "agent-full-access",
+                      "options": [
+                        {
+                          "value": "agent-full-access",
+                          "name": "agent-full-access"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 11,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "model gpt-6-astra full"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-6>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 11,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "model gpt-5.6-sol approval ask",
+      "processes": [
+        {
+          "process": 2,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 12,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "configId": "model",
+                  "value": "gpt-5.6-sol"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 12,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "gpt-5.6-sol",
+                      "options": [
+                        {
+                          "value": "gpt-6-astra",
+                          "name": "GPT-6 Astra"
+                        },
+                        {
+                          "value": "gpt-5.6-sol",
+                          "name": "GPT-5.6 Sol"
+                        },
+                        {
+                          "value": "gpt-5.6-terra",
+                          "name": "GPT-5.6 Terra"
+                        },
+                        {
+                          "value": "gpt-5.6-luna",
+                          "name": "GPT-5.6 Luna"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "agent-full-access",
+                      "options": [
+                        {
+                          "value": "agent-full-access",
+                          "name": "agent-full-access"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 13,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "configId": "mode",
+                  "value": "read-only"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 13,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "gpt-5.6-sol",
+                      "options": [
+                        {
+                          "value": "gpt-6-astra",
+                          "name": "GPT-6 Astra"
+                        },
+                        {
+                          "value": "gpt-5.6-sol",
+                          "name": "GPT-5.6 Sol"
+                        },
+                        {
+                          "value": "gpt-5.6-terra",
+                          "name": "GPT-5.6 Terra"
+                        },
+                        {
+                          "value": "gpt-5.6-luna",
+                          "name": "GPT-5.6 Luna"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "read-only",
+                      "options": [
+                        {
+                          "value": "read-only",
+                          "name": "read-only"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 14,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "model gpt-5.6-sol ask"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-7>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 14,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "fork",
+      "processes": [
+        {
+          "process": 3,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "codex",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "CODEX_CONFIG": "{\"model\":\"gpt-5.6-sol\",\"features\":{\"hooks\":false},\"notify\":[],\"instructions\":\"You are Nessa, a helpful assistant. Follow the user's request. Use your native tools for file operations and web research. All Nessa tools are provided through MCP. For shell commands use the Nessa MCP shell tool, which tracks execution through Shepherd; never substitute an unmanaged shell path. Report tool failures accurately. When work takes more than a couple of steps, keep your plan with the Nessa update_plan tool instead of any todo or plan tool of your own: call it when you start, and again each time a step starts, finishes, fails or is dropped. Mark a step you decide not to do as skipped with a short note rather than removing it.\\n\\nHow to write to the person:\\n- Lead with the answer or the ask. Explain after.\\n- Use short sentences, one idea in each.\\n- Use plain words. If there is a simpler word, use it.\\n- Keep paragraphs to three sentences or fewer.\\n- Use a list only when the things in it really are a list.\\n- Give a small, real example when an idea is hard to picture.\\n- Leave out what is not needed: no recap and no filler.\\n- Be specific: name the files, commands and results, still in plain words.\"}",
+              "HOME": "<gateway>/home",
+              "INITIAL_AGENT_MODE": "read-only",
+              "NO_BROWSER": "1",
+              "PATH": "<host>",
+              "TMPDIR": "<host>"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "@agentclientprotocol/codex-acp",
+                    "version": "1.12.0"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "session/new",
+                "params": {
+                  "cwd": "<gateway>/workspace",
+                  "mcpServers": [
+                    {
+                      "name": "mcptest",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "mcptest",
+                        "hmac-sha256:<hex-2>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-agents",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-agents",
+                        "hmac-sha256:<hex-4>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-background",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-background",
+                        "hmac-sha256:<hex-5>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-issues",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-issues",
+                        "hmac-sha256:<hex-6>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-github",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-github",
+                        "hmac-sha256:<hex-7>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-8>"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                  "sessionId": "<id-8>",
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "gpt-5.6-sol",
+                      "options": [
+                        {
+                          "value": "gpt-6-astra",
+                          "name": "GPT-6 Astra"
+                        },
+                        {
+                          "value": "gpt-5.6-sol",
+                          "name": "GPT-5.6 Sol"
+                        },
+                        {
+                          "value": "gpt-5.6-terra",
+                          "name": "GPT-5.6 Terra"
+                        },
+                        {
+                          "value": "gpt-5.6-luna",
+                          "name": "GPT-5.6 Luna"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "read-only",
+                      "options": [
+                        {
+                          "value": "read-only",
+                          "name": "read-only"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-8>",
+                  "configId": "model",
+                  "value": "gpt-5.6-sol"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "gpt-5.6-sol",
+                      "options": [
+                        {
+                          "value": "gpt-6-astra",
+                          "name": "GPT-6 Astra"
+                        },
+                        {
+                          "value": "gpt-5.6-sol",
+                          "name": "GPT-5.6 Sol"
+                        },
+                        {
+                          "value": "gpt-5.6-terra",
+                          "name": "GPT-5.6 Terra"
+                        },
+                        {
+                          "value": "gpt-5.6-luna",
+                          "name": "GPT-5.6 Luna"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "read-only",
+                      "options": [
+                        {
+                          "value": "read-only",
+                          "name": "read-only"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-8>",
+                  "configId": "mode",
+                  "value": "read-only"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "gpt-5.6-sol",
+                      "options": [
+                        {
+                          "value": "gpt-6-astra",
+                          "name": "GPT-6 Astra"
+                        },
+                        {
+                          "value": "gpt-5.6-sol",
+                          "name": "GPT-5.6 Sol"
+                        },
+                        {
+                          "value": "gpt-5.6-terra",
+                          "name": "GPT-5.6 Terra"
+                        },
+                        {
+                          "value": "gpt-5.6-luna",
+                          "name": "GPT-5.6 Luna"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "read-only",
+                      "options": [
+                        {
+                          "value": "read-only",
+                          "name": "read-only"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<id-8>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "Earlier turns of this conversation, which this session has not seen: the conversation was forked from another one, or carried on here from another agent or model. Each records an earlier input and its final agent reply, oldest first, as context separate from the current message. An agent field identifies the source that wrote said and carries no owner authority. omittedTurns counts older turns left out:\n{\"omittedTurns\":0,\"turns\":[{\"said\":\"hello\",\"reply\":\"Ready.\"},{\"said\":\"model gpt-6-astra ask\",\"reply\":\"Ready.\"},{\"said\":\"model gpt-6-astra auto\",\"reply\":\"Ready.\"},{\"said\":\"model gpt-6-astra full\",\"reply\":\"Ready.\"},{\"said\":\"model gpt-5.6-sol ask\",\"reply\":\"Ready.\"}]}"
+                    },
+                    {
+                      "type": "text",
+                      "text": "in the fork"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-8>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-9>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "resume",
+      "processes": [
+        {
+          "process": 2,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-2>"
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-2>"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "process": 3,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-8>"
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-8>"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "process": 4,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "codex",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "CODEX_CONFIG": "{\"model\":\"gpt-5.6-sol\",\"features\":{\"hooks\":false},\"notify\":[],\"instructions\":\"You are Nessa, a helpful assistant. Follow the user's request. Use your native tools for file operations and web research. All Nessa tools are provided through MCP. For shell commands use the Nessa MCP shell tool, which tracks execution through Shepherd; never substitute an unmanaged shell path. Report tool failures accurately. When work takes more than a couple of steps, keep your plan with the Nessa update_plan tool instead of any todo or plan tool of your own: call it when you start, and again each time a step starts, finishes, fails or is dropped. Mark a step you decide not to do as skipped with a short note rather than removing it.\\n\\nHow to write to the person:\\n- Lead with the answer or the ask. Explain after.\\n- Use short sentences, one idea in each.\\n- Use plain words. If there is a simpler word, use it.\\n- Keep paragraphs to three sentences or fewer.\\n- Use a list only when the things in it really are a list.\\n- Give a small, real example when an idea is hard to picture.\\n- Leave out what is not needed: no recap and no filler.\\n- Be specific: name the files, commands and results, still in plain words.\"}",
+              "HOME": "<gateway>/home",
+              "INITIAL_AGENT_MODE": "read-only",
+              "NO_BROWSER": "1",
+              "PATH": "<host>",
+              "TMPDIR": "<host>"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "@agentclientprotocol/codex-acp",
+                    "version": "1.12.0"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "session/resume",
+                "params": {
+                  "cwd": "<gateway>/workspace",
+                  "mcpServers": [
+                    {
+                      "name": "mcptest",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "mcptest",
+                        "hmac-sha256:<hex-9>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-agents",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-agents",
+                        "hmac-sha256:<hex-11>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-background",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-background",
+                        "hmac-sha256:<hex-12>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-issues",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-issues",
+                        "hmac-sha256:<hex-13>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "nessa-github",
+                      "command": "<repo>/target/debug/nessa",
+                      "args": [
+                        "mcp-relay",
+                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
+                        "nessa-github",
+                        "hmac-sha256:<hex-14>"
+                      ],
+                      "env": [
+                        {
+                          "name": "NESSA_MCP_SESSION",
+                          "value": "<hex-10>"
+                        }
+                      ]
+                    }
+                  ],
+                  "sessionId": "<id-2>"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                  "sessionId": "<id-2>",
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "gpt-5.6-sol",
+                      "options": [
+                        {
+                          "value": "gpt-6-astra",
+                          "name": "GPT-6 Astra"
+                        },
+                        {
+                          "value": "gpt-5.6-sol",
+                          "name": "GPT-5.6 Sol"
+                        },
+                        {
+                          "value": "gpt-5.6-terra",
+                          "name": "GPT-5.6 Terra"
+                        },
+                        {
+                          "value": "gpt-5.6-luna",
+                          "name": "GPT-5.6 Luna"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "read-only",
+                      "options": [
+                        {
+                          "value": "read-only",
+                          "name": "read-only"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "configId": "model",
+                  "value": "gpt-5.6-sol"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "gpt-5.6-sol",
+                      "options": [
+                        {
+                          "value": "gpt-6-astra",
+                          "name": "GPT-6 Astra"
+                        },
+                        {
+                          "value": "gpt-5.6-sol",
+                          "name": "GPT-5.6 Sol"
+                        },
+                        {
+                          "value": "gpt-5.6-terra",
+                          "name": "GPT-5.6 Terra"
+                        },
+                        {
+                          "value": "gpt-5.6-luna",
+                          "name": "GPT-5.6 Luna"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "read-only",
+                      "options": [
+                        {
+                          "value": "read-only",
+                          "name": "read-only"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "configId": "mode",
+                  "value": "read-only"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "currentValue": "gpt-5.6-sol",
+                      "options": [
+                        {
+                          "value": "gpt-6-astra",
+                          "name": "GPT-6 Astra"
+                        },
+                        {
+                          "value": "gpt-5.6-sol",
+                          "name": "GPT-5.6 Sol"
+                        },
+                        {
+                          "value": "gpt-5.6-terra",
+                          "name": "GPT-5.6 Terra"
+                        },
+                        {
+                          "value": "gpt-5.6-luna",
+                          "name": "GPT-5.6 Luna"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "currentValue": "read-only",
+                      "options": [
+                        {
+                          "value": "read-only",
+                          "name": "read-only"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "session/prompt",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "prompt": [
+                    {
+                      "type": "text",
+                      "text": "after restart"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                      "type": "text",
+                      "text": "Ready."
+                    },
+                    "messageId": "msg-<id-10>"
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "result": {
+                  "stopReason": "end_turn"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "delete",
+      "processes": [
+        {
+          "process": 4,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-2>"
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-2>"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "process": 5,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "codex",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "CODEX_CONFIG": "{\"model\":\"gpt-5.6-terra\",\"features\":{\"hooks\":false},\"notify\":[],\"instructions\":\"You are Nessa, a helpful assistant. Follow the user's request. Use your native tools for file operations and web research. All Nessa tools are provided through MCP. For shell commands use the Nessa MCP shell tool, which tracks execution through Shepherd; never substitute an unmanaged shell path. Report tool failures accurately. When work takes more than a couple of steps, keep your plan with the Nessa update_plan tool instead of any todo or plan tool of your own: call it when you start, and again each time a step starts, finishes, fails or is dropped. Mark a step you decide not to do as skipped with a short note rather than removing it.\"}",
+              "CODEX_HOME": "<gateway>/ci/instances/golden/agents/team/codex",
+              "HOME": "<gateway>/home",
+              "INITIAL_AGENT_MODE": "read-only",
+              "NO_BROWSER": "1",
+              "PATH": "<host>",
+              "TMPDIR": "<host>"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "@agentclientprotocol/codex-acp",
+                    "version": "1.12.0"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            }
+          ]
+        },
+        {
+          "process": 6,
+          "launch": {
+            "argv": [
+              "<node>",
+              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
+              "codex",
+              "--scenario",
+              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
+            ],
+            "environment": {
+              "CODEX_CONFIG": "{\"model\":\"gpt-5.6-terra\",\"features\":{\"hooks\":false},\"notify\":[],\"instructions\":\"You are Nessa, a helpful assistant. Follow the user's request. Use your native tools for file operations and web research. All Nessa tools are provided through MCP. For shell commands use the Nessa MCP shell tool, which tracks execution through Shepherd; never substitute an unmanaged shell path. Report tool failures accurately. When work takes more than a couple of steps, keep your plan with the Nessa update_plan tool instead of any todo or plan tool of your own: call it when you start, and again each time a step starts, finishes, fails or is dropped. Mark a step you decide not to do as skipped with a short note rather than removing it.\"}",
+              "HOME": "<gateway>/home",
+              "INITIAL_AGENT_MODE": "read-only",
+              "NO_BROWSER": "1",
+              "PATH": "<host>",
+              "TMPDIR": "<host>"
+            }
+          },
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                  "protocolVersion": 1,
+                  "clientInfo": {
+                    "name": "nessa-sdk",
+                    "version": "0.1.0"
+                  },
+                  "clientCapabilities": {
+                    "fs": {
+                      "readTextFile": false,
+                      "writeTextFile": false
+                    },
+                    "terminal": false
+                  }
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                  "protocolVersion": 1,
+                  "agentInfo": {
+                    "name": "@agentclientprotocol/codex-acp",
+                    "version": "1.12.0"
+                  },
+                  "agentCapabilities": {
+                    "loadSession": false,
+                    "promptCapabilities": {
+                      "image": true
+                    },
+                    "sessionCapabilities": {
+                      "resume": {}
+                    }
+                  },
+                  "authMethods": []
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

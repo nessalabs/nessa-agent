@@ -236,7 +236,7 @@ function ProfileSheet({
         />
         <CatalogueModelPicker
           value={modelRefOf(draft)}
-          agents={profileAgents}
+          agents={profileAgents()}
           disabled={sending}
           onChange={(model) => onDraft(withModel(draft, model))}
           className="teams-profile-model"

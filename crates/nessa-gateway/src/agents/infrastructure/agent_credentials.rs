@@ -7,7 +7,11 @@
 
 #[cfg(unix)]
 use std::os::unix::ffi::OsStrExt;
-use std::{collections::HashMap, ffi::OsString, sync::LazyLock};
+use std::{
+    collections::{BTreeMap, HashMap},
+    ffi::OsString,
+    sync::LazyLock,
+};
 
 use nessa_agent_credentials::{CredentialAgent, CredentialNamespace};
 use serde::Deserialize;
@@ -24,15 +28,7 @@ const CREDENTIALS_JSON: &str =
 #[serde(deny_unknown_fields)]
 struct CredentialItems {
     service: String,
-    accounts: CredentialAccounts,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CredentialAccounts {
-    claude: String,
-    opencode: String,
-    kiro: String,
+    accounts: BTreeMap<String, String>,
 }
 
 static ITEMS: LazyLock<CredentialItems> = LazyLock::new(|| {
@@ -56,16 +52,13 @@ impl LocalAgentCredentials {
     /// Capture standalone environment credentials and the durable keychain namespace.
     pub fn from_environment(namespace: CredentialNamespace) -> Self {
         let mut environment = HashMap::new();
-        if let Some(value) = std::env::var_os("ANTHROPIC_API_KEY") {
-            environment.insert(
-                CredentialAgent::Claude,
-                (AgentCredentialKind::ApiKey, value),
-            );
-        } else if let Some(value) = std::env::var_os("CLAUDE_CODE_OAUTH_TOKEN") {
-            environment.insert(
-                CredentialAgent::Claude,
-                (AgentCredentialKind::OAuthToken, value),
-            );
+        for agent in CredentialAgent::all() {
+            let found = agent.environment().iter().find_map(|(variable, kind)| {
+                std::env::var_os(variable).map(|value| (*kind, value))
+            });
+            if let Some(found) = found {
+                environment.insert(agent, found);
+            }
         }
         Self {
             environment,
@@ -75,11 +68,10 @@ impl LocalAgentCredentials {
     }
 
     fn account(&self, agent: CredentialAgent) -> Result<String, AgentCredentialFailure> {
-        let item = match agent {
-            CredentialAgent::Claude => &ITEMS.accounts.claude,
-            CredentialAgent::Opencode => &ITEMS.accounts.opencode,
-            CredentialAgent::Kiro => &ITEMS.accounts.kiro,
-        };
+        let item = ITEMS
+            .accounts
+            .get(agent.as_str())
+            .ok_or(AgentCredentialFailure::Invalid)?;
         self.namespace
             .account(item)
             .map_err(|_| AgentCredentialFailure::Invalid)
@@ -88,11 +80,8 @@ impl LocalAgentCredentials {
 
 impl AgentCredentialSource for LocalAgentCredentials {
     fn read(&self, agent: AgentId) -> Result<Option<AgentCredential>, AgentCredentialFailure> {
-        let agent = match agent {
-            AgentId::Claude => CredentialAgent::Claude,
-            AgentId::Opencode => CredentialAgent::Opencode,
-            AgentId::Kiro => CredentialAgent::Kiro,
-            AgentId::Codex => return Ok(None),
+        let Some(agent) = CredentialAgent::of(agent) else {
+            return Ok(None);
         };
         if let Some((kind, value)) = self.environment.get(&agent) {
             let bytes = os_bytes(value)?;
@@ -189,7 +178,9 @@ mod tests {
         assert_eq!(credential.kind(), AgentCredentialKind::ApiKey);
         assert_eq!(credential.expose(), "secret");
         assert_eq!(
-            source.account(CredentialAgent::Claude).unwrap(),
+            source
+                .account(CredentialAgent::named("claude").unwrap())
+                .unwrap(),
             "ci:one:claude-api-key"
         );
     }

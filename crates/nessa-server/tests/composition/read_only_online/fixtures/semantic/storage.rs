@@ -136,6 +136,7 @@ async fn confirmed_producer_snapshot_changes_only_after_successful_save() {
         artifacts: Vec::new(),
         handoffs: Vec::new(),
         plan: None,
+        turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
         notes: Vec::new(),
     };

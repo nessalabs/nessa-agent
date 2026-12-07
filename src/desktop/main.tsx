@@ -66,6 +66,7 @@ import type { SeededWindow } from "./seeded-window"
 import { faviconSiteIcon } from "./workspace/adapters/favicon-site-icon"
 import { SiteIconProvider } from "./workspace/ui/transcript/site-icon"
 import { hostGateway } from "./adapters/host-gateway"
+import { reportWithComponents } from "./adapters/render-error"
 import { WindowZoomProvider, type WindowZoomHost } from "./adapters/window-zoom"
 import { workspaceBackend, type WorkspaceBackend } from "./model/workspace-backend"
 import {
@@ -623,28 +624,4 @@ function startWindow(
   }
 
   createRoot(container, { onUncaughtError: reportWithComponents }).render(<DesktopRoot />)
-}
-
-function reportWithComponents(error: unknown, info: { componentStack?: string }) {
-  const where = (info.componentStack ?? "")
-    .split("\n")
-    .map(
-      (line) =>
-        line
-          .trim()
-          .replace(/^at (new )?/, "")
-          .split(/[ @]/)[0],
-    )
-    .filter((name) => name && !name.includes("://"))
-    .slice(0, 10)
-    .join(" < ")
-  if (!where || !(error instanceof Error)) return reportError(error)
-  const message = error.message.split("\n")[0]
-  const named = new Error(`${message} (in ${where})`, { cause: error })
-  named.name = error.name
-  named.stack = [
-    `${error.name}: ${named.message}`,
-    ...(error.stack ?? "").split("\n").slice(1),
-  ].join("\n")
-  reportError(named)
 }

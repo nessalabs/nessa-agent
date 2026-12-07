@@ -45,6 +45,7 @@ export interface ReachOrganization<S> {
    * over a client since replaced, are not this one's.
    */
   readonly id: string
+  readonly organizationId: string
   offers(): Promise<ShareOffersResult>
   /** Starts the reaches, each told as it changes. */
   reaches(changed: (gatewayKey: string, view: ReachView<S> | undefined) => void): Reaches
@@ -358,7 +359,13 @@ export function reachedGateways<S, W extends GuestSource>(
         reaches: organization.reaches(changed(organization.id)),
       }
     running.reaches.read(offers)
-    set(reachedOffers(held, offeredGateways(offers.offers), () => ++generations))
+    set(
+      reachedOffers(
+        held,
+        offeredGateways(organization.organizationId, offers.offers),
+        () => ++generations,
+      ),
+    )
     for (const gatewayKey of held.keys()) ask(gatewayKey)
   }
 

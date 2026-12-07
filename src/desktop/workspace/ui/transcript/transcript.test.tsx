@@ -58,6 +58,16 @@ afterEach(async () => {
   host.remove()
 })
 
+function rowsScrollWithTheScroller() {
+  return vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: HTMLElement) {
+      const scroller = this.parentElement?.closest(".workspace-transcript")
+      const top = scroller instanceof HTMLElement ? -scroller.scrollTop : 0
+      return new DOMRect(0, top, 0, 0)
+    })
+}
+
 const placeQuestion = {
   key: "k-place",
   executionId: "e1",
@@ -1832,6 +1842,7 @@ it("offers the way back when the last reply grows past half a screen with no scr
       return this.classList.contains("workspace-transcript") ? height : 0
     })
   const source = fakeSource()
+  const rects = rowsScrollWithTheScroller()
   try {
     const { store } = await shown(source)
     store.dispatch(followWorkspace())
@@ -1869,6 +1880,7 @@ it("offers the way back when the last reply grows past half a screen with no scr
     expect(scroller.scrollTop).toBe(700)
     expect(jump.hasAttribute("data-hidden")).toBe(false)
   } finally {
+    rects.mockRestore()
     geometry.mockRestore()
     Object.assign(globalThis, { ResizeObserver: previous })
   }
@@ -1898,6 +1910,7 @@ it("pins after observed layout, respects scrolling away, and rejects late delive
       return 0
     })
   let removed = false
+  const rects = rowsScrollWithTheScroller()
   try {
     await shown()
     expect(geometry).not.toHaveBeenCalled()
@@ -1937,6 +1950,7 @@ it("pins after observed layout, respects scrolling away, and rejects late delive
     await act(deliver)
     expect(scroller.scrollTop).toBe(10)
   } finally {
+    rects.mockRestore()
     if (!removed) await act(async () => root.unmount())
     geometry.mockRestore()
     Object.assign(globalThis, { ResizeObserver: previous })
@@ -1962,6 +1976,7 @@ it("brings the chat back to its newest turn when the person sends, and only then
     })
   const source = fakeSource()
   source.hold("send")
+  const rects = rowsScrollWithTheScroller()
   try {
     const { store } = await shown(source)
     const scroller = host.querySelector<HTMLElement>(".workspace-transcript")
@@ -1998,6 +2013,7 @@ it("brings the chat back to its newest turn when the person sends, and only then
     await act(deliver)
     expect(scroller.scrollTop).toBe(100)
   } finally {
+    rects.mockRestore()
     geometry.mockRestore()
     Object.assign(globalThis, { ResizeObserver: previous })
   }
@@ -2074,24 +2090,25 @@ it("offers the way back to the latest only half a screen from the end, and retur
     await act(async () => scroller.dispatchEvent(new Event("scroll")))
     expect(jump.hasAttribute("data-hidden")).toBe(true)
 
+    const wheel = (at: number, cancelable: boolean, deltaY = -40) => {
+      const event = new WheelEvent("wheel", { deltaY, cancelable })
+      Object.defineProperty(event, "timeStamp", { value: at })
+      scroller.dispatchEvent(event)
+      return event
+    }
     // The reader taking the scroll back mid-return keeps where they are.
     scroller.scrollTop = 100
     await act(async () => scroller.dispatchEvent(new Event("scroll")))
     await act(async () => jump.click())
     await turn(60)
     const reached = scroller.scrollTop
-    scroller.dispatchEvent(new Event("wheel"))
+    expect(wheel(80, true).defaultPrevented).toBe(false)
     expect(frames.size).toBe(0)
     expect(scroller.scrollTop).toBe(reached)
 
-    const wheel = (at: number, cancelable: boolean) => {
-      const event = new WheelEvent("wheel", { deltaY: -40, cancelable })
-      Object.defineProperty(event, "timeStamp", { value: at })
-      scroller.dispatchEvent(event)
-      return event
-    }
     scroller.scrollTop = 100
     await act(async () => scroller.dispatchEvent(new Event("scroll")))
+    expect(wheel(980, true).defaultPrevented).toBe(false)
     clock.mockReturnValue(1100)
     await act(async () => jump.click())
     expect(wheel(1000, true).defaultPrevented).toBe(true)
@@ -2106,12 +2123,44 @@ it("offers the way back to the latest only half a screen from the end, and retur
     scroller.scrollTop = 600
     await act(async () => scroller.dispatchEvent(new Event("scroll")))
     expect(scroller.scrollTop).toBe(600)
+    expect(wheel(1400, true).defaultPrevented).toBe(true)
+    expect(wheel(1650, true).defaultPrevented).toBe(false)
 
     // Reduced motion: straight there, no frames.
     scroller.style.setProperty("--desktop-slow", "0ms")
+    clock.mockReturnValue(2000)
     await act(async () => jump.click())
     expect(scroller.scrollTop).toBe(800)
     expect(frames.size).toBe(0)
+    expect(wheel(2100, true).defaultPrevented).toBe(false)
+    expect(wheel(2200, true).defaultPrevented).toBe(false)
+    scroller.scrollTop = 650
+    await act(async () => scroller.dispatchEvent(new Event("scroll")))
+    expect(scroller.scrollTop).toBe(650)
+
+    const top = host.querySelector<HTMLButtonElement>(".workspace-to-top")
+    if (!top) throw new Error("no Jump to Top button")
+    const offerTop = async () => {
+      for (const position of [750, 650]) {
+        scroller.scrollTop = position
+        await act(async () => scroller.dispatchEvent(new Event("scroll")))
+      }
+      expect(top.hasAttribute("data-hidden")).toBe(false)
+    }
+    await offerTop()
+    expect(wheel(2500, true, 40).defaultPrevented).toBe(false)
+    clock.mockReturnValue(2600)
+    await act(async () => top.click())
+    expect(scroller.scrollTop).toBe(0)
+    expect(wheel(2700, true, 40).defaultPrevented).toBe(true)
+    expect(wheel(2950, true, 40).defaultPrevented).toBe(false)
+
+    await offerTop()
+    clock.mockReturnValue(3300)
+    await act(async () => top.click())
+    expect(scroller.scrollTop).toBe(0)
+    expect(wheel(3400, true, 40).defaultPrevented).toBe(false)
+    expect(wheel(3500, true, 40).defaultPrevented).toBe(false)
   } finally {
     await act(async () => root.unmount())
     root = createRoot(host)

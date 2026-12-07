@@ -26,14 +26,14 @@ pub use reconcile::{
 };
 pub use request::{read_request, RequestShape, ShapeError};
 pub use store::{
-    AccountSpend, AccountsAt, AdmitRequest, Attribution, BudgetRefusal, EgressStore,
-    EgressStoreError, Held, RowEnd, RowPage, RowQuery, TurnRevocations, UsageRead,
-    MAX_PROVIDER_REQUEST_ID_BYTES,
+    AccountSpend, AccountsAt, AdmitRequest, Attribution, BudgetRefusal, BudgetRefusalWatch,
+    EgressStore, EgressStoreError, Held, NoRefusalWatch, RowEnd, RowPage, RowQuery,
+    TurnRevocations, UsageRead, MAX_PROVIDER_REQUEST_ID_BYTES,
 };
 pub use term::{EpochError, EpochView};
 pub use token::{
-    claims_term, MintError, SignatureCheck, TokenMint, TokenSigner, TokenVerifier, TurnTokenMint,
-    TurnTokenVerifier,
+    claims_term, local_workload, MintError, SignatureCheck, TokenMint, TokenSigner, TokenVerifier,
+    TurnTokenMint, TurnTokenVerifier,
 };
 pub use usage_query::{UsageGrouping, UsageQuery, UsageTotal, UsageTotals, UsageWindow};
 pub use work::{Work, Working};

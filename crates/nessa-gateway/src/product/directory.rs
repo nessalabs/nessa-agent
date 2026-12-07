@@ -10,12 +10,15 @@ use super::{
     state::ProductRouteState,
 };
 use crate::conversation::application::{DirectoryChange, DirectoryTarget};
-use crate::conversation::domain::{DirectoryCapability, DirectoryConstraint};
+use crate::conversation::domain::{
+    DirectoryCapability, DirectoryConstraint, DirectorySubject, DirectorySubjectKind,
+};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::CredentialId;
 use nessa_protocol::product::generated::{
-    DirectoryCapability as Wire, DirectoryGrant, DirectoryGrantsResult, DirectoryRevokeParams,
-    DirectoryRevokeResult, DirectoryShareParams, DirectoryShareResult,
+    DirectoryCapability as Wire, DirectoryGrant, DirectoryGrantsParams, DirectoryGrantsResult,
+    DirectoryRevokeParams, DirectoryRevokeResult, DirectoryShareParams, DirectoryShareResult,
+    MAX_LISTED_DIRECTORY_GRANTS,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::de::DeserializeOwned;
@@ -88,7 +91,17 @@ async fn answer(
             Ok(success(&frame.id, &DirectoryRevokeResult { revision }))
         }
         _ => {
-            let grants = service
+            let request: DirectoryGrantsParams = params(frame.params)?;
+            if let Some(cursor) = request.after.as_deref() {
+                let (kind, id) = cursor.split_once(':').ok_or("invalid_request")?;
+                let kind = match kind {
+                    "p" => DirectorySubjectKind::Principal,
+                    "r" => DirectorySubjectKind::Receiver,
+                    _ => return Err("invalid_request".into()),
+                };
+                DirectorySubject::new(kind, id.to_owned()).map_err(|_| "invalid_request")?;
+            }
+            let rows = service
                 .folder_grants(change(frame.id.to_string()), paired)
                 .await?
                 .into_iter()
@@ -108,15 +121,30 @@ async fn answer(
                         }
                         DirectoryConstraint::Revoked { .. } => (None, Vec::new()),
                     };
-                    Ok(DirectoryGrant {
-                        receiver_id: subject.id().to_owned(),
-                        revision,
-                        path,
-                        capabilities,
-                    })
+                    let kind = match subject.kind() {
+                        DirectorySubjectKind::Principal => "p",
+                        DirectorySubjectKind::Receiver => "r",
+                    };
+                    let key = format!("{kind}:{}", subject.id());
+                    Ok((
+                        key,
+                        DirectoryGrant {
+                            receiver_id: subject.id().to_owned(),
+                            revision,
+                            path,
+                            capabilities,
+                        },
+                    ))
                 })
                 .collect::<Result<_, String>>()?;
-            Ok(success(&frame.id, &DirectoryGrantsResult { grants }))
+            let (grants, next) = super::id_page::page(
+                &frame.id,
+                "grants",
+                rows,
+                request.after.as_deref(),
+                MAX_LISTED_DIRECTORY_GRANTS,
+            )?;
+            Ok(success(&frame.id, &DirectoryGrantsResult { grants, next }))
         }
     }
 }

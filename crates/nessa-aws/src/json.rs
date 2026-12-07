@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use crate::{
     query::{plain, CallError},
-    transport::SignedPost,
+    transport::SignedCalls,
     AwsCredentials,
 };
 
@@ -25,7 +25,7 @@ fn api_error(status: u16, body: &str) -> CallError {
 }
 
 pub struct JsonApi {
-    post: SignedPost,
+    post: SignedCalls,
 }
 
 impl JsonApi {
@@ -37,7 +37,7 @@ impl JsonApi {
         call_timeout: Duration,
     ) -> Result<Self, CallError> {
         plain(region, "an AWS region")?;
-        SignedPost::new(
+        SignedCalls::new(
             service,
             endpoint,
             region,

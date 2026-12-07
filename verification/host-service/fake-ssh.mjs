@@ -31,10 +31,10 @@ function ask(control, request) {
   return new Promise((resolve) => {
     const socket = createConnection(control)
     let answer = ""
-    socket.on("error", () =>
+    socket.on("error", (error) =>
       resolve({
         ok: false,
-        said: `Control socket connect(${control}): No such file or directory`,
+        said: error.message,
       }),
     )
     socket.on("data", (chunk) => (answer += chunk))
@@ -58,11 +58,17 @@ if (options.includes("-M")) {
     fail(`nessa@${alias}: Permission denied (publickey).`)
   const forwards = []
   rmSync(control, { force: true })
-  const server = createServer((connection) => {
+  const server = createServer({ allowHalfOpen: true }, (connection) => {
+    connection.on("error", () => connection.destroy())
     let text = ""
     connection.on("data", (chunk) => (text += chunk))
     connection.on("end", () => {
-      const request = JSON.parse(text)
+      let request
+      try {
+        request = JSON.parse(text)
+      } catch {
+        return connection.destroy()
+      }
       if (request.op === "check") return connection.end(JSON.stringify({ ok: true }))
       if (request.op === "exit") {
         connection.end(JSON.stringify({ ok: true }))

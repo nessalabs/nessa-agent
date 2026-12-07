@@ -17,22 +17,9 @@ impl ProviderLogin for MacosProviderLogin {
     }
 }
 
-fn script(provider: Provider) -> &'static str {
-    // Only this closed provider enum chooses terminal syntax, never external text.
-    match provider {
-        Provider::Claude => {
-            "tell application \"Terminal\"\nactivate\ndo script \"claude auth login\"\nend tell"
-        }
-        Provider::Codex => {
-            "tell application \"Terminal\"\nactivate\ndo script \"codex login\"\nend tell"
-        }
-        Provider::Opencode => {
-            "tell application \"Terminal\"\nactivate\ndo script \"opencode auth login\"\nend tell"
-        }
-        Provider::Kiro => {
-            "tell application \"Terminal\"\nactivate\ndo script \"kiro-cli login\"\nend tell"
-        }
-    }
+fn script(provider: Provider) -> String {
+    let command = provider.0.descriptor().terminal_sign_in;
+    format!("tell application \"Terminal\"\nactivate\ndo script \"{command}\"\nend tell")
 }
 
 // First-use Automation consent waits on the person; retain a bounded wait.
@@ -41,7 +28,7 @@ const LOGIN_TIMEOUT: Duration = Duration::from_secs(120);
 fn open(provider: Provider) -> Result<(), LoginFailure> {
     use std::process::{Command, Stdio};
     let mut child = Command::new("/usr/bin/osascript")
-        .args(["-e", script(provider)])
+        .args(["-e", &script(provider)])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

@@ -155,18 +155,8 @@ pub fn recover(paths: &RunnerPaths, spec: &AgentLaunchSpec) -> io::Result<()> {
     Ok(())
 }
 
-fn every_agent() -> [LaunchAgent; 2] {
-    let all = [LaunchAgent::Claude, LaunchAgent::Codex];
-    for agent in all {
-        match agent {
-            LaunchAgent::Claude | LaunchAgent::Codex => {}
-        }
-    }
-    all
-}
-
 pub fn recover_all(paths: &RunnerPaths) -> io::Result<()> {
-    for agent in every_agent() {
+    for agent in LaunchAgent::all() {
         recover(paths, &launch_spec(agent))?;
     }
     Ok(())

@@ -4,17 +4,7 @@
     "P2-5": {
       "methods": {},
       "surfaceHints": {},
-      "edits": [
-        {
-          "def": "ConversationMessage",
-          "op": "addProperty",
-          "name": "budgetExhausted",
-          "schema": {
-            "$ref": "#/$defs/ConversationBudgetExhausted",
-            "description": "A cost-limit refusal on this failed turn. Absent otherwise. Sibling of usageLimit."
-          }
-        }
-      ]
+      "edits": []
     },
     "P3-3": {
       "methods": {},

@@ -223,7 +223,11 @@ impl ConversationService {
                     slot.value
                         .get()
                         .and_then(|live| live.as_ref().ok())
-                        .is_some_and(|live| live.tool_source != Some(ToolSource::Claude))
+                        .is_some_and(|live| {
+                            !live
+                                .tool_source
+                                .is_some_and(ToolSource::keeps_folder_grants)
+                        })
                 })
                 .map(|(id, _)| id.clone())
                 .collect()

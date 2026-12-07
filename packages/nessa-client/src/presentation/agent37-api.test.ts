@@ -85,7 +85,7 @@ describe("agent37 api", () => {
         seenParams.set(method, params)
         switch (method) {
           case "cloud.boxes.list":
-            return { boxes: [sample] }
+            return { complete: true, boxes: [sample] }
           case "cloud.boxes.create":
           case "cloud.boxes.ensure":
             return { cloudBox: sample, credential: "enroll-once" }

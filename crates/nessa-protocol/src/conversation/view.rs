@@ -305,6 +305,12 @@ pub struct ConversationMessage {
     /// continuation is scheduled is added when the gateway publishes the view.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage_limit: Option<ConversationUsageLimit>,
+    /// A cost limit that had no room for this failed turn's next model
+    /// request: the egress refused it and the leader recorded the refusal on
+    /// the turn. When present it is the turn's failure, whatever the agent
+    /// itself reported.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub budget_exhausted: Option<ConversationBudgetExhausted>,
     /// Who the turn ran for and who pays, as its record fixed them at
     /// admission. Present on a turn of a group-owned conversation.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -321,6 +327,29 @@ pub struct ConversationTurnFacts {
     pub payer_fallback: bool,
     pub profile_id: String,
     pub profile_revision: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationBudgetExhausted {
+    pub scope: ConversationBudgetScope,
+    pub period: ConversationBudgetPeriod,
+    pub period_end_ms: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ConversationBudgetScope {
+    Organization,
+    Team,
+    Person,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ConversationBudgetPeriod {
+    Day,
+    Month,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -372,14 +401,14 @@ pub struct ConversationEarlier {
     pub truncated: bool,
 }
 
-/// Which harness reported a usage limit. OpenCode is not a value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ConversationUsageLimitProvider {
-    /// Claude ACP.
-    Claude,
-    /// Codex ACP.
-    Codex,
+/// Which harness reported a usage limit, sent as its agent name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConversationUsageLimitProvider(pub crate::agents::AgentId);
+
+impl Serialize for ConversationUsageLimitProvider {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.0.name())
+    }
 }
 
 /// How a published usage limit can end.

@@ -188,7 +188,9 @@ pub use ports::{ConversationAdmissionSnapshot, ConversationAdmissionToken, Revie
 mod passive_read;
 mod permission_rules;
 pub use passive_read::AdmittedCatalogueRead;
+mod local_team;
 mod org_sandbox;
+pub use local_team::LocalTeamRuns;
 mod placement;
 pub use org_sandbox::{
     OrgSandboxes, SandboxFuture, SandboxOpen, SandboxPhase, SandboxResetError, SandboxRun,
@@ -323,6 +325,7 @@ pub use resource_shares::{
     MAX_RECEIVED_PAGE, MAX_RESOURCE_SHARES,
 };
 pub use service::ObservationPage;
+pub use service::TurnOutcomeWrite;
 pub use service::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
     ThreadEvent,

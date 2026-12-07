@@ -366,3 +366,34 @@ async fn unstored_discovery_authority_withdraws_live_registration_and_joins_atte
     release.send(()).unwrap();
     task.await.unwrap();
 }
+
+#[test]
+fn an_oversized_peer_directory_refuses_open_and_list_without_discarding_records() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("root");
+    nessa_local_storage::create_directory(&root).unwrap();
+    nessa_local_storage::create_directory_beneath(&root, Path::new("peers")).unwrap();
+    let open = || {
+        PeerRecords::open(
+            &root,
+            Path::new("peers"),
+            Arc::new(Keys),
+            AudienceId::new("gateway").unwrap(),
+            Arc::new(Time),
+        )
+    };
+    let put = |index: usize| {
+        std::fs::write(root.join("peers").join(format!("{index:064x}.json")), []).unwrap()
+    };
+    for i in 0..MAX_PEERS {
+        put(i);
+    }
+    let records = open().unwrap();
+    put(MAX_PEERS);
+    assert!(matches!(records.list(), Err(PrivateStateError::Corrupt)));
+    assert!(matches!(open(), Err(PrivateStateError::Corrupt)));
+    assert_eq!(
+        std::fs::read_dir(root.join("peers")).unwrap().count(),
+        MAX_PEERS + 1
+    );
+}

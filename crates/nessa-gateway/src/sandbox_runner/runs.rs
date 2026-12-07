@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-use nessa_agent_launch::spec::{fixed_text, launch_spec, LaunchAgent, SessionSettings};
+use nessa_agent_launch::spec::{launch_spec, LaunchAgent};
 use nessa_conversation::{
     application::{
         background_tasks::BackgroundRun, LeaseRelease, OrgSandboxes, SandboxFuture, SandboxOpen,
@@ -1110,10 +1110,7 @@ impl HarnessHost for SandboxHarnessHost {
     }
 
     fn model_credential_helper(&self) -> Option<String> {
-        match launch_spec(self.lease.agent).session {
-            SessionSettings::Claude { api_key_helper } => fixed_text(&api_key_helper),
-            SessionSettings::Codex { .. } => None,
-        }
+        launch_spec(self.lease.agent).session.credential_helper()
     }
 
     fn start(&self, launch: HarnessLaunch) -> Result<HarnessProcess, AgentError> {
@@ -1498,6 +1495,16 @@ impl OrgSandboxes for OrgSandboxService {
                     return outcome;
                 }
             };
+            let side = opened.side.clone();
+            let guard = TaskGuard {
+                runs: self,
+                side: side.clone(),
+                run: run.clone(),
+            };
+            if stop.borrow().is_some() {
+                outcome.cause = TaskCause::Cancelled;
+                return outcome;
+            }
             let timeout_ms = command.timeout_seconds().saturating_mul(1_000);
             let frame = LeaderFrame::StartTask(StartTask {
                 run: run.clone(),
@@ -1512,12 +1519,6 @@ impl OrgSandboxes for OrgSandboxService {
                 cwd: WORKSPACE.to_owned(),
                 timeout_ms,
             });
-            let side = opened.side.clone();
-            let guard = TaskGuard {
-                runs: self,
-                side: side.clone(),
-                run: run.clone(),
-            };
             let now = self.now_ms();
             let launched = self.with_side(&side, |state, effects| {
                 state.table.launch(&run, frame, now, effects)

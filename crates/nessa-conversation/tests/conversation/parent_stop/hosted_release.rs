@@ -23,7 +23,7 @@ use nessa_sdk::domain::{
 };
 use nessa_sdk::infrastructure::{
     acp::sessions::{AcpConfig, McpServerList, OpenCredentials, StandInSessions},
-    claude_acp::sessions::ClaudeAcpProvider,
+    acp::vendors::claude::sessions::ClaudeAcpProvider,
     harness_process::SupervisedHarness,
 };
 use std::{collections::BTreeMap, sync::atomic::AtomicUsize};

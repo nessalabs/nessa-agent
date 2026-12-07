@@ -48,10 +48,11 @@ use nessa_protocol::product::generated::{
     CredentialListResult, CredentialRevokeParams, CredentialRevokeResult, ExistingCredentialResult,
     IssuedCredentialResult, PermissionReviewNotice, PermissionReviewWaiting, ProductLane,
     ProductMethod, ProductSessionReady, SessionAuthenticateParams, SessionChallenge,
-    SessionTermination, WorkspaceCommand, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES,
-    MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
-    MAX_RECORD_RESPONSE_BYTES, MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS, PRODUCT_HANDSHAKE_METHOD,
-    PRODUCT_READY_METHODS, PRODUCT_VERSION,
+    SessionTermination, WorkspaceCommand, MAX_LISTED_CREDENTIALS,
+    MAX_NATIVE_HOOKS_REQUEST_ID_BYTES, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
+    MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES,
+    MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS, PRODUCT_HANDSHAKE_METHOD, PRODUCT_READY_METHODS,
+    PRODUCT_VERSION,
 };
 use nessa_protocol::product::handshake::{authentication_close_reason, supports_product_version};
 use nessa_protocol::product_contract::generated::SessionCloseReason;
@@ -148,13 +149,12 @@ where
             } = *admitted;
             record_authenticated_surface(session.context().principal_id().as_str(), &handshake);
             let ready = session_ready(&state, &session, &standing);
-            let response = match ResponseFrame::success(&request_id, &ready) {
-                Ok(frame) => OutgoingMessage::Response(frame),
-                Err(_) => return,
-            };
+            let response = bounded_success(&request_id, &ready);
+            let accepted = response.is_success();
             if send(state.settings.write_timeout(), &mut socket, response)
                 .await
                 .is_err()
+                || !accepted
             {
                 return;
             }
@@ -1432,7 +1432,14 @@ async fn serve_authenticated<S>(
                 break;
             }
             Some(result) = requests.next(), if !requests.is_empty() => {
-                let Ok((message, class, slot, record_work, mount)) = result else { break };
+                let (message, class, slot, record_work, mount) = match result {
+                    Ok(Ok(response)) => response,
+                    Ok(Err(reason)) => {
+                        close = Some(reason);
+                        break;
+                    }
+                    Err(_) => break,
+                };
                 let queued = QueuedResponse {
                     message,
                     _slot: slot,
@@ -1738,12 +1745,13 @@ async fn serve_authenticated<S>(
                     read_deadline,
                 )
                 .await;
-                (message, class, slot, record_work, mount_guard)
+                Ok((message, class, slot, record_work, mount_guard))
             } else {
                 // Weak: a request still running when the socket goes does not
                 // keep its window published.
                 let window = request_window.upgrade();
                 let terminals = request_terminals.upgrade();
+                let refreshing = admitted.request().frame().method == "session.refresh";
                 let message = dispatch_on(
                     &request_state,
                     &request_session,
@@ -1756,13 +1764,16 @@ async fn serve_authenticated<S>(
                     },
                 )
                 .await;
-                (
+                if refreshing && refused_with(&message, super::session_refresh::UNCONFIRMED) {
+                    return Err(SessionCloseReason::TemporaryUnavailable);
+                }
+                Ok((
                     WireResponse::ordinary(message),
                     class,
                     slot,
                     None,
                     mount_guard,
-                )
+                ))
             }
         });
         if app {
@@ -2341,7 +2352,7 @@ async fn answer_request(
         {
             return failure(&frame.id, "unauthorized");
         }
-        return success(&frame.id, &session_ready(state, &session, &standing));
+        return bounded_success(&frame.id, &session_ready(state, &session, &standing));
     }
     if frame.method == "session.refresh" {
         return super::session_refresh::answer(state, session_of_socket, frame).await;
@@ -2468,7 +2479,12 @@ async fn set_native_hooks(
     {
         return failure(&frame.id, "invalid_request");
     }
-    let agent = Choice::from(params.agent);
+    let Some(agent) = serde_json::to_value(params.agent)
+        .ok()
+        .and_then(|name| Choice::named(name.as_str()?))
+    else {
+        return failure(&frame.id, "invalid_request");
+    };
     let context = session.context();
     let enabled = params.enabled;
     let request_id = params.request_id.clone();
@@ -2504,18 +2520,6 @@ async fn set_native_hooks(
         // A crashed save is not a new wire code. The command can be retried.
         Err(NativeHooksError::Storage | NativeHooksError::Interrupted) => {
             failure(&frame.id, "temporarily_unavailable")
-        }
-    }
-}
-
-impl From<nessa_protocol::product::generated::NativeHooksAgent>
-    for crate::agents::application::NativeHooksAgent
-{
-    fn from(agent: nessa_protocol::product::generated::NativeHooksAgent) -> Self {
-        use nessa_protocol::product::generated::NativeHooksAgent as WireAgent;
-        match agent {
-            WireAgent::Claude => Self::Claude,
-            WireAgent::Codex => Self::Codex,
         }
     }
 }
@@ -2670,6 +2674,12 @@ async fn dispatch_authorized(
                 Some(catalog) => success(&frame.id, &catalog),
                 None => failure(&frame.id, "conversations_not_configured"),
             }
+        }
+        ProductMethod::AgentsDescribe => {
+            if frame.params != json!({}) {
+                return failure(&frame.id, "invalid_request");
+            }
+            success(&frame.id, &super::agents_describe::describe())
         }
         ProductMethod::AgentsSetNativeHooks => set_native_hooks(state, session, frame).await,
         ProductMethod::AgentsInstallOptions | ProductMethod::AgentsInstall => {
@@ -3083,7 +3093,14 @@ async fn dispatch_authorized(
             let Some(admin) = state.accounts.admin.as_ref() else {
                 return failure(&frame.id, "credential_store_unavailable");
             };
-            if serde_json::from_value::<CredentialListParams>(frame.params).is_err() {
+            let Ok(params) = serde_json::from_value::<CredentialListParams>(frame.params) else {
+                return failure(&frame.id, "invalid_request");
+            };
+            if params
+                .after
+                .as_ref()
+                .is_some_and(|id| CredentialId::new(id).is_err())
+            {
                 return failure(&frame.id, "invalid_request");
             }
             match admin
@@ -3092,7 +3109,24 @@ async fn dispatch_authorized(
                 })
                 .await
             {
-                Ok(credentials) => success(&frame.id, &CredentialListResult { credentials }),
+                Ok(credentials) => {
+                    let rows = credentials
+                        .into_iter()
+                        .map(|row| (row.id.clone(), row))
+                        .collect();
+                    match super::id_page::page(
+                        &frame.id,
+                        "credentials",
+                        rows,
+                        params.after.as_deref(),
+                        MAX_LISTED_CREDENTIALS,
+                    ) {
+                        Ok((credentials, next)) => {
+                            success(&frame.id, &CredentialListResult { credentials, next })
+                        }
+                        Err(code) => failure(&frame.id, code),
+                    }
+                }
                 Err(error) => failure(&frame.id, credential_admin_code(error)),
             }
         }
@@ -3208,6 +3242,18 @@ fn correlatable_invalid_request(text: &str) -> Option<OutgoingMessage> {
         return None;
     }
     Some(failure(request_id, "invalid_request"))
+}
+
+pub(super) fn bounded_success(id: &str, payload: &impl serde::Serialize) -> OutgoingMessage {
+    let response = success(id, payload);
+    if response
+        .to_wire_text()
+        .is_ok_and(|text| text.len() <= MAX_PAYLOAD_BYTES as usize)
+    {
+        response
+    } else {
+        failure(id, "response_too_large")
+    }
 }
 
 pub(super) fn session_ready(
@@ -7402,6 +7448,65 @@ mod tests {
             .unwrap()
             .iter()
             .any(|method| method == "credential.revoke"));
+    }
+
+    #[tokio::test]
+    async fn session_ready_keeps_more_than_sixteen_grants_or_refuses_the_frame() {
+        let (state, _) = fixture(MembershipRole::Member);
+        let session = authenticate(&state).await;
+        let mut snapshot = current_snapshot(&state, &session).await.unwrap();
+        let original = &snapshot.credential;
+        snapshot.credential = Credential::new(
+            original.id().clone(),
+            original.principal_id().clone(),
+            original.organization_id().clone(),
+            original.audience_id().clone(),
+            original.issued_at(),
+            original.expires_at(),
+            vec![original.grants()[0].clone(); 17],
+        )
+        .unwrap();
+        let mut ready = session_ready(&state, &session, &Standing::Registry(Box::new(snapshot)));
+        let OutgoingMessage::Response(frame) = bounded_success("r", &ready) else {
+            panic!("response expected")
+        };
+        let payload = frame.payload.unwrap();
+        assert!(wire_shape_product_session_ready(&payload));
+        assert_eq!(payload["complete"], true);
+        assert_eq!(payload["grants"].as_array().unwrap().len(), 17);
+        ready.grants.resize(2048, ready.grants[0].clone());
+        let OutgoingMessage::Response(frame) = bounded_success("r", &ready) else {
+            panic!("response expected")
+        };
+        assert_eq!(frame.error.unwrap().code, "response_too_large");
+        assert!(frame.payload.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_renewed_session_closes_if_its_complete_grants_will_not_fit() {
+        let (state, authority) = fixture(MembershipRole::Admin);
+        *authority.proof_expires_at.lock().unwrap() = Some(150);
+        let session = authenticate(&state).await;
+        *authority.proof_expires_at.lock().unwrap() = Some(190);
+        *authority.snapshot.lock().unwrap() = snapshot_with(
+            MembershipRole::Admin,
+            MembershipStatus::Active,
+            &vec!["server.read"; 2048],
+        );
+        let (socket, mut peer) = test_socket(None);
+        let task = tokio::spawn(run_authenticated(socket, state, session.clone()));
+        peer.input.send(Ok(Message::Text(json!({
+            "type": "req", "id":"refresh", "method":"session.refresh", "params":{"identityToken":"secret"}
+        }).to_string().into()))).unwrap();
+        let Message::Close(Some(close)) = peer.message().await else {
+            panic!("close expected")
+        };
+        assert_eq!(session.expires_at(), Some(190));
+        assert_eq!(
+            close.code,
+            SessionCloseReason::TemporaryUnavailable.web_socket_code()
+        );
+        task.await.unwrap();
     }
 
     /// Deterministic socket backpressure: messages become visible only when

@@ -1,12 +1,9 @@
 import { useCallback, useMemo, useState } from "react"
-import { useTeamRead, type Shown } from "../../teams"
-import {
-  forbidden,
-  type CostLimit,
-  type LimitChange,
-  type Limits,
-  type UsageReadFailure,
-} from "../../usage"
+import type { Shown } from "../../teams"
+import { useTeamRead } from "../../teams/ui/use-team-read"
+import type { CostLimit, LimitChange, Limits, UsageReadFailure } from "../../usage"
+import { usageAccess, type UsageAccess } from "../../usage/model/usage-access"
+import { forbidden } from "../../usage/ui/refusal-text"
 import type { UsageGateway } from "../adapters/usage-gateway"
 
 const none: readonly CostLimit[] = []
@@ -16,13 +13,43 @@ export interface LimitsRead {
   readonly limits: readonly CostLimit[]
   readonly known: boolean
   readonly failure: UsageReadFailure | undefined
+  readonly access: UsageAccess
+  readonly reread: () => void
   readonly change: (change: LimitChange) => Promise<void>
 }
 
-export function useLimits(gateway: UsageGateway | undefined): LimitsRead {
+export const noLimits: LimitsRead = {
+  read: { kind: "reading" },
+  limits: none,
+  known: false,
+  failure: undefined,
+  access: "open",
+  reread: () => {},
+  change: async () => {},
+}
+
+function accessOf(gateway: UsageGateway | undefined, read: Shown<Limits>): UsageAccess {
+  if (!gateway) return usageAccess({ kind: "none" })
+  if (read.kind === "reading") return usageAccess({ kind: "reading" })
+  const failed = read.kind === "failed" ? read : read.stale
+  return usageAccess(
+    failed
+      ? { kind: "failed", forbidden: forbidden(failed.error) }
+      : { kind: "answered" },
+  )
+}
+
+export function useLimits(
+  gateway: UsageGateway | undefined,
+  wanted: boolean,
+): LimitsRead {
+  const asked = gateway !== undefined && wanted
   const [read, reread] = useTeamRead(
-    useMemo(() => (gateway ? () => gateway.limits() : undefined), [gateway]),
-    gateway ? "limits" : "",
+    useMemo(
+      () => (gateway && asked ? () => gateway.limits() : undefined),
+      [gateway, asked],
+    ),
+    asked ? "limits" : "",
   )
   const [learned, setLearned] = useState(0)
   const revision = Math.max(read.kind === "read" ? read.value.revision : 0, learned)
@@ -39,13 +66,13 @@ export function useLimits(gateway: UsageGateway | undefined): LimitsRead {
     [gateway, revision, reread],
   )
   const known = read.kind === "read" && !read.stale
-  return {
-    read,
-    limits: known ? read.value.limits : none,
-    known,
-    failure: recoverable([["limits", read]]),
-    change,
-  }
+  const limits = known ? read.value.limits : none
+  const failure = useMemo(() => recoverable([["limits", read]]), [read])
+  const access = accessOf(gateway, read)
+  return useMemo(
+    () => ({ read, limits, known, failure, access, reread, change }),
+    [read, limits, known, failure, access, reread, change],
+  )
 }
 
 export function recoverable(

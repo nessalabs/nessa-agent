@@ -20,11 +20,12 @@ export function turns() {
       when: PHRASES.enterpriseSmoke,
       steps: [
         { do: "model", stream: true, save: "smoke" },
+        { do: "credential", save: "token" },
         {
           do: "text",
           chunks: [
             SAID.enterpriseSmoke,
-            "status=${smoke.status} provider=${smoke.providerRequestId} credential=${smoke.credential}",
+            "status=${smoke.status} provider=${smoke.providerRequestId} credential=${smoke.credential} token=${token}",
           ],
         },
         { do: "end" },

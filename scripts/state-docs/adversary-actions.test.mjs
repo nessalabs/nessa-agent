@@ -8,6 +8,7 @@ import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as usageReconcile } from "./probes/usage-reconcile.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as egressLedgerHold } from "./probes/egress-ledger-hold.mjs"
+import { probes as budgetExhausted } from "./probes/budget-exhausted.mjs"
 import { probes as modelAccountKeys } from "./probes/model-account-keys.mjs"
 import { probes as agentAccounts } from "./probes/agent-accounts.mjs"
 import { probes as conversationAccount } from "./probes/conversation-account.mjs"
@@ -35,6 +36,7 @@ const probes = [
   ...usageReconcile,
   ...hostedRestore,
   ...egressLedgerHold,
+  ...budgetExhausted,
   ...modelAccountKeys,
   ...agentAccounts,
   ...conversationAccount,
@@ -62,6 +64,7 @@ const pages = [
   "services/gateway/cost-limits.md",
   "services/gateway/usage-reconcile.md",
   "services/gateway/egress-ledger-hold.md",
+  "services/gateway/budget-exhausted.md",
   "services/gateway/model-account-keys.md",
   "services/gateway/agent-accounts.md",
   "services/gateway/conversation-account.md",

@@ -42,9 +42,6 @@ use nessa_gateway::agents::domain::SignInVersion;
 use nessa_sdk::application::agent_execution::providers::{
     ApprovalMode, ExecutableUseGuard, ExecutableUseSnapshot, UserImageSource,
 };
-use nessa_sdk::infrastructure::{
-    claude_acp::sessions::ClaudeAcpProvider, codex_acp::sessions::CodexAcpProvider,
-};
 use tokio::sync::Semaphore;
 
 use super::{
@@ -116,6 +113,7 @@ pub(super) struct CurrentAgentResolverInput {
     pub(super) telemetry: nessa_telemetry::Telemetry,
     /// The clock every agent binding measures on (`ProviderDependencies`).
     pub(super) agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
+    pub(super) team_homes: Option<std::path::PathBuf>,
 }
 
 struct Observation {
@@ -146,6 +144,8 @@ impl CurrentAgentResolver {
                 review_notices: input.permission_memory,
                 telemetry: input.telemetry,
                 agent_clock: input.agent_clock,
+                team_homes: input.team_homes,
+                gate: Arc::new(nessa_types::agents::launch::AdmitAll),
             },
             warm_up: input.warm_up,
             warm_up_resolving: Arc::new(AtomicUsize::new(0)),
@@ -434,7 +434,7 @@ impl CurrentAgentResolver {
         let Some(model) = model.filter(|model| *model != profile.model_id()) else {
             return Ok((runtime, None));
         };
-        if !profile.spec().model_per_conversation {
+        if !profile.spec().launch.model_per_conversation {
             return Err(ConversationError::ModelUnavailable);
         }
         runtime.model = model.to_owned();
@@ -555,7 +555,7 @@ impl CurrentAgentResolver {
             let Some(mut built) = observation else {
                 return Ok(None);
             };
-            if agent != AgentId::Opencode {
+            if !super::keyed_profile::warms_up_at_start(agent) {
                 return Ok(Some(built));
             }
             match self.warm_up.admit(&built)? {
@@ -597,15 +597,21 @@ impl CurrentAgentResolver {
                 }
             }
             let _resolving = Resolving(source.clone());
-            let result = tokio::time::timeout(
-                RESOLUTION_DEADLINE,
-                source.resolve_keyed(AgentId::Opencode, None),
-            )
-            .await;
-            match result {
-                Ok(Ok(_)) => {}
-                Ok(Err(error)) => tracing::warn!(%error, "OpenCode warm-up could not be resolved"),
-                Err(_) => tracing::warn!("OpenCode warm-up resolution timed out"),
+            for agent in source
+                .configured_keyed()
+                .into_iter()
+                .filter(|agent| super::keyed_profile::warms_up_at_start(*agent))
+            {
+                let result =
+                    tokio::time::timeout(RESOLUTION_DEADLINE, source.resolve_keyed(agent, None))
+                        .await;
+                match result {
+                    Ok(Ok(_)) => {}
+                    Ok(Err(error)) => {
+                        tracing::warn!(agent = agent.name(), %error, "warm-up could not be resolved")
+                    }
+                    Err(_) => tracing::warn!(agent = agent.name(), "warm-up resolution timed out"),
+                }
             }
         });
     }
@@ -705,11 +711,7 @@ impl CurrentAgentResolver {
         if !managed && !self.fixed.contains_key(&agent) {
             return Ok(None);
         }
-        let offered = match agent {
-            AgentId::Claude => ClaudeAcpProvider::approval_modes(&model),
-            AgentId::Codex => CodexAcpProvider::approval_modes(&model),
-            AgentId::Opencode | AgentId::Kiro => unreachable!(),
-        };
+        let offered = nessa_sdk::infrastructure::acp::vendors::approval_modes(agent, &model);
         if !offered.iter().any(|choice| choice.id == selected) {
             return Err(ConversationError::ApprovalModeUnavailable);
         }
@@ -799,11 +801,7 @@ impl ConversationAgentSource for CurrentAgentResolver {
         if !managed && !self.fixed.contains_key(&agent) {
             return Box::pin(async { Ok(None) });
         }
-        let offered = match agent {
-            AgentId::Claude => ClaudeAcpProvider::approval_modes(model),
-            AgentId::Codex => CodexAcpProvider::approval_modes(model),
-            AgentId::Opencode | AgentId::Kiro => unreachable!(),
-        };
+        let offered = nessa_sdk::infrastructure::acp::vendors::approval_modes(agent, model);
         if !offered.iter().any(|choice| choice.id == selected) {
             return Box::pin(async { Err(ConversationError::ApprovalModeUnavailable) });
         }
@@ -955,10 +953,7 @@ impl ProviderSessionEraser for CurrentAgentEraser {
 
 /// The environment the current generation of a keyed agent is launched with.
 fn keyed_environment(profile: &KeyedProfile, credential: OsString) -> BTreeMap<OsString, OsString> {
-    BTreeMap::from([(
-        OsString::from(profile.spec().credential_variable),
-        credential,
-    )])
+    BTreeMap::from([(OsString::from(profile.spec().launch.variable), credential)])
 }
 
 fn path_is_file(path: &Path) -> Result<bool, ProbeFailure> {

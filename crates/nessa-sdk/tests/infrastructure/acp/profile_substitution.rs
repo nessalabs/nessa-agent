@@ -32,8 +32,8 @@ use crate::domain::effective_capabilities::value_objects::{
 };
 use crate::domain::model_metadata::entities::ModelMetadata;
 use crate::domain::model_metadata::value_objects::{EffortLevel, Modalities, ModelFeatures};
-use crate::infrastructure::claude_acp::sessions::profile::ClaudeProfile;
-use crate::infrastructure::claude_acp::sessions::ClaudeAcpProvider;
+use crate::infrastructure::acp::vendors::claude::sessions::profile::ClaudeProfile;
+use crate::infrastructure::acp::vendors::claude::sessions::ClaudeAcpProvider;
 use crate::infrastructure::json_rpc::protocol;
 use crate::infrastructure::process::{DirectoryCleanupStep, ProcessScope};
 use serde_json::{json, Value};
@@ -129,6 +129,9 @@ pub(crate) struct TestAcpProfile {
     pub(crate) reject_session: bool,
 }
 impl AcpProfile for TestAcpProfile {
+    fn wire(&self) -> &'static dyn crate::infrastructure::acp::wire::VendorWire {
+        &crate::infrastructure::acp::wire::StandardAcp
+    }
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
         if self.reject_startup {
             return Err(protocol("directed startup rejection"));
@@ -192,6 +195,9 @@ struct PinnedProfile {
     modes: Arc<Mutex<Vec<bool>>>,
 }
 impl AcpProfile for PinnedProfile {
+    fn wire(&self) -> &'static dyn crate::infrastructure::acp::wire::VendorWire {
+        &crate::infrastructure::acp::wire::StandardAcp
+    }
     fn validate_initialize(&self, _: &Value) -> Result<(), AgentError> {
         Ok(())
     }
@@ -251,6 +257,9 @@ impl ProvenStopProfile {
     }
 }
 impl AcpProfile for ProvenStopProfile {
+    fn wire(&self) -> &'static dyn crate::infrastructure::acp::wire::VendorWire {
+        &crate::infrastructure::acp::wire::StandardAcp
+    }
     fn operation_capabilities(&self, initialize: &Value) -> ProviderOperationCapabilities {
         ProviderOperationCapabilities {
             turn_stop_cleanup: TurnStopCleanup::ProvenWithSessionReuse,
@@ -1364,6 +1373,9 @@ struct GatedReadyProfile {
     gate: Arc<ReadinessGate>,
 }
 impl AcpProfile for GatedReadyProfile {
+    fn wire(&self) -> &'static dyn crate::infrastructure::acp::wire::VendorWire {
+        &crate::infrastructure::acp::wire::StandardAcp
+    }
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
         self.inner.validate_initialize(result)
     }

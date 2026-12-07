@@ -50,6 +50,7 @@ fn blank(text: &str) -> ConversationView {
             authentication_required: None,
             usage_limit: None,
             turn_facts: None,
+            budget_exhausted: None,
             required_work_failed: None,
             steering_target: None,
             parts: Vec::new(),

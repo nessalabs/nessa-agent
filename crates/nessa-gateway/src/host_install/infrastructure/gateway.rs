@@ -5,6 +5,7 @@ use crate::host_install::application::{
 };
 use crate::server::listen_record::{self, ListenRecord};
 use nessa_host_core::install::VersionName;
+use nessa_protocol::product::generated::CredentialListResult;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -168,20 +169,54 @@ impl RunningGateway for LocalRunningGateway {
         client: &str,
     ) -> Result<Vec<String>, HostFailure> {
         let principal = client_principal(client);
-        let answer = self.call(record, "credential.list", json!({}))?;
-        Ok(answer["credentials"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|credential| {
-                credential["principalId"] == principal.as_str() && credential["revokedAt"].is_null()
-            })
-            .filter_map(|credential| credential["id"].as_str().map(str::to_owned))
-            .collect())
+        let mut session = self.session(record)?;
+        client_credential_ids(&principal, |after| {
+            let params = after.map_or_else(|| json!({}), |id| json!({"after":id}));
+            let answer = session
+                .call("credential.list", params)
+                .map_err(|error| HostFailure(format!("credential.list: {error:?}")))?;
+            serde_json::from_value(answer)
+                .map_err(|error| HostFailure(format!("invalid credential.list answer: {error}")))
+        })
     }
 
     fn login_code(&self, record: &ListenRecord) -> Result<Value, HostFailure> {
         self.call(record, "browser.loginCode", json!({}))
+    }
+}
+
+fn client_credential_ids(
+    principal: &str,
+    mut read: impl FnMut(Option<&str>) -> Result<CredentialListResult, HostFailure>,
+) -> Result<Vec<String>, HostFailure> {
+    let mut ids = Vec::new();
+    let mut after: Option<String> = None;
+    loop {
+        let page = read(after.as_deref())?;
+        let ordered = after
+            .as_deref()
+            .into_iter()
+            .chain(page.credentials.iter().map(|row| row.id.as_str()))
+            .is_sorted_by(|left, right| left < right);
+        if !ordered
+            || page.next.as_deref().is_some_and(|next| {
+                page.credentials.last().map(|row| row.id.as_str()) != Some(next)
+            })
+        {
+            return Err(HostFailure(
+                "credential.list returned an invalid continuation".into(),
+            ));
+        }
+        ids.extend(
+            page.credentials
+                .into_iter()
+                .filter(|row| row.principal_id == principal && row.revoked_at.is_none())
+                .map(|row| row.id),
+        );
+        after = page.next;
+        if after.is_none() {
+            return Ok(ids);
+        }
     }
 }
 
@@ -201,5 +236,62 @@ impl Pause for SleepPause {
 
     fn pause(&self) {
         crate::timer::clock::os::sleep(self.interval);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn host_credential_rotation_reads_every_page_before_returning_live_keys() {
+        let row = |id: &str, principal: &str, revoked: Option<u64>| {
+            json!({
+                "id":id, "principalId":principal, "audienceId":"gateway", "organizationId":"org",
+                "issuedAt":1, "expiresAt":null, "revokedAt":revoked, "grants": []
+            })
+        };
+        let pages = [
+            (
+                None,
+                json!({"credentials":[row("a","host",None),row("b","peer",None)],"next":"b"}),
+            ),
+            (
+                Some("b"),
+                json!({"credentials":[row("c","host",Some(2)),row("d","host",None)]}),
+            ),
+        ];
+        let mut pages = pages.into_iter();
+        let ids = client_credential_ids("host", |after| {
+            let (expected, page) = pages.next().unwrap();
+            assert_eq!(after, expected);
+            Ok(serde_json::from_value(page).unwrap())
+        })
+        .unwrap();
+        assert_eq!(ids, ["a", "d"]);
+        let mut bad = [
+            json!({"credentials":[row("b","host",None)], "next":"b"}),
+            json!({"credentials":[row("a","host",None),row("b","host",None)]}),
+        ]
+        .into_iter();
+        assert!(client_credential_ids("host", |_| {
+            Ok(serde_json::from_value(bad.next().unwrap()).unwrap())
+        })
+        .is_err());
+        let unicode = client_credential_ids("host", |_| {
+            Ok(serde_json::from_value(
+                json!({"credentials":[row("\u{e000}", "host", None), row("😀","host",None)]}),
+            )
+            .unwrap())
+        })
+        .unwrap();
+        assert_eq!(unicode, ["\u{e000}", "😀"]);
+        assert!(client_credential_ids("host", |_| {
+            Ok(
+                serde_json::from_value(json!({"credentials":[row("a","host",None)], "next":"a"}))
+                    .unwrap(),
+            )
+        })
+        .is_err());
     }
 }

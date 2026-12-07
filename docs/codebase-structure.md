@@ -2577,7 +2577,9 @@ hook and production formatter; the gateway retains a real public-API saved-outpu
 check.
 `crates/nessa-server/examples/protected_sync_bench.rs` is a non-CI harness that runs the same flow
 against a real `nessa server` and real client processes and reports timings and
-bytes on the wire as JSON.
+bytes on the wire as JSON. [Two-window chat latency](design/multiplayer-latency.md)
+times a real composer send up to the remote desktop paint on the owner and retained
+routes. Its entry point is `verification/desktop/scripts/two-window-chat.mjs`.
 `crates/nessa-client-core/examples/weak_link_measure.rs` prints the #262 schedule
 report. `read_only_sync/domain/link.rs` decides who may copy; `read_only_sync/application/link.rs`
 runs one page only after that decision. The example copies a real SDK record

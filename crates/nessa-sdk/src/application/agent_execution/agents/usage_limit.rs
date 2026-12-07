@@ -7,13 +7,20 @@
 
 use super::error::ProviderDiagnostic;
 
-/// Which harness reported the limit. OpenCode is not a variant.
+/// Which harness reported the limit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UsageLimitProvider {
-    /// Claude ACP 0.76.0 / Claude Agent SDK 0.3.257.
-    Claude,
-    /// Codex ACP 1.12.0.
-    Codex,
+pub struct UsageLimitProvider(nessa_types::agents::AgentId);
+
+impl UsageLimitProvider {
+    /// The limit `agent` reported.
+    pub fn of(agent: nessa_types::agents::AgentId) -> Self {
+        Self(agent)
+    }
+
+    /// The agent that reported it.
+    pub fn agent(self) -> nessa_types::agents::AgentId {
+        self.0
+    }
 }
 
 /// Which window the harness named, when it named one.

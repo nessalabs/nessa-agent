@@ -39,7 +39,38 @@ use tokio::io::{AsyncRead, AsyncWrite};
 pub struct HarnessLaunch {
     /// Binding-owned variables, in addition to the host's own.
     pub environment: BTreeMap<OsString, OsString>,
+    /// For a host whose [`HarnessHost::paths_here`] is `true`: what the
+    /// binding would start on this machine itself, without its credentials.
+    /// `None` for every other host.
+    pub here: Option<HereLaunch>,
 }
+
+/// The command a binding starts on this machine, given to a host that runs
+/// its harness here: the executable with its use authority, the arguments,
+/// and the configured variables with the binding's own. Credentials are never
+/// in it: the host supplies the harness's sign-in.
+#[derive(Clone, Debug)]
+pub struct HereLaunch {
+    /// The configured executable, admitted again for each start.
+    pub executable: super::ExecutableUseSnapshot,
+    /// The staged runtime paths, then the configured arguments.
+    pub arguments: Vec<OsString>,
+    /// The configured identity and runtime variables, then the binding's.
+    pub environment: BTreeMap<OsString, OsString>,
+    /// The chat's resolved workspace: the child's working directory.
+    pub workspace: std::path::PathBuf,
+}
+
+impl PartialEq for HereLaunch {
+    fn eq(&self, other: &Self) -> bool {
+        self.executable.executable() == other.executable.executable()
+            && self.arguments == other.arguments
+            && self.environment == other.environment
+            && self.workspace == other.workspace
+    }
+}
+
+impl Eq for HereLaunch {}
 
 /// The answer to a [`HarnessCleanupFuture`]: what releasing the harness's
 /// process tree took, or why it is not known to be released.
@@ -94,6 +125,22 @@ pub trait HarnessHost: Send + Sync {
     /// session's `apiKeyHelper`.
     fn model_credential_helper(&self) -> Option<String> {
         None
+    }
+
+    /// Whether the harness runs on this machine, in [`Self::workspace`] as
+    /// this machine names it, so a path the harness names resolves here. A
+    /// host elsewhere answers `false`: nothing there resolves here, and every
+    /// read review is the deny class.
+    fn paths_here(&self) -> bool {
+        false
+    }
+
+    /// The variables that choose the harness's native context on a host
+    /// that runs it here ([`Self::paths_here`]), such as its config home.
+    /// They join the configuration's identity environment, so a saved
+    /// conversation resumes only into the context it was saved in.
+    fn context_environment(&self) -> Vec<(OsString, OsString)> {
+        Vec::new()
     }
     /// The directory on the host the harness works in: its working
     /// directory and the agent protocol's session workspace. Absolute.

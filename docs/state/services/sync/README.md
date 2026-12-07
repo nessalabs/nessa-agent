@@ -5,12 +5,15 @@ kind: service
 status: mixed
 summary: What the pinned sync engine copies, between which processes, and when a pass runs.
 parent: nessa
-sourceRevision: "f2d721112a96beeb4b335314d56a90083acde9e9"
+sourceRevision: "00c030d06f414ea8af03be7446f75568e7a1f810"
 sources:
   - Cargo.toml
   - crates/nessa-client-core/src/read_only_sync/mod.rs
   - crates/nessa-client-core/src/read_only_sync/application/driver.rs
   - crates/nessa-client-core/src/retained.rs
+  - crates/nessa-client-core/src/retained/carrier/live.rs
+  - crates/nessa-gateway/src/product/record_read/probe.rs
+  - crates/nessa-device-client/src/native_session/owner_record.rs
   - crates/nessa-peer-gateways/src/infrastructure/poller.rs
   - crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs
   - crates/nessa-gateway/src/webhooks/infrastructure/runtime/delivery.rs
@@ -54,7 +57,7 @@ diagramDetails:
 
 Nessa copies saved conversation history from the gateway that owns it to another process that is allowed to read it. The follower asks for a bounded page, checks it, and saves it. A record written after that ask is copied on a later pass.
 
-The library that defines that ask is `nessa-sync`, pinned in the workspace `Cargo.toml` at `nessalabs/sync-engine` revision `341c9b844257403bb297f27d7ed9aecbe93e4406`. The library validates pages and calls host ports. It does not open sockets, start timers, or retry. This repository supplies the gateway source, the product RPCs, and the follower caches.
+The library that defines that ask is `nessa-sync`, pinned to an exact `nessalabs/sync-engine` revision in the workspace `Cargo.toml`. The library validates pages and calls host ports. It does not open sockets, start timers, or retry. This repository supplies the gateway source, the product RPCs, and the follower caches.
 
 ```mermaid
 flowchart TB
@@ -110,6 +113,8 @@ Catalogue copying is `begin_or_resume` followed by `apply_next_page`, again unde
 `follow` subscribes to one conversation, runs one recheck pass, then runs another pass when a newer view reports a different cursor. `check-records` is the records command with a page budget of zero: it captures the head and saves no page. The peer poller starts a read when the interval is due, when a peer is new, or when the previous read was incomplete, stopped, or failed. A failure waits on a backoff that doubles up to a cap.
 
 A person using the desktop does not wait for these passes. The panel reads conversation views and list updates. See [How the paths relate](#how-the-paths-relate).
+
+The development native app can explicitly arm one bounded page at its enrolled origin and re-arm from its durable position on the same channel. The desktop peer grant follower uses the Product subscription and record RPCs. [Native live delivery](../../../design/enrolled-record-head-lab.md#live-pages-on-the-explicitly-selected-carrier)
 
 ## How the paths relate
 

@@ -34,6 +34,7 @@
 //! database. A write on that chat is refused here; the grantor is not called.
 
 mod admission;
+pub(crate) mod agents_describe;
 mod app_conversations;
 mod app_session;
 mod attachment;
@@ -81,6 +82,7 @@ mod conversation;
 mod directory;
 mod github;
 mod groups;
+mod id_page;
 mod installed_apps;
 mod issue_github;
 mod issue_source;

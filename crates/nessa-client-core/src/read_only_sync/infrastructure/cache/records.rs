@@ -61,6 +61,9 @@ enum CheckpointAccess {
     Held,
 }
 
+/// Notifies an observer after a retained conversation has committed new facts.
+pub type TranscriptAdvanced = Arc<dyn Fn(&ConversationId) + Send + Sync>;
+
 struct LoadedTranscript {
     progress: Option<CachedProgress>,
     fold: TranscriptFold,
@@ -74,6 +77,7 @@ pub(crate) struct ReadOnlyCache {
     pub(super) clock: Arc<dyn Clock>,
     loaded: Option<LoadedTranscript>,
     refusal: Option<CacheError>,
+    transcript_advanced: Option<TranscriptAdvanced>,
     #[cfg(test)]
     before_projection_refresh: Option<Box<dyn FnOnce() + Send>>,
 }
@@ -277,6 +281,7 @@ impl ReadOnlyCache {
             clock,
             loaded: None,
             refusal: None,
+            transcript_advanced: None,
             #[cfg(test)]
             before_projection_refresh: None,
         })
@@ -299,6 +304,10 @@ impl ReadOnlyCache {
 
     pub(super) fn catalogue_refusal(&mut self, error: CacheError) {
         self.refusal = Some(error);
+    }
+
+    pub(crate) fn on_transcript_advanced(&mut self, notify: TranscriptAdvanced) {
+        self.transcript_advanced = Some(notify);
     }
 
     pub(crate) fn take_refusal(&mut self) -> Option<CacheError> {
@@ -565,7 +574,14 @@ impl ReadOnlyCache {
         candidate
             .commit()
             .expect("successful staging leaves the guard active");
+        let advanced = progress.facts > current.as_ref().map_or(0, |saved| saved.facts);
         loaded.progress = Some(progress);
+        let Some(notify) = self.transcript_advanced.as_ref().filter(|_| advanced) else {
+            return Ok(());
+        };
+        if let Ok(id) = ConversationId::new(scope.stream().as_str()) {
+            notify(&id);
+        }
         Ok(())
     }
 

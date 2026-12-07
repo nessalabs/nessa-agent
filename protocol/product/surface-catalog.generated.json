@@ -205,7 +205,7 @@
     },
     {
       "name": "credential.list",
-      "params": null,
+      "params": "CredentialListParams",
       "grant": "credential.manage",
       "readOnly": true,
       "destructive": false
@@ -555,6 +555,13 @@
     },
     {
       "name": "agents.list",
+      "params": null,
+      "grant": "server.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "agents.describe",
       "params": null,
       "grant": "server.read",
       "readOnly": true,
@@ -968,7 +975,7 @@
     },
     {
       "name": "directory.grants",
-      "params": null,
+      "params": "DirectoryGrantsParams",
       "grant": "credential.manage",
       "readOnly": true,
       "destructive": false

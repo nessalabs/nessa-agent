@@ -109,7 +109,7 @@ fn read_only() -> ToolPolicy {
 }
 
 fn call(name: &str) -> ToolCall<'_> {
-    ToolCall::new(ToolSource::Claude, name)
+    ToolCall::new(ToolSource::Agent(AgentId::Claude), name)
 }
 
 /// Row J27: the owner's turns are not checked, whatever is bound or kept.
@@ -197,8 +197,14 @@ fn admitted_policies_keep_at_most_their_bound() {
 /// source and admits no Drive turn.
 #[test]
 fn only_agents_that_ask_have_a_checked_source() {
-    assert_eq!(checked_source(AgentId::Claude), Some(ToolSource::Claude));
-    assert_eq!(checked_source(AgentId::Codex), Some(ToolSource::Codex));
+    assert_eq!(
+        checked_source(AgentId::Claude),
+        Some(ToolSource::Agent(AgentId::Claude))
+    );
+    assert_eq!(
+        checked_source(AgentId::Codex),
+        Some(ToolSource::Agent(AgentId::Codex))
+    );
     assert_eq!(checked_source(AgentId::Opencode), None);
 }
 
@@ -390,9 +396,13 @@ mod directory {
         assert!(!folder_grant_unkept(
             &access,
             "phone",
-            Some(ToolSource::Claude)
+            Some(ToolSource::Agent(AgentId::Claude))
         ));
-        for source in [Some(ToolSource::Codex), Some(ToolSource::OpenCode), None] {
+        for source in [
+            Some(ToolSource::Agent(AgentId::Codex)),
+            Some(ToolSource::Agent(AgentId::Opencode)),
+            None,
+        ] {
             assert!(folder_grant_unkept(&access, "phone", source));
         }
         access
@@ -401,12 +411,12 @@ mod directory {
         assert!(folder_grant_unkept(
             &access,
             "phone",
-            Some(ToolSource::Codex)
+            Some(ToolSource::Agent(AgentId::Codex))
         ));
         assert!(!folder_grant_unkept(
             &access,
             "laptop",
-            Some(ToolSource::Codex)
+            Some(ToolSource::Agent(AgentId::Codex))
         ));
     }
 }

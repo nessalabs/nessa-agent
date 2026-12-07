@@ -14,8 +14,14 @@ use std::{
 fn a_team_launch_spec_never_sets_a_variable_the_binding_launches_with() {
     use nessa_agent_launch::spec::{launch_spec, LaunchAgent};
     for (agent, binding) in [
-        (LaunchAgent::Claude, ClaudeAcpProvider::LAUNCH_VARIABLES),
-        (LaunchAgent::Codex, CodexAcpProvider::LAUNCH_VARIABLES),
+        (
+            LaunchAgent::named("claude").unwrap(),
+            ClaudeAcpProvider::LAUNCH_VARIABLES,
+        ),
+        (
+            LaunchAgent::named("codex").unwrap(),
+            CodexAcpProvider::LAUNCH_VARIABLES,
+        ),
     ] {
         let spec = launch_spec(agent);
         for name in spec

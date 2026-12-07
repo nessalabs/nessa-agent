@@ -341,6 +341,7 @@ fn resolver_from(root: &Path, input: ResolverTestInput) -> CurrentAgentResolver 
         ),
         telemetry: nessa_telemetry::Telemetry::off(),
         agent_clock: Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        team_homes: None,
     })
 }
 
@@ -367,6 +368,7 @@ fn explicit_opencode(
             args,
             model: model.into(),
             tools_enabled,
+            mock: false,
             context_tokens,
             output_tokens,
         },

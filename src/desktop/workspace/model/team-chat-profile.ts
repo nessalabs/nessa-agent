@@ -1,6 +1,8 @@
+import type { AgentId } from "../../../onboarding/model/onboarding"
 import type { AccessMode } from "./access"
 
-export type ProfileAgent = "claude" | "codex"
+/** An agent a team profile runs: one that asks before every tool call. */
+export type ProfileAgent = AgentId
 
 export interface ChatProfile {
   readonly id: string
@@ -10,13 +12,19 @@ export interface ChatProfile {
   readonly access: AccessMode
 }
 
+export interface ChatProfilePick {
+  readonly profileId: string
+  readonly requestId: string
+}
+
 export interface ChatProfiles {
   readonly profiles: ChatProfile[]
   readonly bound?: string
 }
 
-export type ChatProfilesRead =
+export type ChatProfilesRead = (
   { readonly kind: "read"; readonly value: ChatProfiles } | { readonly kind: "failed" }
+) & { readonly bindingAcknowledged?: true }
 
 const refusals: ReadonlySet<string> = new Set(["profile_required", "profile_not_usable"])
 

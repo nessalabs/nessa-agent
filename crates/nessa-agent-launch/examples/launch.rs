@@ -6,10 +6,11 @@ use serde_json::{json, Map, Value};
 
 fn main() {
     let mut arguments = std::env::args().skip(1);
-    let agent = match arguments.next().as_deref() {
-        Some("claude") => LaunchAgent::Claude,
-        Some("codex") => LaunchAgent::Codex,
-        other => {
+    let named = arguments.next();
+    let agent = match named.as_deref().and_then(LaunchAgent::named) {
+        Some(agent) => agent,
+        None => {
+            let other = named;
             eprintln!("usage: launch claude|codex PLACEHOLDERS_JSON NATIVE_HOME, not {other:?}");
             std::process::exit(2);
         }

@@ -1,28 +1,68 @@
 use std::collections::BTreeMap;
 
+use nessa_types::agents::AgentId;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum LaunchAgent {
-    Claude,
-    Codex,
-}
+#[derive(Clone, Copy)]
+pub struct LaunchAgent(&'static crate::vendors::SandboxKind);
 
 impl LaunchAgent {
+    pub fn of(agent: AgentId) -> Option<Self> {
+        crate::vendors::sandbox_kind(agent).map(Self)
+    }
+
     pub fn named(name: &str) -> Option<Self> {
-        match name {
-            "claude" => Some(Self::Claude),
-            "codex" => Some(Self::Codex),
-            _ => None,
-        }
+        AgentId::parse(name).and_then(Self::of)
+    }
+
+    pub fn all() -> impl Iterator<Item = Self> {
+        crate::vendors::SANDBOX_KINDS.iter().map(Self)
+    }
+
+    pub(crate) const fn listed(kind: &'static crate::vendors::SandboxKind) -> Self {
+        Self(kind)
+    }
+
+    pub fn agent(self) -> AgentId {
+        self.0.agent
     }
 
     pub fn provider(self) -> EgressProvider {
-        match self {
-            Self::Claude => EgressProvider::Anthropic,
-            Self::Codex => EgressProvider::Openai,
-        }
+        self.0.provider
+    }
+}
+
+impl PartialEq for LaunchAgent {
+    fn eq(&self, other: &Self) -> bool {
+        self.agent() == other.agent()
+    }
+}
+
+impl Eq for LaunchAgent {}
+
+impl std::hash::Hash for LaunchAgent {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.agent().hash(state);
+    }
+}
+
+impl std::fmt::Debug for LaunchAgent {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.agent().name())
+    }
+}
+
+impl Serialize for LaunchAgent {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.agent().name())
+    }
+}
+
+impl<'de> Deserialize<'de> for LaunchAgent {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        Self::named(&name)
+            .ok_or_else(|| serde::de::Error::custom(format!("no sandbox launch for agent {name}")))
     }
 }
 
@@ -73,6 +113,15 @@ pub enum SessionSettings {
     },
 }
 
+impl SessionSettings {
+    pub fn credential_helper(&self) -> Option<String> {
+        match self {
+            Self::Claude { api_key_helper } => fixed_text(api_key_helper),
+            Self::Codex { .. } => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct NativeHome {
     pub variable: String,
@@ -105,19 +154,19 @@ pub const CODEX_ACP_VERSION: &str = "1.12.0";
 
 const PROVIDER_ID: &str = "nessa";
 
-fn literal(text: &str) -> LaunchPart {
+pub(crate) fn literal(text: &str) -> LaunchPart {
     LaunchPart::Literal(text.to_owned())
 }
 
-fn value(parts: Vec<LaunchPart>) -> LaunchValue {
+pub(crate) fn value(parts: Vec<LaunchPart>) -> LaunchValue {
     LaunchValue(parts)
 }
 
-fn plain(text: &str) -> LaunchValue {
+pub(crate) fn plain(text: &str) -> LaunchValue {
     value(vec![literal(text)])
 }
 
-fn placeholder(slot: Placeholder) -> LaunchValue {
+pub(crate) fn placeholder(slot: Placeholder) -> LaunchValue {
     value(vec![LaunchPart::Placeholder(slot)])
 }
 
@@ -140,99 +189,7 @@ pub fn proxy_environment() -> BTreeMap<String, LaunchValue> {
 }
 
 pub fn launch_spec(agent: LaunchAgent) -> AgentLaunchSpec {
-    let spec = match agent {
-        LaunchAgent::Claude => claude(),
-        LaunchAgent::Codex => codex(),
-    };
-    with_fingerprint(spec)
-}
-
-fn claude() -> AgentLaunchSpec {
-    let native_home = NativeHome {
-        variable: "CLAUDE_CONFIG_DIR".to_owned(),
-        path: "/var/lib/nessa/agents/claude".to_owned(),
-    };
-    let mut runtime_environment = proxy_environment();
-    runtime_environment.extend([
-        (
-            "CLAUDE_CODE_API_KEY_HELPER_TTL_MS".to_owned(),
-            plain(&HELPER_TTL_MS.to_string()),
-        ),
-        ("DISABLE_TELEMETRY".to_owned(), plain("1")),
-        ("DISABLE_ERROR_REPORTING".to_owned(), plain("1")),
-        (
-            TOKEN_HELPER_VARIABLE.to_owned(),
-            placeholder(Placeholder::TokenHelper),
-        ),
-    ]);
-    AgentLaunchSpec {
-        agent: LaunchAgent::Claude,
-        version: CLAUDE_ACP_VERSION.to_owned(),
-        executable: "/opt/nessa/agents/claude/claude-agent-acp".to_owned(),
-        arguments: Vec::new(),
-        provider: LaunchAgent::Claude.provider(),
-        identity_environment: BTreeMap::from([
-            (
-                "ANTHROPIC_BASE_URL".to_owned(),
-                value(vec![
-                    LaunchPart::Placeholder(Placeholder::ModelBaseUrl),
-                    literal("/anthropic"),
-                ]),
-            ),
-            (native_home.variable.clone(), plain(&native_home.path)),
-        ]),
-        runtime_environment,
-        removed_credentials: [
-            "ANTHROPIC_API_KEY",
-            "CLAUDE_CODE_OAUTH_TOKEN",
-            "ANTHROPIC_AUTH_TOKEN",
-        ]
-        .map(str::to_owned)
-        .to_vec(),
-        session: SessionSettings::Claude {
-            api_key_helper: plain(&format!("\"${TOKEN_HELPER_VARIABLE}\" anthropic")),
-        },
-        native_home,
-        copy_out: vec!["projects/**/*.jsonl".to_owned()],
-        fingerprint: String::new(),
-    }
-}
-
-fn codex() -> AgentLaunchSpec {
-    let native_home = NativeHome {
-        variable: "CODEX_HOME".to_owned(),
-        path: "/var/lib/nessa/agents/codex".to_owned(),
-    };
-    let base_url = value(vec![
-        LaunchPart::Placeholder(Placeholder::ModelBaseUrl),
-        literal("/openai/v1"),
-    ]);
-    let auth_command = placeholder(Placeholder::TokenHelper);
-    AgentLaunchSpec {
-        agent: LaunchAgent::Codex,
-        version: CODEX_ACP_VERSION.to_owned(),
-        executable: "/opt/nessa/agents/codex/codex-acp".to_owned(),
-        arguments: Vec::new(),
-        provider: LaunchAgent::Codex.provider(),
-        identity_environment: BTreeMap::from([(
-            native_home.variable.clone(),
-            plain(&native_home.path),
-        )]),
-        runtime_environment: proxy_environment(),
-        removed_credentials: ["OPENAI_API_KEY", "CODEX_API_KEY"]
-            .map(str::to_owned)
-            .to_vec(),
-        session: SessionSettings::Codex {
-            codex_delivery: CODEX_DELIVERY,
-            base_url,
-            auth_command,
-            auth_args: vec!["openai".to_owned()],
-            refresh_interval_ms: HELPER_TTL_MS,
-        },
-        native_home,
-        copy_out: vec!["sessions/**/*.jsonl".to_owned()],
-        fingerprint: String::new(),
-    }
+    with_fingerprint((agent.0.spec)())
 }
 
 fn with_fingerprint(mut spec: AgentLaunchSpec) -> AgentLaunchSpec {

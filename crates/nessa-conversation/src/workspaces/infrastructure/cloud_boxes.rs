@@ -375,11 +375,11 @@ impl FileCloudBoxStore {
 
 impl CloudBoxStore for FileCloudBoxStore {
     fn list(&self) -> Result<Vec<Vec<CloudBoxRecord>>, CloudBoxError> {
-        if !self.root.exists() {
-            return Ok(Vec::new());
-        }
-        let dir = PrivateDirectory::open_root(&self.root)
-            .map_err(|error| CloudBoxError::ReceiptUnavailable(error.to_string()))?;
+        let dir = match PrivateDirectory::open_root(&self.root) {
+            Ok(dir) => dir,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(CloudBoxError::ReceiptUnavailable(error.to_string())),
+        };
         let entries = fs::read_dir(&self.root)
             .map_err(|error| CloudBoxError::ReceiptUnavailable(error.to_string()))?;
         let mut histories = Vec::new();
@@ -1278,6 +1278,18 @@ mod tests {
                 Ok(())
             }
         }
+    }
+
+    #[test]
+    fn an_unreadable_receipt_directory_does_not_list_as_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let parent = dir.path().join("not-a-directory");
+        fs::write(&parent, b"file").unwrap();
+        let store = FileCloudBoxStore::new(parent.join("cloud-boxes"));
+        assert!(matches!(
+            store.list(),
+            Err(CloudBoxError::ReceiptUnavailable(_))
+        ));
     }
 
     #[test]

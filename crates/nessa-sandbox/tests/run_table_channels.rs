@@ -44,7 +44,7 @@ impl World {
             cmd_epoch: EPOCH,
             conversation: CHAT.to_owned(),
             agent: nessa_agent_launch::spec::launch_spec(
-                nessa_agent_launch::spec::LaunchAgent::Claude,
+                nessa_agent_launch::spec::LaunchAgent::named("claude").unwrap(),
             ),
             binding: Default::default(),
         }));

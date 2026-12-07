@@ -107,6 +107,14 @@ export const RUST_TEST_PACKAGES = [
 /** The files API returns at most this many files; a list that long may be cut. */
 export const FILES_API_LIMIT = 3000
 
+export const STRESS_SHARDS = 4
+
+export const STRESS_EVENTS = ["schedule", "workflow_dispatch"]
+
+export function stressShards(count) {
+  return Array.from({ length: count }, (_, n) => `${n + 1}/${count}`)
+}
+
 const FRONTEND_ROOTS = ["src/", "packages/", "verification/", "docs/", "experiments/"]
 const ROOT_FRONTEND_FILE =
   /^[^/]+\.(html|ts|tsx|js|mjs|cjs|json|ya?ml|css)$|^nessa-ui-revision$|^\.prettierignore$/
@@ -265,14 +273,7 @@ function changedLines(patch) {
     .filter((line) => /^[+-]/.test(line) && !/^(\+\+\+|---) /.test(line))
 }
 
-/**
- * The plan for one change.
- *
- * @param {{ filename: string, previous_filename?: string, patch?: string }[]} files
- * @param {ReturnType<typeof workspaceGraph>} graph
- * @param {{ event?: string }} [options] `pull_request` narrows; anything else runs all.
- */
-export function planChange(files, graph, { event = "pull_request" } = {}) {
+function planScope(files, graph, event) {
   const everything = (reason) => ({
     code: true,
     rust: true,
@@ -280,6 +281,7 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
     sdk: true,
     platformTests: true,
     full: true,
+    matrix: true,
     reasons: [reason],
   })
   const paths = files.flatMap((file) =>
@@ -293,6 +295,7 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
       sdk: false,
       platformTests: false,
       full: false,
+      matrix: true,
       reasons: ["merge_group checks how the change builds on the newest main"],
     }
   if (event === "superseded")
@@ -303,6 +306,7 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
       sdk: false,
       platformTests: false,
       full: false,
+      matrix: false,
       reasons: ["a newer commit on the branch has a run that checks this one too"],
     }
   if (event !== "pull_request") return everything(`${event} runs everything`)
@@ -316,6 +320,7 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
       sdk: false,
       platformTests: false,
       full: true,
+      matrix: true,
       reasons: ["documentation only"],
     }
 
@@ -373,7 +378,24 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
     sdk: reached.has("nessa-sdk"),
     platformTests: rust && platformTests,
     full: true,
+    matrix: true,
     reasons,
+  }
+}
+
+/**
+ * The plan for one change.
+ *
+ * @param {{ filename: string, previous_filename?: string, patch?: string }[]} files
+ * @param {ReturnType<typeof workspaceGraph>} graph
+ * @param {{ event?: string }} [options] `pull_request` narrows; anything else runs all.
+ */
+export function planChange(files, graph, { event = "pull_request" } = {}) {
+  const scope = planScope(files, graph, event)
+  return {
+    ...scope,
+    stressShards:
+      scope.code && STRESS_EVENTS.includes(event) ? stressShards(STRESS_SHARDS) : [],
   }
 }
 
@@ -391,6 +413,9 @@ export function githubOutput(plan) {
     `sdk=${plan.sdk}`,
     `platform_tests=${plan.platformTests}`,
     `full=${plan.full}`,
+    `matrix=${plan.matrix}`,
+    `stress=${plan.stressShards.length > 0}`,
+    `stress_shards=${JSON.stringify(plan.stressShards.length > 0 ? plan.stressShards : ["none"])}`,
     "",
   ].join("\n")
 }

@@ -89,11 +89,15 @@ mod remote_gateways;
 mod tunnel;
 mod voice;
 
+#[cfg(unix)]
+mod cell;
 mod deployment_command;
 mod deployment_restore;
 mod egress;
 mod hosted;
 mod identity;
+#[cfg(unix)]
+mod local_team;
 mod profiles;
 mod runtime_config;
 mod sandbox_audit;

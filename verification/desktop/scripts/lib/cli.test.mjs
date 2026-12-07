@@ -434,6 +434,7 @@ describe("run-all's sum", () => {
     assert.equal(overallStatus([DEV_SERVER_ONLY]), 2)
     assert.equal(overallStatus(["FAILED", DEV_SERVER_ONLY]), 1)
     assert.deepEqual(devServerOnlyChecks, [
+      "shared-work",
       "panel-list-follow",
       "mode-publication",
       "local-tab-lifetimes",

@@ -1,4 +1,4 @@
-use std::sync::LazyLock;
+use std::{collections::BTreeMap, sync::LazyLock};
 
 use nessa_agent_credentials::{CredentialAgent, CredentialNamespace};
 use serde::Deserialize;
@@ -14,15 +14,7 @@ const CREDENTIALS_JSON: &str = include_str!("../../../../protocol/defaults/agent
 #[serde(deny_unknown_fields)]
 struct CredentialItems {
     service: String,
-    accounts: CredentialAccounts,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CredentialAccounts {
-    claude: String,
-    opencode: String,
-    kiro: String,
+    accounts: BTreeMap<String, String>,
 }
 
 static ITEMS: LazyLock<CredentialItems> = LazyLock::new(|| {
@@ -46,11 +38,10 @@ impl CredentialSaveTargets for CanonicalCredentialSaveTargets {
         &self,
         agent: CredentialAgent,
     ) -> Result<CredentialSaveTarget, CredentialStoreFailure> {
-        let item = match agent {
-            CredentialAgent::Claude => &ITEMS.accounts.claude,
-            CredentialAgent::Opencode => &ITEMS.accounts.opencode,
-            CredentialAgent::Kiro => &ITEMS.accounts.kiro,
-        };
+        let item = ITEMS
+            .accounts
+            .get(agent.as_str())
+            .ok_or(CredentialStoreFailure::Invalid)?;
         let account = self
             .namespace
             .account(item)

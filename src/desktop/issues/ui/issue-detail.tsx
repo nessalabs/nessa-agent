@@ -319,9 +319,14 @@ export function IssueDetail({
             )}
             {given.own ? <LiveLine project={project} card={card} /> : null}
           </div>
-          {away ? null : given.comment ? (
-            <CommentBox project={project} issueId={issueId} onRefused={onRefused} />
-          ) : (
+          {given.comment ? (
+            <CommentBox
+              project={project}
+              issueId={issueId}
+              onRefused={onRefused}
+              away={away}
+            />
+          ) : away ? null : (
             <QuietNote status={false} data-shared-read-only>
               Read only
             </QuietNote>
@@ -851,13 +856,16 @@ function CommentBox({
   project,
   issueId,
   onRefused,
+  away,
 }: {
   project: string
   issueId: string
   onRefused: ((error: unknown) => void) | undefined
+  away: boolean
 }) {
   const own = useOwnWordsAnswer()
   const comment = useComment(project, issueId, onRefused)
+  if (away) return null
   return own ? <AnswerBox own={own} /> : <PlainCommentBox comment={comment} />
 }
 

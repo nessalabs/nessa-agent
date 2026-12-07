@@ -1,0 +1,438 @@
+[
+  {
+    "name": "acp-auth-required",
+    "code": -32000,
+    "message": "Authentication required",
+    "data": null,
+    "observed": null
+  },
+  {
+    "name": "acp-auth-required-bare",
+    "code": -32000,
+    "message": null,
+    "data": null,
+    "observed": null
+  },
+  {
+    "name": "error-kind-authentication_failed",
+    "code": -32603,
+    "message": "Failed to authenticate: OAuth session expired and could not be refreshed",
+    "data": {
+      "errorKind": "authentication_failed"
+    },
+    "observed": null
+  },
+  {
+    "name": "error-kind-oauth_org_not_allowed",
+    "code": -32603,
+    "message": "Failed to authenticate: OAuth session expired and could not be refreshed",
+    "data": {
+      "errorKind": "oauth_org_not_allowed"
+    },
+    "observed": null
+  },
+  {
+    "name": "error-kind-server_error",
+    "code": -32603,
+    "message": "Failed to authenticate: OAuth session expired and could not be refreshed",
+    "data": {
+      "errorKind": "server_error"
+    },
+    "observed": null
+  },
+  {
+    "name": "error-kind-overloaded",
+    "code": -32603,
+    "message": "Failed to authenticate: OAuth session expired and could not be refreshed",
+    "data": {
+      "errorKind": "overloaded"
+    },
+    "observed": null
+  },
+  {
+    "name": "error-kind-rate_limit",
+    "code": -32603,
+    "message": "Failed to authenticate: OAuth session expired and could not be refreshed",
+    "data": {
+      "errorKind": "rate_limit"
+    },
+    "observed": null
+  },
+  {
+    "name": "error-kind-billing_error",
+    "code": -32603,
+    "message": "Failed to authenticate: OAuth session expired and could not be refreshed",
+    "data": {
+      "errorKind": "billing_error"
+    },
+    "observed": null
+  },
+  {
+    "name": "error-kind-account_on_hold",
+    "code": -32603,
+    "message": "Failed to authenticate: OAuth session expired and could not be refreshed",
+    "data": {
+      "errorKind": "account_on_hold"
+    },
+    "observed": null
+  },
+  {
+    "name": "error-kind-number",
+    "code": -32603,
+    "message": "x",
+    "data": {
+      "errorKind": 7
+    },
+    "observed": null
+  },
+  {
+    "name": "error-kind-empty",
+    "code": -32603,
+    "message": "x",
+    "data": {},
+    "observed": null
+  },
+  {
+    "name": "error-kind-wrong-code",
+    "code": -32602,
+    "message": "x",
+    "data": {
+      "errorKind": "authentication_failed"
+    },
+    "observed": null
+  },
+  {
+    "name": "internal-no-data",
+    "code": -32603,
+    "message": "something else failed",
+    "data": null,
+    "observed": null
+  },
+  {
+    "name": "codex-unauthorized",
+    "code": -32603,
+    "message": "limit",
+    "data": {
+      "codexErrorInfo": "unauthorized"
+    },
+    "observed": null
+  },
+  {
+    "name": "codex-unauthorized-message",
+    "code": -32603,
+    "message": "limit",
+    "data": {
+      "message": "unauthorized",
+      "codexErrorInfo": "unauthorized"
+    },
+    "observed": null
+  },
+  {
+    "name": "codex-stream-401",
+    "code": -32603,
+    "message": "limit",
+    "data": {
+      "codexErrorInfo": {
+        "responseStreamConnectionFailed": {
+          "httpStatusCode": 401
+        }
+      }
+    },
+    "observed": null
+  },
+  {
+    "name": "codex-unauthorized-retry",
+    "code": -32603,
+    "message": "limit",
+    "data": {
+      "codexErrorInfo": "unauthorized",
+      "willRetry": true
+    },
+    "observed": null
+  },
+  {
+    "name": "codex-http-503",
+    "code": -32603,
+    "message": "limit",
+    "data": {
+      "codexErrorInfo": {
+        "httpConnectionFailed": {
+          "httpStatusCode": 503
+        }
+      }
+    },
+    "observed": null
+  },
+  {
+    "name": "codex-http-null",
+    "code": -32603,
+    "message": "limit",
+    "data": {
+      "codexErrorInfo": {
+        "httpConnectionFailed": {
+          "httpStatusCode": null
+        }
+      }
+    },
+    "observed": null
+  },
+  {
+    "name": "codex-usage-limit",
+    "code": -32603,
+    "message": "limit",
+    "data": {
+      "codexErrorInfo": "usageLimitExceeded",
+      "message": "limit"
+    },
+    "observed": null
+  },
+  {
+    "name": "codex-usage-limit-retry",
+    "code": -32603,
+    "message": "limit",
+    "data": {
+      "codexErrorInfo": "usageLimitExceeded",
+      "willRetry": true
+    },
+    "observed": null
+  },
+  {
+    "name": "codex-rate-limit",
+    "code": -32603,
+    "message": "limit",
+    "data": {
+      "codexErrorInfo": "rateLimitExceeded"
+    },
+    "observed": null
+  },
+  {
+    "name": "codex-session-budget",
+    "code": -32603,
+    "message": "limit",
+    "data": {
+      "codexErrorInfo": "sessionBudgetExceeded"
+    },
+    "observed": null
+  },
+  {
+    "name": "codex-context-window",
+    "code": -32603,
+    "message": "limit",
+    "data": {
+      "codexErrorInfo": "contextWindowExceeded"
+    },
+    "observed": null
+  },
+  {
+    "name": "codex-429",
+    "code": -32603,
+    "message": "limit",
+    "data": {
+      "codexErrorInfo": {
+        "responseTooManyFailedAttempts": {
+          "httpStatusCode": 429
+        }
+      }
+    },
+    "observed": null
+  },
+  {
+    "name": "codex-overloaded",
+    "code": -32603,
+    "message": "limit",
+    "data": {
+      "codexErrorInfo": "serverOverloaded"
+    },
+    "observed": null
+  },
+  {
+    "name": "claude-overage",
+    "code": -32603,
+    "message": "slow",
+    "data": {
+      "errorKind": "rate_limit"
+    },
+    "observed": {
+      "status": "rejected",
+      "rateLimitType": "five_hour",
+      "resetsAt": 1800000000,
+      "overageStatus": "rejected",
+      "overageResetsAt": 1800000000000
+    }
+  },
+  {
+    "name": "claude-credits",
+    "code": -32603,
+    "message": "buy",
+    "data": {
+      "errorKind": "rate_limit"
+    },
+    "observed": {
+      "status": "rejected",
+      "resetsAt": 1800000000000,
+      "errorCode": "credits_required"
+    }
+  },
+  {
+    "name": "claude-credits-billing",
+    "code": -32603,
+    "message": "pay",
+    "data": {
+      "errorKind": "billing_error"
+    },
+    "observed": {
+      "status": "rejected",
+      "resetsAt": 1800000000000,
+      "errorCode": "credits_required"
+    }
+  },
+  {
+    "name": "claude-credits-on-hold",
+    "code": -32603,
+    "message": "pay",
+    "data": {
+      "errorKind": "account_on_hold"
+    },
+    "observed": {
+      "status": "rejected",
+      "resetsAt": 1800000000000,
+      "errorCode": "credits_required"
+    }
+  },
+  {
+    "name": "claude-weekly-prefix",
+    "code": -32603,
+    "message": "You've hit your weekly limit",
+    "data": null,
+    "observed": {
+      "status": "rejected",
+      "rateLimitType": "seven_day",
+      "resetsAt": 1800000000000
+    }
+  },
+  {
+    "name": "claude-reached-prefix",
+    "code": -32603,
+    "message": "You've reached your five-hour limit",
+    "data": null,
+    "observed": {
+      "status": "rejected",
+      "rateLimitType": "seven_day",
+      "resetsAt": 1800000000000
+    }
+  },
+  {
+    "name": "claude-action-prefix",
+    "code": -32603,
+    "message": "Your org is out of usage \u00b7 add funds to continue",
+    "data": null,
+    "observed": {
+      "status": "rejected",
+      "rateLimitType": "seven_day",
+      "resetsAt": 1800000000000
+    }
+  },
+  {
+    "name": "claude-other-text",
+    "code": -32603,
+    "message": "something else failed",
+    "data": null,
+    "observed": {
+      "status": "rejected",
+      "rateLimitType": "seven_day",
+      "resetsAt": 1800000000000
+    }
+  },
+  {
+    "name": "claude-prefix-wrong-code",
+    "code": -32001,
+    "message": "You've hit your weekly limit",
+    "data": null,
+    "observed": null
+  },
+  {
+    "name": "claude-prefix-no-observed",
+    "code": -32603,
+    "message": "You've hit your weekly limit",
+    "data": {
+      "errorKind": "rate_limit"
+    },
+    "observed": null
+  },
+  {
+    "name": "claude-warning",
+    "code": -32603,
+    "message": "ok",
+    "data": null,
+    "observed": {
+      "status": "allowed_warning",
+      "resetsAt": 1800000000000
+    }
+  },
+  {
+    "name": "claude-reset-earliest",
+    "code": -32603,
+    "message": null,
+    "data": {
+      "errorKind": "rate_limit"
+    },
+    "observed": {
+      "status": "rejected",
+      "rateLimitType": "five_hour",
+      "resetsAt": 1704067200000
+    }
+  },
+  {
+    "name": "claude-reset-latest",
+    "code": -32603,
+    "message": null,
+    "data": {
+      "errorKind": "rate_limit"
+    },
+    "observed": {
+      "status": "rejected",
+      "rateLimitType": "five_hour",
+      "resetsAt": 4102444800000
+    }
+  },
+  {
+    "name": "claude-reset-past",
+    "code": -32603,
+    "message": null,
+    "data": {
+      "errorKind": "rate_limit"
+    },
+    "observed": {
+      "status": "rejected",
+      "rateLimitType": "five_hour",
+      "resetsAt": 4102444800001
+    }
+  },
+  {
+    "name": "claude-reset-unparseable",
+    "code": -32603,
+    "message": null,
+    "data": {
+      "errorKind": "rate_limit"
+    },
+    "observed": {
+      "status": "rejected",
+      "rateLimitType": "five_hour",
+      "resetsAt": 1
+    }
+  },
+  {
+    "name": "plain-failure",
+    "code": -32603,
+    "message": "boom",
+    "data": null,
+    "observed": null
+  },
+  {
+    "name": "invalid-params",
+    "code": -32602,
+    "message": "bad params",
+    "data": null,
+    "observed": null
+  }
+]

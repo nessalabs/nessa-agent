@@ -5,3 +5,4 @@ src-tauri
 pnpm-lock.yaml
 *.md
 verification/hook-behavior/evidence/
+verification/agents/golden/

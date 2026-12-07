@@ -11,13 +11,16 @@ use nessa_gateway::cli::entrypoint::EGRESS_HELP;
 use nessa_gateway::conversation::application::model_accounts::ModelAccountStore;
 use nessa_gateway::env::{self as gateway_env, Environment};
 use nessa_gateway::product::{BudgetRoutes, ModelAccountRoutes};
+use nessa_model_egress::application::local_workload;
 use nessa_model_egress::application::reconcile::FINAL_AFTER_MS;
 use nessa_model_egress::application::{
     AccountsAt, CostLimitStore, DayRecorded, EgressStoreError, LimitApplied, PayerDays,
     ProviderDays, ProviderUsageReport, Reconciler, RowPage, RowQuery, UsageGrouping, UsageQuery,
     UsageRead, UsageTotals, UsageWindow,
 };
-use nessa_model_egress::application::{BudgetRefusal, TurnRevocations};
+use nessa_model_egress::application::{
+    BudgetRefusal, BudgetRefusalWatch, NoRefusalWatch, TurnRevocations,
+};
 use nessa_model_egress::application::{
     Egress, EgressParts, EgressStore, EpochView, Held, ModelGateway, ModelKeys, TokenVerifier,
 };
@@ -82,18 +85,83 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
     };
     take_hold(store.as_ref()).await?;
     let renewing = tokio::spawn(keep_hold(Arc::clone(&store)));
+    let listener = TcpListener::bind(&listen)
+        .await
+        .map_err(|error| RunError::Agent(format!("{listen}: cannot listen: {error}")))?;
     let held = Serving {
         place: &place,
-        listen: &listen,
+        listener,
         workloads,
+        refusals: Arc::new(NoRefusalWatch),
     };
-    serve_holding(held, prices, store, check, keys, renewing).await
+    serve_holding(held, prices, store, check, keys, renewing, stopped()).await
 }
 
 struct Serving<'a> {
     place: &'a Place,
-    listen: &'a str,
+    listener: TcpListener,
     workloads: Option<(WorkloadListener, String)>,
+    refusals: Arc<dyn BudgetRefusalWatch>,
+}
+
+pub(super) struct LocalEgress {
+    pub(super) base_url: String,
+}
+
+pub(super) fn serve_local(
+    config: &Environment,
+    scheduler: &dyn Scheduler,
+    refusals: Arc<dyn BudgetRefusalWatch>,
+) -> Result<Option<LocalEgress>, RunError> {
+    if config.shared_deployment().is_some() {
+        return Ok(None);
+    }
+    let place = Place::of(config)?;
+    let listener = place.bind_local()?;
+    let address = listener.local_addr()?;
+    let config = config.clone();
+    scheduler.spawn(
+        "serve_local_egress",
+        Box::pin(async move {
+            if let Err(error) = serve_in_process(config, place, listener, refusals).await {
+                tracing::error!(%error, "the local model egress stopped; team chats cannot reach their models until the gateway restarts");
+            }
+        }),
+    );
+    Ok(Some(LocalEgress {
+        base_url: format!("http://{address}"),
+    }))
+}
+
+async fn serve_in_process(
+    config: Environment,
+    place: Place,
+    listener: std::net::TcpListener,
+    refusals: Arc<dyn BudgetRefusalWatch>,
+) -> Result<(), RunError> {
+    let prices = Arc::new(prices()?);
+    let ledger = place.ledger().await?;
+    let store: Arc<dyn EgressStore> = Arc::new(ledger);
+    let (check, keys, _) = secrets(config).await?;
+    take_hold(store.as_ref()).await?;
+    let renewing = tokio::spawn(keep_hold(Arc::clone(&store)));
+    listener.set_nonblocking(true)?;
+    let held = Serving {
+        place: &place,
+        listener: TcpListener::from_std(listener)?,
+        workloads: None,
+        refusals,
+    };
+    serve_holding(
+        held,
+        prices,
+        store,
+        check,
+        keys,
+        renewing,
+        std::future::pending(),
+    )
+    .await
 }
 
 fn workload_listener(
@@ -125,6 +193,7 @@ async fn serve_holding(
     check: StoredTurnTokenCheck,
     keys: Arc<dyn ModelKeys>,
     mut renewing: tokio::task::JoinHandle<RunError>,
+    stop: impl std::future::Future<Output = ()> + Send + 'static,
 ) -> Result<(), RunError> {
     let forfeited = store
         .reconcile()
@@ -138,8 +207,9 @@ async fn serve_holding(
     }
     let Serving {
         place,
-        listen,
+        listener,
         workloads,
+        refusals,
     } = held;
     let term = place.term();
     let gateways = upstreams();
@@ -153,11 +223,9 @@ async fn serve_holding(
         keys,
         gateways,
         prices,
+        refusals,
     }));
     let work = egress.work();
-    let listener = TcpListener::bind(listen)
-        .await
-        .map_err(|error| RunError::Agent(format!("{listen}: cannot listen: {error}")))?;
     let address = listener.local_addr()?;
     if !address.ip().is_loopback() {
         return Err(RunError::Agent(format!(
@@ -165,10 +233,10 @@ async fn serve_holding(
         )));
     }
     let _ = writeln!(std::io::stderr(), "Model egress listening on {address}");
-    let (stop, stopping) = tokio::sync::watch::channel(false);
+    let (stop_sender, stopping) = tokio::sync::watch::channel(false);
     tokio::spawn(async move {
-        stopped().await;
-        let _ = stop.send(true);
+        stop.await;
+        let _ = stop_sender.send(true);
     });
     let stopping_workloads = stopping.clone();
     let graceful = {
@@ -324,7 +392,25 @@ impl Place {
     }
 
     fn peer(&self) -> String {
-        format!("local:{LOCAL_DEPLOYMENT}")
+        local_workload(LOCAL_DEPLOYMENT)
+    }
+
+    fn bind_local(&self) -> Result<std::net::TcpListener, RunError> {
+        let record = gateway_env::egress_listen(&self.namespace);
+        let kept = std::fs::read_to_string(&record)
+            .ok()
+            .and_then(|text| text.trim().parse::<std::net::SocketAddr>().ok())
+            .filter(|address| address.ip().is_loopback());
+        if let Some(listener) = kept.and_then(|address| std::net::TcpListener::bind(address).ok()) {
+            return Ok(listener);
+        }
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0))?;
+        let address = listener.local_addr()?;
+        let directory = record.parent().unwrap_or_else(|| Path::new("."));
+        nessa_local_storage::create_directory(directory)
+            .map_err(|error| failed("egress address")(&error))?;
+        std::fs::write(&record, address.to_string())?;
+        Ok(listener)
     }
 
     fn report_accounts(&self) -> PathBuf {

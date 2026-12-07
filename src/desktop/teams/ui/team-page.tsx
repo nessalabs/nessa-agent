@@ -40,6 +40,8 @@ type TeamPageProps = {
   onChange: (change: TeamChange) => Promise<void>
   startRenaming?: boolean
   profiles?: ReactNode
+  inviteAction?: ReactNode
+  invites?: ReactNode
   costLimit?: ReactNode
   onPersonLimit?: (person: TeamPerson, anchor: HTMLElement) => void
 }
@@ -160,6 +162,8 @@ function OneTeamPage({
   onChange,
   startRenaming,
   profiles,
+  inviteAction,
+  invites,
   costLimit,
   onPersonLimit,
 }: TeamPageProps) {
@@ -320,7 +324,9 @@ function OneTeamPage({
         people={pendingName(people, state)}
         empty="Nobody yet"
         action={
-          team.parentId === null ? undefined : (
+          team.parentId === null ? (
+            (inviteAction ?? undefined)
+          ) : (
             <IconButton
               icon="add"
               label="Add people"
@@ -386,6 +392,8 @@ function OneTeamPage({
           </>
         )}
       />
+
+      {team.parentId === null ? invites : null}
 
       {costLimit}
 

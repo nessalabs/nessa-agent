@@ -1253,8 +1253,6 @@ export const costLimits = {
   row: "[data-usage-row]",
   cell: "[data-cost-limit]",
   cap: "[data-usage-cap]",
-  capMeter: ".usage-cap-meter",
-  table: ".usage-table",
   editor: "[data-usage-editor]",
   tab: "Usage & limits",
   allTeams: "All teams",
@@ -1265,6 +1263,10 @@ export const costLimits = {
 /** The dev-only shares preview (src/desktop/shares/fixture/preview.tsx): Shared with you and a shared project. */
 export const sharesPreview = {
   page: "/shares-preview.html",
+  scenario: "/shares-preview.html?scenario=shared-work",
+  activeScenario: "[data-shared-work-scenario]",
+  otherGateway: '[data-shared-work-scenario][data-other-gateway="true"]',
+  taskSubscriptions: "[data-task-subscriptions]",
   ready: "[data-shared-with-you] .shared-row, [data-shared-project] .project-chats-row",
   tasks: '[data-shared-project] [data-tab="tasks"]',
   taskRow: '[data-shared-project] [id^="issue-row-"]',

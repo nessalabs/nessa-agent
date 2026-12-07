@@ -74,6 +74,71 @@ fn physical_cache_policy_refuses_before_database_open() {
     assert!(ReadOnlyCache::open(&path, base, Arc::new(FixedClock)).is_ok());
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn retained_chat_wakes_after_committing_a_new_semantic_fact() {
+    let root = tempfile::tempdir().unwrap();
+    let (scope, records) = source_records_with_history(root.path()).await;
+    let file = cache_path(root.path(), "chat-wake.sqlite3");
+    let mut writer = cache(&file);
+    let (send, changed) = std::sync::mpsc::channel();
+    let observed_scope = scope.clone();
+    writer.on_transcript_advanced(Arc::new(move |conversation| {
+        let progress = cache(&file)
+            .cached_progress(&observed_scope)
+            .unwrap()
+            .unwrap();
+        send.send((conversation.to_string(), progress.applied))
+            .unwrap();
+    }));
+
+    writer.observe_head(&scope, 0).unwrap();
+    assert!(changed.try_recv().is_err());
+    writer
+        .apply(plan(&scope, 0, records[..2].to_vec()))
+        .unwrap();
+    assert_eq!(
+        changed.try_recv().unwrap(),
+        (scope.stream().as_str().to_owned(), 2)
+    );
+    writer
+        .apply(plan(&scope, 0, records[..2].to_vec()))
+        .unwrap();
+    writer
+        .apply(plan(&scope, 2, records[2..3].to_vec()))
+        .unwrap();
+    assert!(changed.try_recv().is_err());
+
+    writer
+        .connection
+        .execute_batch(
+            "CREATE TABLE parent (id INTEGER PRIMARY KEY);
+         CREATE TABLE child (parent INTEGER REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED);
+         CREATE TRIGGER fail_commit AFTER INSERT ON transcript_records
+         BEGIN INSERT INTO child VALUES (42); END;",
+        )
+        .unwrap();
+    assert_eq!(
+        writer.apply(plan(&scope, 3, records[3..].to_vec())),
+        Err(StoreError::Uncertain)
+    );
+    assert!(changed.try_recv().is_err());
+    writer
+        .connection
+        .execute_batch("DROP TRIGGER fail_commit")
+        .unwrap();
+    writer
+        .apply(plan(&scope, 3, records[3..].to_vec()))
+        .unwrap();
+    assert_eq!(
+        changed.try_recv().unwrap(),
+        (
+            scope.stream().as_str().to_owned(),
+            records.last().unwrap().position
+        )
+    );
+    assert!(changed.try_recv().is_err());
+}
+
 #[test]
 fn fresh_offline_cache_is_not_empty() {
     let root = tempfile::tempdir().unwrap();

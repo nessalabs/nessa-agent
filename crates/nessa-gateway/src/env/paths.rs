@@ -53,6 +53,10 @@ pub fn egress_ledger(namespace: &Path) -> PathBuf {
     namespace.join("egress").join("ledger.sqlite")
 }
 
+pub fn egress_listen(namespace: &Path) -> PathBuf {
+    namespace.join("egress").join("listen")
+}
+
 pub fn egress_report_accounts(namespace: &Path) -> PathBuf {
     namespace.join("egress").join("report-accounts.json")
 }
@@ -61,12 +65,14 @@ pub fn listen_record(namespace: &Path) -> PathBuf {
     namespace.join("run").join("listen.json")
 }
 
+pub const GATEWAY_SOCKET: &str = "gateway.sock";
+
 pub fn gateway_socket(socket_directory: &Path, namespace: &Path) -> PathBuf {
     use sha2::{Digest, Sha256};
     let digest = Sha256::digest(namespace.as_os_str().as_encoded_bytes());
     socket_directory
         .join(hex::encode(&digest[..8]))
-        .join("gateway.sock")
+        .join(GATEWAY_SOCKET)
 }
 
 pub fn host_install_root(home: &Path) -> PathBuf {

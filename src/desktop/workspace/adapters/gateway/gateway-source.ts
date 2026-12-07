@@ -1325,17 +1325,15 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   }
 
   /**
-   * One read of turns before `before` (from `after`, when given). A place
-   * the gateway's history does not hold means what was read came from
-   * another history: it is let go, the view drawn without it, and the read
-   * answers nothing.
+   * One read of turns before `before` (from `after`, when given). A gateway
+   * refusal of the requested place answers with no page.
    */
   const readEarlierPage = async (
     sessionId: string,
     before: ConversationPoint | number,
     after?: number,
   ): Promise<ConversationEarlier | undefined> => {
-    const page = await within((live) =>
+    return within((live) =>
       dispatch(live, (connected) =>
         connected.conversation.readEarlier(sessionId, before, after),
       ).catch((error: unknown) => {
@@ -1344,12 +1342,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         throw error
       }),
     )
-    if (!page) {
-      forget(sessionId)
-      unpageable.add(sessionId)
-      reapply(sessionId)
-    }
-    return page
   }
 
   /** Runs `work` on `sessionId`'s earlier turns once the read before it is done. */
@@ -1372,6 +1364,12 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     view: ConversationView,
     cursor: ConversationViewCursor,
   ): ViewWithEarlier => {
+    const before = reads.get(sessionId)
+    const sameHistory = before?.cursor.incarnation === cursor.incarnation
+    if (before && !sameHistory) {
+      forget(sessionId)
+      unpageable.delete(sessionId)
+    }
     if (!view.earlier) unpageable.delete(sessionId)
     // A view whose earlier turns the gateway would not read has left them
     // out, and says so.
@@ -1381,9 +1379,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       if (earlier.has(sessionId)) forget(sessionId)
       return { ...view, unread: nothingUnread }
     }
-    const before = reads.get(sessionId)
-    const sameHistory = before?.cursor.incarnation === cursor.incarnation
-    if (before && !sameHistory) forget(sessionId)
     const held = absorbed(
       earlier.get(sessionId) ?? noTurns,
       sameHistory ? before.sent : undefined,
@@ -1872,14 +1867,20 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         return Promise.reject(error)
       }
       const profileId = message.profileId
+      const profileRequestId = profileId
+        ? (message.profileRequestId ?? crypto.randomUUID())
+        : undefined
       const open = async (live: () => boolean) => {
         await create(live)
         if (profileId) {
-          await dispatch(live, (connected) => {
+          const result = await dispatch(live, (connected) => {
             if (!connected.team) throw new WorkspaceSourceError("not-supported")
-            return connected.team.setProfile(sessionId, profileId)
+            return connected.team.setProfile(sessionId, profileId, {
+              requestId: profileRequestId,
+              ifUnbound: message.profileIfUnbound,
+            })
           })
-          message.onProfileBound?.()
+          message.onProfileBindingResult?.(result.applied)
         }
       }
       const create = async (live: () => boolean) => {
@@ -2023,9 +2024,14 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         if (!read) return false
         const generation = generations.get(sessionId) ?? 0
         const page = await readEarlierPage(sessionId, read.before, read.after)
-        if (!page) return false
         const now = reads.get(sessionId)
         if ((generations.get(sessionId) ?? 0) !== generation || !now) return true
+        if (!page) {
+          forget(sessionId)
+          unpageable.add(sessionId)
+          reapply(sessionId)
+          return false
+        }
         const before = earlier.get(sessionId) ?? noTurns
         const held = withPage(before, page, now.sent, read.end, read.place)
         if (held && sameEarlier(held, before)) return false

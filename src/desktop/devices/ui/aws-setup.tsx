@@ -18,6 +18,7 @@ import { DesktopIcon } from "../../ui/icons"
 import type { AwsAnswer, AwsSetupGateway } from "../adapters/aws-setup-gateway"
 import {
   awsMoving,
+  awsNamed,
   awsPage,
   awsParts,
   awsStopped,
@@ -26,6 +27,7 @@ import {
   hostOf,
   laterAnswer,
   partChangeWords,
+  pointWords,
   profileDetail,
   profileToBegin,
   type AwsProfileList,
@@ -35,6 +37,7 @@ import {
   workRows,
   type AwsFormFields,
   type AwsPage,
+  type AwsServedView,
   type Read,
 } from "../model/aws-setup"
 import { BackButton } from "./back-button"
@@ -88,12 +91,11 @@ export function AwsSetup({
   const [region, setRegion] = useState("")
   const [fields, setFields] = useState<AwsFormFields>({
     gatewayAddress: "",
-    hostedZoneId: "",
     adminEmail: "",
   })
   const [pressed, setPressed] = useState<Press | undefined>()
   const [message, setMessage] = useState("")
-  const [origin, setOrigin] = useState<Read<string | undefined>>(unread)
+  const [origin, setOrigin] = useState<Read<AwsServedView>>(unread)
   const order = useRef({ asked: 0, shown: 0 })
   const live = useRef(true)
   useEffect(() => {
@@ -189,7 +191,7 @@ export function AwsSetup({
   }, [gateway, picking, profilesTry])
 
   const open = view?.setup
-  const named = page === "ready" || page === "update" || page === "not-serving"
+  const named = view !== undefined && awsNamed(view)
   const seen = useRef(view)
   seen.current = view
   const originTry = tries.origin
@@ -198,7 +200,7 @@ export function AwsSetup({
     const of = seen.current
     if (!named || !of) return
     let wanted = true
-    void gateway.origin(of).then((answer) => {
+    void gateway.served(of).then((answer) => {
       if (!wanted) return
       setOrigin(
         answer.ok
@@ -240,8 +242,12 @@ export function AwsSetup({
   const form = formToSend(fields)
   const busy = pressed !== undefined
   const address =
-    origin.state === "known" && origin.value !== undefined
-      ? hostOf(origin.value)
+    origin.state === "known" && origin.value.origin !== undefined
+      ? hostOf(origin.value.origin)
+      : undefined
+  const pointing =
+    origin.state === "known"
+      ? pointWords(origin.value, page === "not-serving" ? "unanswered" : "waiting")
       : undefined
   const addressWords =
     address ??
@@ -487,23 +493,10 @@ export function AwsSetup({
               data-aws-field="admin-email"
             />
           </Field>
-          <Field
-            wide
-            label="Route 53 zone ID"
-            note="Optional. With it, Nessa adds the name’s record. Without it, you point the name at the gateway yourself."
-          >
-            <Input
-              value={fields.hostedZoneId}
-              placeholder="Z0123456789ABC"
-              autoComplete="off"
-              spellCheck={false}
-              disabled={held}
-              onChange={(event) =>
-                setFields({ ...fields, hostedZoneId: event.target.value })
-              }
-              data-aws-field="hosted-zone"
-            />
-          </Field>
+          <p className="devices-muted aws-note" data-aws-dns-note>
+            If Route 53 in this account holds the name, Nessa adds its record. If not,
+            Nessa tells you where to point it.
+          </p>
           <p className="devices-muted aws-note">
             About $85 a month for 10 people. Database, files and keys are kept if the
             stack is ever deleted.
@@ -670,7 +663,15 @@ export function AwsSetup({
             ? "Nessa stopped where it was. AWS keeps whatever it had started. Look again to see where the account stands."
             : "You can close this page. It keeps going, and it is here when you come back."}
         </Heading>
-        <SettingsGroup surface="flat" data-aws-work>
+        <SettingsGroup
+          surface="flat"
+          data-aws-work
+          footnote={
+            pointing !== undefined && !stopped ? (
+              <span data-aws-point>{pointing}</span>
+            ) : undefined
+          }
+        >
           {workRows(view).map((row) => (
             <SettingsRow
               key={row.id}
@@ -791,8 +792,14 @@ export function AwsSetup({
       <>
         <Heading title="The gateway is not answering yet">
           The stack is in place, but {address ?? "the gateway"} does not answer on Nessa{" "}
-          {view.release}. If its name is not in Route 53, point it at the
-          GatewayPublicAddress output of the Nessa stack, then look again.
+          {view.release}.{" "}
+          <span data-aws-point>
+            {pointing ??
+              (origin.state === "failed"
+                ? "Nessa could not read where its name should point."
+                : "Its name can take a few minutes to reach everyone.")}
+          </span>{" "}
+          Then look again.
         </Heading>
         <div className="devices-actions">
           <Button
@@ -890,16 +897,14 @@ function AnotherProfile({
 function Field({
   label,
   note,
-  wide = false,
   children,
 }: {
   label: string
   note: string
-  wide?: boolean
   children: ReactNode
 }) {
   return (
-    <label className="aws-field" data-wide={wide || undefined}>
+    <label className="aws-field">
       <span className="aws-field-label">{label}</span>
       {children}
       <span className="devices-muted aws-field-note">{note}</span>

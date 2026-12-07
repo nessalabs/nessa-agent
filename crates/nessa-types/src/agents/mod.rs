@@ -1,0 +1,141 @@
+//! What Nessa knows about each coding agent it can run, as plain data.
+//!
+//! ```text
+//! vendors/<agent>.rs ──DESCRIPTOR──▶ vendors/mod.rs LIST ──▶ AgentId, composition, the wire
+//! ```
+//!
+//! Shared code reads an agent's facts from its descriptor and never names
+//! the agent; a new agent is one more module under `vendors/` and one more
+//! entry in the list (design/features/agents/agent-descriptors.md).
+
+mod agent_id;
+/// One launch's identity, program and opening gate.
+pub mod launch;
+/// The descriptor of every agent Nessa can run, one module each.
+pub mod vendors;
+
+pub use agent_id::AgentId;
+
+/// One agent's facts, every one stated: a descriptor is built field by
+/// field, never from another descriptor or a default.
+#[derive(Debug, PartialEq, Eq)]
+pub struct AgentDescriptor {
+    /// The one name the agent is known by outside the server: configuration,
+    /// the wire and stored conversation records.
+    pub name: &'static str,
+    /// The name a person reads, which is also how a saved usage limit names
+    /// the agent: changing it changes stored records.
+    pub display_name: &'static str,
+    /// The provider name its binding records in a session's history.
+    pub provider_name: &'static str,
+    /// Whether being signed in somewhere is a precondition for running it.
+    pub needs_sign_in: bool,
+    /// The kinds of account it can run under, the first being the default.
+    pub account_kinds: &'static [AccountKind],
+    /// The command of its mock agent, when one exists.
+    pub mock_command: Option<&'static str>,
+    /// Who keeps the credential it runs with.
+    pub credential: Credential,
+    /// Whether a person may let it run its own hooks; when not, every launch
+    /// asks it to skip them.
+    pub native_hooks: bool,
+    /// Whether it asks before every tool call it makes, so a tool policy can
+    /// judge each one; an agent that runs the tools it trusts without asking
+    /// is not held to one.
+    pub asks_before_every_tool: bool,
+    /// Whether it asks before every command it runs, too, rather than running
+    /// commands in a sandbox of its own: only then can a turn of it keep a
+    /// folder grant.
+    pub asks_before_every_command: bool,
+    /// The command a person types in a terminal to sign the agent in.
+    pub terminal_sign_in: &'static str,
+    /// The model catalog provider its models are listed under.
+    pub catalog_provider: &'static str,
+    /// Whether it reports provider usage limits Nessa reads and shows.
+    pub reports_usage_limits: bool,
+    /// Whether first-run setup offers it.
+    pub offered_at_setup: bool,
+    /// How Nessa starts it on this machine.
+    pub launch: launch::LaunchFacts,
+}
+
+/// Who keeps the credential an agent runs with.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Credential {
+    /// The agent keeps its own sign-in; Nessa stores none for it.
+    Native,
+    /// Nessa keeps one in the keychain; standalone, these variables of the
+    /// gateway's own environment hold it, in the order they are read.
+    Kept {
+        /// Each variable and what its value is.
+        environment: &'static [(&'static str, AgentCredentialKind)],
+    },
+}
+
+/// The provider meaning of a credential's private text.
+///
+/// Provider adapters must preserve this distinction when selecting the child
+/// process environment variable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AgentCredentialKind {
+    /// A provider API key.
+    ApiKey,
+    /// A vendor OAuth token.
+    OAuthToken,
+}
+
+/// What an agent account is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AccountKind {
+    /// The sign-in the agent finds on its own on this machine.
+    Default,
+    /// A sign-in kept in a folder of its own on this machine.
+    Folder,
+    /// An API key Nessa keeps.
+    ApiKey,
+}
+
+impl AgentDescriptor {
+    /// The variables Nessa hands it its kept credential in, by kind; empty
+    /// when Nessa keeps none for it or hands it none through a variable.
+    pub fn kept_environment(&self) -> &'static [(&'static str, AgentCredentialKind)] {
+        match self.credential {
+            Credential::Kept { environment } => environment,
+            Credential::Native => &[],
+        }
+    }
+
+    /// Every variable of the gateway's own environment a launch hands it as
+    /// its sign-in.
+    pub fn credential_variables(&self) -> impl Iterator<Item = &'static str> {
+        self.kept_environment()
+            .iter()
+            .map(|(variable, _)| *variable)
+            .chain(self.launch.ambient_credential.iter().copied())
+    }
+}
+
+/// Every agent, in listing order.
+pub fn all() -> &'static [&'static AgentDescriptor] {
+    vendors::LIST
+}
+
+/// The agent known by `name`, or nothing for a name no descriptor has.
+pub fn named(name: &str) -> Option<&'static AgentDescriptor> {
+    vendors::LIST
+        .iter()
+        .copied()
+        .find(|agent| agent.name == name)
+}
+
+/// The agent whose binding records `provider`, or nothing.
+pub fn of_provider(provider: &str) -> Option<&'static AgentDescriptor> {
+    vendors::LIST
+        .iter()
+        .copied()
+        .find(|agent| agent.provider_name == provider)
+}
+
+#[cfg(test)]
+#[path = "../../tests/agents/descriptors.rs"]
+mod tests;

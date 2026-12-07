@@ -126,14 +126,19 @@ pub(in crate::infrastructure::acp) fn check_initialize<P: AcpProfile>(
 /// bounded diagnostic context, so it cannot decide lifecycle behavior or grow
 /// through an untrusted response.
 pub(in crate::infrastructure::acp) fn provider_failure(phase: &str, error: RpcError) -> AgentError {
-    provider_failure_with(phase, error, None, None)
+    provider_failure_with(
+        phase,
+        error,
+        None,
+        &crate::infrastructure::acp::wire::StandardAcp,
+    )
 }
 
 pub(in crate::infrastructure::acp) fn provider_failure_with(
     phase: &str,
     error: RpcError,
     observed: Option<&super::usage_limit::ObservedRateLimit>,
-    wire: Option<crate::infrastructure::acp::profile::ErrorWire>,
+    wire: &dyn crate::infrastructure::acp::wire::VendorWire,
 ) -> AgentError {
     let diagnostic = error
         .message
@@ -161,15 +166,12 @@ pub(in crate::infrastructure::acp) fn provider_failure_with(
     if super::authentication::requires_sign_in(wire, error.code, error.data.as_ref()) {
         return AgentError::AuthenticationRequired { diagnostic };
     }
-    if let Some(limit) = super::usage_limit::classify(
-        wire,
-        super::usage_limit::UsageLimitFrame {
-            code: error.code,
-            message: error.message.as_deref(),
-            data: error.data.as_ref(),
-            observed,
-        },
-    ) {
+    if let Some(limit) = wire.usage_limit(&super::usage_limit::UsageLimitFrame {
+        code: error.code,
+        message: error.message.as_deref(),
+        data: error.data.as_ref(),
+        observed,
+    }) {
         return AgentError::UsageLimitReached(limit);
     }
     AgentError::Provider {
@@ -360,7 +362,7 @@ enum PromptReply {
 fn prompt_reply(
     message: &Envelope,
     observed: Option<&super::usage_limit::ObservedRateLimit>,
-    wire: Option<crate::infrastructure::acp::profile::ErrorWire>,
+    wire: &dyn crate::infrastructure::acp::wire::VendorWire,
 ) -> Result<PromptReply, AgentError> {
     if let Some(error) = message.error.as_ref() {
         return Ok(PromptReply::Failed(provider_failure_with(
@@ -2732,7 +2734,7 @@ impl<P: AcpProfile> Worker<P> {
         match prompt_reply(
             &message,
             Some(&self.observed_rate_limit),
-            self.profile.error_wire(),
+            self.profile.wire(),
         )? {
             PromptReply::Failed(error) => {
                 // Keep the reply until teardown has recorded pending cancellations.
@@ -2899,12 +2901,8 @@ impl<P: AcpProfile> Worker<P> {
             }
             "usage_update" => {
                 self.traces.usage(super::usage::reported_usage(update));
-                if let Some(rate_limit) = update
-                    .get("_meta")
-                    .and_then(|meta| meta.get("_claude/rateLimit"))
-                    .filter(|value| value.is_object())
-                {
-                    self.observed_rate_limit.claude = Some(rate_limit.clone());
+                if let Some(rate_limit) = self.profile.wire().rate_limit_report(update) {
+                    self.observed_rate_limit.reported = Some(rate_limit.clone());
                 }
                 return Ok(());
             }
@@ -3801,7 +3799,7 @@ impl<P: AcpProfile> Worker<P> {
         let reply = match prompt_reply(
             message,
             Some(&self.observed_rate_limit),
-            self.profile.error_wire(),
+            self.profile.wire(),
         ) {
             Ok(reply) => reply,
             Err(error) => {
@@ -3899,7 +3897,7 @@ impl<P: AcpProfile> Worker<P> {
         let reply = prompt_reply(
             message,
             Some(&self.observed_rate_limit),
-            self.profile.error_wire(),
+            self.profile.wire(),
         )?;
         self.record_parsed_late_reply(session_id, execution_id, reply)
             .await

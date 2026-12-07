@@ -12,6 +12,7 @@ import {
   type ProjectChatsRead,
   type SharedChatRow,
   offeredAccess,
+  personSubject,
   reachingShare,
   receivedWork,
   shareStatus,
@@ -77,6 +78,25 @@ describe("shares as the window reads them", () => {
     expect(subjectName({ kind: "person", id: "p2" }, candidates)).toBe("Ada Lovelace")
     expect(subjectName({ kind: "person", id: "gone" }, candidates)).toBe("Someone")
     expect(subjectName({ kind: "group", id: "gone" }, candidates)).toBe("A team")
+  })
+
+  it("resolves a qualified principal with Unicode separators without matching a local duplicate", () => {
+    const organization = { organizationId: "studio", name: "Studio" }
+    const candidates = {
+      people: [
+        { id: "ka\u2028i\u2029x", name: "Local Kai", you: false },
+        { id: "ka\u2028i\u2029x", name: "Studio Kai", you: false, organization },
+      ],
+      teams: [],
+      complete: true,
+    }
+    expect(subjectName(personSubject("org:studio/ka\u2028i\u2029x"), candidates)).toBe(
+      "Studio Kai",
+    )
+    expect(subjectName(personSubject("org:other/ka\u2028i\u2029x"), candidates)).toBe(
+      "Someone",
+    )
+    expect(subjectName(personSubject("ka\u2028i\u2029x"), candidates)).toBe("Local Kai")
   })
 
   it("offers end dates after now, each at the end of its day", () => {

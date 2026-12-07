@@ -340,8 +340,8 @@ impl Fixture {
             _ => unreachable!(),
         };
         let kind = match agent {
-            AgentId::Claude => UsageLimitProvider::Claude,
-            AgentId::Codex => UsageLimitProvider::Codex,
+            AgentId::Claude => UsageLimitProvider::of(nessa_types::agents::AgentId::Claude),
+            AgentId::Codex => UsageLimitProvider::of(nessa_types::agents::AgentId::Codex),
             _ => unreachable!(),
         };
         let error = AgentError::UsageLimitReached(UsageLimit::timed_reset(

@@ -33,6 +33,8 @@ import {
 } from "../model/devices"
 import { AddGateway, listeningPort } from "./add-gateway"
 import { AddOrganization } from "./add-organization"
+import type { AwsSetupView } from "@nessa/client"
+import { awsTile } from "../model/aws-setup"
 import { AwsSetup } from "./aws-setup"
 import { MacOrganization } from "../../org-link"
 import { useGatewayRegistry } from "../../settings/ui/settings-wiring"
@@ -57,6 +59,7 @@ interface Read {
   readonly linked?: readonly LinkedDevice[] | null
   /** Where the hub last said it listens; a gateway invitation names its port. */
   readonly listening?: string
+  readonly aws?: AwsSetupView
   /** The last read of the list failed. */
   readonly unreachable: boolean
 }
@@ -69,10 +72,11 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
     if (!gateway) return
     let live = true
     const load = async () => {
-      const [list, cloud, linked] = await Promise.all([
+      const [list, cloud, linked, aws] = await Promise.all([
         gateway.list(),
         gateway.cloud(),
         gateway.linked(),
+        gateway.awsSetup?.read(),
       ])
       if (!live) return
       setRead((last) => ({
@@ -81,6 +85,7 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
         cloud: cloud.ok ? cloud.value : null,
         linked: linked.ok ? linked.value : null,
         listening: list.ok ? list.value.listening : last.listening,
+        aws: aws === undefined ? undefined : aws.ok ? aws.value : last.aws,
         unreachable: !list.ok,
       }))
     }
@@ -133,7 +138,10 @@ export default function DevicesView() {
     return (
       <AwsSetup
         gateway={gateway.awsSetup}
-        onBack={list}
+        onBack={() => {
+          devices.reload()
+          list()
+        }}
         onConnect={(address) => setPage({ kind: "add-organization", address })}
       />
     )
@@ -199,7 +207,9 @@ export default function DevicesView() {
   return (
     <DevicesList
       read={devices}
+      aws={devices.aws}
       onCloud={(cloud) => setPage({ kind: "cloud", cloud })}
+      onAws={() => setPage({ kind: "add-aws" })}
       onAdd={() => setPage({ kind: "add" })}
     />
   )
@@ -222,11 +232,15 @@ const plus = (
 
 function DevicesList({
   read,
+  aws,
   onCloud,
+  onAws,
   onAdd,
 }: {
   read: Read
+  aws: AwsSetupView | undefined
   onCloud: (cloud: Cloud) => void
+  onAws: () => void
   onAdd: () => void
 }) {
   const loaded = read.hub !== undefined
@@ -262,6 +276,7 @@ function DevicesList({
           <section className="devices-section" aria-label="Your devices">
             <div className="devices-grid" data-devices-list>
               <CloudTiles boat={read.cloud} seen={read} onOpen={onCloud} />
+              {aws && <AwsTile open={aws} onOpen={onAws} />}
               <LinkedTiles linked={read.linked} />
             </div>
           </section>
@@ -446,6 +461,21 @@ function CloudTiles({
       />
     )
   })
+}
+
+function AwsTile({ open, onOpen }: { open: AwsSetupView; onOpen: () => void }) {
+  const tile = awsTile(open)
+  return (
+    <Tile
+      art="server"
+      name="Nessa on AWS"
+      kind={tile.kind}
+      status={tile.status}
+      said={tile.said}
+      onClick={onOpen}
+      data-devices-aws={open.step}
+    />
+  )
 }
 
 function LinkedTiles({ linked }: { linked: readonly LinkedDevice[] | null | undefined }) {

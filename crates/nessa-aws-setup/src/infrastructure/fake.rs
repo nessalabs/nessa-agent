@@ -3,7 +3,7 @@ use super::host_image::HOST_IMAGE_PARAMETER;
 use axum::{
     body::Bytes,
     extract::State,
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, Method, StatusCode, Uri},
     response::{IntoResponse, Response},
     Router,
 };
@@ -17,6 +17,7 @@ pub const ACCESS_KEY: &str = "AKIAFAKESTACKSFAKE00";
 pub const SECRET_KEY: &str = "fake-stacks-secret-never-shown";
 pub const REGION: &str = "us-test-1";
 pub const ACCOUNT: &str = "000000000000";
+pub const PUBLIC_ADDRESS: &str = "203.0.113.10";
 const PAGE: usize = 25;
 const TEMPLATE_BYTES: usize = 51_200;
 const IAM_KINDS: [&str; 8] = [
@@ -74,8 +75,18 @@ pub struct FakeSet {
     pub pending: u32,
 }
 
+#[derive(Clone, Debug)]
+pub struct FakeZone {
+    pub id: String,
+    pub name: String,
+    pub private: bool,
+    pub records: Vec<(String, String)>,
+}
+
 #[derive(Default)]
 pub struct Cloud {
+    pub zones: Vec<FakeZone>,
+    pub zones_per_answer: Option<usize>,
     pub stacks: Vec<FakeStack>,
     pub sets: Vec<FakeSet>,
     pub requests: Vec<String>,
@@ -185,7 +196,14 @@ fn params(body: &[u8]) -> Option<Params> {
         .collect()
 }
 
-fn signed(headers: &HeaderMap, body: &[u8], service: &str) -> bool {
+struct Asked<'a> {
+    service: &'a str,
+    method: &'a str,
+    path: &'a str,
+    query: &'a str,
+}
+
+fn signed(headers: &HeaderMap, body: &[u8], asked: &Asked<'_>) -> bool {
     let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
     let Some(authorization) = header("authorization") else {
         return false;
@@ -218,13 +236,13 @@ fn signed(headers: &HeaderMap, body: &[u8], service: &str) -> bool {
             access_key: ACCESS_KEY,
             secret_key: SECRET_KEY,
             region: REGION,
-            service,
+            service: asked.service,
             amz_date,
         },
         &Request {
-            method: "POST",
-            path: "/",
-            query: "",
+            method: asked.method,
+            path: asked.path,
+            query: asked.query,
             headers: &listed,
             payload: body,
         },
@@ -329,10 +347,13 @@ impl Cloud {
                 table(&stack.parameters, "ParameterKey", "ParameterValue"),
                 if stack.ever_created {
                     table(
-                        &BTreeMap::from([(
-                            "GatewayName".to_owned(),
-                            stack.parameters.get("GatewayAddress").cloned().unwrap_or_default(),
-                        )]),
+                        &BTreeMap::from([
+                            (
+                                "GatewayName".to_owned(),
+                                stack.parameters.get("GatewayAddress").cloned().unwrap_or_default(),
+                            ),
+                            ("GatewayPublicAddress".to_owned(), PUBLIC_ADDRESS.to_owned()),
+                        ]),
                         "OutputKey",
                         "OutputValue",
                     )
@@ -813,8 +834,151 @@ async fn health(State(shared): State<Arc<Mutex<Cloud>>>) -> Response {
     }
 }
 
+fn backwards(name: &str) -> String {
+    let name = name.trim_end_matches('.').to_ascii_lowercase();
+    let mut labels: Vec<&str> = name.split('.').collect();
+    labels.reverse();
+    labels.join(".")
+}
+
+fn dotted(name: &str) -> String {
+    format!("{}.", name.trim_end_matches('.'))
+}
+
+fn zone_failure(status: StatusCode, code: &str, message: &str) -> Response {
+    let body = format!(
+        "<ErrorResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><Error><Type>Sender</Type><Code>{}</Code><Message>{}</Message></Error><RequestId>fake</RequestId></ErrorResponse>",
+        escape(code),
+        escape(message)
+    );
+    (status, [("content-type", "text/xml")], body).into_response()
+}
+
+fn zone_answer(body: String) -> Response {
+    (StatusCode::OK, [("content-type", "text/xml")], body).into_response()
+}
+
+fn count(asked: &Params, cap: Option<usize>) -> usize {
+    asked
+        .get("maxitems")
+        .and_then(|text| text.parse::<usize>().ok())
+        .unwrap_or(100)
+        .min(cap.unwrap_or(100))
+        .max(1)
+}
+
+impl Cloud {
+    fn zones_by_name(&self, asked: &Params) -> Response {
+        let from = backwards(asked.get("dnsname").map_or("", String::as_str));
+        let mut zones: Vec<&FakeZone> = self
+            .zones
+            .iter()
+            .filter(|zone| backwards(&zone.name) >= from)
+            .collect();
+        zones.sort_by_key(|zone| (backwards(&zone.name), zone.id.clone()));
+        let count = count(asked, self.zones_per_answer);
+        let next = zones.get(count).map(|zone| {
+            format!(
+                "<NextDNSName>{}</NextDNSName><NextHostedZoneId>{}</NextHostedZoneId>",
+                escape(&dotted(&zone.name)),
+                escape(&zone.id)
+            )
+        });
+        let listed: String = zones
+            .iter()
+            .take(count)
+            .map(|zone| {
+                format!(
+                    "<HostedZone><Id>/hostedzone/{}</Id><Name>{}</Name><CallerReference>fake</CallerReference><Config><PrivateZone>{}</PrivateZone></Config><ResourceRecordSetCount>{}</ResourceRecordSetCount></HostedZone>",
+                    escape(&zone.id),
+                    escape(&dotted(&zone.name)),
+                    zone.private,
+                    zone.records.len() + 2
+                )
+            })
+            .collect();
+        zone_answer(format!(
+            "<?xml version=\"1.0\"?><ListHostedZonesByNameResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><HostedZones>{listed}</HostedZones><IsTruncated>{}</IsTruncated>{}<MaxItems>{count}</MaxItems></ListHostedZonesByNameResponse>",
+            next.is_some(),
+            next.unwrap_or_default()
+        ))
+    }
+
+    fn records(&self, zone: &str, asked: &Params) -> Response {
+        let Some(zone) = self.zones.iter().find(|held| held.id == zone) else {
+            return zone_failure(
+                StatusCode::NOT_FOUND,
+                "NoSuchHostedZone",
+                &format!("No hosted zone found with ID: {zone}"),
+            );
+        };
+        let from = (
+            backwards(asked.get("name").map_or("", String::as_str)),
+            asked.get("type").cloned().unwrap_or_default(),
+        );
+        let mut records: Vec<(String, &str, &str)> = zone
+            .records
+            .iter()
+            .map(|(name, kind)| (backwards(name), name.as_str(), kind.as_str()))
+            .filter(|(key, _, kind)| (key.clone(), (*kind).to_owned()) >= from)
+            .collect();
+        records.sort_by_key(|(key, _, kind)| (key.clone(), (*kind).to_owned()));
+        let count = count(asked, None);
+        let listed: String = records
+            .iter()
+            .take(count)
+            .map(|(_, name, kind)| {
+                format!(
+                    "<ResourceRecordSet><Name>{}</Name><Type>{}</Type><TTL>300</TTL><ResourceRecords><ResourceRecord><Value>192.0.2.1</Value></ResourceRecord></ResourceRecords></ResourceRecordSet>",
+                    escape(&dotted(name)),
+                    escape(kind)
+                )
+            })
+            .collect();
+        zone_answer(format!(
+            "<?xml version=\"1.0\"?><ListResourceRecordSetsResponse xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"><ResourceRecordSets>{listed}</ResourceRecordSets><IsTruncated>{}</IsTruncated><MaxItems>{count}</MaxItems></ListResourceRecordSetsResponse>",
+            records.len() > count
+        ))
+    }
+
+    fn route53(&mut self, path: &str, query: &str) -> Response {
+        let Some(asked) = params(query.as_bytes()) else {
+            return zone_failure(StatusCode::BAD_REQUEST, "InvalidInput", "unreadable query");
+        };
+        let call = match path.strip_prefix("/2013-04-01/") {
+            Some("hostedzonesbyname") => Some(("ListHostedZonesByName", None)),
+            Some(rest) => rest
+                .strip_prefix("hostedzone/")
+                .and_then(|rest| rest.strip_suffix("/rrset"))
+                .map(|zone| ("ListResourceRecordSets", Some(zone))),
+            None => None,
+        };
+        let Some((call, zone)) = call else {
+            return zone_failure(
+                StatusCode::NOT_FOUND,
+                "InvalidAction",
+                "the fake has no such call",
+            );
+        };
+        self.requests.push(call.to_owned());
+        if self.denied.iter().any(|denied| denied == call) {
+            return zone_failure(
+                StatusCode::FORBIDDEN,
+                "AccessDenied",
+                &format!("this profile may not call route53:{call}"),
+            );
+        }
+        match zone {
+            None => self.zones_by_name(&asked),
+            Some(zone) => self.records(zone, &asked),
+        }
+    }
+}
+
 async fn handle(
     State(shared): State<Arc<Mutex<Cloud>>>,
+    method: Method,
+    uri: Uri,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -825,18 +989,31 @@ async fn handle(
         .get("x-amz-target")
         .and_then(|value| value.to_str().ok())
         .map(str::to_owned);
-    let service = if target.is_some() {
+    let reads = method == Method::GET;
+    let service = if reads {
+        "route53"
+    } else if target.is_some() {
         "ssm"
     } else {
         "cloudformation"
     };
-    if !signed(&headers, &body, service) {
+    let asked = Asked {
+        service,
+        method: method.as_str(),
+        path: uri.path(),
+        query: uri.query().unwrap_or(""),
+    };
+    let posted_at_root = method == Method::POST && asked.path == "/" && asked.query.is_empty();
+    if !(reads || posted_at_root) || !signed(&headers, &body, &asked) {
         cloud.refused_signatures += 1;
         return failure(
             StatusCode::FORBIDDEN,
             "SignatureDoesNotMatch",
             "the request signature does not match",
         );
+    }
+    if reads {
+        return cloud.route53(asked.path, asked.query);
     }
     if let Some(target) = target {
         cloud.requests.push(target.clone());
@@ -894,9 +1071,30 @@ async fn reset(State(shared): State<Arc<Mutex<Cloud>>>) -> Response {
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     *cloud = Cloud {
         host_image: cloud.host_image.take(),
+        zones: std::mem::take(&mut cloud.zones)
+            .into_iter()
+            .map(|zone| FakeZone {
+                records: Vec::new(),
+                ..zone
+            })
+            .collect(),
         ..Cloud::default()
     };
     StatusCode::NO_CONTENT.into_response()
+}
+
+async fn point(State(shared): State<Arc<Mutex<Cloud>>>, body: String) -> Response {
+    let mut cloud = shared
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let name = body.trim().to_owned();
+    match cloud.zones.first_mut() {
+        Some(zone) if !name.is_empty() => {
+            zone.records.push((name, "A".to_owned()));
+            StatusCode::NO_CONTENT.into_response()
+        }
+        _ => StatusCode::BAD_REQUEST.into_response(),
+    }
 }
 
 async fn state(State(shared): State<Arc<Mutex<Cloud>>>) -> Response {
@@ -919,6 +1117,7 @@ async fn state(State(shared): State<Arc<Mutex<Cloud>>>) -> Response {
     serde_json::json!({
         "stacks": stacks,
         "sets": cloud.sets.len(),
+        "planned": cloud.sets.last().map(|set| &set.parameters),
         "plans": cloud.plans,
         "executions": cloud.executions.len(),
         "serving": cloud.serving,
@@ -941,6 +1140,7 @@ impl FakeCloudFormation {
             .route("/__fake/settle", axum::routing::post(settle))
             .route("/__fake/state", axum::routing::get(state))
             .route("/__fake/reset", axum::routing::post(reset))
+            .route("/__fake/point", axum::routing::post(point))
             .fallback(handle)
             .with_state(shared.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;

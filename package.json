@@ -26,6 +26,8 @@
     "frontend:check": "pnpm format:check && pnpm lint && pnpm lint:rules && pnpm scripts:test && pnpm verify:desktop:test && pnpm architecture && pnpm protocol:check && pnpm client:docs:check && pnpm client:typecheck && pnpm typecheck && pnpm test && pnpm build && pnpm bundle:check",
     "architecture": "node --test scripts/architecture/*.test.mjs && node scripts/check-architecture.mjs",
     "agents:check": "node --test scripts/agents/*.test.mjs",
+    "agents:golden": "node verification/agents/golden-capture.mjs",
+    "agents:sources": "node scripts/check-agent-sources.mjs",
     "protocol:generate": "node scripts/generate-protocol-types.mjs && node scripts/generate-product-protocol.mjs",
     "protocol:check": "node scripts/check-protocol.mjs && node scripts/check-product-protocol.mjs",
     "client:typecheck": "pnpm --dir packages/nessa-client typecheck",
