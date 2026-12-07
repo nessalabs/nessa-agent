@@ -17,7 +17,7 @@ async fn slow_consumer_hits_shared_byte_budget_and_still_audits_and_cleans_up() 
         config.max_frame_bytes = 16 * 1024 * 1024;
         config.max_incoming_frame_bytes = 16 * 1024 * 1024;
         config.execution_timeout = None;
-        let binding = ClaudeAcpProvider::new(
+        let binding = AcpBinding::<Claude>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -382,7 +382,7 @@ async fn blocked_prompt_write_obeys_execution_deadline_or_the_default_write_boun
             clock: clock.clone(),
         });
         config.max_frame_bytes = 4 * 1024 * 1024;
-        let binding = ClaudeAcpProvider::new(
+        let binding = AcpBinding::<Claude>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -499,7 +499,7 @@ async fn an_agent_frame_over_the_inbound_ceiling_fails_although_the_host_writes_
     config.max_frame_bytes = 16 * 1024 * 1024;
     config.max_incoming_frame_bytes = 8192;
     config.execution_timeout = None;
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),

@@ -6,8 +6,8 @@ use crate::domain::agent_execution::sessions::SessionId;
 use crate::infrastructure::acp::sessions::{McpServerList, StdioMcpServer};
 use crate::infrastructure::session_storage::RecordStorage;
 
-fn provider(config: AcpConfig, model: &ModelMetadata) -> ClaudeAcpProvider {
-    ClaudeAcpProvider::new(
+fn provider(config: AcpConfig, model: &ModelMetadata) -> AcpBinding<Claude> {
+    AcpBinding::<Claude>::new(
         config,
         model,
         TokenLimits::new(900, 100).unwrap(),
@@ -377,7 +377,7 @@ fn credential_and_context_keys_must_be_disjoint() {
         .credential_environment
         .insert("SAME".into(), "synthetic-secret".into());
     assert!(matches!(
-        ClaudeAcpProvider::new(
+        AcpBinding::<Claude>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -499,11 +499,12 @@ fn fingerprint_tracks_workspace_policy_prompt_and_limits() {
     assert_ne!(
         provider(config.clone(), &model)
             .with_system_prompt(instructions)
+            .unwrap()
             .identity(),
         original
     );
     assert_ne!(
-        ClaudeAcpProvider::new(
+        AcpBinding::<Claude>::new(
             config.clone(),
             &model,
             TokenLimits::new(800, 90).unwrap(),

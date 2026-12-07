@@ -138,7 +138,7 @@ pub(in crate::infrastructure::acp) fn provider_failure_with(
     phase: &str,
     error: RpcError,
     observed: Option<&super::usage_limit::ObservedRateLimit>,
-    wire: &dyn crate::infrastructure::acp::wire::VendorWire,
+    wire: &dyn crate::infrastructure::acp::wire::ErrorReading,
 ) -> AgentError {
     let diagnostic = error
         .message
@@ -362,7 +362,7 @@ enum PromptReply {
 fn prompt_reply(
     message: &Envelope,
     observed: Option<&super::usage_limit::ObservedRateLimit>,
-    wire: &dyn crate::infrastructure::acp::wire::VendorWire,
+    wire: &dyn crate::infrastructure::acp::wire::ErrorReading,
 ) -> Result<PromptReply, AgentError> {
     if let Some(error) = message.error.as_ref() {
         return Ok(PromptReply::Failed(provider_failure_with(
@@ -2734,7 +2734,7 @@ impl<P: AcpProfile> Worker<P> {
         match prompt_reply(
             &message,
             Some(&self.observed_rate_limit),
-            self.profile.wire(),
+            self.profile.errors(),
         )? {
             PromptReply::Failed(error) => {
                 // Keep the reply until teardown has recorded pending cancellations.
@@ -2901,7 +2901,7 @@ impl<P: AcpProfile> Worker<P> {
             }
             "usage_update" => {
                 self.traces.usage(super::usage::reported_usage(update));
-                if let Some(rate_limit) = self.profile.wire().rate_limit_report(update) {
+                if let Some(rate_limit) = self.profile.errors().rate_limit_report(update) {
                     self.observed_rate_limit.reported = Some(rate_limit.clone());
                 }
                 return Ok(());
@@ -3799,7 +3799,7 @@ impl<P: AcpProfile> Worker<P> {
         let reply = match prompt_reply(
             message,
             Some(&self.observed_rate_limit),
-            self.profile.wire(),
+            self.profile.errors(),
         ) {
             Ok(reply) => reply,
             Err(error) => {
@@ -3897,7 +3897,7 @@ impl<P: AcpProfile> Worker<P> {
         let reply = prompt_reply(
             message,
             Some(&self.observed_rate_limit),
-            self.profile.wire(),
+            self.profile.errors(),
         )?;
         self.record_parsed_late_reply(session_id, execution_id, reply)
             .await

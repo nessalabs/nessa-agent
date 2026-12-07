@@ -14,6 +14,7 @@
 //! The worker also takes, from the open's `sessions::StandInSessions`, the
 //! result an MCP stand-in forwarded for a call's completed update
 //! (`sessions::forwarded`); acp depends on no MCP module for it.
+pub mod binding;
 pub(crate) mod executions;
 pub(crate) mod fields;
 pub(crate) mod permissions;

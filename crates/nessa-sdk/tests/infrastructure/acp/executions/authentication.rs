@@ -10,7 +10,7 @@ use serde_json::json;
 
 const EXPIRED: &str = "Failed to authenticate: OAuth session expired and could not be refreshed";
 
-fn failure(wire: &dyn VendorWire, code: i64, data: Option<Value>) -> AgentError {
+fn failure(wire: &dyn ErrorReading, code: i64, data: Option<Value>) -> AgentError {
     provider_failure_with(
         "prompt",
         RpcError {
@@ -25,7 +25,7 @@ fn failure(wire: &dyn VendorWire, code: i64, data: Option<Value>) -> AgentError 
 
 #[test]
 fn acp_auth_required_is_sign_in_on_every_wire() {
-    for wire in [&StandardAcp as &dyn VendorWire, &Claude, &Codex] {
+    for wire in [&StandardAcp as &dyn ErrorReading, &Claude, &Codex] {
         assert!(requires_sign_in(wire, ACP_AUTH_REQUIRED, None));
         assert!(failure(wire, ACP_AUTH_REQUIRED, None).authentication_required());
     }

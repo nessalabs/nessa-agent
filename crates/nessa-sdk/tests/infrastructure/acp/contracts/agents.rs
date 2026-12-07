@@ -380,7 +380,7 @@ impl ExecutionAudit for PauseCancelledFinish {
 }
 fn pause_cancelled_provider() -> (
     TempDir,
-    ClaudeAcpProvider,
+    AcpBinding<Claude>,
     oneshot::Receiver<()>,
     oneshot::Sender<()>,
 ) {
@@ -393,7 +393,8 @@ fn pause_cancelled_provider() -> (
         gate: Mutex::new(Some((entered, released))),
     });
     let provider =
-        ClaudeAcpProvider::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit).unwrap();
+        AcpBinding::<Claude>::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit)
+            .unwrap();
     (root, provider, waiting, release)
 }
 
@@ -755,7 +756,7 @@ async fn declined_review_survives_selected_save_failure_and_caller_loss() {
         written: Mutex::new(Some(written)),
     });
     let (_root, config, model) = test_acp_configuration("declined-tool", 16);
-    let provider = ClaudeAcpProvider::new(
+    let provider = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),

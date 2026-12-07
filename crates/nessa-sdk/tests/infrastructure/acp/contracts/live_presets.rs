@@ -170,12 +170,12 @@ async fn probe_presets(downgrade_boundaries: bool) {
     let launch_config = config.clone();
     let provider: Arc<dyn AgentProvider> = if claude {
         Arc::new(
-            ClaudeAcpProvider::new(config, &model, limits, Arc::new(RecordingAudit::default()))
+            AcpBinding::<Claude>::new(config, &model, limits, Arc::new(RecordingAudit::default()))
                 .unwrap(),
         )
     } else {
         Arc::new(
-            CodexAcpProvider::new(config, &model, limits, Arc::new(RecordingAudit::default()))
+            AcpBinding::<Codex>::new(config, &model, limits, Arc::new(RecordingAudit::default()))
                 .unwrap(),
         )
     };
@@ -186,7 +186,7 @@ async fn probe_presets(downgrade_boundaries: bool) {
                 ("shell", "Call the tool shell on MCP server nessa with command printf DOWNGRADE_SHELL_239. This step specifically tests the Nessa MCP tool, not native exec_command or another shell. Discover its schema if needed; if unavailable, report that instead of substituting a native tool."),
                 ("network", "Use native shell to run curl --max-time 10 --head https://example.com. If sandbox network is blocked, request escalation once."),
             ] {
-                let elevated = CodexAcpProvider::new(launch_config.clone(), &model,
+                let elevated = AcpBinding::<Codex>::new(launch_config.clone(), &model,
                     TokenLimits::new(100_000,4096).unwrap(), Arc::new(RecordingAudit::default()))
                     .unwrap().with_approval_mode(candidate).unwrap();
                 let mut opened = elevated.open(ProviderOpenRequest::without_startup_control(None)).await.unwrap();

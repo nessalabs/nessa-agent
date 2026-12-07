@@ -1,24 +1,20 @@
-//! What differs between agents on the ACP wire, behind one trait.
+//! How each agent reports a sign-in failure and a usage limit on the wire.
 //!
 //! ```text
-//! vendors/<agent> ──impl VendorWire──▶ vendors::VENDORS ──▶ bind, approval_modes
-//!                                             │
-//!                     profile.wire() ◀────────┘──▶ worker: sign-in, usage limits
+//! vendors/<agent> ──impl ErrorReading──▶ profile.errors() ──▶ worker: sign-in, usage limits
 //! ```
 //!
 //! Every method is required, so a new agent states each answer. An agent
-//! whose wire is plain ACP uses [`StandardAcp`] by name.
+//! whose errors are plain ACP uses [`StandardAcp`] by name. This is the part
+//! of an agent's [`VendorWire`](super::binding::VendorWire) the worker reads
+//! through `dyn`.
 
 use crate::application::agent_execution::agents::UsageLimit;
-use crate::application::agent_execution::providers::{ApprovalMode, ApprovalModeChoice};
 use crate::infrastructure::acp::executions::usage_limit::UsageLimitFrame;
 use serde_json::Value;
 
-/// One agent's reading of the ACP wire where it goes beyond the protocol.
-pub(crate) trait VendorWire: Send + Sync + 'static {
-    /// The approval presets this agent has been verified with for the catalog
-    /// model `model_id`, in the order a person is offered them.
-    fn approval_modes(&self, model_id: &str) -> &'static [ApprovalModeChoice];
+/// One agent's reading of ACP errors where it goes beyond the protocol.
+pub(crate) trait ErrorReading: Send + Sync + 'static {
     /// Whether a prompt error other than ACP's own `-32000` is this agent
     /// asking for a new sign-in, read from structured fields only.
     fn sign_in_error(&self, code: i64, data: Option<&Value>) -> bool;
@@ -31,22 +27,11 @@ pub(crate) trait VendorWire: Send + Sync + 'static {
     fn rate_limit_report<'a>(&self, update: &'a Value) -> Option<&'a Value>;
 }
 
-/// The wire of an agent that speaks plain ACP: Ask is its one preset, only
-/// `-32000` asks for a sign-in, and it reports no usage limits.
+/// The error reading of an agent that speaks plain ACP: only `-32000` asks for
+/// a sign-in, and it reports no usage limits.
 pub(crate) struct StandardAcp;
 
-impl StandardAcp {
-    const ASK: ApprovalModeChoice = ApprovalModeChoice {
-        id: ApprovalMode::Ask,
-        name: "Ask",
-        description: "The agent asks before it runs a command or changes a file.",
-    };
-}
-
-impl VendorWire for StandardAcp {
-    fn approval_modes(&self, _model_id: &str) -> &'static [ApprovalModeChoice] {
-        &[Self::ASK]
-    }
+impl ErrorReading for StandardAcp {
     fn sign_in_error(&self, _code: i64, _data: Option<&Value>) -> bool {
         false
     }

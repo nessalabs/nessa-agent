@@ -114,7 +114,7 @@ fn message(id: &str, text: Option<&str>, images: Vec<ImageReference>) -> Executi
 }
 
 /// The shared fixture with a model that lists image input, and an optional source.
-fn image_provider(mode: &str, source: Option<Arc<FixedImages>>) -> (TempDir, ClaudeAcpProvider) {
+fn image_provider(mode: &str, source: Option<Arc<FixedImages>>) -> (TempDir, AcpBinding<Claude>) {
     image_provider_with(mode, source, true)
 }
 
@@ -122,7 +122,7 @@ fn image_provider_with(
     mode: &str,
     source: Option<Arc<FixedImages>>,
     limits_recorded: bool,
-) -> (TempDir, ClaudeAcpProvider) {
+) -> (TempDir, AcpBinding<Claude>) {
     let (root, mut config, _) = test_acp_configuration(mode, 32);
     config.execution_timeout = None;
     image_provider_from(
@@ -138,7 +138,7 @@ fn image_provider_from(
     mut config: AcpConfig,
     source: Option<Arc<dyn UserImageSource>>,
     limits_recorded: bool,
-) -> (TempDir, ClaudeAcpProvider) {
+) -> (TempDir, AcpBinding<Claude>) {
     config.images = source;
     let text = ModalitiesDto {
         text: true,
@@ -172,7 +172,7 @@ fn image_provider_from(
         documentation_url: "https://example.com".into(),
     })
     .unwrap();
-    let provider = ClaudeAcpProvider::new(
+    let provider = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -988,7 +988,7 @@ fn codex_images(
     mode: &str,
     source: Option<Arc<FixedImages>>,
     limits: bool,
-) -> (TempDir, CodexAcpProvider) {
+) -> (TempDir, AcpBinding<Codex>) {
     let (root, mut config, model) = codex_configuration(mode, 32);
     config.images = source.map(|value| value as Arc<dyn UserImageSource>);
     let mut metadata = ModelMetadataDto::from(&model);
@@ -1001,7 +1001,7 @@ fn codex_images(
         native_long_edge_px: 2048,
     });
     let model = ModelMetadata::try_from(metadata).unwrap();
-    let provider = CodexAcpProvider::new(
+    let provider = AcpBinding::<Codex>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),

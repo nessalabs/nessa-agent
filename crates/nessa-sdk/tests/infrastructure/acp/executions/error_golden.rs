@@ -52,7 +52,7 @@ fn spec_agent_003_golden_unchanged_error_classification() {
                     data: frame.get("data").filter(|value| !value.is_null()).cloned(),
                 },
                 observed.as_ref(),
-                vendor.wire,
+                vendor.errors,
             );
             answers.insert(frame["name"].as_str().unwrap().to_owned(), answer(&error));
         }

@@ -7,7 +7,7 @@ use crate::domain::effective_capabilities::value_objects::EffectiveCapabilities;
 use crate::infrastructure::acp::fields::string;
 use crate::infrastructure::acp::profile::AcpProfile;
 use crate::infrastructure::acp::sessions::{configuration, AcpConfig};
-use crate::infrastructure::acp::wire::VendorWire;
+use crate::infrastructure::acp::wire::ErrorReading;
 use crate::infrastructure::json_rpc::protocol;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -46,7 +46,7 @@ pub(super) const VERSION: &str = "1.18.31";
 /// own plans directory, and leaves `bash`, `webfetch`, `websearch`, `task` and
 /// MCP tools at the global default of `allow`. So the mode is a preference, not
 /// the bound — the bound is the permission policy the process is launched with,
-/// which is `SESSION_POLICY` in `sessions::binding`. Pinned rather than offered
+/// which is `SESSION_POLICY` in `sessions::launch`. Pinned rather than offered
 /// for the reason the Codex binding pins its own least permissive preset — an
 /// agent that brings its own tools is bounded by the policy it was opened
 /// under, not by a tool set the host withheld.
@@ -80,7 +80,7 @@ pub(super) const START_MODE: &str = "build";
 
 /// Opencode's session contract: what this binding selects, checks, and retains.
 #[derive(Clone)]
-pub(super) struct OpencodeProfile {
+pub(crate) struct OpencodeProfile {
     model: String,
     tools: HashMap<String, ObservedTool>,
 }
@@ -95,7 +95,7 @@ impl OpencodeProfile {
 }
 
 impl AcpProfile for OpencodeProfile {
-    fn wire(&self) -> &'static dyn VendorWire {
+    fn errors(&self) -> &'static dyn ErrorReading {
         &super::super::Opencode
     }
 

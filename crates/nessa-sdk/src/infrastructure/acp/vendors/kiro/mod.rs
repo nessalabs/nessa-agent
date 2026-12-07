@@ -1,7 +1,7 @@
 //! Kiro provider configuration and tool translation for the shared ACP runtime.
 //!
 //! ```text
-//! sessions::KiroAcpProvider -> Kiro profile -> shared ACP sessions
+//! sessions::AcpBinding<Kiro> -> Kiro profile -> shared ACP sessions
 //!                                   |
 //!                             tools wire mapping
 //! ```
@@ -23,21 +23,16 @@
 pub mod sessions;
 pub(crate) mod tools;
 
-use super::{bound, fixed_ask, BindingRequest, Bound};
-use crate::application::agent_execution::agents::AgentError;
 use crate::application::agent_execution::agents::UsageLimit;
-use crate::application::agent_execution::providers::ApprovalModeChoice;
 use crate::infrastructure::acp::executions::usage_limit::UsageLimitFrame;
-use crate::infrastructure::acp::wire::{StandardAcp, VendorWire};
+use crate::infrastructure::acp::wire::{ErrorReading, StandardAcp};
 use serde_json::Value;
 
 /// Kiro's wire: plain ACP errors, and its one fixed preset.
-pub(crate) struct Kiro;
+#[derive(Clone, Copy, Debug)]
+pub struct Kiro;
 
-impl VendorWire for Kiro {
-    fn approval_modes(&self, _model_id: &str) -> &'static [ApprovalModeChoice] {
-        sessions::KiroAcpProvider::approval_modes()
-    }
+impl ErrorReading for Kiro {
     fn sign_in_error(&self, code: i64, data: Option<&Value>) -> bool {
         StandardAcp.sign_in_error(code, data)
     }
@@ -47,29 +42,4 @@ impl VendorWire for Kiro {
     fn rate_limit_report<'a>(&self, update: &'a Value) -> Option<&'a Value> {
         StandardAcp.rate_limit_report(update)
     }
-}
-
-/// Build this agent's binding from `request`.
-pub(super) fn bind(request: BindingRequest) -> Result<Bound, AgentError> {
-    let BindingRequest {
-        config,
-        model,
-        limits,
-        audit,
-        approval_mode,
-        state_directory,
-        ..
-    } = request;
-    fixed_ask(approval_mode)?;
-    let binding = sessions::KiroAcpProvider::new(config, &model, limits, audit)?
-        .with_state_directory(state_directory);
-    Ok(bound(sessions::KiroAcpProvider::SANDBOX_PROFILES, binding))
-}
-
-pub(super) fn validate_policy(
-    model: &crate::domain::model_metadata::entities::ModelMetadata,
-    limits: crate::domain::common::value_objects::TokenLimits,
-    tools_enabled: bool,
-) -> Result<(), AgentError> {
-    sessions::KiroAcpProvider::validate_policy(model, limits, tools_enabled, true)
 }

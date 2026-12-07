@@ -13,7 +13,7 @@ use crate::domain::model_metadata::value_objects::EffortLevel;
 use crate::infrastructure::acp::fields::string;
 use crate::infrastructure::acp::profile::AcpProfile;
 use crate::infrastructure::acp::sessions::{configuration, thought_level, AcpConfig};
-use crate::infrastructure::acp::wire::VendorWire;
+use crate::infrastructure::acp::wire::ErrorReading;
 use crate::infrastructure::json_rpc::protocol;
 use serde_json::{json, Value};
 use std::sync::{
@@ -82,7 +82,7 @@ const EFFORT: &str = "reasoning_effort";
 
 /// Codex's session contract: what this binding selects, checks, and retains.
 #[derive(Clone)]
-pub(super) struct CodexProfile {
+pub(crate) struct CodexProfile {
     model: String,
     approval_mode: ApprovalMode,
     /// `None` leaves the agent on its own default, and nothing is sent.
@@ -133,7 +133,7 @@ impl CodexProfile {
     }
 }
 impl AcpProfile for CodexProfile {
-    fn wire(&self) -> &'static dyn VendorWire {
+    fn errors(&self) -> &'static dyn ErrorReading {
         &super::super::Codex
     }
 

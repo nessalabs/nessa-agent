@@ -1,6 +1,6 @@
 //! What a usage limit is read from: the prompt error and anything the agent
 //! reported about its limits earlier on the same turn. Each agent's
-//! [`VendorWire`](crate::infrastructure::acp::wire::VendorWire) reads them; a
+//! [`ErrorReading`](crate::infrastructure::acp::wire::ErrorReading) reads them; a
 //! plain ACP agent reports none.
 
 use serde_json::Value;
@@ -9,7 +9,7 @@ use serde_json::Value;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ObservedRateLimit {
     /// The agent's own rate-limit report, when a usage update carried one
-    /// ([`VendorWire::rate_limit_report`](crate::infrastructure::acp::wire::VendorWire::rate_limit_report)).
+    /// ([`ErrorReading::rate_limit_report`](crate::infrastructure::acp::wire::ErrorReading::rate_limit_report)).
     pub reported: Option<Value>,
 }
 
@@ -28,7 +28,7 @@ mod tests {
         UsageLimit, UsageLimitKind, UsageLimitProvider,
     };
     use crate::infrastructure::acp::vendors::{claude::Claude, codex::Codex};
-    use crate::infrastructure::acp::wire::{StandardAcp, VendorWire};
+    use crate::infrastructure::acp::wire::{ErrorReading, StandardAcp};
     use serde_json::json;
 
     fn frame<'a>(

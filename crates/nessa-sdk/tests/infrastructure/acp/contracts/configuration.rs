@@ -28,7 +28,7 @@ async fn claude_verified_presets_are_selected_on_open_and_resume() {
         let mut metadata = ModelMetadataDto::from(&fixture_model);
         metadata.model_id = model_id.into();
         let model = ModelMetadata::try_from(metadata).unwrap();
-        let binding = ClaudeAcpProvider::new(
+        let binding = AcpBinding::<Claude>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -154,7 +154,7 @@ fn unverified_claude_models_cannot_select_elevated_presets() {
             let mut metadata = ModelMetadataDto::from(&fixture_model);
             metadata.model_id = model_id.into();
             let model = ModelMetadata::try_from(metadata).unwrap();
-            let binding = ClaudeAcpProvider::new(
+            let binding = AcpBinding::<Claude>::new(
                 config,
                 &model,
                 TokenLimits::new(900, 100).unwrap(),
@@ -181,7 +181,7 @@ async fn claude_auto_fallback_is_a_failed_open() {
     let mut metadata = ModelMetadataDto::from(&fixture_model);
     metadata.model_id = "claude-sonnet-5".into();
     let model = ModelMetadata::try_from(metadata).unwrap();
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -293,7 +293,7 @@ async fn disabled_tools_do_not_advertise_or_report_agent_questions() {
     for restored in [false, true] {
         let (root, mut config, model) = test_acp_configuration("questions-disabled", 16);
         config.tools_enabled = false;
-        let binding = ClaudeAcpProvider::new(
+        let binding = AcpBinding::<Claude>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -477,7 +477,7 @@ fn native_configuration_cannot_enable_model_false_tools_or_extended_limits() {
     dto.tool_use = false;
     let no_tools = ModelMetadata::try_from(dto.clone()).unwrap();
     assert!(matches!(
-        ClaudeAcpProvider::new(
+        AcpBinding::<Claude>::new(
             config.clone(),
             &no_tools,
             TokenLimits::new(900, 100).unwrap(),
@@ -490,7 +490,7 @@ fn native_configuration_cannot_enable_model_false_tools_or_extended_limits() {
         mcp_servers: crate::infrastructure::acp::sessions::McpServerList::none(),
         ..config.clone()
     };
-    assert!(ClaudeAcpProvider::new(
+    assert!(AcpBinding::<Claude>::new(
         text_only,
         &no_tools,
         TokenLimits::new(900, 100).unwrap(),
@@ -506,7 +506,7 @@ fn native_configuration_cannot_enable_model_false_tools_or_extended_limits() {
         TokenLimits::new(200_000, 64_001).unwrap(),
     ] {
         assert!(matches!(
-            ClaudeAcpProvider::new(
+            AcpBinding::<Claude>::new(
                 config.clone(),
                 &model,
                 limits,
@@ -515,7 +515,7 @@ fn native_configuration_cannot_enable_model_false_tools_or_extended_limits() {
             Err(AgentError::Configuration(_))
         ));
     }
-    assert!(ClaudeAcpProvider::new(
+    assert!(AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(200_000, 64_000).unwrap(),
@@ -531,7 +531,7 @@ async fn startup_deadline_cleans_up_an_initialized_process_that_never_replies() 
     config.launch_timeout = Duration::from_secs(30);
     config.startup_timeout = Duration::from_secs(30);
     let clock = manual_clock(&mut config);
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -575,7 +575,7 @@ async fn the_launch_budget_and_the_protocol_budget_are_spent_separately() {
     config.launch_timeout = Duration::from_secs(600);
     config.startup_timeout = Duration::from_secs(3);
     let clock = manual_clock(&mut config);
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -623,7 +623,7 @@ async fn a_launch_slower_than_the_protocol_budget_still_starts() {
     // the launch against this budget is exactly the reported failure.
     config.startup_timeout = Duration::from_secs(3);
     let clock = manual_clock(&mut config);
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -719,7 +719,7 @@ async fn startup_deadline_names_the_step_that_ran_out_of_budget() {
             )
             .unwrap();
         }
-        let binding = ClaudeAcpProvider::new(
+        let binding = AcpBinding::<Claude>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -779,7 +779,7 @@ fn a_budget_that_cannot_be_waited_on_is_rejected_before_launch() {
         },
     ] {
         assert!(matches!(
-            ClaudeAcpProvider::new(
+            AcpBinding::<Claude>::new(
                 invalid,
                 &model,
                 TokenLimits::new(900, 100).unwrap(),
@@ -788,7 +788,7 @@ fn a_budget_that_cannot_be_waited_on_is_rejected_before_launch() {
             Err(AgentError::Configuration(_))
         ));
     }
-    assert!(ClaudeAcpProvider::new(
+    assert!(AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -813,7 +813,7 @@ fn non_utf8_workspace_is_rejected_before_process_launch() {
     }
     assert!(workspace.is_absolute());
     config.workspace = workspace.clone();
-    let result = ClaudeAcpProvider::new(
+    let result = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -849,7 +849,7 @@ async fn agent_startup_preserves_configuration_and_audit_failures_after_cleanup(
         let clock = manual_clock(&mut config);
         let grace = grace_of(&config);
         let binding =
-            ClaudeAcpProvider::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit)
+            AcpBinding::<Claude>::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit)
                 .unwrap();
         let storage = Arc::new(InMemoryStorage::new());
         let id = SessionId::new("startup-audit").unwrap();
@@ -902,7 +902,7 @@ async fn configuration_deadline_closes_the_known_context_with_deadline_evidence(
     config.launch_timeout = Duration::from_secs(30);
     config.startup_timeout = Duration::from_secs(30);
     let clock = manual_clock(&mut config);
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -1100,7 +1100,7 @@ async fn close_during_configuration_retains_provider_closure_audit_failure() {
             let (root, mut config, model) = test_acp_configuration(mode, 16);
             // A record that never answers is bounded by the grace, which passes.
             let clock = manual_clock(&mut config);
-            let binding = ClaudeAcpProvider::new(
+            let binding = AcpBinding::<Claude>::new(
                 config,
                 &model,
                 TokenLimits::new(900, 100).unwrap(),
@@ -1165,7 +1165,7 @@ async fn sdk_close_retries_unconfirmed_configuration_cleanup_without_losing_audi
     });
     let (root, config, model) = test_acp_configuration("configuration-stall", 16);
     let process = cleanup_fault_process(&config);
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -1370,7 +1370,7 @@ fn provider_identity_model_bound_is_checked_before_process_launch() {
         let mut dto = ModelMetadataDto::from(&model);
         dto.model_id = format!("{}{}", "é".repeat(128), if extra { "x" } else { "" });
         let model = ModelMetadata::try_from(dto).unwrap();
-        let result = ClaudeAcpProvider::new(
+        let result = AcpBinding::<Claude>::new(
             config.clone(),
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -1453,7 +1453,7 @@ fn mcp_launch_configuration_rejects_ambiguous_names_and_disabled_tools() {
     };
     let mut config = with(vec![server.clone()]);
     let build = |config| {
-        ClaudeAcpProvider::new(
+        AcpBinding::<Claude>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -1533,7 +1533,7 @@ fn claude_haiku_does_not_offer_auto_that_the_adapter_applies_as_accept_edits() {
     let mut metadata = ModelMetadataDto::from(&fixture_model);
     metadata.model_id = "claude-haiku-4-5-20251001".into();
     let model = ModelMetadata::try_from(metadata).unwrap();
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),

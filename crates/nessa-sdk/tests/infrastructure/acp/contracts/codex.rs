@@ -23,7 +23,7 @@ async fn codex_verified_presets_are_selected_on_open_and_resume() {
         let mut metadata = ModelMetadataDto::from(&fixture_model);
         metadata.model_id = model_id.into();
         let model = ModelMetadata::try_from(metadata).unwrap();
-        let binding = CodexAcpProvider::new(
+        let binding = AcpBinding::<Codex>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -103,7 +103,7 @@ fn unverified_codex_models_cannot_select_elevated_presets() {
             let mut metadata = ModelMetadataDto::from(&fixture_model);
             metadata.model_id = model_id.into();
             let model = ModelMetadata::try_from(metadata).unwrap();
-            let binding = CodexAcpProvider::new(
+            let binding = AcpBinding::<Codex>::new(
                 config,
                 &model,
                 TokenLimits::new(900, 100).unwrap(),
@@ -176,7 +176,7 @@ async fn instructions_reach_codex_through_its_own_configuration() {
         )
         .build()
         .unwrap();
-    let binding = CodexAcpProvider::new(
+    let binding = AcpBinding::<Codex>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -184,7 +184,7 @@ async fn instructions_reach_codex_through_its_own_configuration() {
     )
     .unwrap();
     assert!(binding.system_prompt().is_none());
-    let binding = binding.with_system_prompt(prompt_text.clone());
+    let binding = binding.with_system_prompt(prompt_text.clone()).unwrap();
     assert_eq!(binding.system_prompt(), Some(&prompt_text));
     // The launch configuration is asserted inside the handler; reaching a
     // completed prompt is how this side learns it was accepted.
@@ -420,7 +420,7 @@ async fn a_binding_codex_cannot_honour_is_refused_before_a_process_starts() {
     })
     .unwrap();
     assert_eq!(
-        CodexAcpProvider::new(config.clone(), &anthropic, limits, audit.clone()).err(),
+        AcpBinding::<Codex>::new(config.clone(), &anthropic, limits, audit.clone()).err(),
         Some(AgentError::Configuration(
             "Codex requires an OpenAI model".into()
         ))
@@ -432,13 +432,13 @@ async fn a_binding_codex_cannot_honour_is_refused_before_a_process_starts() {
         ..config.clone()
     };
     assert_eq!(
-        CodexAcpProvider::new(text_only, &model, limits, audit.clone()).err(),
+        AcpBinding::<Codex>::new(text_only, &model, limits, audit.clone()).err(),
         Some(AgentError::Unsupported(
             "Codex always runs its own tools; a text-only Codex binding cannot be configured"
                 .into()
         ))
     );
-    assert!(CodexAcpProvider::new(config, &model, limits, audit).is_ok());
+    assert!(AcpBinding::<Codex>::new(config, &model, limits, audit).is_ok());
 }
 
 #[tokio::test]
@@ -701,7 +701,8 @@ async fn a_codex_approval_the_audit_cannot_record_is_never_given_to_codex() {
         ..Default::default()
     });
     let binding =
-        CodexAcpProvider::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit).unwrap();
+        AcpBinding::<Codex>::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit)
+            .unwrap();
     let mut opened = binding
         .open(ProviderOpenRequest::without_startup_control(None))
         .await
@@ -760,7 +761,7 @@ async fn sparse_mcp_approval_preserves_input_and_attribution_in_both_answer_stag
     for effect in [PermissionEffect::Allow, PermissionEffect::Deny] {
         let (root, config, model) = codex_configuration("mcp-sparse-permission", 16);
         let audit = Arc::new(RecordingAudit::default());
-        let binding = CodexAcpProvider::new(
+        let binding = AcpBinding::<Codex>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),

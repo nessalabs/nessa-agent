@@ -16,11 +16,11 @@ fn a_team_launch_spec_never_sets_a_variable_the_binding_launches_with() {
     for (agent, binding) in [
         (
             LaunchAgent::named("claude").unwrap(),
-            ClaudeAcpProvider::LAUNCH_VARIABLES,
+            <Claude as crate::infrastructure::acp::binding::VendorWire>::LAUNCH_VARIABLES,
         ),
         (
             LaunchAgent::named("codex").unwrap(),
-            CodexAcpProvider::LAUNCH_VARIABLES,
+            <Codex as crate::infrastructure::acp::binding::VendorWire>::LAUNCH_VARIABLES,
         ),
     ] {
         let spec = launch_spec(agent);
@@ -105,7 +105,7 @@ impl HarnessHost for LocalHost {
                 .env("OPENCODE_DB", self.workspace.join("sessions.sqlite"));
         }
         let process = if opencode {
-            OpencodeAcpProvider::start_on_host(command)?
+            Opencode::start_on_host(command)?
         } else {
             SupervisedHarness::start(command)?
         };
@@ -192,7 +192,8 @@ async fn spec_ttoken_006_a_session_on_a_host_names_the_hosts_credential_helper()
     assert_eq!(launches.len(), 1);
     for key in launches[0].keys() {
         assert!(
-            ClaudeAcpProvider::LAUNCH_VARIABLES.contains(&key.to_str().unwrap()),
+            <Claude as crate::infrastructure::acp::binding::VendorWire>::LAUNCH_VARIABLES
+                .contains(&key.to_str().unwrap()),
             "{key:?}"
         );
     }

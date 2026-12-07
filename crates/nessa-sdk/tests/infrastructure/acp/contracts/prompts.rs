@@ -17,7 +17,7 @@ async fn system_instructions_are_configured_once_and_each_execution_sends_only_n
         )
         .build()
         .unwrap();
-    let binding = binding.with_system_prompt(system_prompt.clone());
+    let binding = binding.with_system_prompt(system_prompt.clone()).unwrap();
     assert_eq!(binding.system_prompt(), Some(&system_prompt));
     let mut opened = binding
         .open(ProviderOpenRequest::without_startup_control(None))

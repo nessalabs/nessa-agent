@@ -33,9 +33,9 @@ fn with_levels(model: &ModelMetadata, levels: &[&str]) -> ModelMetadata {
     ModelMetadata::try_from(entry).unwrap()
 }
 
-fn claude(mode: &str, levels: &[&str]) -> (TempDir, ClaudeAcpProvider) {
+fn claude(mode: &str, levels: &[&str]) -> (TempDir, AcpBinding<Claude>) {
     let (root, config, model) = test_acp_configuration(mode, 16);
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &with_levels(&model, levels),
         TokenLimits::new(900, 100).unwrap(),
@@ -45,9 +45,9 @@ fn claude(mode: &str, levels: &[&str]) -> (TempDir, ClaudeAcpProvider) {
     (root, binding)
 }
 
-fn codex(mode: &str, levels: &[&str]) -> (TempDir, CodexAcpProvider) {
+fn codex(mode: &str, levels: &[&str]) -> (TempDir, AcpBinding<Codex>) {
     let (root, config, model) = codex_configuration(mode, 16);
-    let binding = CodexAcpProvider::new(
+    let binding = AcpBinding::<Codex>::new(
         config,
         &with_levels(&model, levels),
         TokenLimits::new(900, 100).unwrap(),

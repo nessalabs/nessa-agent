@@ -8,7 +8,7 @@ async fn undrained_restored_generations_cannot_each_allocate_a_fresh_byte_budget
     config.max_frame_bytes = 16 * 1024 * 1024;
     config.max_incoming_frame_bytes = 16 * 1024 * 1024;
     config.execution_timeout = None;
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -207,7 +207,7 @@ async fn a_relaunch_inside_one_provider_session_keeps_its_grant() {
     let grants = Arc::new(CountedGrants::default());
     config.stand_ins =
         crate::infrastructure::acp::sessions::StandInSessions::granted_by(grants.clone());
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -442,7 +442,7 @@ async fn close_interrupts_a_stalled_restore_before_the_startup_deadline() {
     // Nothing moves this clock: the close, never the startup deadline, is
     // what interrupts the restore.
     let _clock = manual_clock(&mut config);
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),

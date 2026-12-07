@@ -72,14 +72,16 @@ async fn switching_keeping(claude: bool, adjustment: bool, hosted: bool, keeps_m
     let limits = TokenLimits::new(600, 100).unwrap();
     let audit = Arc::new(RecordingAudit::default());
     let prior: Arc<dyn AgentProvider> = if claude {
-        Arc::new(ClaudeAcpProvider::new(config.clone(), &model, limits, audit.clone()).unwrap())
+        Arc::new(AcpBinding::<Claude>::new(config.clone(), &model, limits, audit.clone()).unwrap())
     } else {
-        Arc::new(CodexAcpProvider::new(config.clone(), &model, limits, audit.clone()).unwrap())
+        Arc::new(AcpBinding::<Codex>::new(config.clone(), &model, limits, audit.clone()).unwrap())
     };
     let target: Arc<dyn AgentProvider> = if claude {
-        Arc::new(ClaudeAcpProvider::new(config.clone(), &selected, limits, audit.clone()).unwrap())
+        Arc::new(
+            AcpBinding::<Claude>::new(config.clone(), &selected, limits, audit.clone()).unwrap(),
+        )
     } else {
-        Arc::new(CodexAcpProvider::new(config, &selected, limits, audit.clone()).unwrap())
+        Arc::new(AcpBinding::<Codex>::new(config, &selected, limits, audit.clone()).unwrap())
     };
     let host = Arc::new(ModelHost {
         workspace: std::fs::canonicalize(root.path()).unwrap(),
@@ -339,14 +341,14 @@ fn claude_model_change_proof_preserves_its_native_launch_output_ceiling() {
     metadata.model_id = "other-model".into();
     let target = ModelMetadata::try_from(metadata).unwrap();
     let audit = Arc::new(RecordingAudit::default());
-    let prior = ClaudeAcpProvider::new(
+    let prior = AcpBinding::<Claude>::new(
         config.clone(),
         &model,
         TokenLimits::new(900, 100).unwrap(),
         audit.clone(),
     )
     .unwrap();
-    let same = ClaudeAcpProvider::new(
+    let same = AcpBinding::<Claude>::new(
         config.clone(),
         &target,
         TokenLimits::new(800, 100).unwrap(),
@@ -355,7 +357,7 @@ fn claude_model_change_proof_preserves_its_native_launch_output_ceiling() {
     .unwrap();
     assert!(ModelChange::between(&prior, &same).is_ok());
     let changed =
-        ClaudeAcpProvider::new(config, &target, TokenLimits::new(800, 150).unwrap(), audit)
+        AcpBinding::<Claude>::new(config, &target, TokenLimits::new(800, 150).unwrap(), audit)
             .unwrap();
     assert!(ModelChange::between(&prior, &changed).is_err());
 }
@@ -416,11 +418,12 @@ fn model_choices_require_the_same_captured_host_owner() {
         let make = |model: &ModelMetadata| -> Arc<dyn AgentProvider> {
             if claude {
                 Arc::new(
-                    ClaudeAcpProvider::new(config.clone(), model, limits, audit.clone()).unwrap(),
+                    AcpBinding::<Claude>::new(config.clone(), model, limits, audit.clone())
+                        .unwrap(),
                 )
             } else {
                 Arc::new(
-                    CodexAcpProvider::new(config.clone(), model, limits, audit.clone()).unwrap(),
+                    AcpBinding::<Codex>::new(config.clone(), model, limits, audit.clone()).unwrap(),
                 )
             }
         };

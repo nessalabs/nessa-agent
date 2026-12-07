@@ -491,7 +491,7 @@ async fn consumer_loss_after_explicit_close_retains_both_causes_and_finishes_onc
         // A generous grace makes the protocol marker, rather than the timer,
         // determine when the consumer-loss boundary is exercised.
         config.shutdown_grace = Duration::from_secs(30);
-        let binding = ClaudeAcpProvider::new(
+        let binding = AcpBinding::<Claude>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
