@@ -2,8 +2,15 @@
 import { createHash, randomUUID } from "node:crypto"
 import { DatabaseSync } from "node:sqlite"
 import { basename, join, resolve } from "node:path"
-import { readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
-import { cpus, arch, release } from "node:os"
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
+import { cpus, arch, release, tmpdir } from "node:os"
 import { execFileSync } from "node:child_process"
 import { parseArgs } from "node:util"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -21,7 +28,15 @@ import {
   scriptedLaunch,
   waitFor,
 } from "./lib/gateway-stack.mjs"
-import { grantChat } from "./lib/grant-chat.mjs"
+import { startChatRecordRoute } from "./lib/chat-record-route.mjs"
+import {
+  observeStream,
+  streamPrompt,
+  streamScenario,
+  measureReconnect,
+  reconnectDeadlineMs,
+} from "./lib/chat-delivery-workloads.mjs"
+import { readCarrierTrace, sampleWitness } from "./lib/chat-carrier-witness.mjs"
 import { openStressConversation } from "./lib/stress-conversation.mjs"
 import { freePort } from "./lib/server.mjs"
 import { css, composerControls } from "./lib/selectors.mjs"
@@ -31,6 +46,9 @@ import { armPaint, clockOffset, summarize } from "./lib/chat-paint.mjs"
 const { values } = parseArgs({
   options: {
     route: { type: "string", default: "owner" },
+    carrier: { type: "string", default: "product" },
+    transport: { type: "string", default: "direct" },
+    workload: { type: "string", default: "message" },
     samples: { type: "string", default: "1000" },
     sessions: { type: "string", default: "3" },
     output: { type: "string" },
@@ -38,10 +56,20 @@ const { values } = parseArgs({
   },
 })
 const route = values.route
+const { carrier, transport, workload } = values
+const live = carrier === "live"
+const tracing = {
+  RUST_LOG:
+    "info,nessa_client_core::retained=debug,nessa_gateway::product::record_read=debug",
+}
 const samples = Number(values.samples)
 const sessions = Number(values.sessions)
 if (
   !["owner", "retained"].includes(route) ||
+  !["product", "live"].includes(carrier) ||
+  !["direct", "relay"].includes(transport) ||
+  !["message", "stream", "reconnect"].includes(workload) ||
+  (route === "owner" && (live || transport === "relay")) ||
   !Number.isSafeInteger(samples) ||
   !Number.isSafeInteger(sessions) ||
   samples < sessions ||
@@ -56,6 +84,9 @@ const binary = resolve(process.env.MCP_LIVE_NESSA ?? join(repoRoot, "target/debu
 const checkpointPath = values.output + "." + process.pid + ".tmp"
 const report = {
   route,
+  carrier,
+  transport,
+  workload,
   revision: execFileSync("git", ["rev-parse", "HEAD"], {
     cwd: repoRoot,
     encoding: "utf8",
@@ -69,7 +100,9 @@ const report = {
     boundary:
       route === "owner"
         ? "viewer socket to origin"
-        : "follower native connection to origin",
+        : transport === "relay"
+          ? "follower native connection to opaque relay"
+          : "follower native connection to origin",
   },
   plannedSamples: samples,
   plannedSessions: sessions,
@@ -89,6 +122,32 @@ function save() {
   ).length
   if (route === "retained")
     report.summary.unobservedDurableApply = attempted.filter((s) => !s.applied).length
+  if (route === "retained") {
+    report.summary.unverifiedCarrier = attempted.filter(
+      (s) =>
+        !s.witness ||
+        (live
+          ? s.witness.acceptedMs === null ||
+            s.witness.coveringLiveCommitMs === null ||
+            s.witness.productRecordRequestsBeforeApply.length !== 0
+          : s.witness.productRecordRequestsBeforeApply.length === 0),
+    ).length
+  }
+  if (workload === "stream")
+    report.summary.incompleteStreams = attempted.filter(
+      (s) =>
+        !s.stream ||
+        s.stream.chunks.some((c) => !c.withinDeadline || c.emitLatestMs === null),
+    ).length
+  if (workload === "reconnect")
+    report.summary.incompleteReconnects = attempted.filter(
+      (s) =>
+        !s.reconnect?.allPresentOnce ||
+        s.reconnect.lastPaintAfterReconnectMs === null ||
+        s.reconnect.lastPaintAfterReconnectMs > reconnectDeadlineMs ||
+        (route === "retained" &&
+          s.reconnect.applied.length !== s.reconnect.originCommitted),
+    ).length
   writeFileSync(checkpointPath, JSON.stringify(report, null, 2) + "\n")
   renameSync(checkpointPath, values.output)
 }
@@ -157,10 +216,11 @@ function applyProbe(directory, peerKey) {
   }
 }
 
-async function measure(sender, viewer, sent, accepted, db, raw) {
+async function measure(sender, viewer, sent, accepted, db, raw, evidence) {
   const marker = "chat1896-" + randomUUID()
   raw.id = marker
-  const text = marker.padEnd(256, ".")
+  const prompt = workload === "stream" ? streamPrompt(marker) : null
+  const text = (prompt?.text ?? marker).padEnd(256, ".")
   const dock = sender.locator(css.conversationDock)
   await dock.locator("textarea").fill(text)
   const [senderClock, viewerClock] = await Promise.all([
@@ -182,63 +242,69 @@ async function measure(sender, viewer, sent, accepted, db, raw) {
       { once: true, capture: true },
     ),
   )
-  await button.click({ timeout: 5000 })
-  const clicked = await sender.evaluate(() => window.__chatSample.action)
-  if (clicked === null) throw new Error("No composer click observed")
-  const action = clicked + senderClock.offsetMs
-  raw.actionNodeMs = action
-  raw.peerPaintMs = null
-  raw.latePeerPaintMs = null
-  raw.localEchoMs = null
-  raw.originObservedMs = null
-  if (db) raw.applied = null
-  while (true) {
-    const deadlinePassedBeforeRead = performance.now() - action >= 5000
-    raw.executionId = sent.get(text) ?? null
-    const committed = accepted.get(raw.executionId)
-    if (committed) {
-      raw.originObservedMs = committed.at - action
-      raw.originCursor = committed.cursor
+  const stream = prompt ? await observeStream(viewer, evidence, prompt.markers) : null
+  try {
+    await button.click({ timeout: 5000 })
+    const clicked = await sender.evaluate(() => window.__chatSample.action)
+    if (clicked === null) throw new Error("No composer click observed")
+    const action = clicked + senderClock.offsetMs
+    raw.actionNodeMs = action
+    raw.peerPaintMs = null
+    raw.latePeerPaintMs = null
+    raw.localEchoMs = null
+    raw.originObservedMs = null
+    if (db) raw.applied = null
+    while (true) {
+      const deadlinePassedBeforeRead = performance.now() - action >= 5000
+      raw.executionId = sent.get(text) ?? null
+      const committed = accepted.get(raw.executionId)
+      if (committed) {
+        raw.originObservedMs = committed.at - action
+        raw.originCursor = committed.cursor
+      }
+      const [local, remote] = await Promise.all(
+        [sender, viewer].map((p) => p.evaluate(() => window.__chatSample.paint)),
+      )
+      if (local !== null) raw.localEchoMs = local + senderClock.offsetMs - action
+      if (remote !== null) {
+        const elapsed = remote + viewerClock.offsetMs - action
+        if (elapsed <= 5000) raw.peerPaintMs = elapsed
+        else raw.latePeerPaintMs = elapsed
+      }
+      if (db && !raw.applied) {
+        const hit = db.read(marker)
+        if (hit) raw.applied = { ...hit, observedMs: performance.now() - action }
+      }
+      if (
+        raw.peerPaintMs !== null &&
+        raw.localEchoMs !== null &&
+        raw.originObservedMs !== null &&
+        (!db || raw.applied)
+      )
+        break
+      if (deadlinePassedBeforeRead) break
+      await sleep(20)
     }
-    const [local, remote] = await Promise.all(
-      [sender, viewer].map((p) => p.evaluate(() => window.__chatSample.paint)),
-    )
-    if (local !== null) raw.localEchoMs = local + senderClock.offsetMs - action
-    if (remote !== null) {
-      const elapsed = remote + viewerClock.offsetMs - action
-      if (elapsed <= 5000) raw.peerPaintMs = elapsed
-      else raw.latePeerPaintMs = elapsed
-    }
-    if (db && !raw.applied) {
-      const hit = db.read(marker)
-      if (hit) raw.applied = { ...hit, observedMs: performance.now() - action }
-    }
-    if (
-      raw.peerPaintMs !== null &&
-      raw.localEchoMs !== null &&
-      raw.originObservedMs !== null &&
-      (!db || raw.applied)
-    )
-      break
-    if (deadlinePassedBeforeRead) break
-    await sleep(20)
+    if (stream) raw.stream = await stream.result(action, viewerClock)
+  } finally {
+    stream?.close()
   }
 }
 
-async function runSession(browser, stack, nativePort, number, total) {
+async function runSession(browser, stack, recordRoute, number, total, evidence) {
   const session = { number, plannedSamples: total, samples: [] }
   report.sessions.push(session)
   const close = []
   await withCleanup(
     async () => {
       const native = route === "retained"
-      const link = await chatLink(
-        native ? nativePort : Number(new URL(stack.gateway.url).port),
-        report.network,
-      )
-      close.push(() => link.close())
+      let link, viewerEndpoint
+      if (!native) {
+        link = await chatLink(Number(new URL(stack.gateway.url).port), report.network)
+        close.push(() => link.close())
+        viewerEndpoint = "ws://" + link.address
+      }
       let viewerGateway = stack.gateway
-      let viewerEndpoint = "ws://" + link.address
       let db
       let checkPeerRoute
       const id = randomUUID()
@@ -271,28 +337,26 @@ async function runSession(browser, stack, nativePort, number, total) {
           model: launch.model,
           mcpServers: [],
           signedOut: true,
-          native: { enabled: true, listenAddress: "127.0.0.1:" + (await freePort()) },
+          environment: tracing,
+          native: {
+            enabled: true,
+            listenAddress: "127.0.0.1:" + (await freePort()),
+            desktopLiveRecord: live,
+          },
         })
         close.push(() => viewerGateway.stop())
         const client = await connectClient(viewerGateway, "chat-viewer", "panel")
         close.push(() => client.close())
-        const enrolled = {}
-        await grantChat(
-          client,
-          { client: stack.client, address: link.address },
+        const binding = await recordRoute.openFollower({
+          follower: client,
+          grantor: stack.client,
           id,
-          enrolled,
-        )
-        checkPeerRoute = async () => {
-          const peers = await client.peer.list()
-          const peer = peers.items.find((item) =>
-            Buffer.from(item.peerKey).equals(Buffer.from(enrolled.peerKey)),
-          )
-          if (peer?.phase !== "active" || peer.address !== link.address || peer.relay)
-            throw new Error("The retained follower changed its direct route")
-        }
-        await checkPeerRoute()
-        db = applyProbe(viewerGateway.directory, enrolled.peerKey)
+        })
+        close.push(binding.close)
+        link = binding.link
+        checkPeerRoute = binding.check
+        session.routeAtStart = await checkPeerRoute()
+        db = applyProbe(viewerGateway.directory, binding.peerKey)
         close.push(() => db.close())
         viewerEndpoint = viewerGateway.url.replace(/^http/, "ws")
       }
@@ -332,6 +396,15 @@ async function runSession(browser, stack, nativePort, number, total) {
         title,
       )
       close.push(() => viewer.close())
+      const trace = () => readCarrierTrace(stack.gateway, viewerGateway, id, transport)
+      if (
+        native &&
+        !(await waitFor(() => {
+          const state = trace()
+          return live ? state.accept.length && state.arms.length : state.product.length
+        }, 30000))
+      )
+        throw new Error("No warm witness for the requested carrier on " + transport)
       session.shapedConnections = link.count()
       if (!session.shapedConnections)
         throw new Error("No connection used the measured link")
@@ -340,7 +413,16 @@ async function runSession(browser, stack, nativePort, number, total) {
         const raw = {}
         session.samples.push(raw)
         try {
-          await measure(sender.page, viewer.page, sent, accepted, db, raw)
+          await measure(sender.page, viewer.page, sent, accepted, db, raw, evidence)
+          if (native) raw.witness = sampleWitness(raw, trace())
+          if (workload === "reconnect")
+            raw.reconnect = await measureReconnect({
+              link,
+              stack,
+              viewer: viewer.page,
+              id,
+              db,
+            })
         } catch (error) {
           raw.error = error.message
           throw error
@@ -353,7 +435,7 @@ async function runSession(browser, stack, nativePort, number, total) {
           save()
         }
       }
-      await checkPeerRoute?.()
+      session.routeAtEnd = await checkPeerRoute?.()
     },
     async () => {
       const errors = []
@@ -369,23 +451,39 @@ async function runSession(browser, stack, nativePort, number, total) {
 }
 
 save()
-let browser, stack
+let browser, stack, recordRoute, evidence
+let scenario = TEXT_REPLY_SCENARIO
 try {
   browser = await launch("chromium", { channel: "bundled" })
   report.browser = browser.version()
   const port = await freePort()
+  if (route === "retained")
+    recordRoute = await startChatRecordRoute({
+      transport,
+      binary,
+      nativePort: port,
+      network: report.network,
+    })
+  if (workload === "stream") {
+    evidence = mkdtempSync(join(tmpdir(), "chat-stream-"))
+    scenario = join(evidence, "scenario.json")
+    writeFileSync(scenario, JSON.stringify(streamScenario))
+  }
   stack = await startGatewayStack({ agent, mode: "prod" }, "chat-latency", {
     as: "panel",
-    scenario: TEXT_REPLY_SCENARIO,
-    native: { enabled: true, listenAddress: "127.0.0.1:" + port },
+    scenario,
+    evidence,
+    environment: tracing,
+    native: recordRoute ? { ...recordRoute.native, recordCarrier: true } : undefined,
   })
   for (let index = 0; index < sessions; index++)
     await runSession(
       browser,
       stack,
-      port,
+      recordRoute,
       index + 1,
       Math.floor(samples / sessions) + (index < samples % sessions ? 1 : 0),
+      evidence,
     )
   if (
     report.sessions.length !== sessions ||
@@ -402,10 +500,21 @@ try {
   try {
     await stack?.close()
   } finally {
-    await browser?.close()
+    try {
+      await browser?.close()
+    } finally {
+      try {
+        await recordRoute?.close()
+      } finally {
+        if (evidence) rmSync(evidence, { recursive: true, force: true })
+      }
+    }
   }
 }
 if (
+  report.summary.unverifiedCarrier ||
+  report.summary.incompleteStreams ||
+  report.summary.incompleteReconnects ||
   report.summary.missesAt5s ||
   report.summary.unobservedLocalEcho ||
   report.summary.unobservedOriginCommit ||

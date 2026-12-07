@@ -11,11 +11,12 @@ export async function clockOffset(page) {
   return best
 }
 
-export function armPaint({ marker, selector }) {
-  window.__chatSample = { action: null, paint: null }
-  const sample = window.__chatSample
+export function armPaint({ marker, selector, slot = "user" }) {
+  const samples = (window.__chatPaintSlots ??= Object.create(null))
+  const sample = (samples[slot] = { action: null, paint: null })
+  if (slot === "user") window.__chatSample = sample
   function observe(visibleBefore) {
-    if (window.__chatSample !== sample) return
+    if (samples[slot] !== sample) return
     let visible = false
     if (document.visibilityState === "visible") {
       const rows = [...document.querySelectorAll(selector)]

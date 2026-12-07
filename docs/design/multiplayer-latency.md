@@ -55,5 +55,12 @@ on a setup error, a miss at five seconds or a p95 above the route target.
   percentile denominator above all successful deliveries. A null percentile
   means its rank lies among the misses or the sample is empty.
 
-The scripted stream, reconnect burst, slow viewer and competing-history cases
-remain tracked in [the benchmark issue](https://github.com/nessalabs/nessa-agent/issues/1896).
+### Carrier, streaming and reconnect workloads
+
+On the retained route, select `--carrier product|live` and `--transport direct|relay`. The defaults are Product and direct. The relay workload closes the saved direct endpoint and checks that it refuses connections while the shaped relay connection carries traffic. For LivePage the report correlates the SQLite marker position with the authorized carrier and the committed page interval. It counts Product record requests before durable apply. All samples remain in the report when a route witness is missing.
+
+`--workload stream` sends a 256-byte prompt with three unique reply markers. The scripted agent emits them with two 250 ms pauses. Each chunk records its first visible paint and lower and upper bounds on emission at the agent’s output recorder. Subtract the emission bounds from the paint time to obtain the delivery interval. Two markers can appear on the same paint when they arrive together.
+
+`--workload reconnect` first measures an ordinary send, disconnects the viewer’s shaped link and commits three unique messages at the origin using the Product client. It measures from reopening the link to the last marker’s visible paint in the original pane. It also checks all three appear once and records their durable positions on a retained peer. The report keeps recoveries pending for up to two minutes to include the normal failed-peer backoff.
+
+The slow-viewer and competing-history workloads use the gateway and retained scheduling fixtures. [Gateway fanout](https://github.com/nessalabs/nessa-agent/issues/1899) · [Retained scheduling](https://github.com/nessalabs/nessa-agent/issues/1898)
