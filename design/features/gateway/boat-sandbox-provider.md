@@ -41,6 +41,10 @@ cloud adapter shares are in `crates/nessa-sandbox/src/infrastructure/tagged.rs`.
   Required scenarios: a-stop-keeps-the-disk-and-a-start-resumes-it, a-start-of-a-retired-key-is-not-found
 - **BSBX-010** [model]: The retired label ends the key, not the machine. A sandbox Boat still holds after a destroy (its delete refused, lost or still running) stays in the key and deployment listings with the state Boat gives it, so the leader's sweep, which destroys every listed sandbox it is not serving, asks Boat to delete it again until it is gone. The key itself reads `Gone` and a create of it answers `KeyRetired`.
   Required scenarios: a-refused-delete-is-swept-again
+- **BSBX-011**: `NESSA_SANDBOX_PROVIDER=boat` puts a hosted gateway's team sandboxes on Boat while its snapshots stay in the deployment's bucket. The hosted settings are one compute choice (`ec2` with the `NESSA_EC2_` names, `boat` with the `NESSA_BOAT_` names; a name of the other provider is refused), the image, and the bucket with its own region (`NESSA_BLOB_REGION`). `NESSA_BOAT_ENDPOINT`, like every fake address, needs `NESSA_STAGE=ci`. The shared hosted composition (bucket, runner uploads, runner address) is written once; each provider is one file under `composition/hosted/`.
+  Required scenarios: the-boat-provider-reads-its-machine-types-and-blob-settings, only-known-sizes-are-offered
+- **BSBX-012**: `nessa deployment set-boat-key --key-file FILE [--if-absent]` stores the organization's Boat API key as the sealed secrets row `deployment/boat-api-key`, under the deployment's lease, and writes a `deployment.boat_key_set` audit record with the operator, the epoch, the key's fingerprint (`sha256:` and 16 hex) and the one it replaced. The key reaches no record, output or error. It follows the sandbox root CA's recorded-import rule (SRCA-006) through the same driver (`composition/operator_secret.rs`): the key is stored marked unrecorded, the mark comes off after the record is written, the next run writes an owed record first, and the provider refuses a key that still carries the mark. With no operator to name, an unread file, or a key that is not one printable word, nothing is written.
+  Required scenarios: setting-the-boat-key-seals-it-and-records-who-and-which, a-key-whose-record-failed-is-not-used-until-the-next-run-records-it, no-one-to-name-an-unread-file-or-a-bad-key-writes-nothing
 
 ## Plan
 
@@ -49,7 +53,9 @@ cloud adapter shares are in `crates/nessa-sandbox/src/infrastructure/tagged.rs`.
 - [x] `shared` `infrastructure/tagged.rs`, `infrastructure/boot_environment.rs` and `infrastructure/runner_upload.rs`: what Fly, EC2 and Boat share, owned once.
 - [x] `adapter` `BoatSandboxProvider`, `FakeBoat`, the provider contract.
 - [x] `stress` step `sandboxBoat` on `local_sandbox_host --fake boat`; the step body is shared with `sandboxEc2` (`lib/sandbox-cloud-play.mjs`).
-- [ ] `gateway` `NESSA_SANDBOX_PROVIDER=boat` in the hosted composition; the key as a sealed deployment secret, set by an administrator.
+- [x] `gateway` `NESSA_SANDBOX_PROVIDER=boat` in the hosted composition (BSBX-011); the key as a sealed deployment secret, set by an operator command (BSBX-012).
+- [x] `stack` The AWS stack's `SandboxProvider` parameter (`ec2` or `boat`) writes the gateway's settings (AWSDEP-006).
+- [ ] `hosted-stress` step `sandboxHostedBoat`: a hosted gateway on a shared deployment, the key set by the command, a team chat on a fake Boat that starts the real runner.
 - [ ] `image` `deploy/boat` makes the Boat named snapshot from the sandbox image, with the boot unit.
 - [ ] `live` A run against a real Boat account (real-account issue #1859): the boot unit on first boot and on resume, the boot file's path and owner, a repeated Idempotency-Key with another body and after deletion, machine type sizes and disk, the deletion operation's statuses, then Boat's network policy as an outside egress layer.
 
