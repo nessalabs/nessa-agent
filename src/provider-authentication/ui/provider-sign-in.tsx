@@ -83,9 +83,7 @@ export function ProviderSignInCard({
       setRetryPending(false)
     }
   }
-  const light = Object.hasOwn(SIGN_IN_LIGHT, provider)
-    ? SIGN_IN_LIGHT[provider]
-    : PLAIN_LIGHT
+  const light = signInLight(provider)
   return (
     <div
       className="provider-sign-in"
