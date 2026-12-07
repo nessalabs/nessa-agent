@@ -9869,6 +9869,14 @@ mod tests {
             assert_eq!(accounts.len(), 3);
             assert_eq!(accounts[2]["label"], "Job");
             assert_eq!(accounts[2]["isDefault"], true);
+            let retried = call(
+                &state,
+                "agentAccount.add",
+                json!({ "requestId": "r1", "agent": "codex", "label": "Work", "kind": "folder" }),
+            )
+            .await
+            .unwrap();
+            assert_eq!(retried, accounts[2].clone());
         }
 
         #[tokio::test]

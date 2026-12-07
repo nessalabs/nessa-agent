@@ -326,6 +326,25 @@ impl AgentAccounts {
             .collect())
     }
 
+    /// `account` as `caller` sees it now, with whether it is their default.
+    /// Every answer that carries an account is built here, so the flag is
+    /// read the one way [`Self::list`] reads it.
+    pub fn view(
+        &self,
+        caller: &AccountCaller,
+        account: AgentAccount,
+    ) -> Result<AccountView, AccountCommandError> {
+        let is_default = self
+            .store
+            .visible(&caller.principal, &[account.agent()])?
+            .iter()
+            .any(|view| view.is_default && view.account.id() == account.id());
+        Ok(AccountView {
+            account,
+            is_default,
+        })
+    }
+
     fn allows(&self, caller: &AccountCaller, what: AccountManagement, row: &AgentAccount) -> bool {
         let facts = AccountUseFacts {
             account: row.id().clone(),

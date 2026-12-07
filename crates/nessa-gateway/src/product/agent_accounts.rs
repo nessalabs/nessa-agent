@@ -132,9 +132,9 @@ pub(super) async fn dispatch(
                 request_id: params.request_id,
             };
             tokio::task::spawn_blocking(move || {
-                accounts
-                    .add(add)
-                    .map(|account| serde_json::to_value(wire(&account, false)))
+                let caller = add.caller.clone();
+                let view = accounts.view(&caller, accounts.add(add)?)?;
+                Ok(serde_json::to_value(wire(&view.account, view.is_default)))
             })
             .await
         }
@@ -154,12 +154,8 @@ pub(super) async fn dispatch(
                     &params.label,
                     params.expected_revision,
                 )?;
-                let is_default = accounts.list(&caller)?.iter().any(|view| {
-                    view.is_default
-                        && view.account.agent() == agent
-                        && view.account.id() == &account
-                });
-                Ok(serde_json::to_value(wire(&renamed, is_default)))
+                let view = accounts.view(&caller, renamed)?;
+                Ok(serde_json::to_value(wire(&view.account, view.is_default)))
             })
             .await
         }
