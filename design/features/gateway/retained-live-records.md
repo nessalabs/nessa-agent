@@ -10,3 +10,5 @@ An explicitly selected native record carrier lets a connected reader arm one pag
 - **LIVEPAGE-004** An opted-in grant follow keeps receiving withdrawals while its one selected record read waits. A withdrawal fences late publication and uses the existing cache purge. Required scenarios: grant_control.
 
 - **LIVEPAGE-005** A decoded live page becomes ineligible when its grant is withdrawn before the writer applies it. The old page cannot restore purged rows. Required scenarios: withdrawn_receipt.
+
+- **LIVEPAGE-006** An opted-in desktop follows only the exact retained scope of its focused conversation while panes are showing. The existing window publication withdraws the lease when the pane closes or the connection ends, including when the ordinary Product view stays warm. Replacing the focused conversation withdraws the prior scope, and a second view of the same scope remains eligible until that view also goes away. Required scenarios: `window_focus_tracks_replacement_and_withdrawal_on_its_own_slot` and `only_the_focused_scope_is_held_while_warm_views_survive_close`.
