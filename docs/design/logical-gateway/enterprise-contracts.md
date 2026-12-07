@@ -1127,7 +1127,7 @@ The outcomes:
 
 The wire shape is `ModelUsageRow` in `protocol/product/v1.json`, returned by `modelUsage.list` (grant `usage.read`). Stress and P3-3 read the row as it is.
 
-Deleted: `token_usage`, `UsageLedger`, and the usage flush in `nessa-conversation/src/application/service/resumption.rs:916` (`record_settled_usage`). P2-5 deletes `nessa-conversation/src/application/service/usage_ledger.rs`. Outcome row S1b is retired; N-P5-1 replaces it.
+Deleted (P2-5a PR 2c-3): `token_usage`, `UsageLedger`, `TurnUsage`, the usage flush (`record_settled_usage`, which ran before an unfinished mark was cleared and before an owner transfer), and `nessa-conversation/src/application/service/usage_ledger.rs`. Outcome row S1b is retired; N-P5-1 replaces it. A metadata file made before keeps an unused `token_usage` table (no schema version change, per CODING_STANDARDS); nothing reads or writes it.
 
 ## 4. Requests that never reach the ledger
 

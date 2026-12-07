@@ -12,8 +12,8 @@
 //! list ──▶ reached_owners(caller) ──▶ [person, closure groups…] (read now)
 //!      ──▶ one listing per owner ──▶ merged ──▶ Cedar per row
 //! transfer(channel) ──▶ OwnerMoving held ──▶ Cedar on both owners
-//!      ──▶ channel row moves ──▶ each conversation in it: usage ledgered,
-//!      then moved ──▶ OwnerMoving released
+//!      ──▶ channel row moves ──▶ each conversation in it moved
+//!      ──▶ OwnerMoving released
 //! create in a channel ──▶ OwnersSteady held ──▶ channel owner read
 //!      ──▶ row written under it ──▶ released (a transfer waits, then moves it)
 //! ```
@@ -148,8 +148,7 @@ impl ConversationService {
     }
 
     /// Give `work` to `to`. The caller must be in the owner it leaves and in
-    /// `to`, in one organization. Usage a conversation has settled is
-    /// ledgered to the owner it leaves before it moves. Repeating a transfer
+    /// `to`, in one organization. Repeating a transfer
     /// that was cut short finishes it.
     ///
     /// # Errors
@@ -310,7 +309,7 @@ impl ConversationService {
         }
     }
 
-    /// Ledger what `record` has settled to the owner it has, then move it.
+    /// Move `record` to `to`.
     async fn move_conversation(
         &self,
         caller: &ConversationCaller,
@@ -318,7 +317,6 @@ impl ConversationService {
         to: &Owner,
         moving: &OwnerMoving,
     ) -> Result<bool, ConversationError> {
-        self.record_settled_usage(record.id(), None).await?;
         self.inner
             .metadata
             .transfer(

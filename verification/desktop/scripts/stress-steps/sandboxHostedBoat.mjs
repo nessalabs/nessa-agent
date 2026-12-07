@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process"
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import {
   STRESS,
@@ -14,7 +14,6 @@ import {
   SANDBOX_AGENT,
   alive,
   recordedRunners,
-  runnerBinary,
   runnerWrapper,
 } from "../lib/sandbox-gateway.mjs"
 
@@ -93,7 +92,7 @@ export default async function sandboxHostedBoatStep(outer, step, failures) {
   let own
   let client
   try {
-    const { wrapper } = runnerWrapper(scratch, "sandboxHostedBoat", scenario)
+    const { wrapper, standIn } = runnerWrapper(scratch, "sandboxHostedBoat", scenario)
     cell = await startHostedCell({ scratch, runner: wrapper, cloud: "boat" })
     await cell.fault({ acceptKey: key })
     own = await startReplicaPair({
@@ -104,10 +103,7 @@ export default async function sandboxHostedBoatStep(outer, step, failures) {
       ttlMs: outer.ttlMs,
       environment: {
         ...cell.environment,
-        NESSA_SANDBOX_MCP_STAND_IN: join(
-          dirname(runnerBinary("sandboxHostedBoat")),
-          "nessa-mcp-stand-in",
-        ),
+        NESSA_SANDBOX_MCP_STAND_IN: standIn,
         NESSA_SANDBOX_IDLE_SLEEP_MS: String(IDLE_MS),
         NESSA_SANDBOX_SWEEP_MS: "1000",
       },
