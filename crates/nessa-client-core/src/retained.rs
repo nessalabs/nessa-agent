@@ -187,6 +187,8 @@ const CATALOGUE_PAGES: usize = 64;
 const RECORD_PAGES: usize = 16;
 const GRANT_IDLE_WAIT_MS: u64 = 200;
 const FOLLOW_GRANT_WAIT_MS: u64 = 20;
+#[cfg(feature = "joined-record-pilot")]
+const FOLLOW_LIVE_IDLE_MS: u64 = 80;
 const VIEW_PROBE_MS: u64 = 1;
 const CHAT_OPEN_BACKOFF_MS: u64 = 10_000;
 /// How long connecting and authenticating may take, in milliseconds.
@@ -1316,7 +1318,28 @@ impl RetainedCache {
             } else {
                 GRANT_IDLE_WAIT_MS
             };
-            let delivery = match connection.poll_grant(grant_wait) {
+            #[cfg(not(feature = "joined-record-pilot"))]
+            let polled = connection.poll_grant(grant_wait);
+            #[cfg(feature = "joined-record-pilot")]
+            let polled = match scheduled.as_mut().filter(|running| {
+                follow.conversations().len() == 1
+                    && chats.views.is_empty()
+                    && selected
+                        .as_ref()
+                        .is_some_and(|selected| running.can_park(selected))
+            }) {
+                Some(running) => {
+                    let first = connection.poll_grant(VIEW_PROBE_MS);
+                    if matches!(first, Ok(None)) {
+                        running.park_reply(Duration::from_millis(FOLLOW_LIVE_IDLE_MS));
+                        connection.poll_grant(VIEW_PROBE_MS)
+                    } else {
+                        first
+                    }
+                }
+                None => connection.poll_grant(grant_wait),
+            };
+            let delivery = match polled {
                 Ok(Some(delivery)) => delivery,
                 Ok(None) => {
                     #[cfg(feature = "joined-record-pilot")]
