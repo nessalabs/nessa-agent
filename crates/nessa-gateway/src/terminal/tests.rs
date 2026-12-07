@@ -1608,6 +1608,38 @@ fn a_cleared_program_status_is_gone_after_the_next_inventory() {
 }
 
 #[test]
+fn an_ended_row_survives_the_next_helper_s_empty_inventory() {
+    let session = described("t_live", ipc::SessionLife::Running);
+    let engine = Arc::new(SnapshotEngine {
+        sessions: Mutex::new(vec![session.clone()]),
+        omitted: Mutex::new(Vec::new()),
+        starts: std::sync::atomic::AtomicUsize::new(0),
+        hook: Mutex::new(None),
+        bound: Mutex::new(Vec::new()),
+        refuse_rename: std::sync::atomic::AtomicBool::new(false),
+        retain: std::sync::atomic::AtomicBool::new(true),
+    });
+    let hub = TerminalHub::new(Some(engine.clone()), Arc::new(Fixed));
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(vec![session], Vec::new());
+    let events = engine
+        .bound
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(id, _)| id == "t_live")
+        .map(|(_, events)| Arc::clone(events))
+        .expect("bound");
+    events.exited("t_live", None, None);
+    assert!(hub.list(&owner("ana"))[0].ended.is_some());
+    hook(Vec::new(), Vec::new());
+    let listed = hub.list(&owner("ana"));
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, "t_live");
+    assert!(listed[0].ended.is_some());
+}
+
+#[test]
 fn a_pump_that_ended_is_not_adopted_again() {
     let session = described("t_live", ipc::SessionLife::Running);
     let engine = Arc::new(SnapshotEngine {
