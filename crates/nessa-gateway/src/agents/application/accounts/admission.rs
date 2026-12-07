@@ -6,9 +6,9 @@
 //! ```text
 //! admit(agent, account, purpose) ─[lock]─▶ presence ─▶ admissible? ─▶ record ─▶ lease
 //! lease.spawned(group)           ──▶ record names group and start ──▶ child runs
-//! lease dropped                  ──▶ group still runs? end it ─[lock]─▶ lease count down
-//!                                    ──▶ confirmed gone? delete the record
-//!                                    : keep it and hold its account
+//! lease dropped                  ─[lock]─▶ lease count down; group still runs? hold its account
+//!                                    ──▶ end the group ──▶ confirmed gone? ─[lock]─▶ drop the hold,
+//!                                    delete the record : keep both
 //! start                          ──▶ every record of an older run: end its group if still
 //!                                    that group ──▶ confirmed gone? delete the record
 //!                                    : keep it and hold its account ──▶ folder sweep
@@ -323,32 +323,55 @@ impl AgentAccounts {
         spawned: Option<(u32, u64)>,
     ) {
         let groups = &self.admission.groups;
-        let left = spawned.filter(|&(group, started)| {
-            groups.still_runs(group, started) && groups.end(group, started) == GroupEnd::Unconfirmed
-        });
-        let mut leases = self.leases.lock();
         let key = (agent, account.clone());
-        if let Some(count) = leases.counts.get_mut(&key) {
-            *count -= 1;
-            if *count == 0 {
-                leases.counts.remove(&key);
+        let running = {
+            let mut leases = self.leases.lock();
+            if let Some(count) = leases.counts.get_mut(&key) {
+                *count -= 1;
+                if *count == 0 {
+                    leases.counts.remove(&key);
+                }
             }
-        }
-        if let Some((group, started)) = left {
-            tracing::warn!(
-                agent = agent.name(),
-                group,
-                "a released process group could not be confirmed gone; \
-                 its record stays and its account admits nothing until it is"
-            );
-            leases.held.entry(key).or_default().push(HeldGroup {
-                sequence,
-                group,
-                started,
-            });
+            let running = spawned.filter(|&(group, started)| groups.still_runs(group, started));
+            if let Some((group, started)) = running {
+                leases.held.entry(key.clone()).or_default().push(HeldGroup {
+                    sequence,
+                    group,
+                    started,
+                });
+            }
+            running
+        };
+        if let Some((group, started)) = running {
+            if groups.end(group, started) == GroupEnd::Unconfirmed {
+                tracing::warn!(
+                    agent = agent.name(),
+                    group,
+                    "a released process group could not be confirmed gone; \
+                     its record stays and its account admits nothing until it is"
+                );
+                return;
+            }
+            let mut leases = self.leases.lock();
+            let Some(held) = leases.held.get_mut(&key) else {
+                return;
+            };
+            let before = held.len();
+            held.retain(|old| old.sequence != sequence);
+            let ours = held.len() != before;
+            if held.is_empty() {
+                leases.held.remove(&key);
+            }
+            if !ours {
+                return;
+            }
+            self.forget_ended(agent, sequence);
             return;
         }
-        drop(leases);
+        self.forget_ended(agent, sequence);
+    }
+
+    fn forget_ended(&self, agent: AgentId, sequence: i64) {
         if self.admission.records.forget(sequence).is_err() {
             tracing::warn!(
                 agent = agent.name(),
@@ -362,8 +385,9 @@ impl AgentAccounts {
 /// One admitted process's hold on its account. Dropping it gives the lease
 /// back. The record goes only once its group is confirmed gone: a lease
 /// dropped while its group still runs (a stop that cancels the task owning
-/// it) ends the group, and if that cannot be confirmed the record stays for
-/// the next start and the account is held as for an older run's group.
+/// it) first holds its account, as for an older run's group, then ends the
+/// group. A group confirmed gone drops the hold and the record; otherwise
+/// both stay, so no opening is admitted beside it and the next start sweeps it.
 pub struct AccountLease {
     registry: Arc<AgentAccounts>,
     agent: AgentId,

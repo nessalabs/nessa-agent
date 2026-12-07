@@ -339,6 +339,8 @@ struct GroupWorld {
     ended: Vec<u32>,
     /// Groups that ignore the signal, as a process in uninterruptible I/O.
     stuck: BTreeSet<u32>,
+    /// Runs while a group is being ended, before the end is answered.
+    while_ending: Option<Box<dyn FnMut() + Send>>,
 }
 
 impl Groups {
@@ -362,6 +364,10 @@ impl ProcessGroups for Groups {
         }
     }
     fn end(&self, group: u32, _started: u64) -> GroupEnd {
+        let while_ending = self.world().while_ending.take();
+        if let Some(mut while_ending) = while_ending {
+            while_ending();
+        }
         let mut world = self.world();
         world.ended.push(group);
         if world.stuck.contains(&group) {
@@ -1219,4 +1225,43 @@ fn a_lease_dropped_while_its_group_runs_keeps_the_record_until_the_group_is_gone
             .expect("admitted once the group is gone"),
     );
     assert!(shared.world().processes.is_empty(), "the kept record went");
+}
+
+#[test]
+fn an_admission_while_a_dropped_lease_ends_its_group_is_refused() {
+    let shared = Shared::default();
+    let groups = Groups::default();
+    let registry = Arc::new(registry_in_run(&shared, &groups, "7/run-1"));
+    let made = registry
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1"))
+        .expect("add");
+    let mut lease = registry
+        .admit(AgentId::CODEX, made.id(), OpeningPurpose::Turn)
+        .expect("admitted");
+    {
+        let mut world = groups.world();
+        world.leaders.insert(302, 7);
+        world.stuck.insert(302);
+    }
+    lease.spawned(302).expect("recorded");
+    let during = Arc::new(Mutex::new(None));
+    {
+        let registry = registry.clone();
+        let id = made.id().clone();
+        let during = during.clone();
+        groups.world().while_ending = Some(Box::new(move || {
+            let refusal = registry
+                .admit(AgentId::CODEX, &id, OpeningPurpose::Turn)
+                .err()
+                .map(|refusal| refusal.code);
+            *during.lock().expect("during") = Some(refusal);
+        }));
+    }
+    drop(lease);
+    assert_eq!(
+        *during.lock().expect("during"),
+        Some(Some(ACCOUNT_UNAVAILABLE)),
+        "no opening is admitted while the group is being ended"
+    );
+    assert_eq!(shared.world().processes.len(), 1, "the record stays");
 }
