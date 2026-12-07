@@ -486,7 +486,7 @@ async fn codex_steers_by_queue_although_its_adapter_offers_the_extension() {
     // Codex's own, owned by no prompt this runtime sent, where the shared
     // worker requires `promptRequired` and would read anything else as a
     // protocol violation and tear the session down. The profile declines, so
-    // steering queues a prompt instead — see `acp/vendors/codex/sessions/profile.rs`.
+    // steering queues a prompt instead — see `codex_acp/sessions/profile.rs`.
     let capabilities = opened.session.operation_capabilities();
     assert!(capabilities.negotiated());
     assert_eq!(
