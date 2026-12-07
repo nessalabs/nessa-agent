@@ -219,7 +219,8 @@ export default async function agentAccountsStep(run, step, failures) {
       say(`a folder account's sign-in was answered ${error?.code ?? error}`)
   }
   if (signIn) {
-    if (!isAbsolute(signIn.program)) say(`the sign-in program ${signIn.program} is not absolute`)
+    if (!isAbsolute(signIn.program))
+      say(`the sign-in program ${signIn.program} is not absolute`)
     if (JSON.stringify(signIn.args) !== JSON.stringify(["login"]))
       say(`the sign-in ran ${JSON.stringify(signIn.args)}, not the agent's own login`)
     const home = signIn.environment.find((variable) => variable.name === "CODEX_HOME")
