@@ -2882,6 +2882,42 @@ mod stop_sockets {
     }
 
     #[test]
+    fn retiring_an_opener_closes_its_present_and_late_sockets_only() {
+        struct Clock;
+        impl super::MonotonicClock for Clock {
+            fn elapsed_ms(&self) -> u64 {
+                0
+            }
+        }
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let stop = ReadStop::new();
+        let owner = || super::Stopping::new(stop.clone(), Arc::new(Clock), u64::MAX);
+        let opener = owner();
+        let grant = owner();
+        let connect = |owner: &super::Stopping| {
+            let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+            let (peer, _) = listener.accept().unwrap();
+            peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            let handle = owner.register(&stream).unwrap();
+            (Socket::new(stream, stop.clone(), handle), peer)
+        };
+        let (_existing, mut existing_peer) = connect(&opener);
+        let (mut sibling, mut sibling_peer) = connect(&grant);
+
+        opener.interrupt_owner();
+        let (_late, mut late_peer) = connect(&opener);
+        let mut byte = [0];
+        assert_eq!(existing_peer.read(&mut byte).unwrap(), 0);
+        assert_eq!(late_peer.read(&mut byte).unwrap(), 0);
+        assert!(!grant.note_end());
+        sibling.write_all(b"g").unwrap();
+        sibling_peer.read_exact(&mut byte).unwrap();
+        assert_eq!(byte, *b"g");
+        stop.stop();
+        assert_eq!(sibling_peer.read(&mut byte).unwrap(), 0);
+    }
+
+    #[test]
     fn a_closed_socket_leaves_the_stop_and_the_others_stay() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
