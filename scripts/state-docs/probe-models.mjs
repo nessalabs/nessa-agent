@@ -63,6 +63,9 @@ import { probes as leaderRelay } from "./probes/leader-relay.mjs"
 import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
 import { probes as egressLedgerHold } from "./probes/egress-ledger-hold.mjs"
 import { probes as modelAccountKeys } from "./probes/model-account-keys.mjs"
+import { probes as agentAccounts } from "./probes/agent-accounts.mjs"
+import { probes as conversationAccount } from "./probes/conversation-account.mjs"
+import { probes as agentAccountSignIn } from "./probes/agent-account-sign-in.mjs"
 import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
 import { probes as githubAppRegistration } from "./probes/github-app-registration.mjs"
 import { probes as deploymentSecrets } from "./probes/deployment-secrets.mjs"
@@ -148,6 +151,9 @@ const probes = [
   ...sandboxTurn,
   ...egressLedgerHold,
   ...modelAccountKeys,
+  ...agentAccounts,
+  ...conversationAccount,
+  ...agentAccountSignIn,
   ...githubInstallationTokens,
   ...githubAppRegistration,
   ...deploymentSecrets,

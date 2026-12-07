@@ -9,6 +9,8 @@ import { probes as usageReconcile } from "./probes/usage-reconcile.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as egressLedgerHold } from "./probes/egress-ledger-hold.mjs"
 import { probes as modelAccountKeys } from "./probes/model-account-keys.mjs"
+import { probes as agentAccounts } from "./probes/agent-accounts.mjs"
+import { probes as conversationAccount } from "./probes/conversation-account.mjs"
 import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
 import { probes as githubAppRegistration } from "./probes/github-app-registration.mjs"
 import { probes as deploymentSecrets } from "./probes/deployment-secrets.mjs"
@@ -33,6 +35,8 @@ const probes = [
   ...hostedRestore,
   ...egressLedgerHold,
   ...modelAccountKeys,
+  ...agentAccounts,
+  ...conversationAccount,
   ...githubInstallationTokens,
   ...githubAppRegistration,
   ...deploymentSecrets,
@@ -57,6 +61,8 @@ const pages = [
   "services/gateway/usage-reconcile.md",
   "services/gateway/egress-ledger-hold.md",
   "services/gateway/model-account-keys.md",
+  "services/gateway/agent-accounts.md",
+  "services/gateway/conversation-account.md",
   "services/gateway/github-installation-tokens.md",
   "services/gateway/github-app-registration.md",
   "services/gateway/deployment-secrets.md",
