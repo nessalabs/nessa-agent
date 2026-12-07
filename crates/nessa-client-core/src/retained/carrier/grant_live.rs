@@ -24,14 +24,13 @@ pub(in crate::retained) struct GrantLiveSchedule {
     selection: GrantLiveSelection,
     worker: Option<GrantLiveWorker>,
     retry_at_ms: Option<u64>,
-    blocked: Option<ReadFailure>,
+    blocked: bool,
 }
 
 impl GrantLiveSchedule {
     pub(in crate::retained) fn owns(&self, conversation: &str) -> bool {
         self.selects(conversation)
-            && (self.worker.as_ref().is_some_and(|worker| worker.accepted)
-                || self.blocked.is_some())
+            && (self.worker.as_ref().is_some_and(|worker| worker.accepted) || self.blocked)
     }
 
     pub(in crate::retained) fn selects(&self, conversation: &str) -> bool {
@@ -41,13 +40,29 @@ impl GrantLiveSchedule {
     pub(in crate::retained) fn retire(&mut self) {
         self.worker = None;
         self.retry_at_ms = None;
-        self.blocked = Some(ReadFailure::Refused);
+        self.blocked = true;
     }
 
-    fn finish_attempt(&mut self, error: ReadFailure, now: u64) {
+    fn finish_attempt(&mut self, error: ReadFailure, now: u64) -> Result<(), ReadFailure> {
         let accepted = self.worker.take().is_some_and(|worker| worker.accepted);
-        self.retry_at_ms = (error == ReadFailure::Unreachable).then(|| now.saturating_add(500));
-        self.blocked = (accepted && error != ReadFailure::Unreachable).then_some(error);
+        self.retry_at_ms = None;
+        self.blocked = false;
+        match error {
+            ReadFailure::Refused => self.blocked = accepted,
+            ReadFailure::Unreachable | ReadFailure::Away => {
+                self.retry_at_ms = Some(now.saturating_add(500));
+            }
+            ReadFailure::Protocol | ReadFailure::Stopped => {}
+            ReadFailure::ResetRequired
+            | ReadFailure::CacheDamaged
+            | ReadFailure::Cache
+            | ReadFailure::CacheUncertain
+            | ReadFailure::Quota
+            | ReadFailure::CursorAhead
+            | ReadFailure::SubscriptionCapacity
+            | ReadFailure::Product(_) => return Err(error),
+        }
+        Ok(())
     }
 }
 
@@ -79,7 +94,7 @@ impl RetainedCache {
                 selection: selected,
                 worker: None,
                 retry_at_ms: Some(self.clock.elapsed_ms()),
-                blocked: None,
+                blocked: false,
             });
         }
         let Some(running) = schedule.as_mut() else {
@@ -107,7 +122,7 @@ impl RetainedCache {
                 Ok(advanced) => self.progressed |= advanced,
                 Err(error) => {
                     tracing::debug!(?error, "selected retained live route ended");
-                    running.finish_attempt(error, self.clock.elapsed_ms());
+                    running.finish_attempt(error, self.clock.elapsed_ms())?;
                 }
             }
         }
