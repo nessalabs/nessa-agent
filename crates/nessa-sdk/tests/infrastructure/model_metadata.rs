@@ -50,6 +50,9 @@ fn shipped_catalog_loads_from_a_file_and_contains_only_the_current_lineup() {
             ("kiro", "kiro_default"),
             ("kiro", "kiro_planner"),
             ("kiro", "kiro_guide"),
+            ("gemini", "gemini-4-neon"),
+            ("gemini", "gemini-4-carbon"),
+            ("gemini", "gemini-4-hydrogen"),
         ]
     );
     let haiku = catalog
