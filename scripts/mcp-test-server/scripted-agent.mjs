@@ -158,8 +158,6 @@ const {
   positionals,
 } = parsed
 const [agent, tool, ...rest] = positionals
-// agy's usage read, `<launch arguments> usage --output-format json`: one JSON
-// answer on standard output, then exit.
 if (agent === "antigravity" && positionals.length > 1 && positionals.at(-1) === "usage") {
   if (parsed.values["output-format"] !== "json") {
     process.stderr.write("scripted-agent: agy usage answers only --output-format json\n")
