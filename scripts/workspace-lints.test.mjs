@@ -99,6 +99,7 @@ const PROCESS_ADAPTERS = [
   "crates/nessa-sdk/src/infrastructure/acp/vendors/codex/sessions/launch.rs",
   "crates/nessa-sdk/src/infrastructure/harness_process.rs",
   "crates/nessa-sdk/src/infrastructure/acp/vendors/antigravity/launch.rs",
+  "crates/nessa-sdk/src/infrastructure/acp/vendors/antigravity/usage.rs",
   "crates/nessa-sdk/src/infrastructure/acp/vendors/fixture/mod.rs",
   "crates/nessa-sdk/src/infrastructure/acp/vendors/kiro/sessions/launch.rs",
   "crates/nessa-sdk/src/infrastructure/mcp/process.rs",

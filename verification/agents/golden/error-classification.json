@@ -8,6 +8,36 @@
       "diagnostic": null,
       "signIn": true
     },
+    "agy-five-hour": {
+      "leavesWorkOwed": false,
+      "usageLimit": {
+        "diagnostic": "5-hour usage limit reached",
+        "kind": "FiveHour",
+        "provider": "antigravity",
+        "recovery": "Unknown",
+        "resetsAtMs": null
+      }
+    },
+    "agy-quota": {
+      "leavesWorkOwed": false,
+      "usageLimit": {
+        "diagnostic": "You have exhausted your quota on this model.",
+        "kind": "Unspecified",
+        "provider": "antigravity",
+        "recovery": "Unknown",
+        "resetsAtMs": null
+      }
+    },
+    "agy-third-party": {
+      "leavesWorkOwed": false,
+      "usageLimit": {
+        "diagnostic": "5-hour third-party usage limit reached",
+        "kind": "FiveHour",
+        "provider": "antigravity",
+        "recovery": "Unknown",
+        "resetsAtMs": null
+      }
+    },
     "claude-action-prefix": {
       "leavesWorkOwed": true,
       "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Your org is out of usage · add funds to continue\")) }"
@@ -181,6 +211,18 @@
     "acp-auth-required-bare": {
       "diagnostic": null,
       "signIn": true
+    },
+    "agy-five-hour": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"5-hour usage limit reached\")) }"
+    },
+    "agy-quota": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"You have exhausted your quota on this model.\")) }"
+    },
+    "agy-third-party": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"5-hour third-party usage limit reached\")) }"
     },
     "claude-action-prefix": {
       "leavesWorkOwed": false,
@@ -446,6 +488,18 @@
       "diagnostic": null,
       "signIn": true
     },
+    "agy-five-hour": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"5-hour usage limit reached\")) }"
+    },
+    "agy-quota": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"You have exhausted your quota on this model.\")) }"
+    },
+    "agy-third-party": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"5-hour third-party usage limit reached\")) }"
+    },
     "claude-action-prefix": {
       "leavesWorkOwed": true,
       "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Your org is out of usage · add funds to continue\")) }"
@@ -626,6 +680,18 @@
       "diagnostic": null,
       "signIn": true
     },
+    "agy-five-hour": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"5-hour usage limit reached\")) }"
+    },
+    "agy-quota": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"You have exhausted your quota on this model.\")) }"
+    },
+    "agy-third-party": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"5-hour third-party usage limit reached\")) }"
+    },
     "claude-action-prefix": {
       "leavesWorkOwed": true,
       "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"Your org is out of usage · add funds to continue\")) }"
@@ -799,6 +865,18 @@
     "acp-auth-required-bare": {
       "diagnostic": null,
       "signIn": true
+    },
+    "agy-five-hour": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"5-hour usage limit reached\")) }"
+    },
+    "agy-quota": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"You have exhausted your quota on this model.\")) }"
+    },
+    "agy-third-party": {
+      "leavesWorkOwed": true,
+      "other": "Provider { code: -32603, diagnostic: Some(ProviderDiagnostic(\"5-hour third-party usage limit reached\")) }"
     },
     "claude-action-prefix": {
       "leavesWorkOwed": true,

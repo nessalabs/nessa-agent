@@ -19,6 +19,14 @@ const cases = [
     checked: true,
   },
   {
+    name: "plan",
+    search: "provider=antigravity",
+    detail: /^Auto-resuming /,
+    checked: true,
+    plan: "Google AI Pro",
+    upgrade: "https://antigravity.google/g1-upgrade",
+  },
+  {
     name: "unknown",
     search: "case=unknown",
     detail: "Reset time unknown",
@@ -80,6 +88,16 @@ await main(
                   throw new Error(`detail changed: ${detail}`)
                 }
                 details.push(detail)
+                const plan = card.locator("[data-usage-limit-plan]")
+                if (item.plan) {
+                  const shown = (await plan.innerText()).replace(/\s+/g, " ").trim()
+                  if (!shown.startsWith(item.plan))
+                    throw new Error(`plan row changed: ${shown}`)
+                  const link = card.getByRole("link", { name: "Upgrade" })
+                  if ((await link.getAttribute("href")) !== item.upgrade)
+                    throw new Error("the Upgrade link does not lead to the plan's page")
+                } else if ((await plan.count()) > 0)
+                  throw new Error("a limit with no plan shows a plan row")
                 const box = surface.getByRole("checkbox", { name: selectors.toggle })
                 if ((await box.isChecked()) !== item.checked)
                   throw new Error("checkbox does not show the gateway preference")
@@ -121,6 +139,12 @@ await main(
                   { timeout: 3000 },
                 )
                 resetTransitions = 2
+              }
+              if (item.name === "plan" && width === 1000 && options.shots) {
+                mkdirSync(options.shots, { recursive: true })
+                await desktop.locator(selectors.card).screenshot({
+                  path: resolve(options.shots, `${engine}-desktop-plan.png`),
+                })
               }
               if (item.name === "timed" && width === 1000) {
                 if (options.shots) {

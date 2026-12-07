@@ -14,11 +14,41 @@ pub(crate) struct ObservedRateLimit {
 }
 
 /// The RPC error plus any rate-limit object observed on the same turn.
+#[derive(Clone, Copy)]
 pub(crate) struct UsageLimitFrame<'a> {
     pub code: i64,
     pub message: Option<&'a str>,
     pub data: Option<&'a Value>,
     pub observed: Option<&'a ObservedRateLimit>,
+    /// What the agent's own usage read answered after this error, for an
+    /// agent whose error does not carry its windows
+    /// ([`ErrorReading::reads_usage`](crate::infrastructure::acp::wire::ErrorReading::reads_usage)).
+    /// Absent on the first reading.
+    pub usage: Option<&'a Value>,
+    /// The worker's clock when the usage read answered, in Unix milliseconds.
+    pub now_ms: Option<u64>,
+}
+
+/// Unix milliseconds for 2024-01-01T00:00:00Z.
+const EARLIEST_RESET_MS: u64 = 1_704_067_200_000;
+/// Unix milliseconds for 2100-01-01T00:00:00Z.
+const LATEST_RESET_MS: u64 = 4_102_444_800_000;
+
+/// A reset instant every agent's limit keeps: inside 2024-01-01 through
+/// 2100-01-01 UTC, both ends included. Anything else is no instant.
+pub(crate) fn kept_reset(resets_at_ms: u64) -> Option<u64> {
+    (EARLIEST_RESET_MS..=LATEST_RESET_MS)
+        .contains(&resets_at_ms)
+        .then_some(resets_at_ms)
+}
+
+/// An agent's own read of its usage windows, made once after a usage limit
+/// whose error does not carry them. It answers the agent's JSON, or nothing
+/// when the read failed or ran past its bound.
+pub(crate) trait UsageRead: Send + Sync {
+    fn read(
+        &self,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<Value>> + Send + '_>>;
 }
 
 #[cfg(test)]
@@ -42,6 +72,8 @@ mod tests {
             message,
             data,
             observed,
+            usage: None,
+            now_ms: None,
         }
     }
 

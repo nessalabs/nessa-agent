@@ -171,6 +171,8 @@ pub(in crate::infrastructure::acp) fn provider_failure_with(
         message: error.message.as_deref(),
         data: error.data.as_ref(),
         observed,
+        usage: None,
+        now_ms: None,
     }) {
         return AgentError::UsageLimitReached(limit);
     }
@@ -1354,6 +1356,7 @@ impl<P: AcpProfile> Worker<P> {
         // the last response is checked as fully configured; the ones before it
         // are checked against what the profile has settled so far.
         let configuration = self.profile.session_configuration(execution.id().as_str());
+        self.profile.session_opened(&result);
         // Which makes this result the final state exactly when there is nothing
         // to apply after it. A profile is allowed to pin everything in its
         // session parameters and return no requests at all; for such a profile
@@ -2834,6 +2837,7 @@ impl<P: AcpProfile> Worker<P> {
             self.profile.errors(),
         )? {
             PromptReply::Failed(error) => {
+                let error = self.settle_usage_limit(error, &message).await;
                 // Keep the reply until teardown has recorded pending cancellations.
                 self.provider_result = Some(Err(error.clone()));
                 let id = self.settlement_facts.record_provider_result();
@@ -4056,6 +4060,52 @@ impl<P: AcpProfile> Worker<P> {
             }
         }
         self.held_prompts = kept;
+    }
+    /// A usage limit made final ([AGENT-021]): when the agent's error carries
+    /// no window, the agent's own usage read, made once and bounded, decides
+    /// the reset; the limit then names the account's plan. A session close or
+    /// a lost consumer during the read drops this turn's wait (the read goes
+    /// on for any other waiter) and keeps the limit Unknown. Any other failure
+    /// is returned as it is.
+    ///
+    /// [AGENT-021]: ../../../../../../docs/state/services/sdk/runtime/antigravity-usage-limits.md
+    async fn settle_usage_limit(&mut self, error: AgentError, message: &Envelope) -> AgentError {
+        let AgentError::UsageLimitReached(limit) = error else {
+            return error;
+        };
+        let plan = self.profile.account_plan();
+        let wire = self.profile.errors();
+        let Some(rpc) = message.error.as_ref() else {
+            return AgentError::UsageLimitReached(limit.with_plan(plan));
+        };
+        let frame = |usage, now_ms| super::usage_limit::UsageLimitFrame {
+            code: rpc.code,
+            message: rpc.message.as_deref(),
+            data: rpc.data.as_ref(),
+            observed: None,
+            usage,
+            now_ms,
+        };
+        let port = self
+            .profile
+            .usage_port()
+            .filter(|_| wire.reads_usage(&frame(None, None)));
+        let usage: Option<Value> = match port {
+            Some(port) if self.close_requested.borrow().is_none() => {
+                tokio::select! { biased;
+                    _ = self.close_requested.changed() => None,
+                    _ = self.events.closed() => None,
+                    usage = port.read() => usage,
+                }
+            }
+            _ => None,
+        };
+        let now_ms = self.config.clock.unix_ms_at(self.config.clock.now());
+        let limit = usage
+            .as_ref()
+            .and_then(|usage| wire.usage_limit(&frame(Some(usage), Some(now_ms))))
+            .unwrap_or(limit);
+        AgentError::UsageLimitReached(limit.with_plan(plan))
     }
     async fn record_late_reply(
         &mut self,

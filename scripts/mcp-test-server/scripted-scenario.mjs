@@ -1010,6 +1010,9 @@ export class ScriptedUsageLimitError extends Error {
         super("Usage limit exceeded")
         this.data = { codexErrorInfo: "usageLimitExceeded" }
         break
+      case "antigravity":
+        super("5-hour usage limit reached")
+        break
       default:
         throw new Error(`no scripted usage-limit frame for ${agent}`)
     }

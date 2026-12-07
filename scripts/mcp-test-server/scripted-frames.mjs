@@ -187,6 +187,40 @@ export const configOptions = (agent, values) =>
               : [{ value, name: value }],
   }))
 
+/** The recorded antigravity file `name` under `verification/agents/recordings`. */
+function antigravityRecording(name) {
+  return JSON.parse(
+    readFileSync(join(repoRoot, `verification/agents/recordings/${name}`), "utf8"),
+  )
+}
+
+/** The plan agy 1.5.25 names in `session/new`'s `_meta`. */
+export const ANTIGRAVITY_TIER = antigravityRecording("antigravity-1.5.25.json").frames
+  .sessionNew._meta.antigravity.tier
+
+/** How long after `agy usage` the scripted Gemini five-hour window refreshes. */
+export const ANTIGRAVITY_RESET_AFTER_MS = 2 * 60 * 60 * 1000
+
+/**
+ * What the scripted `agy usage --output-format json` prints at `nowMs`: the
+ * recorded answer with the Gemini five-hour window spent and refreshing
+ * `ANTIGRAVITY_RESET_AFTER_MS` later.
+ */
+export function antigravityUsage(nowMs) {
+  const usage = antigravityRecording("antigravity-usage-1.5.25.json")
+  delete usage.recorded
+  const reset = new Date(nowMs + ANTIGRAVITY_RESET_AFTER_MS)
+    .toISOString()
+    .replace(/\.\d{3}Z$/, "Z")
+  for (const group of usage.command.data.groups)
+    for (const bucket of group.buckets)
+      if (bucket.id === "gemini-5h") {
+        bucket.remaining_fraction = 0
+        bucket.reset_time = reset
+      }
+  return usage
+}
+
 /**
  * The options a new session starts with: `model` as the gateway configured
  * it (Codex: `CODEX_CONFIG`'s `model`; Claude: `session/new`'s

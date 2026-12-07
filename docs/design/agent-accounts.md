@@ -290,7 +290,8 @@ removed or is signed out, the opening is refused before launch with
 ### Usage limits
 
 `ConversationUsageLimit` gains the account's id and label. The limit row says
-which account hit its limit and when it resets, and nothing more. Nessa never
+which account hit its limit and when it resets, and, when the agent reports
+it, that account's plan and its upgrade link (AGENT-021), and nothing more. Nessa never
 moves a chat to another account, and the limit row does not offer one: a
 one-tap move to a second subscription at the moment a limit hits reads as
 getting round the limit. The person can change the chat's account from the

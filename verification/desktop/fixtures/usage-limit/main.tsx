@@ -29,7 +29,8 @@ import "../../../../src/desktop/styles.css"
 import "../../../../src/styles.css"
 
 const params = new URLSearchParams(window.location.search)
-const provider = params.get("provider") === "codex" ? "codex" : "claude"
+const asked = params.get("provider")
+const provider = asked === "codex" || asked === "antigravity" ? asked : "claude"
 const kind = params.get("case") ?? "timed"
 const preference = params.get("preference") === "off" ? false : kind !== "unknown"
 const recovery =
@@ -42,6 +43,9 @@ const usageLimit = {
   provider,
   recovery,
   ...(recovery === "timed_reset" ? { resetsAtMs, autoResuming } : {}),
+  ...(provider === "antigravity"
+    ? { planName: "Google AI Pro", upgradeUrl: "https://antigravity.google/g1-upgrade" }
+    : {}),
 } as const
 const wire = {
   ...view("b", {

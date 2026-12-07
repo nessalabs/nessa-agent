@@ -52,6 +52,7 @@ const permissionReviewRange = shaped(
   readPermissionReviewRange,
 )
 import { bounds } from "../generated/product.js"
+import upgradeUrls from "../../../../protocol/product/samples/upgrade-urls.json"
 
 const DIGEST = `sha256:${"0".repeat(64)}`
 function entry(index = 0, origin = "harness", toolName = "write_file") {
@@ -2067,4 +2068,46 @@ describe("the view's machine setup", () => {
         refusedFor(error),
       )
   })
+})
+
+it("spec_agent_021_antigravity_limit_plan_row reads the plan and refuses a link that is not https", () => {
+  const sample = view()
+  const limited = (usageLimit: Record<string, unknown>) => ({
+    ...sample,
+    messages: [
+      {
+        ...sample.messages[1],
+        parts: [],
+        status: "failed",
+        error: "Usage limit reached",
+        usageLimit: { provider: "antigravity", recovery: "unknown", ...usageLimit },
+      },
+    ],
+    pending: [],
+    permissions: [],
+    questions: [],
+    tools: [],
+  })
+  const plan = {
+    planName: "Google AI Pro",
+    upgradeUrl: "https://antigravity.google/g1-upgrade",
+  }
+  expect(
+    conversationView(limited(plan), CONVERSATION).messages[0]?.usageLimit,
+  ).toMatchObject(plan)
+  for (const bad of [
+    { planName: "Google AI Pro", upgradeUrl: "javascript:alert(1)" },
+    { upgradeUrl: "https://antigravity.google/g1-upgrade" },
+    { planName: "" },
+  ])
+    expect(() => conversationView(limited(bad), CONVERSATION)).toThrow()
+  for (const upgradeUrl of upgradeUrls.kept)
+    expect(
+      conversationView(limited({ planName: "Google AI Pro", upgradeUrl }), CONVERSATION)
+        .messages[0]?.usageLimit?.upgradeUrl,
+    ).toBe(upgradeUrl)
+  for (const upgradeUrl of upgradeUrls.refused)
+    expect(() =>
+      conversationView(limited({ planName: "Google AI Pro", upgradeUrl }), CONVERSATION),
+    ).toThrow()
 })
