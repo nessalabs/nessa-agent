@@ -37,32 +37,119 @@ const HIGH: u32 = 400;
 
 #[test]
 fn only_a_synced_focused_follow_gets_one_short_retry_on_transport_loss() {
+    let focus = || Some(public_intent());
     let lost = Unread::Read(ReadFailure::Unreachable);
-    let first = lost.retry_pace(Some(SyncState::Synced), || true);
-    assert_eq!(first, Pace::Reconnect);
+    let first = lost.retry_pace(Some(SyncState::Synced), focus);
+    assert_eq!(first, Pace::Reconnect(public_intent()));
     assert_eq!(
         next_wait(&POLICY, first, 8, MIDDLE, false),
-        (POLICY.interval / 8, 0)
+        (Duration::from_millis(250), 0)
     );
+    for state in [Some(SyncState::Unreachable), None] {
+        assert_eq!(lost.retry_pace(state, focus), Pace::Unreachable);
+    }
     assert_eq!(
-        lost.retry_pace(Some(SyncState::Unreachable), || true),
+        lost.retry_pace(Some(SyncState::Synced), || None),
         Pace::Failed
     );
-    assert_eq!(lost.retry_pace(None, || true), Pace::Failed);
-    assert_eq!(
-        lost.retry_pace(Some(SyncState::Synced), || false),
-        Pace::Failed
-    );
-    for refused in [
-        ReadFailure::Refused,
-        ReadFailure::Quota,
-        ReadFailure::CacheUncertain,
+    for why in [
+        Unread::Read(ReadFailure::Refused),
+        Unread::Read(ReadFailure::Quota),
+        Unread::Read(ReadFailure::CacheUncertain),
+        Unread::Status(NativeClientError::Refused),
+        Unread::Status(NativeClientError::Handshake(
+            PairingCryptoError::InvalidContext,
+        )),
+    ] {
+        for state in [Some(SyncState::Synced), Some(SyncState::Unreachable)] {
+            assert_eq!(why.retry_pace(state, focus), Pace::Failed);
+        }
+    }
+    for failed_status in [
+        NativeClientError::Io(ErrorKind::ConnectionRefused),
+        NativeClientError::Handshake(PairingCryptoError::InvalidProof),
     ] {
         assert_eq!(
-            Unread::Read(refused).retry_pace(Some(SyncState::Synced), || true),
-            Pace::Failed
+            Unread::Status(failed_status).retry_pace(Some(SyncState::Unreachable), focus),
+            Pace::Unreachable
         );
     }
+}
+
+#[test]
+fn a_focused_peer_retries_early_without_spending_its_original_retry() {
+    let dropped_at = 10_000;
+    for (draw, early_wait, original_wait) in
+        [(LOW, 200, 3_000), (MIDDLE, 250, 3_750), (HIGH, 300, 4_500)]
+    {
+        let mut due = Due::new(dropped_at);
+        let original_at = dropped_at + original_wait;
+        due.reschedule(
+            &POLICY,
+            dropped_at,
+            Pace::Reconnect(public_intent()),
+            || draw,
+        );
+        let attempt_at = due.at;
+        assert_eq!(attempt_at, dropped_at + early_wait);
+        let early = due.start(attempt_at).unwrap();
+        assert_eq!(early.original_at, original_at);
+
+        for (miss, finished_at) in [
+            (Pace::Unreachable, attempt_at + 100),
+            (Pace::ProbeDeferred, original_at),
+        ] {
+            let mut due = Due {
+                reconnect: Some(early),
+                ..Due::new(attempt_at)
+            };
+            due.reschedule(&POLICY, finished_at, miss, || {
+                panic!("keeps the original jitter")
+            });
+            assert_eq!((due.at, due.failures), (original_at, 0));
+            assert!(due.start(original_at).is_none());
+
+            due.reschedule(&POLICY, original_at, Pace::Unreachable, || MIDDLE);
+            assert_eq!((due.at, due.failures), (original_at + 60_000, 1));
+            due.reschedule(&POLICY, due.at, Pace::Unreachable, || MIDDLE);
+            assert_eq!((due.at, due.failures), (original_at + 180_000, 2));
+        }
+    }
+}
+
+#[test]
+fn a_finished_early_attempt_uses_the_regular_cadence() {
+    for (outcome, wait, failures) in [
+        (Pace::Settled, 30_000, 0),
+        (Pace::Waiting, 3_750, 0),
+        (Pace::Failed, 60_000, 1),
+        (Pace::Replaced, 0, 0),
+    ] {
+        let mut due = Due::new(0);
+        due.reschedule(&POLICY, 0, Pace::Reconnect(public_intent()), || MIDDLE);
+        assert!(due.start(250).is_some());
+        due.reschedule(&POLICY, 500, outcome, || MIDDLE);
+        assert_eq!((due.at, due.failures), (500 + wait, failures));
+        assert!(due.start(due.at).is_none());
+    }
+}
+
+#[test]
+fn a_peer_first_admitted_at_the_original_due_time_gets_the_regular_attempt() {
+    let mut due = Due::new(0);
+    due.reschedule(&POLICY, 0, Pace::Reconnect(public_intent()), || MIDDLE);
+    assert!(due.start(3_750).is_none());
+    due.reschedule(&POLICY, 3_750, Pace::Unreachable, || MIDDLE);
+    assert_eq!((due.at, due.failures), (63_750, 1));
+
+    let capped = PollPolicy {
+        backoff_cap: Duration::from_millis(100),
+        ..POLICY
+    };
+    let mut due = Due::new(0);
+    due.reschedule(&capped, 0, Pace::Reconnect(public_intent()), || MIDDLE);
+    assert_eq!(due.at, 100);
+    assert!(due.start(100).is_none());
 }
 
 #[test]
