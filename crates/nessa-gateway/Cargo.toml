@@ -15,6 +15,7 @@ test-support = [
 # Terminals (docs/design/terminals.md). The serving process supervises
 # nessa-terminal-helper and does not link libghostty-vt.
 terminals = []
+fixture-agent = ["nessa-types/fixture-agent"]
 # The helper binary's engine. Enabling this in the same cargo invocation as
 # nessa-server links libghostty-vt into nessa; build the helper on its own.
 terminal-engine = ["dep:pty-runtime", "dep:pty-runtime-infrastructure"]

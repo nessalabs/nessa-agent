@@ -78,10 +78,21 @@ fn account_kind(kind: AccountKind) -> AgentAccountKind {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(not(feature = "fixture-agent"))]
     #[test]
     fn spec_agent_001_registries_match_descriptors_client_fixture() {
         let fixture: serde_json::Value = serde_json::from_str(include_str!(
             "../../../../protocol/defaults/agents-described.json"
+        ))
+        .unwrap();
+        assert_eq!(serde_json::to_value(super::describe()).unwrap(), fixture);
+    }
+
+    #[cfg(feature = "fixture-agent")]
+    #[test]
+    fn spec_agent_002_fixture_agent_described_to_clients() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../protocol/defaults/agents-described-fixture.json"
         ))
         .unwrap();
         assert_eq!(serde_json::to_value(super::describe()).unwrap(), fixture);
