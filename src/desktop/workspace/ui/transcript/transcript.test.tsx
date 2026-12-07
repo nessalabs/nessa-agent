@@ -33,7 +33,7 @@ import { failureCopy, readFailureCopy } from "../failure-copy"
 import { approvalHead, approvalReason } from "./approval-request"
 import { spoken } from "./said"
 import { QuestionCard } from "./question-card"
-import { standInLines, Transcript } from "./transcript"
+import { Transcript } from "./transcript"
 
 class Observer {
   observe() {}
@@ -2138,29 +2138,6 @@ it("offers the way back to the latest only half a screen from the end, and retur
     await act(async () => scroller.dispatchEvent(new Event("scroll")))
     expect(scroller.scrollTop).toBe(650)
 
-    const top = host.querySelector<HTMLButtonElement>(".workspace-to-top")
-    if (!top) throw new Error("no Jump to Top button")
-    const offerTop = async () => {
-      for (const position of [750, 650]) {
-        scroller.scrollTop = position
-        await act(async () => scroller.dispatchEvent(new Event("scroll")))
-      }
-      expect(top.hasAttribute("data-hidden")).toBe(false)
-    }
-    await offerTop()
-    expect(wheel(2500, true, 40).defaultPrevented).toBe(false)
-    clock.mockReturnValue(2600)
-    await act(async () => top.click())
-    expect(scroller.scrollTop).toBe(0)
-    expect(wheel(2700, true, 40).defaultPrevented).toBe(true)
-    expect(wheel(2950, true, 40).defaultPrevented).toBe(false)
-
-    await offerTop()
-    clock.mockReturnValue(3300)
-    await act(async () => top.click())
-    expect(scroller.scrollTop).toBe(0)
-    expect(wheel(3400, true, 40).defaultPrevented).toBe(false)
-    expect(wheel(3500, true, 40).defaultPrevented).toBe(false)
   } finally {
     await act(async () => root.unmount())
     root = createRoot(host)
@@ -2324,17 +2301,5 @@ describe("usage limit card", () => {
     expect(
       host.querySelector<HTMLInputElement>("[data-usage-limit] input")?.checked,
     ).toBe(true)
-  })
-})
-
-describe("stand-in lines", () => {
-  it("draws only whole bars inside the height a stand-in has", () => {
-    for (let height = 0; height <= 2_000; height += 1) {
-      const lines = standInLines(height)
-      const bottom = (count: number) =>
-        count === 0 ? 0 : Math.floor((count - 1) / 4) * 12 + (count - 1) * 24 + 10
-      expect(bottom(lines)).toBeLessThanOrEqual(height)
-      expect(bottom(lines + 1)).toBeGreaterThan(height)
-    }
   })
 })

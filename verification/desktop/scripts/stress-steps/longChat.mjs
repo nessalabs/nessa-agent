@@ -14,7 +14,7 @@ export const DRAWN_MESSAGES = LONG_CHAT_TURNS
 export const plan = {
   knob: "longChats",
   default: 1,
-  what: `chats of ${LONG_CHAT_TURNS} demo turns (code, tool runs, diffs, plans, a table) scrolled back to their first turn and down again in the window: the whole chat is laid out from the start with a stand-in for each turn not read yet, wheeling up ends on the first turn with the heading shown once, the page draws only the turns near the screen, every turn shows once and in order on the way down, the reader's place holds as turns are read around it, a diff opens to its changes and takes its colours and is still open after scrolling away and back, Jump to Top lands on the first turn, Jump to Latest lands on the newest turn and holds there against a trackpad's momentum still running when it was pressed, a fresh wheel moves away after either jump from idle, a turn that is shorter for a moment at the end leaves the reader following it, and so does the screen getting taller, for a moment or for good, as a turn grows, and so does what sits before the turns getting taller or shorter`,
+  what: `chats of ${LONG_CHAT_TURNS} demo turns (code, tool runs, diffs, plans, a table) scrolled back to their first turn and down again in the window: the chat opens on its newest turns with no stand-ins and no heading, older turns join above the reader near the first turn shown without moving what they read, wheeling up ends on the first turn with the heading shown once, the page draws only the turns near the screen, every turn shows once and in order on the way down, a diff opens to its changes and takes its colours and is still open after scrolling away and back, Jump to Latest lands on the newest turn and holds there against a trackpad's momentum still running when it was pressed, a fresh wheel moves away after it from idle, a turn that is shorter for a moment at the end leaves the reader following it, and so does the screen getting taller, for a moment or for good, as a turn grows, and so does what sits before the turns getting taller or shorter`,
   after: 320,
 }
 
@@ -232,7 +232,12 @@ export default async function longChatStep(run, step, failures) {
   }
   const sent = chat.prompts.map((each) => FIRST_LINE(each.text))
   const toLatest = async (when) => {
-    await page.getByRole("button", { name: "Jump to Latest" }).first().click()
+    const button = page.getByRole("button", { name: "Jump to Latest" }).first()
+    if (await button.isVisible()) await button.click()
+    else
+      await transcript.evaluate((element) => {
+        element.scrollTop = element.scrollHeight
+      })
     const landed = await waitFor(() => atEnd(transcript), 15_000)
     await page.waitForTimeout(300)
     if (!landed || !(await atEnd(transcript)))
@@ -270,84 +275,65 @@ export default async function longChatStep(run, step, failures) {
       )
     }
   }
-  const startLaidOut = await transcript.evaluate(
-    async (element, { unread, heading, message }) => {
-      element.scrollTop = 0
-      for (let frame = 0; frame < 3; frame += 1)
-        await new Promise((resolve) => requestAnimationFrame(resolve))
-      const top = element.getBoundingClientRect().top
-      const title = element.querySelector(heading)?.getBoundingClientRect()
-      const firstRow = element.querySelector(`${unread}, ${message}[data-role="user"]`)
+  const onOpen = await transcript.evaluate(
+    (element, { unread, heading }) => {
+      const title = element.querySelector(heading)
       return {
-        atTop: element.scrollTop < 1,
-        titleShown: !!title && title.bottom > top,
-        first:
-          firstRow?.getAttribute("data-unread-turn") ??
-          firstRow?.innerText.trim().split("\n")[0] ??
-          null,
+        standIns: element.querySelectorAll(unread).length,
+        titleShown: !!title && title.getClientRects().length > 0,
       }
     },
-    { unread: css.unreadTurn, heading: css.conversationTitle, message: css.message },
+    { unread: css.unreadTurn, heading: css.conversationTitle },
   )
-  if (
-    !startLaidOut.atTop ||
-    !startLaidOut.titleShown ||
-    (startLaidOut.first !== "0" && startLaidOut.first !== sent[0])
-  )
+  if (onOpen.standIns > 0 || onOpen.titleShown)
     failures.push(
-      `the long chat was not laid out whole when it opened: its top showed ${JSON.stringify(startLaidOut)}`,
+      `the long chat did not open on its newest turns alone: ${JSON.stringify(onOpen)}`,
     )
   await toLatest("before the place check")
-  await wheelStream(page, transcript, { from: -600, frames: 4, decay: 1 })
-  await page.waitForTimeout(300)
-  const marked = await transcript.evaluate((element, message) => {
-    const top = element.getBoundingClientRect().top
-    const row = [...element.querySelectorAll(message)].find(
-      (each) => each.getBoundingClientRect().top >= top,
-    )
-    if (!row) return null
-    window.__longChatMark = row
-    return row.getBoundingClientRect().top - top
-  }, css.message)
-  const settled = await waitFor(
-    () =>
-      transcript.evaluate((element, unread) => {
-        const box = element.getBoundingClientRect()
-        return ![...element.querySelectorAll(unread)].some((row) => {
-          const at = row.getBoundingClientRect()
-          return at.bottom > box.top - box.height && at.top < box.bottom + box.height
-        })
-      }, css.unreadTurn),
-    15_000,
-  )
-  if (!settled) failures.push("the turns around the reader's place were never read in")
-  await page.waitForTimeout(200)
-  const still = await transcript.evaluate((element) => {
-    const row = window.__longChatMark
-    delete window.__longChatMark
-    if (!row?.isConnected) return null
-    return row.getBoundingClientRect().top - element.getBoundingClientRect().top
-  })
-  if (marked === null || still === null || Math.abs(still - marked) > 2)
-    failures.push(
-      `the message the reader stopped on did not stay put as turns around it were read (${marked} then ${still} px from the top)`,
-    )
-  const earlyTop = page.locator(css.transcriptToTop).first()
-  if ((await earlyTop.getAttribute("aria-hidden")) === "true")
-    failures.push("Jump to Top was not offered several screens up a chat not read yet")
-  else {
-    await earlyTop.evaluate((button) => button.click())
-    const reachedFirst = await waitFor(
-      async () =>
-        (await transcript.evaluate((element) => element.scrollTop < 1)) &&
-        (await firstUserLine(transcript)) === sent[0],
-      15_000,
-    )
-    if (!reachedFirst)
-      failures.push(
-        "Jump to Top, pressed before the chat was read, did not land on its first turn",
+  const joinedAbove = await transcript.evaluate(async (element, message) => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    const topRow = () => {
+      const top = element.getBoundingClientRect().top
+      const row = [...element.querySelectorAll(message)].find(
+        (each) => each.getBoundingClientRect().top >= top,
       )
-  }
+      return row ? { row, at: row.getBoundingClientRect().bottom - top } : null
+    }
+    const offset = (mark) =>
+      mark.row.isConnected
+        ? mark.row.getBoundingClientRect().bottom - element.getBoundingClientRect().top
+        : null
+    element.scrollTop = element.clientHeight * 1.5
+    for (let wait = 0; wait < 3; wait += 1) await frame()
+    const before = topRow()
+    if (!before) return { joined: false, why: "no message at the top of the screen" }
+    const edge = element.getAttribute("data-older-unread")
+    element.scrollTop -= element.clientHeight * 0.6
+    const mark = { row: before.row, at: offset(before) }
+    const until = performance.now() + 15_000
+    while (performance.now() < until) {
+      await frame()
+      if (element.getAttribute("data-older-unread") !== edge) {
+        const first = offset(mark)
+        for (let wait = 0; wait < 3; wait += 1) await frame()
+        return { joined: true, marked: mark.at, first, settled: offset(mark) }
+      }
+    }
+    return { joined: false, why: `no page joined; older unread ${edge}` }
+  }, css.message)
+  if (!joinedAbove.joined)
+    failures.push(
+      `no older turns joined above the reader near the first turn shown: ${joinedAbove.why}`,
+    )
+  else if (
+    joinedAbove.first === null ||
+    joinedAbove.settled === null ||
+    Math.abs(joinedAbove.first - joinedAbove.marked) > 2 ||
+    Math.abs(joinedAbove.settled - joinedAbove.marked) > 2
+  )
+    failures.push(
+      `the message the reader stopped on moved as older turns joined above it: ${JSON.stringify(joinedAbove)}`,
+    )
   await toLatest("before wheeling up")
   await page.evaluate(watchPlace, {
     transcript: css.transcript,
@@ -493,27 +479,6 @@ export default async function longChatStep(run, step, failures) {
     "latest",
     -120,
   )
-  await wheelStream(page, transcript, { from: -600, frames: 12, decay: 1 })
-  const toTop = page.locator(css.transcriptToTop).first()
-  const offered = await waitFor(
-    async () => (await toTop.getAttribute("aria-hidden")) !== "true",
-    5_000,
-  )
-  if (!offered)
-    failures.push("Jump to Top was not offered after wheeling up several screens")
-  else {
-    await toTop.click()
-    const top = await waitFor(
-      async () =>
-        (await transcript.evaluate((element) => element.scrollTop < 1)) &&
-        (await firstUserLine(transcript)) === sent[0],
-      15_000,
-    )
-    if (!top) failures.push("Jump to Top did not land on the long chat's first turn")
-    await toLatest("before checking a fresh wheel after Jump to Top")
-    await wheelStream(page, transcript, { from: -600, frames: 12, decay: 1 })
-    await wheelAfterJump(toTop, "top", 120)
-  }
   await toLatest("at the close")
   const shortened = await transcript.evaluate(async (element) => {
     const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))

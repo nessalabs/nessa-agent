@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Message } from "../../model/transcript"
-import { growingRow, isUnread, rowGroup, turnHeight, withUnread } from "./unread-turns"
+import { growingRow, isUnread, newestUnread, rowGroup, shownRows } from "./unread-turns"
 
 const said = (turn: number): Message => ({
   id: `in:${turn}`,
@@ -25,81 +25,52 @@ const note: Message = {
 } as never
 
 describe("unread turns", () => {
-  it("lays out a stand-in at each unread place, a head before its reply", () => {
-    const rows = withUnread([said(2), reply(2), note, said(5), reply(5)], {
+  it("shows from the newest turn back to the newest unread place, and no further", () => {
+    const messages = [said(2), reply(2), note, said(5), reply(5), said(6), reply(6)]
+    const unread = {
       runs: [
         { from: 0, to: 2 },
         { from: 3, to: 5 },
       ],
-      heads: [5],
-    })
-    expect(rows.map((row) => row.id)).toEqual([
-      "unread:0",
-      "unread:1",
-      "in:2",
-      "out:2",
-      "note",
-      "unread:3",
-      "unread:4",
+      heads: [],
+    }
+    expect(newestUnread(unread)).toBe(4)
+    expect(shownRows(messages, unread).map((row) => row.id)).toEqual([
       "in:5",
-      "head:5",
       "out:5",
+      "in:6",
+      "out:6",
     ])
-    expect(rows.map(rowGroup)).toEqual([
-      "0",
-      "1",
-      "2",
-      "2",
-      undefined,
-      "3",
-      "4",
-      "5",
-      "5",
-      "5",
-    ])
+  })
+
+  it("keeps a turn whose head is unread, and hides what is older", () => {
+    const messages = [said(2), reply(2), note, said(5), reply(5)]
+    const unread = { runs: [{ from: 3, to: 5 }], heads: [5] }
+    expect(newestUnread(unread)).toBe(5)
+    const rows = shownRows(messages, unread)
+    expect(rows.map((row) => row.id)).toEqual(["in:5", "out:5"])
+    expect(rows.map(rowGroup)).toEqual(["5", "5"])
+  })
+
+  it("shows turns held from before a gap once the gap is read", () => {
+    const messages = [said(2), reply(2), note, said(5), reply(5)]
+    expect(shownRows(messages, { runs: [{ from: 0, to: 2 }], heads: [] })).toEqual(messages)
   })
 
   it("leaves messages as they are when nothing is unread", () => {
     const messages = [said(0), reply(0)]
-    expect(withUnread(messages, undefined)).toBe(messages)
-    expect(withUnread(messages, { runs: [], heads: [] })).toBe(messages)
+    expect(newestUnread(undefined)).toBeNull()
+    expect(shownRows(messages, undefined)).toBe(messages)
+    expect(shownRows(messages, { runs: [], heads: [] })).toBe(messages)
   })
 
   it("names the reply that grows when the next read is its head", () => {
     const unread = { runs: [{ from: 0, to: 3 }], heads: [3] }
-    const rows = withUnread([said(3), reply(3)], unread)
+    const rows = shownRows([said(3), reply(3)], unread)
     expect(isUnread(unread, 2)).toBe(true)
     expect(isUnread(unread, 4)).toBe(false)
     expect(growingRow(rows, unread, [1, 3])).toBe("out:3")
     expect(growingRow(rows, unread, [1, 2])).toBeNull()
     expect(growingRow(rows, unread, [7])).toBeNull()
-  })
-
-  it("guesses a turn's height from the rows listed and measured, stand-ins left out", () => {
-    const listed = [0, 1, 2, 3].map(reply)
-    const standIn = { id: "unread:4", role: "unread" as const, turn: 4, head: false }
-    expect(turnHeight([...listed, standIn], new Map(), 24, 360)).toBe(360)
-    const sizes = new Map([
-      ["out:0", 100],
-      ["out:1", 300],
-      ["out:2", 100],
-      ["out:3", 300],
-      ["out:9", 9000],
-      ["unread:4", 5000],
-    ])
-    expect(turnHeight([...listed, standIn], sizes, 24, 360)).toBe(424)
-  })
-  it("draws a head with no reply row of its own before the next turn", () => {
-    const rows = withUnread([said(40), reply(40), said(42), reply(42)], {
-      runs: [],
-      heads: [41],
-    })
-    expect(rows.map((row) => row.id)).toEqual([
-      "in:40",
-      "out:40",
-      "head:41",
-      "in:42",
-      "out:42",
-    ])
   })
 })
