@@ -50,20 +50,9 @@ account; redacted copies are in the project files
 
 ## Rules
 
-- **AGENT-020**: Antigravity runs through its descriptor, its `VendorWire`
-  (standard ACP with config options for model, thinking and mode), recorded
-  wire fixtures from agy 1.5.25 and a pinned managed install, with no shared
-  code naming it.
-  An MCP call is attributed to its server and tool by splitting the flat
-  name against the servers the session was opened with (the longest that
-  fits); a name no opened server fits is a plain tool. Sign-in readiness asks
-  only whether the keychain item is there (macOS), never its contents; on
-  other hosts readiness is unknown and the first turn's sign-in error decides.
-  Required scenarios: antigravity-conversation, antigravity-signed-out,
-  antigravity-model-and-thinking, antigravity-mcp-tool
-- **AGENT-021** [model]: Usage limits per agent account (see
-  [agent-descriptors.md](agent-descriptors.md) for the open questions this
-  settles), with its state page and TLA+ model. Built after AGENT-020.
+- **AGENT-020**: Antigravity runs through its descriptor, its `VendorWire` (standard ACP with config options for model, thinking and mode), recorded wire fixtures from agy 1.5.25 and a pinned managed install, with no shared code naming it. An MCP call is attributed to its server and tool by splitting the flat name against the servers the session was opened with (the longest that fits); a name no opened server fits is a plain tool. Sign-in readiness asks only whether the keychain item is there (macOS), never its contents; on other hosts readiness is unknown and the first turn's sign-in error decides.
+  Required scenarios: antigravity-conversation, antigravity-signed-out, antigravity-model-and-thinking, antigravity-mcp-tool
+- **AGENT-021** [model]: Usage limits per agent account (see [agent-descriptors.md](agent-descriptors.md) for the open questions this settles), with its state page and TLA+ model. Built after AGENT-020.
 
 ## Seams
 
