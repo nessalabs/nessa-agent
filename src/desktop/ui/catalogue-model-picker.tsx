@@ -1,4 +1,3 @@
-import { useMemo } from "react"
 import type { AgentId } from "../../onboarding/model/onboarding"
 import {
   ModelLevelPicker,
@@ -138,8 +137,8 @@ export function ComposerModelPicker({
   onOpenChange?: (open: boolean) => void
 }) {
   const [starred, setStarred] = useStarredModels()
-  const described = useDescribedAgents()
-  const levelGroups = useMemo(() => levelPickerGroups(), [described])
+  useDescribedAgents()
+  const levelGroups = levelPickerGroups()
   const current = value ? findComposerModel(value.provider, value.modelId) : undefined
   // Where the model cannot change, the others are listed but cannot be chosen;
   // the model in use still takes another level.
@@ -228,16 +227,14 @@ export function CatalogueModelPicker({
   className: string
 }) {
   const [starred, setStarred] = useStarredModels()
-  const described = useDescribedAgents()
-  const groups = useMemo(() => {
-    const all = modelOnlyGroups()
-    return agents
-      ? all.filter((group) => {
-          const agent = agentForProvider(group.id)
-          return agent !== undefined && agents.includes(agent)
-        })
-      : all
-  }, [agents, described])
+  useDescribedAgents()
+  const all = modelOnlyGroups()
+  const groups = agents
+    ? all.filter((group) => {
+        const agent = agentForProvider(group.id)
+        return agent !== undefined && agents.includes(agent)
+      })
+    : all
   return (
     <ModelLevelPicker
       disabled={disabled || !onChange}
