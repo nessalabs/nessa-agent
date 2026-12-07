@@ -1,7 +1,7 @@
 import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.mjs"
 import { PHRASES } from "../../../../scripts/mcp-test-server/scenarios/enterprise/P2-5.mjs"
 import { connectClient, waitFor } from "../lib/gateway-stack.mjs"
-import { composerControls, css, keys } from "../lib/selectors.mjs"
+import { composerControls, costLimits, css, keys } from "../lib/selectors.mjs"
 import { selectedStressConversation } from "../lib/stress-conversation.mjs"
 import { organizationPays } from "../lib/stress-groups.mjs"
 import {
@@ -18,7 +18,7 @@ import { smokeAnswer } from "./enterpriseSmoke.mjs"
 export const plan = {
   knob: "budgetExhausteds",
   default: 1,
-  what: "a team chat typed in the window whose team's day limit has no room left ends its turn showing budgetExhausted (team scope, day, the UTC day's end) in place of the agent's own failure, no other turn of the chat shows it, and once the admin removes the limit the next turn reaches the model through the egress",
+  what: "a team chat typed in the window whose team's day limit has no room left ends its turn showing budgetExhausted (team scope, day, the UTC day's end) in place of the agent's own failure, the window shows one line saying the team reached its cost limit, no other turn of the chat shows it, and once the admin removes the limit the next turn reaches the model through the egress",
   after: 901,
   needs: ["modelProvider"],
 }
@@ -139,6 +139,22 @@ export default async function budgetExhaustedStep(run, step, failures) {
     }
     if (smokeAnswer(turn.parts)?.status === 200)
       say("the refused turn's model call was answered 200")
+    const line = page.locator(`${css.focusedPane} ${costLimits.stop}`)
+    const shown = await line
+      .first()
+      .waitFor({ timeout: 15_000 })
+      .then(() => true)
+      .catch(() => false)
+    if (!shown) say("the window shows no cost limit line for the refused turn")
+    else {
+      const words = (await line.first().locator("span").textContent())?.trim()
+      if ((await line.count()) !== 1)
+        say(`the window shows ${await line.count()} cost limit lines`)
+      if ((await line.first().getAttribute("data-usage-stop")) !== "team")
+        say("the window's cost limit line does not name the team")
+      if (words !== "This team reached its cost limit.")
+        say(`the window's cost limit line says ${JSON.stringify(words)}`)
+    }
 
     const current = await admin.budgets.list()
     await admin.budgets.remove(`${base}-unlimit`, current.revision, made.limited, "day")

@@ -412,10 +412,22 @@
         "storeIncarnation": {
           "$ref": "#/$defs/StoreIncarnation",
           "description": "The incarnation in the runner's bootstrap token; fixed for the instance's life."
+        },
+        "timings": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Where this runner's time went before this hello, on its own monotonic clock. The leader records them as wake phases for a first hello (adopted null).",
+          "properties": {
+            "setupMs": { "type": "integer", "minimum": 0, "description": "From the runner process's start until it was ready to dial, the restore included." },
+            "restoreMs": { "type": "integer", "minimum": 0, "description": "Fetching and unpacking the snapshot; 0 when there was none or it was already restored." },
+            "dialMs": { "type": "integer", "minimum": 0, "description": "From the moment the runner had no adopted connection until this connection opened." }
+          },
+          "required": ["setupMs", "restoreMs", "dialMs"]
         }
       },
       "required": [
         "type",
+        "timings",
         "protocol",
         "build",
         "sandbox",

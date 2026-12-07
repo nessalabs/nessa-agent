@@ -271,7 +271,7 @@ impl LeaderSandboxes {
             clock: wall_clock(),
             audit: Arc::new(MeteredAudit::new(
                 audit.clone(),
-                meter,
+                meter.clone(),
                 provider.capabilities().kind,
                 wall_clock(),
             )),
@@ -279,17 +279,20 @@ impl LeaderSandboxes {
         controller
             .acquire()
             .map_err(|error| failed("acquire")(format!("{error:?}")))?;
-        let admission = Arc::new(RunnerAdmission::new(
-            controller.clone(),
-            Arc::new(SecretWorkloadIssuer::new(secrets)),
-            AdoptionConfig {
-                proxy: placed
-                    .model_egress
-                    .clone()
-                    .unwrap_or_else(|| NO_MODEL_EGRESS.to_owned()),
-                idle_report_ms: 30_000,
-            },
-        ));
+        let admission = Arc::new(
+            RunnerAdmission::new(
+                controller.clone(),
+                Arc::new(SecretWorkloadIssuer::new(secrets)),
+                AdoptionConfig {
+                    proxy: placed
+                        .model_egress
+                        .clone()
+                        .unwrap_or_else(|| NO_MODEL_EGRESS.to_owned()),
+                    idle_report_ms: 30_000,
+                },
+            )
+            .metered(meter, provider.capabilities().kind),
+        );
         let run_defaults = RunTiming::default();
         let runs = SandboxRuns::new(
             controller.clone(),

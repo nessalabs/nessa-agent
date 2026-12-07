@@ -191,6 +191,7 @@ async function measureSize(megabytes, wakes, source) {
     environment: {
       NESSA_SANDBOX_PROVIDER: "local-process",
       NESSA_SANDBOX_RUNNER: wrapper,
+      NESSA_SANDBOX_MCP_STAND_IN: join(repoRoot, "target/debug/nessa-mcp-stand-in"),
       NESSA_SANDBOX_IDLE_SLEEP_MS: String(IDLE_MS),
       NESSA_SANDBOX_SWEEP_MS: "500",
     },
@@ -253,6 +254,13 @@ async function measureSize(megabytes, wakes, source) {
         1000,
       ),
       helloMs: spread(seconds("nessa.sandbox.wake.duration", "hello").slice(1), 1000),
+      runnerSetupMs: spread(
+        seconds("nessa.sandbox.wake.duration", "runner_setup").slice(1),
+        1000,
+      ),
+      restoreMs: spread(seconds("nessa.sandbox.wake.duration", "restore").slice(1), 1000),
+      dialMs: spread(seconds("nessa.sandbox.wake.duration", "dial").slice(1), 1000),
+      adoptMs: spread(seconds("nessa.sandbox.wake.duration", "adopt").slice(1), 1000),
       wakeAndTurnMs: spread(wakeAndTurn),
       warmTurnMs: spread(warmTurn),
       snapshotMs: spread(seconds("nessa.sandbox.snapshot.duration"), 1000),

@@ -7,7 +7,7 @@ use crate::{
     },
     domain::{
         BackgroundCommand, BackgroundTaskId, TaskCause, TaskDelivery, TaskInitiator, TaskLifecycle,
-        TaskOutcome, TaskStop,
+        TaskOutcome, TaskPlace, TaskStop,
     },
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
@@ -39,6 +39,7 @@ struct Record {
 #[serde(deny_unknown_fields)]
 pub(super) struct Outcome {
     cause: Cause,
+    ran_in: Place,
     scope: Option<u64>,
     process: Option<u64>,
     os_pid: Option<u32>,
@@ -50,6 +51,12 @@ pub(super) struct Outcome {
     omitted_bytes: u64,
     output_complete: bool,
     error: Option<String>,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Place {
+    Local,
+    Sandbox,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -187,6 +194,10 @@ impl Outcome {
     pub(super) fn encode(value: &TaskOutcome) -> Self {
         Self {
             cause: Cause::encode(value.cause),
+            ran_in: match value.ran_in {
+                TaskPlace::Local => Place::Local,
+                TaskPlace::Sandbox => Place::Sandbox,
+            },
             scope: value.scope,
             process: value.process,
             os_pid: value.os_pid,
@@ -206,6 +217,10 @@ impl Outcome {
         }
         Ok(TaskOutcome {
             cause: self.cause.decode(),
+            ran_in: match self.ran_in {
+                Place::Local => TaskPlace::Local,
+                Place::Sandbox => TaskPlace::Sandbox,
+            },
             scope: self.scope,
             process: self.process,
             os_pid: self.os_pid,

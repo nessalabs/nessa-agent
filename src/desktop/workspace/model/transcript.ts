@@ -130,6 +130,13 @@ export interface TurnTerminal {
    * draws no mark of its own for it.
    */
   readonly onMessage?: true
+  /** The gateway refused the turn at a cost limit (`budgetExhausted`). */
+  readonly costLimit?: TurnCostLimit
+}
+
+export interface TurnCostLimit {
+  readonly scope: "organization" | "team" | "person"
+  readonly period: "day" | "month"
 }
 
 /** The status word, for the mark beside a turn. The diagnostic stays `error`. */

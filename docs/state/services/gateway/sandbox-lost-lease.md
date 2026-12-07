@@ -164,3 +164,17 @@ defence is in the model and that the control removes the defence.
 | `LostBudget`: the run is given up on while the slot is kept | `RetryWhenAccounted` | A kept stop is never asked again | `KeptStopIsAskedAgain` |
 | `Drop`: the connection drops and the runner never dials again | `SweepLostRunner` | No sweep for a runner gone past its budget | `LostRunnerIsSwept` |
 | `OwedStopUnsure`: the runner cannot confirm the kill of a run already given up on | `WordSettlesGivenUp` | The exit word of a run already given up on is dropped | `NoOpeningBesideTheRun` |
+
+## Bounds this design accepts
+
+- After its runner dies, a chat stays closed until the lost budget and then
+  the sweep have passed (90 s and 60 s unless the deployment sets
+  `NESSA_SANDBOX_LOST_RUNNER_MS` and `NESSA_SANDBOX_SWEEP_MS`). The leader
+  cannot tell a dead runner from a slow network before the budget, and
+  opening the chat earlier would start a second run beside processes it
+  cannot account for.
+- A message that races the end of a wake budget is refused once more
+  ("Machine unreachable", "Send again"); the message sent again wakes the
+  next generation. The gateway does not send it again on its own, because
+  the person sees which message was not delivered.
+

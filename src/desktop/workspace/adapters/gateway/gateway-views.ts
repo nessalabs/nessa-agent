@@ -674,7 +674,7 @@ export function transcriptFrom(
     const retry =
       stood?.phase !== "failed"
         ? stood
-        : ownCard
+        : ownCard || turn.budgetExhausted !== undefined
           ? undefined
           : wordsAlone
             ? { ...stood, resend: first.userText }
@@ -954,6 +954,14 @@ function turnTerminal(
     case "failed":
     case "cancelled":
     case "unresolved":
+      if (turn.budgetExhausted)
+        return {
+          status: turn.status,
+          costLimit: {
+            scope: turn.budgetExhausted.scope,
+            period: turn.budgetExhausted.period,
+          },
+        }
       return error === undefined
         ? { status: turn.status }
         : { status: turn.status, error }

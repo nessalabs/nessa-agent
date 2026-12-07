@@ -363,9 +363,13 @@
   color: var(--desktop-muted);
 }
 
+.workspace-turn-terminal[data-usage-stop] {
+  align-items: center;
+}
+
 .workspace-turn-terminal-action {
   align-self: center;
-  min-height: 24px;
+  min-height: 26px;
   padding: 0 9px;
   border: 0;
   border-radius: var(--desktop-radius-pill);

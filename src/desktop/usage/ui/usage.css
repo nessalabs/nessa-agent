@@ -316,18 +316,6 @@
   transition: opacity var(--desktop-fast) var(--desktop-out);
 }
 
-.usage-stop {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 10px;
-  margin: 0;
-  padding-top: 14px;
-  border-top: 0.5px solid color-mix(in oklab, var(--foreground) 9%, transparent);
-  color: var(--desktop-muted);
-  font-size: var(--desktop-text-body);
-}
-
 .usage-editor-period {
   justify-self: start;
 }

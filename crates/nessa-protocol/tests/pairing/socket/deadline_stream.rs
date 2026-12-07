@@ -205,6 +205,10 @@ fn joined_attempt_does_not_get_more_time_at_the_enrollment_transition() {
     .unwrap();
     clock.0.store(990, Ordering::SeqCst);
     begin_enrollment_phase(&deadline).unwrap();
+    assert!(matches!(
+        stream.begin_live_record_phase(),
+        Err(DeadlineError::Phase)
+    ));
     assert_eq!(stream.read(&mut [0]).unwrap(), 1);
     assert_eq!(
         calls.lock().unwrap().read_timeouts,
@@ -220,4 +224,36 @@ fn joined_attempt_does_not_get_more_time_at_the_enrollment_transition() {
         ErrorKind::TimedOut
     );
     assert_eq!(calls.lock().unwrap().reads, 1);
+}
+
+#[test]
+fn admitted_live_record_outlasts_enrollment_without_reviving_expired_socket() {
+    use super::{begin_enrollment_phase, DeadlineError};
+
+    let (mut stream, calls, clock, wake) = stream(Vec::new(), vec![Ok(1), Ok(1)], 0);
+    begin_enrollment_phase(&stream.deadline).unwrap();
+    clock.0.store(28_000, Ordering::SeqCst);
+    let live = stream.begin_live_record_phase().unwrap();
+
+    clock.0.store(31_000, Ordering::SeqCst);
+    assert_eq!(stream.write(b"x").unwrap(), 1);
+    live.renew().unwrap();
+    clock.0.store(40_000, Ordering::SeqCst);
+    assert_eq!(stream.write(b"x").unwrap(), 1);
+
+    clock.0.store(41_000, Ordering::SeqCst);
+    assert_eq!(
+        stream.read(&mut [0; 1]).unwrap_err().kind(),
+        ErrorKind::TimedOut
+    );
+    assert_eq!(live.renew(), Err(DeadlineError::Io(ErrorKind::TimedOut)));
+    assert_eq!(calls.lock().unwrap().read_timeouts.len(), 0);
+
+    let mut owner = WakeEndpoints::new();
+    owner.register(&wake);
+    owner.close();
+    assert_eq!(
+        live.renew(),
+        Err(DeadlineError::Io(ErrorKind::ConnectionAborted))
+    );
 }

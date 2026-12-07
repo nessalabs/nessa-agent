@@ -2,12 +2,11 @@ use super::*;
 use crate::protected::DeadlineStream;
 use crate::read_only_sync::application::driver::finish_records;
 use crate::retained::CachedProgress;
-use nessa_sync::replication::application::{
-    Access, OpenRecordSource, ReplicaStore, ScopeAuthorizer,
-};
+use nessa_sync::replication::application::{OpenRecordSource, ReplicaStore};
 use nessa_sync::replication::domain::{
     validate_open_page, Checkpoint, OpenPageRequest, OpenedPage,
 };
+use nessa_sync::replication::infrastructure::session::CapabilitySessionSource;
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
 use std::thread;
 
@@ -144,13 +143,21 @@ struct ReceivedPage {
 
 #[cfg(feature = "test-support")]
 #[doc(hidden)]
-pub struct CapturedLiveGrant(ReceivedPage);
+pub struct CapturedLiveGrant {
+    receipt: ReceivedPage,
+    exchanges: u64,
+}
 
 #[cfg(feature = "test-support")]
 impl CapturedLiveGrant {
     #[doc(hidden)]
     pub fn target(&self) -> u64 {
-        self.0.page.target
+        self.receipt.page.target
+    }
+
+    #[doc(hidden)]
+    pub fn exchanges(&self) -> u64 {
+        self.exchanges
     }
 
     #[doc(hidden)]
@@ -159,7 +166,7 @@ impl CapturedLiveGrant {
         cache: &mut RetainedCache,
         lifetime: &ReadStop,
     ) -> Result<bool, ReadFailure> {
-        cache.publish_grant_page(self.0, lifetime)
+        cache.publish_grant_page(self.receipt, lifetime)
     }
 }
 
@@ -280,9 +287,9 @@ fn receive_pages(
     requests: Receiver<PendingPage>,
     replies: &SyncSender<LiveReadEvent>,
 ) -> Result<(), ReadFailure> {
-    let (mut authorizer, mut source) = session.live_parts();
+    let (_, mut source) = session.live_parts();
     for pending in requests {
-        let received = receive_page(&mut authorizer, &mut source, pending)?;
+        let received = receive_page(&mut source, pending)?;
         if replies
             .try_send(LiveReadEvent::Page(Box::new(received)))
             .is_err()
@@ -294,17 +301,9 @@ fn receive_pages(
 }
 
 fn receive_page(
-    authorizer: &mut impl ScopeAuthorizer,
-    source: &mut impl OpenRecordSource,
+    source: &mut CapabilitySessionSource<RecordIo<DeadlineStream>>,
     pending: PendingPage,
 ) -> Result<ReceivedPage, ReadFailure> {
-    match authorizer.authorize(&pending.request.scope) {
-        Access::Allowed(current) if current == pending.request.scope => {}
-        Access::Allowed(_) | Access::IdentityChanged => return Err(ReadFailure::ResetRequired),
-        Access::Denied => return Err(ReadFailure::Refused),
-        Access::InvalidResponse => return Err(ReadFailure::Protocol),
-        Access::Unverifiable => return Err(ReadFailure::Unreachable),
-    }
     tracing::debug!(
         conversation = pending.request.scope.stream().as_str(),
         after = pending.request.after,
@@ -392,10 +391,17 @@ impl RetainedCache {
             RecordCarrierMode::LivePage,
         )?;
         let session = bind_record(io, scope)?;
-        let (mut authorizer, mut source) = session.live_parts();
-        let received = receive_page(&mut authorizer, &mut source, pending);
+        let before = session.counters().map_err(bind_failure)?.exchanges;
+        let (_, mut source) = session.live_parts();
+        let received = receive_page(&mut source, pending).and_then(|receipt| {
+            let after = session.counters().map_err(bind_failure)?.exchanges;
+            Ok(CapturedLiveGrant {
+                receipt,
+                exchanges: after - before,
+            })
+        });
         let _ = session.close();
-        received.map(CapturedLiveGrant)
+        received
     }
 
     fn prepare_grant_page(&mut self, scope: &Scope) -> Result<Option<PendingPage>, ReadFailure> {

@@ -16,7 +16,7 @@ import { explain, shows } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "sandboxMcps",
   default: 1,
-  what: "a turn in a sandbox chat calls the gateway's MCP server three times through the runner (two calls answered, one refused by the server), the gateway keeps each call with its status, the window shows the agent's answer, and a second turn in the same sandbox calls it again; the gateway refused no stand-in",
+  what: "a turn in a sandbox chat calls the gateway's MCP server three times through the runner (two calls answered, one refused by the server), the gateway keeps each call with its status, the window shows the agent's answer, a second turn in the same sandbox calls it again, and a third starts a background command that runs in the sandbox and settles its tool row with its output; the gateway refused no stand-in",
   after: 358,
 }
 
@@ -57,6 +57,31 @@ async function traced(stack, conversationId, label, say) {
     say(`the window never showed the agent's answer to "${label}"`)
 }
 
+async function backgrounded(stack, conversationId, label, say) {
+  const text = `${STRESS.background} ${label}`
+  if (!(await stack.type(conversationId, text))) {
+    say(`the window's composer kept "${label}" after Send`)
+    return
+  }
+  let task
+  await waitFor(async () => {
+    const view = await stack.client.conversation.read(conversationId)
+    const turn = view.messages.find((each) => each.userText === text)
+    task = view.tools.find(
+      (tool) => tool.executionId === turn?.executionId && tool.backgroundTaskId,
+    )
+    return task && task.status !== "running"
+  }, 120_000)
+  if (task?.status !== "completed") {
+    say(`the background task of "${label}" is ${task?.status ?? "missing"}`)
+    return
+  }
+  if (!task.details.includes("background-stress-output"))
+    say(`the background task of "${label}" lost its output: ${task.details}`)
+  if (!(await shows(stack.page, SAYS.backgroundFinished)))
+    say(`the window never showed the agent's word after the task of "${label}"`)
+}
+
 export default async function sandboxMcpStep(run, step, failures) {
   const say = (message) => failures.push(`sandboxMcp: ${message}`)
   let stack
@@ -84,6 +109,7 @@ export default async function sandboxMcpStep(run, step, failures) {
     }
     await traced(stack, conversationId, `first ${step.index ?? 0}`, say)
     await traced(stack, conversationId, `second ${step.index ?? 0}`, say)
+    await backgrounded(stack, conversationId, `task ${step.index ?? 0}`, say)
     const after = await stack.sandbox(conversationId, () => true)
     if (after?.generation !== awake.generation)
       say(
