@@ -1341,7 +1341,8 @@ impl Shared {
         let pace = why.retry_pace(previous.map(|sync| sync.state), || {
             intent.filter(|_| self.commands.live_records.selected(key).is_some())
         });
-        tracing::info!(peer = %hex(&key), why = ?why, ?pace, "peer gateway read failed");
+        let focused_reconnect = matches!(pace, Pace::Reconnect(_));
+        tracing::info!(peer = %hex(&key), why = ?why, focused_reconnect, "peer gateway read failed");
         pace
     }
 }
