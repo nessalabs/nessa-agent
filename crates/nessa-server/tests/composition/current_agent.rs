@@ -327,6 +327,7 @@ fn resolver_started(
         clock: Arc::new(SystemClock),
         images: Arc::new(NoImages),
         started_sources,
+        gate: Arc::new(nessa_types::agents::launch::AdmitAll),
         native_hooks: crate::agents::infrastructure::NativeHooksPreferences::open(
             root.join("providers"),
             Arc::new(SystemClock),

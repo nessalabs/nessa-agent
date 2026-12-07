@@ -363,7 +363,10 @@ pub(crate) async fn open_proven_stop(
     request: ProviderOpenRequest,
 ) -> Result<OpenedProviderSession, ProviderOpenError> {
     binding::open(
-        provider.process_factory(Default::default()),
+        provider.process_factory(
+            Default::default(),
+            nessa_types::agents::launch::OpeningPurpose::Turn,
+        ),
         provider.config().clone(),
         provider.capabilities().clone(),
         ProvenStopProfile::new(provider.suppressed_profile()),

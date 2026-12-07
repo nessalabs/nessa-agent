@@ -153,7 +153,10 @@ impl AgentProvider for NativeBindingProvider {
     fn open(&self, request: ProviderOpenRequest) -> ProviderOpenFuture<'_> {
         Box::pin(async move {
             binding::open(
-                self.inner.process_factory(Default::default()),
+                self.inner.process_factory(
+                    Default::default(),
+                    nessa_types::agents::launch::OpeningPurpose::Turn,
+                ),
                 self.inner.config().clone(),
                 self.inner.capabilities().clone(),
                 NativeBindingProfile {

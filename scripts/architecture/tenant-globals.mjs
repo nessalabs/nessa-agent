@@ -227,6 +227,12 @@ export const TENANT_GLOBALS = {
       "the process's start on both clocks",
     ),
   },
+  "crates/nessa-sdk/src/infrastructure/process.rs": {
+    HELD_SPAWNS: capacity(
+      "std::sync::Mutex<()>",
+      "one held agent start at a time, so no held child inherits another's release pipe; a start of one deployment can wait behind another's for at most a fork and exec",
+    ),
+  },
   "crates/nessa-sdk/src/infrastructure/mcp/http.rs": {
     NEXT_LOCAL: numbers("AtomicU64", "names this process's MCP sessions apart locally"),
   },

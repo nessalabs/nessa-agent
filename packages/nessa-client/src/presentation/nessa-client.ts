@@ -20,6 +20,7 @@ import { createAttachmentApi, type AttachmentApi } from "./attachment-api.js"
 import { createMcpAppsApi, type McpAppsApi } from "./mcp-apps-api.js"
 import { createMcpServersApi, type McpServersApi } from "./mcp-servers-api.js"
 import { createConversationApi, type ConversationApi } from "./conversation-api.js"
+import { createAgentAccountsApi, type AgentAccountsApi } from "./agent-accounts-api.js"
 import { createAgentsApi, type AgentsApi } from "./agents-api.js"
 import { createServerApi, type ServerApi } from "./server-api.js"
 import { createWorkspaceApi, type WorkspaceApi } from "./workspace-api.js"
@@ -133,6 +134,8 @@ export class NessaClient {
   readonly subscriptions: SubscriptionApi
   /** Configured agents, models, and provider-specific approval choices. */
   readonly agents: AgentsApi
+  /** The agent accounts on this gateway: default and the caller's own. */
+  readonly agentAccounts: AgentAccountsApi
   /** Stage files into a conversation so a message can refer to them by digest. */
   readonly attachments: AttachmentApi
   /** An MCP App's calls to its own server, its resources, and its release. */
@@ -208,6 +211,7 @@ export class NessaClient {
     this.catalogue = createCatalogueReadApi(wire)
     this.subscriptions = createSubscriptionApi(wire)
     this.agents = createAgentsApi(wire)
+    this.agentAccounts = createAgentAccountsApi(wire)
     this.attachments = createAttachmentApi(wire, upload, newRequestId, httpTimer)
     this.mcpApps = createMcpAppsApi(wire, resources, newRequestId, httpTimer)
     this.mcpServers = createMcpServersApi(wire)

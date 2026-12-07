@@ -1,0 +1,57 @@
+{
+  "NessaAgentAccount": {
+    "entityTypes": {
+      "Caller": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "role": { "type": "String", "required": true },
+            "active": { "type": "Boolean", "required": true }
+          },
+          "additionalAttributes": false
+        }
+      },
+      "Account": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "agent": { "type": "String", "required": true },
+            "kind": { "type": "String", "required": true },
+            "owner": { "type": "Entity", "name": "Caller", "required": false }
+          },
+          "additionalAttributes": false
+        }
+      }
+    },
+    "actions": {
+      "add": {
+        "appliesTo": {
+          "principalTypes": ["Caller"],
+          "resourceTypes": ["Account"],
+          "context": { "type": "Record", "attributes": {}, "additionalAttributes": false }
+        }
+      },
+      "see": {
+        "appliesTo": {
+          "principalTypes": ["Caller"],
+          "resourceTypes": ["Account"],
+          "context": { "type": "Record", "attributes": {}, "additionalAttributes": false }
+        }
+      },
+      "rename": {
+        "appliesTo": {
+          "principalTypes": ["Caller"],
+          "resourceTypes": ["Account"],
+          "context": { "type": "Record", "attributes": {}, "additionalAttributes": false }
+        }
+      },
+      "choose": {
+        "appliesTo": {
+          "principalTypes": ["Caller"],
+          "resourceTypes": ["Account"],
+          "context": { "type": "Record", "attributes": {}, "additionalAttributes": false }
+        }
+      }
+    }
+  }
+}

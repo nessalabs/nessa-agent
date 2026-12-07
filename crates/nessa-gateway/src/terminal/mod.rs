@@ -50,7 +50,7 @@ pub mod ipc;
 mod lane;
 mod model;
 mod ports;
-mod processes;
+pub(crate) mod processes;
 mod program_status;
 mod record;
 mod resume_report;

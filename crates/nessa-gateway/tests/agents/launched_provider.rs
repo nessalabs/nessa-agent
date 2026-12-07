@@ -149,6 +149,7 @@ fn request(
         approval_mode: ApprovalMode::Ask,
         native_hooks: NativeHooksSwitch::off(),
         state_directory: root.join("claude"),
+        admission: None,
     }
 }
 
@@ -502,4 +503,144 @@ async fn a_blocked_credential_store_cannot_block_provider_opening() {
 
     assert!(matches!(error.cause(), AgentError::Configuration(_)));
     release_tx.send(()).unwrap();
+}
+
+struct RecordingGate {
+    admitted: Mutex<Vec<OpeningPurpose>>,
+    groups: Arc<Mutex<Vec<u32>>>,
+    live: Arc<AtomicUsize>,
+    refuse: bool,
+}
+
+struct RecordingLease {
+    groups: Arc<Mutex<Vec<u32>>>,
+    live: Arc<AtomicUsize>,
+}
+
+impl OpeningLease for RecordingLease {
+    fn spawned(&mut self, group: u32) -> Result<(), OpeningRefusal> {
+        self.groups.lock().unwrap().push(group);
+        Ok(())
+    }
+}
+
+impl Drop for RecordingLease {
+    fn drop(&mut self) {
+        self.live.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+impl OpeningGate for RecordingGate {
+    fn admit(
+        &self,
+        identity: &LaunchIdentity,
+        purpose: OpeningPurpose,
+    ) -> Result<Box<dyn OpeningLease>, OpeningRefusal> {
+        assert_eq!(identity.agent, AgentId::CLAUDE);
+        self.admitted.lock().unwrap().push(purpose);
+        if self.refuse {
+            return Err(OpeningRefusal {
+                code: "account_unavailable",
+            });
+        }
+        self.live.fetch_add(1, Ordering::SeqCst);
+        Ok(Box::new(RecordingLease {
+            groups: self.groups.clone(),
+            live: self.live.clone(),
+        }))
+    }
+}
+
+fn recording_gate(refuse: bool) -> Arc<RecordingGate> {
+    Arc::new(RecordingGate {
+        admitted: Mutex::new(Vec::new()),
+        groups: Arc::new(Mutex::new(Vec::new())),
+        live: Arc::new(AtomicUsize::new(0)),
+        refuse,
+    })
+}
+
+fn gated_fixture(root: &Path, gate: Arc<RecordingGate>) -> Arc<LaunchedProvider> {
+    let template = fixture_request(root);
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "../nessa-sdk/tests/infrastructure/acp/contracts/fixtures/claude_acp_test_handler.py",
+    );
+    let mut config = template.config.clone();
+    config.executable = ExecutableUseSnapshot::unmanaged("/usr/bin/python3".into());
+    config.arguments = vec![fixture.into_os_string(), "system-prompt".into()];
+    let prompt = nessa_sdk::domain::agent_execution::prompts::SystemPromptBuilder::new()
+        .text(
+            PromptSource::new(PromptSourceKind::Core, "nessa/system").unwrap(),
+            "Core instructions.",
+        )
+        .text(
+            PromptSource::new(PromptSourceKind::Plugin, "reviewer").unwrap(),
+            "\nPlugin instructions.",
+        )
+        .build()
+        .unwrap();
+    LaunchedProvider::launch(
+        LaunchIdentity::default_of(AgentId::CLAUDE),
+        gate,
+        request(
+            config,
+            template.model,
+            TokenLimits::new(900, 100).unwrap(),
+            template.audit,
+            prompt,
+            root,
+        ),
+        None,
+    )
+    .unwrap()
+    .provider
+}
+
+/// docs/state/services/gateway/agent-accounts.md (`OneAdmission`): every
+/// process a launch starts is admitted by the gate, held until its lease
+/// recorded its group, and gives its lease back when it ends.
+#[tokio::test]
+async fn each_harness_process_is_admitted_and_holds_its_lease_while_it_runs() {
+    use nessa_sdk::application::agent_execution::providers::ProviderOpenRequest;
+    let root = tempfile::tempdir().unwrap();
+    let gate = recording_gate(false);
+    let provider = gated_fixture(root.path(), gate.clone());
+    let opened = provider
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .expect("an admitted harness opens");
+    assert_eq!(*gate.admitted.lock().unwrap(), vec![OpeningPurpose::Turn]);
+    assert_eq!(
+        gate.groups.lock().unwrap().len(),
+        1,
+        "its group was recorded"
+    );
+    assert_eq!(gate.live.load(Ordering::SeqCst), 1, "held while it runs");
+    drop(opened);
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while gate.live.load(Ordering::SeqCst) != 0 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the lease goes with the process"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test]
+async fn a_refused_admission_starts_no_harness() {
+    use nessa_sdk::application::agent_execution::providers::ProviderOpenRequest;
+    let root = tempfile::tempdir().unwrap();
+    let gate = recording_gate(true);
+    let provider = gated_fixture(root.path(), gate.clone());
+    let refused = provider
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await;
+    assert!(refused.is_err());
+    assert_eq!(*gate.admitted.lock().unwrap(), vec![OpeningPurpose::Turn]);
+    assert!(gate.groups.lock().unwrap().is_empty());
+    assert!(
+        !root.path().join("new-session-count").exists(),
+        "nothing ran"
+    );
 }

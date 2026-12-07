@@ -28,6 +28,8 @@ use tokio::{
 #[cfg(all(test, unix))]
 use tokio::sync::oneshot;
 
+use nessa_types::agents::launch::OpeningLease;
+
 /// For explicitly restricted, non-detaching subprocess profiles only.
 /// A process group is deliberately not offered as arbitrary command containment.
 pub(crate) struct ProcessScope {
@@ -56,6 +58,8 @@ enum Process {
 struct LocalProcess {
     child: Child,
     group: u32,
+    /// The admission this process runs under, dropped with it.
+    _lease: Option<Box<dyn OpeningLease>>,
 }
 
 /// The harness's standard input: this process's pipe to its child, or the
@@ -310,7 +314,31 @@ impl RetainedDirectory {
 }
 
 impl ProcessScope {
-    pub fn spawn(mut command: Command) -> Result<Self, AgentError> {
+    pub fn spawn(command: Command) -> Result<Self, AgentError> {
+        Self::spawn_leased(command, None)
+    }
+
+    /// Start `command` under `lease`: the child is held before it runs
+    /// anything until the lease has recorded its process group, so no
+    /// process runs that its lease does not name. If the gateway dies while
+    /// the child is held, the child sees its hold close and exits unrun
+    /// ([`spawn_held`]).
+    ///
+    /// # Errors
+    /// [`AgentError::Transport`] when the process could not be started, and
+    /// [`AgentError::Configuration`] when the lease refused it; nothing runs
+    /// then.
+    pub fn spawn_admitted(
+        command: Command,
+        lease: Box<dyn OpeningLease>,
+    ) -> Result<Self, AgentError> {
+        Self::spawn_leased(command, Some(lease))
+    }
+
+    fn spawn_leased(
+        mut command: Command,
+        lease: Option<Box<dyn OpeningLease>>,
+    ) -> Result<Self, AgentError> {
         command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -321,16 +349,37 @@ impl ProcessScope {
             .kill_on_drop(true);
         #[cfg(unix)]
         command.process_group(0);
-        let mut child = command
-            .spawn()
-            .map_err(|error| AgentError::Transport(error.to_string()))?;
+        let (mut child, lease) = match lease {
+            None => (
+                command
+                    .spawn()
+                    .map_err(|error| AgentError::Transport(error.to_string()))?,
+                None,
+            ),
+            #[cfg(unix)]
+            Some(lease) => {
+                let (child, lease) = spawn_held(command, lease)?;
+                (child, Some(lease))
+            }
+            #[cfg(not(unix))]
+            Some(lease) => (
+                command
+                    .spawn()
+                    .map_err(|error| AgentError::Transport(error.to_string()))?,
+                Some(lease),
+            ),
+        };
         // Tokio only clears this ID after the Child is polled to completion.
         // This freshly spawned child has not been polled or exposed to another task.
         let group = child.id().expect("newly spawned, unpolled child has an ID");
         let stdin = child.stdin.take();
         let stdout = child.stdout.take().expect("piped stdout");
         Ok(Self {
-            process: Process::Local(Box::new(LocalProcess { child, group })),
+            process: Process::Local(Box::new(LocalProcess {
+                child,
+                group,
+                _lease: lease,
+            })),
             stdin: stdin.map(ProcessInput::Local),
             stdout: Some(ProcessOutput::Local(stdout)),
             preview_lifetime: None,
@@ -407,11 +456,25 @@ impl ProcessScope {
     pub(crate) fn spawn_with_private_directory(
         build: impl FnOnce(&Path) -> Command,
     ) -> Result<(Self, PathBuf), ProcessStartFailure> {
-        Self::spawn_with_private_directory_using(build, Arc::new(FilesystemDirectoryReleaser))
+        Self::spawn_with_private_directory_using(build, None, Arc::new(FilesystemDirectoryReleaser))
+    }
+
+    /// [`Self::spawn_with_private_directory`] under `lease`, as
+    /// [`Self::spawn_admitted`] holds its child.
+    pub(crate) fn spawn_admitted_with_private_directory(
+        build: impl FnOnce(&Path) -> Command,
+        lease: Box<dyn OpeningLease>,
+    ) -> Result<(Self, PathBuf), ProcessStartFailure> {
+        Self::spawn_with_private_directory_using(
+            build,
+            Some(lease),
+            Arc::new(FilesystemDirectoryReleaser),
+        )
     }
 
     fn spawn_with_private_directory_using(
         build: impl FnOnce(&Path) -> Command,
+        lease: Option<Box<dyn OpeningLease>>,
         releaser: Arc<dyn DirectoryReleaser>,
     ) -> Result<(Self, PathBuf), ProcessStartFailure> {
         let directory = tempfile::Builder::new()
@@ -420,7 +483,7 @@ impl ProcessScope {
             .map_err(|error| AgentError::Transport(error.to_string()))?;
         let path = directory.path().to_path_buf();
         let retained = RetainedDirectory::with_releaser(directory.keep(), releaser);
-        match Self::spawn(build(&path)) {
+        match Self::spawn_leased(build(&path), lease) {
             Ok(mut scope) => {
                 scope.retained_directory = Some(retained);
                 Ok((scope, path))
@@ -555,6 +618,209 @@ impl ProcessScope {
         }
     }
 }
+/// Start `command` held: after fork and before exec the child tells the
+/// parent its pid on one pipe and waits on another. The parent has the lease
+/// record that pid as the process group, then lets the child run. The spawn
+/// itself waits for the child's exec, so it runs on a thread of its own while
+/// this one records and releases. If the parent dies, or the lease refuses,
+/// the release pipe closes unwritten and the child fails its start unrun.
+/// Held spawns run one at a time, from fork until the child has exec'd or
+/// failed: a held child never execs while another holds, so it never keeps
+/// that other's release pipe open.
+#[cfg(unix)]
+static HELD_SPAWNS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The longest a child waits to be let run. A child that inherited no release
+/// in this time (its gateway died, or an unrelated fork kept the pipe open)
+/// fails its start unrun.
+#[cfg(unix)]
+const HOLD_LIMIT_MS: libc::c_int = 30_000;
+
+#[cfg(unix)]
+fn spawn_held(
+    mut command: Command,
+    mut lease: Box<dyn OpeningLease>,
+) -> Result<(Child, Box<dyn OpeningLease>), AgentError> {
+    use std::os::fd::AsRawFd;
+    let transport = |error: io::Error| AgentError::Transport(error.to_string());
+    let (report_read, report_write) = cloexec_pipe().map_err(transport)?;
+    let (release_read, release_write) = cloexec_pipe().map_err(transport)?;
+    let ends = (
+        report_read.as_raw_fd(),
+        report_write.as_raw_fd(),
+        release_read.as_raw_fd(),
+        release_write.as_raw_fd(),
+    );
+    // SAFETY: the forked child's hook calls only async-signal-safe getpid, close, poll, read and write.
+    unsafe {
+        command.pre_exec(move || {
+            let (report_read, report_write, release_read, release_write) = ends;
+            libc::close(report_read);
+            libc::close(release_write);
+            let pid = libc::getpid().to_ne_bytes();
+            if !write_all(report_write, &pid) {
+                return Err(io::Error::from(io::ErrorKind::BrokenPipe));
+            }
+            libc::close(report_write);
+            let mut waiting = libc::pollfd {
+                fd: release_read,
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            loop {
+                let ready = libc::poll(&mut waiting, 1, HOLD_LIMIT_MS);
+                if ready < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
+                if ready != 1 {
+                    return Err(io::Error::from(io::ErrorKind::TimedOut));
+                }
+                let mut byte = 0u8;
+                let read = libc::read(release_read, (&mut byte as *mut u8).cast(), 1);
+                if read == 1 {
+                    return Ok(());
+                }
+                if read < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return Err(io::Error::from(io::ErrorKind::BrokenPipe));
+            }
+        });
+    }
+    let _one_at_a_time = HELD_SPAWNS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let runtime = tokio::runtime::Handle::try_current().ok();
+    std::thread::scope(|scope| {
+        let spawner = scope.spawn(move || {
+            let _entered = runtime.as_ref().map(tokio::runtime::Handle::enter);
+            let spawned = command.spawn();
+            drop((report_write, release_read));
+            spawned
+        });
+        let mut pid = [0u8; 4];
+        let reported = readable_within(report_read.as_raw_fd(), HOLD_LIMIT_MS)
+            && read_exact(report_read.as_raw_fd(), &mut pid);
+        drop(report_read);
+        let recorded = reported.then(|| lease.spawned(u32::from_ne_bytes(pid)));
+        if matches!(recorded, Some(Ok(()))) {
+            write_all(release_write.as_raw_fd(), &[1]);
+        }
+        drop(release_write);
+        let spawned = spawner
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+        match (recorded, spawned) {
+            (Some(Ok(())), Ok(child)) => Ok((child, lease)),
+            (Some(Err(refusal)), _) => Err(AgentError::Configuration(format!(
+                "opening refused: {}",
+                refusal.code
+            ))),
+            (_, Err(error)) => Err(transport(error)),
+            (None, Ok(_)) => Err(AgentError::Transport(
+                "the held child did not report its process".to_owned(),
+            )),
+        }
+    })
+}
+
+#[cfg(unix)]
+fn write_all(fd: libc::c_int, mut bytes: &[u8]) -> bool {
+    while !bytes.is_empty() {
+        // SAFETY: writes from a live slice to a descriptor the caller owns.
+        let wrote = unsafe { libc::write(fd, bytes.as_ptr().cast(), bytes.len()) };
+        if wrote > 0 {
+            bytes = &bytes[wrote as usize..];
+        } else if wrote < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+            continue;
+        } else {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether `fd` has something to read, or has closed, within `limit_ms`.
+#[cfg(unix)]
+fn readable_within(fd: libc::c_int, limit_ms: libc::c_int) -> bool {
+    let mut waiting = libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    loop {
+        // SAFETY: polls one live descriptor the caller owns.
+        let ready = unsafe { libc::poll(&mut waiting, 1, limit_ms) };
+        if ready < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+            continue;
+        }
+        return ready == 1;
+    }
+}
+
+#[cfg(unix)]
+fn read_exact(fd: libc::c_int, mut buffer: &mut [u8]) -> bool {
+    while !buffer.is_empty() {
+        // SAFETY: reads into a live slice from a descriptor the caller owns.
+        let read = unsafe { libc::read(fd, buffer.as_mut_ptr().cast(), buffer.len()) };
+        if read > 0 {
+            buffer = &mut buffer[read as usize..];
+        } else if read < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+            continue;
+        } else {
+            return false;
+        }
+    }
+    true
+}
+
+#[cfg(unix)]
+fn cloexec_pipe() -> io::Result<(std::os::fd::OwnedFd, std::os::fd::OwnedFd)> {
+    use std::os::fd::FromRawFd;
+    let mut ends = [0 as libc::c_int; 2];
+    #[cfg(any(target_os = "linux", target_os = "android", target_os = "freebsd"))]
+    // SAFETY: pipe2 writes two descriptors into the array it is given.
+    let made = unsafe { libc::pipe2(ends.as_mut_ptr(), libc::O_CLOEXEC) };
+    #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "freebsd")))]
+    // SAFETY: pipe writes two descriptors into the array it is given.
+    let made = unsafe {
+        let made = libc::pipe(ends.as_mut_ptr());
+        if made == 0 {
+            libc::fcntl(ends[0], libc::F_SETFD, libc::FD_CLOEXEC);
+            libc::fcntl(ends[1], libc::F_SETFD, libc::FD_CLOEXEC);
+        }
+        made
+    };
+    if made != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: both descriptors were just made and nothing else owns them.
+    let (read, write) = unsafe {
+        (
+            std::os::fd::OwnedFd::from_raw_fd(ends[0]),
+            std::os::fd::OwnedFd::from_raw_fd(ends[1]),
+        )
+    };
+    Ok((above_stdio(read)?, above_stdio(write)?))
+}
+
+/// `fd`, moved to a number above 2 if it is one of them: the child's standard
+/// streams are put on 0 to 2 before its hold runs, and would replace it.
+#[cfg(unix)]
+fn above_stdio(fd: std::os::fd::OwnedFd) -> io::Result<std::os::fd::OwnedFd> {
+    use std::os::fd::{AsRawFd, FromRawFd};
+    if fd.as_raw_fd() > 2 {
+        return Ok(fd);
+    }
+    // SAFETY: F_DUPFD_CLOEXEC makes a new descriptor at 3 or above for a live one.
+    let moved = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 3) };
+    if moved < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the descriptor was just made and nothing else owns it.
+    Ok(unsafe { std::os::fd::OwnedFd::from_raw_fd(moved) })
+}
+
 impl Drop for ProcessScope {
     fn drop(&mut self) {
         // A remote scope's control asks its host for a forced stop when it is

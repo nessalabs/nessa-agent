@@ -380,6 +380,79 @@ Phase 0 as built:
   handlers; `conversation.switchAgent` gains `account` in phase 2.
 - Fixture: the scripted agent says `${session.accountFolder}` back.
 
+Phase 1, first part, as built:
+
+- `agents::application::AgentAccounts` is the registry: `start` seeds each
+  agent's `default` and deletes every account folder with no row before the
+  gateway serves; `add` makes a folder account's folder before its row
+  commits and deletes only its own folder when the row is refused; a retry
+  with the same request id answers the first account, checked against what
+  the first attempt asked for (kept in its change record), so a rename in
+  between does not refuse it and a new label under the old id is refused.
+  Every add, rename and default chosen writes one change record (who asked,
+  their role and credential, what it was before and after, when) in the
+  same transaction as the change; a record that cannot be written rolls the
+  change back, so nothing answers success without its record. The command
+  runs on a blocking thread that finishes whether or not the caller is still
+  connected. Rows are scoped to the
+  caller (default plus their own) as an index only: whether a person may
+  add, see, rename or choose an account is the Cedar bundle in
+  `agents/infrastructure/accounts/cedar` (the owner manages their own;
+  anyone sees and chooses `default`; only an admin renames it). A label must
+  be free among the person's own rows and the agent's `default`. One person
+  adds at most `MAX_OWN_ACCOUNTS`. Writes need `conversation.write`, like a
+  person's other own settings.
+- Adapters: `SqliteAgentAccounts` (the store above, plus the
+  `agent_account_changes` record, only ever added to),
+  `DiskAccountFolders` (`accounts/<agent>/<id>/`, mode 0700),
+  `RandomAccountIds`.
+- Wire: `agentAccount.list`, `add`, `rename`, `setDefault`. `signIn` reads
+  `unknown` until the status checks land. `remove`, `signInCommand` and
+  `setKey` arrive with admission, launch identity and keys.
+- Stress step `agentAccounts`: adds, retry, taken label, stale rename,
+  default, and a restart that keeps the accounts and sweeps a folder with no
+  row.
+
+Phase 1, second part, as built:
+
+- The registry is the `OpeningGate` every agent launch asks
+  (`AccountGate`). The gate is asked once per process, not once per open:
+  the ACP binding calls its `ProcessAdmission` for each local process it
+  spawns, with `turn` for a session's harness and `erase` for the eraser,
+  so a harness started again inside one open is admitted again. An open that
+  restores a saved context is admitted as `resume`; warm-ups, reads,
+  deliveries and app calls are still admitted as `turn` until the
+  conversation service names its purpose in phase 2.
+- `admit` checks `admissible`, writes the process record and counts the
+  lease under one lock (`AtomicLease`). Sign-in is treated as yes until the
+  status checks land. The lease is the process's own: it is dropped when the
+  SDK's process scope is, after the process has ended or been killed.
+- The child is held after fork and before exec: it sends its pid to the
+  parent on one close-on-exec pipe and waits on another. The parent records
+  that pid as the process group, with the leader's start time, then writes
+  one byte to let it run. The spawn call waits for the child's exec, so it
+  runs on a thread of its own meanwhile. If the gateway dies first, or the
+  record is refused, the release pipe closes unwritten and the child fails
+  its start without running its program, so no account process runs that
+  its record does not name. Held starts run one at a time from fork to
+  exec, so no held child keeps another's release pipe open, and a child
+  that is not let run within 30 seconds fails its start too.
+- At start, before the folder sweep and before serving, every record another
+  gateway run wrote is read. A run id names the boot it ran in, so a record
+  from an earlier boot (or an unknown one) is only deleted: nothing it names
+  can still run. For a record of this boot, its group is ended (`killpg`,
+  `SIGKILL`) when the leader is still there with the recorded start time, or
+  when the leader has exited and a member of the group that started at or
+  after the leader still runs. A record whose start time could not be read
+  ends nothing. Then the record is deleted.
+- Not admitted yet: a harness started on another host (it runs with that
+  host's own sign-in and `default` only), Codex's own login and limit reads,
+  and Antigravity's usage read. Those arrive with the status checks and
+  launch identity.
+- Stress step `agentAccounts` also runs a chat, checks its harness has a
+  record naming a running group, kills the gateway with `SIGKILL`, and checks
+  the start ended that group and deleted the old run's records.
+
 Stress steps (one file each in `verification/desktop/scripts/stress-steps/`):
 `agentAccounts` (two folder accounts, each chat launches with its own folder,
 removal suspends an idle chat and waits for a running one, a harness from

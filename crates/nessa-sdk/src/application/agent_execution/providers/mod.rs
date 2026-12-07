@@ -62,6 +62,7 @@ mod native_hooks;
 mod open;
 mod operations;
 mod ports;
+mod process_admission;
 mod reports;
 mod session;
 mod steering;
@@ -105,6 +106,7 @@ pub use ports::{
     AgentProvider, CloseOutcome, ExecutionEventStream, NativeExecutionHandoff,
     OpenedProviderSession, ProviderSessionBackend,
 };
+pub use process_admission::ProcessAdmission;
 pub use reports::{
     CleanupFuture, CleanupReport, ExecutionReport, ExecutionReportSource, ObservationFailure,
     ObservationFailureCause, PromptUsage, ProviderExecutionFuture, ProviderExecutionReply,
