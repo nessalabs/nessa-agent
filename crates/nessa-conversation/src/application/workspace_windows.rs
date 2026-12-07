@@ -96,6 +96,7 @@ pub struct PublishedWindow {
 #[derive(Default)]
 pub struct WorkspaceWindows {
     next: AtomicU64,
+    focus_holds: AtomicU64,
     /// Counts publications across every connection, so the latest is known.
     published: AtomicU64,
     /// Numbers commands across every connection.
@@ -111,6 +112,8 @@ pub struct WorkspaceWindows {
 struct Publication {
     said: Option<Said>,
     window: Option<Arc<WorkspaceWindow>>,
+    focus_generation: u64,
+    focus_holds: HashMap<u64, Box<dyn Send>>,
     commands: mpsc::Sender<WindowCommand>,
     /// By command id: the window it was for, and its caller's answer.
     owed: HashMap<u64, (String, oneshot::Sender<WindowAnswer>)>,
@@ -144,6 +147,8 @@ impl WorkspaceWindows {
             Publication {
                 said: None,
                 window: None,
+                focus_generation: 0,
+                focus_holds: HashMap::new(),
                 commands,
                 owed: HashMap::new(),
             },
@@ -320,44 +325,112 @@ pub struct WindowFocus {
     id: u64,
 }
 
+/// The focused conversation and the publication that installed this focus.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FocusedConversation {
+    conversation: ConversationId,
+    generation: u64,
+}
+
+impl FocusedConversation {
+    pub fn conversation(&self) -> &ConversationId {
+        &self.conversation
+    }
+}
+
+fn focused(window: Option<&WorkspaceWindow>) -> Option<&ConversationId> {
+    let window = window?;
+    if window.showing() != &WindowShowing::Panes {
+        return None;
+    }
+    let pane = window
+        .columns()
+        .iter()
+        .flat_map(|column| column.panes())
+        .find(|pane| pane.focused())?;
+    match pane.content() {
+        PaneContent::Conversation(id) => Some(id),
+        _ => None,
+    }
+}
+
+/// Unregisters one view's hold. Window publication itself also retires holds.
+pub struct WindowFocusHold {
+    focus: WindowFocus,
+    generation: u64,
+    id: u64,
+}
+
+impl Drop for WindowFocusHold {
+    fn drop(&mut self) {
+        let mut windows = self.focus.windows.lock();
+        if let Some(publication) = windows
+            .get_mut(&self.focus.owner)
+            .and_then(|owned| owned.get_mut(&self.focus.id))
+            .filter(|publication| publication.focus_generation == self.generation)
+        {
+            publication.focus_holds.remove(&self.id);
+        }
+    }
+}
+
 impl WindowFocus {
-    /// The focused conversation while this slot's latest window shows its panes.
-    pub fn current(&self) -> Option<ConversationId> {
-        let windows = self.windows.lock();
-        let owned = windows.get(&self.owner)?;
+    fn current_in(&self, owned: &BTreeMap<u64, Publication>) -> Option<FocusedConversation> {
         let id = &owned.get(&self.id)?.said.as_ref()?.id;
         let latest = latest_windows(owned);
         let (slot, _, publication) = latest.get(id.as_str())?;
         if *slot != self.id {
             return None;
         }
-        let window = publication.window.as_ref()?;
-        if window.showing() != &WindowShowing::Panes {
-            return None;
-        }
-        let pane = window
-            .columns()
-            .iter()
-            .flat_map(|column| column.panes())
-            .find(|pane| pane.focused())?;
-        match pane.content() {
-            PaneContent::Conversation(id) => Some(id.clone()),
-            _ => None,
-        }
+        Some(FocusedConversation {
+            conversation: focused(publication.window.as_deref())?.clone(),
+            generation: publication.focus_generation,
+        })
+    }
+
+    /// The focused conversation while this slot's latest window shows its panes.
+    pub fn current(&self) -> Option<FocusedConversation> {
+        let windows = self.windows.lock();
+        self.current_in(windows.get(&self.owner)?)
     }
 
     /// The next focus different from `previous`, including withdrawal.
-    pub async fn changed(&self, previous: &Option<ConversationId>) -> Option<ConversationId> {
+    pub async fn changed(&self, previous: &Option<FocusedConversation>) {
         loop {
             let notified = self.windows.publications.notified();
             tokio::pin!(notified);
             notified.as_mut().enable();
-            let current = self.current();
-            if &current != previous {
-                return current;
+            if &self.current() != previous {
+                return;
             }
             notified.await;
         }
+    }
+
+    /// Installs the view's lease only for the current focus generation. This
+    /// slot drops the lease during focus publication, before a close or a
+    /// replacement becomes visible. The registration may outlive the lease.
+    pub fn hold<Lease: Send + 'static>(
+        &self,
+        focus: &FocusedConversation,
+        acquire: impl FnOnce() -> Option<Lease>,
+    ) -> Option<WindowFocusHold> {
+        let mut windows = self.windows.lock();
+        let owned = windows.get_mut(&self.owner)?;
+        if self.current_in(owned).as_ref() != Some(focus) {
+            return None;
+        }
+        let lease = acquire()?;
+        let id = self.windows.focus_holds.fetch_add(1, Ordering::Relaxed);
+        owned
+            .get_mut(&self.id)?
+            .focus_holds
+            .insert(id, Box::new(lease));
+        Some(WindowFocusHold {
+            focus: self.clone(),
+            generation: focus.generation,
+            id,
+        })
     }
 }
 
@@ -404,18 +477,28 @@ impl WindowSlot {
         // What a connection this window left behind holds is older than this:
         // forgotten, so it cannot read as open once this connection closes.
         for (slot, other) in owned.iter_mut() {
-            let older = other
-                .said
-                .as_ref()
-                .is_some_and(|said| said.id == id && said.revision < revision);
-            if *slot != self.id && older {
-                other.said = None;
-                other.window = None;
+            let Some(said) = other.said.as_ref() else {
+                continue;
+            };
+            if *slot != self.id && said.id == id && said.revision <= revision {
+                other.focus_generation = at;
+                other.focus_holds.clear();
+                if said.revision < revision {
+                    other.said = None;
+                    other.window = None;
+                }
             }
         }
         let publication = owned
             .get_mut(&self.id)
             .expect("a slot's place lives until the slot is dropped");
+        let same_window = publication.said.as_ref().is_some_and(|said| said.id == id);
+        if !same_window || focused(publication.window.as_deref()) != focused(window.as_ref()) {
+            publication.focus_generation = at;
+            // Dropping the hold may let an already admitted local commit
+            // finish. That commit does not acquire the window registry.
+            publication.focus_holds.clear();
+        }
         publication.said = Some(Said {
             id: id.to_owned(),
             revision,
