@@ -110,10 +110,9 @@ export function createDependencies(
   // steady wall timeline, so a countdown does not jump with an OS clock change.
   const now = options.now ?? monotonicWallClock()
   const describeAgents = () =>
-    void session
-      .get()
-      ?.agents.describe()
-      .then(learnAgents)
+    void Promise.resolve()
+      .then(() => session.get()?.agents.describe())
+      .then((described) => described && learnAgents(described))
       .catch(() => undefined)
   session.subscribe(describeAgents)
   describeAgents()
