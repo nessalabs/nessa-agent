@@ -3,21 +3,32 @@ set -eu
 
 delivered="${NESSA_BOOT_DELIVERED:-/home/user/.nessa/boot.env}"
 kept="${NESSA_BOOT_KEPT:-/etc/nessa/boot.env}"
+booted="$kept.booted"
 runner="${NESSA_RUNNER:-/usr/local/bin/nessa-sandbox-runner}"
 patience="${NESSA_BOOT_WAIT_SECONDS:-120}"
+folder="$(dirname "$delivered")"
 
-if [ ! -f "$kept" ]; then
+refuse() {
+  echo "nessa-sandbox-boot: $1" >&2
+  exit 1
+}
+
+if [ ! -e "$booted" ]; then
+  [ -e "$kept" ] && refuse "$kept is there without its first-boot mark"
   waited=0
   size=-1
   while :; do
-    now="$(stat -c %s "$delivered" 2>/dev/null || echo -1)"
+    if [ -L "$folder" ] || [ -L "$delivered" ]; then
+      refuse "the boot file or its folder is a link"
+    fi
+    now=-1
+    if [ -f "$delivered" ]; then
+      now="$(stat -c %s "$delivered")"
+    fi
     if [ "$now" -gt 0 ] && [ "$now" = "$size" ]; then
       break
     fi
-    if [ "$waited" -ge "$patience" ]; then
-      echo "nessa-sandbox-boot: no boot file at $delivered after ${patience}s" >&2
-      exit 1
-    fi
+    [ "$waited" -ge "$patience" ] && refuse "no boot file at $delivered after ${patience}s"
     size="$now"
     sleep 1
     waited=$((waited + 1))
@@ -26,12 +37,11 @@ if [ ! -f "$kept" ]; then
   (umask 077 && cp "$delivered" "$kept.new")
   chmod 0600 "$kept.new"
   mv "$kept.new" "$kept"
+  : > "$booted"
+  rm -f "$delivered"
 fi
-rm -f "$delivered"
-rmdir "$(dirname "$delivered")" 2>/dev/null || true
+[ -f "$kept" ] || refuse "$kept is gone; this sandbox cannot be trusted to start"
 
-set -a
 # shellcheck source=/dev/null
 . "$kept"
-set +a
 exec "$runner" "$@"
