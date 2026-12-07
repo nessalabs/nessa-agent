@@ -299,6 +299,7 @@ impl Leader {
             ),
             adopted: None,
             runs: Vec::new(),
+            timings: nessa_protocol::sandbox_runner::HelloTimings::default(),
         };
         self.admission.admit(&hello).await.map_err(failed)?;
         locked(&self.link.connected).insert(key.name());

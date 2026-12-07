@@ -93,6 +93,7 @@ struct Live {
     closing: Closer,
     snapshots: BTreeMap<String, oneshot::Sender<SnapshotAnswer>>,
     egress_revision: u64,
+    adopting_since: Option<tokio::time::Instant>,
 }
 
 #[derive(Default)]
@@ -216,15 +217,15 @@ impl RunnerHub {
                 .get(&key.sandbox)
                 .filter(|live| &live.key == key && live.connection == connection)
                 .ok_or(NotSent::NotConnected)?;
-            (live.admitted.clone(), live.allow.asked.clone())
+            (live.admitted.clone(), live.allow.read.clone())
         };
-        if let Ok(asks) = self.admission.asks(&admitted).await {
+        if let Ok(reading) = self.admission.reading(&admitted).await {
             let unmoved = self
                 .links()
                 .live
                 .get(&key.sandbox)
                 .filter(|live| &live.key == key && live.connection == connection)
-                .map(|live| live.allow.asked == held && held == asks);
+                .map(|live| live.allow.read == held && held == reading);
             match unmoved {
                 None => return Err(NotSent::NotConnected),
                 Some(true) => return Ok(()),
@@ -410,6 +411,7 @@ impl RunnerHub {
                 closing,
                 snapshots: BTreeMap::new(),
                 egress_revision: 0,
+                adopting_since: Some(nessa_timer::clock::now()),
             },
         );
         if let Some(replaced) = replaced {
@@ -667,6 +669,19 @@ impl RunnerHub {
                 reason: RefusedReason::ProtocolMismatch,
             })),
             other => {
+                if matches!(other, RunnerFrame::Adopted(_)) {
+                    let since = self
+                        .links()
+                        .live
+                        .get_mut(&admitted.key.sandbox)
+                        .filter(|live| live.key == admitted.key && live.connection == connection)
+                        .and_then(|live| live.adopting_since.take());
+                    if let Some(since) = since {
+                        let waited = nessa_timer::clock::now().duration_since(since);
+                        self.admission
+                            .adopted_after(u64::try_from(waited.as_millis()).unwrap_or(u64::MAX));
+                    }
+                }
                 self.frames.frame(&admitted.key, connection, other);
                 None
             }
