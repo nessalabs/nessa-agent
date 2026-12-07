@@ -193,6 +193,10 @@ pub(crate) struct AntigravityProfile {
 }
 
 impl AcpProfile for AntigravityProfile {
+    fn steer_outlives_cancel(&self) -> bool {
+        false
+    }
+
     fn errors(&self) -> &'static dyn ErrorReading {
         &Antigravity
     }
