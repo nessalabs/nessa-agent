@@ -305,6 +305,11 @@ fn spec_livepage_005_withdrawn_receipt() {
         captured.target() > baseline,
         "the held receipt must contain new records"
     );
+    assert_eq!(
+        captured.exchanges(),
+        1,
+        "one authenticated live page uses one request/reply after the binding is ready"
+    );
     assert_eq!(scoped_raw_rows_after(&cache_path, &scope, 0), original);
     gateway.revoke_record_pilot();
     let mut withdrawn = Vec::new();
