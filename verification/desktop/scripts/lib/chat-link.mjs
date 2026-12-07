@@ -3,6 +3,7 @@ import { once } from "node:events"
 
 export async function chatLink(port, { rttMs, megabits }) {
   const sockets = new Set()
+  let online = true
   let connections = 0
   const bytes = { toOrigin: 0, fromOrigin: 0 }
   function forward(source, destination, direction) {
@@ -51,6 +52,10 @@ export async function chatLink(port, { rttMs, megabits }) {
     })
   }
   const server = createServer({ allowHalfOpen: true }, (client) => {
+    if (!online) {
+      client.destroy()
+      return
+    }
     connections++
     const origin = connect({ host: "127.0.0.1", port, allowHalfOpen: true })
     for (const socket of [client, origin]) {
@@ -66,6 +71,10 @@ export async function chatLink(port, { rttMs, megabits }) {
   await once(server, "listening")
   return {
     address: "127.0.0.1:" + server.address().port,
+    setOnline(value) {
+      online = value
+      if (!online) for (const socket of sockets) socket.destroy()
+    },
     count: () => connections,
     active: () => sockets.size / 2,
     bytes: () => ({ ...bytes }),

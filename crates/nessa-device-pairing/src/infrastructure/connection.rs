@@ -17,7 +17,8 @@ use nessa_peer_gateways::application::{
 use nessa_protocol::clock::Clock;
 use nessa_protocol::pairing::socket::{
     begin_enrollment_phase, check_deadline, worker_fault, DeadlineError, DeadlineStream,
-    NativeDeadline, NativeWakeReport, WakeEndpoint, WakeEndpoints, NATIVE_CONNECTION_CAPACITY,
+    LiveRecordDeadline, NativeDeadline, NativeWakeReport, WakeEndpoint, WakeEndpoints,
+    NATIVE_CONNECTION_CAPACITY,
 };
 use nessa_protocol::pairing::{
     wire::{self, NativePairingRequest, NativeWireError, RecordCarrierOpen},
@@ -700,6 +701,16 @@ impl PendingRecordCarrier<'_> {
             io: io.into_transport(),
             permit,
         }))
+    }
+
+    /// Accept the same protected Product place and leave the enrollment
+    /// clock behind for an admitted, bounded LivePage exchange.
+    pub fn accept_live(
+        self,
+    ) -> Result<(SelectedRecordCarrier, LiveRecordDeadline), NativeConnectionError> {
+        let mut selected = self.accept()?;
+        let deadline = selected.0.io.stream_mut().begin_live_record_phase()?;
+        Ok((selected, deadline))
     }
 }
 
