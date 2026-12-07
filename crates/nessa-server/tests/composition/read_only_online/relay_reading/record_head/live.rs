@@ -327,3 +327,83 @@ fn spec_livepage_005_withdrawn_receipt() {
     );
     assert!(scoped_raw_rows_after(&cache_path, &scope, 0).is_empty());
 }
+
+#[test]
+fn spec_livepage_007_changed_grant_revision() {
+    use nessa_client_core::retained::{FollowRule, FOLLOW_KEEP_MAX};
+
+    let directory = tempfile::tempdir().unwrap();
+    let (mut gateway, device) =
+        Device::start_with(directory.path(), Gateway::start_direct_record_pilot);
+    let setup: Setup =
+        serde_json::from_slice(&std::fs::read(device.root.join("setup.json")).unwrap()).unwrap();
+    let conversation = ConversationId::new(&setup.conversation).unwrap();
+    let name = "retained-live-revision.sqlite3";
+    let mut cache = device.cache(name);
+    assert!(
+        completion::finish(|budget| device.read_for(&mut cache, device.address, None, budget, 8))
+            .unwrap()
+            .complete
+    );
+    let scope = cache
+        .held_joined_record_scope(&device.receiver, &conversation)
+        .unwrap()
+        .unwrap();
+    let cache_path = device.caches.join(name);
+    let rule = FollowRule::new(vec![conversation.to_string()], FOLLOW_KEEP_MAX).unwrap();
+    let access = || ReaderAccess {
+        role: ReaderRole::GrantedPeer,
+        address: device.address,
+        relay: None,
+        identity: &device.identity,
+        pin: device.pin,
+        credential: &device.credential,
+        receiver: &device.receiver,
+        access_epoch: device.access_epoch,
+        client_id: "live-grant-revision",
+    };
+    let stop = ReadStop::new();
+    let warm = cache.follow_grants(
+        access(),
+        &rule,
+        &stop,
+        WAIT,
+        1,
+        &mut Vec::new(),
+        |_| {},
+        |count| {
+            assert_eq!(count, 1);
+            stop.stop();
+        },
+    );
+    assert!(matches!(warm.0, Err(ReadFailure::Stopped)));
+    let original = scoped_raw_rows_after(&cache_path, &scope, 0);
+    gateway.commit_record_pilot();
+    let stale = cache
+        .capture_live_grant_for_test(access(), &scope, ReadStop::new(), WAIT)
+        .unwrap();
+    let first_target = stale.target();
+    cache.bump_live_grant_revision_for_test(&scope);
+    assert_eq!(stale.publish(&mut cache, &ReadStop::new()), Ok(false));
+    assert_eq!(scoped_raw_rows_after(&cache_path, &scope, 0), original);
+
+    gateway.commit_record_pilot();
+    let fresh = cache
+        .capture_live_grant_for_test(access(), &scope, ReadStop::new(), WAIT)
+        .unwrap();
+    let second_target = fresh.target();
+    assert!(second_target > first_target);
+    assert_eq!(fresh.publish(&mut cache, &ReadStop::new()), Ok(true));
+    let RetainedTranscript::Retained(view) = cache
+        .transcript_view(
+            &device.receiver,
+            scope.origin().as_str(),
+            &conversation,
+            Uuid::nil(),
+        )
+        .unwrap()
+    else {
+        panic!("the revised grant must still have a readable transcript");
+    };
+    assert_eq!(view.progress().downloaded(), second_target);
+}

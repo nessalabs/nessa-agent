@@ -24,12 +24,14 @@ pub(in crate::retained) struct GrantLiveSchedule {
     selection: GrantLiveSelection,
     worker: Option<GrantLiveWorker>,
     retry_at_ms: Option<u64>,
-    accepted: bool,
+    blocked: Option<ReadFailure>,
 }
 
 impl GrantLiveSchedule {
     pub(in crate::retained) fn owns(&self, conversation: &str) -> bool {
-        self.accepted && self.selects(conversation)
+        self.selects(conversation)
+            && (self.worker.as_ref().is_some_and(|worker| worker.accepted)
+                || self.blocked.is_some())
     }
 
     pub(in crate::retained) fn selects(&self, conversation: &str) -> bool {
@@ -39,6 +41,13 @@ impl GrantLiveSchedule {
     pub(in crate::retained) fn retire(&mut self) {
         self.worker = None;
         self.retry_at_ms = None;
+        self.blocked = Some(ReadFailure::Refused);
+    }
+
+    fn finish_attempt(&mut self, error: ReadFailure, now: u64) {
+        let accepted = self.worker.take().is_some_and(|worker| worker.accepted);
+        self.retry_at_ms = (error == ReadFailure::Unreachable).then(|| now.saturating_add(500));
+        self.blocked = (accepted && error != ReadFailure::Unreachable).then_some(error);
     }
 }
 
@@ -70,7 +79,7 @@ impl RetainedCache {
                 selection: selected,
                 worker: None,
                 retry_at_ms: Some(self.clock.elapsed_ms()),
-                accepted: false,
+                blocked: None,
             });
         }
         let Some(running) = schedule.as_mut() else {
@@ -95,16 +104,10 @@ impl RetainedCache {
         }
         if let Some(worker) = running.worker.as_mut() {
             match worker.tick(self, &running.selection.scope, &running.selection.lifetime) {
-                Ok(advanced) => {
-                    self.progressed |= advanced;
-                    running.accepted |= worker.accepted;
-                }
+                Ok(advanced) => self.progressed |= advanced,
                 Err(error) => {
                     tracing::debug!(?error, "selected retained live route ended");
-                    running.retire();
-                    if error == ReadFailure::Unreachable {
-                        running.retry_at_ms = Some(self.clock.elapsed_ms().saturating_add(500));
-                    }
+                    running.finish_attempt(error, self.clock.elapsed_ms());
                 }
             }
         }
@@ -333,6 +336,28 @@ impl RetainedCache {
 
     #[cfg(feature = "test-support")]
     #[doc(hidden)]
+    pub fn bump_live_grant_revision_for_test(&mut self, scope: &Scope) {
+        let receiver = scope.receiver().as_str();
+        let (incarnation, position) = self.cache.grant_cursor(receiver).unwrap().unwrap();
+        let (chat, rights, revision) = self
+            .cache
+            .grant_present(receiver)
+            .unwrap()
+            .into_iter()
+            .find(|(chat, _, _)| chat == scope.stream().as_str())
+            .unwrap();
+        self.cache
+            .commit_grant_entries(
+                receiver,
+                &incarnation,
+                position + 1,
+                &[(chat, false, Some(rights), revision + 1)],
+            )
+            .unwrap();
+    }
+
+    #[cfg(feature = "test-support")]
+    #[doc(hidden)]
     pub fn capture_live_grant_for_test(
         &mut self,
         access: ReaderAccess<'_>,
@@ -389,7 +414,7 @@ impl RetainedCache {
             return Err(ReadFailure::Refused);
         };
         if revision != pending.grant_revision || saved != pending.saved {
-            return Err(ReadFailure::Refused);
+            return Ok(false);
         }
         let expected = Checkpoint::new(saved.scope, saved.downloaded);
         let refused = Cell::new(false);
@@ -438,3 +463,7 @@ impl RetainedCache {
         Ok(position.is_some())
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/retained/grant_live.rs"]
+mod tests;
