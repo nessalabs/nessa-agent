@@ -162,7 +162,8 @@ export const probes = [
     document,
     name: "Witness: the gateway serves while a group from before the restart is not yet confirmed gone",
     expectedRules: ["Witness"],
-    mutate: (spec) => witness(spec, '~(crashes = 1 /\\ ~starting /\\ lpc[Eraser] = "Lost")'),
+    mutate: (spec) =>
+      witness(spec, '~(crashes = 1 /\\ ~starting /\\ lpc[Eraser] = "Lost")'),
   },
   {
     document,
