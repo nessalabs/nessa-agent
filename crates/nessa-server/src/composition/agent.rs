@@ -61,8 +61,8 @@ use nessa_sdk::{
         model_metadata::{entities::ModelMetadata, value_objects::ImageInputLimits},
     },
     infrastructure::{
-        kiro_acp::sessions::KiroAcpProvider, model_metadata_json::load_catalog,
-        opencode_acp::sessions::OpencodeAcpProvider,
+        acp::vendors::kiro::sessions::KiroAcpProvider,
+        acp::vendors::opencode::sessions::OpencodeAcpProvider, model_metadata_json::load_catalog,
     },
 };
 use serde::{Deserialize, Deserializer};
@@ -1137,11 +1137,11 @@ pub(super) mod build {
         },
         infrastructure::{
             acp::sessions::{AcpConfig, McpServerList, StandInSessions},
-            claude_acp::sessions::ClaudeAcpProvider,
+            acp::vendors::claude::sessions::ClaudeAcpProvider,
+            acp::vendors::codex::sessions::CodexAcpProvider,
+            acp::vendors::kiro::sessions::KiroAcpProvider,
+            acp::vendors::opencode::sessions::OpencodeAcpProvider,
             clock::RuntimeClock,
-            codex_acp::sessions::CodexAcpProvider,
-            kiro_acp::sessions::KiroAcpProvider,
-            opencode_acp::sessions::OpencodeAcpProvider,
         },
     };
     use std::{collections::BTreeMap, ffi::OsString, path::PathBuf, sync::Arc};

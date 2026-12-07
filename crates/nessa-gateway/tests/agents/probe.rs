@@ -13,7 +13,7 @@
 use super::*;
 use crate::agents::application::{AgentCredential, AgentCredentialFailure, AgentCredentialKind};
 #[cfg(unix)]
-use crate::agents::infrastructure::credentialed_claude::credential_environment;
+use crate::agents::infrastructure::vendors::claude::credentialed::credential_environment;
 use std::collections::BTreeMap;
 #[cfg(unix)]
 use std::ffi::{OsStr, OsString};

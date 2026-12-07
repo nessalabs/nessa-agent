@@ -2,12 +2,12 @@
 //! keychain effects live here; what the answers mean does not.
 //!
 //! ```text
-//!   local.rs  ──asks──▶  claude.rs ─┐
-//!      │  (order of sources,  codex.rs ─┴─▶ credentials.rs
+//!   local.rs  ──asks──▶  vendors/claude/probe ─┐
+//!      │  (order of sources,  vendors/codex ─┴─▶ credentials.rs
 //!      │   what an unanswered  (each vendor's      (what a credential
 //!      │   source means)        own conventions)    variable and file are)
 //!      └──────────────reads a named file through────────▶
-//!   credentialed_claude.rs ──reads──▶ agent_credentials.rs ──▶ keychain
+//!   vendors/claude/credentialed.rs ──reads──▶ agent_credentials.rs ──▶ keychain
 //!   native_hooks.rs ──writes──▶ native-hooks.json and audit/native-hooks
 //! ```
 //!
@@ -24,17 +24,14 @@ mod agent_credentials;
 #[cfg(target_os = "macos")]
 mod agent_credentials_macos;
 mod caller_kinds;
-mod claude;
-mod codex;
-#[cfg(unix)]
-mod credentialed_claude;
-mod credentials;
+pub(in crate::agents) mod credentials;
 mod launched_credentials;
 mod local;
 mod native_hooks;
-pub use agent_credentials::LocalAgentCredentials;
+pub(crate) mod vendors;
 #[cfg(unix)]
-pub use credentialed_claude::CredentialedClaudeProvider;
+pub use vendors::claude::credentialed::CredentialedClaudeProvider;
+pub use agent_credentials::LocalAgentCredentials;
 pub use launched_credentials::LaunchedAgentCredentials;
 pub use local::{AgentLaunchFiles, LocalAgentProbe};
 pub use native_hooks::NativeHooksPreferences;

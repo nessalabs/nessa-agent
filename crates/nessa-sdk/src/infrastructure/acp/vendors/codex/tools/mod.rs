@@ -21,5 +21,5 @@
 //!
 //! These descriptions confer no access authority; shared ACP permission handling
 //! delivers the caller's domain-validated choice. Regressions live under
-//! `tests/infrastructure/codex_acp/tools/wire.rs`, registered privately by wire.
-pub(in crate::infrastructure::codex_acp) mod wire;
+//! `tests/infrastructure/acp/vendors/codex/tools/wire.rs`, registered privately by wire.
+pub(in crate::infrastructure::acp::vendors::codex) mod wire;

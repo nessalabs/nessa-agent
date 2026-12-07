@@ -8,7 +8,8 @@ use crate::agents::application::{
     AgentCredentialSource, AgentProbe, AgentProbeEvidence, ProbeFailure,
 };
 use crate::agents::domain::SignInVersion;
-use crate::agents::infrastructure::{claude, codex, credentials};
+use crate::agents::infrastructure::credentials;
+use crate::agents::infrastructure::vendors::{claude::probe as claude, codex};
 use nessa_protocol::agents::AgentId;
 use sha2::{Digest, Sha256};
 

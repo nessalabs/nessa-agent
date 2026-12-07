@@ -52,7 +52,7 @@ export const RECORDED_TOOL = "show_chart"
 export function recording(agent) {
   const file = join(
     repoRoot,
-    `crates/nessa-sdk/tests/infrastructure/${agent}_acp/tools/fixtures/mcp_live_frames.json`,
+    `crates/nessa-sdk/tests/infrastructure/acp/vendors/${agent}/tools/fixtures/mcp_live_frames.json`,
   )
   return JSON.parse(readFileSync(file, "utf8"))
 }

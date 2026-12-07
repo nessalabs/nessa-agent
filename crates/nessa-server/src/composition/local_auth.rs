@@ -125,9 +125,10 @@ use nessa_sdk::infrastructure::session_storage::{InMemoryStorage, SqliteOwnershi
 use nessa_sdk::{
     application::agent_execution::providers::{ApprovalMode, ApprovalModeChoice},
     infrastructure::{
-        claude_acp::sessions::ClaudeAcpProvider, codex_acp::sessions::CodexAcpProvider,
-        kiro_acp::sessions::KiroAcpProvider, model_metadata_json::load_catalog,
-        opencode_acp::sessions::OpencodeAcpProvider,
+        acp::vendors::claude::sessions::ClaudeAcpProvider,
+        acp::vendors::codex::sessions::CodexAcpProvider,
+        acp::vendors::kiro::sessions::KiroAcpProvider,
+        acp::vendors::opencode::sessions::OpencodeAcpProvider, model_metadata_json::load_catalog,
     },
 };
 use nessa_sync::replication::domain::Id as RecordId;

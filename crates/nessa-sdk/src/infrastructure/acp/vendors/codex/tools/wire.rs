@@ -38,7 +38,7 @@ const MAX_STREAMED_OUTPUT_BYTES: usize = 1024 * 1024;
 /// permission request arrives carrying neither reliably: a sparse MCP approval
 /// carries a tool call identifier, a kind, and a status.
 #[derive(Clone)]
-pub(in crate::infrastructure::codex_acp) struct ObservedTool {
+pub(in crate::infrastructure::acp::vendors::codex) struct ObservedTool {
     /// The provider's own tool name, when it gave one.
     name: Option<String>,
     /// The first ACP kind this tool call was seen with, already validated by the
@@ -66,22 +66,25 @@ pub(in crate::infrastructure::codex_acp) struct ObservedTool {
 
 /// Execution-scoped provider observations and their retained input accounting.
 #[derive(Clone, Default)]
-pub(in crate::infrastructure::codex_acp) struct ObservedTools {
+pub(in crate::infrastructure::acp::vendors::codex) struct ObservedTools {
     entries: HashMap<String, ObservedTool>,
     input_bytes: usize,
 }
 impl ObservedTools {
-    pub(in crate::infrastructure::codex_acp) fn clear(&mut self) {
+    pub(in crate::infrastructure::acp::vendors::codex) fn clear(&mut self) {
         self.entries.clear();
         self.input_bytes = 0;
     }
 
-    pub(in crate::infrastructure::codex_acp) fn traced_name(&self, id: &str) -> Option<String> {
+    pub(in crate::infrastructure::acp::vendors::codex) fn traced_name(
+        &self,
+        id: &str,
+    ) -> Option<String> {
         let tool = self.entries.get(id)?;
         tool.name.clone().or_else(|| tool.kind.clone())
     }
 
-    pub(in crate::infrastructure::codex_acp) fn traced_arguments(
+    pub(in crate::infrastructure::acp::vendors::codex) fn traced_arguments(
         &self,
         id: &str,
     ) -> Option<String> {
@@ -506,7 +509,7 @@ fn mcp_result(value: &Value, mcp: bool) -> Result<Option<Vec<ToolContent>>, Agen
     Ok(Some(content))
 }
 
-pub(in crate::infrastructure::codex_acp) fn tool_call(
+pub(in crate::infrastructure::acp::vendors::codex) fn tool_call(
     value: &Value,
     tools: &mut ObservedTools,
 ) -> Result<ToolCallUpdate, AgentError> {
@@ -593,7 +596,7 @@ pub(in crate::infrastructure::codex_acp) fn tool_call(
 /// A kind such as `execute` is every shell command. A project rule needs the
 /// harness's own tool name (`exec_command`, an MCP tool). The kind remains
 /// the review's name when nothing more specific was given.
-pub(in crate::infrastructure::codex_acp) fn names_a_tool(
+pub(in crate::infrastructure::acp::vendors::codex) fn names_a_tool(
     request: &Value,
     tools: &ObservedTools,
 ) -> bool {
@@ -632,7 +635,7 @@ fn review_name(tool: &Value, observed: Option<&ObservedTool>) -> Result<String, 
     }
 }
 
-pub(in crate::infrastructure::codex_acp) fn permission_input(
+pub(in crate::infrastructure::acp::vendors::codex) fn permission_input(
     request: &Value,
     tools: &ObservedTools,
 ) -> Result<ToolReviewInput, AgentError> {
@@ -674,9 +677,9 @@ pub(in crate::infrastructure::codex_acp) fn permission_input(
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/infrastructure/codex_acp/tools/wire.rs"]
+#[path = "../../../../../../tests/infrastructure/acp/vendors/codex/tools/wire.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "../../../../tests/infrastructure/codex_acp/tools/gen_ai.rs"]
+#[path = "../../../../../../tests/infrastructure/acp/vendors/codex/tools/gen_ai.rs"]
 mod gen_ai;

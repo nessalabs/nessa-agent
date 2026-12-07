@@ -20,7 +20,7 @@ use nessa_sdk::domain::agent_execution::prompts::{
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_sdk::domain::common::value_objects::TokenLimits;
 use nessa_sdk::domain::model_metadata::entities::ModelMetadata;
-use nessa_sdk::infrastructure::claude_acp::sessions::ClaudeAcpProvider;
+use nessa_sdk::infrastructure::acp::vendors::claude::sessions::ClaudeAcpProvider;
 use nessa_sdk::infrastructure::model_metadata_json::load_catalog;
 use nessa_sdk::infrastructure::session_storage::RecordStorage;
 use nessa_sdk::infrastructure::{acp::sessions::AcpConfig, clock::RuntimeClock};

@@ -40,7 +40,7 @@ const CREDENTIALS_FILE: &str = ".credentials.json";
 /// `CLAUDE_CONFIG_DIR` when it is set, because that is what Claude Code obeys;
 /// otherwise `~/.claude`, its default. A host with neither leaves nowhere to
 /// look, which the caller reports as a question it could not ask.
-pub(super) fn credentials_path() -> Option<PathBuf> {
+pub(in crate::agents) fn credentials_path() -> Option<PathBuf> {
     credentials::config_directory("CLAUDE_CONFIG_DIR", ".claude")
         .map(|directory| directory.join(CREDENTIALS_FILE))
 }
@@ -77,7 +77,7 @@ const KEYCHAIN_DEADLINE: Duration = Duration::from_secs(3);
 /// exit never ends, and it is reported as a sign-in this machine would not
 /// confirm, never as one that is absent.
 #[cfg(target_os = "macos")]
-pub(super) fn keychain_sign_in() -> Result<bool, ProbeFailure> {
+pub(in crate::agents) fn keychain_sign_in() -> Result<bool, ProbeFailure> {
     let mut child = match Command::new("/usr/bin/security")
         .args(["find-generic-password", "-s", KEYCHAIN_SERVICE])
         .stdin(Stdio::null())
@@ -102,14 +102,14 @@ pub(super) fn keychain_sign_in() -> Result<bool, ProbeFailure> {
 /// A host with no keychain has already given its whole answer in the file and
 /// the environment, so this is a real no rather than a failure to look.
 #[cfg(not(target_os = "macos"))]
-pub(super) fn keychain_sign_in() -> Result<bool, ProbeFailure> {
+pub(in crate::agents) fn keychain_sign_in() -> Result<bool, ProbeFailure> {
     Ok(false)
 }
 
 /// The keychain item's modified date, which changes when Claude Code writes a
 /// new sign-in. Read from the item's attributes, never its data.
 #[cfg(target_os = "macos")]
-pub(super) fn keychain_version() -> Option<String> {
+pub(in crate::agents) fn keychain_version() -> Option<String> {
     use std::io::Read;
     let mut child = Command::new("/usr/bin/security")
         .args(["find-generic-password", "-s", KEYCHAIN_SERVICE])
@@ -129,13 +129,13 @@ pub(super) fn keychain_version() -> Option<String> {
 
 /// No keychain, so no keychain item to date.
 #[cfg(not(target_os = "macos"))]
-pub(super) fn keychain_version() -> Option<String> {
+pub(in crate::agents) fn keychain_version() -> Option<String> {
     None
 }
 
 /// The `mdat` line of `security find-generic-password` attribute output.
 #[cfg(any(test, target_os = "macos"))]
-pub(super) fn modified_attribute(attributes: &str) -> Option<String> {
+pub(in crate::agents) fn modified_attribute(attributes: &str) -> Option<String> {
     attributes
         .lines()
         .map(str::trim)

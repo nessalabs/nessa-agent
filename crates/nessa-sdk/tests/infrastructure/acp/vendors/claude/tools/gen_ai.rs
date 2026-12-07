@@ -6,7 +6,7 @@ use crate::application::agent_execution::traces::{
 };
 use crate::infrastructure::acp::executions::usage::reported_usage;
 use crate::infrastructure::acp::profile::AcpProfile;
-use crate::infrastructure::claude_acp::sessions::profile::ClaudeProfile;
+use crate::infrastructure::acp::vendors::claude::sessions::profile::ClaudeProfile;
 use serde_json::json;
 use std::collections::HashMap;
 use std::time::Duration;

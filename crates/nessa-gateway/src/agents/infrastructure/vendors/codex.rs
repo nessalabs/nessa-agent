@@ -55,7 +55,7 @@ const CREDENTIALS_FILE: &str = "auth.json";
 /// `CODEX_HOME` when it is set, because that is what Codex obeys; otherwise
 /// `~/.codex`, its default. A host with neither leaves nowhere to look, which
 /// the caller reports as a question it could not ask.
-pub(super) fn credentials_path() -> Option<PathBuf> {
+pub(in crate::agents) fn credentials_path() -> Option<PathBuf> {
     credentials::config_directory("CODEX_HOME", ".codex").map(|home| home.join(CREDENTIALS_FILE))
 }
 
@@ -100,7 +100,7 @@ const SIGN_IN_DEADLINE: Duration = Duration::from_secs(5);
 /// is reported as a question this machine did not answer rather than as a
 /// sign-in ruled out. Nothing here handles a credential; the answer is a status
 /// code.
-pub(super) fn sign_in_status(
+pub(in crate::agents) fn sign_in_status(
     command: &Path,
     entry: &Path,
     environment: &BTreeMap<OsString, OsString>,
@@ -144,7 +144,7 @@ pub(super) fn sign_in_status(
 }
 
 #[cfg(test)]
-#[path = "../../../tests/agents/codex.rs"]
+#[path = "../../../../tests/agents/codex.rs"]
 mod tests;
 
 /// Keep the root unreaped until signaling its restricted, non-detaching group.

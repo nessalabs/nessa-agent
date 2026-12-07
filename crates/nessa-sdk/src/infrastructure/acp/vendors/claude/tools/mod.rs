@@ -17,5 +17,5 @@
 //! `McpTool` where none or two fit. These descriptions confer no access authority;
 //! shared ACP permission handling delivers the caller's domain-validated choice.
 //! Schema and sparse-update regressions live under
-//! `tests/infrastructure/claude_acp/tools/wire.rs`, registered privately by wire.
-pub(in crate::infrastructure::claude_acp) mod wire;
+//! `tests/infrastructure/acp/vendors/claude/tools/wire.rs`, registered privately by wire.
+pub(in crate::infrastructure::acp::vendors::claude) mod wire;

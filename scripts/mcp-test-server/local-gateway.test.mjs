@@ -460,7 +460,7 @@ const toolSearchTurn = JSON.parse(
   readFileSync(
     join(
       repoRoot,
-      "crates/nessa-sdk/tests/infrastructure/codex_acp/tools/fixtures/mcp_live_frames.json",
+      "crates/nessa-sdk/tests/infrastructure/acp/vendors/codex/tools/fixtures/mcp_live_frames.json",
     ),
     "utf8",
   ),

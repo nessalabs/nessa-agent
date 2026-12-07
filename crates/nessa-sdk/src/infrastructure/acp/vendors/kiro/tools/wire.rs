@@ -12,7 +12,7 @@ const MAX_TOOLS: usize = 4096;
 const MAX_TOOL_NAME_BYTES: usize = 64;
 
 #[derive(Clone, Default)]
-pub(in crate::infrastructure::kiro_acp) struct ObservedTool {
+pub(in crate::infrastructure::acp::vendors::kiro) struct ObservedTool {
     name: Option<KiroToolName>,
 }
 
@@ -64,7 +64,7 @@ fn tool_name(value: &Value) -> Result<Option<KiroToolName>, AgentError> {
     }))
 }
 
-pub(in crate::infrastructure::kiro_acp) fn tool_call(
+pub(in crate::infrastructure::acp::vendors::kiro) fn tool_call(
     value: &Value,
     tools: &mut HashMap<String, ObservedTool>,
 ) -> Result<ToolCallUpdate, AgentError> {
@@ -84,7 +84,7 @@ pub(in crate::infrastructure::kiro_acp) fn tool_call(
     })
 }
 
-pub(in crate::infrastructure::kiro_acp) fn permission_input(
+pub(in crate::infrastructure::acp::vendors::kiro) fn permission_input(
     request: &Value,
     tools: &HashMap<String, ObservedTool>,
 ) -> Result<ToolReviewInput, AgentError> {
@@ -107,5 +107,5 @@ pub(in crate::infrastructure::kiro_acp) fn permission_input(
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/infrastructure/kiro_acp/tools/wire.rs"]
+#[path = "../../../../../../tests/infrastructure/acp/vendors/kiro/tools/wire.rs"]
 mod tests;

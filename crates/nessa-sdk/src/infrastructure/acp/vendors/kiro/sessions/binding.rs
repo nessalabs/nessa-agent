@@ -91,7 +91,7 @@ impl KiroAcpProvider {
     ///         common::value_objects::TokenLimits,
     ///         model_metadata::entities::ModelMetadata,
     ///     },
-    ///     infrastructure::kiro_acp::sessions::KiroAcpProvider,
+    ///     infrastructure::acp::vendors::kiro::sessions::KiroAcpProvider,
     /// };
     ///
     /// let text = ModalitiesDto { text: true, image: false, audio: false };

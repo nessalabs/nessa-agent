@@ -43,7 +43,7 @@ const MAX_TOOLS: usize = 4096;
 /// that case cannot be rescued is documented there, and it is the rule above
 /// holding rather than bending.
 #[derive(Clone)]
-pub(in crate::infrastructure::opencode_acp) struct ObservedTool {
+pub(in crate::infrastructure::acp::vendors::opencode) struct ObservedTool {
     kind: Option<String>,
 }
 
@@ -68,7 +68,7 @@ fn accepted_kind(value: &Value) -> Option<String> {
 /// interpret. Assumed, not observed — a tool call only happens during a model
 /// turn, and none could be run here. What is added is the retention, which is
 /// what makes a later permission request answerable.
-pub(in crate::infrastructure::opencode_acp) fn tool_call(
+pub(in crate::infrastructure::acp::vendors::opencode) fn tool_call(
     value: &Value,
     tools: &mut HashMap<String, ObservedTool>,
 ) -> Result<ToolCallUpdate, AgentError> {
@@ -133,7 +133,7 @@ pub(in crate::infrastructure::opencode_acp) fn tool_call(
 /// What would rescue it is the permission's category, which upstream knows and
 /// ACP does not carry. Until something does, `other` has no reviewable
 /// identity and saying so is the honest answer.
-pub(in crate::infrastructure::opencode_acp) fn permission_input(
+pub(in crate::infrastructure::acp::vendors::opencode) fn permission_input(
     request: &Value,
     tools: &HashMap<String, ObservedTool>,
 ) -> Result<ToolReviewInput, AgentError> {
@@ -165,5 +165,5 @@ pub(in crate::infrastructure::opencode_acp) fn permission_input(
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/infrastructure/opencode_acp/tools/wire.rs"]
+#[path = "../../../../../../tests/infrastructure/acp/vendors/opencode/tools/wire.rs"]
 mod tests;

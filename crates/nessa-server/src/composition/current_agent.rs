@@ -43,7 +43,8 @@ use nessa_sdk::application::agent_execution::providers::{
     ApprovalMode, ExecutableUseGuard, ExecutableUseSnapshot, UserImageSource,
 };
 use nessa_sdk::infrastructure::{
-    claude_acp::sessions::ClaudeAcpProvider, codex_acp::sessions::CodexAcpProvider,
+    acp::vendors::claude::sessions::ClaudeAcpProvider,
+    acp::vendors::codex::sessions::CodexAcpProvider,
 };
 use tokio::sync::Semaphore;
 

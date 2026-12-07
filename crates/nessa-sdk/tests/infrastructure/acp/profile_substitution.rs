@@ -32,8 +32,8 @@ use crate::domain::effective_capabilities::value_objects::{
 };
 use crate::domain::model_metadata::entities::ModelMetadata;
 use crate::domain::model_metadata::value_objects::{EffortLevel, Modalities, ModelFeatures};
-use crate::infrastructure::claude_acp::sessions::profile::ClaudeProfile;
-use crate::infrastructure::claude_acp::sessions::ClaudeAcpProvider;
+use crate::infrastructure::acp::vendors::claude::sessions::profile::ClaudeProfile;
+use crate::infrastructure::acp::vendors::claude::sessions::ClaudeAcpProvider;
 use crate::infrastructure::json_rpc::protocol;
 use crate::infrastructure::process::{DirectoryCleanupStep, ProcessScope};
 use serde_json::{json, Value};

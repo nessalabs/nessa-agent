@@ -32,7 +32,7 @@ use nessa_sdk::{
         effective_capabilities::value_objects::EffectiveCapabilities,
         model_metadata::{entities::ModelMetadata, value_objects::EffortLevel},
     },
-    infrastructure::{acp::sessions::AcpConfig, claude_acp::sessions::ClaudeAcpProvider},
+    infrastructure::{acp::sessions::AcpConfig, acp::vendors::claude::sessions::ClaudeAcpProvider},
 };
 
 use crate::agents::application::{
@@ -306,7 +306,7 @@ async fn read_credential_environment(
     .map_err(credential_open_failure)
 }
 
-pub(super) fn credential_environment(
+pub(crate) fn credential_environment(
     mut environment: BTreeMap<OsString, OsString>,
     source: &dyn AgentCredentialSource,
 ) -> Result<BTreeMap<OsString, OsString>, AgentCredentialFailure> {

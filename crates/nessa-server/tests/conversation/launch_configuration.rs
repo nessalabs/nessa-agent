@@ -27,7 +27,7 @@ use nessa_sdk::domain::{
 };
 use nessa_sdk::infrastructure::{
     acp::sessions::{McpServerList, StandInSessions},
-    claude_acp::sessions::ClaudeAcpProvider,
+    acp::vendors::claude::sessions::ClaudeAcpProvider,
 };
 use std::{
     collections::{BTreeMap, HashMap},

@@ -33,7 +33,7 @@ use std::collections::HashMap;
 /// list uses the canonical names so its text and its effective boundary agree.
 /// A name added here must be checked against that normalization: this list and
 /// the harness must deny the same set for admission to be open safely.
-pub(in crate::infrastructure::claude_acp) const DISALLOWED_TOOLS: &[&str] = &[
+pub(in crate::infrastructure::acp::vendors::claude) const DISALLOWED_TOOLS: &[&str] = &[
     // Execution Nessa does not own.
     "Bash",
     "TaskOutput",
@@ -58,7 +58,7 @@ pub(in crate::infrastructure::claude_acp) const DISALLOWED_TOOLS: &[&str] = &[
     "SendFeedback",
 ];
 /// The namespace the harness gives every tool of a configured MCP server.
-pub(in crate::infrastructure::claude_acp) const MCP_NAMESPACE: &str = "mcp__";
+pub(in crate::infrastructure::acp::vendors::claude) const MCP_NAMESPACE: &str = "mcp__";
 fn bounded_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 128
@@ -116,7 +116,7 @@ fn names_tool_of(name: &str, prefix: &str) -> bool {
     name.starts_with(prefix) && name.len() > prefix.len()
 }
 /// What separates the server from the tool in a harness MCP tool name.
-pub(in crate::infrastructure::claude_acp) const MCP_SEPARATOR: &str = "__";
+pub(in crate::infrastructure::acp::vendors::claude) const MCP_SEPARATOR: &str = "__";
 /// What this binding knows about one tool call it has observed.
 ///
 /// A call it will not put to a host is still a call the agent made, and the
@@ -130,7 +130,7 @@ pub(in crate::infrastructure::claude_acp) const MCP_SEPARATOR: &str = "__";
 /// that asks for the review. Forgetting that input declined the review as
 /// unreadable and, because the sparse request also omitted the name, unnamed.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(in crate::infrastructure::claude_acp) enum ObservedTool {
+pub(in crate::infrastructure::acp::vendors::claude) enum ObservedTool {
     /// A name this binding will put to a host, retained for the review.
     Reviewable {
         name: String,
@@ -180,7 +180,7 @@ impl ObservedTool {
 /// How much original tool input one execution may retain for later reviews.
 const MAX_RETAINED_INPUT_BYTES: usize = 1024 * 1024;
 
-pub(in crate::infrastructure::claude_acp) fn retained_tool_name(
+pub(in crate::infrastructure::acp::vendors::claude) fn retained_tool_name(
     names: &HashMap<String, ObservedTool>,
     id: &str,
 ) -> Option<String> {
@@ -190,7 +190,7 @@ pub(in crate::infrastructure::claude_acp) fn retained_tool_name(
         .map(str::to_owned)
 }
 
-pub(in crate::infrastructure::claude_acp) fn retained_tool_arguments(
+pub(in crate::infrastructure::acp::vendors::claude) fn retained_tool_arguments(
     names: &HashMap<String, ObservedTool>,
     id: &str,
 ) -> Option<String> {
@@ -205,7 +205,7 @@ pub(in crate::infrastructure::claude_acp) fn retained_tool_arguments(
 /// A finished call clears the review cache inside [`tool_call`]. The trace
 /// still records input this frame carried. An omitted or unusable value is
 /// `None`, so the caller does not invent arguments from the cache.
-pub(in crate::infrastructure::claude_acp) fn frame_trace_arguments(
+pub(in crate::infrastructure::acp::vendors::claude) fn frame_trace_arguments(
     value: &Value,
     names: &HashMap<String, ObservedTool>,
 ) -> Option<Box<str>> {
@@ -216,7 +216,7 @@ pub(in crate::infrastructure::claude_acp) fn frame_trace_arguments(
     }
 }
 
-pub(in crate::infrastructure::claude_acp) fn tool_call(
+pub(in crate::infrastructure::acp::vendors::claude) fn tool_call(
     value: &Value,
     names: &mut HashMap<String, ObservedTool>,
     mcp_prefixes: &[String],
@@ -413,7 +413,7 @@ fn cache_input(
 /// tool update. A supplied non-object would otherwise leave the previous query
 /// cached for a later sparse review. A call that was never observed is left
 /// unobserved: this must not admit it.
-pub(in crate::infrastructure::claude_acp) fn note_declined_permission(
+pub(in crate::infrastructure::acp::vendors::claude) fn note_declined_permission(
     request: &Value,
     names: &mut HashMap<String, ObservedTool>,
     mcp_prefixes: &[String],
@@ -430,7 +430,7 @@ pub(in crate::infrastructure::claude_acp) fn note_declined_permission(
     let _ = tool_call(tool, names, mcp_prefixes);
 }
 
-pub(in crate::infrastructure::claude_acp) fn permission_input(
+pub(in crate::infrastructure::acp::vendors::claude) fn permission_input(
     request: &Value,
     names: &HashMap<String, ObservedTool>,
     mcp_prefixes: &[String],
@@ -474,7 +474,7 @@ pub(in crate::infrastructure::claude_acp) fn permission_input(
     tool_input(&name, &arguments, mcp_prefixes)
 }
 #[allow(dead_code)] // These structs validate the pinned harness schemas; preserve original arguments below.
-pub(in crate::infrastructure::claude_acp) fn tool_input(
+pub(in crate::infrastructure::acp::vendors::claude) fn tool_input(
     name: &str,
     value: &Value,
     mcp_prefixes: &[String],
@@ -566,9 +566,9 @@ pub(in crate::infrastructure::claude_acp) fn tool_input(
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/infrastructure/claude_acp/tools/wire.rs"]
+#[path = "../../../../../../tests/infrastructure/acp/vendors/claude/tools/wire.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "../../../../tests/infrastructure/claude_acp/tools/gen_ai.rs"]
+#[path = "../../../../../../tests/infrastructure/acp/vendors/claude/tools/gen_ai.rs"]
 mod gen_ai;

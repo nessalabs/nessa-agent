@@ -4654,7 +4654,7 @@
       "scope": "No wakeup created. This tests reachability of stop only; scheduling capability identified from installed SDK input type."
     },
     "rustTests": {
-      "command": "cargo test -p nessa-sdk --lib infrastructure::claude_acp::tools::wire::tests:: -- --nocapture",
+      "command": "cargo test -p nessa-sdk --lib infrastructure::acp::vendors::claude::tools::wire::tests:: -- --nocapture",
       "platform": "macOS",
       "passed": 10,
       "failed": 0,

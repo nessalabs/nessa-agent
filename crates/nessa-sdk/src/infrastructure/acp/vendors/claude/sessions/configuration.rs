@@ -42,5 +42,5 @@ fn current(option: Option<&Value>) -> Option<&str> {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/infrastructure/claude_acp/sessions/configuration.rs"]
+#[path = "../../../../../../tests/infrastructure/acp/vendors/claude/sessions/configuration.rs"]
 mod tests;

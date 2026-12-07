@@ -519,7 +519,7 @@ fn packaged_opencode_policy_validates_against_the_catalog_nessa_ships() {
 /// rather than an edit to this file.
 ///
 /// So this goes red the day somebody records limits for a Zen model, which is
-/// the day the comment on the declaration in `opencode_acp::sessions::binding`
+/// the day the comment on the declaration in `acp::vendors::opencode::sessions::binding`
 /// needs reading again. That is the point of it.
 // `image_limits` reads the catalog through `model`, which is Unix-only here.
 #[cfg(unix)]

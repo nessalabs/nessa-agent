@@ -71,7 +71,7 @@ impl StandInGrants for ForwardingGrants {
 }
 
 /// The frames Claude ACP 0.76.0 sent for MCP calls, recorded live.
-const RECORDING: &str = include_str!("../../claude_acp/tools/fixtures/mcp_live_frames.json");
+const RECORDING: &str = include_str!("../vendors/claude/tools/fixtures/mcp_live_frames.json");
 
 /// #435, through the worker, on Claude's recorded frames: the structured
 /// result a stand-in forwarded under a call's id is appended to that call's

@@ -214,5 +214,5 @@ impl AcpProfile for KiroProfile {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/infrastructure/kiro_acp/sessions/profile.rs"]
+#[path = "../../../../../../tests/infrastructure/acp/vendors/kiro/sessions/profile.rs"]
 mod tests;

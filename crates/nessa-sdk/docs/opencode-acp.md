@@ -49,7 +49,7 @@ What differs is behind `AcpProfile`:
   the kind Opencode maps everything it has no case for to, including this
   server's own MCP tools — carries no reviewable identity and is refused. The
   reasoning, and what would rescue the `other` case, is on
-  `opencode_acp/tools/wire.rs`.
+  `acp/vendors/opencode/tools/wire.rs`.
 
 ## Credentials and private process roots
 
@@ -92,7 +92,7 @@ whose model Nessa already chose has no use for, and
 `OPENCODE_DISABLE_AUTOUPDATE` keeps the pinned copy pinned.
 
 What that policy does **not** cover is written out on the constant in
-`opencode_acp/sessions/binding.rs`, because a bound believed to be wider than it
+`acp/vendors/opencode/sessions/binding.rs`, because a bound believed to be wider than it
 is is worse than a narrow one. Read it there rather than here: it is the kind of
 statement that has to sit beside the value it qualifies.
 

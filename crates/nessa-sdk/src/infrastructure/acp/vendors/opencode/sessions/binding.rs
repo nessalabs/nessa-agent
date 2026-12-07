@@ -191,7 +191,7 @@ impl OpencodeAcpProvider {
     ///         common::value_objects::TokenLimits,
     ///         model_metadata::entities::ModelMetadata,
     ///     },
-    ///     infrastructure::opencode_acp::sessions::OpencodeAcpProvider,
+    ///     infrastructure::acp::vendors::opencode::sessions::OpencodeAcpProvider,
     /// };
     ///
     /// let text = ModalitiesDto { text: true, image: false, audio: false };
@@ -625,5 +625,5 @@ fn isolated_config(mut config: AcpConfig) -> AcpConfig {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/infrastructure/opencode_acp/sessions/policy.rs"]
+#[path = "../../../../../../tests/infrastructure/acp/vendors/opencode/sessions/policy.rs"]
 mod policy_tests;
