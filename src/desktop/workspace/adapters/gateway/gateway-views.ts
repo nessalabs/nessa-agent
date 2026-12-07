@@ -663,9 +663,7 @@ export function transcriptFrom(
     )
     const ownCard =
       chain.length === 1 &&
-      (turn.authenticationRequired !== undefined ||
-        turn.usageLimit !== undefined ||
-        turn.budgetExhausted !== undefined)
+      (turn.authenticationRequired !== undefined || turn.usageLimit !== undefined)
     const wordsAlone =
       first.app === undefined &&
       first.agent === undefined &&
@@ -676,7 +674,7 @@ export function transcriptFrom(
     const retry =
       stood?.phase !== "failed"
         ? stood
-        : ownCard
+        : ownCard || turn.budgetExhausted !== undefined
           ? undefined
           : wordsAlone
             ? { ...stood, resend: first.userText }
