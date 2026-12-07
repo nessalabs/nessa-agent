@@ -307,6 +307,21 @@ async function runSession(browser, stack, nativePort, number, total) {
           },
         })
         close.push(() => viewerGateway.stop())
+        close.push(() => {
+          session.connectionDiagnostics = {
+            total: link.count(),
+            active: link.active(),
+            reads: viewerGateway
+              .log()
+              .split("\n")
+              .filter((line) =>
+                /retained Product chat|retained LivePage|grant subscription ended/.test(
+                  line,
+                ),
+              )
+              .slice(-50),
+          }
+        })
         const client = await connectClient(viewerGateway, "chat-viewer", "panel")
         close.push(() => client.close())
         follower = client
