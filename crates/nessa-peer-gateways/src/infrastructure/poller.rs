@@ -924,6 +924,10 @@ impl Shared {
             if let Some(notify) = transcript_advanced {
                 cache.on_transcript_advanced(notify);
             }
+            if commands.live_records_enabled() {
+                let commands = commands.clone();
+                cache.select_live_grants(move || commands.live_records.selected(key));
+            }
             // The list and an open read the catalogue: its title and agent.
             // The follow then stays up, and does not write that catalogue.
             // Withdrawals found while filling the catalogue are not audited

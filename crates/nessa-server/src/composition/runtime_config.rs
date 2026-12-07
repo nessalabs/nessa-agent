@@ -103,6 +103,8 @@ pub(super) struct NativeConfig {
     pub listen_address: SocketAddr,
     #[serde(default)]
     pub record_carrier: bool,
+    #[serde(default)]
+    pub desktop_live_record: bool,
     /// A relay to serve through as well (issue #266): readers that cannot
     /// reach the listen address reach this gateway through it. Absent, the
     /// gateway serves only directly.
@@ -228,6 +230,8 @@ where
         #[serde(default)]
         record_carrier: bool,
         #[serde(default)]
+        desktop_live_record: bool,
+        #[serde(default)]
         relay: Option<RelayAddress>,
         #[serde(default)]
         advertised_address: Option<IpAddr>,
@@ -239,6 +243,7 @@ where
         .map(|section| NativeConfig {
             listen_address: section.listen_address,
             record_carrier: section.record_carrier,
+            desktop_live_record: section.desktop_live_record,
             relay: section.relay,
             advertised_address: section.advertised_address,
             tunnel: section.tunnel,
@@ -570,6 +575,15 @@ mod tests {
             .native
             .unwrap();
         assert!(!omitted.record_carrier);
+        assert!(!omitted.desktop_live_record);
+        let desktop = RuntimeConfig::parse(
+            br#"{"native":{"listenAddress":"127.0.0.1:47650","desktopLiveRecord":true}}"#,
+        )
+        .unwrap()
+        .native
+        .unwrap();
+        assert!(desktop.desktop_live_record);
+        assert!(!desktop.record_carrier);
         for value in [false, true] {
             let enabled = format!(
                 r#"{{"native":{{"listenAddress":"127.0.0.1:47650","recordCarrier":{value}}}}}"#

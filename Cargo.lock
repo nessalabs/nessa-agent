@@ -4459,6 +4459,7 @@ dependencies = [
  "nessa-client-core",
  "nessa-local-storage",
  "nessa-protocol",
+ "nessa-sync",
  "nessa-timer",
  "serde",
  "serde_json",

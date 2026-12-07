@@ -16,6 +16,7 @@ mod grants;
 mod issues;
 mod list_feed;
 mod target;
+mod visible_route;
 
 pub(super) use connection::ConnectionSubscriptions;
 #[cfg(test)]

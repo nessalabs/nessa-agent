@@ -30,7 +30,7 @@ use std::{
     sync::Arc,
 };
 
-pub(super) struct FixedClock;
+pub(crate) struct FixedClock;
 impl Clock for FixedClock {
     fn unix_milliseconds(&self) -> u64 {
         123_000
@@ -62,12 +62,12 @@ pub(super) fn cache(path: &Path) -> ReadOnlyCache {
     ReadOnlyCache::open(path, policy(), Arc::new(FixedClock)).unwrap()
 }
 
-pub(super) fn cache_path(root: &Path, name: &str) -> PathBuf {
+pub(crate) fn cache_path(root: &Path, name: &str) -> PathBuf {
     let private = root.join("cache");
     nessa_local_storage::create_directory(&private).unwrap();
     private.join(name)
 }
-pub(super) fn plan(scope: &Scope, after: u64, records: Vec<Record>) -> CommitPlan {
+pub(crate) fn plan(scope: &Scope, after: u64, records: Vec<Record>) -> CommitPlan {
     let target = records.last().unwrap().position;
     let limits = policy().suffix_page();
     let request = PageRequest {
@@ -91,7 +91,7 @@ pub(super) fn plan(scope: &Scope, after: u64, records: Vec<Record>) -> CommitPla
 }
 
 /// The real record writer owns encoding and the real source owns frame reads.
-pub(super) async fn source_records(root: &Path) -> (Scope, Vec<Record>) {
+pub(crate) async fn source_records(root: &Path) -> (Scope, Vec<Record>) {
     record_fixture(root, false, 400).await
 }
 

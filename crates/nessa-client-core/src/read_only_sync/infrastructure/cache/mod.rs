@@ -64,7 +64,7 @@ mod purge_tests;
 
 #[cfg(test)]
 #[path = "../../../../tests/read_only_sync/infrastructure/fixtures.rs"]
-mod fixtures;
+pub(crate) mod fixtures;
 
 #[cfg(test)]
 #[path = "../../../../tests/read_only_sync/infrastructure/allocations.rs"]

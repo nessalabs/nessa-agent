@@ -247,22 +247,25 @@ pub(super) async fn prepare(
         inputs.clock.clone(),
         inputs.deadline_clock.clone(),
     ));
-    let peers = Arc::new(PeerCommands::new(
-        Arc::new(
-            PeerRecords::open(
-                &root,
-                Path::new(PEER_DIRECTORY),
-                keys.clone(),
-                inputs.audience,
-                inputs.clock.clone(),
-            )
-            .map_err(|error| RunError::Native(NativeFailure::PrivateState(error)))?,
-        ),
-        inputs.deadline_clock,
-        audit.clone(),
-        Arc::new(TcpPeerConnector),
-        Arc::new(|| Box::new(OsEntropy) as Box<dyn EnrollmentEntropy>),
-    ));
+    let peers = Arc::new(
+        PeerCommands::new(
+            Arc::new(
+                PeerRecords::open(
+                    &root,
+                    Path::new(PEER_DIRECTORY),
+                    keys.clone(),
+                    inputs.audience,
+                    inputs.clock.clone(),
+                )
+                .map_err(|error| RunError::Native(NativeFailure::PrivateState(error)))?,
+            ),
+            inputs.deadline_clock,
+            audit.clone(),
+            Arc::new(TcpPeerConnector),
+            Arc::new(|| Box::new(OsEntropy) as Box<dyn EnrollmentEntropy>),
+        )
+        .with_live_records(config.desktop_live_record),
+    );
     let wall = inputs.clock.clone();
     let gateway = Arc::new(
         GatewayPairing::open(PairingRuntimeDependencies {
