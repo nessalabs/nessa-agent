@@ -1,0 +1,135 @@
+{
+  "owner": {
+    "scenarios": 20,
+    "samples": 1000,
+    "binarySource": "7f64dcec450087f1daabc213b1ac00dd0019fd6f",
+    "binaries": [
+      "6346f211436a6e43859d081042d42b8778a61a458daf8ad539c839519ad92926"
+    ],
+    "paintMs": {
+      "50": 211.09,
+      "95": 281.14,
+      "99": 334.59
+    },
+    "originObservedMs": {
+      "50": 35.93,
+      "95": 47.07,
+      "99": 63.82
+    },
+    "misses": 0,
+    "withinTarget": 994,
+    "maxClockUncertaintyMs": 2.167739000000438
+  },
+  "direct-main": {
+    "scenarios": 20,
+    "samples": 1000,
+    "binarySource": "7f64dcec450087f1daabc213b1ac00dd0019fd6f",
+    "binaries": [
+      "6346f211436a6e43859d081042d42b8778a61a458daf8ad539c839519ad92926"
+    ],
+    "paintMs": {
+      "50": 677.67,
+      "95": 825.42,
+      "99": 1327.97
+    },
+    "originObservedMs": {
+      "50": 36.85,
+      "95": 47.63,
+      "99": 140.03
+    },
+    "misses": 0,
+    "withinTarget": 28,
+    "maxClockUncertaintyMs": 3.171209499996621,
+    "applyMs": {
+      "50": 575.55,
+      "95": 659.78,
+      "99": 1215.27
+    },
+    "withoutMatchingCommit": 40,
+    "productRequests": 200
+  },
+  "relay-main": {
+    "scenarios": 20,
+    "samples": 1000,
+    "binarySource": "7f64dcec450087f1daabc213b1ac00dd0019fd6f",
+    "binaries": [
+      "6346f211436a6e43859d081042d42b8778a61a458daf8ad539c839519ad92926"
+    ],
+    "paintMs": {
+      "50": 676.05,
+      "95": 793.4,
+      "99": 1433.92
+    },
+    "originObservedMs": {
+      "50": 36.22,
+      "95": 46.35,
+      "99": 55.31
+    },
+    "misses": 0,
+    "withinTarget": 30,
+    "maxClockUncertaintyMs": 3.2516705000016373,
+    "applyMs": {
+      "50": 570.25,
+      "95": 652.64,
+      "99": 1324.59
+    },
+    "withoutMatchingCommit": 40,
+    "productRequests": 200
+  },
+  "direct-candidate": {
+    "scenarios": 20,
+    "samples": 1000,
+    "binarySource": "d2efb8e6a4e850e3ef03c4efd9c62667d9820fee",
+    "binaries": [
+      "a25f10398611ad8d14e7307db6607c2cca0210b4bf6c9ac236eb1ba2f843884c"
+    ],
+    "paintMs": {
+      "50": 244.99,
+      "95": 324.03,
+      "99": 362.98
+    },
+    "originObservedMs": {
+      "50": 36.03,
+      "95": 46.43,
+      "99": 57.44
+    },
+    "misses": 0,
+    "withinTarget": 998,
+    "maxClockUncertaintyMs": 1.4061534999927972,
+    "applyMs": {
+      "50": 145.93,
+      "95": 169.13,
+      "99": 207.6
+    },
+    "withoutMatchingCommit": 0,
+    "productRequests": 0
+  },
+  "relay-candidate": {
+    "scenarios": 20,
+    "samples": 1000,
+    "binarySource": "d2efb8e6a4e850e3ef03c4efd9c62667d9820fee",
+    "binaries": [
+      "a25f10398611ad8d14e7307db6607c2cca0210b4bf6c9ac236eb1ba2f843884c"
+    ],
+    "paintMs": {
+      "50": 246.45,
+      "95": 329.9,
+      "99": 392.77
+    },
+    "originObservedMs": {
+      "50": 38.92,
+      "95": 48.66,
+      "99": 93.86
+    },
+    "misses": 0,
+    "withinTarget": 998,
+    "maxClockUncertaintyMs": 2.1160479999962263,
+    "applyMs": {
+      "50": 146.97,
+      "95": 174.84,
+      "99": 257.21
+    },
+    "withoutMatchingCommit": 0,
+    "productRequests": 0
+  }
+}
