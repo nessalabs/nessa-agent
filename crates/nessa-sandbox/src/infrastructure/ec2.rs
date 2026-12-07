@@ -3,7 +3,7 @@ pub mod boot;
 pub mod fake;
 pub mod query;
 
-use std::{collections::BTreeMap, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use nessa_deployment::DeploymentId;
@@ -23,10 +23,10 @@ use crate::{
         SandboxRefusal, SecretSource, SnapshotBlobs, SnapshotMode, SnapshotRequest,
     },
     domain::{
-        EnvValue, ImageRef, InstanceKey, ProviderInstanceId, SandboxId, SandboxSize, SandboxSpec,
-        SnapshotRef,
+        ImageRef, InstanceKey, ProviderInstanceId, SandboxId, SandboxSize, SandboxSpec, SnapshotRef,
     },
     infrastructure::{
+        boot_environment,
         labels::{InstanceLabels, DEPLOYMENT, KEY, SANDBOX},
         runner_cli::provider_environment,
         runner_upload,
@@ -314,18 +314,12 @@ impl Ec2SandboxProvider {
             Some(from) => Some((self.blobs.download(from).await?.url, from.sha256)),
             None => None,
         };
-        let mut environment = BTreeMap::new();
-        for (name, value) in &spec.environment {
-            let value = match value {
-                EnvValue::Literal(text) => text.clone(),
-                EnvValue::Secret(secret) => self.secrets.reveal(secret).await?.expose().to_owned(),
-            };
-            environment.insert(name.as_str().to_owned(), value);
-        }
-        environment.extend(provider_environment(
+        let environment = boot_environment::revealed(
             spec,
+            self.secrets.as_ref(),
             restore.as_ref().map(|(url, sha256)| (url.as_str(), sha256)),
-        )?);
+        )
+        .await?;
         let mut tags = InstanceLabels::of(key, spec).to_pairs();
         tags.insert(NAME_TAG.to_owned(), key.name());
         Ok(Launch {
@@ -555,6 +549,8 @@ impl SandboxProvider for Ec2SandboxProvider {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
 
     #[test]

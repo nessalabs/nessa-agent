@@ -15,8 +15,11 @@ sources:
   - crates/nessa-sandbox/src/infrastructure/boat.rs
   - crates/nessa-sandbox/src/infrastructure/boat/fake.rs
   - crates/nessa-sandbox/src/infrastructure/tagged.rs
+  - crates/nessa-sandbox/src/infrastructure/boot_environment.rs
+  - crates/nessa-sandbox/src/infrastructure/runner_upload.rs
   - crates/nessa-sandbox/tests/boat.rs
   - verification/desktop/scripts/stress-steps/sandboxBoat.mjs
+  - verification/desktop/scripts/lib/sandbox-cloud-play.mjs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SandboxBoatKey.tla
@@ -98,11 +101,13 @@ call, so a rotated key is used without a restart. `FakeBoat` (`boat/fake.rs`)
 is an HTTP server that speaks the same API, refuses what Boat refuses and
 keeps Boat's Idempotency-Key and label rules; the provider contract,
 `tests/boat.rs` and the stress step `sandboxBoat` (fixture `boatHost`,
-`local_sandbox_host --boat-fake`) run the real adapter against it. The pieces
+`local_sandbox_host --fake boat`) run the real adapter against it. The pieces
 every tagged cloud adapter shares (the labels-match-the-key check, reading a
 key's listing as nothing, retired or the oldest live instance, and an error
-after a change took effect) live once in `infrastructure/tagged.rs`; the
-EC2 and Fly adapters use the same module.
+after a change took effect) live once in `infrastructure/tagged.rs`; the boot
+file format in `infrastructure/boot_environment.rs` and the snapshot through
+the runner in `infrastructure/runner_upload.rs`. The EC2 and Fly adapters use
+the same modules.
 
 - **Labels are written with the sandbox.** The create carries the labels of
   `labels.rs` (seven of Boat's twenty) and the name `key.name()` in the same
@@ -125,14 +130,16 @@ EC2 and Fly adapters use the same module.
   image is the Boat named snapshot `nessa-sbx-<digest>` that
   `deploy/boat/build-image.sh` makes from the sandbox image; none is
   `ImageNotAdmitted`. The size is looked up in a table of Boat machine
-  types; a size not in it, or a disk above the type's, is `SizeNotOffered`.
-  The egress rules become the sandbox's Boat network policy (mode `allow`),
-  which Boat enforces outside the sandbox; a rule Boat cannot express (a port
-  other than 443 or 80, a wildcard host) is `EgressUnenforceable`.
+  types; a size not in it, or a disk above the configured largest, is
+  `SizeNotOffered` (Boat sizes the disk itself; the spec label holds the
+  asked size). The egress rules reach the runner, which enforces them inside
+  the sandbox as on EC2 (`EgressEnforcement::InsideOnly`). Boat's network
+  policy as a second, outside layer waits for the live run (#1859), because
+  the runner's own dial to the leader must be allowed through it.
 - **The boot environment is one file, never Boat's `env`.** Boat applies a
   sandbox's `env` to every command run in it. The adapter instead writes the
   runner's environment, secrets included, as one `export NAME='value'` file in
-  the create's `files` (the format `ec2/boot.rs` owns), and the image's boot
+  the create's `files` (the format `boot_environment.rs` owns), and the image's boot
   unit moves it root-only on first boot, before the runner starts any turn.
   Secret values appear in no label, no answer and no log line.
 - **A start resumes, a stop archives.** Boat keeps the disk across a stop, so
@@ -144,9 +151,13 @@ EC2 and Fly adapters use the same module.
   `SnapshotBlobs` address, and a restore boots with `NESSA_RESTORE_URL` and
   `NESSA_RESTORE_SHA256`.
 - **A call that failed before it was sent is `Unavailable`; a change whose
-  answer was lost is `Uncertain`.** A 429 or a quota answer (`quota_exceeded`,
-  `trial_limit`) did nothing; any other 5xx answer to a change may have, and
-  so may any failure after a change took effect.
+  answer was lost is `Uncertain`.** A rate limit (`rate_limited`), no
+  capacity (`out_of_capacity`, `no_ready_machine`) and a key still being
+  answered (`idempotency_in_progress`) did nothing and are `Unavailable`; a
+  plan limit (`limit_reached`, `member_limit_reached`, `billing_required`, ...)
+  is the `Quota` refusal; `snapshot_not_found` is `ImageNotAdmitted`; any 5xx
+  answer to a change may have done it, and so may any failure after a change
+  took effect.
 
 ## Rules
 

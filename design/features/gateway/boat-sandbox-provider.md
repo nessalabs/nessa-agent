@@ -27,10 +27,10 @@ cloud adapter shares are in `crates/nessa-sandbox/src/infrastructure/tagged.rs`.
   Required scenarios: the-provider-contract
 - **BSBX-003**: Only a sandbox that carries the label `nessa_key` is a team sandbox. The account's other sandboxes (a person's own, an image build) are not listed, stopped or deleted.
   Required scenarios: the-accounts-other-sandboxes-are-not-team-sandboxes
-- **BSBX-004**: Every field of the spec reaches the sandbox or the create is refused before any secret is read: the image is the Boat named snapshot made from it (none is `ImageNotAdmitted`), the size is a Boat machine type of the configured table and the disk no larger than that type's (`SizeNotOffered`), and the egress rules are the sandbox's Boat network policy, which Boat enforces outside the sandbox (a rule Boat cannot express is `EgressUnenforceable`).
-  Required scenarios: every-spec-field-reaches-the-sandbox-or-is-refused, an-image-with-no-snapshot-is-not-admitted, a-size-outside-the-table-is-refused, an-egress-rule-boat-cannot-enforce-is-refused
+- **BSBX-004**: Every field of the spec reaches the sandbox or the create is refused before any secret is read: the image is the Boat named snapshot made from it (none is `ImageNotAdmitted`), the size is a Boat machine type of the configured table and the disk no larger than the configured largest (`SizeNotOffered`; Boat sizes the disk itself and the spec label holds the asked size), and the egress rules reach the runner, which enforces them inside the sandbox as on EC2.
+  Required scenarios: every-spec-field-reaches-the-sandbox-or-is-refused, an-image-with-no-snapshot-is-not-admitted, a-size-outside-the-table-is-refused
 - **BSBX-005**: A failed call reads as what a retry may assume. A call that was not sent, a rate limit and a refusal Boat documents as making nothing are `Unavailable`; a lost answer or a 5xx after a change is `Uncertain`; a quota answer is the `Quota` refusal; a refused key is `Unavailable` and says so.
-  Required scenarios: every-failed-change-reads-as-what-a-retry-may-assume, a-refused-key-is-unavailable
+  Required scenarios: every-failed-change-reads-as-what-a-retry-may-assume, every-failed-change-reads-as-what-a-retry-may-assume-on-the-wire, a-refused-key-is-unavailable
 - **BSBX-006**: The adapter signs in with the organization's one Boat API key, read through the `BoatKeys` port on each call, so a rotated key is used at once. With no key set every call is `Unavailable` and makes nothing. The key reaches no label, answer, sandbox or log line.
   Required scenarios: no-key-makes-nothing, a-rotated-key-is-used-at-once, the-key-is-never-shown
 - **BSBX-007**: The runner's environment reaches it as one boot file in the create's `files` and nowhere else the adapter writes: not in a label, Boat's `env`, an answer or a log line. The file is the one boot environment format (`infrastructure/boot_environment.rs`), each name passes `EnvName`, and the image's boot script moves it root-only before the runner starts.
@@ -43,13 +43,13 @@ cloud adapter shares are in `crates/nessa-sandbox/src/infrastructure/tagged.rs`.
 ## Plan
 
 - [x] `model` SandboxBoatKey with negative controls for the Idempotency-Key, the read of the answered sandbox and the retired label.
-- [ ] `client` The Boat client (boat-client-rs, vendored by workspace-sdk) carries create name, labels, files and network, sandbox labels, list filters and update labels.
-- [ ] `shared` `infrastructure/tagged.rs` and `infrastructure/boot_environment.rs`: what Fly, EC2 and Boat share, owned once.
-- [ ] `adapter` `BoatSandboxProvider`, `FakeBoat`, the provider contract.
-- [ ] `stress` step `sandboxBoat` on `local_sandbox_host --boat-fake`.
+- [x] `client` The Boat client (boat-client-rs, vendored by workspace-sdk) carries create name, labels, files and network, sandbox labels, list filters and update labels.
+- [x] `shared` `infrastructure/tagged.rs`, `infrastructure/boot_environment.rs` and `infrastructure/runner_upload.rs`: what Fly, EC2 and Boat share, owned once.
+- [x] `adapter` `BoatSandboxProvider`, `FakeBoat`, the provider contract.
+- [x] `stress` step `sandboxBoat` on `local_sandbox_host --fake boat`; the step body is shared with `sandboxEc2` (`lib/sandbox-cloud-play.mjs`).
 - [ ] `gateway` `NESSA_SANDBOX_PROVIDER=boat` in the hosted composition; the key as a sealed deployment secret, set by an administrator.
 - [ ] `image` `deploy/boat` makes the Boat named snapshot from the sandbox image, with the boot unit.
-- [ ] `live` A run against a real Boat account (real-account issue #1859): the boot unit on first boot and on resume, a repeated Idempotency-Key with another body and after deletion, machine type sizes, the network policy.
+- [ ] `live` A run against a real Boat account (real-account issue #1859): the boot unit on first boot and on resume, the boot file's path and owner, a repeated Idempotency-Key with another body and after deletion, machine type sizes and disk, the deletion operation's statuses, then Boat's network policy as an outside egress layer.
 
 ## Adversarial review
 

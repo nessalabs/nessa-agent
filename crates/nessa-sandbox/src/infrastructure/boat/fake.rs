@@ -414,6 +414,7 @@ impl Boat {
         }
         self.deletions
             .entry(operation.clone())
+            .and_modify(|deletion| deletion.polls_left = deletion.polls_left.min(polls))
             .or_insert(FakeDeletion {
                 target: id.to_owned(),
                 polls_left: polls,

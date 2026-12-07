@@ -2,7 +2,6 @@
 pub mod fake;
 
 use std::{
-    collections::BTreeMap,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -22,8 +21,7 @@ use crate::{
         SandboxRefusal, SecretSource, SecretValue, SnapshotBlobs, SnapshotMode, SnapshotRequest,
     },
     domain::{
-        EnvValue, ImageRef, InstanceKey, ProviderInstanceId, SandboxId, SandboxSize, SandboxSpec,
-        SnapshotRef,
+        ImageRef, InstanceKey, ProviderInstanceId, SandboxId, SandboxSize, SandboxSpec, SnapshotRef,
     },
     infrastructure::{
         boot_environment,
@@ -194,9 +192,9 @@ fn answered(error: &boat_client::Error) -> String {
         boat_client::Error::Api {
             status,
             code,
-            message,
+            request_id,
             ..
-        } => format!("boat answered {status} {code}: {message}"),
+        } => format!("boat answered {status} {code} (request {request_id})"),
         other => format!("boat: {other}"),
     }
 }
@@ -367,18 +365,12 @@ impl BoatSandboxProvider {
             Some(from) => Some((self.blobs.download(from).await?.url, from.sha256)),
             None => None,
         };
-        let mut environment = BTreeMap::new();
-        for (name, value) in &spec.environment {
-            let value = match value {
-                EnvValue::Literal(text) => text.clone(),
-                EnvValue::Secret(secret) => self.secrets.reveal(secret).await?.expose().to_owned(),
-            };
-            environment.insert(name.as_str().to_owned(), value);
-        }
-        environment.extend(provider_environment(
+        let environment = boot_environment::revealed(
             spec,
+            self.secrets.as_ref(),
             restore.as_ref().map(|(url, sha256)| (url.as_str(), sha256)),
-        )?);
+        )
+        .await?;
         let boot = boot_environment::text(environment, MAX_BOOT_BYTES, "the Boat boot file")?;
         Ok(CreateSandboxRequest {
             type_: Some(machine_type),

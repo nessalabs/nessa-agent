@@ -1,10 +1,31 @@
 use std::collections::BTreeMap;
 
-use crate::{application::SandboxError, domain::EnvName};
+use crate::{
+    application::{SandboxError, SecretSource},
+    domain::{EnvName, EnvValue, SandboxSpec},
+    infrastructure::runner_cli::provider_environment,
+};
 
 const EXPORT: &str = "export ";
 const QUOTE: char = '\'';
 const QUOTE_INSIDE: &str = "'\\''";
+
+pub async fn revealed(
+    spec: &SandboxSpec,
+    secrets: &dyn SecretSource,
+    restore: Option<(&str, &[u8; 32])>,
+) -> Result<BTreeMap<String, String>, SandboxError> {
+    let mut environment = BTreeMap::new();
+    for (name, value) in &spec.environment {
+        let value = match value {
+            EnvValue::Literal(text) => text.clone(),
+            EnvValue::Secret(secret) => secrets.reveal(secret).await?.expose().to_owned(),
+        };
+        environment.insert(name.as_str().to_owned(), value);
+    }
+    environment.extend(provider_environment(spec, restore)?);
+    Ok(environment)
+}
 
 pub fn text(
     environment: BTreeMap<String, String>,
