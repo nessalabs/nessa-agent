@@ -737,7 +737,7 @@ pub(super) fn providers(
     let mut erasers = ProviderSessionErasers::default();
     let native_hooks = NativeHooksPreferences::open(directory.to_owned(), clock.clone())
         .map_err(|error| RunError::Agent(error.to_string()))?;
-    let launch_sources = open_launch_sources(directory, config)?;
+    let launch_sources = open_launch_sources(directory, config, clock.clone())?;
     let started_sources = Arc::new(StartedSources::at_start(&launch_sources.selection()));
     let rules_path = directory.join("permission-rules.sqlite3");
     let permission_memory = Arc::new(
@@ -1089,6 +1089,7 @@ impl StartedSources {
 fn open_launch_sources(
     directory: &Path,
     config: &AgentsConfig,
+    clock: Arc<dyn Clock>,
 ) -> Result<Arc<LaunchSourcePreferences>, RunError> {
     let seed: Vec<AgentId> = config
         .agents()
@@ -1096,7 +1097,10 @@ fn open_launch_sources(
         .filter(|(_, runtime)| runtime.mock)
         .map(|(agent, _)| agent)
         .collect();
-    LaunchSourcePreferences::open(directory.to_owned(), &seed)
+    let audit =
+        nessa_gateway::agents::infrastructure::DurableLaunchSourceAudit::new(directory, clock)
+            .map_err(|_| RunError::Agent("launch source audit could not be opened".into()))?;
+    LaunchSourcePreferences::open(directory.to_owned(), &seed, Arc::new(audit))
         .map_err(|_| RunError::Agent("launch-sources.json could not be stored".into()))
 }
 

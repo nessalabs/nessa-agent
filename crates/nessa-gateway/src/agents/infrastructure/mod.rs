@@ -35,7 +35,7 @@ mod local;
 mod native_hooks;
 pub(crate) mod vendors;
 pub use agent_credentials::LocalAgentCredentials;
-pub use launch_sources::{LaunchSourceError, LaunchSourcePreferences};
+pub use launch_sources::{DurableLaunchSourceAudit, LaunchSourceError, LaunchSourcePreferences};
 pub use launched_credentials::LaunchedAgentCredentials;
 #[cfg(unix)]
 pub use launched_provider::{Launch, LaunchedProvider};

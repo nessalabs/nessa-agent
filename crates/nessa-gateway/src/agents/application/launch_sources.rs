@@ -117,6 +117,82 @@ impl StartedSource {
     }
 }
 
+/// Requested before the stored choice moves, outcome once it has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LaunchSourcePhase {
+    /// Written before the file is touched: names the caller, the choice in
+    /// effect, and the choice asked for.
+    Requested,
+    /// Written once the stored choice is the one asked for.
+    Outcome,
+}
+
+impl LaunchSourcePhase {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Requested => "requested",
+            Self::Outcome => "outcome",
+        }
+    }
+}
+
+/// One `agents.setLaunchSource` command, with who sent it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LaunchSourceChange {
+    /// The agent to change.
+    pub agent: AgentId,
+    /// The choice asked for.
+    pub choice: LaunchSourceChoice,
+    /// Stable id for this command. A retry reuses it.
+    pub request_id: String,
+    /// Organization of the caller.
+    pub organization_id: String,
+    /// Principal of the caller.
+    pub principal_id: String,
+    /// Credential id of the caller. This is the surface.
+    pub surface_id: String,
+    /// `person`, `agent`, `integration`, `gateway`, or `unknown`.
+    pub caller_kind: String,
+}
+
+/// One audit record of a launch source change.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LaunchSourceEvidence {
+    pub change: LaunchSourceChange,
+    pub phase: LaunchSourcePhase,
+    /// The stored choice before this command.
+    pub before: LaunchSourceChoice,
+    /// The stored choice when the outcome record is written.
+    pub after: Option<LaunchSourceChoice>,
+}
+
+impl LaunchSourceChange {
+    pub fn evidence(
+        &self,
+        phase: LaunchSourcePhase,
+        before: LaunchSourceChoice,
+        after: Option<LaunchSourceChoice>,
+    ) -> LaunchSourceEvidence {
+        LaunchSourceEvidence {
+            change: self.clone(),
+            phase,
+            before,
+            after,
+        }
+    }
+}
+
+/// The port a launch source change records through. A requested record that
+/// is not written stops the change; an outcome record that is not written
+/// fails the command, and the requested record still says who asked.
+pub trait LaunchSourceAudit: Send + Sync {
+    fn record(&self, evidence: &LaunchSourceEvidence) -> Result<(), LaunchSourceAuditFailed>;
+}
+
+/// The audit record was not written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LaunchSourceAuditFailed;
+
 #[cfg(test)]
 mod tests {
     use super::*;

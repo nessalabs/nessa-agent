@@ -14,7 +14,10 @@
 mod account_policy;
 pub use account_policy::{AccountUseDecision, AccountUseFacts, AgentAccountPolicyEvaluator};
 mod launch_sources;
-pub use launch_sources::{LaunchSourceChoice, LaunchSourceSelection, StartedSource};
+pub use launch_sources::{
+    LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange, LaunchSourceChoice,
+    LaunchSourceEvidence, LaunchSourcePhase, LaunchSourceSelection, StartedSource,
+};
 mod native_hooks;
 mod ports;
 pub use native_hooks::{
