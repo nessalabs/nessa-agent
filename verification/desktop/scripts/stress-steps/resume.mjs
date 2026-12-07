@@ -2,6 +2,7 @@ import { connectClient, waitFor } from "../lib/gateway-stack.mjs"
 import { css, keys, selectorFor } from "../lib/selectors.mjs"
 import { join } from "node:path"
 import { mkdtempSync, rmSync, symlinkSync } from "node:fs"
+import { spawnSync } from "node:child_process"
 import { repoRoot } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 import { tmpdir } from "node:os"
 import {
@@ -16,7 +17,7 @@ import {
 export const plan = {
   knob: "resumes",
   default: 1,
-  what: "programs in terminals kept across a gateway restart (OSC 7577): resume is turned on in Settings › Terminal with a rule allowing one program, two terminals report a program each, and after the restart only the allowed one is back in its terminal, by the same id, running again; closing it and turning resume off forget it",
+  what: "programs in terminals kept across a restart that ends their shells (OSC 7577): resume is turned on in Settings › Terminal with a rule allowing one program, two terminals report a program each, and after the gateway and its terminal helper restart only the allowed one is back in its terminal, by the same id, running again; closing it and turning resume off forget it",
   after: 110,
 }
 
@@ -24,7 +25,8 @@ export const plan = {
  * resume: Settings › Terminal turns resume on with a rule allowing one
  * program; two terminals each run a program that reports
  * itself (OSC 7577), and Settings says only the allowed one
- * comes back. After a gateway restart only that one is back,
+ * comes back. After a gateway restart whose terminal helper also
+ * ends (a gateway restart alone keeps the shells) only that one is back,
  * by the same id, running again and kept again; ending it
  * forgets it, and resume is turned off in Settings after
  */
@@ -134,7 +136,9 @@ export default async function resumeStep(run, step, failures) {
         const before = failures.length
         const old = run.client
         run.restarts += 1
-        await run.stack.gateway.restart("SIGTERM")
+        await run.stack.gateway.restart("SIGTERM", () =>
+          endTerminalHelper(run.stack.gateway.directory),
+        )
         old.close()
         run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
         const back = await waitFor(async () => {
@@ -269,4 +273,22 @@ async function runInNewTerminal(run, command, shown) {
     15_000,
   )
   return ran ? opened : undefined
+}
+
+/**
+ * End the terminal helper serving the gateway in `directory`. A gateway
+ * restart alone keeps the helper and its shells, and a kept program starts
+ * again only once its session ended.
+ */
+function endTerminalHelper(directory) {
+  const found = spawnSync("pgrep", ["-f", "--", `--socket ${directory}/`], {
+    encoding: "utf8",
+  })
+  for (const pid of found.stdout.split("\n").map(Number).filter(Boolean)) {
+    try {
+      process.kill(pid, "SIGKILL")
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error
+    }
+  }
 }

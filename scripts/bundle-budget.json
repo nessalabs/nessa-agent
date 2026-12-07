@@ -1,13 +1,13 @@
 {
-  "note": "What each page loads before it runs (scripts/bundle-budget.mjs): gzip bytes of its scripts and stylesheets, and how many files. Measured 2026-12-04 at 666582/64572 in 13 files (desktop) and 612258/43403 in 10 (panel); about 2% headroom on bytes. Desktop js raised to 685000 on 2026-12-04 for the enterprise contract shapes (P2-0, 681894 measured). Raise only in the change that needs it, saying why. Raised to 698000 js / 67000 css on 2026-12-05: main at 9b5dc730 already measured over 685000 (team profiles #1783/#1791, demo tour #1792); #1786 (shared work across Macs) adds about 0.6 KB js on top, measured 692440/66155 merged.",
+  "note": "What each page loads before it runs (scripts/bundle-budget.mjs): gzip bytes of its scripts and stylesheets, and how many files. Measured 2026-12-04 at 666582/64572 in 13 files (desktop) and 612258/43403 in 10 (panel); about 2% headroom on bytes. Desktop js raised to 685000 on 2026-12-04 for the enterprise contract shapes (P2-0, 681894 measured). Raise only in the change that needs it, saying why. Raised to 698000 js / 67000 css on 2026-12-05: main at 9b5dc730 already measured over 685000 (team profiles #1783/#1791, demo tour #1792); #1786 (shared work across Macs) adds about 0.6 KB js on top, measured 692440/66155 merged. Raised to 706000 js / 67500 css (desktop) and 627000 js (panel) on 2026-12-07: main at 3a363a56 measured 704244/67170 and 626063 after the agent descriptor refactor (#1943), Antigravity (#1948, #1950) and mock agents (#1949).",
   "pages": {
     "desktop.html": {
-      "js": 698000,
-      "css": 67000,
+      "js": 706000,
+      "css": 67500,
       "files": 13
     },
     "index.html": {
-      "js": 625000,
+      "js": 627000,
       "css": 45000,
       "files": 10
     }
