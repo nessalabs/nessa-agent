@@ -631,7 +631,7 @@ dependencies = [
 [[package]]
 name = "boat_client"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/workspace-sdk?rev=91c06e03aa15dfb4b1a9442c089e6f874779cd97#91c06e03aa15dfb4b1a9442c089e6f874779cd97"
+source = "git+https://github.com/nessalabs/workspace-sdk?rev=f665dbf2972efed3d6f34518c8bd1d14554a4de4#f665dbf2972efed3d6f34518c8bd1d14554a4de4"
 dependencies = [
  "base64 0.22.1",
  "fastrand",
@@ -9685,7 +9685,7 @@ dependencies = [
 [[package]]
 name = "workspace_sdk"
 version = "0.2.0"
-source = "git+https://github.com/nessalabs/workspace-sdk?rev=91c06e03aa15dfb4b1a9442c089e6f874779cd97#91c06e03aa15dfb4b1a9442c089e6f874779cd97"
+source = "git+https://github.com/nessalabs/workspace-sdk?rev=f665dbf2972efed3d6f34518c8bd1d14554a4de4#f665dbf2972efed3d6f34518c8bd1d14554a4de4"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
