@@ -97,6 +97,15 @@ Opt-in. Not part of `run-all`. The contract is
   _Check:_ `lib/stress-followers.test.mjs` includes late, missing, empty, terminal,
   shared-deadline and late-open controls; `conversation-stress.mjs` uses it.
 
+- [ ] **New user transcript text is visible on its first arrival frame.**
+  The new user row starts opaque and rises by 8 px. A new agent row keeps the
+  existing fade. In reduced motion both rows render at rest without an arrival
+  animation.
+  Run `NESSA_CHAT_PAINT_BROWSER=bundled node --test verification/desktop/scripts/lib/chat-paint.test.mjs`
+  after installing Chromium and WebKit with `pnpm exec playwright install chromium webkit`.
+  The test pauses each engine's animation at its first keyframe and reads the
+  production transcript styles.
+
 - [ ] **An open peer transcript shows a follow-up.** Open the granted chat
   after the first copy. Append one marked message on the grantor and confirm
   the retained cache stores it once. The follower's open transcript shows

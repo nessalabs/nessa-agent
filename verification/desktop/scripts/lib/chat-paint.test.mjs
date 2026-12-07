@@ -61,25 +61,27 @@ test(
   },
 )
 
-test(
-  "new user text is visible at the start of its transcript rise",
-  { skip: !process.env.NESSA_CHAT_PAINT_BROWSER },
-  async () => {
-    const { chromium } = await import("playwright")
-    const executablePath = process.env.NESSA_CHAT_PAINT_BROWSER
-    const css = await readFile(
-      new URL(
-        "../../../../src/desktop/workspace/ui/transcript/transcript.css",
-        import.meta.url,
-      ),
-      "utf8",
-    )
-    const browser = await chromium.launch(
-      executablePath === "bundled" ? {} : { executablePath },
-    )
-    try {
-      const page = await browser.newPage()
-      await page.setContent(`
+for (const engine of ["chromium", "webkit"]) {
+  test(
+    `new user text is visible at the start of its transcript rise in ${engine}`,
+    { skip: !process.env.NESSA_CHAT_PAINT_BROWSER },
+    async () => {
+      const executablePath = process.env.NESSA_CHAT_PAINT_BROWSER
+      const css = await readFile(
+        new URL(
+          "../../../../src/desktop/workspace/ui/transcript/transcript.css",
+          import.meta.url,
+        ),
+        "utf8",
+      )
+      const { launch } = await import("./browser.mjs")
+      const browser =
+        engine === "chromium" && executablePath !== "bundled"
+          ? await (await import("playwright")).chromium.launch({ executablePath })
+          : await launch(engine, { channel: "bundled" })
+      try {
+        const page = await browser.newPage()
+        await page.setContent(`
           <style>${css}</style>
           <main class="workspace-transcript-inner"
                 style="--desktop-slow: 240ms; --desktop-out: ease; animation: none">
@@ -95,35 +97,36 @@ test(
             </div>
           </main>
         `)
-      const animationState = () =>
-        page.locator(".workspace-message").evaluateAll((rows) =>
-          rows.map((row) => {
-            const style = getComputedStyle(row)
-            const translation = new DOMMatrixReadOnly(style.transform).m42
-            return [style.opacity, translation, row.getAnimations().length]
-          }),
-        )
-      await page.locator(".workspace-message").evaluateAll(async (rows) => {
-        for (const row of rows) {
-          const [animation] = row.getAnimations()
-          animation.pause()
-          await animation.ready
-          animation.currentTime = 0
-        }
-      })
-      assert.deepEqual(await animationState(), [
-        ["1", 8, 1],
-        ["0", 8, 1],
-      ])
-      await page.evaluate(() => {
-        document.documentElement.dataset.motion = "reduced"
-      })
-      assert.deepEqual(await animationState(), [
-        ["1", 0, 0],
-        ["1", 0, 0],
-      ])
-    } finally {
-      await browser.close()
-    }
-  },
-)
+        const animationState = () =>
+          page.locator(".workspace-message").evaluateAll((rows) =>
+            rows.map((row) => {
+              const style = getComputedStyle(row)
+              const translation = new DOMMatrixReadOnly(style.transform).m42
+              return [style.opacity, translation, row.getAnimations().length]
+            }),
+          )
+        await page.locator(".workspace-message").evaluateAll(async (rows) => {
+          for (const row of rows) {
+            const [animation] = row.getAnimations()
+            animation.pause()
+            await animation.ready
+            animation.currentTime = 0
+          }
+        })
+        assert.deepEqual(await animationState(), [
+          ["1", 8, 1],
+          ["0", 8, 1],
+        ])
+        await page.evaluate(() => {
+          document.documentElement.dataset.motion = "reduced"
+        })
+        assert.deepEqual(await animationState(), [
+          ["1", 0, 0],
+          ["1", 0, 0],
+        ])
+      } finally {
+        await browser.close()
+      }
+    },
+  )
+}
