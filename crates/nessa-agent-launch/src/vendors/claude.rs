@@ -2,11 +2,13 @@ use std::collections::BTreeMap;
 
 use nessa_types::agents::AgentId;
 
+use super::SessionSettings;
 use crate::spec::{
     literal, placeholder, plain, proxy_environment, value, AgentLaunchSpec, EgressProvider,
-    LaunchAgent, LaunchPart, NativeHome, Placeholder, SessionSettings, CLAUDE_ACP_VERSION,
-    HELPER_TTL_MS, TOKEN_HELPER_VARIABLE,
+    LaunchAgent, LaunchPart, NativeHome, Placeholder, HELPER_TTL_MS, TOKEN_HELPER_VARIABLE,
 };
+
+pub const VERSION: &str = "0.76.0";
 
 pub(crate) fn spec() -> AgentLaunchSpec {
     let native_home = NativeHome {
@@ -28,7 +30,7 @@ pub(crate) fn spec() -> AgentLaunchSpec {
     ]);
     AgentLaunchSpec {
         agent: LaunchAgent::listed(&KIND),
-        version: CLAUDE_ACP_VERSION.to_owned(),
+        version: VERSION.to_owned(),
         executable: "/opt/nessa/agents/claude/claude-agent-acp".to_owned(),
         arguments: Vec::new(),
         provider: EgressProvider::Anthropic,

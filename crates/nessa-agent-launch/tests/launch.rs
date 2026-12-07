@@ -4,10 +4,17 @@ use nessa_agent_launch::protocol::{
     RUNNER_NO_PROXY,
 };
 use nessa_agent_launch::spec::{
-    codex_config_file, environment, fingerprint, fixed_text, launch_spec, process_environment,
-    AgentLaunchSpec, CodexDelivery, EgressProvider, LaunchAgent, Placeholder, SessionSettings,
-    CLAUDE_ACP_VERSION, CODEX_ACP_VERSION, CODEX_DELIVERY, HELPER_TTL_MS,
+    config_file, environment, fingerprint, fixed_text, launch_spec, process_environment,
+    AgentLaunchSpec, EgressProvider, LaunchAgent, Placeholder, SessionSettings, HELPER_TTL_MS,
 };
+use nessa_agent_launch::vendors::{
+    claude::VERSION as CLAUDE_ACP_VERSION, codex::VERSION as CODEX_ACP_VERSION, CodexDelivery,
+    CODEX_DELIVERY,
+};
+
+fn codex_config_file(spec: &AgentLaunchSpec, at: &dyn Fn(Placeholder) -> String) -> Option<String> {
+    config_file(spec, at).map(|(_, text)| text)
+}
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -456,5 +463,15 @@ fn the_process_keeps_what_it_inherits_except_the_removed_credentials() {
                 assert_eq!(whole[&name], value);
             }
         }
+    }
+}
+
+#[test]
+fn each_sandbox_launch_is_served_by_the_egress_its_descriptor_names() {
+    for agent in nessa_types::agents::AgentId::ALL {
+        let named = agent.descriptor().launch.sandbox_egress;
+        let launched = LaunchAgent::named(agent.name())
+            .map(|launch| serde_json::to_value(launch.provider()).unwrap());
+        assert_eq!(launched, named.map(Value::from), "{}", agent.name());
     }
 }

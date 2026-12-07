@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use nessa_agent_launch::{
     protocol::{MintAnswer, MintRefusal, MintRequest},
     spec::{
-        AgentLaunchSpec, CodexDelivery, EgressProvider, LaunchAgent, LaunchPart, LaunchValue,
-        NativeHome, Placeholder, SessionSettings,
+        AgentLaunchSpec, EgressProvider, LaunchAgent, LaunchPart, LaunchValue, NativeHome,
+        Placeholder, SessionSettings,
     },
 };
 use nessa_protocol::{
@@ -98,7 +98,7 @@ fn codex_launch() -> AgentLaunchSpec {
         )]),
         removed_credentials: vec!["OPENAI_API_KEY".to_owned(), "CODEX_API_KEY".to_owned()],
         session: SessionSettings::Codex {
-            codex_delivery: CodexDelivery::ConfigFile,
+            codex_delivery: nessa_agent_launch::vendors::CodexDelivery::ConfigFile,
             base_url: value(&[
                 LaunchPart::Placeholder(Placeholder::ModelBaseUrl),
                 LaunchPart::Literal("/openai/v1".to_owned()),

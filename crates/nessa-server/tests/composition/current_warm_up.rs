@@ -1,6 +1,6 @@
 //! The composition-owned lane around dynamic OpenCode preparation.
 
-use super::{CurrentOpenCodeWarmUp, CurrentWarmUpAdmission};
+use super::{CurrentKeyedWarmUp, CurrentWarmUpAdmission};
 use crate::{
     agent_warm_up::{
         application::{
@@ -151,8 +151,8 @@ fn agent(factory: Arc<ProviderFactory>, model: &'static str) -> ConversationAgen
     }
 }
 
-fn coordinator(records: Arc<MemoryRecords>, audit: Arc<RecordingAudit>) -> CurrentOpenCodeWarmUp {
-    CurrentOpenCodeWarmUp::new(records, audit, Arc::new(TestClock))
+fn coordinator(records: Arc<MemoryRecords>, audit: Arc<RecordingAudit>) -> CurrentKeyedWarmUp {
+    CurrentKeyedWarmUp::new(records, audit, Arc::new(TestClock))
 }
 
 #[tokio::test]

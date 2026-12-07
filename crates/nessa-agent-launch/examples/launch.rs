@@ -1,6 +1,6 @@
 use nessa_agent_launch::spec::{
-    codex_config_file, launch_spec, process_environment, resolve, LaunchAgent, Placeholder,
-    SessionSettings, CODEX_CONFIG_FILE,
+    config_file, launch_spec, process_environment, resolve, LaunchAgent, Placeholder,
+    SessionSettings,
 };
 use serde_json::{json, Map, Value};
 
@@ -45,8 +45,8 @@ fn main() {
         "environment": env,
         "arguments": spec.arguments.iter().map(|value| resolve(value, &at)).collect::<Vec<_>>(),
         "apiKeyHelper": api_key_helper,
-        "configFile": codex_config_file(&spec, &at)
-            .map(|text| json!({"name": CODEX_CONFIG_FILE, "text": text})),
+        "configFile": config_file(&spec, &at)
+            .map(|(name, text)| json!({"name": name, "text": text})),
     });
     println!("{answer}");
 }

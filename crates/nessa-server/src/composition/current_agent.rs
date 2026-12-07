@@ -52,7 +52,7 @@ use super::{
         KeyedProfile,
     },
     managed_adapter::ManagedAdapter,
-    warm_up::{CurrentOpenCodeWarmUp, CurrentWarmUpAdmission},
+    warm_up::{CurrentKeyedWarmUp, CurrentWarmUpAdmission},
 };
 use crate::{
     agents::{
@@ -88,7 +88,7 @@ pub(super) struct CurrentAgentResolver {
     host: HostPlatform,
     credentials: Arc<dyn AgentCredentialSource>,
     provider: ProviderDependencies,
-    warm_up: CurrentOpenCodeWarmUp,
+    warm_up: CurrentKeyedWarmUp,
     /// Warm-up resolutions scheduled and not yet returned, shared by clones.
     warm_up_resolving: Arc<AtomicUsize>,
     slots: Arc<Semaphore>,
@@ -108,7 +108,7 @@ pub(super) struct CurrentAgentResolverInput {
     pub(super) images: Arc<dyn UserImageSource>,
     pub(super) native_hooks: Arc<crate::agents::infrastructure::NativeHooksPreferences>,
     pub(super) permission_memory: Arc<crate::conversation::infrastructure::PermissionMemory>,
-    pub(super) warm_up: CurrentOpenCodeWarmUp,
+    pub(super) warm_up: CurrentKeyedWarmUp,
     /// Where OpenCode's execution audit is also told as turn spans.
     pub(super) telemetry: nessa_telemetry::Telemetry,
     /// The clock every agent binding measures on (`ProviderDependencies`).
@@ -475,6 +475,9 @@ impl CurrentAgentResolver {
     }
 
     fn keyed_runtime(&self, profile: &KeyedProfile) -> Result<Option<AgentRuntime>, ProbeFailure> {
+        if let Some(runtime) = profile.mock_runtime() {
+            return Ok(Some(runtime));
+        }
         let agent = profile.spec().agent;
         if profile.managed() {
             return match installed_launch(agent, &self.host, self.store.as_ref()) {
@@ -511,7 +514,12 @@ impl CurrentAgentResolver {
         Ok(Some(runtime))
     }
 
+    /// The key a keyed launch is handed. A mock is handed an empty one, which
+    /// the provider builder drops with every other credential.
     fn keyed_credential(&self, profile: &KeyedProfile) -> Result<Option<OsString>, ProbeFailure> {
+        if profile.mock_runtime().is_some() {
+            return Ok(Some(OsString::new()));
+        }
         match profile.credential() {
             KeyedCredentialMode::ScopedStore => self
                 .credentials
