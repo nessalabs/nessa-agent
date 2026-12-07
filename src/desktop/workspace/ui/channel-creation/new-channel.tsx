@@ -117,7 +117,7 @@ const isCreateChord = (event: { key: string; metaKey: boolean; ctrlKey: boolean 
 /** A model as a line names it: its name, then its provider. */
 function modelWords(model: ModelRef): { name: string; provider: string } {
   const listed = findComposerModel(model.provider, model.modelId)
-  const provider = composerProviders.find((each) => each.id === model.provider)
+  const provider = composerProviders().find((each) => each.id === model.provider)
   return {
     name: listed?.displayName ?? model.modelId,
     provider: provider?.label ?? model.provider,

@@ -24,7 +24,7 @@ export type Linking = "unknown" | "off" | "on" | "refused"
 export type CodeState = "open" | "used" | "cancelled"
 
 /** A code `pairing.create` returned. It is shown once; a later read has none. */
-export interface OpenCode {
+export interface ShownCode {
   readonly invitationId: string
   readonly code: string
   readonly expiresAtMs: number
@@ -191,7 +191,7 @@ export type PendingRequest =
 export interface LinkedDevicesState {
   readonly connection: "connecting" | "connected" | "unreachable"
   readonly linking: Linking
-  readonly code: OpenCode | null
+  readonly code: ShownCode | null
   /** An open invitation whose code this window was not shown. */
   readonly hiddenInvitation: string | null
   readonly waiting: readonly WaitingDevice[]

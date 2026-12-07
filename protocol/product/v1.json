@@ -8441,6 +8441,13 @@
           "maxLength": 128,
           "x-utf8MaxBytes": 128,
           "description": "The variable naming the folder a folder account keeps its sign-in in. Absent when it has no folder account."
+        },
+        "composerDefaultModel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The catalog model a new chat's composer starts on when this agent is the first one offered. Absent when the composer starts on the catalog's first model."
         }
       },
       "required": [

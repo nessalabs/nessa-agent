@@ -3221,6 +3221,8 @@ export interface AgentDescription {
   bundledModel?: string
   /** The variable naming the folder a folder account keeps its sign-in in. Absent when it has no folder account. */
   folderVariable?: string
+  /** The catalog model a new chat's composer starts on when this agent is the first one offered. Absent when the composer starts on the catalog's first model. */
+  composerDefaultModel?: string
 }
 /** Default is the sign-in the agent finds on its own; folder is a sign-in kept in a folder of its own; apiKey is a key Nessa keeps. */
 export const AgentAccountKind = {

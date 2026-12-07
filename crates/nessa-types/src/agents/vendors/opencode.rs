@@ -48,4 +48,5 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
         "OpenCode connects through Zen using your API key. Depending on the configured model, messages may be metered.",
     ),
     terminal_apps: &[],
+    composer_default_model: None,
 };

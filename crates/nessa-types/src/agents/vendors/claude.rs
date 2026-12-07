@@ -52,4 +52,5 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     sign_in_art: "claude",
     key_hint: None,
     terminal_apps: &["claude", "claude-code"],
+    composer_default_model: Some("claude-opus-5"),
 };

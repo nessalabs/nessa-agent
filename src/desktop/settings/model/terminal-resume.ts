@@ -56,7 +56,7 @@ export class RuleRefused extends Error {
 export function refusalMessage(part: RefusedPart): string {
   switch (part) {
     case "program":
-      return "Name a program, such as claude, or its full path starting with /."
+      return "Name a program, such as nvim, or its full path starting with /."
     case "folder":
       return "A folder starts with /, such as /Users/you/code."
     case "args":

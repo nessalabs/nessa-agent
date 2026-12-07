@@ -3352,6 +3352,8 @@ pub struct AgentDescription {
     pub bundled_model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder_variable: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub composer_default_model: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AgentAccountKind {
