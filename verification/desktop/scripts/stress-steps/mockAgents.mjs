@@ -8,7 +8,7 @@ import { INSTANCE, closeSettings, dock } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "mockAgentSwitches",
   default: 1,
-  what: "Settings › Advanced › Mock agents: the switch for the conversation's agent stores its mock on the gateway, the row says it applies after a restart while agents.list still reports the source this run started from and the composer chip does not say Mock; the tab's Restart restarts the gateway in the same process, after which agents.list reports the agent started from its mock (or the mock missing) and the row says so; a retry of one request id is answered applied once; agents.applyLaunchSources restarts it back onto its own program, and the row reads that again when the window regains focus",
+  what: "Settings › Advanced › Mock agents: the switch for the conversation's agent stores its mock on the gateway, the row says it applies after a restart while agents.list still reports the source this run started from and the composer chip does not say Mock; the tab's Restart restarts the gateway in the same process, after which agents.list reports the agent started from its mock (or the mock missing) and the row says so; a retry of one request id is answered applied once; agents.applyLaunchSources restarts, a retry of it before the restart begins is answered restarting too, and it restarts it back onto its own program, and the row reads that again when the window regains focus",
   after: 903,
 }
 
@@ -118,9 +118,12 @@ export default async function mockAgentsStep(run, _step, failures) {
           `mockAgents: one request id was answered applied ${once.applied} then ${again.applied}`,
         )
       let answer
+      let retried
       if (
         !(await restarted(run, async () => {
-          answer = await run.client.agents.applyLaunchSources(randomUUID())
+          const command = randomUUID()
+          answer = await run.client.agents.applyLaunchSources(command)
+          retried = await run.client.agents.applyLaunchSources(command)
         }))
       ) {
         failures.push(
@@ -130,6 +133,10 @@ export default async function mockAgentsStep(run, _step, failures) {
       }
       if (answer?.restarting !== true)
         failures.push(`mockAgents: applyLaunchSources answered ${JSON.stringify(answer)}`)
+      if (retried?.restarting !== true)
+        failures.push(
+          `mockAgents: a retry of the held restart answered ${JSON.stringify(retried)}`,
+        )
       if ((await listed(run.client, agent)).started !== "default")
         failures.push(`mockAgents: ${agent} did not start from its own program again`)
       const nothing = await run.client.agents.applyLaunchSources(randomUUID())

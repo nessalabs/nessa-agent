@@ -2542,7 +2542,7 @@ async fn apply_launch_sources(
     use crate::agents::application::{
         LaunchSourceRestart, LaunchSourceRestartPhase, StartedSource,
     };
-    use crate::core::self_restart::RestartEnd;
+    use crate::core::self_restart::{RestartEnd, Scheduled};
     use nessa_protocol::product::generated::{
         AgentStartedSource, AgentsApplyLaunchSourcesParams, AgentsApplyLaunchSourcesResult,
     };
@@ -2611,15 +2611,25 @@ async fn apply_launch_sources(
             }
         })
     };
-    if !restart.schedule(report) {
-        let ended = tokio::task::spawn_blocking(move || {
-            sources.record_restart(&record, LaunchSourceRestartPhase::Cancelled)
-        })
-        .await;
-        if !matches!(ended, Ok(Ok(()))) {
-            tracing::error!("the refused launch sources restart was not audited");
+    let command = json!(["launch_sources", record.principal_id, record.request_id]).to_string();
+    match restart.schedule_for(&command, report) {
+        Scheduled::Held => {}
+        Scheduled::AlreadyHeld => {
+            return success(
+                &frame.id,
+                &AgentsApplyLaunchSourcesResult { restarting: true },
+            );
         }
-        return failure(&frame.id, "temporarily_unavailable");
+        Scheduled::Refused => {
+            let ended = tokio::task::spawn_blocking(move || {
+                sources.record_restart(&record, LaunchSourceRestartPhase::Cancelled)
+            })
+            .await;
+            if !matches!(ended, Ok(Ok(()))) {
+                tracing::error!("the refused launch sources restart was not audited");
+            }
+            return failure(&frame.id, "temporarily_unavailable");
+        }
     }
     tokio::spawn(async move {
         nessa_timer::clock::sleep(RESTART_ANSWER_GRACE).await;
