@@ -310,7 +310,7 @@ impl ConversationService {
         }
     }
 
-    /// Ledger what `record` has settled to the owner it has, then move it.
+    /// Move `record` to `to`.
     async fn move_conversation(
         &self,
         caller: &ConversationCaller,
@@ -318,7 +318,6 @@ impl ConversationService {
         to: &Owner,
         moving: &OwnerMoving,
     ) -> Result<bool, ConversationError> {
-        self.record_settled_usage(record.id(), None).await?;
         self.inner
             .metadata
             .transfer(
