@@ -423,10 +423,12 @@ jobs:
       # Nessa's own shell tool.
       # Terminals need the pinned libghostty-vt (scripts/terminal/ghostty.sh),
       # kept between runs by the pty-runtime rev it is built for.
+      - id: ghostty-pin
+        run: echo "rev=$(scripts/terminal/ghostty.sh --pin)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: .vendor/pty-runtime
-          key: ghostty-${{ runner.os }}-${{ hashFiles('crates/nessa-gateway/Cargo.toml', 'scripts/terminal/ghostty.sh') }}
+          key: ghostty-${{ runner.os }}-${{ steps.ghostty-pin.outputs.rev }}-${{ hashFiles('scripts/terminal/ghostty.sh') }}
       - id: gateway-build
         run: |
           ghostty="$(scripts/terminal/ghostty.sh)"
@@ -571,10 +573,12 @@ jobs:
       # Nessa's own shell tool.
       # Terminals need the pinned libghostty-vt (scripts/terminal/ghostty.sh),
       # kept between runs by the pty-runtime rev it is built for.
+      - id: ghostty-pin
+        run: echo "rev=$(scripts/terminal/ghostty.sh --pin)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: .vendor/pty-runtime
-          key: ghostty-${{ runner.os }}-${{ hashFiles('crates/nessa-gateway/Cargo.toml', 'scripts/terminal/ghostty.sh') }}
+          key: ghostty-${{ runner.os }}-${{ steps.ghostty-pin.outputs.rev }}-${{ hashFiles('scripts/terminal/ghostty.sh') }}
       - id: gateway-build
         run: |
           ghostty="$(scripts/terminal/ghostty.sh)"
