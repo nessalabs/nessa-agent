@@ -46,6 +46,12 @@ const kiroDownloads = "https://prod.download.cli.kiro.dev/stable"
 
 export const KIRO_VERSION = "3.8.0"
 
+const antigravityDownloads =
+  "https://storage.googleapis.com/antigravity-public/antigravity-cli"
+
+export const ANTIGRAVITY_VERSION = "1.5.25"
+const ANTIGRAVITY_BUILD = "4542227695927296"
+
 // Every build Nessa will install Opencode from, named the way Rust names the
 // operating system and architecture so that the server can match on its own
 // target without a translation table.
@@ -317,6 +323,42 @@ export const AGENTS = [
         libc: "musl",
         requiresAvx2: false,
         package: "kirocli-x86_64-linux-musl.tar.gz",
+      },
+    ],
+  },
+  {
+    name: "antigravity",
+    version: { from: "bucket", version: ANTIGRAVITY_VERSION, build: ANTIGRAVITY_BUILD },
+    launch: "antigravity",
+    install: "launch",
+    builds: [
+      {
+        operatingSystem: "macos",
+        architecture: "aarch64",
+        libc: null,
+        requiresAvx2: false,
+        package: "darwin-arm/cli_mac_arm64.tar.gz",
+      },
+      {
+        operatingSystem: "macos",
+        architecture: "x86_64",
+        libc: null,
+        requiresAvx2: false,
+        package: "darwin-x64/cli_mac_x64.tar.gz",
+      },
+      {
+        operatingSystem: "linux",
+        architecture: "aarch64",
+        libc: "gnu",
+        requiresAvx2: false,
+        package: "linux-arm/cli_linux_arm64.tar.gz",
+      },
+      {
+        operatingSystem: "linux",
+        architecture: "x86_64",
+        libc: "gnu",
+        requiresAvx2: false,
+        package: "linux-x64/cli_linux_x64.tar.gz",
       },
     ],
   },
@@ -650,7 +692,7 @@ export function lockedDependency(document, dependency) {
 
 // The version to pin for one agent, and what the lockfile said about it.
 async function versionOf(agent, build) {
-  if (agent.version.from === "manifest") {
+  if (agent.version.from === "manifest" || agent.version.from === "bucket") {
     return { version: agent.version.version, locked: undefined }
   }
   if (agent.version.from === "registry") {
@@ -735,7 +777,13 @@ async function pin() {
       const detail =
         agent.version.from === "manifest"
           ? await manifestEntry(version, build.package)
-          : await json(`${registry}/${build.package}/${encodeURIComponent(version)}`)
+          : agent.version.from === "bucket"
+            ? {
+                dist: {
+                  tarball: `${antigravityDownloads}/${version}-${agent.version.build}/${build.package}`,
+                },
+              }
+            : await json(`${registry}/${build.package}/${encodeURIComponent(version)}`)
       const archive = detail.dist?.tarball
       if (!archive) throw new Error(`${named} has no tarball`)
       // Parsed rather than matched on a prefix, which `https://` alone would
@@ -755,7 +803,8 @@ async function pin() {
       // perfectly forever.
       if (agent.version.from === "manifest")
         agreesWithManifest(scratch, detail.dist, named)
-      else await agreesWithRegistry(scratch, detail.dist, named)
+      else if (agent.version.from !== "bucket")
+        await agreesWithRegistry(scratch, detail.dist, named)
       // Measured from the file rather than read out of the metadata, for the
       // same reason as the digest: the installer holds the fetch to this
       // number, so it has to be the length of the bytes that were hashed.
