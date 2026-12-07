@@ -136,6 +136,32 @@ pub fn approval_modes(agent: AgentId, model_id: &str) -> &'static [ApprovalModeC
     }
 }
 
+/// Check, without effects, that `agent`'s binding can run `model` within
+/// `limits` with tools on or off, for an agent that signs in with a kept API
+/// key; any other agent is refused.
+pub fn validate_policy(
+    agent: AgentId,
+    model: &ModelMetadata,
+    limits: TokenLimits,
+    tools_enabled: bool,
+) -> Result<(), AgentError> {
+    match agent {
+        AgentId::Opencode => opencode::sessions::OpencodeAcpProvider::validate_policy(
+            model,
+            limits,
+            tools_enabled,
+            true,
+        ),
+        AgentId::Kiro => {
+            kiro::sessions::KiroAcpProvider::validate_policy(model, limits, tools_enabled, true)
+        }
+        AgentId::Claude | AgentId::Codex => Err(AgentError::Configuration(format!(
+            "{} is not an API-key agent",
+            agent.name()
+        ))),
+    }
+}
+
 fn fixed_ask(approval_mode: ApprovalMode) -> Result<(), AgentError> {
     if approval_mode == ApprovalMode::Ask {
         Ok(())

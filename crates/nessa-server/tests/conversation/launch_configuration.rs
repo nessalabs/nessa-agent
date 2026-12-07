@@ -64,6 +64,7 @@ fn runtime() -> AgentRuntime {
         context_tokens: 100_000,
         output_tokens: 4096,
         tools_enabled: true,
+        mock: false,
     }
 }
 
@@ -600,11 +601,11 @@ fn a_bundle_staged_under_a_new_directory_keeps_the_desktop_launch_identity() {
     let mut settings = RuntimeConfig::default();
     let mut identity = |release: &str| {
         let bundle = root.path().join(release).join("runtime");
-        for (command, entry) in AgentId::ALL
+        for adapter in AgentId::ALL
             .iter()
             .filter_map(|agent| bundled_launch(*agent))
         {
-            for name in [command, entry] {
+            for name in [adapter.command, adapter.entry] {
                 let path = bundle.join(name);
                 std::fs::create_dir_all(path.parent().unwrap()).unwrap();
                 std::fs::write(path, "").unwrap();
@@ -670,6 +671,7 @@ fn provider_dependencies(root: &Path) -> super::ProviderDependencies {
         telemetry: nessa_telemetry::Telemetry::off(),
         agent_clock: Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         team_homes: None,
+        gate: Arc::new(nessa_types::agents::launch::AdmitAll),
     }
 }
 
@@ -702,6 +704,7 @@ fn composed_provider(
         context_tokens: 100_000,
         output_tokens: 4096,
         tools_enabled: true,
+        mock: false,
     };
     super::build::provider(
         agent,
@@ -783,7 +786,7 @@ fn a_team_launch_removes_every_credential_a_personal_launch_passes_on() {
         (AgentId::Codex, LaunchAgent::named("codex").unwrap()),
     ] {
         let removed = launch_spec(launched).removed_credentials;
-        for name in super::credential_names(agent) {
+        for name in agent.descriptor().credential_variables() {
             assert!(removed.iter().any(|kept| kept == name), "{agent:?} {name}");
         }
     }

@@ -44,6 +44,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use crate::agents::application::ProbeFailure;
+use crate::agents::infrastructure::local::AgentLaunchFiles;
 use crate::agents::infrastructure::credentials;
 
 /// What Codex names its credentials file inside its own directory. It holds an
@@ -141,6 +142,25 @@ pub(in crate::agents) fn sign_in_status(
         // A tool that failed, and a tool that never finished and was killed.
         Some(_) | None => Err(ProbeFailure::Unanswered),
     }
+}
+
+/// Whether Codex, asked through the launch this server would start it with,
+/// says it is signed in.
+///
+/// Codex reports "nothing is signed in" and its launcher reports "I could
+/// not start" with the same exit status, so an adapter that is not on this
+/// machine would come back as a signed-out account. So there must be
+/// something here to run before it is run, and the question is left unasked
+/// when there is not.
+pub(crate) fn sign_in(files: Option<&AgentLaunchFiles>) -> Result<bool, ProbeFailure> {
+    let files = files.ok_or(ProbeFailure::NothingToAsk)?;
+    let [entry] = files.paths.as_slice() else {
+        return Err(ProbeFailure::NothingToAsk);
+    };
+    if !super::super::local::is_file(entry)? {
+        return Err(ProbeFailure::NothingToAsk);
+    }
+    sign_in_status(&files.command, entry, &files.environment)
 }
 
 #[cfg(test)]

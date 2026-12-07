@@ -7,7 +7,7 @@
 //!      │   what an unanswered  (each vendor's      (what a credential
 //!      │   source means)        own conventions)    variable and file are)
 //!      └──────────────reads a named file through────────▶
-//!   vendors/claude/credentialed.rs ──reads──▶ agent_credentials.rs ──▶ keychain
+//!   launched_provider.rs ──reads──▶ agent_credentials.rs ──▶ keychain
 //!   native_hooks.rs ──writes──▶ native-hooks.json and audit/native-hooks
 //! ```
 //!
@@ -18,7 +18,7 @@
 //! second edge above. A third agent gets its own sibling module rather than a
 //! branch inside an existing one.
 //! The lower edge is separate from vendor sign-in discovery: it defines a
-//! Nessa-owned source and Claude provider adapter that composition can inject.
+//! Nessa-owned source and the one launched provider composition builds.
 //! Its macOS reader refuses any read that would require keychain UI.
 mod agent_credentials;
 #[cfg(target_os = "macos")]
@@ -26,6 +26,8 @@ mod agent_credentials_macos;
 mod caller_kinds;
 pub(in crate::agents) mod credentials;
 mod launched_credentials;
+#[cfg(unix)]
+pub(crate) mod launched_provider;
 mod local;
 mod native_hooks;
 pub(crate) mod vendors;
@@ -34,4 +36,4 @@ pub use launched_credentials::LaunchedAgentCredentials;
 pub use local::{AgentLaunchFiles, LocalAgentProbe};
 pub use native_hooks::NativeHooksPreferences;
 #[cfg(unix)]
-pub use vendors::claude::credentialed::CredentialedClaudeProvider;
+pub use launched_provider::{Launch, LaunchedProvider};
