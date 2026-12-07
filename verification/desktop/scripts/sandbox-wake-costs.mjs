@@ -177,7 +177,11 @@ async function measureSize(megabytes, wakes, source) {
   const scratch = mkdtempSync(join(tmpdir(), "nessa-wake-costs-"))
   const scenario = join(scratch, "stress.json")
   writeFileSync(scenario, JSON.stringify(stressScenario({ agent: SANDBOX_AGENT })))
-  const { launch, wrapper } = runnerWrapper(scratch, "sandbox-wake-costs", scenario)
+  const { launch, wrapper, standIn } = runnerWrapper(
+    scratch,
+    "sandbox-wake-costs",
+    scenario,
+  )
   const gateway = await startLocalGateway({
     stage: "ci",
     agent: SANDBOX_AGENT,
@@ -191,7 +195,7 @@ async function measureSize(megabytes, wakes, source) {
     environment: {
       NESSA_SANDBOX_PROVIDER: "local-process",
       NESSA_SANDBOX_RUNNER: wrapper,
-      NESSA_SANDBOX_MCP_STAND_IN: join(repoRoot, "target/debug/nessa-mcp-stand-in"),
+      NESSA_SANDBOX_MCP_STAND_IN: standIn,
       NESSA_SANDBOX_IDLE_SLEEP_MS: String(IDLE_MS),
       NESSA_SANDBOX_SWEEP_MS: "500",
     },
