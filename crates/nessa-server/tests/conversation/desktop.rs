@@ -10,6 +10,7 @@ fn opencode_runtime(model: &str) -> AgentRuntime {
         args: vec!["old-argument".into()],
         model: model.into(),
         tools_enabled: false,
+        mock: false,
         context_tokens: 72_000,
         output_tokens: 3072,
     }
@@ -39,8 +40,8 @@ fn bundled_agents() -> Vec<(AgentId, [String; 2])> {
     AgentId::ALL
         .iter()
         .filter_map(|agent| {
-            let (command, entry) = bundled_launch(*agent)?;
-            Some((*agent, [command.into(), entry.into()]))
+            let adapter = bundled_launch(*agent)?;
+            Some((*agent, [adapter.command.into(), adapter.entry.into()]))
         })
         .collect()
 }
@@ -171,6 +172,7 @@ fn an_installation_that_only_knew_one_agent_keeps_starting_on_it() {
                     args: vec![root.path().join("old-codex.js").to_string_lossy().into()],
                     model: "chosen-model".into(),
                     tools_enabled: true,
+                    mock: false,
                     context_tokens: 100_000,
                     output_tokens: 4096,
                 },
@@ -230,6 +232,7 @@ fn default_workspace_rejects_a_symlinked_ancestor() {
                     args: vec![root.path().join("old-entry.js").to_string_lossy().into()],
                     model: "chosen-model".into(),
                     tools_enabled: true,
+                    mock: false,
                     context_tokens: 100_000,
                     output_tokens: 4096,
                 },
@@ -361,6 +364,7 @@ fn several_configured_agents_with_no_choice_between_them_is_not_the_desktops_to_
         args: vec![root.path().join("old-entry.js").to_string_lossy().into()],
         model: "chosen-model".into(),
         tools_enabled: true,
+        mock: false,
         context_tokens: 100_000,
         output_tokens: 4096,
     };
@@ -439,5 +443,5 @@ fn an_unreadable_optional_store_does_not_take_down_bundled_agents() {
     assert!(agents.runtime(AgentId::Claude).is_some());
     assert!(agents.runtime(AgentId::Codex).is_some());
     assert!(agents.runtime(AgentId::Opencode).is_none());
-    assert_eq!(agents.selected().unwrap(), DEFAULT_AGENT);
+    assert_eq!(agents.selected().unwrap(), default_agent());
 }

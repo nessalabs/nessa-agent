@@ -55,6 +55,8 @@ pub struct AgentDescriptor {
     pub reports_usage_limits: bool,
     /// Whether first-run setup offers it.
     pub offered_at_setup: bool,
+    /// How Nessa starts it on this machine.
+    pub launch: launch::LaunchFacts,
 }
 
 /// Who keeps the credential an agent runs with.
@@ -91,6 +93,26 @@ pub enum AccountKind {
     Folder,
     /// An API key Nessa keeps.
     ApiKey,
+}
+
+impl AgentDescriptor {
+    /// The variables Nessa hands it its kept credential in, by kind; empty
+    /// when Nessa keeps none for it or hands it none through a variable.
+    pub fn kept_environment(&self) -> &'static [(&'static str, AgentCredentialKind)] {
+        match self.credential {
+            Credential::Kept { environment } => environment,
+            Credential::Native => &[],
+        }
+    }
+
+    /// Every variable of the gateway's own environment a launch hands it as
+    /// its sign-in.
+    pub fn credential_variables(&self) -> impl Iterator<Item = &'static str> {
+        self.kept_environment()
+            .iter()
+            .map(|(variable, _)| *variable)
+            .chain(self.launch.ambient_credential.iter().copied())
+    }
 }
 
 /// Every agent, in listing order.

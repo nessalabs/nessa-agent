@@ -94,3 +94,11 @@ pub(super) fn bind(request: BindingRequest) -> Result<Bound, AgentError> {
         binding,
     ))
 }
+
+pub(super) fn validate_policy(
+    model: &crate::domain::model_metadata::entities::ModelMetadata,
+    limits: crate::domain::common::value_objects::TokenLimits,
+    tools_enabled: bool,
+) -> Result<(), AgentError> {
+    sessions::OpencodeAcpProvider::validate_policy(model, limits, tools_enabled, true)
+}

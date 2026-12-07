@@ -65,3 +65,11 @@ pub(super) fn bind(request: BindingRequest) -> Result<Bound, AgentError> {
         .with_state_directory(state_directory);
     Ok(bound(sessions::KiroAcpProvider::SANDBOX_PROFILES, binding))
 }
+
+pub(super) fn validate_policy(
+    model: &crate::domain::model_metadata::entities::ModelMetadata,
+    limits: crate::domain::common::value_objects::TokenLimits,
+    tools_enabled: bool,
+) -> Result<(), AgentError> {
+    sessions::KiroAcpProvider::validate_policy(model, limits, tools_enabled, true)
+}

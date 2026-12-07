@@ -1,3 +1,4 @@
+use crate::agents::launch::{ApiKeyLaunch, LaunchFacts};
 use crate::agents::{AccountKind, AgentDescriptor, Credential};
 
 /// Kiro's facts.
@@ -16,4 +17,24 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     catalog_provider: "kiro",
     reports_usage_limits: false,
     offered_at_setup: false,
+    launch: LaunchFacts {
+        inherited_environment: &[
+            "XDG_CONFIG_HOME",
+            "XDG_DATA_HOME",
+            "XDG_CACHE_HOME",
+            "XDG_STATE_HOME",
+        ],
+        ambient_credential: &[],
+        bundled: None,
+        installed_arguments: &["acp", "--agent-engine", "v2"],
+        api_key: Some(ApiKeyLaunch {
+            default_model: "kiro_default",
+            variable: "KIRO_API_KEY",
+            context_tokens: 120_000,
+            output_tokens: 8192,
+            model_per_conversation: true,
+            warm_up_at_start: false,
+        }),
+        remembers_rules: false,
+    },
 };

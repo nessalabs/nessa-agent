@@ -1,3 +1,4 @@
+use crate::agents::launch::{BundledAdapter, LaunchFacts};
 use crate::agents::{AccountKind, AgentDescriptor, Credential};
 
 /// Codex's facts.
@@ -16,4 +17,17 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     catalog_provider: "openai",
     reports_usage_limits: true,
     offered_at_setup: true,
+    launch: LaunchFacts {
+        inherited_environment: &["CODEX_HOME"],
+        ambient_credential: &["CODEX_API_KEY", "OPENAI_API_KEY"],
+        bundled: Some(BundledAdapter {
+            command: "node",
+            entry: "codex-acp/node_modules/@agentclientprotocol/codex-acp/dist/index.js",
+            executable_variable: "CODEX_PATH",
+            default_model: "gpt-5.6-terra",
+        }),
+        installed_arguments: &[],
+        api_key: None,
+        remembers_rules: true,
+    },
 };

@@ -124,12 +124,7 @@ use nessa_sdk::infrastructure::session_storage::{InMemoryStorage, SqliteOwnershi
 #[cfg(unix)]
 use nessa_sdk::{
     application::agent_execution::providers::{ApprovalMode, ApprovalModeChoice},
-    infrastructure::{
-        acp::vendors::claude::sessions::ClaudeAcpProvider,
-        acp::vendors::codex::sessions::CodexAcpProvider,
-        acp::vendors::kiro::sessions::KiroAcpProvider,
-        acp::vendors::opencode::sessions::OpencodeAcpProvider, model_metadata_json::load_catalog,
-    },
+    infrastructure::model_metadata_json::load_catalog,
 };
 use nessa_sync::replication::domain::Id as RecordId;
 use nessa_webhooks::infrastructure::{HttpsWebhook, SystemResolver};
@@ -1775,8 +1770,12 @@ async fn conversations(
         ),
         clock.clone(),
     )?;
-    let managed_adapters: HashSet<_> = if packaged_agents {
-        HashSet::from([AgentId::Claude, AgentId::Codex])
+    let managed_adapters: HashSet<AgentId> = if packaged_agents {
+        AgentId::ALL
+            .iter()
+            .copied()
+            .filter(|agent| agent.descriptor().launch.bundled.is_some())
+            .collect()
     } else {
         HashSet::new()
     };
@@ -1786,9 +1785,7 @@ async fn conversations(
         .map(|(agent, _)| *agent)
         .collect();
     let mut deferred = configured_keyed.clone();
-    if packaged_agents {
-        deferred.extend([AgentId::Claude, AgentId::Codex]);
-    }
+    deferred.extend(managed_adapters.iter().copied());
     // One clock for every agent binding this server composes, including the
     // ones a later model change switches to (`ProviderDependencies`).
     let agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock> =
@@ -1906,7 +1903,9 @@ async fn conversations(
             .collect(),
         credentials.clone(),
     );
-    let warm_current_opencode = configured_keyed.contains(&AgentId::Opencode);
+    let warm_current_keyed = configured_keyed
+        .iter()
+        .any(|agent| super::keyed_profile::warms_up_at_start(*agent));
     let mut configured: HashSet<AgentId> = built.providers.keys().copied().collect();
     configured.extend(configured_keyed.iter().copied());
     configured.extend(managed_adapters.iter().copied());
@@ -2252,7 +2251,7 @@ async fn conversations(
         resolver.clone(),
         sign_in_evidence.clone(),
     )));
-    if warm_current_opencode {
+    if warm_current_keyed {
         warm_ups.push(StartupWarmUp::Current(resolver.clone()));
     }
     Ok(BuiltConversations {
@@ -2317,7 +2316,12 @@ fn agent_catalog(
             let default_model = match keyed(agent) {
                 Some(spec) => keyed_profile
                     .map(|profile| profile.model_id())
-                    .ok_or_else(|| RunError::Agent(format!("{} profile missing", spec.name)))?,
+                    .ok_or_else(|| {
+                        RunError::Agent(format!(
+                            "{} profile missing",
+                            spec.agent.descriptor().display_name
+                        ))
+                    })?,
                 None => config
                     .runtime(agent)
                     .map(|runtime| runtime.model.as_str())
@@ -2327,19 +2331,17 @@ fn agent_catalog(
             // A keyed agent that runs one model launches its one validated
             // static profile. Do not advertise catalog entries its current
             // resolver cannot compose.
-            let one_model = keyed(agent).is_some_and(|spec| !spec.model_per_conversation);
+            let one_model = keyed(agent).is_some_and(|spec| !spec.launch.model_per_conversation);
             let options = models
                 .iter()
                 .filter(|model| {
                     model.provider == provider && (!one_model || model.model_id == default_model)
                 })
                 .map(|model| {
-                    let modes = match agent {
-                        AgentId::Claude => ClaudeAcpProvider::approval_modes(&model.model_id),
-                        AgentId::Codex => CodexAcpProvider::approval_modes(&model.model_id),
-                        AgentId::Opencode => OpencodeAcpProvider::approval_modes(),
-                        AgentId::Kiro => KiroAcpProvider::approval_modes(),
-                    };
+                    let modes = nessa_sdk::infrastructure::acp::vendors::approval_modes(
+                        agent,
+                        &model.model_id,
+                    );
                     AgentModelOption {
                         model_id: model.model_id.clone(),
                         display_name: model.display_name.clone(),
@@ -2535,7 +2537,7 @@ impl crate::conversation::application::AgentBillings for LaunchBillings {
             Some(AgentCredentialKind::ApiKey) => AgentBilling::ApiKey,
             Some(AgentCredentialKind::OAuthToken) | None => AgentBilling::Subscription,
         };
-        if agent == nessa_protocol::agents::AgentId::Claude {
+        if !agent.descriptor().kept_environment().is_empty() {
             if let Some(started) =
                 conversation.and_then(|conversation| self.0.started_with(&conversation.to_string()))
             {

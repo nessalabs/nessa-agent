@@ -1,3 +1,4 @@
+use crate::agents::launch::{BundledAdapter, LaunchFacts};
 use crate::agents::{AccountKind, AgentCredentialKind, AgentDescriptor, Credential};
 
 /// Claude's facts.
@@ -25,4 +26,17 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     catalog_provider: "anthropic",
     reports_usage_limits: true,
     offered_at_setup: true,
+    launch: LaunchFacts {
+        inherited_environment: &["CLAUDE_CONFIG_DIR"],
+        ambient_credential: &[],
+        bundled: Some(BundledAdapter {
+            command: "node",
+            entry: "claude-acp/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
+            executable_variable: "CLAUDE_CODE_EXECUTABLE",
+            default_model: "claude-sonnet-5",
+        }),
+        installed_arguments: &[],
+        api_key: None,
+        remembers_rules: true,
+    },
 };

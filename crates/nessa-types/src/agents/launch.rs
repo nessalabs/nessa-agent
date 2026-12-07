@@ -96,3 +96,56 @@ impl OpeningGate for AdmitAll {
         Ok(())
     }
 }
+
+/// How Nessa starts an agent on this machine.
+#[derive(Debug, PartialEq, Eq)]
+pub struct LaunchFacts {
+    /// The variables of the gateway's own environment a launch hands this
+    /// agent beside the shared ones: the agent's own directory variables, and
+    /// never a pointer into another agent's configuration.
+    pub inherited_environment: &'static [&'static str],
+    /// The variables of the gateway's own environment a launch hands this
+    /// agent as its sign-in when Nessa keeps none for it.
+    pub ambient_credential: &'static [&'static str],
+    /// The adapter the desktop bundle ships for it, when there is one.
+    pub bundled: Option<BundledAdapter>,
+    /// The arguments an installed copy of it is started with.
+    pub installed_arguments: &'static [&'static str],
+    /// How it runs when it signs in with an API key Nessa keeps, when it does.
+    pub api_key: Option<ApiKeyLaunch>,
+    /// Whether it is offered the permission rules a person chose to remember,
+    /// and answers a waiting review from one.
+    pub remembers_rules: bool,
+}
+
+/// A bundled ACP adapter that drives the agent's own program.
+#[derive(Debug, PartialEq, Eq)]
+pub struct BundledAdapter {
+    /// The program that runs the adapter.
+    pub command: &'static str,
+    /// The adapter's entry, relative to the bundle's resource root.
+    pub entry: &'static str,
+    /// The variable that tells the adapter which agent program to drive: the
+    /// managed installation, or the descriptor's mock.
+    pub executable_variable: &'static str,
+    /// The catalog model it runs until someone configures another.
+    pub default_model: &'static str,
+}
+
+/// How an agent that signs in with a kept API key runs.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ApiKeyLaunch {
+    /// The catalog model it runs until someone configures another.
+    pub default_model: &'static str,
+    /// The variable of the gateway's own environment that holds the key
+    /// standalone, and that the key is handed to the agent in.
+    pub variable: &'static str,
+    /// The context budget of a turn.
+    pub context_tokens: u32,
+    /// The output budget of a turn.
+    pub output_tokens: u32,
+    /// Whether each conversation picks its own model.
+    pub model_per_conversation: bool,
+    /// Whether its current profile is warmed up when the gateway starts.
+    pub warm_up_at_start: bool,
+}

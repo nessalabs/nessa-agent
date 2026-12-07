@@ -368,6 +368,7 @@ fn explicit_opencode(
             args,
             model: model.into(),
             tools_enabled,
+            mock: false,
             context_tokens,
             output_tokens,
         },

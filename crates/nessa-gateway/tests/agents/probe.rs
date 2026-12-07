@@ -13,7 +13,8 @@
 use super::*;
 use crate::agents::application::{AgentCredential, AgentCredentialFailure, AgentCredentialKind};
 #[cfg(unix)]
-use crate::agents::infrastructure::vendors::claude::credentialed::credential_environment;
+use crate::agents::infrastructure::launched_provider::credential_environment;
+use crate::agents::infrastructure::vendors::{claude::probe as claude, codex, VendorStore};
 use std::collections::BTreeMap;
 #[cfg(unix)]
 use std::ffi::{OsStr, OsString};
@@ -312,14 +313,14 @@ fn an_agent_with_no_launch_configured_has_no_copy_of_itself_to_ask() {
             None,
             Some(&config.path().join("auth.json")),
             None,
-            Some(codex_sign_in),
+            Some(codex::sign_in),
         )
         .authenticated(AgentId::Codex),
         Err(ProbeFailure::NothingToAsk)
     );
     // Nothing was started to find that out: the answer comes from there being
     // no launch to start, which is why this test can name the real source.
-    assert_eq!(codex_sign_in(None), Err(ProbeFailure::NothingToAsk));
+    assert_eq!(codex::sign_in(None), Err(ProbeFailure::NothingToAsk));
 }
 
 #[test]
@@ -352,7 +353,10 @@ fn an_adapter_that_is_not_there_is_never_read_as_a_signed_out_account() {
     // that is not there leaves the question unasked.
     let root = TempDir::new().unwrap();
     let files = launch_files(root.path()).unwrap();
-    assert_eq!(codex_sign_in(Some(&files)), Err(ProbeFailure::NothingToAsk));
+    assert_eq!(
+        codex::sign_in(Some(&files)),
+        Err(ProbeFailure::NothingToAsk)
+    );
 }
 
 #[test]
@@ -405,7 +409,7 @@ fn readiness_and_launch_agree_on_every_canonical_source_state() {
         };
         assert_eq!(probe.authenticated(AgentId::Claude), readiness);
         assert_eq!(
-            credential_environment(BTreeMap::new(), &source)
+            credential_environment(AgentId::Claude, BTreeMap::new(), &source)
                 .map(|environment| environment.contains_key(OsStr::new("ANTHROPIC_API_KEY"))),
             launch
         );
@@ -448,7 +452,8 @@ fn readiness_and_agent_start_read_one_substituted_credential_port() {
     };
 
     assert_eq!(probe.authenticated(AgentId::Claude), Ok(true));
-    let environment = credential_environment(BTreeMap::new(), source.as_ref()).unwrap();
+    let environment =
+        credential_environment(AgentId::Claude, BTreeMap::new(), source.as_ref()).unwrap();
     assert_eq!(
         environment
             .get(OsStr::new("ANTHROPIC_API_KEY"))

@@ -83,7 +83,13 @@ pub(crate) struct Vendor {
     /// Where the agent's wire differs from plain ACP.
     pub(crate) wire: &'static dyn VendorWire,
     bind: fn(BindingRequest) -> Result<Bound, AgentError>,
+    /// The policy check of an agent that signs in with a kept API key.
+    validate_policy: Option<PolicyCheck>,
 }
+
+/// A side-effect-free check that a binding can run a model within limits,
+/// with tools on or off.
+type PolicyCheck = fn(&ModelMetadata, TokenLimits, bool) -> Result<(), AgentError>;
 
 /// Every agent this SDK can bind, one entry for each descriptor.
 pub(crate) const VENDORS: &[Vendor] = &[
@@ -91,21 +97,25 @@ pub(crate) const VENDORS: &[Vendor] = &[
         descriptor: &nessa_types::agents::vendors::claude::DESCRIPTOR,
         wire: &claude::Claude,
         bind: claude::bind,
+        validate_policy: None,
     },
     Vendor {
         descriptor: &nessa_types::agents::vendors::codex::DESCRIPTOR,
         wire: &codex::Codex,
         bind: codex::bind,
+        validate_policy: None,
     },
     Vendor {
         descriptor: &nessa_types::agents::vendors::opencode::DESCRIPTOR,
         wire: &opencode::Opencode,
         bind: opencode::bind,
+        validate_policy: Some(opencode::validate_policy),
     },
     Vendor {
         descriptor: &nessa_types::agents::vendors::kiro::DESCRIPTOR,
         wire: &kiro::Kiro,
         bind: kiro::bind,
+        validate_policy: Some(kiro::validate_policy),
     },
 ];
 
@@ -115,6 +125,24 @@ fn vendor(agent: AgentId) -> &'static Vendor {
         .iter()
         .find(|vendor| vendor.descriptor.name == name)
         .expect("every descriptor has a vendor entry")
+}
+
+/// Check, without effects, that `agent`'s binding can run `model` within
+/// `limits` with tools on or off, for an agent that signs in with a kept API
+/// key; any other agent is refused.
+pub fn validate_policy(
+    agent: AgentId,
+    model: &ModelMetadata,
+    limits: TokenLimits,
+    tools_enabled: bool,
+) -> Result<(), AgentError> {
+    match vendor(agent).validate_policy {
+        Some(check) => check(model, limits, tools_enabled),
+        None => Err(AgentError::Configuration(format!(
+            "{} is not an API-key agent",
+            agent.name()
+        ))),
+    }
 }
 
 pub(super) fn fixed_ask(approval_mode: ApprovalMode) -> Result<(), AgentError> {
