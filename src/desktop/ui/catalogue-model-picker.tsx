@@ -5,6 +5,7 @@ import {
   type ModelLevelPickerGroup,
 } from "@nessa-ui/react/model-level-picker"
 import { AgentMark, agentMarkDrawing } from "../../onboarding/ui/agent-mark"
+import { useDescribedAgents } from "../../onboarding/ui/use-described-agents"
 import { useStarredModels } from "../adapters/starred-models-preference"
 import {
   agentForProvider,
@@ -41,7 +42,7 @@ function ProviderMark({ id, label }: { id: string; label: string }) {
  * catalogue does not list shows nothing.
  */
 export function ModelMark({ provider }: { provider: string }) {
-  const known = composerProviders.find((each) => each.id === provider)
+  const known = composerProviders().find((each) => each.id === provider)
   return known ? <ProviderMark id={known.id} label={known.label} /> : null
 }
 
@@ -80,27 +81,29 @@ function ProviderGlyph({ id, label }: { id: string; label: string }) {
  * each model with its short name and the thinking levels its entry lists.
  * A "none" level lights no bar: chosen, the model answers without thinking.
  */
-const levelPickerGroups: ModelLevelPickerGroup[] = composerProviders.map((provider) => {
-  const agent = agentForProvider(provider.id)
-  const fill = agent ? agentMarkDrawing(agent)?.fill : undefined
-  const branded = fill !== undefined && fill !== "currentColor"
-  return {
-    id: provider.id,
-    label: provider.label,
-    icon: <ProviderGlyph id={provider.id} label={provider.label} />,
-    ...(branded ? { accent: fill, accentForeground: "#fff" } : {}),
-    models: provider.models.map((model) => ({
-      id: model.modelId,
-      label: model.displayName,
-      shortLabel: shortModelName(model),
-      levels: thinkingLevelsFor(model).map((level) => ({
-        value: level.value,
-        label: level.label,
-        ...(level.value === "none" ? { unlit: true } : {}),
+function levelPickerGroups(): ModelLevelPickerGroup[] {
+  return composerProviders().map((provider) => {
+    const agent = agentForProvider(provider.id)
+    const fill = agent ? agentMarkDrawing(agent)?.fill : undefined
+    const branded = fill !== undefined && fill !== "currentColor"
+    return {
+      id: provider.id,
+      label: provider.label,
+      icon: <ProviderGlyph id={provider.id} label={provider.label} />,
+      ...(branded ? { accent: fill, accentForeground: "#fff" } : {}),
+      models: provider.models.map((model) => ({
+        id: model.modelId,
+        label: model.displayName,
+        shortLabel: shortModelName(model),
+        levels: thinkingLevelsFor(model).map((level) => ({
+          value: level.value,
+          label: level.label,
+          ...(level.value === "none" ? { unlit: true } : {}),
+        })),
       })),
-    })),
-  }
-})
+    }
+  })
+}
 
 /**
  * The composer's model and thinking, chosen in one place (`ModelLevelPicker`):
@@ -135,12 +138,14 @@ export function ComposerModelPicker({
   onOpenChange?: (open: boolean) => void
 }) {
   const [starred, setStarred] = useStarredModels()
+  const described = useDescribedAgents()
+  const levelGroups = useMemo(() => levelPickerGroups(), [described])
   const current = value ? findComposerModel(value.provider, value.modelId) : undefined
   // Where the model cannot change, the others are listed but cannot be chosen;
   // the model in use still takes another level.
   const groups = onModelChange
-    ? levelPickerGroups
-    : levelPickerGroups.map((group) => ({
+    ? levelGroups
+    : levelGroups.map((group) => ({
         ...group,
         models: group.models.map((model) =>
           group.id === value?.provider && model.id === value.modelId
@@ -197,10 +202,12 @@ export function ComposerModelPicker({
 }
 
 /** The catalogue without thinking: a new channel chooses only its model. */
-const modelOnlyGroups: ModelLevelPickerGroup[] = levelPickerGroups.map((group) => ({
-  ...group,
-  models: group.models.map(({ levels: _levels, ...model }) => model),
-}))
+function modelOnlyGroups(): ModelLevelPickerGroup[] {
+  return levelPickerGroups().map((group) => ({
+    ...group,
+    models: group.models.map(({ levels: _levels, ...model }) => model),
+  }))
+}
 
 /**
  * The model a new channel starts on, chosen in the same picker as the
@@ -221,16 +228,16 @@ export function CatalogueModelPicker({
   className: string
 }) {
   const [starred, setStarred] = useStarredModels()
-  const groups = useMemo(
-    () =>
-      agents
-        ? modelOnlyGroups.filter((group) => {
-            const agent = agentForProvider(group.id)
-            return agent !== undefined && agents.includes(agent)
-          })
-        : modelOnlyGroups,
-    [agents],
-  )
+  const described = useDescribedAgents()
+  const groups = useMemo(() => {
+    const all = modelOnlyGroups()
+    return agents
+      ? all.filter((group) => {
+          const agent = agentForProvider(group.id)
+          return agent !== undefined && agents.includes(agent)
+        })
+      : all
+  }, [agents, described])
   return (
     <ModelLevelPicker
       disabled={disabled || !onChange}

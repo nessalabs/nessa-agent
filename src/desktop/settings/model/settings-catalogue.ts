@@ -44,7 +44,7 @@ export const settingsCategories = [
       {
         id: "terminal-resume",
         label: "Resume",
-        keywords: "osc 7577 restart restore reopen programs claude nvim filter",
+        keywords: "osc 7577 restart restore reopen programs agent nvim filter",
       },
     ],
   },
@@ -298,7 +298,7 @@ export const settingsEntries = [
     tab: "accounts",
     label: "Boat",
     detail: "Cloud workspaces using your connected agent subscriptions.",
-    keywords: "cloud vm compute workspace sign in chatgpt claude",
+    keywords: "cloud vm compute workspace sign in chatgpt subscription",
   },
   {
     id: "agent37",

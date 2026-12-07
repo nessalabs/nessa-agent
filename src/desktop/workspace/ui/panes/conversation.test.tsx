@@ -182,7 +182,7 @@ describe("a pane's composer shows the model the next message is sent with", () =
     const draftId = store.dispatch(newSession())
     if (!draftId) throw new Error("no draft")
     await mount(store, <PaneHome sessionId={draftId} onSend={() => {}} />)
-    expect(shownModel()).toContain("Claude Opus 5")
+    expect(shownModel()).toContain("Claude Sonnet 5")
     await act(async () => {
       store.dispatch(chooseModel({ sessionId: draftId, model: astra }))
     })

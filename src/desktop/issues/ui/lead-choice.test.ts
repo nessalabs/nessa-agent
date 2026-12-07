@@ -16,7 +16,7 @@ describe("leadChoices", () => {
       model("elsewhere", "unrun"),
     ]
     expect(leadChoices(models)).toEqual([
-      { agent: "claude", start: { agent: "claude", model: "claude-opus-5" } },
+      { agent: "claude", start: { agent: "claude", model: "claude-sonnet-5" } },
       { agent: "codex", start: { agent: "codex", model: "gpt-6" } },
       { agent: "opencode", start: { agent: "opencode", model: "big-pickle" } },
     ])

@@ -31,7 +31,7 @@ export const changeFailureCopy: Record<SharingFailure, string> = {
   refused: "This sign-in isn’t allowed to share conversations.",
   "signed-out": "The gateway no longer accepts this window’s sign-in. Sign in again.",
   unenforceable:
-    "The gateway can’t hold Drive to its tool policy in this conversation: it needs Ask mode, the agent’s own hooks off, and an agent other than OpenCode.",
+    "The gateway can’t hold Drive to its tool policy in this conversation: it needs Ask mode, the agent’s own hooks off, and an agent that asks before every tool call.",
   changed:
     "This device’s sharing changed since this list was read, so nothing was changed here. Reading the list again shows what it holds now.",
   other: "The gateway refused this change.",
@@ -117,7 +117,7 @@ export const presetCopy: Record<
  * gateway's refusal (`changeFailureCopy`).
  */
 export const driveNote =
-  "Calls the agent doesn’t ask about aren’t checked: Claude reads files without asking, and Codex runs commands in its read-only sandbox without asking. A deny pattern doesn’t stop those."
+  "Calls the agent doesn’t ask about aren’t checked: some agents read files or run commands in their own sandbox without asking. A deny pattern doesn’t stop those."
 
 function policyLine(policy: ToolPolicy): string {
   return policy.kind === "preset"
