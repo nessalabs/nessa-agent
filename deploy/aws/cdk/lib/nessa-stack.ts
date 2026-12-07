@@ -101,6 +101,7 @@ export class NessaStack extends Stack {
         sandboxSubnets,
         sandboxInstanceTypes: parameters.sandboxInstanceTypes,
         sandboxImage: parameters.sandboxImage,
+        sandboxProvider: parameters.sandboxProvider,
       }),
     })
 

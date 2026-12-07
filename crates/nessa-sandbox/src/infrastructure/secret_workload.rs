@@ -32,13 +32,13 @@ struct RootMaterial {
     unrecorded: Option<Unrecorded>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Unrecorded {
-    initiator: String,
-    epoch: u64,
+pub(crate) struct Unrecorded {
+    pub(crate) initiator: String,
+    pub(crate) epoch: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    replaced: Option<String>,
+    pub(crate) replaced: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

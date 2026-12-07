@@ -14,7 +14,7 @@ use nessa_sandbox::{
         labels::hex,
         secret_variable_name, FileSnapshotBlobs,
     },
-    InstanceKey,
+    ImageRef, InstanceKey,
 };
 use serde_json::{json, Value};
 
@@ -22,8 +22,17 @@ use super::{bootstrap, image, key, text, SIZE};
 
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(1);
 
+pub struct Machine {
+    pub name: String,
+    pub powered: bool,
+    pub ended: bool,
+    pub environment: BTreeMap<String, String>,
+}
+
 pub trait FakeCloud: Send + Sync + 'static {
     fn endpoint(&self) -> String;
+    fn admit(&self, image: &ImageRef);
+    fn machines(&self) -> Vec<Machine>;
     fn fault(&self, request: &Value);
     fn instances(&self) -> Value;
     fn write_workspace(&self, key: &InstanceKey, path: &str, bytes: &[u8]) -> Option<()>;
@@ -89,6 +98,25 @@ pub async fn ec2() -> Result<FakeEc2, String> {
 impl FakeCloud for FakeEc2 {
     fn endpoint(&self) -> String {
         FakeEc2::endpoint(self)
+    }
+
+    fn admit(&self, image: &ImageRef) {
+        self.admit_image(&image_tag(image));
+    }
+
+    fn machines(&self) -> Vec<Machine> {
+        self.lock()
+            .instances
+            .iter()
+            .filter_map(|instance| {
+                Some(Machine {
+                    name: instance.tags.get("nessa_key")?.clone(),
+                    powered: matches!(instance.state.as_str(), "pending" | "running"),
+                    ended: matches!(instance.state.as_str(), "shutting-down" | "terminated"),
+                    environment: instance.environment.clone(),
+                })
+            })
+            .collect()
     }
 
     fn fault(&self, request: &Value) {
@@ -202,6 +230,30 @@ impl FakeCloud for FakeBoat {
         self.base_url()
     }
 
+    fn admit(&self, image: &ImageRef) {
+        self.admit_image(&image_snapshot(image));
+    }
+
+    fn machines(&self) -> Vec<Machine> {
+        self.lock()
+            .sandboxes
+            .iter()
+            .filter_map(|sandbox| {
+                let ended = sandbox.labels.contains_key(RETIRED) || sandbox.deleting.is_some();
+                Some(Machine {
+                    name: sandbox.labels.get("nessa_key")?.clone(),
+                    powered: !ended
+                        && matches!(
+                            sandbox.state.as_str(),
+                            "provisioning" | "ready" | "idle" | "running"
+                        ),
+                    ended,
+                    environment: sandbox.environment.clone(),
+                })
+            })
+            .collect()
+    }
+
     fn fault(&self, request: &Value) {
         let mut state = self.lock();
         if let Some(lag) = count(request, "lag") {
@@ -218,6 +270,9 @@ impl FakeCloud for FakeBoat {
         }
         if let Some(refused) = count(request, "refusedDeletes") {
             state.refused_deletes = refused;
+        }
+        if let Some(key) = request["acceptKey"].as_str() {
+            state.accepted_key = Some(key.to_owned());
         }
         if let Some(name) = request["hide"].as_str() {
             for sandbox in &mut state.sandboxes {

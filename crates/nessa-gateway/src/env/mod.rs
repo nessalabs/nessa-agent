@@ -30,8 +30,9 @@ mod stage_port;
 pub use cell::{inherited_from_system, CellSettings, CellStore, CellTenancy, CELL_SETTINGS};
 pub use config::key::{DEPLOYMENT_ID, HOST, PORT, PUBLIC_ORIGIN, SOCKET_DIR, STAGE};
 pub use environment::{
-    home_folder_from_system, DeploymentDatabase, Ec2Settings, Environment, FakeAwsKeys,
-    SandboxProviderConfig, SandboxTimingConfig, SharedDeployment,
+    home_folder_from_system, BlobSettings, BoatCompute, DeploymentDatabase, Ec2Compute,
+    Environment, FakeAwsKeys, HostedSandboxes, SandboxCompute, SandboxProviderConfig,
+    SandboxTimingConfig, SharedDeployment,
 };
 pub use error::EnvironmentError;
 pub use hosted_identity::{
