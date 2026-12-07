@@ -26,8 +26,10 @@
 //!
 //! The engine is a seam. The Ghostty model and the PTY pump run in
 //! `nessa-terminal-helper`, which the gateway supervises. The hub keeps
-//! admission, the list, the size owner, and the row frames. Without the
-//! `terminals` feature every open is refused as unavailable.
+//! admission, the list, the size owner, and the row frames. One terminal's
+//! saved record, pending intent, and live title change only through
+//! `record::step` (`docs/adr/done/1671-supervised-terminal-helper.md`).
+//! Without the `terminals` feature every open is refused as unavailable.
 mod batch;
 #[cfg(all(unix, feature = "terminal-engine"))]
 mod engine;
@@ -50,6 +52,7 @@ mod model;
 mod ports;
 mod processes;
 mod program_status;
+mod record;
 mod resume_report;
 mod resume_rules;
 mod resume_store;

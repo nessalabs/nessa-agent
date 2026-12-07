@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use tokio::sync::{mpsc, watch};
 
+mod apply;
 mod resume;
 
 /// The engine side of a terminal: reserved while its program starts, with
@@ -116,14 +117,6 @@ pub struct ResumeParts {
     pub processes: Arc<dyn Processes>,
 }
 
-pub(crate) fn forget_still_applies(file: u64, gap: u64) -> bool {
-    file <= gap
-}
-
-pub(crate) fn save_still_applies(file: u64, gap: u64) -> bool {
-    file < gap
-}
-
 struct ResumeBody {
     settings: ResumeSettings,
     phase: ResumePhase,
@@ -217,10 +210,6 @@ impl Resume {
         self.body().frozen = frozen;
     }
 
-    fn stores_saves(&self) -> bool {
-        matches!(self.phase(), ResumePhase::On)
-    }
-
     fn file_generation(&self, id: &str) -> Option<u64> {
         self.store
             .saved()
@@ -257,42 +246,6 @@ impl Resume {
         entries
     }
 
-    /// The pending map after a save of `id`. A close stays. A title debt
-    /// stays a title debt at `generation`. A save debt is the save landing.
-    fn pending_for_save(&self, id: &str, generation: u64, title_commit: bool) -> Vec<PendingEntry> {
-        let mut pending = self.pending_map();
-        match pending.get(id) {
-            Some(ResumePending::Forget { .. }) => {}
-            Some(ResumePending::Title { .. }) if title_commit => {
-                pending.remove(id);
-            }
-            Some(ResumePending::Title { .. }) => {
-                pending.insert(id.to_owned(), ResumePending::Title { generation });
-            }
-            Some(ResumePending::Save { .. }) => {
-                pending.remove(id);
-            }
-            None => {}
-        }
-        Self::pending_list(&pending)
-    }
-
-    fn pending_cleared(&self, id: &str) -> Vec<PendingEntry> {
-        let mut pending = self.pending_map();
-        pending.remove(id);
-        Self::pending_list(&pending)
-    }
-
-    /// `None` when `next` would replace a close. A close is not rewritten.
-    fn pending_set(&self, id: &str, next: ResumePending) -> Option<Vec<PendingEntry>> {
-        let mut pending = self.pending_map();
-        if matches!(pending.get(id), Some(ResumePending::Forget { .. })) {
-            return None;
-        }
-        pending.insert(id.to_owned(), next);
-        Some(Self::pending_list(&pending))
-    }
-
     /// Phase, pending, files, and audits move together. A failed commit
     /// leaves the in-memory record where it was; the store rolls the files back.
     fn commit(&self, write: ResumeWrite) -> Result<(), String> {
@@ -313,67 +266,6 @@ impl Resume {
             }
         }
         result
-    }
-
-    fn forget_generation(
-        &self,
-        id: &str,
-        generation: u64,
-        audit: ResumeAudit,
-    ) -> Result<(), String> {
-        if let Some(file) = self.file_generation(id) {
-            if !forget_still_applies(file, generation) {
-                let stale = matches!(
-                    self.pending_of(id),
-                    Some(ResumePending::Forget {
-                        generation: owed, ..
-                    }) if owed == generation
-                );
-                if stale {
-                    let pending = self.pending_cleared(id);
-                    let _ = self.commit(ResumeWrite {
-                        settings: None,
-                        phase: None,
-                        pending: Some(pending),
-                        save: Vec::new(),
-                        remove: Vec::new(),
-                        audits: Vec::new(),
-                    });
-                }
-                return Ok(());
-            }
-        }
-        let pending = self.pending_cleared(id);
-        let result = self.commit(ResumeWrite {
-            settings: None,
-            phase: None,
-            pending: Some(pending),
-            save: Vec::new(),
-            remove: vec![id.to_owned()],
-            audits: vec![audit],
-        });
-        if let Err(error) = &result {
-            tracing::warn!(target: "nessa::terminal", terminal = %id, %error, "resume record not forgotten");
-        }
-        result
-    }
-
-    fn forget(&self, id: &str, audit: ResumeAudit) -> Result<(), String> {
-        let Some(generation) = self.file_generation(id) else {
-            if self.pending_of(id).is_none() {
-                return Ok(());
-            }
-            let pending = self.pending_cleared(id);
-            return self.commit(ResumeWrite {
-                settings: None,
-                phase: None,
-                pending: Some(pending),
-                save: Vec::new(),
-                remove: Vec::new(),
-                audits: Vec::new(),
-            });
-        };
-        self.forget_generation(id, generation, audit)
     }
 }
 
@@ -1117,6 +1009,13 @@ impl TerminalHub {
         }
         let entry = live.entry.clone();
         self.announce(&mut hub, owner);
+        drop(hub);
+        let _ = self.apply_record(
+            id,
+            super::record::RecordEvent::Open {
+                title: entry.title.clone(),
+            },
+        );
         Ok(entry)
     }
 
@@ -1343,9 +1242,6 @@ impl TerminalHub {
                 .as_ref()
                 .map(|saved| display_command(&saved.record.argv));
             let saved_record = kept.as_ref().map(|saved| saved.record.clone());
-            let owes_title = kept
-                .as_ref()
-                .is_some_and(|saved| saved.title != identity.title);
             {
                 let mut hub = self.lock();
                 if hub.terminals.iter().any(|live| live.entry.id == session.id) {
@@ -1377,41 +1273,12 @@ impl TerminalHub {
                 });
                 self.announce(&mut hub, &owner);
             }
-            if owes_title {
-                if let Some(resume) = &self.resume {
-                    let _hold = resume.hold();
-                    let retained =
-                        resume.settings().enabled && !matches!(resume.phase(), ResumePhase::Off);
-                    let current = if retained {
-                        resume
-                            .store
-                            .saved()
-                            .into_iter()
-                            .find(|saved| saved.id == id && saved.title != identity.title)
-                    } else {
-                        None
-                    };
-                    if let Some(saved) = current {
-                        if resume.pending_of(&id).is_none() {
-                            if let Some(pending) = resume.pending_set(
-                                &id,
-                                ResumePending::Title {
-                                    generation: saved.generation,
-                                },
-                            ) {
-                                let _ = resume.commit(ResumeWrite {
-                                    settings: None,
-                                    phase: None,
-                                    pending: Some(pending),
-                                    save: Vec::new(),
-                                    remove: Vec::new(),
-                                    audits: Vec::new(),
-                                });
-                            }
-                        }
-                    }
-                }
-            }
+            let _ = self.apply_record(
+                &id,
+                super::record::RecordEvent::Adopt {
+                    helper_title: identity.title.clone(),
+                },
+            );
             if apply_resume {
                 self.apply_resume(&id, session);
             }
@@ -1433,7 +1300,7 @@ impl TerminalHub {
         };
         for id in stale {
             if self.take_running(&id, None).is_some() {
-                let _ = self.discharge_close(&id);
+                let _ = self.apply_record(&id, super::record::RecordEvent::InventoryDropped);
             }
         }
     }
@@ -1459,55 +1326,37 @@ impl TerminalHub {
     }
 
     fn apply_recorded_fit(&self, session: &ipc::InventorySession) {
-        let committed = self.resume.as_ref().and_then(|resume| {
-            resume
-                .store
-                .saved()
-                .into_iter()
-                .find(|saved| saved.id == session.id)
-                .map(|saved| saved.title)
-        });
         let lease = self.terminal_gate(&session.id);
         let Ok(_held) = lease.gate.try_lock() else {
             return;
         };
-        let mut hub = self.lock();
-        let Some(live) = hub
-            .terminals
-            .iter_mut()
-            .find(|live| live.entry.id == session.id)
-        else {
-            return;
+        let helper_title = {
+            let mut hub = self.lock();
+            let Some(live) = hub
+                .terminals
+                .iter_mut()
+                .find(|live| live.entry.id == session.id)
+            else {
+                return;
+            };
+            live.size = session.spec.size;
+            session
+                .spec
+                .identity
+                .as_ref()
+                .map(|identity| identity.title.clone())
         };
-        live.size = session.spec.size;
-        let Some(identity) = &session.spec.identity else {
-            return;
-        };
-        let dirty = self.resume.as_ref().is_some_and(|resume| {
-            matches!(
-                resume.pending_of(&session.id),
-                Some(ResumePending::Title { .. })
-            )
-        });
-        if dirty || live.entry.title == identity.title {
-            return;
-        }
-        if committed.as_ref() == Some(&live.entry.title) {
-            return;
-        }
-        live.entry.title = identity.title.clone();
-        let owner = live.owner.clone();
-        let listed = matches!(live.running, Process::Started(_));
-        if listed {
-            self.announce(&mut hub, &owner);
+        if let Some(helper_title) = helper_title {
+            let _ = self.apply_record(
+                &session.id,
+                super::record::RecordEvent::InventoryRunning { helper_title },
+            );
         }
     }
 
     fn apply_resume(&self, id: &str, session: &ipc::InventorySession) {
-        if matches!(session.life, ipc::SessionLife::Exited { .. })
-            && self.discharge_close(id).unwrap_or(false)
-        {
-            self.drop_saved_memory(id);
+        if matches!(session.life, ipc::SessionLife::Exited { .. }) {
+            let _ = self.apply_record(id, super::record::RecordEvent::InventoryExited);
         }
     }
 
@@ -1569,9 +1418,7 @@ impl TerminalHub {
             self.announce(&mut hub, &owner);
         }
         drop(hub);
-        if self.discharge_close(terminal).unwrap_or(false) {
-            self.drop_saved_memory(terminal);
-        }
+        let _ = self.apply_record(terminal, super::record::RecordEvent::Exited);
     }
 
     fn program_status_changed(&self, terminal: &str, status: Option<ProgramStatus>) {
@@ -1815,7 +1662,8 @@ impl TerminalHub {
         self.with_terminal_tx(&key, || self.close_in(&owner, &id))
     }
 
-    /// The close intent and the saved-file removal, before the shell is killed.
+    /// The close intent, before the shell is killed. The file stays until
+    /// termination.
     fn arm_close(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
         let owned = self
             .lock()
@@ -1825,7 +1673,13 @@ impl TerminalHub {
         if !owned {
             return Err(TerminalError::NotFound);
         }
-        self.keep_close_initiator(id, &resume::actor(owner))
+        self.apply_record(
+            id,
+            super::record::RecordEvent::CloseRequest {
+                initiator: resume::actor(owner),
+            },
+        )?;
+        Ok(())
     }
 
     fn finish_close(
@@ -1838,15 +1692,29 @@ impl TerminalHub {
         let confirmed = match outcome {
             Ok(close) => matches!(close, super::SessionClose::Confirmed),
             Err(error) => {
-                if matches!(error, TerminalError::Refused) {
-                    self.clear_refused_close(id, &initiator)?;
+                let outcome = match error {
+                    TerminalError::Refused => Some(super::record::Ack::Refused),
+                    TerminalError::Unknown => Some(super::record::Ack::Unknown),
+                    _ => None,
+                };
+                if let Some(outcome) = outcome {
+                    self.apply_record(
+                        id,
+                        super::record::RecordEvent::CloseAck { outcome, initiator },
+                    )?;
                 }
                 return Err(error);
             }
         };
         let Some(mut running) = self.take_running(id, Some(owner)) else {
             if confirmed {
-                self.discharge_close(id)?;
+                self.apply_record(
+                    id,
+                    super::record::RecordEvent::CloseAck {
+                        outcome: super::record::Ack::Ok,
+                        initiator,
+                    },
+                )?;
                 return Ok(());
             }
             return Err(TerminalError::NotFound);
@@ -1854,7 +1722,13 @@ impl TerminalHub {
         if !confirmed {
             let _ = running.send(EngineCommand::Close);
         }
-        self.discharge_close(id)?;
+        self.apply_record(
+            id,
+            super::record::RecordEvent::CloseAck {
+                outcome: super::record::Ack::Ok,
+                initiator,
+            },
+        )?;
         Ok(())
     }
 
@@ -1872,121 +1746,6 @@ impl TerminalHub {
         self.on_lane(move |hub| hub.finish_close(&owner, &id, outcome))
     }
 
-    /// Clear a pending close. Callers are termination: an exit frame, an
-    /// exited inventory row, a running row the inventory dropped, a thread
-    /// end, or a close success. A resume clear does not call this.
-    fn discharge_close(&self, id: &str) -> Result<bool, TerminalError> {
-        let Some(resume) = &self.resume else {
-            return Ok(false);
-        };
-        let _hold = resume.hold();
-        let person = match resume.pending_of(id) {
-            Some(ResumePending::Forget {
-                cause: ResumeCause::Person,
-                initiator,
-                ..
-            }) => Some(initiator),
-            _ => None,
-        };
-        if person.is_none() && resume.frozen() {
-            return Ok(false);
-        }
-        let (cause, initiator) = match &person {
-            Some(initiator) => (ResumeCause::Person, initiator.clone()),
-            None => (ResumeCause::Helper, "gateway".to_owned()),
-        };
-        if resume.file_generation(id).is_none() {
-            if person.is_none() {
-                if resume.pending_of(id).is_none() {
-                    return Ok(false);
-                }
-                let pending = resume.pending_cleared(id);
-                resume
-                    .commit(ResumeWrite {
-                        settings: None,
-                        phase: None,
-                        pending: Some(pending),
-                        save: Vec::new(),
-                        remove: Vec::new(),
-                        audits: Vec::new(),
-                    })
-                    .map_err(TerminalError::Storage)?;
-                return Ok(true);
-            }
-            let pending = resume.pending_cleared(id);
-            resume
-                .commit(ResumeWrite {
-                    settings: None,
-                    phase: None,
-                    pending: Some(pending),
-                    save: Vec::new(),
-                    remove: Vec::new(),
-                    audits: vec![resume::evidence(
-                        self.clock.now_ms(),
-                        ResumeFact::Forget,
-                        id,
-                        "saved",
-                        "gone",
-                        cause,
-                        &initiator,
-                    )],
-                })
-                .map_err(TerminalError::Storage)?;
-            return Ok(true);
-        }
-        resume
-            .forget(
-                id,
-                resume::evidence(
-                    self.clock.now_ms(),
-                    ResumeFact::Forget,
-                    id,
-                    "saved",
-                    "gone",
-                    cause,
-                    &initiator,
-                ),
-            )
-            .map_err(TerminalError::Storage)?;
-        Ok(true)
-    }
-
-    /// Remove the saved command and leave a pending close where it is.
-    /// A resume clear may do this. It is not evidence that the close ended.
-    fn drop_saved_command(
-        &self,
-        id: &str,
-        cause: ResumeCause,
-        initiator: &str,
-    ) -> Result<bool, TerminalError> {
-        let Some(resume) = &self.resume else {
-            return Ok(false);
-        };
-        let _hold = resume.hold();
-        if resume.file_generation(id).is_none() {
-            return Ok(false);
-        }
-        resume
-            .commit(ResumeWrite {
-                settings: None,
-                phase: None,
-                pending: None,
-                save: Vec::new(),
-                remove: vec![id.to_owned()],
-                audits: vec![resume::evidence(
-                    self.clock.now_ms(),
-                    ResumeFact::Forget,
-                    id,
-                    "saved",
-                    "gone",
-                    cause,
-                    initiator,
-                )],
-            })
-            .map_err(TerminalError::Storage)?;
-        Ok(true)
-    }
-
     fn drop_saved_memory(&self, id: &str) {
         let mut hub = self.lock();
         let Some(live) = hub.terminals.iter_mut().find(|live| live.entry.id == id) else {
@@ -1999,72 +1758,11 @@ impl TerminalHub {
         }
     }
 
-    /// The close's helper outcome is unknown. The person's forget pending is
-    /// the only record of who closed it, until that close is discharged or
-    /// refused. A resume clear may remove the file and leave this intent.
-    fn keep_close_initiator(&self, id: &str, initiator: &str) -> Result<(), TerminalError> {
-        let Some(resume) = &self.resume else {
-            return Ok(());
-        };
-        let _hold = resume.hold();
-        let generation = resume.file_generation(id).unwrap_or(0);
-        let Some(pending) = resume.pending_set(
-            id,
-            ResumePending::Forget {
-                generation,
-                cause: ResumeCause::Person,
-                initiator: initiator.to_owned(),
-            },
-        ) else {
-            return Ok(());
-        };
-        resume
-            .commit(ResumeWrite {
-                settings: None,
-                phase: None,
-                pending: Some(pending),
-                save: Vec::new(),
-                remove: Vec::new(),
-                audits: Vec::new(),
-            })
-            .map_err(TerminalError::Storage)
-    }
-
-    /// A confirmed refusal drops the close's pending entry and leaves the file.
-    fn clear_refused_close(&self, id: &str, initiator: &str) -> Result<(), TerminalError> {
-        let Some(resume) = &self.resume else {
-            return Ok(());
-        };
-        let _hold = resume.hold();
-        let matches = matches!(
-            resume.pending_of(id),
-            Some(ResumePending::Forget {
-                cause: ResumeCause::Person,
-                initiator: held,
-                ..
-            }) if held == initiator
-        );
-        if !matches {
-            return Ok(());
-        }
-        let pending = resume.pending_cleared(id);
-        resume
-            .commit(ResumeWrite {
-                settings: None,
-                phase: None,
-                pending: Some(pending),
-                save: Vec::new(),
-                remove: Vec::new(),
-                audits: Vec::new(),
-            })
-            .map_err(TerminalError::Storage)
-    }
-
     fn thread_ended(&self, id: &str) {
         if self.take_running(id, None).is_none() {
             return;
         }
-        let _ = self.discharge_close(id);
+        let _ = self.apply_record(id, super::record::RecordEvent::ThreadEnded);
     }
 
     fn take_running(&self, id: &str, owner: Option<&TerminalOwner>) -> Option<Process> {
@@ -2148,6 +1846,7 @@ impl TerminalHub {
 
     fn complete_rename(&self, id: String, plan: RenamePlan) -> Result<(), TerminalError> {
         let title = plan.title().to_owned();
+        let stored = matches!(plan, RenamePlan::Stored(_));
         let recorded = if let Some(engine) = &self.engine {
             engine.rename_session(&id, &title)
         } else {
@@ -2159,25 +1858,41 @@ impl TerminalHub {
                     .as_ref()
                     .map(|recorded| recorded.title == title)
                     .unwrap_or(true);
-                if !accepted {
-                    return Ok(());
-                }
-                match plan {
-                    RenamePlan::Stored(_) => {
-                        self.on_lane(move |hub| hub.clear_title_intent(&id))?;
-                    }
-                    RenamePlan::Live(_) => {
-                        self.on_lane(move |hub| hub.show_title(&id, title));
-                    }
-                }
+                self.apply_record(
+                    &id,
+                    super::record::RecordEvent::RenameAck {
+                        title,
+                        outcome: if accepted {
+                            super::record::Ack::Ok
+                        } else {
+                            super::record::Ack::Refused
+                        },
+                        stored,
+                        generation: None,
+                    },
+                )?;
                 Ok(())
             }
-            Err(error) => Err(error),
+            Err(error) => {
+                if matches!(error, TerminalError::Unknown) {
+                    let _ = self.apply_record(
+                        &id,
+                        super::record::RecordEvent::RenameAck {
+                            title,
+                            outcome: super::record::Ack::Unknown,
+                            stored,
+                            generation: None,
+                        },
+                    );
+                }
+                Err(error)
+            }
         }
     }
 
     /// Commit the target title before any helper effect. `None` means the
-    /// row already has it. A failed commit names no helper.
+    /// row already has it, or the committed file already does. A failed
+    /// commit names no helper.
     fn write_rename_intent(
         &self,
         owner: &TerminalOwner,
@@ -2191,69 +1906,36 @@ impl TerminalHub {
                 .iter()
                 .find(|live| live.entry.id == id && &live.owner == owner)
                 .ok_or(TerminalError::NotFound)?;
-            (live.entry.title.clone(), live.saved.is_some())
+            live.entry.title.clone()
         };
-        if known.0 == title {
+        if known == title {
             return Ok(None);
         }
-        let Some(resume) = &self.resume else {
-            return Ok(Some(RenamePlan::Live(title)));
-        };
-        #[cfg(test)]
-        if let Some(window) = self
-            .before_saved_write
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .take()
-        {
-            window();
+        if self.resume.is_some() {
+            #[cfg(test)]
+            if let Some(window) = self
+                .before_saved_write
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .take()
+            {
+                window();
+            }
         }
-        let _hold = resume.hold();
-        if matches!(resume.pending_of(id), Some(ResumePending::Forget { .. })) {
-            return Err(TerminalError::Closing);
-        }
-        let retained = resume.settings().enabled && !matches!(resume.phase(), ResumePhase::Off);
-        if !known.1 || !retained {
-            return Ok(Some(RenamePlan::Live(title)));
-        }
-        let Some(mut saved) = resume
-            .store
-            .saved()
-            .into_iter()
-            .find(|saved| saved.id == id)
-        else {
-            return Ok(Some(RenamePlan::Live(title)));
-        };
-        let before = saved.title.clone();
-        if before == title {
-            self.show_title(id, title);
-            return Ok(None);
-        }
-        let generation = saved.generation;
-        saved.title = title.clone();
-        let Some(pending) = resume.pending_set(id, ResumePending::Title { generation }) else {
-            return Err(TerminalError::Closing);
-        };
-        resume
-            .commit(ResumeWrite {
-                settings: None,
-                phase: None,
-                pending: Some(pending),
-                save: vec![saved],
-                remove: Vec::new(),
-                audits: vec![ResumeAudit {
-                    at_ms: self.clock.now_ms(),
-                    fact: ResumeFact::Title,
-                    target: id.to_owned(),
-                    before,
-                    after: title.clone(),
-                    cause: ResumeCause::Person,
-                    initiator: resume::actor(owner),
-                }],
-            })
-            .map_err(TerminalError::Storage)?;
-        self.show_title(id, title.clone());
-        Ok(Some(RenamePlan::Stored(title)))
+        let outcome = self.apply_record(
+            id,
+            super::record::RecordEvent::RenameRequest {
+                title: title.clone(),
+                initiator: resume::actor(owner),
+            },
+        )?;
+        Ok(match outcome.ask {
+            Some(super::record::Ask::Rename { .. }) if outcome.wrote_file => {
+                Some(RenamePlan::Stored(title))
+            }
+            Some(super::record::Ask::Rename { .. }) => Some(RenamePlan::Live(title)),
+            _ => None,
+        })
     }
 
     fn show_title(&self, id: &str, title: String) {
@@ -2267,27 +1949,6 @@ impl TerminalHub {
         live.entry.title = title;
         let owner = live.owner.clone();
         self.announce(&mut hub, &owner);
-    }
-
-    fn clear_title_intent(&self, id: &str) -> Result<(), TerminalError> {
-        let Some(resume) = &self.resume else {
-            return Ok(());
-        };
-        let _hold = resume.hold();
-        if !matches!(resume.pending_of(id), Some(ResumePending::Title { .. })) {
-            return Ok(());
-        }
-        let pending = resume.pending_cleared(id);
-        resume
-            .commit(ResumeWrite {
-                settings: None,
-                phase: None,
-                pending: Some(pending),
-                save: Vec::new(),
-                remove: Vec::new(),
-                audits: Vec::new(),
-            })
-            .map_err(TerminalError::Storage)
     }
 
     fn finish_restore(&self, id: &str, outcome: RestoreOpen) {
@@ -2306,32 +1967,7 @@ impl TerminalHub {
             kept
         };
         if outcome == RestoreOpen::Failed {
-            if let Some(resume) = &self.resume {
-                let _hold = resume.hold();
-                let person = matches!(
-                    resume.pending_of(id),
-                    Some(ResumePending::Forget {
-                        cause: ResumeCause::Person,
-                        ..
-                    })
-                );
-                if person {
-                    let _ = self.drop_saved_command(id, ResumeCause::Reconnect, "gateway");
-                } else {
-                    let _ = resume.forget(
-                        id,
-                        resume::evidence(
-                            self.clock.now_ms(),
-                            ResumeFact::Forget,
-                            id,
-                            "saved",
-                            "gone",
-                            ResumeCause::Reconnect,
-                            "gateway",
-                        ),
-                    );
-                }
-            }
+            let _ = self.apply_record(id, super::record::RecordEvent::RestoreFailed);
         }
         for event in deferred {
             match event {

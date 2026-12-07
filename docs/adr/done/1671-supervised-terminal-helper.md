@@ -268,6 +268,70 @@ One terminal has one intent. A close is terminal.
 | Title | Forget | Allowed. A close replaces an unresolved title. |
 | Forget | any other intent | Refused. The close stays until that close completes or is refused. |
 
+### One record step
+
+The rows above are one function, `terminal::record::step`. It takes the record and one event and returns the next record and the effects. It does no I/O, takes no lock, and reads no clock. The effects are: write the pending intent, delete the saved file, write the saved file, write an audit (fact, cause, initiator), ask the helper to rename or to close, show a title, drop the saved command from the live row, and retry a close. `TerminalHub::apply_record` is the only writer. It takes the resume lock, reads the record, calls `step`, persists the intent, the audit, and the file in one transaction, drops the lock, then shows the title, drops the saved memory, or queues the close retry. A helper ask is returned to the caller and is not run under that lock, and it is not a lane job. No other code assigns the live title, constructs a pending intent, or saves or removes a saved file. `show_title` runs only for a `ShowTitle` effect. A settings commit that changes no file and no intent is the settings write itself.
+
+A close is terminal. Title may become Forget. Forget is not replaced except by termination, a matching refusal, resume off, or the person forgetting the kept program. Termination is an exited frame, an exited inventory row, a running row the inventory dropped, the thread ending, or a close success. An unknown close or an unknown rename leaves the intent. A resume clear may drop the file and does not clear a person's close. An unsaved title changes when the helper accepts it, or when a running inventory reports a different title and no title intent is open. A saved title is committed, audited as that person, and shown in the same step that asks the helper.
+
+| Event | When | Next | Effects |
+| --- | --- | --- | --- |
+| Open | No row | Row titled, running | Show that title |
+| Open | A row exists | Unchanged | None |
+| Adopt | File retained, its title is not the helper's, nothing pending | Title intent at the file's generation | Write that intent. No audit |
+| Adopt | Otherwise | Unchanged | None |
+| Inventory, running | No title intent, the helper's title differs, and the file title is not the live title | Live title is the helper's | Show it |
+| Inventory, running | Otherwise | Unchanged | None |
+| Inventory, exited | See termination | Row ended | The termination effects |
+| Inventory dropped a running row | See termination | No row | The termination effects |
+| Rename | The live title is already that title | Unchanged | None |
+| Rename | No row | Unchanged | None |
+| Rename | A close is pending | Unchanged. The caller is told the terminal is closing | None |
+| Rename | No file, or the row has no saved command, or resume is not retaining | Unchanged title | Ask the helper |
+| Rename | The file title is already that title | Live title is the file title | Show it |
+| Rename | A saved title is changing | File and live title updated, title intent at the same generation | Save the file, write the intent, audit Title as that person, show the title, ask the helper |
+| Rename ack, not ok | Any | Unchanged | None. A stored intent stays, so a retry asks again |
+| Rename ack, ok, not a stored title | Any | Live title is the accepted title | Show it |
+| Rename ack, ok, stored, generation omitted | A title intent is open | No title intent | Clear the intent |
+| Rename ack, ok, stored, generation present | The title intent, the file title, and the generation all match | No title intent | Clear the intent |
+| Rename ack, ok, stored | Otherwise | Unchanged | None |
+| Close | A close is already pending | That same close, including its initiator | Ask the helper. Do not rewrite the initiator |
+| Close | Otherwise | Forget at the file generation, or 0, as that person | Write the intent, ask the helper. No audit yet |
+| Close ack, refused | The pending close is that same person | No intent. The file stays | Clear the intent. No audit |
+| Close ack, refused | Otherwise | Unchanged | None |
+| Close ack, unknown | Any | Unchanged | None |
+| Close ack, ok | See termination | | The termination effects |
+| Exited frame | See termination | Row ended | The termination effects |
+| Thread ended | See termination | No row | The termination effects |
+| Termination | Frozen, and the pending close is not a person's | Unchanged | None |
+| Termination | No file and no pending | Unchanged | None |
+| Termination | No file, pending is not a person's close | No intent | Clear the intent, drop the saved memory. No audit |
+| Termination | No file, pending is a person's close | No intent | Clear the intent, audit Forget as that person, drop the saved memory |
+| Termination | A file exists | No file, no intent | Remove the file, audit Forget as that person or as the helper, drop the saved memory |
+| Resume clear | Frozen | Unchanged | None |
+| Resume clear | Pending close is a person's | File gone if it was present. That close stays | Remove the file, audit Forget as the program. Do not clear the intent |
+| Resume clear | Any other close is pending | Unchanged | None |
+| Resume clear | No file | Unchanged | None |
+| Resume clear | Otherwise | No file, no intent | Remove the file, clear the intent, audit Forget as the program, drop the saved memory |
+| Save report | Frozen, or resume is not storing, or no row | Unchanged | None |
+| Save report | Otherwise | File at the next generation. A close stays, including its generation. A title intent takes the new generation | Save the file, write that intent, audit Saved as the program |
+| Resume off | Any record this store or the live rows still name | Not storing, not retaining, no file, no intent | Remove a file that existed and audit Forget as the given cause. Drop saved memory when a row exists. One commit for every such id, with the settings |
+| Resume on | Any | Storing and retaining | None from this step. The settings commit does not write a file |
+| Reconnect | A person's close is pending | Unchanged | Do not launch |
+| Reconnect | Not bringing it back, or not retaining, or no file | No file, no intent | Remove the file, clear the intent, audit Forget as reconnect |
+| Reconnect | Otherwise | File at generation 0, resumed | Save the file, keep a close or move a title intent to that generation, audit Saved as resumed, launch |
+| Restore failed | A person's close is pending | File gone if it was present. That close stays | Remove the file, audit Forget as reconnect |
+| Restore failed | Otherwise | No file, no intent | Remove the file, clear the intent, audit Forget as reconnect |
+| Forget saved | The person drops a kept program | No file, no intent | Remove the file at its generation, audit Forget as that person, drop the saved memory |
+| Reconcile | Row running, a close is pending | Unchanged | Retry the close. Do not wait |
+| Reconcile | Row ended or gone, a close is pending, the file is not newer than the close | No file, no intent | Remove the file, audit Forget as that close |
+| Reconcile | Row ended or gone, a close is pending, the file is newer | That close is cleared. The file stays | Clear the matching close. No audit |
+| Reconcile | A title intent matches the file generation | Unchanged | Ask the helper to rename |
+| Reconcile | A title intent does not match, or there is no file | No title intent | Clear it |
+| Reconcile | A save intent, and the file generation has moved past it | No save intent | Clear it |
+| Reconcile | A save intent, retained, and the row remembers the command | File at the owed generation | Save the file |
+| Reconcile | Otherwise | Unchanged | None |
+
 ### Invariants of this record
 
 | Invariant | What it rules out |
@@ -935,4 +999,4 @@ list, a pump that has ended, the order of a resume notification
 against its record, or a startup snapshot adopted a second time. The
 helper tests are that evidence.
 
-Also try to falsify the lane rule: a lane job that waits for a helper reply, including a compensating rename or a restoration open; a resume lock held across that wait; a frame applied under the link epoch current at apply time rather than the epoch it arrived on; an unbounded reader-to-lane output queue; and an adopted session whose saved record was not loaded, so a later rename writes no file and no audit. `TerminalRecord.tla` checks the title intent: owing a title means the person's audit was written with it. `PersonAuditHeld` checks that an exit does not replace the audit written with a person's close. `CloseDominates` checks that a close intent is not replaced by a title. `CloseDischargedOnlyByTermination` checks that a resume clear does not discharge a close, and `LiveTitleAfterAccept` checks that an unsaved title is shown only after the helper accepts it. Output past the session cap marks every view that lost bytes, not only the first. `TerminalHub::discharge_close` is the only removal of a pending close on an exit, an inventory exit, a running row the inventory dropped, a thread end, or a close completion. A resume clear calls `drop_saved_command` and leaves the close. `discharge_close` reads the pending close inside the resume lock and keeps that person's cause and initiator. A saved write, including a rename, reads the current file inside that same lock, and writes nothing back when resume is off or the file is already gone. `TerminalHub::close_in` writes the forget under the resume lock, drops that lock, runs `close_session` off the lane, and removes the row in a lane job. A caller that is already the lane hands that sequence to `terminal-close` and does not wait. `refuse_wait` checks the lane thread in every build: it panics in a debug or test build and returns `Unavailable` in a release build, so the check does not compile out.
+Also try to falsify the lane rule: a lane job that waits for a helper reply, including a compensating rename or a restoration open; a resume lock held across that wait; a frame applied under the link epoch current at apply time rather than the epoch it arrived on; an unbounded reader-to-lane output queue; and an adopted session whose saved record was not loaded, so a later rename writes no file and no audit. `TerminalRecord.tla` checks the title intent: owing a title means the person's audit was written with it. `PersonAuditHeld` checks that an exit does not replace the audit written with a person's close. `CloseDominates` checks that a close intent is not replaced by a title. `CloseDischargedOnlyByTermination` checks that a resume clear does not discharge a close, and `LiveTitleAfterAccept` checks that an unsaved title is shown only after the helper accepts it. Output past the session cap marks every view that lost bytes, not only the first. `terminal::record::step` is the only decision, and `TerminalHub::apply_record` is the only writer of the title, the saved file, and the pending intent. Termination inside that step removes a pending close on an exit, an inventory exit, a running row the inventory dropped, a thread end, or a close completion, and the audit keeps the cause and initiator that were already on the intent. A resume clear removes the file and leaves a person's close. A saved write, including a rename, is that same step, which reads the current file and writes nothing back when resume is off or the file is already gone. The hook that races a resume disable runs before that read. `TerminalHub::close_in` writes the forget under the resume lock, drops that lock, runs `close_session` off the lane, and removes the row in a lane job. A caller that is already the lane hands that sequence to `terminal-close` and does not wait. `refuse_wait` checks the lane thread in every build: it panics in a debug or test build and returns `Unavailable` in a release build, so the check does not compile out.
