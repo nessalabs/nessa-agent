@@ -14,9 +14,10 @@ test("a later page on the same relay cannot claim a marker applied by another ca
       [
         row(-40, "retained LivePage accepted", { route: "relay" }),
         row(1, "retained LivePage arming", { after: 30 }),
-        row(2, "retained LivePage committed", { position: 45 }),
+        row(2, "retained LivePage arming", { after: 0 }),
+        row(2, "retained LivePage committed", { after: 30, position: 45 }),
         row(3, "retained LivePage arming", { after: 45 }),
-        row(4, "retained LivePage committed", { position: 60 }),
+        row(4, "retained LivePage committed", { after: 45, position: 60 }),
       ].join("\n"),
   }
   const origin = {

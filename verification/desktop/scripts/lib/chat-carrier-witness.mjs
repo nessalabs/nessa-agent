@@ -31,7 +31,12 @@ function deliveryEvents(gateway, conversation) {
     else if (message.includes("retained LivePage arming"))
       events.push({ kind: "arm", time, after: fields.after })
     else if (message.includes("retained LivePage committed"))
-      events.push({ kind: "commit", time, position: fields.position })
+      events.push({
+        kind: "commit",
+        time,
+        after: fields.after,
+        position: fields.position,
+      })
     else if (message.includes("Product record request"))
       events.push({ kind: "product", time, method: fields.method })
   }
@@ -39,23 +44,12 @@ function deliveryEvents(gateway, conversation) {
 }
 
 export function readCarrierTrace(origin, follower, conversation, transport) {
-  const accept = [],
-    arms = [],
-    commits = []
-  let arm, route
-  for (const event of deliveryEvents(follower, conversation)) {
-    if (event.kind === "accept") {
-      route = event.route
-      arm = undefined
-      if (route === transport) accept.push(event)
-    } else if (route === transport && event.kind === "arm") {
-      arm = event
-      arms.push(event)
-    } else if (route === transport && event.kind === "commit" && arm) {
-      commits.push({ ...event, after: arm.after })
-      arm = undefined
-    }
-  }
+  const followerEvents = deliveryEvents(follower, conversation)
+  const accept = followerEvents.filter(
+    (e) => e.kind === "accept" && e.route === transport,
+  )
+  const arms = followerEvents.filter((e) => e.kind === "arm")
+  const commits = followerEvents.filter((e) => e.kind === "commit")
   return {
     accept,
     arms,

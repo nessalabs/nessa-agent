@@ -130,7 +130,9 @@ function save() {
           ? s.witness.acceptedMs === null ||
             s.witness.coveringLiveCommitMs === null ||
             s.witness.productRecordRequestsBeforeApply.length !== 0
-          : s.witness.productRecordRequestsBeforeApply.length === 0),
+          : !s.witness.productRecordRequestsBeforeApply.includes(
+              "conversation.recordsPage",
+            ) || s.witness.coveringLiveCommitMs !== null),
     ).length
   }
   if (workload === "stream")
