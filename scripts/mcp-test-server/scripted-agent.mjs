@@ -4,7 +4,7 @@
  * gateway:
  *
  *   node scripted-agent.mjs codex|claude <tool>
- *   node scripted-agent.mjs codex|claude|opencode|kiro --scenario <file>
+ *   node scripted-agent.mjs codex|claude|opencode|kiro|quokka --scenario <file>
  *
  * With `<tool>`, it answers the gateway's handshake as the harness pinned
  * for `<agent>` would. A session's first prompt makes one real call of the
@@ -26,7 +26,8 @@
  * a failure, a wait for cancel, or the end of the turn. A session switched to
  * its full-access mode asks for no permission, as the harness does. The
  * handshake is still the harness's. A prompt the file does not answer fails
- * the turn.
+ * the turn. `quokka` is the test-only fixture agent (AGENT-002): a plain ACP
+ * harness with no config options.
  *
  * With `--holds-asks`, a permission request or a question waits for its
  * answer as long as it takes, as a person's would, so a demo can leave one

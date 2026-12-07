@@ -78,6 +78,16 @@ for (const args of [
     "warnings",
   ],
   ["test", "-p", "nessa-app", "--no-default-features"],
+  [
+    "test",
+    "-p",
+    "nessa-app",
+    "--no-default-features",
+    "--features",
+    "fixture-agent",
+    "--bins",
+    "spec_agent_002",
+  ],
 ]) {
   const result = spawnSync("cargo", args, { stdio: "inherit" })
   if (result.error) throw result.error

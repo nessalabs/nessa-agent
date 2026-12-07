@@ -51,7 +51,10 @@ impl TryFrom<&str> for ModelProvider {
     fn try_from(value: &str) -> Result<Self, Self::Error> {
         nessa_types::agents::all()
             .iter()
-            .find(|agent| agent.catalog_provider == value)
+            .find(|agent| {
+                agent.catalog_provider == value
+                    || nessa_types::agents::vendors::named_back(agent.catalog_provider) == value
+            })
             .map(|agent| Self::of(agent))
             .ok_or_else(|| MetadataError::UnsupportedProvider(value.into()))
     }

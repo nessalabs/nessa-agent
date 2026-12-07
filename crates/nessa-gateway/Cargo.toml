@@ -12,6 +12,8 @@ test-support = [
     "nessa-conversation/test-support",
     "nessa-device-pairing/test-support",
 ]
+# The test-only fixture agent (design/features/agents/agent-descriptors.md, AGENT-002).
+fixture-agent = ["nessa-types/fixture-agent", "nessa-sdk/fixture-agent"]
 # Terminals (docs/design/terminals.md). The serving process supervises
 # nessa-terminal-helper and does not link libghostty-vt.
 terminals = []

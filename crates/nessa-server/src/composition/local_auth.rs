@@ -2382,7 +2382,12 @@ fn agent_catalog(
         agents,
         native_hooks: serde_json::from_value(
             crate::agents::application::NativeHooksAgent::all()
-                .map(|agent| (agent.name().to_owned(), serde_json::json!("off")))
+                .map(|agent| {
+                    (
+                        nessa_types::agents::vendors::named_back(agent.name()),
+                        serde_json::json!("off"),
+                    )
+                })
                 .collect::<serde_json::Map<_, _>>()
                 .into(),
         )
