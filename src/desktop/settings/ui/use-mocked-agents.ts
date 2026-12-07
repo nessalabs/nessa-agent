@@ -7,8 +7,9 @@ const none: ReadonlySet<string> = new Set()
 /**
  * The agents this run of the gateway starts from their mocks, so the window
  * can say so wherever it names the agent. The gateway reads the choice once
- * at start; a restart is a new connection, so this reads again when the
- * window regains focus or becomes visible. Unread, nothing is a mock.
+ * at start; a restart is a new connection, so this reads again when that
+ * connection comes back, and when the window regains focus or becomes
+ * visible. Unread, nothing is a mock.
  */
 export function useMockedAgents(): ReadonlySet<string> {
   const gateway = useContext(LaunchSourcesContext)
@@ -33,6 +34,7 @@ export function useMockedAgents(): ReadonlySet<string> {
       })
     }
     read()
+    const stopReconnected = gateway.onReconnected(read)
     const onVisible = () => {
       if (document.visibilityState === "visible") read()
     }
@@ -40,6 +42,7 @@ export function useMockedAgents(): ReadonlySet<string> {
     document.addEventListener("visibilitychange", onVisible)
     return () => {
       current = false
+      stopReconnected()
       window.removeEventListener("focus", read)
       document.removeEventListener("visibilitychange", onVisible)
     }

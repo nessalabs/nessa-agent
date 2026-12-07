@@ -2478,25 +2478,15 @@ async fn set_launch_source(
     let (Some(agent), Some(choice)) = (agent, choice) else {
         return failure(&frame.id, "invalid_request");
     };
-    let context = session.context();
-    let caller_kind = state
-        .agents
-        .caller_kinds
-        .as_ref()
-        .map(|source| {
-            source
-                .caller_kind(context.principal_id().as_str())
-                .to_owned()
-        })
-        .unwrap_or_else(|| "unknown".to_owned());
+    let caller = LaunchSourceCaller::of(state, session);
     let change = LaunchSourceChange {
         agent,
         choice,
         request_id: params.request_id,
-        organization_id: context.organization_id().as_str().to_owned(),
-        principal_id: context.principal_id().as_str().to_owned(),
-        surface_id: context.credential_id().as_str().to_owned(),
-        caller_kind,
+        organization_id: caller.organization_id,
+        principal_id: caller.principal_id,
+        surface_id: caller.surface_id,
+        caller_kind: caller.caller_kind,
     };
     match tokio::task::spawn_blocking(move || sources.set(change)).await {
         Ok(Ok(applied)) => success(&frame.id, &AgentsSetLaunchSourceResult { applied }),
@@ -2510,24 +2500,61 @@ async fn set_launch_source(
     }
 }
 
+/// Who asked for a launch source change or restart, for the audit.
+struct LaunchSourceCaller {
+    organization_id: String,
+    principal_id: String,
+    surface_id: String,
+    caller_kind: String,
+}
+
+impl LaunchSourceCaller {
+    fn of(state: &ProductRouteState, session: &AuthenticatedSession) -> Self {
+        let context = session.context();
+        let caller_kind = state
+            .agents
+            .caller_kinds
+            .as_ref()
+            .map(|source| {
+                source
+                    .caller_kind(context.principal_id().as_str())
+                    .to_owned()
+            })
+            .unwrap_or_else(|| "unknown".to_owned());
+        Self {
+            organization_id: context.organization_id().as_str().to_owned(),
+            principal_id: context.principal_id().as_str().to_owned(),
+            surface_id: context.credential_id().as_str().to_owned(),
+            caller_kind,
+        }
+    }
+}
+
 /// How long the answer has to reach the caller before the restart closes
 /// its connection.
 const RESTART_ANSWER_GRACE: std::time::Duration = std::time::Duration::from_millis(250);
 
-async fn apply_launch_sources(state: &ProductRouteState, frame: RequestFrame) -> OutgoingMessage {
-    use crate::agents::application::StartedSource;
+async fn apply_launch_sources(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    use crate::agents::application::{
+        LaunchSourceRestart, LaunchSourceRestartPhase, StartedSource,
+    };
+    use crate::core::self_restart::RestartEnd;
     use nessa_protocol::product::generated::{
         AgentStartedSource, AgentsApplyLaunchSourcesParams, AgentsApplyLaunchSourcesResult,
     };
     let (Some(sources), Some(catalog)) = (
-        state.agents.launch_sources.as_ref(),
+        state.agents.launch_sources.clone(),
         state.agents.catalog.as_ref(),
     ) else {
         return failure(&frame.id, "conversations_not_configured");
     };
-    if serde_json::from_value::<AgentsApplyLaunchSourcesParams>(frame.params).is_err() {
+    let Ok(params) = serde_json::from_value::<AgentsApplyLaunchSourcesParams>(frame.params) else {
         return failure(&frame.id, "invalid_request");
-    }
+    };
     let started = catalog.agents.iter().filter_map(|row| {
         let agent = nessa_types::agents::AgentId::parse(&row.agent)?;
         let source = match row.launch_source {
@@ -2537,7 +2564,8 @@ async fn apply_launch_sources(state: &ProductRouteState, frame: RequestFrame) ->
         };
         Some((agent, source))
     });
-    if !sources.selection().owes_restart(started) {
+    let owed = sources.selection().owed(started);
+    if owed.is_empty() {
         return success(
             &frame.id,
             &AgentsApplyLaunchSourcesResult { restarting: false },
@@ -2546,10 +2574,51 @@ async fn apply_launch_sources(state: &ProductRouteState, frame: RequestFrame) ->
     let Some(restart) = state.agents.restart.clone() else {
         return failure(&frame.id, "unsupported");
     };
-    let report: crate::core::self_restart::RestartReport = Box::new(|end| {
-        tracing::info!(?end, "the launch sources restart ended");
+    let caller = LaunchSourceCaller::of(state, session);
+    let record = Arc::new(LaunchSourceRestart {
+        request_id: params.request_id,
+        organization_id: caller.organization_id,
+        principal_id: caller.principal_id,
+        surface_id: caller.surface_id,
+        caller_kind: caller.caller_kind,
+        owed,
     });
+    let requested = {
+        let sources = sources.clone();
+        let record = record.clone();
+        tokio::task::spawn_blocking(move || {
+            sources.record_restart(&record, LaunchSourceRestartPhase::Requested)
+        })
+        .await
+    };
+    if !matches!(requested, Ok(Ok(()))) {
+        return failure(&frame.id, "audit_unavailable");
+    }
+    let report: crate::core::self_restart::RestartReport = {
+        let sources = sources.clone();
+        let record = record.clone();
+        Box::new(move |end| {
+            let phase = match end {
+                RestartEnd::Exec => LaunchSourceRestartPhase::Exec,
+                RestartEnd::ExecFailed => LaunchSourceRestartPhase::ExecFailed,
+                RestartEnd::Cancelled => LaunchSourceRestartPhase::Cancelled,
+            };
+            if sources.record_restart(&record, phase).is_err() {
+                tracing::error!(
+                    phase = phase.name(),
+                    "the launch sources restart outcome was not audited"
+                );
+            }
+        })
+    };
     if !restart.schedule(report) {
+        let ended = tokio::task::spawn_blocking(move || {
+            sources.record_restart(&record, LaunchSourceRestartPhase::Cancelled)
+        })
+        .await;
+        if !matches!(ended, Ok(Ok(()))) {
+            tracing::error!("the refused launch sources restart was not audited");
+        }
         return failure(&frame.id, "temporarily_unavailable");
     }
     tokio::spawn(async move {
@@ -2788,7 +2857,9 @@ async fn dispatch_authorized(
             success(&frame.id, &super::agents_describe::describe())
         }
         ProductMethod::AgentsSetNativeHooks => set_native_hooks(state, session, frame).await,
-        ProductMethod::AgentsApplyLaunchSources => apply_launch_sources(state, frame).await,
+        ProductMethod::AgentsApplyLaunchSources => {
+            apply_launch_sources(state, session, frame).await
+        }
         ProductMethod::AgentsSetLaunchSource => set_launch_source(state, session, frame).await,
         ProductMethod::AgentsInstallOptions | ProductMethod::AgentsInstall => {
             super::agent_install::dispatch(state, session, frame).await

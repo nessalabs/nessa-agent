@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { AgentsApi, AgentsListResult } from "@nessa/client"
+import type { AgentsApi, AgentsListResult, ConnectionState } from "@nessa/client"
 import {
   launchSourcesGateway,
   waitsForRestart,
@@ -9,7 +9,7 @@ import {
 function client(
   agents: Pick<AgentsApi, "list" | "setLaunchSource" | "applyLaunchSources">,
 ): LaunchSourcesClient {
-  return { agents }
+  return { agents, onConnectionStateChange: () => () => {} }
 }
 
 const catalog: AgentsListResult = {
@@ -106,5 +106,35 @@ describe("launchSourcesGateway", () => {
       { agent: "codex", source: "mock", requestId: "attempt" },
       { agent: "codex", source: "default", requestId: "again" },
     ])
+  })
+
+  it("tells listeners each time the connection it used comes back", async () => {
+    const handlers: ((state: ConnectionState) => void)[] = []
+    const used: LaunchSourcesClient = {
+      agents: {
+        list: () => Promise.resolve(catalog),
+        setLaunchSource: () => Promise.reject(new Error("unused")),
+        applyLaunchSources: () => Promise.reject(new Error("unused")),
+      },
+      onConnectionStateChange: (handler) => {
+        handlers.push(handler)
+        return () => handlers.splice(handlers.indexOf(handler), 1)
+      },
+    }
+    const gateway = launchSourcesGateway({ connected: () => Promise.resolve(used) })
+    let heard = 0
+    const stop = gateway.onReconnected(() => {
+      heard += 1
+    })
+    await gateway.read()
+    await gateway.read()
+    expect(handlers).toHaveLength(1)
+    handlers[0]?.({ status: "reconnecting" } as ConnectionState)
+    expect(heard).toBe(0)
+    handlers[0]?.({ status: "connected" } as ConnectionState)
+    expect(heard).toBe(1)
+    stop()
+    handlers[0]?.({ status: "connected" } as ConnectionState)
+    expect(heard).toBe(1)
   })
 })

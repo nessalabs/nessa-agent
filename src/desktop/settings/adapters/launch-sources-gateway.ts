@@ -4,12 +4,18 @@
  * gateway's; the source each agent started from is what this run of the
  * gateway read at its start, so the two differ until Nessa restarts.
  */
-import { AgentLaunchSource, AgentStartedSource, type AgentsApi } from "@nessa/client"
+import {
+  AgentLaunchSource,
+  AgentStartedSource,
+  type AgentsApi,
+  type ConnectionState,
+} from "@nessa/client"
 import { agentChoices, type AgentId } from "../../../onboarding/model/onboarding"
 
 /** What Settings asks of the window's gateway client. */
 export interface LaunchSourcesClient {
   readonly agents: Pick<AgentsApi, "list" | "setLaunchSource" | "applyLaunchSources">
+  onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
 }
 
 /** One agent's stored choice beside what this run started from. `started`
@@ -42,6 +48,10 @@ export interface LaunchSourcesGateway {
   ): Promise<LaunchSourceWrite>
   /** Restart the gateway onto the stored choices, when one is owed. */
   apply(requestId: string): Promise<LaunchSourcesApply>
+  /** Calls `listener` each time the connection a read, set or apply used
+   * comes back, as it does after a restart, so the caller can read again.
+   * Returns a function that stops it. */
+  onReconnected(listener: () => void): () => void
 }
 
 /** Whether this agent's processes run the mock on this run. */
@@ -74,8 +84,31 @@ export function launchSourceRows(
 export function launchSourcesGateway(options: {
   connected: () => Promise<LaunchSourcesClient>
 }): LaunchSourcesGateway {
-  const agents = () => options.connected().then((client) => client.agents)
+  const listeners = new Set<() => void>()
+  let watched: LaunchSourcesClient | undefined
+  let unwatch: (() => void) | undefined
+  const watch = (client: LaunchSourcesClient) => {
+    if (watched === client) return
+    unwatch?.()
+    watched = client
+    unwatch = client.onConnectionStateChange((state) => {
+      if (state.status !== "connected") return
+      for (const listener of [...listeners]) listener()
+    })
+  }
+  const agents = () =>
+    options.connected().then((client) => {
+      watch(client)
+      return client.agents
+    })
   return {
+    onReconnected: (listener) => {
+      const own = () => listener()
+      listeners.add(own)
+      return () => {
+        listeners.delete(own)
+      }
+    },
     read: async () => {
       try {
         const listed = await agents().then((api) => api.list())

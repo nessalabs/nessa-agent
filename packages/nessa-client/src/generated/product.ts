@@ -3163,7 +3163,7 @@ export interface AgentsSetLaunchSourceResult {
   /** False when the agent already had that source stored. */
   applied: boolean
 }
-/** Restart the gateway so each configured agent starts from its stored launch source, when one started from another. The gateway answers first and then drains and starts itself again as one process, so running turns end the way a restart ends them. A retry after the restart finds nothing owed and answers restarting false. Refused temporarily_unavailable while a restart is already held or the gateway is stopping, and unsupported where the gateway cannot start itself again. */
+/** Restart the gateway so each configured agent starts from its stored launch source, when one started from another. The gateway answers first and then drains and starts itself again as one process, so running turns end the way a restart ends them. A retry after the restart finds nothing owed and answers restarting false. Refused temporarily_unavailable while a restart is already held or the gateway is stopping, unsupported where the gateway cannot start itself again, and audit_unavailable when the restart could not be recorded with its caller and the agents it changes, in which case nothing restarts. */
 export interface AgentsApplyLaunchSourcesParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string

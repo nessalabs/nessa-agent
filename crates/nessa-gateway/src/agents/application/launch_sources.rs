@@ -85,9 +85,7 @@ impl LaunchSourceSelection {
         &self,
         started: impl IntoIterator<Item = (AgentId, StartedSource)>,
     ) -> bool {
-        started
-            .into_iter()
-            .any(|(agent, source)| !source.agrees_with(self.get(agent)))
+        !self.owed(started).is_empty()
     }
 
     /// Every agent and its choice, in listing order.
@@ -205,6 +203,61 @@ impl LaunchSourceChange {
     }
 }
 
+/// Who asked for a gateway restart onto the stored launch sources.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LaunchSourceRestart {
+    /// Stable id for this command. A retry reuses it.
+    pub request_id: String,
+    /// Organization of the caller.
+    pub organization_id: String,
+    /// Principal of the caller.
+    pub principal_id: String,
+    /// Credential id of the caller. This is the surface.
+    pub surface_id: String,
+    /// `person`, `agent`, `integration`, `gateway`, or `unknown`.
+    pub caller_kind: String,
+    /// Each agent whose started source disagrees with its stored choice.
+    pub owed: Vec<(AgentId, StartedSource, LaunchSourceChoice)>,
+}
+
+impl LaunchSourceSelection {
+    /// The agents among `started` that a restart would build differently.
+    pub fn owed(
+        &self,
+        started: impl IntoIterator<Item = (AgentId, StartedSource)>,
+    ) -> Vec<(AgentId, StartedSource, LaunchSourceChoice)> {
+        started
+            .into_iter()
+            .filter(|(agent, source)| !source.agrees_with(self.get(*agent)))
+            .map(|(agent, source)| (agent, source, self.get(agent)))
+            .collect()
+    }
+}
+
+/// Where a restart onto the stored launch sources got to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LaunchSourceRestartPhase {
+    /// Written before the restart is scheduled: no record, no restart.
+    Requested,
+    /// The drain finished and the process is replacing itself.
+    Exec,
+    /// The process could not replace itself; the run ends as a failure.
+    ExecFailed,
+    /// The run ended without starting again: a stop won, or the drain failed.
+    Cancelled,
+}
+
+impl LaunchSourceRestartPhase {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Requested => "requested",
+            Self::Exec => "exec",
+            Self::ExecFailed => "execFailed",
+            Self::Cancelled => "cancelled",
+        }
+    }
+}
+
 /// The port a launch source change records through. A requested record that
 /// is not written stops the change; an outcome record that is not written
 /// fails the command, and the requested record still says who asked.
@@ -223,6 +276,12 @@ pub trait LaunchSourceAudit: Send + Sync {
     /// Write one record. A record already written for this command must
     /// agree with it, or the write fails.
     fn record(&self, evidence: &LaunchSourceEvidence) -> Result<(), LaunchSourceAuditFailed>;
+    /// Write one record of a restart onto the stored launch sources.
+    fn record_restart(
+        &self,
+        restart: &LaunchSourceRestart,
+        phase: LaunchSourceRestartPhase,
+    ) -> Result<(), LaunchSourceAuditFailed>;
 }
 
 /// The audit record was not written.

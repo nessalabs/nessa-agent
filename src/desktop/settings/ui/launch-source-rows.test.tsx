@@ -64,6 +64,7 @@ it("stores a choice, says it waits for a restart and offers Restart Nessa", asyn
       )
       return Promise.resolve({ ok: true, applied: true })
     },
+    onReconnected: () => () => {},
     apply: () => Promise.resolve({ ok: true, restarting: false }),
   }
   await render(gateway)
@@ -90,6 +91,7 @@ it("shows what the gateway stored when a change is refused", async () => {
         ],
       }),
     set: () => Promise.resolve({ ok: false }),
+    onReconnected: () => () => {},
     apply: () => Promise.resolve({ ok: false }),
   }
   await render(gateway)
@@ -113,6 +115,7 @@ it("keeps a confirmed change when the read after it fails", async () => {
           })
         : Promise.resolve({ ok: false }),
     set: () => Promise.resolve({ ok: true, applied: true }),
+    onReconnected: () => () => {},
     apply: () => Promise.resolve({ ok: false }),
   }
   await render(gateway)
@@ -136,6 +139,7 @@ it("asks the gateway to restart and reads it again until the agent runs its choi
           rows: [{ agent: "claude", name: "Claude", stored: "mock", started }],
         }),
       set: () => Promise.resolve({ ok: true, applied: true }),
+      onReconnected: () => () => {},
       apply: (requestId) => {
         applied.push(requestId)
         return Promise.resolve({ ok: true, restarting: true })
