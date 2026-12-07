@@ -394,6 +394,7 @@
     "agents": [
       {
         "agent": "claude",
+        "launchSource": "default",
         "defaultModel": "claude-sonnet-5",
         "models": [
           {
@@ -416,7 +417,13 @@
     "nativeHooks": {
       "claude": "off",
       "codex": "off"
-    }
+    },
+    "launchSources": [
+      { "agent": "claude", "source": "mock" },
+      { "agent": "codex", "source": "default" },
+      { "agent": "opencode", "source": "default" },
+      { "agent": "kiro", "source": "default" }
+    ]
   },
   "ConversationSetApprovalModeParams": {
     "conversationId": "00000000-0000-4000-8000-000000000001",

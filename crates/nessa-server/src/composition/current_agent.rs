@@ -107,6 +107,7 @@ pub(super) struct CurrentAgentResolverInput {
     pub(super) clock: Arc<dyn Clock>,
     pub(super) images: Arc<dyn UserImageSource>,
     pub(super) native_hooks: Arc<crate::agents::infrastructure::NativeHooksPreferences>,
+    pub(super) started_sources: Arc<super::agent::StartedSources>,
     pub(super) permission_memory: Arc<crate::conversation::infrastructure::PermissionMemory>,
     pub(super) warm_up: CurrentKeyedWarmUp,
     /// Where OpenCode's execution audit is also told as turn spans.
@@ -146,6 +147,7 @@ impl CurrentAgentResolver {
                 agent_clock: input.agent_clock,
                 team_homes: input.team_homes,
                 gate: Arc::new(nessa_types::agents::launch::AdmitAll),
+                started_sources: input.started_sources,
             },
             warm_up: input.warm_up,
             warm_up_resolving: Arc::new(AtomicUsize::new(0)),
@@ -474,8 +476,12 @@ impl CurrentAgentResolver {
         }
     }
 
+    fn started(&self, profile: &KeyedProfile) -> crate::agents::application::StartedSource {
+        self.provider.started_sources.get(profile.spec().agent)
+    }
+
     fn keyed_runtime(&self, profile: &KeyedProfile) -> Result<Option<AgentRuntime>, ProbeFailure> {
-        if let Some(runtime) = profile.mock_runtime() {
+        if let Some(runtime) = profile.mock_runtime(self.started(profile)) {
             return Ok(Some(runtime));
         }
         let agent = profile.spec().agent;
@@ -517,7 +523,7 @@ impl CurrentAgentResolver {
     /// The key a keyed launch is handed. A mock is handed an empty one, which
     /// the provider builder drops with every other credential.
     fn keyed_credential(&self, profile: &KeyedProfile) -> Result<Option<OsString>, ProbeFailure> {
-        if profile.mock_runtime().is_some() {
+        if profile.mock_runtime(self.started(profile)).is_some() {
             return Ok(Some(OsString::new()));
         }
         match profile.credential() {

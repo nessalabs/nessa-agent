@@ -729,6 +729,7 @@ pub(super) async fn product_state(
                         built.record_watches,
                         built.catalogue_watches,
                         built.native_hooks,
+                        built.launch_sources,
                         built.permission_memory,
                     )),
                     built.agent_probe,
@@ -1063,6 +1064,7 @@ pub(super) async fn product_state(
         record_watches,
         catalogue_watches,
         native_hooks,
+        launch_sources,
         permission_memory,
     )) = conversations
     {
@@ -1097,7 +1099,8 @@ pub(super) async fn product_state(
             .with_catalogue_source(catalogue)
             .with_attachments(attachments.0, attachments.1)
             .with_agents_catalog(agents_catalog)
-            .with_native_hooks(native_hooks);
+            .with_native_hooks(native_hooks)
+            .with_launch_sources(launch_sources);
         // The route redeems on the store the conversation service issues on.
         if let Some((tickets, audit)) = resource_route {
             product = product.with_resource_tickets(tickets, audit);
@@ -1197,6 +1200,7 @@ struct BuiltConversations {
     attachments: (AttachmentService, HeldReads),
     agents_catalog: AgentsListResult,
     native_hooks: Arc<crate::agents::infrastructure::NativeHooksPreferences>,
+    launch_sources: Arc<crate::agents::infrastructure::LaunchSourcePreferences>,
     /// Which configured agents this run cannot start even though they are
     /// installed. Known only once every provider has been built, and needed
     /// before the readiness probe is, which is why this is a function rather
@@ -1917,6 +1921,7 @@ async fn conversations(
             .filter_map(|(_, profile)| profile.configured())
             .collect::<Vec<_>>(),
         attachments.service.offers_images(),
+        &built.started_sources,
     )?;
     let resolver = Arc::new(CurrentAgentResolver::new(CurrentAgentResolverInput {
         fixed: built.providers,
@@ -1936,6 +1941,7 @@ async fn conversations(
         clock: clock.clone(),
         images: attachments.images.clone(),
         native_hooks: built.native_hooks.clone(),
+        started_sources: built.started_sources.clone(),
         permission_memory: permission_memory.clone(),
         warm_up: CurrentKeyedWarmUp::new(records.clone(), warm_up_audit.clone(), clock.clone()),
         telemetry: telemetry.clone(),
@@ -2263,6 +2269,7 @@ async fn conversations(
         attachments: (attachments.service, attachments.reads),
         agents_catalog,
         native_hooks: built.native_hooks,
+        launch_sources: built.launch_sources,
         record_reader,
         catalogue_reader,
         record_watches,
@@ -2298,6 +2305,7 @@ fn agent_catalog(
     configured: &HashSet<AgentId>,
     keyed_profiles: &[&KeyedProfile],
     uploads_offer_images: bool,
+    started_sources: &super::agent::StartedSources,
 ) -> Result<AgentsListResult, RunError> {
     let models = load_catalog(
         std::fs::File::open(&config.catalog)
@@ -2361,6 +2369,7 @@ fn agent_catalog(
                 agent: agent.name().into(),
                 default_model: default_model.into(),
                 models: options,
+                launch_source: wire_started_source(started_sources.get(agent)),
             })
         })
         .collect::<Result<Vec<_>, RunError>>()?;
@@ -2370,7 +2379,21 @@ fn agent_catalog(
             claude: NativeHooksChoice::Off,
             codex: NativeHooksChoice::Off,
         },
+        launch_sources: Vec::new(),
     })
+}
+
+#[cfg(unix)]
+fn wire_started_source(
+    started: crate::agents::application::StartedSource,
+) -> nessa_protocol::product::generated::AgentStartedSource {
+    use crate::agents::application::StartedSource;
+    use nessa_protocol::product::generated::AgentStartedSource;
+    match started {
+        StartedSource::Default => AgentStartedSource::Default,
+        StartedSource::Mock => AgentStartedSource::Mock,
+        StartedSource::MockMissing => AgentStartedSource::MockMissing,
+    }
 }
 
 #[cfg(unix)]

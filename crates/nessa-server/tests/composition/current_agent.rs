@@ -318,6 +318,7 @@ fn resolver_from(root: &Path, input: ResolverTestInput) -> CurrentAgentResolver 
         provider_directory: root.join("providers"),
         clock: Arc::new(SystemClock),
         images: Arc::new(NoImages),
+        started_sources: Arc::default(),
         native_hooks: crate::agents::infrastructure::NativeHooksPreferences::open(
             root.join("providers"),
             Arc::new(SystemClock),

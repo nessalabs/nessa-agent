@@ -388,6 +388,12 @@
       "lane": "requests",
       "result": "AgentsDescribeResult"
     },
+    "agents.setLaunchSource": {
+      "params": "AgentsSetLaunchSourceParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AgentsSetLaunchSourceResult"
+    },
     "agents.setNativeHooks": {
       "params": "AgentsSetNativeHooksParams",
       "grant": "credential.manage",

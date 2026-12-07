@@ -3127,6 +3127,38 @@ export interface AgentOption {
   defaultModel: string
   /** Models runnable by this agent. */
   models: AgentModelOption[]
+  /** The program this agent's processes start from on this run of the gateway. */
+  launchSource: AgentStartedSource
+}
+/** The program an agent starts from: default is the agent's own program, however Nessa finds it; mock is its descriptor's mock command, found on the agent's search path, run with no account and no credential. */
+export const AgentLaunchSource = { Default: "default", Mock: "mock" } as const
+export type AgentLaunchSource = (typeof AgentLaunchSource)[keyof typeof AgentLaunchSource]
+/** The source an agent's processes start from on this run of the gateway, read once at start. mockMissing: the mock was chosen but its command was not on the agent's search path at start, so the agent is refused rather than started on its own program. */
+export const AgentStartedSource = {
+  Default: "default",
+  Mock: "mock",
+  MockMissing: "mockMissing",
+} as const
+export type AgentStartedSource =
+  (typeof AgentStartedSource)[keyof typeof AgentStartedSource]
+/** One agent's stored launch source. */
+export interface AgentLaunchSourceChoice {
+  /** The agent, as agents.describe names it. */
+  agent: string
+  source: AgentLaunchSource
+}
+/** Store which program an agent starts from. The gateway reads it once when it starts, so the change applies after the gateway restarts; agents.list shows the source the running gateway started with beside the choice stored now. Refused invalid_request for mock on an agent that has no mock. */
+export interface AgentsSetLaunchSourceParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The agent, as agents.describe names it. */
+  agent: string
+  source: AgentLaunchSource
+}
+/** Whether the stored choice changed. */
+export interface AgentsSetLaunchSourceResult {
+  /** False when the agent already had that source stored. */
+  applied: boolean
 }
 /** Turn this gateway's usage-limit continuation preference on or off. The preference is shared by every conversation on this gateway. Turning it on schedules a continuation for each currently blocked eligible turn. Turning it off cancels open schedules. */
 export interface ConversationSetUsageLimitAutoContinueParams {
@@ -3166,6 +3198,8 @@ export interface AgentsListResult {
   agents: AgentOption[]
   /** The stored choice the next process start of Claude and Codex reads, whether or not that agent is in this catalog. This is the catalog's only copy of it: agent rows do not repeat it. OpenCode has no entry and stays suppressed. agents.subscribe reads the catalog again each time this choice changes. */
   nativeHooks: AgentsNativeHooks
+  /** The launch source stored now for every agent, read again each time it changes. The next start of the gateway reads it; each agent row's launchSource is what this run started with. */
+  launchSources: AgentLaunchSourceChoice[]
 }
 /** The choice in effect for the next process start of each harness. Off keeps Nessa's request to leave that harness's hooks off. On means hooks can approve, deny, or change a tool call and its result without Nessa asking, and can run commands when the agent starts. For Claude, on also applies the repo's .claude settings, including its allow rules and startup hooks, so turn it on only for projects you trust. Applies the next time each conversation's agent starts. */
 export interface AgentsNativeHooks {
@@ -7727,7 +7761,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 275,
+  maxReadyMethods: 276,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -8017,6 +8051,7 @@ export const ProductMethod = {
   AttachmentWrite: "attachment.write",
   AgentsList: "agents.list",
   AgentsDescribe: "agents.describe",
+  AgentsSetLaunchSource: "agents.setLaunchSource",
   AgentsSetNativeHooks: "agents.setNativeHooks",
   AgentsSubscribe: "agents.subscribe",
   AgentsUnsubscribe: "agents.unsubscribe",
@@ -8315,6 +8350,7 @@ export const productReadyMethods = [
   "attachment.write",
   "agents.list",
   "agents.describe",
+  "agents.setLaunchSource",
   "agents.setNativeHooks",
   "agents.subscribe",
   "agents.unsubscribe",
@@ -8594,6 +8630,7 @@ export const productMethodGrants = {
   "attachment.write": "conversation.write",
   "agents.list": "server.read",
   "agents.describe": "server.read",
+  "agents.setLaunchSource": "credential.manage",
   "agents.setNativeHooks": "credential.manage",
   "agents.subscribe": "server.read",
   "agents.unsubscribe": "server.read",

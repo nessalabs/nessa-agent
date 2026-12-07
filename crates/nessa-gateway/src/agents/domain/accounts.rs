@@ -43,8 +43,9 @@ pub enum AccountError {
     DefaultIsBuiltIn,
 }
 
-/// One agent account. `owner` is none only for `default`, which every
-/// person's chats and every group's chats may run on.
+/// One agent account. `owner` is none only for `default`. Who may run a
+/// chat on it is not decided here: the owner is a fact Cedar reads
+/// (`AgentAccountPolicyEvaluator`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentAccount {
     id: AgentAccountId,
@@ -129,11 +130,6 @@ impl AgentAccount {
             AccountState::Removing => AccountPresence::Removing,
         }
     }
-
-    /// Whether `person`'s own chats may run on it.
-    pub fn usable_by(&self, person: &PrincipalId) -> bool {
-        self.owner.as_ref().is_none_or(|owner| owner == person)
-    }
 }
 
 #[cfg(test)]
@@ -185,11 +181,11 @@ mod tests {
             Err(AccountError::DefaultIsBuiltIn)
         );
         let default = AgentAccount::default_of(agent, label("Default"));
-        assert!(default.usable_by(&person("p1")) && default.usable_by(&person("p2")));
+        assert_eq!(default.owner(), None);
     }
 
     #[test]
-    fn an_added_account_is_its_owners_only() {
+    fn an_added_account_records_its_owner() {
         let agent = *AgentId::ALL
             .iter()
             .find(|agent| {
@@ -207,9 +203,29 @@ mod tests {
             AccountKind::Folder,
         )
         .expect("folder account");
-        assert!(work.usable_by(&person("p1")));
-        assert!(!work.usable_by(&person("p2")));
+        assert_eq!(work.owner(), Some(&person("p1")));
         assert_eq!(work.presence(), AccountPresence::Active);
+    }
+
+    #[test]
+    fn every_label_the_domain_accepts_fits_the_wire() {
+        let schema: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../../protocol/product/v1.json"))
+                .expect("schema");
+        let longest = "\u{10FFFF}".repeat(LABEL_MAX_CHARS);
+        assert!(AccountLabel::parse(&longest).is_ok());
+        for shape in [
+            "AgentAccount",
+            "AgentAccountAddParams",
+            "AgentAccountRenameParams",
+        ] {
+            let label = &schema["$defs"][shape]["properties"]["label"];
+            assert_eq!(label["maxLength"], LABEL_MAX_CHARS, "{shape}");
+            assert!(
+                label["x-utf8MaxBytes"].as_u64().expect("byte bound") >= longest.len() as u64,
+                "{shape}"
+            );
+        }
     }
 
     #[test]

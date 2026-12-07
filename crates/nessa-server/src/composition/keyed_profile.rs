@@ -264,10 +264,14 @@ impl KeyedProfile {
 
     /// The runtime of a profile that runs the agent's mock: it needs no
     /// installation and no credential, and its command is the mock's, which
-    /// the provider builder finds on the agent's search path.
-    pub(super) fn mock_runtime(&self) -> Option<AgentRuntime> {
+    /// the provider builder finds on the agent's search path. Whether it runs
+    /// is the agent's started launch source, never the profile's own flag.
+    pub(super) fn mock_runtime(
+        &self,
+        started: crate::agents::application::StartedSource,
+    ) -> Option<AgentRuntime> {
         let mock = self.spec.agent.descriptor().mock_command?;
-        self.runtime.mock.then(|| {
+        (started != crate::agents::application::StartedSource::Default).then(|| {
             self.runtime.runtime(
                 ExecutableUseSnapshot::unmanaged(PathBuf::from(mock)),
                 self.launch.arguments().to_vec(),

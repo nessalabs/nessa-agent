@@ -11,6 +11,10 @@
 //! ```
 //!
 //! Arrows are pure reads. The file and the audit adapter are infrastructure.
+mod account_policy;
+pub use account_policy::{AccountUseDecision, AccountUseFacts, AgentAccountPolicyEvaluator};
+mod launch_sources;
+pub use launch_sources::{LaunchSourceChoice, LaunchSourceSelection, StartedSource};
 mod native_hooks;
 mod ports;
 pub use native_hooks::{

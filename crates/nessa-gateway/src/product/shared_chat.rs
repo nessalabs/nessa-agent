@@ -1516,6 +1516,7 @@ mod tests {
         let catalog = serde_json::from_value(json!({
             "agents": [{
                 "agent": "claude",
+                "launchSource": "default",
                 "defaultModel": "model",
                 "models": [{
                     "modelId": "model",
@@ -1530,7 +1531,8 @@ mod tests {
                     }]
                 }]
             }],
-            "nativeHooks": {"claude": "off", "codex": "off"}
+            "nativeHooks": {"claude": "off", "codex": "off"},
+            "launchSources": []
         }))
         .unwrap();
         let state = ProductRouteState::new(
@@ -1710,7 +1712,8 @@ mod tests {
 
         let bare = serde_json::from_value(json!({
             "agents": [],
-            "nativeHooks": {"claude": "off", "codex": "off"}
+            "nativeHooks": {"claude": "off", "codex": "off"},
+            "launchSources": []
         }))
         .unwrap();
         let state = state.with_agents_catalog(bare);

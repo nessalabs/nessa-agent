@@ -281,6 +281,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "agents.setLaunchSource": {
+    "readOnly": false,
+    "destructive": false
+  },
   "agents.setNativeHooks": {
     "readOnly": false,
     "destructive": false

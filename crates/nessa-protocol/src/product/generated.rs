@@ -3280,6 +3280,58 @@ pub struct AgentOption {
     pub agent: String,
     pub default_model: String,
     pub models: Vec<AgentModelOption>,
+    pub launch_source: AgentStartedSource,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentLaunchSource {
+    #[serde(rename = "default")]
+    Default,
+    #[serde(rename = "mock")]
+    Mock,
+}
+impl AgentLaunchSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Mock => "mock",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentStartedSource {
+    #[serde(rename = "default")]
+    Default,
+    #[serde(rename = "mock")]
+    Mock,
+    #[serde(rename = "mockMissing")]
+    MockMissing,
+}
+impl AgentStartedSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Mock => "mock",
+            Self::MockMissing => "mockMissing",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentLaunchSourceChoice {
+    pub agent: String,
+    pub source: AgentLaunchSource,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentsSetLaunchSourceParams {
+    pub request_id: String,
+    pub agent: String,
+    pub source: AgentLaunchSource,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentsSetLaunchSourceResult {
+    pub applied: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3312,6 +3364,7 @@ pub struct AgentsSetNativeHooksResult {
 pub struct AgentsListResult {
     pub agents: Vec<AgentOption>,
     pub native_hooks: AgentsNativeHooks,
+    pub launch_sources: Vec<AgentLaunchSourceChoice>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -8744,6 +8797,7 @@ pub mod product_method {
     pub const ATTACHMENT_WRITE: &str = "attachment.write";
     pub const AGENTS_LIST: &str = "agents.list";
     pub const AGENTS_DESCRIBE: &str = "agents.describe";
+    pub const AGENTS_SET_LAUNCH_SOURCE: &str = "agents.setLaunchSource";
     pub const AGENTS_SET_NATIVE_HOOKS: &str = "agents.setNativeHooks";
     pub const AGENTS_SUBSCRIBE: &str = "agents.subscribe";
     pub const AGENTS_UNSUBSCRIBE: &str = "agents.unsubscribe";
@@ -9167,7 +9221,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 275
+                items.len() <= 276
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -9255,6 +9309,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "attachment.write",
     "agents.list",
     "agents.describe",
+    "agents.setLaunchSource",
     "agents.setNativeHooks",
     "agents.subscribe",
     "agents.unsubscribe",
@@ -9660,6 +9715,8 @@ pub enum ProductMethod {
     AgentsList,
     /// `agents.describe`
     AgentsDescribe,
+    /// `agents.setLaunchSource`
+    AgentsSetLaunchSource,
     /// `agents.setNativeHooks`
     AgentsSetNativeHooks,
     /// `agents.subscribe`
@@ -10155,6 +10212,7 @@ impl ProductMethod {
         ProductMethod::AttachmentWrite,
         ProductMethod::AgentsList,
         ProductMethod::AgentsDescribe,
+        ProductMethod::AgentsSetLaunchSource,
         ProductMethod::AgentsSetNativeHooks,
         ProductMethod::AgentsSubscribe,
         ProductMethod::AgentsUnsubscribe,
@@ -10439,6 +10497,7 @@ impl ProductMethod {
             "attachment.write" => Some(ProductMethod::AttachmentWrite),
             "agents.list" => Some(ProductMethod::AgentsList),
             "agents.describe" => Some(ProductMethod::AgentsDescribe),
+            "agents.setLaunchSource" => Some(ProductMethod::AgentsSetLaunchSource),
             "agents.setNativeHooks" => Some(ProductMethod::AgentsSetNativeHooks),
             "agents.subscribe" => Some(ProductMethod::AgentsSubscribe),
             "agents.unsubscribe" => Some(ProductMethod::AgentsUnsubscribe),
@@ -10726,6 +10785,7 @@ impl ProductMethod {
             ProductMethod::AttachmentWrite => "attachment.write",
             ProductMethod::AgentsList => "agents.list",
             ProductMethod::AgentsDescribe => "agents.describe",
+            ProductMethod::AgentsSetLaunchSource => "agents.setLaunchSource",
             ProductMethod::AgentsSetNativeHooks => "agents.setNativeHooks",
             ProductMethod::AgentsSubscribe => "agents.subscribe",
             ProductMethod::AgentsUnsubscribe => "agents.unsubscribe",
@@ -11011,6 +11071,7 @@ impl ProductMethod {
             ProductMethod::AttachmentWrite => Some("conversation.write"),
             ProductMethod::AgentsList => Some("server.read"),
             ProductMethod::AgentsDescribe => Some("server.read"),
+            ProductMethod::AgentsSetLaunchSource => Some("credential.manage"),
             ProductMethod::AgentsSetNativeHooks => Some("credential.manage"),
             ProductMethod::AgentsSubscribe => Some("server.read"),
             ProductMethod::AgentsUnsubscribe => Some("server.read"),
@@ -11295,6 +11356,7 @@ impl ProductMethod {
             ProductMethod::AttachmentWrite => false,
             ProductMethod::AgentsList => false,
             ProductMethod::AgentsDescribe => false,
+            ProductMethod::AgentsSetLaunchSource => false,
             ProductMethod::AgentsSetNativeHooks => false,
             ProductMethod::AgentsSubscribe => false,
             ProductMethod::AgentsUnsubscribe => false,
@@ -11577,6 +11639,7 @@ impl ProductMethod {
             ProductMethod::AttachmentWrite => ProductLane::Requests,
             ProductMethod::AgentsList => ProductLane::Requests,
             ProductMethod::AgentsDescribe => ProductLane::Requests,
+            ProductMethod::AgentsSetLaunchSource => ProductLane::Requests,
             ProductMethod::AgentsSetNativeHooks => ProductLane::Requests,
             ProductMethod::AgentsSubscribe => ProductLane::Requests,
             ProductMethod::AgentsUnsubscribe => ProductLane::Requests,
@@ -11866,6 +11929,7 @@ impl ProductMethod {
             ProductMethod::AttachmentWrite => Some(&["AttachmentWriteResult"]),
             ProductMethod::AgentsList => Some(&["AgentsListResult"]),
             ProductMethod::AgentsDescribe => Some(&["AgentsDescribeResult"]),
+            ProductMethod::AgentsSetLaunchSource => Some(&["AgentsSetLaunchSourceResult"]),
             ProductMethod::AgentsSetNativeHooks => Some(&["AgentsSetNativeHooksResult"]),
             ProductMethod::AgentsSubscribe => Some(&["ConversationSubscribeResult"]),
             ProductMethod::AgentsUnsubscribe => Some(&["ConversationSubscribeResult"]),
@@ -12302,6 +12366,9 @@ impl ProductMethod {
                 Value::Object(fields) if fields.is_empty() => ProductParams::AgentsDescribe,
                 _ => return Err(ParamsRefused),
             },
+            ProductMethod::AgentsSetLaunchSource => ProductParams::AgentsSetLaunchSource(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::AgentsSetNativeHooks => ProductParams::AgentsSetNativeHooks(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -13067,6 +13134,7 @@ pub enum ProductParams {
     AttachmentWrite(AttachmentWriteParams),
     AgentsList,
     AgentsDescribe,
+    AgentsSetLaunchSource(AgentsSetLaunchSourceParams),
     AgentsSetNativeHooks(AgentsSetNativeHooksParams),
     AgentsSubscribe,
     AgentsUnsubscribe(ConversationUnsubscribeParams),
@@ -13359,6 +13427,7 @@ impl ProductParams {
             ProductParams::AttachmentWrite(_) => ProductMethod::AttachmentWrite,
             ProductParams::AgentsList => ProductMethod::AgentsList,
             ProductParams::AgentsDescribe => ProductMethod::AgentsDescribe,
+            ProductParams::AgentsSetLaunchSource(_) => ProductMethod::AgentsSetLaunchSource,
             ProductParams::AgentsSetNativeHooks(_) => ProductMethod::AgentsSetNativeHooks,
             ProductParams::AgentsSubscribe => ProductMethod::AgentsSubscribe,
             ProductParams::AgentsUnsubscribe(_) => ProductMethod::AgentsUnsubscribe,

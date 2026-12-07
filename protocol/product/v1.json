@@ -613,7 +613,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 275,
+          "maxItems": 276,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -8181,9 +8181,74 @@
           "items": { "$ref": "#/$defs/AgentModelOption" },
           "maxItems": 256,
           "description": "Models runnable by this agent."
+        },
+        "launchSource": {
+          "$ref": "#/$defs/AgentStartedSource",
+          "description": "The program this agent's processes start from on this run of the gateway."
         }
       },
-      "required": ["agent", "defaultModel", "models"]
+      "required": ["agent", "defaultModel", "models", "launchSource"]
+    },
+    "AgentLaunchSource": {
+      "type": "string",
+      "enum": ["default", "mock"],
+      "description": "The program an agent starts from: default is the agent's own program, however Nessa finds it; mock is its descriptor's mock command, found on the agent's search path, run with no account and no credential."
+    },
+    "AgentStartedSource": {
+      "type": "string",
+      "enum": ["default", "mock", "mockMissing"],
+      "description": "The source an agent's processes start from on this run of the gateway, read once at start. mockMissing: the mock was chosen but its command was not on the agent's search path at start, so the agent is refused rather than started on its own program."
+    },
+    "AgentLaunchSourceChoice": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One agent's stored launch source.",
+      "properties": {
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent, as agents.describe names it."
+        },
+        "source": { "$ref": "#/$defs/AgentLaunchSource" }
+      },
+      "required": ["agent", "source"]
+    },
+    "AgentsSetLaunchSourceParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Store which program an agent starts from. The gateway reads it once when it starts, so the change applies after the gateway restarts; agents.list shows the source the running gateway started with beside the choice stored now. Refused invalid_request for mock on an agent that has no mock.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent, as agents.describe names it."
+        },
+        "source": { "$ref": "#/$defs/AgentLaunchSource" }
+      },
+      "required": ["requestId", "agent", "source"]
+    },
+    "AgentsSetLaunchSourceResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Whether the stored choice changed.",
+      "properties": {
+        "applied": {
+          "type": "boolean",
+          "description": "False when the agent already had that source stored."
+        }
+      },
+      "required": ["applied"]
     },
     "ConversationSetUsageLimitAutoContinueParams": {
       "type": "object",
@@ -8281,9 +8346,16 @@
         "nativeHooks": {
           "$ref": "#/$defs/AgentsNativeHooks",
           "description": "The stored choice the next process start of Claude and Codex reads, whether or not that agent is in this catalog. This is the catalog's only copy of it: agent rows do not repeat it. OpenCode has no entry and stays suppressed. agents.subscribe reads the catalog again each time this choice changes."
+        },
+        "launchSources": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AgentLaunchSourceChoice" },
+          "maxItems": 4,
+          "x-whole": "crates/nessa-types/src/agents/agent_id.rs#AgentId",
+          "description": "The launch source stored now for every agent, read again each time it changes. The next start of the gateway reads it; each agent row's launchSource is what this run started with."
         }
       },
-      "required": ["agents", "nativeHooks"]
+      "required": ["agents", "nativeHooks", "launchSources"]
     },
     "AgentsNativeHooks": {
       "type": "object",
@@ -8416,7 +8488,12 @@
         },
         "terminalApps": {
           "type": "array",
-          "items": { "type": "string", "minLength": 1, "maxLength": 64, "x-utf8MaxBytes": 64 },
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64
+          },
           "maxItems": 8,
           "uniqueItems": true,
           "description": "The names its program reports itself by inside a terminal."
@@ -8501,7 +8578,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 40,
-          "x-utf8MaxBytes": 40,
+          "x-utf8MaxBytes": 160,
           "description": "What the person calls the account, unique per agent and person; trimmed, no control characters."
         },
         "kind": { "$ref": "#/$defs/AgentAccountKind" },
@@ -8572,7 +8649,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 40,
-          "x-utf8MaxBytes": 40,
+          "x-utf8MaxBytes": 160,
           "description": "What the person calls the account, unique per agent and person; trimmed, no control characters."
         },
         "kind": { "$ref": "#/$defs/AgentAccountKind" }
@@ -8596,7 +8673,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 40,
-          "x-utf8MaxBytes": 40,
+          "x-utf8MaxBytes": 160,
           "description": "What the person calls the account, unique per agent and person; trimmed, no control characters."
         },
         "expectedRevision": {

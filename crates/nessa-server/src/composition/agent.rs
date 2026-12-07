@@ -40,7 +40,8 @@ use super::managed_adapter::ManagedAdapter;
 #[cfg(unix)]
 use crate::agents::application::AgentCredentialSource;
 #[cfg(unix)]
-use crate::agents::infrastructure::NativeHooksPreferences;
+use crate::agents::application::{LaunchSourceChoice, LaunchSourceSelection, StartedSource};
+use crate::agents::infrastructure::{LaunchSourcePreferences, NativeHooksPreferences};
 #[cfg(unix)]
 use crate::conversation::application::{ConversationAgent, ProviderSessionErasers};
 #[cfg(any(unix, test))]
@@ -736,6 +737,8 @@ pub(super) fn providers(
     let mut erasers = ProviderSessionErasers::default();
     let native_hooks = NativeHooksPreferences::open(directory.to_owned(), clock.clone())
         .map_err(|error| RunError::Agent(error.to_string()))?;
+    let launch_sources = open_launch_sources(directory, config)?;
+    let started_sources = Arc::new(StartedSources::at_start(&launch_sources.selection()));
     let rules_path = directory.join("permission-rules.sqlite3");
     let permission_memory = Arc::new(
         crate::conversation::infrastructure::PermissionMemory::open(&rules_path, clock.clone())
@@ -760,6 +763,7 @@ pub(super) fn providers(
         agent_clock,
         team_homes,
         gate: Arc::new(nessa_types::agents::launch::AdmitAll),
+        started_sources: started_sources.clone(),
     };
     for (agent, runtime) in config.agents() {
         if super::keyed_profile::is_keyed(agent) || deferred.contains(&agent) {
@@ -785,7 +789,12 @@ pub(super) fn providers(
             None,
         ) {
             Ok(provider) => provider,
-            Err(failure) if agent == selected => return Err(failure),
+            Err(failure)
+                if agent == selected
+                    && started_sources.get(agent) != StartedSource::MockMissing =>
+            {
+                return Err(failure)
+            }
             Err(failure) => {
                 // Loud, because it is the only place the reason is said. A
                 // person who never opens a conversation on this agent will see
@@ -832,6 +841,8 @@ pub(super) fn providers(
         unavailable,
         erasers,
         native_hooks,
+        launch_sources,
+        started_sources,
         permission_memory,
     })
 }
@@ -1004,6 +1015,11 @@ pub(super) struct ConfiguredAgents {
     /// The choice Claude and Codex launches read. The same value is given to
     /// later provider builds and to the product command that changes it.
     pub native_hooks: Arc<NativeHooksPreferences>,
+    /// The stored launch sources, which `agents.setLaunchSource` changes for
+    /// the next start.
+    pub launch_sources: Arc<LaunchSourcePreferences>,
+    /// The source each agent started from this run.
+    pub started_sources: Arc<StartedSources>,
     /// Rules Claude and Codex remember, and the notices a waiting review raises.
     pub permission_memory: Arc<crate::conversation::infrastructure::PermissionMemory>,
 }
@@ -1034,6 +1050,54 @@ pub(super) struct ProviderDependencies {
     pub(super) team_homes: Option<PathBuf>,
     /// Admits or refuses each opening of an agent before its process starts.
     pub(super) gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
+    /// The program each agent starts from this run, read once at start.
+    pub(super) started_sources: Arc<StartedSources>,
+}
+
+/// The source each agent's providers are built from this run: the stored
+/// launch source as it was at start, and whether a chosen mock was found.
+#[derive(Debug, Default)]
+pub(super) struct StartedSources(HashMap<AgentId, StartedSource>);
+
+impl StartedSources {
+    #[cfg_attr(not(unix), expect(dead_code, reason = "non-Unix builds no providers"))]
+    pub(super) fn at_start(selection: &LaunchSourceSelection) -> Self {
+        Self(
+            AgentId::ALL
+                .iter()
+                .map(|agent| {
+                    let choice = selection.get(*agent);
+                    let found = choice == LaunchSourceChoice::Mock
+                        && build::mock_command(*agent, &process_environment(*agent)).is_some();
+                    (*agent, StartedSource::at_start(choice, found))
+                })
+                .collect(),
+        )
+    }
+
+    pub(super) fn get(&self, agent: AgentId) -> StartedSource {
+        self.0
+            .get(&agent)
+            .copied()
+            .unwrap_or(StartedSource::Default)
+    }
+}
+
+/// The stored launch sources, seeded once from the agents config.json marks
+/// `"mock": true` when nothing is stored yet.
+#[cfg(unix)]
+fn open_launch_sources(
+    directory: &Path,
+    config: &AgentsConfig,
+) -> Result<Arc<LaunchSourcePreferences>, RunError> {
+    let seed: Vec<AgentId> = config
+        .agents()
+        .into_iter()
+        .filter(|(_, runtime)| runtime.mock)
+        .map(|(agent, _)| agent)
+        .collect();
+    LaunchSourcePreferences::open(directory.to_owned(), &seed)
+        .map_err(|_| RunError::Agent("launch-sources.json could not be stored".into()))
 }
 
 /// The variables that put `agent` in the native home team chats run in
@@ -1078,7 +1142,8 @@ pub(super) fn remembered_rules(
 pub(super) mod build {
     use super::super::agent_budgets as budgets;
     use super::{
-        AgentId, AgentRuntime, AgentsConfig, ProviderDependencies, RunError, ValidatedKeyedPolicy,
+        AgentId, AgentRuntime, AgentsConfig, ProviderDependencies, RunError, StartedSource,
+        ValidatedKeyedPolicy,
     };
     use crate::agents::infrastructure::{Launch, LaunchedProvider};
     use crate::conversation::{
@@ -1369,16 +1434,12 @@ pub(super) mod build {
         let name = descriptor
             .mock_command
             .ok_or_else(|| RunError::Agent(format!("{} has no mock", agent.name())))?;
-        let found = environment
-            .process
-            .get(std::ffi::OsStr::new("PATH"))
-            .into_iter()
-            .flat_map(std::env::split_paths)
-            .map(|directory| directory.join(name))
-            .find(|candidate| candidate.is_file())
-            .ok_or_else(|| {
-                RunError::Agent(format!("{name} is not on {}'s search path", agent.name()))
-            })?;
+        let found = mock_command(agent, &environment.process).ok_or_else(|| {
+            RunError::Agent(format!(
+                "{name} is not on {}'s search path; its launch source is the mock",
+                agent.name()
+            ))
+        })?;
         environment.credentials.clear();
         let runtime = match &descriptor.launch.bundled {
             Some(adapter) => {
@@ -1394,6 +1455,20 @@ pub(super) mod build {
             },
         };
         Ok((runtime, environment))
+    }
+
+    /// Where `agent`'s mock is on the search path in `process`, if anywhere.
+    pub(in crate::composition) fn mock_command(
+        agent: AgentId,
+        process: &BTreeMap<OsString, OsString>,
+    ) -> Option<PathBuf> {
+        let name = agent.descriptor().mock_command?;
+        process
+            .get(std::ffi::OsStr::new("PATH"))
+            .into_iter()
+            .flat_map(std::env::split_paths)
+            .map(|directory| directory.join(name))
+            .find(|candidate| candidate.is_file())
     }
 
     pub(super) struct LaunchEnvironment {
@@ -1420,10 +1495,10 @@ pub(super) mod build {
         environment: LaunchEnvironment,
         validated_keyed: Option<&ValidatedKeyedPolicy>,
     ) -> Result<ProviderComposition, RunError> {
-        let (mocked, environment) = if runtime.mock {
-            mock(agent, runtime, environment)?
-        } else {
-            (runtime.clone(), environment)
+        let started = dependencies.started_sources.get(agent);
+        let (mocked, environment) = match started {
+            StartedSource::Default => (runtime.clone(), environment),
+            StartedSource::Mock | StartedSource::MockMissing => mock(agent, runtime, environment)?,
         };
         let runtime = &mocked;
         let invalid = |error| RunError::Agent(format!("{error}"));
@@ -1506,7 +1581,7 @@ pub(super) mod build {
                 native_hooks: dependencies.native_hooks.switch(agent),
                 state_directory,
             },
-            (!runtime.mock).then(|| dependencies.credentials.clone()),
+            (started == StartedSource::Default).then(|| dependencies.credentials.clone()),
         )
         .map_err(failed)?;
         let provider: Arc<dyn AgentProvider> = launched.clone();

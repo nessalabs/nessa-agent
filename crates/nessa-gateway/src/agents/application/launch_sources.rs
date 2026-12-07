@@ -1,0 +1,191 @@
+//! Which program each agent starts from: its own, or its mock.
+//!
+//! ```text
+//! config.json "mock" ──seeds once──▶ launch-sources.json ──read at start──▶ provider build
+//!                 agents.setLaunchSource ──writes──┘        (applies after a restart)
+//! ```
+//!
+//! The stored choice is the only authority on whether an agent runs its
+//! mock. A gateway reads it once, when it builds its providers, so a change
+//! applies from the next start; `agents.list` shows both the source the
+//! running gateway started with and the choice stored now.
+
+use nessa_types::agents::AgentId;
+use std::collections::BTreeSet;
+
+/// The program a person chose for an agent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LaunchSourceChoice {
+    /// The agent's own program, however Nessa finds it.
+    Default,
+    /// The agent's mock, its descriptor's `mock_command`.
+    Mock,
+}
+
+impl LaunchSourceChoice {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Mock => "mock",
+        }
+    }
+
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "default" => Some(Self::Default),
+            "mock" => Some(Self::Mock),
+            _ => None,
+        }
+    }
+
+    /// Whether `agent` can be given this choice: every agent can run its own
+    /// program, and only an agent with a mock can run its mock.
+    pub fn offered_for(self, agent: AgentId) -> bool {
+        match self {
+            Self::Default => true,
+            Self::Mock => agent.descriptor().mock_command.is_some(),
+        }
+    }
+}
+
+/// The stored choice for every agent; an agent not named runs its own program.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LaunchSourceSelection {
+    mocked: BTreeSet<AgentId>,
+}
+
+impl LaunchSourceSelection {
+    /// The choice for `agent`.
+    pub fn get(&self, agent: AgentId) -> LaunchSourceChoice {
+        if self.mocked.contains(&agent) {
+            LaunchSourceChoice::Mock
+        } else {
+            LaunchSourceChoice::Default
+        }
+    }
+
+    /// This selection with `agent` set to `choice`, or nothing when the agent
+    /// is not offered that choice.
+    pub fn with(&self, agent: AgentId, choice: LaunchSourceChoice) -> Option<Self> {
+        if !choice.offered_for(agent) {
+            return None;
+        }
+        let mut next = self.clone();
+        if choice == LaunchSourceChoice::Mock {
+            next.mocked.insert(agent);
+        } else {
+            next.mocked.remove(&agent);
+        }
+        Some(next)
+    }
+
+    /// Every agent and its choice, in listing order.
+    pub fn choices(&self) -> impl Iterator<Item = (AgentId, LaunchSourceChoice)> + '_ {
+        AgentId::ALL.iter().map(|agent| (*agent, self.get(*agent)))
+    }
+}
+
+/// The source an agent's providers were built from at this gateway's start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum StartedSource {
+    /// Its own program.
+    Default,
+    /// Its mock.
+    Mock,
+    /// The mock was chosen, but its command was not on the agent's search
+    /// path at start; the agent is refused, never started on its own program.
+    MockMissing,
+}
+
+impl StartedSource {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Mock => "mock",
+            Self::MockMissing => "mockMissing",
+        }
+    }
+
+    /// What a start makes of a stored `choice`, given whether the mock's
+    /// command was found.
+    pub fn at_start(choice: LaunchSourceChoice, mock_found: bool) -> Self {
+        match (choice, mock_found) {
+            (LaunchSourceChoice::Default, _) => Self::Default,
+            (LaunchSourceChoice::Mock, true) => Self::Mock,
+            (LaunchSourceChoice::Mock, false) => Self::MockMissing,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CHOICES: [LaunchSourceChoice; 2] =
+        [LaunchSourceChoice::Default, LaunchSourceChoice::Mock];
+
+    #[test]
+    fn every_agent_has_its_own_program_and_only_agents_with_a_mock_have_a_mock() {
+        for &agent in AgentId::ALL {
+            assert!(LaunchSourceChoice::Default.offered_for(agent));
+            assert_eq!(
+                LaunchSourceChoice::Mock.offered_for(agent),
+                agent.descriptor().mock_command.is_some(),
+                "{}",
+                agent.name()
+            );
+        }
+    }
+
+    #[test]
+    fn setting_one_agent_changes_only_that_agent_for_every_start_and_choice() {
+        let mut selections = vec![LaunchSourceSelection::default()];
+        for &agent in AgentId::ALL {
+            let mut next = Vec::new();
+            for selection in &selections {
+                for choice in CHOICES {
+                    if let Some(changed) = selection.with(agent, choice) {
+                        next.push(changed);
+                    }
+                }
+            }
+            selections.extend(next);
+        }
+        for selection in &selections {
+            for &agent in AgentId::ALL {
+                for choice in CHOICES {
+                    let Some(changed) = selection.with(agent, choice) else {
+                        assert!(!choice.offered_for(agent));
+                        assert_eq!(selection.get(agent), LaunchSourceChoice::Default);
+                        continue;
+                    };
+                    assert_eq!(changed.get(agent), choice);
+                    for &other in AgentId::ALL.iter().filter(|other| **other != agent) {
+                        assert_eq!(changed.get(other), selection.get(other));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_start_never_runs_the_agents_own_program_when_its_mock_was_chosen() {
+        for choice in CHOICES {
+            for found in [false, true] {
+                let started = StartedSource::at_start(choice, found);
+                assert_eq!(
+                    started == StartedSource::Default,
+                    choice == LaunchSourceChoice::Default
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn names_round_trip() {
+        for choice in CHOICES {
+            assert_eq!(LaunchSourceChoice::named(choice.name()), Some(choice));
+        }
+        assert_eq!(LaunchSourceChoice::named("installed"), None);
+    }
+}

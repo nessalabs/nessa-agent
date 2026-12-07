@@ -247,7 +247,11 @@ last provider session, which an agent switch already leaves behind).
 The one rule, `account_for(owner, agent, requested)`:
 
 - A `requested` account is kept only if it is active, belongs to `agent`, and
-  `owner` is the person who owns it.
+  Cedar allows `owner` to use it. Whether a chat's owner may run on an account
+  is a policy decision, so it goes through `AgentAccountPolicyEvaluator`
+  (action `agentAccount.use`): Rust hands Cedar the chat's owner and the
+  account's owner, agent and kind as facts, and the policies say that a
+  person may use `default` and their own accounts, and a group only `default`.
 - Otherwise the answer is the owner's default for `agent` if it is active:
   the person's own default per agent, which the registry owns
   (`agentAccount.setDefault`, cleared when that account is marked removing);
@@ -363,7 +367,10 @@ Phase 0 as built:
 - The three models share one `Admissible` block word for word
   (`scripts/state-docs/account-view.test.mjs`).
 - `nessa_gateway::agents::domain::accounts::AgentAccount`: the row, with the
-  descriptor's account kinds and an owner only for added accounts.
+  descriptor's account kinds and an owner only for added accounts. The owner
+  is a fact; who may use an account is Cedar's answer through the
+  `AgentAccountPolicyEvaluator` port, whose adapter arrives with
+  `account_for` in phase 2.
 - Store: `agents/infrastructure/accounts/schema.sql` (rows, ids never reused,
   labels unique per agent and owner while removing, per-person defaults
   cleared by marking removing, process records that keep their row).

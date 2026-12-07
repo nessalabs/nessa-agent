@@ -27,6 +27,7 @@ mod agent_credentials;
 mod agent_credentials_macos;
 mod caller_kinds;
 pub(in crate::agents) mod credentials;
+mod launch_sources;
 mod launched_credentials;
 #[cfg(unix)]
 pub(crate) mod launched_provider;
@@ -34,6 +35,7 @@ mod local;
 mod native_hooks;
 pub(crate) mod vendors;
 pub use agent_credentials::LocalAgentCredentials;
+pub use launch_sources::{LaunchSourceError, LaunchSourcePreferences};
 pub use launched_credentials::LaunchedAgentCredentials;
 #[cfg(unix)]
 pub use launched_provider::{Launch, LaunchedProvider};

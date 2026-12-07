@@ -235,8 +235,9 @@ pub(super) struct Sources {
     /// Whose catalogues `catalogue` watches, in the same order.
     catalogue_owners: Vec<Owner>,
     live: Option<watch::Receiver<u64>>,
-    /// The native hooks choice's commands, for the agent catalog.
-    hooks: Option<watch::Receiver<u64>>,
+    /// The agent catalog's stored choices (native hooks, launch sources):
+    /// a wake after each change of either.
+    hooks: Vec<watch::Receiver<u64>>,
     /// A granted chat was added or withdrawn from a peer cache.
     shared_chats: Option<watch::Receiver<u64>>,
 }
@@ -299,7 +300,7 @@ impl Sources {
                 catalogue: Vec::new(),
                 catalogue_owners: Vec::new(),
                 live: None,
-                hooks: None,
+                hooks: Vec::new(),
                 shared_chats: None,
             },
             Target::View { conversation, .. } => Self {
@@ -312,7 +313,7 @@ impl Sources {
                         .ok_or_else(not_configured)?
                         .live_changes(conversation),
                 ),
-                hooks: None,
+                hooks: Vec::new(),
                 // A retained transcript moves in the peer cache, not in the
                 // local records this view also watches.
                 shared_chats: state
@@ -354,7 +355,7 @@ impl Sources {
                     records: Some(records()?.watch_any().map_err(closed)?),
                     catalogue,
                     live: None,
-                    hooks: None,
+                    hooks: Vec::new(),
                     shared_chats: state
                         .linking
                         .peers
@@ -362,15 +363,12 @@ impl Sources {
                         .map(|peers| peers.shared_chat_changes()),
                 }
             }
-            // Only the native hooks choice changes the catalog after startup;
-            // a gateway with none has no source, and the catalog's first
-            // frame is its last (row AC1).
             Target::Agents => Self {
                 records: None,
                 catalogue: Vec::new(),
                 catalogue_owners: Vec::new(),
                 live: None,
-                hooks: state.native_hooks_changes(),
+                hooks: state.agent_choice_changes(),
                 shared_chats: None,
             },
             Target::Grants { .. } | Target::Issues { .. } => Self {
@@ -378,7 +376,7 @@ impl Sources {
                 catalogue: Vec::new(),
                 catalogue_owners: Vec::new(),
                 live: None,
-                hooks: None,
+                hooks: Vec::new(),
                 shared_chats: None,
             },
         })
@@ -427,10 +425,11 @@ impl Sources {
             }
         };
         let hooks = async {
-            match self.hooks.as_mut() {
-                Some(hooks) => hooks.changed().await,
-                None => std::future::pending().await,
+            if self.hooks.is_empty() {
+                return std::future::pending().await;
             }
+            let waits = self.hooks.iter_mut().map(|hooks| Box::pin(hooks.changed()));
+            futures_util::future::select_all(waits).await.0
         };
         let shared_chats = async {
             match self.shared_chats.as_mut() {
@@ -1365,7 +1364,7 @@ mod tests {
                 Box::new(Unregistered),
             )],
             live: Some(receiver),
-            hooks: None,
+            hooks: Vec::new(),
             shared_chats: None,
         };
         assert!(!sources.drain().await.catalogue, "nothing waiting");
@@ -1405,7 +1404,7 @@ mod tests {
             records: Some(records),
             catalogue: Vec::new(),
             live: None,
-            hooks: None,
+            hooks: Vec::new(),
             shared_chats: None,
         };
         drop(changes);
