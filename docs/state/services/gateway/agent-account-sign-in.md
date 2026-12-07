@@ -160,10 +160,14 @@ exactly as setup does now. Status checks of several accounts share the
 existing single probe slot and its 5 second deadline; there is no separate
 limit.
 
-**The sign-in version.** The version is the account's own credential stamp:
-the modified time of `.credentials.json` in the account's folder, or on macOS
-the modified date of the Keychain item keyed to that folder, the way
-`keychain_version` reads it today. An `apiKey` account uses the stamp of its
+**The sign-in version.** The version is the account's own credential stamp,
+read where that agent keeps the login. For a Claude folder account it is the
+modified time of `.credentials.json` in the folder, or on macOS the modified
+date of the Keychain item keyed to that folder, the way `keychain_version`
+reads it today. For a Codex folder account it is the modified time of
+`auth.json` in that `CODEX_HOME`, or the modified date of the `Codex Auth`
+keyring item named by the folder's store key, whichever the store mode uses
+(the newer of the two in auto mode). An `apiKey` account uses the stamp of its
 own keychain item and reads no other, and `default` keeps today's
 `sign_in_version`. Signing in runs the agent's own login with the account's
 folder, and storing a new key writes the key account's item; either moves that

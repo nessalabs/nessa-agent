@@ -191,10 +191,17 @@ settled turn reports its account. A result for a removed account is ignored,
 and removal drops that account's evidence. So a refused Work login never marks
 Personal signed out, and signing in to Personal never clears Work's card.
 
-An account's sign-in version is its own credential stamp: the folder's
-`.credentials.json` modified time, or on macOS the modified date of the
-Keychain item keyed to that folder (as `keychain_version` reads it today); for
-`apiKey`, the keychain item's stamp; for `default`, today's `sign_in_version`.
+An account's sign-in version is its own credential stamp, read where that
+agent keeps the login (see the vendor table):
+
+- Claude `folder`: the folder's `.credentials.json` modified time, or on
+  macOS the modified date of the Keychain item keyed to that folder (as
+  `keychain_version` reads it today).
+- Codex `folder`: `auth.json` in that `CODEX_HOME` when the store mode is
+  file, or the modified date of the `Codex Auth` keyring item named by the
+  folder's `compute_store_key` when it is keyring; in auto mode, both, and the
+  stamp is the newer. The status answer is never the stamp.
+- `apiKey`: the keychain item's stamp. `default`: today's `sign_in_version`.
 A revoked login cannot refresh, so its stamp does not move until someone
 signs in. The stamp can also move for other reasons (a successful refresh,
 an MCP sign-in stored in the same place). Then the card clears early and comes
@@ -309,10 +316,13 @@ refused at delivery and shows the same card a send would.
   to run twice; if it fails, the answer says the vendor's stored login may
   remain), deletes the folder and the keychain item, deletes the row, and
   sweeps its own path. A row left `removing` by a restart carries on after the start-up
-  process sweep. If the person's Terminal login is still running during a
-  removal, it can leave a vendor login keyed to the deleted path; the
-  post-removal sweep deletes a recreated folder, and the answer tells the
-  person to sign out in that agent if they had a sign-in open.
+  process sweep. If the person's Terminal login is still running during or
+  after a removal, it can make the deleted path again and leave a vendor login
+  keyed to it. The post-removal sweep deletes a folder made before it; one made
+  later has no row, so nothing admits it, and the next start sweep deletes it.
+  Account ids are never reused, so no new account inherits that path. The
+  answer tells the person to sign out in that agent if they had a sign-in
+  open.
 - Chats on a removed account keep its id and refuse their next opening with
   `account_unavailable` and an offer to pick another account. A deleted chat
   on a removed account settles its erasure as done, since the folder that

@@ -190,10 +190,10 @@ model:
 modelCheck:
   sourceRevision: "cf177f7e809decf513ef09754bfcb1931671c3d2"
   checker: tlc-1.7.4
-  date: 2026-12-07T01:11:03.230Z
+  date: 2026-12-07T01:39:28.619Z
   config: tla/services/gateway/AgentAccounts.cfg
-  modelDigest: 04c3b8eed93110bb3a9aaac564afbd7c34207a0e881d3a3857e503fb2ccb9bd0
-  states: 1892
+  modelDigest: 075e188c1930ed53ce922bc29f4e48b1e699a31a891f401a1786058b19eda5e4
+  states: 1970
   held:
     - TypeOK
     - LeaseOnlyFromActive
@@ -468,8 +468,11 @@ runs before serving, when no add is in flight.
 - `LabelsUnique`: no two existing rows of one agent share a label.
 - `OrphanNeverReferenced`: a folder left by a crashed add, or made again on
   the path of a removed account, never gets a row or a process.
-- `GoneFolderSwept`: once a removal has finished, its account's folder path
-  is gone, even if a terminal sign-in made it again during the removal.
+- `GoneFolderSwept`: the step that finishes a removal leaves its account's
+  folder path gone, even if a terminal sign-in made it again during the
+  removal. A terminal sign-in still open after that can make the path again;
+  that folder has no row, so `OrphanNeverReferenced` keeps it from any
+  process, and the next start sweep deletes it.
 - `RenameSawCurrent`: an applied rename replaced exactly the account state
   the person read.
 - `RemovalNeverStuck`: a waiting removal always has a next step that will

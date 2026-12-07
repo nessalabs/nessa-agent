@@ -21,6 +21,7 @@ const noStatus = 'lpc[Status] = "Idle"'
 const steady = `${noCrash} /\\ ${noStatus}`
 const quiet = `${noCrash} /\\ ${noRename} /\\ ${noStatus}`
 const restart = `crashes <= 1 /\\ ${noRename} /\\ ${noStatus}`
+const noLateLogin = `${restart} /\\ ~(rm[Acct1] = "Removed" /\\ crashes = 1)`
 
 const safetyOnly = (spec) =>
   replaceOnce(
@@ -117,7 +118,7 @@ export const probes = [
     document,
     name: "Serve before the start sweep, so the sweep may run later",
     expectedRules: ["ActiveRowHasFolder"],
-    mutate: (spec) => scope(flip(spec, "SweepAtStart"), restart),
+    mutate: (spec) => scope(flip(spec, "SweepAtStart"), noLateLogin),
   },
   {
     document,

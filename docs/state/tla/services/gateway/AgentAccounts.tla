@@ -89,6 +89,7 @@ OldRunning(a) == \E l \in Opens : Target(l) = a /\ lpc[l] = "Lost"
 Admitted(l) == row[Target(l)] = "Active"
 LabelFree(a, x) == ~LabelCheck \/ \A b \in Ids \ {a} : row[b] = "None" \/ label[b] # x
 Gone(a) == rm[a] \in {"Deleted", "Removed"}
+LateLogin(a) == a = Acct1 /\ crashes = 1
 
 MakeFolder(a) ==
   /\ Serving
@@ -271,10 +272,13 @@ Delete(a) ==
   /\ UNCHANGED <<add, lpc, granted, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
 
 \* A sign-in the person ran in a terminal for this account is still open and
-\* writes its login, which makes the deleted folder path again.
+\* writes its login, which makes the deleted folder path again, during the
+\* removal or after it. The late write is taken for one account after the
+\* model's one crash, to keep the state space in bounds; the start sweep that
+\* would delete it is the same step that deletes a crashed add's folder.
 Recreate(a) ==
   /\ a \in Accts
-  /\ rm[a] = "Deleted"
+  /\ rm[a] = "Deleted" \/ (rm[a] = "Removed" /\ LateLogin(a))
   /\ ~folder[a]
   /\ folder' = [folder EXCEPT ![a] = TRUE]
   /\ UNCHANGED <<row, label, rev, add, rm, lpc, granted, taking, rpc, rexp, rseen, rreplaced, ranswer, crashes, starting>>
@@ -365,7 +369,7 @@ OrphanNeverReferenced ==
   \A a \in Accts : (add[a] \in {"Orphaned", "Swept"} \/ Gone(a)) => (row[a] = "None" /\ ~Running(a))
 
 GoneFolderSwept ==
-  \A a \in Accts : rm[a] = "Removed" => ~folder[a]
+  \A a \in Accts : (rm[a] = "Removed" /\ folder[a]) => LateLogin(a)
 
 RenameSawCurrent ==
   ranswer = "applied" => rreplaced = rseen
