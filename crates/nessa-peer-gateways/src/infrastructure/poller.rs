@@ -102,6 +102,8 @@ use tokio::{
 /// How often each peer is read once it is up to date.
 pub const POLL_INTERVAL: Duration = Duration::from_secs(30);
 const EARLY_RECONNECT: Duration = Duration::from_millis(250);
+const EARLY_RECONNECT_SPACING: Duration = Duration::from_millis(625);
+const ADDITIONAL_RECONNECT_ATTEMPTS: u8 = 5;
 /// The longest wait a peer is scheduled for between reads, failing or not,
 /// jitter included. A peer that is due while every read slot is taken waits
 /// for a slot on top of this.
@@ -180,13 +182,19 @@ struct Due {
     /// By the injected monotonic clock.
     at: u64,
     failures: u32,
-    reconnect: Option<EarlyReconnect>,
+    reconnect: Option<ReconnectSchedule>,
     /// A status has already come back pending. The first one is read again
     /// soon: approval happens on the peer and does not change this record,
     /// and a read in flight wakes often enough to sample the new record
     /// before that approval. A peer still pending after that waits the
     /// interval (`a_peer_seen_pending_is_read_again_soon_and_then_waits_the_interval`).
     pending: bool,
+}
+
+struct ReconnectSchedule {
+    attempt: EarlyReconnect,
+    spacing_ms: u64,
+    additional_left: u8,
 }
 
 #[derive(Clone, Copy)]
@@ -212,10 +220,12 @@ impl Due {
     }
 
     fn start(&mut self, now: u64) -> Option<EarlyReconnect> {
-        if self.reconnect.is_some_and(|early| early.original_at <= now) {
+        let attempt = self.reconnect.as_ref()?.attempt;
+        if attempt.original_at <= now {
             self.reconnect = None;
+            return None;
         }
-        self.reconnect
+        Some(attempt)
     }
 
     fn reschedule(
@@ -225,9 +235,19 @@ impl Due {
         pace: Pace,
         draw: impl FnOnce() -> u32,
     ) {
-        let early = self.reconnect.take();
-        if let (Some(early), Pace::Unreachable | Pace::ProbeDeferred) = (early, pace) {
-            self.at = early.original_at;
+        let reconnect = self.reconnect.take();
+        if let (
+            Some(mut reconnect),
+            Pace::StatusUnreachable | Pace::Unreachable | Pace::ProbeDeferred,
+        ) = (reconnect, pace)
+        {
+            self.at = reconnect.attempt.original_at;
+            let next = now.saturating_add(reconnect.spacing_ms);
+            if pace == Pace::StatusUnreachable && reconnect.additional_left > 0 && next < self.at {
+                reconnect.additional_left -= 1;
+                self.at = next;
+                self.reconnect = Some(reconnect);
+            }
             return;
         }
         if pace == Pace::Replaced {
@@ -248,9 +268,13 @@ impl Due {
             let (original, _) = next_wait(policy, Pace::Continue, failures, draw, seen_pending);
             let original_at = now.saturating_add(millis(original));
             if self.at < original_at {
-                self.reconnect = Some(EarlyReconnect {
-                    intent,
-                    original_at,
+                self.reconnect = Some(ReconnectSchedule {
+                    attempt: EarlyReconnect {
+                        intent,
+                        original_at,
+                    },
+                    spacing_ms: millis(jittered(EARLY_RECONNECT_SPACING, draw)),
+                    additional_left: ADDITIONAL_RECONNECT_ATTEMPTS,
                 });
             }
         }
@@ -1706,8 +1730,8 @@ impl Unread {
             };
         }
         match self {
+            Self::Read(ReadFailure::Unreachable | ReadFailure::Away) => Pace::Unreachable,
             Self::Away
-            | Self::Read(ReadFailure::Unreachable | ReadFailure::Away)
             | Self::Status(NativeClientError::Handshake(PairingCryptoError::InvalidProof))
             | Self::Status(NativeClientError::Io(
                 ErrorKind::ConnectionRefused
@@ -1719,7 +1743,7 @@ impl Unread {
                 | ErrorKind::TimedOut
                 | ErrorKind::HostUnreachable
                 | ErrorKind::NetworkUnreachable,
-            )) => Pace::Unreachable,
+            )) => Pace::StatusUnreachable,
             _ => Pace::Failed,
         }
     }
@@ -1753,6 +1777,7 @@ enum Pace {
     Replaced,
     /// Could not reach the peer. Backs off after the original retry.
     Unreachable,
+    StatusUnreachable,
     /// Stopped by an owner command: soon; failures unchanged.
     Stopped,
     /// Still pending on the peer: soon the first time, then the interval.
@@ -1783,7 +1808,7 @@ fn next_wait(
         Pace::Reconnect(_) => (EARLY_RECONNECT.min(policy.interval / 8), 0),
         Pace::ProbeDeferred | Pace::Replaced => (Duration::ZERO, 0),
         Pace::Stopped => (policy.interval / 8, failures),
-        Pace::Failed | Pace::Unreachable => {
+        Pace::Failed | Pace::Unreachable | Pace::StatusUnreachable => {
             let failures = failures.saturating_add(1);
             (
                 policy
@@ -1794,8 +1819,11 @@ fn next_wait(
             )
         }
     };
-    let spread = base.mul_f64(0.8 + f64::from(draw % 401) / 1000.0);
-    (spread.min(policy.backoff_cap), failures)
+    (jittered(base, draw).min(policy.backoff_cap), failures)
+}
+
+fn jittered(base: Duration, draw: u32) -> Duration {
+    base.mul_f64(0.8 + f64::from(draw % 401) / 1000.0)
 }
 
 /// One draw for the jitter; the midpoint when entropy fails.

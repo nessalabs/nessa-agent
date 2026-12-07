@@ -5,7 +5,7 @@ kind: guide
 status: mixed
 summary: Which sync failures keep the copy, which drop the connection, and who is allowed to try again.
 parent: sync
-sourceRevision: "a64fc5330b4a674f98bb688fb546f9c6298b3a2b"
+sourceRevision: "9309b6d3f9c775090b8de84f9dbedd744dba2e38"
 sources:
   - crates/nessa-client-core/src/read_only_sync/application/driver.rs
   - crates/nessa-client-core/src/read_only_sync/application/follow.rs
@@ -73,18 +73,19 @@ Each `GatewayConnection::run` arms one absolute deadline from the moment that op
 ## Reconnect a focused peer
 
 When the connection drops after a focused shared conversation has synced, the
-peer poller marks the peer unreachable and can try once after 200–300 ms. It
-keeps the original retry due 3–4.5 s after the drop under the default cadence.
-If the early attempt loses the transport, the original retry uses the same due
-time and failure count. A connection that goes quiet during setup is stopped
-when that retry is due. A read slot and the current peer's turn still govern
-when the next attempt can start.
+peer poller marks the peer unreachable and can try after 200–300 ms. If that
+attempt cannot reach pinned status, the poller can make up to five more early
+attempts. Each is due 500–750 ms after the preceding miss ends. The original
+retry remains due 3–4.5 s after the drop under the default cadence, with its
+same failure count.
 
-Both attempts check the peer's pinned status before opening a retained read.
-The early attempt applies only to the enrollment that lost its connection and
-requires a focused chat when it takes the turn. A completed snapshot lets the
-follow stay active. An authenticated refusal or terminal enrollment still takes
-the regular refusal or enrollment path.
+Each early attempt checks the current enrollment and requires a focused chat
+when it takes the turn. A connection in setup can run until the original retry
+is due. A read slot and the peer's turn govern when a new attempt can start,
+so slow or queued attempts can use the time for later ones. After status
+returns Active, a later read failure keeps the original retry. A completed
+snapshot lets the follow stay active. An authenticated refusal or terminal
+enrollment follows the regular refusal or enrollment path.
 
 When the returning peer has a focused transcript with a saved checkpoint and
 grant, it checks the catalogue's scope and head, then asks for up to four
