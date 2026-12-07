@@ -1,4 +1,6 @@
 //! Selected native carrier adapter for bounded retained record reads.
+#[path = "carrier/grant_backfill.rs"]
+pub(super) mod grant_backfill;
 #[path = "carrier/grant_live.rs"]
 pub(super) mod grant_live;
 #[path = "carrier/live.rs"]

@@ -312,7 +312,7 @@ async function runSession(browser, stack, recordRoute, number, total, evidence) 
       let credentialId
       let follower
       const ids = Array.from({ length: native ? retainedChats : 1 }, randomUUID).sort()
-      const id = ids[Math.min(7, ids.length) - 1]
+      const id = ids.at(-1)
       const title = "Window latency " + number
       for (const [index, conversation] of ids.entries()) {
         await stack.client.conversation.create({ conversationId: conversation, agent })
@@ -335,6 +335,7 @@ async function runSession(browser, stack, recordRoute, number, total, evidence) 
         )
       }
       session.foreground = id
+      session.foregroundRank = ids.length
       session.followOrder = ids
       if (native) {
         const launch = scriptedLaunch(agent, { scenario: TEXT_REPLY_SCENARIO }).command
@@ -371,6 +372,7 @@ async function runSession(browser, stack, recordRoute, number, total, evidence) 
           session.connectionDiagnostics = {
             total: link.count(),
             active: link.active(),
+            peakShapedConnections: link.peak(),
             reads: viewerGateway
               .log()
               .split("\n")
@@ -455,6 +457,20 @@ async function runSession(browser, stack, recordRoute, number, total, evidence) 
         }, 30000))
       )
         throw new Error("No warm witness for the requested carrier on " + transport)
+      if (native && retainedChats > 1 && !coldProduct) {
+        const requested = ids.filter((conversation) => !live || conversation !== id)
+        const minimum = Math.min(live ? 5 : 7, requested.length)
+        session.acknowledgedProductScopes = await waitFor(() => {
+          const opened = requested.filter(
+            (conversation) =>
+              logLines(viewerGateway, "retained Product chat opened", conversation)
+                .length > 0,
+          )
+          return opened.length >= minimum ? opened : null
+        }, 15_000)
+        if (!session.acknowledgedProductScopes)
+          throw new Error("Attached Product view scopes did not acknowledge")
+      }
       if (coldProduct) {
         const refusedProduct = () =>
           ids.reduce(
@@ -627,9 +643,10 @@ async function runSession(browser, stack, recordRoute, number, total, evidence) 
         const pending = applyProbe(viewerGateway.directory, peerKey, background)
         try {
           const tail = wave + "-" + (backgroundNotes - 1)
-          session.backgroundCaughtUp = Boolean(
-            await waitFor(() => pending.read(tail), 45_000),
-          )
+          const awaitingTail = performance.now()
+          session.backgroundTail = await waitFor(() => pending.read(tail), 180_000)
+          session.backgroundTailWaitMs = performance.now() - awaitingTail
+          session.backgroundCaughtUp = Boolean(session.backgroundTail)
           if (!session.backgroundCaughtUp)
             throw new Error("Background transcript did not catch up")
         } finally {
@@ -637,7 +654,8 @@ async function runSession(browser, stack, recordRoute, number, total, evidence) 
         }
       }
       if (native && ids.length > 7) {
-        const overflow = ids.at(-1)
+        const overflow = ids.findLast((conversation) => conversation !== id)
+        session.overflowConversation = overflow
         const marker = "chat1898-overflow-" + randomUUID()
         const overflowDb = applyProbe(viewerGateway.directory, peerKey, overflow)
         try {

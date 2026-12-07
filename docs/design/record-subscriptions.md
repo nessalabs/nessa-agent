@@ -155,6 +155,16 @@ keeps an unchanged view from being sent leaves both out (row S9). Nor does a fol
 which stops and starts the agent: it shows the change pending and leaves
 recovery to `conversation.read` or a send (row S27).
 
+An authenticated peer gateway follows an origin conversation through its
+paired-read grant for that exact receiver and conversation (row S32). The
+view comes from the committed history and carries no agent controls or live
+overlay. The peer keeps its own gateway identity. Before offering the
+projected frame, the gateway rechecks the authenticated session and requires
+the same receiver binding, grant revision and conversation owner. A replacement
+grant cannot publish a read started under an earlier grant. For the first
+view, the task also rechecks the grant after the subscribe reply is written,
+because that reply can wait behind other socket traffic.
+
 ### Live overlay
 
 A view is the committed fold plus live facts that are not records: the
@@ -305,6 +315,7 @@ guarantee (#935).
 | S29 | A subscribe or unsubscribe the session may not make (grant, presence, or no longer current) | Refused with the admission's code; a subscribe leaves no watch registered | `a_forbidden_subscribe_is_refused_before_it_takes_a_watch`, `a_forbidden_unsubscribe_is_refused` |
 | S30 | Every request permit taken when a batch is woken; the grant is revoked while it waits for one | Ended `refused` with `forbidden`; no frame is read under the old grant, because a batch is admitted only once it holds its capacity, as `dispatch` admits a request | `a_grant_revoked_while_a_batch_waits_for_capacity_ends_it_before_the_read` |
 | S31 | The subscribe reply is not written by the request's reply deadline (the writer held behind other traffic) | The socket closes; the client reconnects and subscribes again, never left with a live subscription it cannot name | `a_subscribe_reply_not_written_by_its_deadline_closes_the_socket`; `the_reply_and_the_last_frame_carry_a_deadline_through_their_write` (unit, `product/subscription/delivery.rs`) |
+| S32 | An enrolled peer follows one granted origin conversation while another is ungranted, then the owner withdraws the grant | The granted subscription shows read-only committed progress. The ungranted subscribe and subsequent publication after withdrawal are refused | `enrolled_peer_product_view_follows_only_its_current_grant` |
 | L1 | List subscription; a catalogue change (rename, archive, delete) | One frame with only that row, or its id in `removed`; the first frame of a subscription is the replay, marked `replace` ([list feed](../state/services/gateway/list-feed.md)) | `a_list_subscription_follows_the_catalogue` |
 | L2 | A turn starts or ends without a summary change | A new list frame with `running` changed | `a_turn_without_a_summary_change_updates_the_list` |
 | L3 | A list larger than one frame | The pass is cut into frames that each fit, newest first; only the first says `replace`, only the last says `complete`, and a client shows the list on that last frame | `a_long_list_replays_in_frames_then_sends_only_what_changed`; `rows_too_many_for_one_frame_go_in_several_that_each_fit` (unit, `product/subscription/list_feed.rs`) |

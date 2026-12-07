@@ -32,7 +32,10 @@ use nessa_auth::domain::pairing::{
     ConsentClass, OwnerPhoneContext, OwnerPhoneRequestId, OwnerPhoneSource,
 };
 use nessa_auth::domain::{AudienceId, OrganizationId, PrincipalId, Resource, ResourceId};
-use nessa_client_core::{pairing::prepare_owner_phone, retained::RetainedEnrollmentClient};
+use nessa_client_core::{
+    pairing::{prepare_owner_phone, NativeEnrollmentClient},
+    retained::RetainedEnrollmentClient,
+};
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
@@ -434,7 +437,7 @@ async fn gateway_child() {
         (mode == "semantic").then(|| super::semantic::prepare(storage.clone(), metadata.clone()));
     let follows = matches!(
         mode.as_str(),
-        "live" | "preparing-head" | "catalogue" | "record-head-native-pilot"
+        "live" | "preparing-head" | "catalogue" | "record-head-native-pilot" | "granted-peer-view"
     )
     .then(|| super::semantic::reader(storage.clone(), metadata.clone()));
     let mut state = ProductRouteState::new(
@@ -555,13 +558,25 @@ async fn gateway_child() {
             let (receiver, epoch, credential, claimed_device_key) = if issued_owner {
                 pair_issued_owner(&commands, &session, root, native, &gateway).await
             } else {
-                pair_device(&commands, &session, root, native, "device").await
+                let class = if mode == "granted-peer-view" {
+                    ConsentClass::PeerRead
+                } else {
+                    ConsentClass::DeviceRead
+                };
+                pair_device(&commands, &session, root, native, "device", class).await
             };
             // Live mode follows two devices on this one gateway (L8); only
             // it pays for the second pairing.
             let (second_receiver, second_credential) = if mode == "live" {
-                let (receiver, _, credential, _) =
-                    pair_device(&commands, &session, root, native, "device-b").await;
+                let (receiver, _, credential, _) = pair_device(
+                    &commands,
+                    &session,
+                    root,
+                    native,
+                    "device-b",
+                    ConsentClass::DeviceRead,
+                )
+                .await;
                 private_write(
                     &root.join("profile-b.json"),
                     &serde_json::to_vec(&json!({"stateRoot":root,"stateDirectory":"device-b",
@@ -642,12 +657,14 @@ async fn gateway_child() {
                 ))
                 .await
                 .unwrap();
-            share_with_devices(
-                metadata.as_ref(),
-                &ConversationId::new(target).unwrap(),
-                &setup,
-            )
-            .await;
+            if large || mode != "granted-peer-view" {
+                share_with_devices(
+                    metadata.as_ref(),
+                    &ConversationId::new(target).unwrap(),
+                    &setup,
+                )
+                .await;
+            }
             let session = SessionId::new(target).unwrap();
             let lease = storage.open(session.clone()).await.unwrap();
             if large {
@@ -707,7 +724,7 @@ async fn gateway_child() {
     io::stdout().flush().unwrap();
     if matches!(
         mode.as_str(),
-        "record-head-native-pilot" | "record-head-owner-pilot"
+        "record-head-native-pilot" | "record-head-owner-pilot" | "granted-peer-view"
     ) {
         record_pilot_control(
             &storage,
@@ -972,21 +989,14 @@ async fn pair_device(
     root: &Path,
     native: SocketAddr,
     directory: &str,
+    class: ConsentClass,
 ) -> (String, u64, String, [u8; 32]) {
-    let created = commands
-        .create(session, ConsentClass::DeviceRead, false)
-        .await
-        .unwrap();
+    let created = commands.create(session, class, false).await.unwrap();
     let code = ManualCode::parse(created.code().expose_bytes()).unwrap();
     nessa_local_storage::create_directory_beneath(root, Path::new(directory)).unwrap();
     let device = Arc::new(FilePairingState::open(root, Path::new(directory)).unwrap());
-    let client = RetainedEnrollmentClient::new(
-        device.clone(),
-        root.join(directory).join("retained.sqlite3"),
-        Arc::new(SystemClock),
-        RuntimeDependencies::default().clock,
-    )
-    .unwrap();
+    let client =
+        NativeEnrollmentClient::enrolling(class, device, RuntimeDependencies::default().clock);
     let claimed = client
         .enroll(TcpStream::connect(native).unwrap(), code, OsEntropy)
         .await
@@ -1002,11 +1012,7 @@ async fn pair_device(
         .status(TcpStream::connect(native).unwrap(), None)
         .await
         .unwrap();
-    assert!(matches!(
-        active.enrollment(),
-        Ok(NativePairingStatus::Active { .. })
-    ));
-    assert!(active.purge().is_none());
+    assert!(matches!(active, NativePairingStatus::Active { .. }));
     client.shutdown().await;
     (
         receiver.as_str().to_owned(),

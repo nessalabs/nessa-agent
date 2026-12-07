@@ -1173,41 +1173,8 @@ fn completed_grant_churn_does_not_starve_a_ready_product_chat() {
                 while chat.read_text().is_some() {}
             });
 
-            let opened = request(&mut grants);
-            assert_eq!(opened.method, product_method::GRANTS_SUBSCRIBE);
-            send(
-                &mut grants,
-                OutgoingMessage::Response(
-                    ResponseFrame::success(&opened.id, &json!({"subscriptionId": "1"})).unwrap(),
-                ),
-            );
-            let frame = |socket: &mut PeerSocket, position: usize, conversation, absent| {
-                send(
-                    socket,
-                    OutgoingMessage::Event(
-                        EventFrame::push(
-                            product_event::GRANTS_CHANGED,
-                            &json!({
-                                "subscriptionId": "1",
-                                "cursor": {"incarnation": "grant-incarnation", "position": position.to_string()},
-                                "complete": true,
-                                "replaces": position == 1,
-                                "snapshotId": "4",
-                                "grants": [{
-                                    "conversationId": conversation,
-                                    "absent": absent,
-                                    "capabilities": "read",
-                                    "policyRevision": position.to_string(),
-                                }]
-                            }),
-                            1,
-                            0,
-                        )
-                        .unwrap(),
-                    ),
-                );
-            };
-            frame(&mut grants, 1, CHAT, false);
+            reply_to_grant_subscription(&mut grants);
+            grant_frame(&mut grants, 1, Some((CHAT, false)));
             let mut heads = 0;
             while let Some(text) = grants.read_text() {
                 let read = RequestFrame::decode(&text).unwrap();
@@ -1218,7 +1185,7 @@ fn completed_grant_churn_does_not_starve_a_ready_product_chat() {
                     send_ready_view.send(()).unwrap();
                     wait_for_queued_view.recv_timeout(TEST_IO_BUDGET).unwrap();
                     for position in 2..=6 {
-                        frame(&mut grants, position, UNRELATED, true);
+                        grant_frame(&mut grants, position, Some((UNRELATED, true)));
                     }
                 }
                 if heads == HEADS_BEFORE_BURST + 1 {
@@ -1273,4 +1240,184 @@ fn completed_grant_churn_does_not_starve_a_ready_product_chat() {
         "a complete unrelated grant frame must still service one ready chat"
     );
     peer.join().unwrap();
+}
+
+#[test]
+fn a_pending_product_subscribe_does_not_delay_the_next_grant_frame() {
+    use crate::retained::{FollowRule, FOLLOW_KEEP_MAX};
+    use nessa_sdk::infrastructure::session_storage::physical_record_schema;
+    use std::sync::mpsc;
+
+    const CHAT: &str = "e8b0a286-25bb-4992-b55b-77a23b2ba884";
+    const UNRELATED: &str = "9cc1fd07-02d9-47d5-8b63-9eaa879b1d9c";
+    const HEADS_FOR_INITIAL_COPY: usize = 3;
+    const CONTROL_DEADLINE: Duration = Duration::from_secs(2);
+
+    let id = |text| Id::new(text).unwrap();
+    let scope = Scope::new(
+        id("receiver"),
+        id("gateway"),
+        id(CHAT),
+        id("record-incarnation"),
+        physical_record_schema(),
+        id("epoch-3"),
+    );
+    let gateway = NativeIdentity::generate(&mut OsEntropy).unwrap();
+    let device = NativeIdentity::generate(&mut OsEntropy).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = Endpoint {
+        address: listener.local_addr().unwrap(),
+        pin: gateway.public_spki(),
+        device,
+    };
+    let (initial_synced, initial_synced_at_peer) = mpsc::channel();
+    let (open_parked, open_parked_at_peer) = mpsc::channel();
+    let (control_applied, control_result) = mpsc::channel();
+    let (observed, outcome) = mpsc::channel();
+    let peer = Peer::spawn(move || {
+        let accept = || {
+            let (stream, _) = bounded_accept(&listener);
+            stream.set_nodelay(true).unwrap();
+            let mut selector =
+                EnrollmentChannel::new(NativeTransport::accept(stream, &gateway).unwrap());
+            assert!(matches!(
+                decode_request(&selector.receive_envelope().unwrap()).unwrap(),
+                NativePairingRequest::OpenProduct
+            ));
+            let mut socket = PeerSocket {
+                transport: selector.into_transport(),
+                frames: FrameReader::new(MAX_PROTECTED_REQUEST_BYTES),
+            };
+            authenticate_peer(&mut socket);
+            socket
+        };
+        let mut grants = accept();
+        thread::scope(|workers| {
+            workers.spawn(move || {
+                let mut chat = accept();
+                let opened = request(&mut chat);
+                assert_eq!(opened.method, product_method::CONVERSATION_SUBSCRIBE);
+                assert_eq!(opened.params["conversationId"], CHAT);
+                open_parked.send(()).unwrap();
+                observed
+                    .send(control_result.recv_timeout(CONTROL_DEADLINE).is_ok())
+                    .unwrap();
+            });
+            reply_to_grant_subscription(&mut grants);
+            grant_frame(&mut grants, 1, None);
+            initial_synced_at_peer.recv_timeout(TEST_IO_BUDGET).unwrap();
+            grant_frame(&mut grants, 2, Some((CHAT, false)));
+            for _ in 0..HEADS_FOR_INITIAL_COPY {
+                let read = request_for_head(&mut grants, CHAT);
+                answer_empty_records_head(&mut grants, read, &scope);
+            }
+            open_parked_at_peer.recv_timeout(TEST_IO_BUDGET).unwrap();
+            grant_frame(&mut grants, 3, Some((UNRELATED, true)));
+            while let Some(text) = grants.read_text() {
+                let read = RequestFrame::decode(&text).unwrap();
+                assert_eq!(read.method, product_method::CONVERSATION_RECORDS_HEAD);
+                assert_eq!(read.params["conversationId"], CHAT);
+                answer_empty_records_head(&mut grants, read, &scope);
+            }
+        });
+    });
+    let root = tempfile::tempdir().unwrap();
+    let private = root.path().join("cache");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let mut cache = RetainedCache::open(
+        &private.join("cache.sqlite3"),
+        Arc::new(Wall),
+        Arc::new(Time(Instant::now())),
+    )
+    .unwrap();
+    let rule = FollowRule::new(vec![CHAT.to_owned()], FOLLOW_KEEP_MAX).unwrap();
+    let stop = ReadStop::new();
+    let mut frames = 0;
+    let result = cache.follow_grants(
+        endpoint.reader_access(),
+        &rule,
+        &stop,
+        TEST_IO_BUDGET,
+        8,
+        &mut Vec::new(),
+        |_| {},
+        |_| {
+            frames += 1;
+            if frames == 1 {
+                initial_synced.send(()).unwrap();
+            }
+            if frames == 3 {
+                let _ = control_applied.send(());
+                stop.stop();
+            }
+        },
+    );
+    peer.join().unwrap();
+    assert_eq!(result.0, Err(ReadFailure::Stopped));
+    assert_eq!(frames, 3);
+    assert!(
+        outcome.recv_timeout(TEST_IO_BUDGET).unwrap(),
+        "the next grant frame must complete while the Product view is opening"
+    );
+}
+
+fn request_for_head(socket: &mut PeerSocket, conversation: &str) -> RequestFrame {
+    let read = request(socket);
+    assert_eq!(read.method, product_method::CONVERSATION_RECORDS_HEAD);
+    assert_eq!(read.params["conversationId"], conversation);
+    read
+}
+
+fn answer_empty_records_head(socket: &mut PeerSocket, read: RequestFrame, scope: &Scope) {
+    send(
+        socket,
+        OutgoingMessage::Response(
+            ResponseFrame::success(&read.id, &json!({"scope": wire_scope(scope), "head": "0"}))
+                .unwrap(),
+        ),
+    );
+}
+
+fn reply_to_grant_subscription(socket: &mut PeerSocket) {
+    let opened = request(socket);
+    assert_eq!(opened.method, product_method::GRANTS_SUBSCRIBE);
+    send(
+        socket,
+        OutgoingMessage::Response(
+            ResponseFrame::success(&opened.id, &json!({"subscriptionId": "1"})).unwrap(),
+        ),
+    );
+}
+
+fn grant_frame(socket: &mut PeerSocket, position: usize, entry: Option<(&str, bool)>) {
+    let grants: Vec<_> = entry
+        .into_iter()
+        .map(|(conversation, absent)| {
+            json!({
+                "conversationId": conversation,
+                "absent": absent,
+                "capabilities": "read",
+                "policyRevision": position.to_string(),
+            })
+        })
+        .collect();
+    send(
+        socket,
+        OutgoingMessage::Event(
+            EventFrame::push(
+                product_event::GRANTS_CHANGED,
+                &json!({
+                    "subscriptionId": "1",
+                    "cursor": {"incarnation": "grant-incarnation", "position": position.to_string()},
+                    "complete": true,
+                    "replaces": position == 1,
+                    "snapshotId": "4",
+                    "grants": grants,
+                }),
+                1,
+                0,
+            )
+            .unwrap(),
+        ),
+    );
 }

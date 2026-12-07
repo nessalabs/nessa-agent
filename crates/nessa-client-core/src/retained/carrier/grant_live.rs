@@ -4,7 +4,7 @@ use crate::read_only_sync::application::driver::finish_records;
 use crate::retained::CachedProgress;
 use nessa_sync::replication::application::{OpenRecordSource, ReplicaStore};
 use nessa_sync::replication::domain::{
-    validate_open_page, Checkpoint, OpenPageRequest, OpenedPage,
+    validate_open_page, Checkpoint, CommitPlan, OpenPageRequest, OpenedPage,
 };
 use nessa_sync::replication::infrastructure::session::CapabilitySessionSource;
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
@@ -145,11 +145,11 @@ impl RetainedCache {
     }
 }
 
-struct PendingPage {
+pub(in crate::retained) struct PendingPage {
     saved: CachedProgress,
     grant_revision: i64,
-    request: OpenPageRequest,
-    limits: Limits,
+    pub(in crate::retained) request: OpenPageRequest,
+    pub(in crate::retained) limits: Limits,
 }
 
 struct ReceivedPage {
@@ -434,7 +434,10 @@ impl RetainedCache {
         received
     }
 
-    fn prepare_grant_page(&mut self, scope: &Scope) -> Result<Option<PendingPage>, ReadFailure> {
+    pub(in crate::retained) fn prepare_grant_page(
+        &mut self,
+        scope: &Scope,
+    ) -> Result<Option<PendingPage>, ReadFailure> {
         let Some((grant_revision, saved)) = self.read_live_grant(scope)? else {
             return Ok(None);
         };
@@ -460,12 +463,50 @@ impl RetainedCache {
         stop: &ReadStop,
     ) -> Result<bool, ReadFailure> {
         let ReceivedPage { pending, page } = received;
+        let position = self.publish_grant_plan(&pending, stop, |expected| {
+            validate_open_page(expected, &pending.request, page, pending.limits).map_err(|error| {
+                match error {
+                    nessa_sync::replication::domain::ValidationError::HeadBehindProgress => {
+                        SyncError::SourceBehindCheckpoint
+                    }
+                    other => SyncError::Validation(other),
+                }
+            })
+        })?;
+        if let Some(position) = position {
+            tracing::debug!(
+                conversation = pending.request.scope.stream().as_str(),
+                after = pending.request.after,
+                position,
+                "retained LivePage committed"
+            );
+        }
+        Ok(position.is_some())
+    }
+
+    pub(in crate::retained) fn grant_page_is_current(
+        &mut self,
+        pending: &PendingPage,
+    ) -> Result<bool, ReadFailure> {
+        Ok(self
+            .read_live_grant(&pending.request.scope)?
+            .is_some_and(|(revision, saved)| {
+                revision == pending.grant_revision && saved == pending.saved
+            }))
+    }
+
+    pub(in crate::retained) fn publish_grant_plan(
+        &mut self,
+        pending: &PendingPage,
+        stop: &ReadStop,
+        validate: impl FnOnce(&Checkpoint) -> Result<(u64, Option<CommitPlan>), SyncError>,
+    ) -> Result<Option<u64>, ReadFailure> {
         let scope = &pending.request.scope;
         let Some((revision, saved)) = self.read_live_grant(scope)? else {
             return Err(ReadFailure::Refused);
         };
         if revision != pending.grant_revision || saved != pending.saved {
-            return Ok(false);
+            return Ok(None);
         }
         let expected = Checkpoint::new(saved.scope, saved.downloaded);
         let refused = Cell::new(false);
@@ -483,17 +524,7 @@ impl RetainedCache {
                 if loaded.as_ref() != Some(&expected) {
                     return Err(SyncError::Store(StoreError::Failed));
                 }
-                let (head, plan) =
-                    validate_open_page(&expected, &pending.request, page, pending.limits).map_err(
-                        |error| {
-                            match error {
-                        nessa_sync::replication::domain::ValidationError::HeadBehindProgress => {
-                            SyncError::SourceBehindCheckpoint
-                        }
-                        other => SyncError::Validation(other),
-                    }
-                        },
-                    )?;
+                let (head, plan) = validate(&expected)?;
                 let position = plan.as_ref().map(|plan| plan.next().position());
                 if let Some(plan) = plan {
                     records.apply(plan).map_err(SyncError::Store)?;
@@ -502,17 +533,7 @@ impl RetainedCache {
             })();
             finish_records(scope, &mut records, None, page)
         };
-        let refusal = refused.get().then_some(ReadFailure::Stopped);
-        let position = self.finish_selected_record_read(result, refusal)?;
-        if let Some(position) = position {
-            tracing::debug!(
-                conversation = scope.stream().as_str(),
-                after = pending.request.after,
-                position,
-                "retained LivePage committed"
-            );
-        }
-        Ok(position.is_some())
+        self.finish_selected_record_read(result, refused.get().then_some(ReadFailure::Stopped))
     }
 }
 

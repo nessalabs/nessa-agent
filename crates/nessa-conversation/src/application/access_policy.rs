@@ -37,7 +37,7 @@
 //! The port is synchronous so the store can ask it inside the transaction
 //! that writes a share grant, where a delete cannot land between the
 //! question and the write.
-use super::ConversationCaller;
+use super::{ConversationCaller, HeldGrant, ReceiverBinding};
 use crate::domain::{Capabilities, ChannelId, Conversation, ConversationRefusal, Setting};
 use nessa_auth::domain::{
     AppNamespace, Grant, MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId, Resource,
@@ -902,6 +902,25 @@ pub struct PairedAccess<'a> {
     party: PairedParty<'a>,
 }
 
+pub struct GrantedConversationRead {
+    conversation: Conversation,
+    binding: ReceiverBinding,
+    grant: HeldGrant,
+}
+
+impl GrantedConversationRead {
+    pub(super) fn conversation(&self) -> &Conversation {
+        &self.conversation
+    }
+
+    pub fn same_grant(&self, current: &Self) -> bool {
+        self.conversation.id() == current.conversation.id()
+            && self.conversation.owner() == current.conversation.owner()
+            && self.binding == current.binding
+            && self.grant == current.grant
+    }
+}
+
 impl<'a> PairedAccess<'a> {
     pub fn new(policy: &'a dyn ConversationAccessPolicyEvaluator, party: PairedParty<'a>) -> Self {
         Self { policy, party }
@@ -962,6 +981,25 @@ impl<'a> PairedAccess<'a> {
             Ok(false) => Err(PairedRefusal::NotFound),
             Err(_) => Err(PairedRefusal::Unavailable),
         }
+    }
+
+    pub fn admit_view(
+        &self,
+        conversation: Conversation,
+        binding: &ReceiverBinding,
+        grant: HeldGrant,
+    ) -> Result<GrantedConversationRead, PairedRefusal> {
+        self.admit(
+            AccessAction::Read,
+            &conversation,
+            Some(grant.capabilities),
+            RequestShape::default(),
+        )?;
+        Ok(GrantedConversationRead {
+            conversation,
+            binding: binding.clone(),
+            grant,
+        })
     }
 
     /// Whether the policy lets the party, holding `held` on `conversation`,

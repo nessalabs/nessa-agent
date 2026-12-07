@@ -20,7 +20,7 @@ use super::visible_route::follow_visible_route;
 use crate::conversation::application::WindowFocus;
 use crate::conversation::application::{
     error_code, CatalogueChangeWatch, CatalogueWatchState, ConversationError, ConversationService,
-    ReadOpening,
+    GrantedConversationRead, ReadOpening,
 };
 use crate::product::{
     conversation::{caller, read_view, trace_conversation_index},
@@ -477,21 +477,31 @@ impl Sources {
 /// subscribe that may not read takes no watch and a revoke ends the
 /// subscription before its next read. The agent catalog asks only what
 /// `agents.list` asks, its method's grant (row AC6).
+pub(super) struct BatchAdmission {
+    pub(super) session: AuthenticatedSession,
+    list: Option<read_access::CatalogueReader>,
+    granted: Option<GrantedConversationRead>,
+}
+
 pub(super) async fn authorize_batch(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     target: &Target,
-) -> Result<(AuthenticatedSession, Option<read_access::CatalogueReader>), &'static str> {
+) -> Result<BatchAdmission, &'static str> {
     let current = admit_now(state, session, target.method()).await?;
-    let list = match target {
+    let (list, granted) = match target {
         Target::View { conversation, .. } | Target::Events { conversation, .. } => {
-            read_access::admit_conversation(state, &current, conversation).await?;
-            None
+            let admitted = read_access::admit_conversation(state, &current, conversation).await?;
+            (None, admitted)
         }
-        Target::List { .. } => Some(read_access::admit_list(state, &current).await?),
-        Target::Agents | Target::Grants { .. } | Target::Issues { .. } => None,
+        Target::List { .. } => (Some(read_access::admit_list(state, &current).await?), None),
+        Target::Agents | Target::Grants { .. } | Target::Issues { .. } => (None, None),
     };
-    Ok((current, list))
+    Ok(BatchAdmission {
+        session: current,
+        list,
+        granted,
+    })
 }
 
 /// One read's result: a view and where it was folded through, or a list.
@@ -506,6 +516,7 @@ enum Batch {
         /// though `cursor` stays (`CommittedCursor::read_through`).
         read: Cursor,
         live_route: Option<PeerLiveRecordSelection>,
+        granted: Option<Box<GrantedConversationRead>>,
     },
     List(Vec<ConversationListed>),
     /// The catalog as `agents.list` answers it.
@@ -572,7 +583,7 @@ async fn read_batch(
         // request. Admitted before waiting for capacity, a grant revoked
         // during the wait would let one read through (row S30).
         let permit = state.admission.requests().clone().acquire_owned().await;
-        let (current, list_scope) = match authorize_batch(state, session, target).await {
+        let admitted = match authorize_batch(state, session, target).await {
             Ok(current) => current,
             // A batch's admission that could not be verified now (the
             // receiver lookup, row G11) is retried as a read slot is, so one
@@ -611,12 +622,17 @@ async fn read_batch(
                 let read = read_view(
                     state,
                     service,
-                    &current,
+                    &admitted.session,
                     conversation,
                     request_id,
                     ReadOpening::LiveOnly,
-                );
-                match read.await {
+                    admitted.granted.as_ref(),
+                )
+                .await;
+                if let (true, Some(original)) = (read.is_ok(), admitted.granted.as_ref()) {
+                    recheck_granted_view(state, session, target, original).await?;
+                }
+                match read {
                     Ok(read) => read
                         .cursor
                         .map(|cursor| Batch::View {
@@ -628,15 +644,23 @@ async fn read_batch(
                             },
                             cursor: cursor_of(cursor),
                             live_route: read.live_route,
+                            granted: admitted.granted.map(Box::new),
                         })
                         .ok_or(ConversationError::Unavailable),
                     Err(error) => Err(error),
                 }
             }
             (Target::List { archived }, Some(service)) => {
-                let scope = list_scope.as_ref().ok_or_else(not_configured)?;
+                let scope = admitted.list.as_ref().ok_or_else(not_configured)?;
                 let pass = feed
-                    .pass(state, service, &current, scope, *archived, request_id)
+                    .pass(
+                        state,
+                        service,
+                        &admitted.session,
+                        scope,
+                        *archived,
+                        request_id,
+                    )
                     .await;
                 trace_conversation_index(pass.as_ref().err());
                 pass.map(Batch::List)
@@ -653,6 +677,26 @@ async fn read_batch(
                 None => return Err(code_of(&error)),
             },
         }
+    }
+}
+
+async fn recheck_granted_view(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    target: &Target,
+    original: &GrantedConversationRead,
+) -> Result<(), String> {
+    let current = authorize_batch(state, session, target)
+        .await
+        .map_err(str::to_owned)?;
+    if current
+        .granted
+        .as_ref()
+        .is_some_and(|grant| original.same_grant(grant))
+    {
+        Ok(())
+    } else {
+        Err(code_of(&ConversationError::NotFound))
     }
 }
 
@@ -1040,7 +1084,7 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
     // Admitted before anything is registered: a session that may not follow
     // registers no watch (row S29).
     let initial_scope = match authorize_batch(&state, &session, &target).await {
-        Ok((_, scope)) => scope,
+        Ok(admitted) => admitted.list,
         Err(code) => return refuse(code, slot),
     };
     let mut sources = match Sources::register(
@@ -1132,6 +1176,19 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
                 {
                     return;
                 }
+                if let Batch::View {
+                    granted: Some(original),
+                    ..
+                } = &batch
+                {
+                    let _permit = state.admission.requests().clone().acquire_owned().await;
+                    if let Err(code) =
+                        recheck_granted_view(&state, &session, &target, original).await
+                    {
+                        sent.end(ConversationSubscriptionEndReason::Refused, Some(code));
+                        return;
+                    }
+                }
                 batch
             }
             (Err(code), Some(slot)) => return refuse(&code, slot),
@@ -1192,13 +1249,13 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
             if drained.shared {
                 feed.shared_moved();
             }
-            if let Ok((_, scope)) = authorize_batch(&state, &session, &target).await {
+            if let Ok(admitted) = authorize_batch(&state, &session, &target).await {
                 if let Err(code) = sources.rewatch(
                     &state,
                     service.as_deref(),
                     &session,
                     &target,
-                    scope.as_ref(),
+                    admitted.list.as_ref(),
                 ) {
                     sent.end(ConversationSubscriptionEndReason::Refused, Some(code));
                     return;
