@@ -28,7 +28,9 @@ and beside-<state>.png for the dark shots.
 Checks, per state:
   quiet       no "No comments yet." line; the comment box's button never
               looks disabled; the box keeps the rail's column (34px in),
-              whether or not the rail has anything on it`,
+              whether or not the rail has anything on it
+  empty send  on a new task, Comment with an empty or blank box sends
+              nothing and puts focus in the box`,
 }
 
 const size = { width: 1440, height: 900 }
@@ -111,6 +113,30 @@ async function quiet(page) {
   return facts
 }
 
+async function emptySend(page) {
+  const detail = page.locator(".issues-page .issue-detail")
+  const field = detail.getByLabel("Leave a comment")
+  const button = detail.locator(".issue-comment-box button[type='submit']")
+  for (const draft of ["", "   "]) {
+    await field.fill(draft)
+    await button.click()
+    await page.waitForTimeout(300)
+    const focused = await page.evaluate(
+      () => document.activeElement?.getAttribute("aria-label") === "Leave a comment",
+    )
+    if (!focused)
+      throw new Error(`Comment with ${JSON.stringify(draft)} did not focus the box`)
+    const count = (
+      await detail.locator(".issue-activity-head .issues-count").first().innerText()
+    ).trim()
+    if (count !== "" && count !== "0")
+      throw new Error(`Comment with ${JSON.stringify(draft)} sent something: ${count}`)
+    if ((await detail.locator(".issue-timeline > *").count()) !== 0)
+      throw new Error(`Comment with ${JSON.stringify(draft)} put something on the rail`)
+  }
+  await field.fill("")
+}
+
 async function mockShot(browser, file, state, path) {
   const context = await browser.newContext({
     viewport: size,
@@ -177,7 +203,9 @@ await main(meta, async ({ options, rep, url }) => {
         await attempt(rep, { engine, name: `new-${theme}` }, async () => {
           await find(page, (count) => count === 0)
           const facts = await quiet(page)
-          return { shot: await shoot("new"), facts }
+          const shot = await shoot("new")
+          await emptySend(page)
+          return { shot, facts }
         })
         await back(page)
         await attempt(rep, { engine, name: `comments-${theme}` }, async () => {
