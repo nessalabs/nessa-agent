@@ -1,8 +1,9 @@
 /**
  * How the bundled runtime's own executables get signed.
  *
- * `Contents/Resources/runtime` holds three Mach-O files that Tauri never
- * touches: `nessa`, `nessa-mcp` and the Node binary the agent harness runs on.
+ * `Contents/Resources/runtime` holds the Mach-O files Tauri never touches:
+ * `nessa`, `nessa-mcp`, the Node binary the agent harness runs on, and, when
+ * the runtime was built with terminals, `nessa-terminal-helper`.
  * The bundler signs the app and what is inside `Contents/MacOS`; a resource is
  * a file to it, so whatever signature these arrive with is the one that ships.
  * They arrived ad-hoc, and Apple's notary service rejected v0.1.0 for it three
@@ -34,8 +35,10 @@
  * a release builds. Without them the agent process dies the moment it starts,
  * on the machine of whoever downloaded it, and never on the one that built it.
  *
- * `nessa` and `nessa-mcp` are Rust binaries that compile nothing at runtime and
- * get none, because the shortest list that works is the right one.
+ * `nessa`, `nessa-mcp`, and `nessa-terminal-helper` are Rust binaries that
+ * compile nothing at runtime and get none, because the shortest list that
+ * works is the right one. The helper in particular does not get Node's
+ * entitlements.
  */
 export function runtimeEntitlements(name) {
   return name === "node" ? "Entitlements.node.plist" : undefined

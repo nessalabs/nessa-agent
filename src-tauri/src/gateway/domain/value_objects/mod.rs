@@ -15,7 +15,7 @@ mod reconciliation_evidence;
 #[cfg(test)]
 pub use reconciliation_evidence::ReconciliationRuntimeIdentity;
 pub use reconciliation_evidence::{
-    BundledSurface, PendingReconciliation, ReconciliationAttemptRecord, ReconciliationCause,
+    BundledSurface, ReconciliationAttemptRecord, ReconciliationCause,
     ReconciliationCleanupDecision, ReconciliationCorrelation, ReconciliationEffectTimingRecord,
     ReconciliationEvidence, ReconciliationHistory, ReconciliationHistoryFact,
     ReconciliationIncarnation, ReconciliationInitiator, ReconciliationIntentDeliveryRecord,
@@ -30,7 +30,7 @@ pub use retirement_refusal::RetirementRefusal;
 mod search_path;
 pub use search_path::{SearchPath, SearchPathError};
 mod service_configuration;
-pub use service_configuration::{claude_config_directory_is_durable, ServiceConfiguration};
+pub use service_configuration::{agent_directory_variable, AgentDirectories, ServiceConfiguration};
 mod systemd;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use systemd::SystemdInvocationId;

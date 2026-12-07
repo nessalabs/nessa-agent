@@ -126,11 +126,11 @@ impl Fixture {
         let agents = ConversationAgents::new(
             HashMap::from([
                 (
-                    AgentId::Claude,
+                    AgentId::CLAUDE,
                     agent(Arc::new(Provider::new(claude.clone()))),
                 ),
                 (
-                    AgentId::Codex,
+                    AgentId::CODEX,
                     agent(Arc::new(
                         Provider::new(codex.clone())
                             .with_model(CODEX_MODEL)
@@ -138,7 +138,7 @@ impl Fixture {
                     )),
                 ),
             ]),
-            AgentId::Claude,
+            AgentId::CLAUDE,
         )
         .unwrap();
         let service = ConversationService::new(
@@ -252,7 +252,7 @@ impl Fixture {
             self.service.switch_agent(
                 id.clone(),
                 caller(action),
-                AgentId::Codex,
+                AgentId::CODEX,
                 ConversationModelId::new(CODEX_MODEL).unwrap(),
             ),
         )
@@ -309,9 +309,9 @@ impl Fixture {
                 request_id: "interrupted".into(),
                 initiator_principal_id: PrincipalId::new("person").unwrap(),
                 initiator_surface_id: "panel".into(),
-                prior_agent: AgentId::Claude,
+                prior_agent: AgentId::CLAUDE,
                 prior_model: ConversationModelId::new("test").unwrap(),
-                requested_agent: AgentId::Codex,
+                requested_agent: AgentId::CODEX,
                 requested_model: ConversationModelId::new(CODEX_MODEL).unwrap(),
                 state: ConversationAgentSwitchState::Pending,
                 requested_at_ms: 5,
@@ -335,13 +335,13 @@ impl Fixture {
 
     async fn blocked(&self, id: &ConversationId, action: &str, agent: AgentId) {
         let provider = match agent {
-            AgentId::Claude => &self.claude,
-            AgentId::Codex => &self.codex,
+            AgentId::CLAUDE => &self.claude,
+            AgentId::CODEX => &self.codex,
             _ => unreachable!(),
         };
         let kind = match agent {
-            AgentId::Claude => UsageLimitProvider::of(nessa_types::agents::AgentId::Claude),
-            AgentId::Codex => UsageLimitProvider::of(nessa_types::agents::AgentId::Codex),
+            AgentId::CLAUDE => UsageLimitProvider::of(nessa_types::agents::AgentId::CLAUDE),
+            AgentId::CODEX => UsageLimitProvider::of(nessa_types::agents::AgentId::CODEX),
             _ => unreachable!(),
         };
         let error = AgentError::UsageLimitReached(UsageLimit::timed_reset(
@@ -441,7 +441,7 @@ async fn a_switch_carries_the_conversation_on_under_another_agent() {
 
     assert!(matches!(fixture.switch(&id, "switch").await, Ok(true)));
     let record = fixture.record(&id).await;
-    assert_eq!(record.agent(), Some(AgentId::Codex));
+    assert_eq!(record.agent(), Some(AgentId::CODEX));
     assert_eq!(record.model().as_str(), CODEX_MODEL);
     let opens = fixture.codex.provider_opens.lock().unwrap().clone();
     assert_eq!(opens.len(), 1);
@@ -512,7 +512,7 @@ async fn a_switch_is_refused_to_the_same_agent_and_while_a_turn_runs() {
             .switch_agent(
                 id.clone(),
                 caller("same"),
-                AgentId::Claude,
+                AgentId::CLAUDE,
                 ConversationModelId::new("test").unwrap(),
             )
             .await,
@@ -524,7 +524,7 @@ async fn a_switch_is_refused_to_the_same_agent_and_while_a_turn_runs() {
             .switch_agent(
                 id.clone(),
                 caller("unknown model"),
-                AgentId::Codex,
+                AgentId::CODEX,
                 ConversationModelId::new("missing").unwrap(),
             )
             .await,
@@ -571,7 +571,7 @@ async fn a_switch_is_refused_to_the_same_agent_and_while_a_turn_runs() {
         matches!(busy, Err(ConversationError::TurnRunning)),
         "{busy:?}"
     );
-    assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::Claude));
+    assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::CLAUDE));
     release.send(()).unwrap();
     sent.await.unwrap().unwrap();
     fixture.retire().await;
@@ -594,7 +594,7 @@ async fn a_pending_switch_is_carried_on_by_the_next_opening() {
         .unwrap()
         .unwrap();
     assert_eq!(settled.state, ConversationAgentSwitchState::Applied);
-    assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::Codex));
+    assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::CODEX));
     let given = fixture
         .codex
         .messages
@@ -625,7 +625,7 @@ async fn a_fork_starts_a_new_conversation_from_the_sources_turns() {
         .await
         .unwrap();
     let record = fixture.record(&fork).await;
-    assert_eq!(record.agent(), Some(AgentId::Claude));
+    assert_eq!(record.agent(), Some(AgentId::CLAUDE));
     assert_eq!(record.model().as_str(), "test");
     let view = fixture
         .service
@@ -727,7 +727,7 @@ async fn another_switch_while_one_is_pending_carries_that_one_on_and_is_refused(
         .await
         .unwrap()
         .is_none());
-    assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::Codex));
+    assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::CODEX));
     fixture.retire().await;
 }
 
@@ -751,7 +751,7 @@ async fn a_switch_whose_agent_cannot_open_is_not_made() {
         .unwrap();
     assert_eq!(settled.state, ConversationAgentSwitchState::NotApplied);
     let record = fixture.record(&id).await;
-    assert_eq!(record.agent(), Some(AgentId::Claude));
+    assert_eq!(record.agent(), Some(AgentId::CLAUDE));
     assert_eq!(record.model().as_str(), "test");
     assert!(fixture.snapshot(&id).await.handoffs.is_empty());
     // The same request answers as it settled, trying nothing again.
@@ -799,7 +799,7 @@ async fn a_switch_to_an_agent_not_signed_in_is_refused_as_sign_in_required() {
         .unwrap()
         .unwrap();
     assert_eq!(settled.state, ConversationAgentSwitchState::NotApplied);
-    assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::Claude));
+    assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::CLAUDE));
     fixture.turn(&id, "second").await;
     assert!(fixture.codex.messages.lock().unwrap().is_empty());
     fixture.retire().await;
@@ -918,7 +918,7 @@ async fn a_switch_is_refused_while_a_restart_left_a_turn_owed() {
         .await
         .unwrap()
         .is_none());
-    assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::Claude));
+    assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::CLAUDE));
     marks.clear(&id).await.unwrap();
     assert!(matches!(fixture.switch(&id, "cleared").await, Ok(true)));
     fixture.retire().await;
@@ -989,7 +989,7 @@ async fn an_agent_switch_invalidates_the_original_limit_before_applying() {
             None
         };
         fixture
-            .blocked(&id, "original-limit", AgentId::Claude)
+            .blocked(&id, "original-limit", AgentId::CLAUDE)
             .await;
         let schedule = match before {
             Some(store) => store,
@@ -1007,7 +1007,7 @@ async fn an_agent_switch_invalidates_the_original_limit_before_applying() {
             enabled && schedule_before_limit
         );
         assert!(fixture.switch(&id, "agent-switch").await.unwrap());
-        assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::Codex));
+        assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::CODEX));
         schedule
             .set_preference(true, ScheduleActor::system(), 2)
             .await
@@ -1037,7 +1037,7 @@ async fn an_agent_switch_invalidates_the_original_limit_before_applying() {
             .switch_agent(
                 id.clone(),
                 caller("back"),
-                AgentId::Claude,
+                AgentId::CLAUDE,
                 ConversationModelId::new("test").unwrap(),
             )
             .await
@@ -1058,7 +1058,7 @@ async fn a_pending_agent_switch_retries_invalidation_as_its_original_request() {
     let id = fixture.create().await;
     let schedule = fixture.schedules(false).await;
     fixture
-        .blocked(&id, "original-limit", AgentId::Claude)
+        .blocked(&id, "original-limit", AgentId::CLAUDE)
         .await;
     let path = fixture._directory.path().join("gateway/scheduled.sqlite3");
     let connection = Connection::open(&path).unwrap();
@@ -1077,7 +1077,7 @@ async fn a_pending_agent_switch_retries_invalidation_as_its_original_request() {
             .state,
         ConversationAgentSwitchState::Pending
     );
-    assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::Claude));
+    assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::CLAUDE));
     assert!(fixture
         .snapshot(&id)
         .await
@@ -1218,7 +1218,7 @@ async fn a_pending_agent_switch_retries_invalidation_as_its_original_request() {
     })
     .await
     .unwrap();
-    fixture.blocked(&id, "later-limit", AgentId::Codex).await;
+    fixture.blocked(&id, "later-limit", AgentId::CODEX).await;
     assert!(fixture.switch(&id, "original-switch").await.unwrap());
     schedule
         .set_preference(true, ScheduleActor::system(), 3)
@@ -1250,7 +1250,7 @@ async fn an_agent_switch_seals_a_crash_left_unattempted_continuation() {
         let id = fixture.create().await;
         let schedule = fixture.schedules(true).await;
         fixture
-            .blocked(&id, "original-limit", AgentId::Claude)
+            .blocked(&id, "original-limit", AgentId::CLAUDE)
             .await;
         fixture
             .service
@@ -1294,7 +1294,7 @@ async fn an_agent_switch_seals_a_crash_left_unattempted_continuation() {
             .switch_agent(
                 id.clone(),
                 caller("back-after-crash"),
-                AgentId::Claude,
+                AgentId::CLAUDE,
                 ConversationModelId::new("test").unwrap(),
             )
             .await
@@ -1330,7 +1330,7 @@ async fn scheduled_delivery_recovers_pending_selection_before_fresh_classificati
     let fixture = Fixture::new();
     let id = fixture.create().await;
     let schedule = fixture.schedules(true).await;
-    fixture.blocked(&id, "pending-limit", AgentId::Claude).await;
+    fixture.blocked(&id, "pending-limit", AgentId::CLAUDE).await;
     fixture
         .service
         .reconcile_usage_limit_schedule(&id)
@@ -1389,7 +1389,7 @@ async fn pending_selection_recovery_retains_its_refusal_when_selection_matches_a
     let fixture = Fixture::new();
     let id = fixture.create().await;
     let schedule = fixture.schedules(true).await;
-    fixture.blocked(&id, "old-limit", AgentId::Claude).await;
+    fixture.blocked(&id, "old-limit", AgentId::CLAUDE).await;
     fixture
         .service
         .reconcile_usage_limit_schedule(&id)
@@ -1417,7 +1417,7 @@ async fn pending_selection_recovery_retains_its_refusal_when_selection_matches_a
         .switch_agent(
             id.clone(),
             caller("back-pending"),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("test").unwrap()
         )
         .await
@@ -1433,7 +1433,7 @@ async fn pending_selection_recovery_retains_its_refusal_when_selection_matches_a
         )
         .unwrap();
     fixture.service.deliver_due_scheduled().await;
-    assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::Claude));
+    assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::CLAUDE));
     assert_eq!(
         schedule.status(&row.execution_id).await.unwrap().as_deref(),
         Some("refused")
@@ -1455,7 +1455,7 @@ async fn an_unchanged_selection_admits_one_recovered_continuation() {
     let fixture = Fixture::new();
     let id = fixture.create().await;
     let schedule = fixture.schedules(true).await;
-    fixture.blocked(&id, "valid-limit", AgentId::Claude).await;
+    fixture.blocked(&id, "valid-limit", AgentId::CLAUDE).await;
     fixture
         .service
         .reconcile_usage_limit_schedule(&id)
@@ -1513,7 +1513,7 @@ async fn retrying_an_old_selection_does_not_seal_a_later_submit() {
     let fixture = Fixture::new();
     let id = fixture.create().await;
     let schedule = fixture.schedules(true).await;
-    fixture.blocked(&id, "first-limit", AgentId::Claude).await;
+    fixture.blocked(&id, "first-limit", AgentId::CLAUDE).await;
     fixture
         .service
         .reconcile_usage_limit_schedule(&id)
@@ -1536,7 +1536,7 @@ async fn retrying_an_old_selection_does_not_seal_a_later_submit() {
         .await
         .unwrap();
     schedule.release_submit(&first.execution_id).await.unwrap();
-    fixture.blocked(&id, "later-limit", AgentId::Codex).await;
+    fixture.blocked(&id, "later-limit", AgentId::CODEX).await;
     fixture
         .service
         .reconcile_usage_limit_schedule(&id)
@@ -1586,7 +1586,7 @@ async fn an_applied_pre_fix_selection_still_refuses_its_continuation_after_retur
         let fixture = Fixture::new();
         let id = fixture.create().await;
         let schedule = fixture.schedules(true).await;
-        fixture.blocked(&id, "legacy-limit", AgentId::Claude).await;
+        fixture.blocked(&id, "legacy-limit", AgentId::CLAUDE).await;
         fixture
             .service
             .reconcile_usage_limit_schedule(&id)
@@ -1635,7 +1635,7 @@ async fn an_applied_pre_fix_selection_still_refuses_its_continuation_after_retur
             .switch_agent(
                 id.clone(),
                 caller("old-back"),
-                AgentId::Claude,
+                AgentId::CLAUDE,
                 ConversationModelId::new("test").unwrap()
             )
             .await
@@ -1715,7 +1715,7 @@ async fn unread_retained_selection_evidence_holds_admission_for_bounded_retry() 
     let fixture = Fixture::new();
     let id = fixture.create().await;
     let schedule = fixture.schedules(true).await;
-    fixture.blocked(&id, "unread-limit", AgentId::Claude).await;
+    fixture.blocked(&id, "unread-limit", AgentId::CLAUDE).await;
     fixture
         .service
         .reconcile_usage_limit_schedule(&id)
@@ -1954,7 +1954,7 @@ async fn a_continuation_reads_back_to_the_persons_turn_and_its_device() {
     fixture.service.bind_credential_devices(Arc::new(Devices));
     let id = fixture.create().await;
     let schedule = fixture.schedules(true).await;
-    fixture.blocked(&id, "typed-turn", AgentId::Claude).await;
+    fixture.blocked(&id, "typed-turn", AgentId::CLAUDE).await;
     fixture
         .service
         .reconcile_usage_limit_schedule(&id)

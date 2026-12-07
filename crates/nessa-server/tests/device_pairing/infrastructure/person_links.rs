@@ -178,7 +178,7 @@ fn chat(fixture: &Fixture) -> Conversation {
             1,
         )
         .unwrap(),
-        AgentId::Claude,
+        AgentId::CLAUDE,
         ConversationModelId::new("model").unwrap(),
         ConversationApprovalMode::Ask,
     )

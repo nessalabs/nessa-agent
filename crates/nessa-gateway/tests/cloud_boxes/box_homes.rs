@@ -85,7 +85,7 @@ async fn a_box_that_is_a_home_is_not_deleted_and_only_a_held_box_becomes_one() {
                         made: false,
                     },
                     defaults: ChannelDefaults {
-                        agent: AgentId::Claude,
+                        agent: AgentId::CLAUDE,
                         model: ConversationModelId::new("test").unwrap(),
                         mode: ConversationApprovalMode::Ask,
                     },

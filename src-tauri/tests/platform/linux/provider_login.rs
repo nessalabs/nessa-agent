@@ -4,10 +4,10 @@ use super::*;
 fn unavailable_launcher_never_offers_login() {
     assert!(!LinuxProviderLogin.available());
     for provider in [
-        Provider(nessa_types::agents::AgentId::Claude),
-        Provider(nessa_types::agents::AgentId::Codex),
-        Provider(nessa_types::agents::AgentId::Opencode),
-        Provider(nessa_types::agents::AgentId::Kiro),
+        Provider(nessa_types::agents::AgentId::CLAUDE),
+        Provider(nessa_types::agents::AgentId::CODEX),
+        Provider(nessa_types::agents::AgentId::OPENCODE),
+        Provider(nessa_types::agents::AgentId::KIRO),
     ] {
         assert_eq!(
             LinuxProviderLogin.open(provider),

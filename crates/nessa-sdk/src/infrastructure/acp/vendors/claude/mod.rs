@@ -34,4 +34,13 @@ impl ErrorReading for Claude {
             .and_then(|meta| meta.get(errors::RATE_LIMIT_META))
             .filter(|value| value.is_object())
     }
+    fn declared_tool_name<'a>(&self, params: &'a Value) -> Option<&'a str> {
+        crate::infrastructure::acp::wire::StandardAcp
+            .declared_tool_name(params)
+            .or_else(|| {
+                params
+                    .pointer("/toolCall/_meta/claudeCode/toolName")
+                    .and_then(Value::as_str)
+            })
+    }
 }

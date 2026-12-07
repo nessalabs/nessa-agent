@@ -17,7 +17,7 @@ use nessa_conversation::{
         background_tasks::BackgroundRun, LeaseRelease, OrgSandboxes, SandboxFuture, SandboxOpen,
         SandboxPhase, SandboxResetError, SandboxRun, SandboxView,
     },
-    domain::{BackgroundCommand, TaskCause, TaskOutcome, TaskStop},
+    domain::{BackgroundCommand, TaskCause, TaskOutcome, TaskPlace, TaskStop},
     mcp_servers::domain::RELAY_SUBCOMMAND,
 };
 use nessa_deployment::Epoch;
@@ -1480,6 +1480,7 @@ impl OrgSandboxes for OrgSandboxService {
     ) -> BackgroundRun<'_, TaskOutcome> {
         Box::pin(async move {
             let mut outcome = TaskOutcome::not_started();
+            outcome.ran_in = TaskPlace::Sandbox;
             if stop.borrow().is_some() {
                 outcome.cause = TaskCause::Cancelled;
                 return outcome;

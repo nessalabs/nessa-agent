@@ -108,7 +108,7 @@ async fn a_failed_warm_up_releases_readiness_without_becoming_conversation_failu
             access_policy: crate::conversation_test_support::access_policy(),
             agents: ConversationAgents::new(
                 HashMap::from([(
-                    AgentId::Claude,
+                    AgentId::CLAUDE,
                     ConversationAgent {
                 workspace: None,
                         provider: Arc::new(Provider::new(provider.clone())),
@@ -118,7 +118,7 @@ async fn a_failed_warm_up_releases_readiness_without_becoming_conversation_failu
                         sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
                     },
                 )]),
-                AgentId::Claude,
+                AgentId::CLAUDE,
             )
             .expect("one configured agent is its own default"),
             storage,

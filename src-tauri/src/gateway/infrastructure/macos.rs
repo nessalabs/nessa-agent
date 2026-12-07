@@ -1,17 +1,16 @@
 //! launchd registration and loopback readiness. Service lifetime belongs to launchd.
 use crate::gateway::application::{
-    ClaudeDirectoryReplacement, DeferredStageLaunch, DeferredStageReporter, DesktopHostClaim,
-    GatewayError, GatewayHost, GatewayLifecycleRecovery, GatewayPhysicalResult,
-    GatewayReconciliationAttempt, GatewayReconciliationIntent, GatewayReconciliationJournalSession,
+    DeferredStageLaunch, DeferredStageReporter, DesktopHostClaim, GatewayError, GatewayHost,
+    GatewayLifecycleRecovery, GatewayPhysicalResult, GatewayReconciliationAttempt,
+    GatewayReconciliationIntent, GatewayReconciliationJournalSession,
     GatewayReconciliationProgress, GatewayStopSession, ReconciledGateway,
     ReconciliationHistoryFact, RuntimeCopyProgress, StartupStep,
 };
 use crate::gateway::domain::value_objects::{
     AuditDeliveryReceipt, LifecycleCommandResult, LifecycleEffect, LifecycleEffectPredicate,
     LifecycleFailedPhase, LifecycleObservation, LifecycleObservationSource,
-    LifecyclePhysicalOutcome, LifecyclePlanStep, ReconciliationCause,
-    ReconciliationCleanupDecision, ReconciliationIncarnation, ReconciliationTarget, SearchPath,
-    ServiceConfiguration,
+    LifecyclePhysicalOutcome, LifecyclePlanStep, ReconciliationCleanupDecision,
+    ReconciliationIncarnation, ReconciliationTarget, SearchPath, ServiceConfiguration,
 };
 use nessa_local_storage::{OpenMode, PrivateDirectory};
 use serde::Deserialize;
@@ -308,59 +307,6 @@ impl GatewayHost for Launchd {
                 "Desktop host ownership could not be established: {error}"
             ))
         })
-    }
-
-    fn startup_cause(&self) -> ReconciliationCause {
-        let configuration = self.service_configuration();
-        if provider_configuration_changed(&configuration, &self.home) {
-            ReconciliationCause::ClaudeConfigurationChanged
-        } else {
-            ReconciliationCause::Startup
-        }
-    }
-
-    fn replace_claude_config_directory(
-        &self,
-        directory: Option<PathBuf>,
-    ) -> Result<ClaudeDirectoryReplacement, GatewayError> {
-        let mut configuration = self
-            .configuration
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        match configuration
-            .replacing_claude_config_directory(directory)
-            .map_err(|error| GatewayError::Registration(error.to_string()))?
-        {
-            Some(updated) => {
-                let previous = configuration
-                    .claude_config_directory()
-                    .map(Path::to_path_buf);
-                *configuration = updated;
-                Ok(ClaudeDirectoryReplacement::Changed { previous })
-            }
-            None => Ok(ClaudeDirectoryReplacement::Unchanged),
-        }
-    }
-
-    fn restore_claude_config_directory(
-        &self,
-        expected: &Option<PathBuf>,
-        previous: Option<PathBuf>,
-    ) -> Result<bool, GatewayError> {
-        let mut configuration = self
-            .configuration
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        match configuration
-            .restoring_claude_config_directory(expected, previous)
-            .map_err(|error| GatewayError::Registration(error.to_string()))?
-        {
-            Some(updated) => {
-                *configuration = updated;
-                Ok(true)
-            }
-            None => Ok(false),
-        }
     }
 
     fn register(
@@ -2130,9 +2076,9 @@ fn service_environment(
     if let Some(instance) = configuration.instance() {
         environment.insert("NESSA_INSTANCE".into(), instance.into());
     }
-    if let Some(directory) = configuration.claude_config_directory() {
+    for (variable, directory) in configuration.agent_directories() {
         environment.insert(
-            "CLAUDE_CONFIG_DIR".into(),
+            (*variable).into(),
             directory.to_string_lossy().into_owned().into(),
         );
     }
@@ -2152,22 +2098,6 @@ fn service_label(stage: &str, instance: Option<&str>) -> String {
             .map(|value| format!(".{value}"))
             .unwrap_or_default()
     )
-}
-
-fn provider_configuration_changed(configuration: &ServiceConfiguration, home: &Path) -> bool {
-    let path = home.join("Library/LaunchAgents").join(format!(
-        "{}.plist",
-        service_label(configuration.stage(), configuration.instance())
-    ));
-    let Ok(definition) = read_definition(&path) else {
-        return false;
-    };
-    let registered = definition
-        .get("EnvironmentVariables")
-        .and_then(|environment| environment.get("CLAUDE_CONFIG_DIR"))
-        .and_then(Value::as_str)
-        .map(Path::new);
-    registered != configuration.claude_config_directory()
 }
 
 enum RegisterFailure {
@@ -2535,7 +2465,7 @@ mod tests {
     };
     use crate::gateway::domain::value_objects::RetirementRefusal;
     use crate::gateway::domain::value_objects::{
-        AuditDeliveryReceipt, LifecycleCommandResult, LifecycleObservation,
+        AgentDirectories, AuditDeliveryReceipt, LifecycleCommandResult, LifecycleObservation,
         LifecycleObservationSource, LifecyclePlanStep, LifecycleRecordKind,
         ReconciliationCorrelation, ReconciliationIncarnation, ReconciliationTarget,
         ServiceConfiguration,
@@ -3411,7 +3341,7 @@ mod tests {
             PathBuf::from("/Users/me/.nessa"),
             Some("work".into()),
             7420,
-            None,
+            AgentDirectories::new(),
         )
         .unwrap();
         let path = SearchPath::parse("/opt/homebrew/bin:/usr/bin:/bin").unwrap();
@@ -3427,7 +3357,10 @@ mod tests {
             PathBuf::from("/Users/me/.nessa"),
             Some("work".into()),
             7420,
-            Some(PathBuf::from("/Users/me/.claude-work")),
+            AgentDirectories::from([(
+                "CLAUDE_CONFIG_DIR",
+                PathBuf::from("/Users/me/.claude-work"),
+            )]),
         )
         .unwrap();
         let changed = service_environment(&changed, Path::new("/Users/me"), &path, "fingerprint");
@@ -3449,7 +3382,7 @@ mod tests {
             PathBuf::from("/Users/me/.nessa"),
             None,
             7420,
-            None,
+            AgentDirectories::new(),
         )
         .unwrap();
         let path = SearchPath::parse("/usr/bin:/bin").unwrap();
@@ -3587,6 +3520,7 @@ mod recovery_tests {
     //! rules, so an outcome the domain would refuse fails the test, and every
     //! row asserts what recovery wrote.
     use super::*;
+    use crate::gateway::domain::value_objects::{AgentDirectories, ReconciliationCause};
     use crate::gateway::{
         application::{
             GatewayReconciliationOutcome, GatewayReconciliationOutcomeError,
@@ -3630,7 +3564,7 @@ mod recovery_tests {
                     home.path().join(data),
                     instance.map(str::to_owned),
                     7420,
-                    None,
+                    AgentDirectories::new(),
                 )
                 .unwrap(),
                 home.path().to_path_buf(),
@@ -3939,7 +3873,7 @@ mod recovery_tests {
                 self.home.path().join("nessa"),
                 None,
                 7398,
-                None,
+                AgentDirectories::new(),
             )
             .unwrap();
             let host = Launchd::new(

@@ -49,6 +49,7 @@ describe("groupByProvider", () => {
 describe("providerLabel", () => {
   it("names known providers and shows an unknown one by its id", () => {
     expect(providerLabel("openai")).toBe("OpenAI")
+    expect(providerLabel("kiro")).toBe("Kiro")
     expect(providerLabel("toString")).toBe("toString")
   })
 })
@@ -63,11 +64,11 @@ describe("agentForProvider", () => {
 })
 
 describe("defaultComposerModel", () => {
-  it("opens on Claude Opus 5 from the SDK catalog", () => {
+  it("opens on the composer default of the first agent setup offers", () => {
     expect(defaultComposerModel(composerModels)?.modelId).toBe("claude-opus-5")
   })
 
-  it("falls back to the first model when Opus 5 is absent, and to none when empty", () => {
+  it("falls back to the first model when that one is absent, and to none when empty", () => {
     expect(defaultComposerModel([model("openai", "a")])?.modelId).toBe("a")
     expect(defaultComposerModel([])).toBeUndefined()
   })

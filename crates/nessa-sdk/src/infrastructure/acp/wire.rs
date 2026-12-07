@@ -25,6 +25,9 @@ pub(crate) trait ErrorReading: Send + Sync + 'static {
     /// The rate-limit report a `usage_update` carries, kept for
     /// [`Self::usage_limit`] until the turn settles.
     fn rate_limit_report<'a>(&self, update: &'a Value) -> Option<&'a Value>;
+    /// The agent's own name for the tool a permission request or tool-call
+    /// update is about, from wherever its frames put it.
+    fn declared_tool_name<'a>(&self, params: &'a Value) -> Option<&'a str>;
 }
 
 /// The error reading of an agent that speaks plain ACP: only `-32000` asks for
@@ -40,5 +43,8 @@ impl ErrorReading for StandardAcp {
     }
     fn rate_limit_report<'a>(&self, _update: &'a Value) -> Option<&'a Value> {
         None
+    }
+    fn declared_tool_name<'a>(&self, params: &'a Value) -> Option<&'a str> {
+        params.pointer("/toolCall/name").and_then(Value::as_str)
     }
 }

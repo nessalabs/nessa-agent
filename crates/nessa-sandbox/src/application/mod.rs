@@ -29,10 +29,11 @@ pub use controller::{
 };
 pub use egress_policy::{
     AllowSet, EgressAllowSet, EgressCandidate, EgressError, EgressHostPolicy, EgressOrigin,
-    EgressVerdict, NoProfileConnectors, ProfileGitHosts, GIT_PORT,
+    EgressReading, EgressVerdict, NoProfileConnectors, ProfileGitHosts, GIT_PORT,
 };
 pub use metering::{
-    measures_of, MeteredAudit, MeteredProvider, SandboxMeasure, SandboxMeter, WakePhase,
+    hello_measures, measures_of, refusal_label, MeteredAudit, MeteredProvider, SandboxMeasure,
+    SandboxMeter, WakePhase,
 };
 pub use provider::{
     Asked, Created, Destroyed, EgressEnforcement, Idempotency, InstanceState, Listed,

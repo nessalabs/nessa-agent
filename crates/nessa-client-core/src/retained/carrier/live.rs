@@ -38,8 +38,14 @@ impl RetainedCache {
         stop: Arc<ReadStop>,
         budget: Duration,
     ) -> Result<RetainedLiveRecords<'_>, ReadFailure> {
-        let (io, ending) =
-            self.select_record_carrier(access, scope, stop, budget, RecordCarrierMode::LivePage)?;
+        let (io, ending) = Self::select_record_carrier(
+            self.clock.clone(),
+            access,
+            scope,
+            stop,
+            budget,
+            RecordCarrierMode::LivePage,
+        )?;
         let session = bind_record(io, scope)?;
         Ok(RetainedLiveRecords {
             cache: self,

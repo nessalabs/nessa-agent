@@ -1,17 +1,17 @@
+use super::operator_secret::{
+    record, refused, settle_owed, OperatorSecret, Owed, Settled, Written,
+};
 use crate::{core::RunError, env::DeploymentDatabase};
 use nessa_deployment::application::{
     AdminError, AuditEvent, AuditSink, DeploymentAdministration, Initiator, SchemaVersion,
-    DEPLOYMENT_RECREATED, DEPLOYMENT_SANDBOX_CA_IMPORTED,
+    DEPLOYMENT_BOAT_KEY_SET, DEPLOYMENT_RECREATED, DEPLOYMENT_SANDBOX_CA_IMPORTED,
 };
 use nessa_deployment::DeploymentId;
 use nessa_gateway::cli::entrypoint::{DeploymentCommand, DEPLOYMENT_HELP};
+use nessa_sandbox::application::SandboxSecrets;
 use std::io::Write;
 
 const AUDIT_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
-
-fn refused(error: &dyn std::fmt::Display) -> RunError {
-    RunError::Agent(format!("nessa deployment: {error}"))
-}
 
 fn line(version: &SchemaVersion) -> String {
     let found = version.found.unwrap_or(version.expected);
@@ -110,12 +110,12 @@ pub(crate) struct RootImport<'a> {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum RootFile {
+pub(crate) enum SecretFile {
     Certificate,
     Key,
 }
 
-impl std::fmt::Display for RootFile {
+impl std::fmt::Display for SecretFile {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(match self {
             Self::Certificate => "certificate",
@@ -124,102 +124,86 @@ impl std::fmt::Display for RootFile {
     }
 }
 
-pub(crate) trait RootFiles: Send + Sync {
-    fn read(&self, file: RootFile, path: &str) -> Result<zeroize::Zeroizing<String>, String>;
+pub(crate) trait SecretFiles: Send + Sync {
+    fn read(&self, file: SecretFile, path: &str) -> Result<zeroize::Zeroizing<String>, String>;
 }
 
-struct DiskRootFiles;
+struct DiskSecretFiles;
 
-impl RootFiles for DiskRootFiles {
-    fn read(&self, _: RootFile, path: &str) -> Result<zeroize::Zeroizing<String>, String> {
+impl SecretFiles for DiskSecretFiles {
+    fn read(&self, _: SecretFile, path: &str) -> Result<zeroize::Zeroizing<String>, String> {
         std::fs::read_to_string(path)
             .map(zeroize::Zeroizing::new)
             .map_err(|error| error.to_string())
     }
 }
 
-async fn record_import(
-    deployment: &DeploymentId,
-    imported: &nessa_sandbox::infrastructure::ImportedRoot,
-    secrets: &dyn nessa_sandbox::application::SandboxSecrets,
-    audit: &dyn AuditSink,
-) -> Result<(), RunError> {
-    let unwritten = |error: &dyn std::fmt::Display| {
-        refused(&format!(
-            "the sandbox root CA {} WAS imported, but its audit record was not written: {error}. Run the command again with --if-absent at its end to write the record; the root stays as it is",
-            imported.fingerprint
-        ))
-    };
-    let initiator = Initiator::recorded(&imported.by.initiator)
-        .ok_or_else(|| unwritten(&"the stored root does not name who imported it"))?;
-    let mut event = AuditEvent::new(DEPLOYMENT_SANDBOX_CA_IMPORTED, initiator)
-        .with("deployment", deployment.as_str())
-        .with("cause", IMPORT_CAUSE)
-        .with("epoch", imported.by.epoch.to_string())
-        .with("fingerprint", imported.fingerprint.clone())
-        .with("not_after", imported.not_after_secs.to_string());
-    if let Some(replaced) = &imported.replaced {
-        event = event.with("replaced", replaced.clone());
+struct SandboxRoot;
+
+impl OperatorSecret for SandboxRoot {
+    type Set = nessa_sandbox::infrastructure::ImportedRoot;
+    const NAME: &'static str = "sandbox root CA";
+    const VERB: &'static str = "imported";
+    const CAUSE: &'static str = IMPORT_CAUSE;
+    const ACTION: &'static str = DEPLOYMENT_SANDBOX_CA_IMPORTED;
+
+    fn stored(secrets: &dyn SandboxSecrets) -> Result<Owed<Self::Set>, String> {
+        use nessa_sandbox::infrastructure::StoredRoot;
+        Ok(
+            match nessa_sandbox::infrastructure::stored_root(secrets)
+                .map_err(|error| error.to_string())?
+            {
+                StoredRoot::Absent => Owed::Absent,
+                StoredRoot::Recorded => Owed::Recorded,
+                StoredRoot::Unrecorded(earlier) => Owed::Unrecorded(earlier),
+                StoredRoot::Unreadable(why) => Owed::Unreadable(why),
+            },
+        )
     }
-    match tokio::time::timeout(AUDIT_WAIT, audit.record(&event)).await {
-        Ok(Ok(())) => {}
-        Ok(Err(error)) => return Err(unwritten(&error)),
-        Err(_) => return Err(unwritten(&"the audit store did not answer in time")),
+
+    fn written(set: &Self::Set) -> Written {
+        Written {
+            fingerprint: set.fingerprint.clone(),
+            initiator: set.by.initiator.clone(),
+            epoch: set.by.epoch,
+            replaced: set.replaced.clone(),
+        }
     }
-    nessa_sandbox::infrastructure::import_recorded(secrets, &imported.fingerprint).map_err(|error| {
-        refused(&format!(
-            "the sandbox root CA {} is imported and its audit record is written, but the root was not marked as recorded: {error}. Run the command again with --if-absent at its end; it writes the record once more",
-            imported.fingerprint
-        ))
-    })
+
+    fn described(set: &Self::Set, event: AuditEvent) -> AuditEvent {
+        event.with("not_after", set.not_after_secs.to_string())
+    }
+
+    fn recorded(secrets: &dyn SandboxSecrets, fingerprint: &str) -> Result<(), String> {
+        nessa_sandbox::infrastructure::import_recorded(secrets, fingerprint)
+            .map_err(|error| error.to_string())
+    }
 }
 
 pub(crate) async fn import_root(
     import: RootImport<'_>,
-    files: &dyn RootFiles,
+    files: &dyn SecretFiles,
     secrets: &dyn nessa_sandbox::application::SandboxSecrets,
     audit: &dyn AuditSink,
     out: &mut dyn Write,
 ) -> Result<(), RunError> {
-    use nessa_sandbox::infrastructure::StoredRoot;
-    let stored = nessa_sandbox::infrastructure::stored_root(secrets).map_err(|error| {
-        refused(&format!(
-            "the stored sandbox root CA was not read: {error}; nothing was changed"
-        ))
-    })?;
-    if let (StoredRoot::Unreadable(why), true) = (&stored, import.if_absent) {
-        return Err(refused(&format!(
-            "the stored sandbox root CA was not read: {why}; nothing was changed. Run the command without --if-absent to replace it"
-        )));
-    }
-    if let StoredRoot::Unrecorded(earlier) = &stored {
-        record_import(import.deployment, earlier, secrets, audit).await?;
-        let _ = writeln!(
-            out,
-            "the audit record of the sandbox root CA {}, imported earlier, was written",
-            earlier.fingerprint
-        );
-    }
-    if import.if_absent && stored != StoredRoot::Absent {
-        let _ = writeln!(
-            out,
-            "a sandbox root CA is already stored for deployment {}; it was kept",
-            import.deployment.as_str()
-        );
+    if let Settled::Kept =
+        settle_owed::<SandboxRoot>(import.deployment, import.if_absent, secrets, audit, out).await?
+    {
         return Ok(());
     }
     let initiator = import.initiator.ok_or_else(|| {
         refused(&"this operating system account has no login name to record as the one who imported the sandbox root CA; nothing was changed")
     })?;
-    let read = |file: RootFile, path: &str| {
+    let read = |file: SecretFile, path: &str| {
         files.read(file, path).map_err(|error| {
             refused(&format!(
                 "the {file} file {path} was not read: {error}; nothing was changed"
             ))
         })
     };
-    let cert_pem = read(RootFile::Certificate, import.cert)?;
-    let key_pem = read(RootFile::Key, import.key)?;
+    let cert_pem = read(SecretFile::Certificate, import.cert)?;
+    let key_pem = read(SecretFile::Key, import.key)?;
     let imported = nessa_sandbox::infrastructure::import_root(
         secrets,
         &cert_pem,
@@ -231,7 +215,7 @@ pub(crate) async fn import_root(
         },
     )
     .map_err(|error| refused(&format!("{error}; nothing was changed")))?;
-    record_import(import.deployment, &imported, secrets, audit).await?;
+    record::<SandboxRoot>(import.deployment, &imported, secrets, audit).await?;
     let _ = writeln!(
         out,
         "the sandbox root CA {} was imported for deployment {}{}",
@@ -247,11 +231,14 @@ pub(crate) async fn import_root(
     Ok(())
 }
 
-async fn import(
-    cert: &str,
-    key: &str,
-    if_absent: bool,
-    out: &mut dyn Write,
+async fn under_lease(
+    what: &str,
+    work: impl AsyncFnOnce(
+        &DeploymentId,
+        nessa_deployment::Epoch,
+        &dyn SandboxSecrets,
+        &dyn AuditSink,
+    ) -> Result<(), RunError>,
 ) -> Result<(), RunError> {
     let config = crate::env::Environment::from_system()?;
     let shared = config.shared_deployment().ok_or_else(|| {
@@ -266,21 +253,11 @@ async fn import(
         let secrets = super::stores::secrets::DeploymentSecrets::compose(&config, &leader)
             .await?
             .ok_or_else(|| refused(&"the secrets store is not open"))?;
-        import_root(
-            RootImport {
-                deployment: &shared.deployment,
-                epoch: leader.epoch(),
-                cert,
-                key,
-                now: nessa_timer::clock::wall_now(),
-                initiator: super::account_name::login()
-                    .and_then(|login| Initiator::operator(&login)),
-                if_absent,
-            },
-            &DiskRootFiles,
+        work(
+            &shared.deployment,
+            leader.epoch(),
             secrets.sandbox_secrets().as_ref(),
             &SharedAudit(&database),
-            out,
         )
         .await
     }
@@ -288,10 +265,163 @@ async fn import(
     let released = leader.release().await;
     match (done, released) {
         (Ok(()), Err(error)) => Err(refused(&format!(
-            "the sandbox root CA is stored, but the deployment's lease was not released: {error}. Wait for the lease to run out before you start its replicas"
+            "the {what} is stored, but the deployment's lease was not released: {error}. Wait for the lease to run out before you start its replicas"
         ))),
         (done, _) => done,
     }
+}
+
+fn operator() -> Option<Initiator> {
+    super::account_name::login().and_then(|login| Initiator::operator(&login))
+}
+
+async fn import(
+    cert: &str,
+    key: &str,
+    if_absent: bool,
+    out: &mut dyn Write,
+) -> Result<(), RunError> {
+    under_lease(
+        "sandbox root CA",
+        async |deployment, epoch, secrets, audit| {
+            import_root(
+                RootImport {
+                    deployment,
+                    epoch,
+                    cert,
+                    key,
+                    now: nessa_timer::clock::wall_now(),
+                    initiator: operator(),
+                    if_absent,
+                },
+                &DiskSecretFiles,
+                secrets,
+                audit,
+                out,
+            )
+            .await
+        },
+    )
+    .await
+}
+
+const BOAT_KEY_CAUSE: &str = "nessa deployment set-boat-key";
+
+struct BoatKey;
+
+impl OperatorSecret for BoatKey {
+    type Set = nessa_sandbox::infrastructure::SetKey;
+    const NAME: &'static str = "Boat API key";
+    const VERB: &'static str = "set";
+    const CAUSE: &'static str = BOAT_KEY_CAUSE;
+    const ACTION: &'static str = DEPLOYMENT_BOAT_KEY_SET;
+
+    fn stored(secrets: &dyn SandboxSecrets) -> Result<Owed<Self::Set>, String> {
+        use nessa_sandbox::infrastructure::StoredKey;
+        Ok(
+            match nessa_sandbox::infrastructure::stored_boat_key(secrets)
+                .map_err(|error| error.to_string())?
+            {
+                StoredKey::Absent => Owed::Absent,
+                StoredKey::Recorded => Owed::Recorded,
+                StoredKey::Unrecorded(earlier) => Owed::Unrecorded(earlier),
+                StoredKey::Unreadable(why) => Owed::Unreadable(why),
+            },
+        )
+    }
+
+    fn written(set: &Self::Set) -> Written {
+        Written {
+            fingerprint: set.fingerprint.clone(),
+            initiator: set.by.initiator.clone(),
+            epoch: set.by.epoch,
+            replaced: set.replaced.clone(),
+        }
+    }
+
+    fn described(_: &Self::Set, event: AuditEvent) -> AuditEvent {
+        event
+    }
+
+    fn recorded(secrets: &dyn SandboxSecrets, fingerprint: &str) -> Result<(), String> {
+        nessa_sandbox::infrastructure::boat_key_recorded(secrets, fingerprint)
+            .map_err(|error| error.to_string())
+    }
+}
+
+pub(crate) struct KeySetting<'a> {
+    pub(crate) deployment: &'a DeploymentId,
+    pub(crate) epoch: nessa_deployment::Epoch,
+    pub(crate) key_file: &'a str,
+    pub(crate) initiator: Option<Initiator>,
+    pub(crate) if_absent: bool,
+}
+
+pub(crate) async fn set_boat_key(
+    setting: KeySetting<'_>,
+    files: &dyn SecretFiles,
+    secrets: &dyn SandboxSecrets,
+    audit: &dyn AuditSink,
+    out: &mut dyn Write,
+) -> Result<(), RunError> {
+    if let Settled::Kept =
+        settle_owed::<BoatKey>(setting.deployment, setting.if_absent, secrets, audit, out).await?
+    {
+        return Ok(());
+    }
+    let initiator = setting.initiator.ok_or_else(|| {
+        refused(&"this operating system account has no login name to record as the one who set the Boat API key; nothing was changed")
+    })?;
+    let key = files
+        .read(SecretFile::Key, setting.key_file)
+        .map_err(|error| {
+            refused(&format!(
+                "the key file {} was not read: {error}; nothing was changed",
+                setting.key_file
+            ))
+        })?;
+    let set = nessa_sandbox::infrastructure::set_boat_key(
+        secrets,
+        &key,
+        &nessa_sandbox::infrastructure::ImportedBy {
+            initiator: initiator.as_str().to_owned(),
+            epoch: setting.epoch.get(),
+        },
+    )
+    .map_err(|error| refused(&format!("{error}; nothing was changed")))?;
+    drop(key);
+    record::<BoatKey>(setting.deployment, &set, secrets, audit).await?;
+    let _ = writeln!(
+        out,
+        "the Boat API key {} was set for deployment {}{}",
+        set.fingerprint,
+        setting.deployment.as_str(),
+        match &set.replaced {
+            Some(replaced) => format!("; it replaces {replaced}"),
+            None => String::new(),
+        }
+    );
+    Ok(())
+}
+
+async fn set_key(key_file: &str, if_absent: bool, out: &mut dyn Write) -> Result<(), RunError> {
+    under_lease("Boat API key", async |deployment, epoch, secrets, audit| {
+        set_boat_key(
+            KeySetting {
+                deployment,
+                epoch,
+                key_file,
+                initiator: operator(),
+                if_absent,
+            },
+            &DiskSecretFiles,
+            secrets,
+            audit,
+            out,
+        )
+        .await
+    })
+    .await
 }
 
 struct SharedAudit<'a>(&'a nessa_gateway::env::DeploymentDatabase);
@@ -401,6 +531,13 @@ pub(super) async fn execute(command: DeploymentCommand) -> Result<(), RunError> 
     {
         return import(cert, key, *if_absent, &mut out).await;
     }
+    if let DeploymentCommand::SetBoatKey {
+        key_file,
+        if_absent,
+    } = &command
+    {
+        return set_key(key_file, *if_absent, &mut out).await;
+    }
     let shared = DeploymentDatabase::from_system()?.ok_or_else(|| {
         refused(&"this gateway has no shared deployment (NESSA_DEPLOYMENT_DATABASE_URL is not set)")
     })?;
@@ -409,14 +546,15 @@ pub(super) async fn execute(command: DeploymentCommand) -> Result<(), RunError> 
     match command {
         DeploymentCommand::Help
         | DeploymentCommand::AdoptRestore { .. }
-        | DeploymentCommand::ImportSandboxCa { .. } => Ok(()),
+        | DeploymentCommand::ImportSandboxCa { .. }
+        | DeploymentCommand::SetBoatKey { .. } => Ok(()),
         DeploymentCommand::Check => check(&shared.deployment, &administration, &mut out).await,
         DeploymentCommand::Recreate { confirm } => {
             recreate(
                 &confirm,
                 &administration,
                 &SharedAudit(shared),
-                super::account_name::login().and_then(|login| Initiator::operator(&login)),
+                operator(),
                 &mut out,
             )
             .await
@@ -598,21 +736,21 @@ mod tests {
         }
     }
 
-    struct Held(Vec<(super::RootFile, &'static str, Result<String, String>)>);
+    struct Held(Vec<(super::SecretFile, &'static str, Result<String, String>)>);
 
     impl Held {
         fn pair(pair: &(String, String)) -> Self {
             Self(vec![
-                (super::RootFile::Certificate, CERT, Ok(pair.0.clone())),
-                (super::RootFile::Key, KEY, Ok(pair.1.clone())),
+                (super::SecretFile::Certificate, CERT, Ok(pair.0.clone())),
+                (super::SecretFile::Key, KEY, Ok(pair.1.clone())),
             ])
         }
     }
 
-    impl super::RootFiles for Held {
+    impl super::SecretFiles for Held {
         fn read(
             &self,
-            file: super::RootFile,
+            file: super::SecretFile,
             path: &str,
         ) -> Result<zeroize::Zeroizing<String>, String> {
             self.0
@@ -802,14 +940,14 @@ mod tests {
         let mismatched = (pair.0.clone(), root().1);
         let mut out = Vec::new();
         let unreadable = Held(vec![
-            (super::RootFile::Certificate, CERT, Ok(pair.0.clone())),
+            (super::SecretFile::Certificate, CERT, Ok(pair.0.clone())),
             (
-                super::RootFile::Key,
+                super::SecretFile::Key,
                 KEY,
                 Err("permission denied".to_owned()),
             ),
         ]);
-        let absent = Held(vec![(super::RootFile::Key, KEY, Ok(pair.1.clone()))]);
+        let absent = Held(vec![(super::SecretFile::Key, KEY, Ok(pair.1.clone()))]);
         for (initiator, files, said) in [
             (None, Held::pair(&pair), "no login name"),
             (
@@ -1042,5 +1180,182 @@ mod tests {
             assert!(held(&secrets).is_some(), "the import still happened");
             assert!(out.is_empty());
         }
+    }
+
+    const BOAT_KEY_FILE: &str = "/run/boat.key";
+    const FIRST_KEY: &str = "boat_live_first_key_never_shown";
+    const SECOND_KEY: &str = "boat_live_second_key_never_shown";
+
+    fn boat_file(key: &str) -> Held {
+        Held(vec![(
+            super::SecretFile::Key,
+            BOAT_KEY_FILE,
+            Ok(format!("{key}\n")),
+        )])
+    }
+
+    fn setting(deployment: &DeploymentId, if_absent: bool) -> super::KeySetting<'_> {
+        super::KeySetting {
+            deployment,
+            epoch: Epoch::new(7).unwrap(),
+            key_file: BOAT_KEY_FILE,
+            initiator: operator(),
+            if_absent,
+        }
+    }
+
+    async fn usable(
+        secrets: &Arc<nessa_sandbox::infrastructure::MemorySandboxSecrets>,
+    ) -> Result<Option<String>, nessa_sandbox::application::SandboxError> {
+        use nessa_sandbox::infrastructure::BoatKeys;
+        nessa_sandbox::infrastructure::StoredBoatKey(secrets.clone())
+            .key()
+            .await
+            .map(|key| key.map(|key| key.expose().to_owned()))
+    }
+
+    fn fields(event: &nessa_deployment::application::AuditEvent) -> String {
+        format!("{:?}", event.fields)
+    }
+
+    #[tokio::test]
+    async fn spec_bsbx_012_setting_the_boat_key_seals_it_and_records_who_and_which() {
+        let deployment = DeploymentId::new("acme").unwrap();
+        let secrets = Arc::new(nessa_sandbox::infrastructure::MemorySandboxSecrets::new());
+        let audit = MemoryAudit::default();
+        let mut out = Vec::new();
+        assert_eq!(usable(&secrets).await, Ok(None));
+        for key in [FIRST_KEY, SECOND_KEY] {
+            super::set_boat_key(
+                setting(&deployment, false),
+                &boat_file(key),
+                secrets.as_ref(),
+                &audit,
+                &mut out,
+            )
+            .await
+            .unwrap();
+            assert_eq!(usable(&secrets).await, Ok(Some(key.to_owned())));
+        }
+        let events = audit.events();
+        assert_eq!(events.len(), 2);
+        let first = nessa_sandbox::infrastructure::key_fingerprint(FIRST_KEY);
+        let second = nessa_sandbox::infrastructure::key_fingerprint(SECOND_KEY);
+        for (event, fingerprint) in events.iter().zip([&first, &second]) {
+            assert_eq!(
+                event.kind,
+                nessa_deployment::application::DEPLOYMENT_BOAT_KEY_SET
+            );
+            assert_eq!(event.initiator.as_str(), "operator:dana");
+            assert!(fields(event).contains(fingerprint.as_str()));
+            assert!(fields(event).contains("\"epoch\", \"7\""));
+            assert!(!fields(event).contains("boat_live"), "{}", fields(event));
+        }
+        assert!(fields(&events[1]).contains(&format!("(\"replaced\", \"{first}\")")));
+        let said = String::from_utf8(out).unwrap();
+        assert!(!said.contains("boat_live"), "{said}");
+        assert!(said.contains(&format!("it replaces {first}")), "{said}");
+        let mut out = Vec::new();
+        super::set_boat_key(
+            setting(&deployment, true),
+            &Held(Vec::new()),
+            secrets.as_ref(),
+            &audit,
+            &mut out,
+        )
+        .await
+        .expect("a stored key is kept without reading a file");
+        assert_eq!(audit.events().len(), 2);
+        assert_eq!(usable(&secrets).await, Ok(Some(SECOND_KEY.to_owned())));
+    }
+
+    #[tokio::test]
+    async fn spec_bsbx_012_a_key_whose_record_failed_is_not_used_until_the_next_run_records_it() {
+        let deployment = DeploymentId::new("acme").unwrap();
+        let secrets = Arc::new(nessa_sandbox::infrastructure::MemorySandboxSecrets::new());
+        let mut out = Vec::new();
+        let failed = super::set_boat_key(
+            setting(&deployment, false),
+            &boat_file(FIRST_KEY),
+            secrets.as_ref(),
+            &Refusing,
+            &mut out,
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+        assert!(failed.contains("WAS set"), "{failed}");
+        assert!(!failed.contains("boat_live"), "{failed}");
+        assert!(matches!(
+            usable(&secrets).await,
+            Err(nessa_sandbox::application::SandboxError::Unavailable(_))
+        ));
+        let refused = super::set_boat_key(
+            setting(&deployment, false),
+            &boat_file(SECOND_KEY),
+            secrets.as_ref(),
+            &Refusing,
+            &mut out,
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+        assert!(
+            refused.contains("audit record was not written"),
+            "{refused}"
+        );
+        let audit = MemoryAudit::default();
+        super::set_boat_key(
+            setting(&deployment, true),
+            &Held(Vec::new()),
+            secrets.as_ref(),
+            &audit,
+            &mut out,
+        )
+        .await
+        .unwrap();
+        let events = audit.events();
+        assert_eq!(events.len(), 1, "the owed record is written once");
+        assert!(
+            fields(&events[0]).contains(&nessa_sandbox::infrastructure::key_fingerprint(FIRST_KEY))
+        );
+        assert_eq!(usable(&secrets).await, Ok(Some(FIRST_KEY.to_owned())));
+    }
+
+    #[tokio::test]
+    async fn spec_bsbx_012_no_one_to_name_an_unread_file_or_a_bad_key_writes_nothing() {
+        let deployment = DeploymentId::new("acme").unwrap();
+        let secrets = Arc::new(nessa_sandbox::infrastructure::MemorySandboxSecrets::new());
+        let audit = MemoryAudit::default();
+        for (initiator, files, said) in [
+            (None, boat_file(FIRST_KEY), "no login name"),
+            (operator(), Held(Vec::new()), "was not read"),
+            (operator(), boat_file(""), "must hold one Boat API key"),
+            (
+                operator(),
+                boat_file("two words"),
+                "must hold one Boat API key",
+            ),
+        ] {
+            let mut out = Vec::new();
+            let refused = super::set_boat_key(
+                super::KeySetting {
+                    initiator,
+                    ..setting(&deployment, false)
+                },
+                &files,
+                secrets.as_ref(),
+                &audit,
+                &mut out,
+            )
+            .await
+            .unwrap_err()
+            .to_string();
+            assert!(refused.contains(said), "{refused}");
+            assert!(refused.contains("nothing was changed"), "{refused}");
+            assert!(out.is_empty());
+        }
+        assert_eq!(usable(&secrets).await, Ok(None));
+        assert!(audit.events().is_empty());
     }
 }

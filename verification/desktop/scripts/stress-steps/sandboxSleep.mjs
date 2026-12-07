@@ -98,6 +98,21 @@ export default async function sandboxSleepStep(run, step, failures) {
       say(
         `the wakes' provider starts ${JSON.stringify(providerStart)} do not fit inside their hellos ${JSON.stringify(hello)}`,
       )
+    const [setup, restore, dial] = ["runner_setup", "restore", "dial"].map((phase) =>
+      read("nessa.sandbox.wake.duration", phase),
+    )
+    const adopt = read("nessa.sandbox.wake.duration", "adopt")
+    if ([setup, restore, dial].some((phase) => phase.length !== 2) || adopt.length < 2)
+      say(
+        `the two wakes' runner phases were measured as setup ${JSON.stringify(setup)}, restore ${JSON.stringify(restore)}, dial ${JSON.stringify(dial)}, adopt ${JSON.stringify(adopt)}`,
+      )
+    else if (
+      hello.some((seconds, at) => seconds < setup[at]) ||
+      setup.some((seconds, at) => seconds < restore[at])
+    )
+      say(
+        `the runner's setup ${JSON.stringify(setup)} and restore ${JSON.stringify(restore)} do not fit inside the hellos ${JSON.stringify(hello)}`,
+      )
     if (snapshotBytes.length !== 1 || !(snapshotBytes[0] > 0))
       say(`the sleep's snapshot was measured as ${JSON.stringify(snapshotBytes)} bytes`)
     if (read("nessa.sandbox.snapshot.duration").length !== 1)
@@ -112,7 +127,7 @@ export default async function sandboxSleepStep(run, step, failures) {
     if (run.evidence)
       writeFileSync(
         join(run.evidence, "sandbox-sleep.json"),
-        `${JSON.stringify({ idleMs: IDLE_MS, states: [...seen], wakeAndTurnMs: woke, hello, providerStart, snapshotBytes, awakeSeconds }, null, 2)}\n`,
+        `${JSON.stringify({ idleMs: IDLE_MS, states: [...seen], wakeAndTurnMs: woke, hello, providerStart, setup, restore, dial, adopt, snapshotBytes, awakeSeconds }, null, 2)}\n`,
       )
   } catch (error) {
     say(`the sandbox sleep check failed: ${explain(error)}`)

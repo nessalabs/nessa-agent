@@ -80,7 +80,7 @@ fn probe(
     credential: Option<&str>,
 ) -> LocalAgentProbe {
     agent_probe(
-        AgentId::Claude,
+        AgentId::CLAUDE,
         launch_files,
         config
             .map(|config| config.join(".credentials.json"))
@@ -120,9 +120,9 @@ fn a_machine_with_no_agent_configured_at_all_is_asked_nothing_about_the_machine(
     // it is the one that gets asked. Answering "not installed" from here would
     // be this adapter deciding what the domain decides — and deciding it wrong,
     // since the agent may be sitting on the machine already.
-    assert!(!probe(None, None, None).configured(AgentId::Claude));
+    assert!(!probe(None, None, None).configured(AgentId::CLAUDE));
     assert_eq!(
-        probe(None, None, None).installed(AgentId::Claude),
+        probe(None, None, None).installed(AgentId::CLAUDE),
         Err(ProbeFailure::NothingToAsk)
     );
 }
@@ -144,7 +144,7 @@ fn a_configured_agent_is_installed_wherever_this_executable_happens_to_live() {
     let root = TempDir::new().unwrap();
     install(root.path());
     assert_eq!(
-        probe(launch_files(root.path()), None, None).installed(AgentId::Claude),
+        probe(launch_files(root.path()), None, None).installed(AgentId::CLAUDE),
         Ok(true)
     );
 }
@@ -153,13 +153,13 @@ fn a_configured_agent_is_installed_wherever_this_executable_happens_to_live() {
 fn a_configured_agent_missing_its_files_is_not_installed() {
     let root = TempDir::new().unwrap();
     assert_eq!(
-        probe(launch_files(root.path()), None, None).installed(AgentId::Claude),
+        probe(launch_files(root.path()), None, None).installed(AgentId::CLAUDE),
         Ok(false)
     );
     // Half an install is not an install: the launcher needs both files.
     std::fs::write(root.path().join("node"), b"#!/bin/sh\n").unwrap();
     assert_eq!(
-        probe(launch_files(root.path()), None, None).installed(AgentId::Claude),
+        probe(launch_files(root.path()), None, None).installed(AgentId::CLAUDE),
         Ok(false)
     );
 }
@@ -179,12 +179,12 @@ fn an_agent_that_is_one_binary_is_installed_once_that_binary_is_there() {
         })
     };
     assert_eq!(
-        probe(files(), None, None).installed(AgentId::Claude),
+        probe(files(), None, None).installed(AgentId::CLAUDE),
         Ok(false)
     );
     std::fs::write(root.path().join("opencode"), b"#!/bin/sh\n").unwrap();
     assert_eq!(
-        probe(files(), None, None).installed(AgentId::Claude),
+        probe(files(), None, None).installed(AgentId::CLAUDE),
         Ok(true)
     );
 }
@@ -198,9 +198,9 @@ fn installing_the_agent_while_the_server_runs_changes_the_answer() {
     // is now, not as it was when this process started.
     let root = TempDir::new().unwrap();
     let probe = probe(launch_files(root.path()), None, None);
-    assert_eq!(probe.installed(AgentId::Claude), Ok(false));
+    assert_eq!(probe.installed(AgentId::CLAUDE), Ok(false));
     install(root.path());
-    assert_eq!(probe.installed(AgentId::Claude), Ok(true));
+    assert_eq!(probe.installed(AgentId::CLAUDE), Ok(true));
 }
 
 #[test]
@@ -210,7 +210,7 @@ fn a_directory_where_a_file_belongs_is_not_an_installed_agent() {
     std::fs::remove_file(root.path().join("node")).unwrap();
     std::fs::create_dir(root.path().join("node")).unwrap();
     assert_eq!(
-        probe(launch_files(root.path()), None, None).installed(AgentId::Claude),
+        probe(launch_files(root.path()), None, None).installed(AgentId::CLAUDE),
         Ok(false)
     );
 }
@@ -233,7 +233,7 @@ mod when_the_path_cannot_be_read {
         std::fs::set_permissions(&sealed, std::fs::Permissions::from_mode(0o000)).unwrap();
         // Root is refused nothing, so on such a host there is no failure to see.
         let enforced = std::fs::read_dir(&sealed).is_err();
-        let answer = probe(launch_files(&sealed), None, None).installed(AgentId::Claude);
+        let answer = probe(launch_files(&sealed), None, None).installed(AgentId::CLAUDE);
         // Restore before asserting so the temporary directory can be removed.
         std::fs::set_permissions(&sealed, std::fs::Permissions::from_mode(0o700)).unwrap();
         if enforced {
@@ -248,7 +248,7 @@ fn nowhere_to_look_for_a_credentials_file_is_not_the_same_as_not_finding_one() {
     // and with the keychain the only source left, a host without one has
     // nothing to answer from.
     assert_eq!(
-        agent_probe(AgentId::Claude, None, None, None, None).authenticated(AgentId::Claude),
+        agent_probe(AgentId::CLAUDE, None, None, None, None).authenticated(AgentId::CLAUDE),
         Err(ProbeFailure::NothingToAsk)
     );
 }
@@ -257,18 +257,18 @@ fn nowhere_to_look_for_a_credentials_file_is_not_the_same_as_not_finding_one() {
 fn an_agent_this_server_knows_nothing_about_is_a_question_it_cannot_answer() {
     // Not a no: reporting "signed out" for an agent whose sources were never
     // resolved would send someone to sign in to something already signed in.
-    let claude_only = agent_probe(AgentId::Claude, None, None, Some("key"), None);
+    let claude_only = agent_probe(AgentId::CLAUDE, None, None, Some("key"), None);
     assert_eq!(
-        claude_only.authenticated(AgentId::Codex),
+        claude_only.authenticated(AgentId::CODEX),
         Err(ProbeFailure::NothingToAsk)
     );
     // Installation answers the same way, for the same reason: nothing was
     // resolved for this agent, so there is nothing here to have looked at.
     assert_eq!(
-        claude_only.installed(AgentId::Codex),
+        claude_only.installed(AgentId::CODEX),
         Err(ProbeFailure::NothingToAsk)
     );
-    assert!(!claude_only.configured(AgentId::Codex));
+    assert!(!claude_only.configured(AgentId::CODEX));
 }
 
 #[test]
@@ -282,21 +282,21 @@ fn a_sign_in_kept_where_only_the_agent_can_read_it_is_still_a_sign_in() {
     let root = TempDir::new().unwrap();
     assert_eq!(
         agent_probe(
-            AgentId::Codex,
+            AgentId::CODEX,
             launch_files(root.path()),
             Some(&credentials),
             None,
             Some(signed_in),
         )
-        .authenticated(AgentId::Codex),
+        .authenticated(AgentId::CODEX),
         Ok(true),
         "no file, no environment credential, and a store that says yes"
     );
     // The file still settles it on its own, without the agent being started.
     std::fs::write(&credentials, b"{\"tokens\":{\"id\":\"x\"}}").unwrap();
     assert_eq!(
-        agent_probe(AgentId::Codex, None, Some(&credentials), None, None)
-            .authenticated(AgentId::Codex),
+        agent_probe(AgentId::CODEX, None, Some(&credentials), None, None)
+            .authenticated(AgentId::CODEX),
         Ok(true)
     );
 }
@@ -309,13 +309,13 @@ fn an_agent_with_no_launch_configured_has_no_copy_of_itself_to_ask() {
     let config = TempDir::new().unwrap();
     assert_eq!(
         agent_probe(
-            AgentId::Codex,
+            AgentId::CODEX,
             None,
             Some(&config.path().join("auth.json")),
             None,
             Some(codex::sign_in),
         )
-        .authenticated(AgentId::Codex),
+        .authenticated(AgentId::CODEX),
         Err(ProbeFailure::NothingToAsk)
     );
     // Nothing was started to find that out: the answer comes from there being
@@ -336,7 +336,7 @@ fn the_probe_this_server_really_builds_asks_codex_about_its_own_store() {
     let probe = LocalAgentProbe::from_environment(HashMap::new(), no_credentials());
     let store = probe
         .sign_in
-        .get(&AgentId::Codex)
+        .get(&AgentId::CODEX)
         .and_then(|sign_in| sign_in.vendor_store)
         .expect("Codex keeps a sign-in its own file cannot account for");
     let root = TempDir::new().unwrap();
@@ -368,7 +368,7 @@ fn a_credentials_file_settles_the_question_before_the_keychain_is_asked() {
     )
     .unwrap();
     assert_eq!(
-        probe(None, Some(config.path()), None).authenticated(AgentId::Claude),
+        probe(None, Some(config.path()), None).authenticated(AgentId::CLAUDE),
         Ok(true)
     );
 }
@@ -378,7 +378,7 @@ fn a_credentials_file_settles_the_question_before_the_keychain_is_asked() {
 fn readiness_and_launch_agree_on_every_canonical_source_state() {
     for (answer, readiness, launch) in [
         (
-            Ok(Some((AgentId::Claude, "present".into()))),
+            Ok(Some((AgentId::CLAUDE, "present".into()))),
             Ok(true),
             Ok(true),
         ),
@@ -399,7 +399,7 @@ fn readiness_and_launch_agree_on_every_canonical_source_state() {
             launch_files: HashMap::new(),
             credentials: Arc::new(Credentials(answer)),
             sign_in: HashMap::from([(
-                AgentId::Claude,
+                AgentId::CLAUDE,
                 SignIn {
                     credentials: None,
                     vendor_store: Some(signed_in),
@@ -407,9 +407,9 @@ fn readiness_and_launch_agree_on_every_canonical_source_state() {
                 },
             )]),
         };
-        assert_eq!(probe.authenticated(AgentId::Claude), readiness);
+        assert_eq!(probe.authenticated(AgentId::CLAUDE), readiness);
         assert_eq!(
-            credential_environment(AgentId::Claude, BTreeMap::new(), &source)
+            credential_environment(AgentId::CLAUDE, BTreeMap::new(), &source)
                 .map(|environment| environment.contains_key(OsStr::new("ANTHROPIC_API_KEY"))),
             launch
         );
@@ -426,7 +426,7 @@ fn readiness_and_agent_start_read_one_substituted_credential_port() {
 
     impl AgentCredentialSource for Shared {
         fn read(&self, agent: AgentId) -> Result<Option<AgentCredential>, AgentCredentialFailure> {
-            assert_eq!(agent, AgentId::Claude);
+            assert_eq!(agent, AgentId::CLAUDE);
             self.reads.fetch_add(1, Ordering::SeqCst);
             AgentCredential::new(AgentCredentialKind::ApiKey, self.secret.clone())
                 .map(Some)
@@ -442,7 +442,7 @@ fn readiness_and_agent_start_read_one_substituted_credential_port() {
         launch_files: HashMap::new(),
         credentials: source.clone(),
         sign_in: HashMap::from([(
-            AgentId::Claude,
+            AgentId::CLAUDE,
             SignIn {
                 credentials: None,
                 vendor_store: None,
@@ -451,9 +451,9 @@ fn readiness_and_agent_start_read_one_substituted_credential_port() {
         )]),
     };
 
-    assert_eq!(probe.authenticated(AgentId::Claude), Ok(true));
+    assert_eq!(probe.authenticated(AgentId::CLAUDE), Ok(true));
     let environment =
-        credential_environment(AgentId::Claude, BTreeMap::new(), source.as_ref()).unwrap();
+        credential_environment(AgentId::CLAUDE, BTreeMap::new(), source.as_ref()).unwrap();
     assert_eq!(
         environment
             .get(OsStr::new("ANTHROPIC_API_KEY"))
@@ -468,7 +468,7 @@ fn readiness_and_agent_start_read_one_substituted_credential_port() {
 fn an_api_key_in_the_environment_answers_before_anything_is_looked_at() {
     // A machine account signs in this way; no file and no keychain is consulted.
     assert_eq!(
-        probe(None, None, Some("key")).authenticated(AgentId::Claude),
+        probe(None, None, Some("key")).authenticated(AgentId::CLAUDE),
         Ok(true)
     );
 }
@@ -484,7 +484,7 @@ mod without_a_keychain {
     fn a_host_with_no_keychain_answers_from_the_file_and_the_environment_alone() {
         let config = TempDir::new().unwrap();
         assert_eq!(
-            probe(None, Some(config.path()), None).authenticated(AgentId::Claude),
+            probe(None, Some(config.path()), None).authenticated(AgentId::CLAUDE),
             Ok(false)
         );
     }
@@ -492,7 +492,7 @@ mod without_a_keychain {
     #[test]
     fn with_nowhere_to_look_at_all_the_answer_is_undetermined_rather_than_no() {
         assert_eq!(
-            probe(None, None, None).authenticated(AgentId::Claude),
+            probe(None, None, None).authenticated(AgentId::CLAUDE),
             Err(ProbeFailure::NothingToAsk)
         );
     }
@@ -506,9 +506,9 @@ fn an_agent_composition_resolved_nothing_for_is_one_with_nothing_to_launch() {
     let root = TempDir::new().unwrap();
     install(root.path());
     let configured = probe(launch_files(root.path()), None, None);
-    assert!(configured.configured(AgentId::Claude));
-    assert!(!configured.configured(AgentId::Codex));
-    assert!(!probe(None, None, None).configured(AgentId::Claude));
+    assert!(configured.configured(AgentId::CLAUDE));
+    assert!(!configured.configured(AgentId::CODEX));
+    assert!(!probe(None, None, None).configured(AgentId::CLAUDE));
 }
 
 #[test]
@@ -516,21 +516,21 @@ fn the_credentials_file_version_moves_when_the_person_signs_in_again() {
     let home = tempfile::TempDir::new().unwrap();
     let file = home.path().join(".credentials.json");
     std::fs::write(&file, b"{\"token\":\"a\"}").unwrap();
-    let probe = agent_probe(AgentId::Codex, None, Some(&file), None, None);
-    let before = probe.sign_in_version(AgentId::Codex).unwrap();
+    let probe = agent_probe(AgentId::CODEX, None, Some(&file), None, None);
+    let before = probe.sign_in_version(AgentId::CODEX).unwrap();
     std::fs::write(&file, b"{\"token\":\"new\"}").unwrap();
-    assert_ne!(probe.sign_in_version(AgentId::Codex).unwrap(), before);
+    assert_ne!(probe.sign_in_version(AgentId::CODEX).unwrap(), before);
     std::fs::remove_file(&file).unwrap();
-    assert_eq!(probe.sign_in_version(AgentId::Codex), None);
+    assert_eq!(probe.sign_in_version(AgentId::CODEX), None);
 }
 
 #[test]
 fn a_credential_nessa_stores_is_versioned_by_its_digest() {
-    let first = agent_probe(AgentId::Claude, None, None, Some("one"), None)
-        .sign_in_version(AgentId::Claude)
+    let first = agent_probe(AgentId::CLAUDE, None, None, Some("one"), None)
+        .sign_in_version(AgentId::CLAUDE)
         .unwrap();
-    let second = agent_probe(AgentId::Claude, None, None, Some("two"), None)
-        .sign_in_version(AgentId::Claude)
+    let second = agent_probe(AgentId::CLAUDE, None, None, Some("two"), None)
+        .sign_in_version(AgentId::CLAUDE)
         .unwrap();
     assert_ne!(first, second);
     assert!(!format!("{first:?}").contains("one"));

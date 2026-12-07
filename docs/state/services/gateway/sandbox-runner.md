@@ -107,6 +107,12 @@ stateDiagram-v2
 | Dialing | grace spent | — | Dialing | kill every run |
 | Adopted | a command on any other connection | — | Adopted | dropped |
 
+The backoff between dials doubles from 250 ms to 30 s and starts over only
+when a connection is adopted. A connection that says hello and is refused,
+or one that only hears a keepalive, counts as a failed dial, so a runner the
+leader keeps refusing slows down the same way as one that cannot connect
+(`Dials` in `infrastructure/leader_socket.rs`).
+
 ## Runs
 
 | Run | Event | Guard | Next | Effect |

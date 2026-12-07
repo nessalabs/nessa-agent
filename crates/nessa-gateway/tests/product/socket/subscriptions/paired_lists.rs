@@ -17,7 +17,7 @@ async fn stored_row(fixture: &SubscriptionFixture, at: u64, shared: bool) -> Con
         .metadata
         .create(
             Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "fixture".into(), "seed".into(), 1)
-.unwrap(), AgentId::Claude, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask),
+.unwrap(), AgentId::CLAUDE, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask),
         )
         .await
         .unwrap();
@@ -183,7 +183,7 @@ async fn paired_lists_keep_channel_ids_without_widening_their_scope() {
                             made: false,
                         },
                         defaults: ChannelDefaults {
-                            agent: AgentId::Claude,
+                            agent: AgentId::CLAUDE,
                             model: ConversationModelId::new("test").unwrap(),
                             mode: ConversationApprovalMode::Ask,
                         },

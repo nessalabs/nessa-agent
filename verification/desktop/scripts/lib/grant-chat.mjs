@@ -7,13 +7,25 @@ function samePeerKey(left, right) {
   )
 }
 
-export async function grantChat(follower, grantor, id, enrolled) {
+export function grantChat(follower, grantor, id, enrolled, options) {
+  return grantChats(follower, grantor, [id], enrolled, options)
+}
+
+export async function grantChats(
+  follower,
+  grantor,
+  ids,
+  enrolled,
+  { afterEnrollment, waitMs = 45_000 } = {},
+) {
   const created = await grantor.client.pairing.create({ enrollee: "gateway" })
   const joined = await follower.peer.enroll({
     address: grantor.address,
     code: created.code,
+    ...(grantor.relay ? { relay: grantor.relay } : {}),
   })
   enrolled.peerKey = joined.peerKey
+  await afterEnrollment?.()
   let claimed
   for (let tries = 0; tries < 40 && !claimed; tries += 1) {
     claimed = (await grantor.client.pairing.status(created.status.invitationId))
@@ -32,7 +44,7 @@ export async function grantChat(follower, grantor, id, enrolled) {
       samePeerKey(item.peerKey, enrolled.peerKey),
     )
     return found?.phase === "active" && found.credentialId ? found : null
-  }, 45_000)
+  }, waitMs)
   if (!peer?.credentialId) {
     const found = (await follower.peer.list()).items.find((item) =>
       samePeerKey(item.peerKey, enrolled.peerKey),
@@ -41,16 +53,25 @@ export async function grantChat(follower, grantor, id, enrolled) {
       `the follower has no credential for the grantor (${found?.phase ?? "absent"})`,
     )
   }
-  await grantor.client.conversation.share(id, peer.credentialId, ["read"])
+  for (const id of ids)
+    await grantor.client.conversation.share(id, peer.credentialId, ["read"])
   await follower.peer.follow({
     peerKey: peer.peerKey,
-    conversations: [id],
+    conversations: ids,
     keepBytes: 268435456,
   })
   const listed = await waitFor(async () => {
     const { conversations } = await follower.conversation.list({})
-    return conversations.some((each) => each.conversationId === id) ? id : null
-  }, 45_000)
-  if (!listed) throw new Error("the granted chat never joined the follower's list")
+    const held = new Set(conversations.map((row) => row.conversationId))
+    return ids.every((id) => held.has(id))
+  }, waitMs)
+  if (!listed) {
+    const current = (await follower.peer.list()).items.find((item) =>
+      samePeerKey(item.peerKey, enrolled.peerKey),
+    )
+    throw new Error(
+      `the granted chat never joined the follower's list (peer ${current?.phase ?? "absent"}, sync ${current?.sync?.state ?? "unknown"})`,
+    )
+  }
   return peer.credentialId
 }

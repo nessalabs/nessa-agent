@@ -30,6 +30,7 @@ fn record(id: &str) -> BackgroundRecord {
 fn outcome() -> TaskOutcome {
     TaskOutcome {
         cause: TaskCause::Exited,
+        ran_in: crate::domain::TaskPlace::Local,
         scope: Some(1),
         process: Some(2),
         os_pid: Some(3),

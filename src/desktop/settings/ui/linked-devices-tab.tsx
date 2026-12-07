@@ -44,7 +44,7 @@ import {
   type LinkedDevice,
   type LinkedDevicesEvent,
   type LinkedDevicesState,
-  type OpenCode,
+  type ShownCode,
   type WaitingDevice,
 } from "../model/linked-devices"
 import { FoundSetting } from "./settings-controls"
@@ -428,7 +428,7 @@ function PairingDialog({
 }: {
   state: LinkedDevicesState
   dispatch: Dispatch
-  shown: OpenCode | null
+  shown: ShownCode | null
   notice: ReactNode
   onClose: () => void
   onReturnFocus: () => void

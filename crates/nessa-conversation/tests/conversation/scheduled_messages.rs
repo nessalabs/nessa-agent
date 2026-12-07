@@ -2196,7 +2196,7 @@ async fn a_model_request_records_absence_even_without_a_committed_session() {
                 1,
             )
             .unwrap(),
-            Some(nessa_protocol::agents::AgentId::Claude),
+            Some(nessa_protocol::agents::AgentId::CLAUDE),
             ConversationModelId::new("opus").unwrap(),
             ConversationApprovalMode::Ask,
         )

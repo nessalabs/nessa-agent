@@ -174,7 +174,7 @@ mod tests {
     #[test]
     fn the_same_source_returns_a_stage_and_instance_scoped_api_key() {
         let source = source(Ok(Some(b"secret".to_vec())));
-        let credential = source.read(AgentId::Claude).unwrap().unwrap();
+        let credential = source.read(AgentId::CLAUDE).unwrap().unwrap();
         assert_eq!(credential.kind(), AgentCredentialKind::ApiKey);
         assert_eq!(credential.expose(), "secret");
         assert_eq!(
@@ -192,12 +192,12 @@ mod tests {
             AgentCredentialFailure::Invalid,
         ] {
             assert_eq!(
-                source(Err(failure)).read(AgentId::Claude).err(),
+                source(Err(failure)).read(AgentId::CLAUDE).err(),
                 Some(failure)
             );
         }
         assert_eq!(
-            source(Ok(Some(Vec::new()))).read(AgentId::Claude).err(),
+            source(Ok(Some(Vec::new()))).read(AgentId::CLAUDE).err(),
             Some(AgentCredentialFailure::Invalid)
         );
     }
@@ -222,7 +222,7 @@ mod tests {
             namespace,
         };
 
-        let answer = source.read(AgentId::Claude);
+        let answer = source.read(AgentId::CLAUDE);
         delete_generic_password(&ITEMS.service, &account).unwrap();
 
         let credential = answer.unwrap().unwrap();

@@ -271,7 +271,7 @@ impl LeaderSandboxes {
             clock: wall_clock(),
             audit: Arc::new(MeteredAudit::new(
                 audit.clone(),
-                meter,
+                meter.clone(),
                 provider.capabilities().kind,
                 wall_clock(),
             )),
@@ -279,17 +279,20 @@ impl LeaderSandboxes {
         controller
             .acquire()
             .map_err(|error| failed("acquire")(format!("{error:?}")))?;
-        let admission = Arc::new(RunnerAdmission::new(
-            controller.clone(),
-            Arc::new(SecretWorkloadIssuer::new(secrets)),
-            AdoptionConfig {
-                proxy: placed
-                    .model_egress
-                    .clone()
-                    .unwrap_or_else(|| NO_MODEL_EGRESS.to_owned()),
-                idle_report_ms: 30_000,
-            },
-        ));
+        let admission = Arc::new(
+            RunnerAdmission::new(
+                controller.clone(),
+                Arc::new(SecretWorkloadIssuer::new(secrets)),
+                AdoptionConfig {
+                    proxy: placed
+                        .model_egress
+                        .clone()
+                        .unwrap_or_else(|| NO_MODEL_EGRESS.to_owned()),
+                    idle_report_ms: 30_000,
+                },
+            )
+            .metered(meter, provider.capabilities().kind),
+        );
         let run_defaults = RunTiming::default();
         let runs = SandboxRuns::new(
             controller.clone(),
@@ -460,14 +463,14 @@ impl Placed {
                     model_egress: model_egress.clone(),
                 })
             }
-            SandboxProviderConfig::Ec2(ec2) => {
-                let hosted = super::hosted::compose(config, ec2, secrets)?;
+            SandboxProviderConfig::Hosted(settings) => {
+                let hosted = super::hosted::compose(config, settings, secrets)?;
                 Ok(Self {
                     provider: hosted.provider.clone(),
                     uploads: hosted.uploads.clone(),
                     template: hosted.template.clone(),
-                    timing: ec2.timing,
-                    mcp_stand_in: PathBuf::from(nessa_protocol::mcp_stand_in::IMAGE_PATH),
+                    timing: settings.timing,
+                    mcp_stand_in: settings.mcp_stand_in.clone(),
                     hosted: Some(hosted),
                     model_egress: None,
                 })

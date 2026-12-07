@@ -213,9 +213,9 @@ fn the_store_is_asked_about_the_current_preferred_release() {
 
 #[test]
 fn installed_arguments_are_agent_specific() {
-    assert_eq!(installed_arguments(AgentId::Opencode), ["acp"]);
-    assert!(installed_arguments(AgentId::Claude).is_empty());
-    assert!(installed_arguments(AgentId::Codex).is_empty());
+    assert_eq!(installed_arguments(AgentId::OPENCODE), ["acp"]);
+    assert!(installed_arguments(AgentId::CLAUDE).is_empty());
+    assert!(installed_arguments(AgentId::CODEX).is_empty());
 }
 
 #[test]

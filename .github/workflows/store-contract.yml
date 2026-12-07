@@ -62,7 +62,7 @@ jobs:
       - name: Build the tenancy race example
         run: cargo build -p nessa-postgres --example tenancy_chaos
       - name: Run the two-replica check
-        run: node verification/desktop/scripts/two-replica.mjs --only leaderKill,leaderKillMidSave,leaderRelay,leaderZombie,hostedFailover,schemaRefusal,hostedRestore,sandboxRootImport,tenancyRace,secretsFailover,sandboxAdopt,twoOrgIsolation,orgRetire --rounds 3 --out "${{ runner.temp }}/two-replica.json"
+        run: node verification/desktop/scripts/two-replica.mjs --only leaderKill,leaderKillMidSave,leaderRelay,leaderZombie,hostedFailover,schemaRefusal,hostedRestore,sandboxRootImport,sandboxHostedBoat,tenancyRace,secretsFailover,sandboxAdopt,twoOrgIsolation,orgRetire --rounds 3 --out "${{ runner.temp }}/two-replica.json"
         timeout-minutes: 10
       - name: Run sandbox chaos on two replicas
         run: node verification/desktop/scripts/enterprise-chaos.mjs --only leaderKill,sandboxCrash,runnerZombie,lostStart --waves 12 --seed "${{ github.run_number }}" --out "${{ runner.temp }}/sandbox-chaos.json"

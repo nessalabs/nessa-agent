@@ -48,6 +48,7 @@ fn description(agent: &AgentDescriptor) -> AgentDescription {
             .iter()
             .map(|app| (*app).into())
             .collect(),
+        composer_default_model: agent.composer_default_model.map(Into::into),
         bundled_entry: agent
             .launch
             .bundled

@@ -89,7 +89,7 @@ fn claude_limit(
     let meta = observed.and_then(|observed| observed.reported.as_ref());
     if error_kind == Some("billing_error") || error_kind == Some("account_on_hold") {
         return Some(UsageLimit::user_action(
-            UsageLimitProvider::of(nessa_types::agents::AgentId::Claude),
+            UsageLimitProvider::of(nessa_types::agents::AgentId::CLAUDE),
             UsageLimitKind::Unspecified,
             diagnostic,
         ));
@@ -106,7 +106,7 @@ fn claude_limit(
         .any(|prefix| message.starts_with(prefix))
     {
         return Some(UsageLimit::user_action(
-            UsageLimitProvider::of(nessa_types::agents::AgentId::Claude),
+            UsageLimitProvider::of(nessa_types::agents::AgentId::CLAUDE),
             UsageLimitKind::Unspecified,
             diagnostic,
         ));
@@ -123,14 +123,14 @@ fn claude_limit(
 fn merge_claude(meta: Option<&Value>, diagnostic: Option<ProviderDiagnostic>) -> UsageLimit {
     let Some(meta) = meta else {
         return UsageLimit::unknown(
-            UsageLimitProvider::of(nessa_types::agents::AgentId::Claude),
+            UsageLimitProvider::of(nessa_types::agents::AgentId::CLAUDE),
             UsageLimitKind::Unspecified,
             diagnostic,
         );
     };
     if user_action_meta(meta) {
         return UsageLimit::user_action(
-            UsageLimitProvider::of(nessa_types::agents::AgentId::Claude),
+            UsageLimitProvider::of(nessa_types::agents::AgentId::CLAUDE),
             kind_of(meta.get("rateLimitType").and_then(Value::as_str)),
             diagnostic,
         );
@@ -151,7 +151,7 @@ fn merge_claude(meta: Option<&Value>, diagnostic: Option<ProviderDiagnostic>) ->
         .collect();
     if let Some((kind, resets_at_ms)) = parsed.into_iter().max_by_key(|(_, instant)| *instant) {
         return UsageLimit::timed_reset(
-            UsageLimitProvider::of(nessa_types::agents::AgentId::Claude),
+            UsageLimitProvider::of(nessa_types::agents::AgentId::CLAUDE),
             kind,
             resets_at_ms,
             diagnostic,
@@ -161,13 +161,13 @@ fn merge_claude(meta: Option<&Value>, diagnostic: Option<ProviderDiagnostic>) ->
         || meta.get("overageStatus").and_then(Value::as_str) == Some("rejected")
     {
         return UsageLimit::unknown(
-            UsageLimitProvider::of(nessa_types::agents::AgentId::Claude),
+            UsageLimitProvider::of(nessa_types::agents::AgentId::CLAUDE),
             kind_of(meta.get("rateLimitType").and_then(Value::as_str)),
             diagnostic,
         );
     }
     UsageLimit::unknown(
-        UsageLimitProvider::of(nessa_types::agents::AgentId::Claude),
+        UsageLimitProvider::of(nessa_types::agents::AgentId::CLAUDE),
         UsageLimitKind::Unspecified,
         diagnostic,
     )

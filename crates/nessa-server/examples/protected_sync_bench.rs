@@ -1057,7 +1057,7 @@ fn seed(
                     1,
                 )
                 .unwrap(),
-                AgentId::Claude,
+                AgentId::CLAUDE,
                 ConversationModelId::new("claude-sonnet-5").unwrap(),
                 ConversationApprovalMode::Ask,
             ))

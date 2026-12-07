@@ -1,5 +1,10 @@
 import catalog from "../../../crates/nessa-sdk/data/models.json"
-import { agentForCatalogProvider, type AgentId } from "../../onboarding/model/onboarding"
+import {
+  agentChoice,
+  agentForCatalogProvider,
+  agentChoices,
+  type AgentId,
+} from "../../onboarding/model/onboarding"
 
 /**
  * What the composer offers: the SDK's model catalog, grouped by provider, and
@@ -26,13 +31,14 @@ export interface ComposerProvider {
 const providerLabels: Record<string, string> = {
   anthropic: "Anthropic",
   openai: "OpenAI",
-  opencode: "OpenCode",
-  kiro: "Kiro",
 }
 
-/** Names a provider for people; an unlisted one is shown by its id. */
+/** Names a provider for people: a model provider by its own name, an agent's
+ * catalog provider by the agent's described name, any other by its id. */
 export function providerLabel(id: string): string {
-  return Object.hasOwn(providerLabels, id) ? providerLabels[id] : id
+  if (Object.hasOwn(providerLabels, id)) return providerLabels[id]
+  const agent = agentForCatalogProvider(id)
+  return (agent === undefined ? undefined : agentChoice(agent)?.name) ?? id
 }
 
 /** The agent whose mark stands for a catalog provider, if nessa runs one for it. */
@@ -57,20 +63,27 @@ export function groupByProvider(models: readonly ComposerModel[]): ComposerProvi
 }
 
 export const composerModels: readonly ComposerModel[] = catalog.models
-export const composerProviders = groupByProvider(composerModels)
+/** The catalog grouped by provider, labelled as the agents are described now. */
+export function composerProviders(): ComposerProvider[] {
+  return groupByProvider(composerModels)
+}
 
 /** A catalogue model by its id alone, as a source names a model it was asked for. */
 export function composerModelById(modelId: string): ComposerModel | undefined {
   return composerModels.find((model) => model.modelId === modelId)
 }
 
-/** Opens on Claude Opus 5 when the catalog has it, otherwise its first model. */
+/** Opens on the model the first agent setup offers runs by default, when the
+ * list has it, otherwise on the list's first model. */
 export function defaultComposerModel(
   models: readonly ComposerModel[],
 ): ComposerModel | undefined {
+  const offered = agentChoices().find((choice) => choice.offeredAtSetup)?.description
   return (
     models.find(
-      (model) => model.provider === "anthropic" && model.modelId === "claude-opus-5",
+      (model) =>
+        model.provider === offered?.catalogProvider &&
+        model.modelId === offered.composerDefaultModel,
     ) ?? models[0]
   )
 }

@@ -309,6 +309,42 @@ fn offline_catalogue_reads_saved_scope_and_bounded_pages() {
         second.manifest.key.id.as_str()
     );
     assert_eq!(first_page.next(), Some(&second.manifest.key));
+    super::catalogue_rows::PAYLOAD_READS.with(|count| count.set(0));
+    let found = cache
+        .retained_catalogue_entry(
+            scope.receiver(),
+            scope.origin(),
+            scope.stream(),
+            &second.manifest.key.id,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.manifest(), &second.manifest);
+    assert_eq!(found.metadata(), first_page.entries()[1].metadata());
+    assert_eq!(
+        super::catalogue_rows::PAYLOAD_READS.with(|count| count.get()),
+        1
+    );
+    let deleted = cache
+        .retained_catalogue_entry(
+            scope.receiver(),
+            scope.origin(),
+            scope.stream(),
+            &third.manifest.key.id,
+        )
+        .unwrap()
+        .unwrap();
+    assert!(deleted.manifest().deleted);
+    assert!(deleted.metadata().is_none());
+    assert!(cache
+        .retained_catalogue_entry(
+            &id("other-receiver"),
+            scope.origin(),
+            scope.stream(),
+            &second.manifest.key.id
+        )
+        .unwrap()
+        .is_none());
     let last = cache
         .retained_catalogue_page(
             scope.receiver(),

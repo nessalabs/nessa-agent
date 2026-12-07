@@ -13,7 +13,7 @@ fn parts(folder: ChannelFolder) -> ChannelParts {
         name: ChannelName::new("design-review").unwrap(),
         folder,
         defaults: ChannelDefaults {
-            agent: AgentId::Codex,
+            agent: AgentId::CODEX,
             model: ConversationModelId::new("gpt-5.6-terra").unwrap(),
             mode: ConversationApprovalMode::Auto,
         },

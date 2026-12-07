@@ -62,7 +62,7 @@ pub(crate) fn spec() -> AgentLaunchSpec {
 }
 
 pub(crate) const KIND: super::SandboxKind = super::SandboxKind {
-    agent: AgentId::Claude,
+    agent: AgentId::CLAUDE,
     provider: EgressProvider::Anthropic,
     spec,
 };

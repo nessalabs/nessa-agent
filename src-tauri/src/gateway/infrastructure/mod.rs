@@ -45,7 +45,6 @@
 //!
 //! ```text
 //! bundled windows -> commands authorization -> Gateway startup / endpoint / credential access
-//!                    -> Claude configuration directory -> one re-registration
 //! desktop window  -> commands authorization -> endpoint / credential access, once ready
 //! Gateway -> native manager -> published runtime -> control -> launchd
 //!                    -> unpublished runtime -> launchd on the bundle, staging after the accepted plan
@@ -77,10 +76,9 @@ mod selection;
 mod unsupported;
 pub use commands::{
     __cmd__gateway_startup, __cmd__retry_gateway_startup, __cmd__runtime_copy,
-    __cmd__set_claude_configuration_directory, __tauri_command_name_gateway_startup,
-    __tauri_command_name_retry_gateway_startup, __tauri_command_name_runtime_copy,
-    __tauri_command_name_set_claude_configuration_directory, gateway_startup,
-    retry_gateway_startup, runtime_copy, set_claude_configuration_directory, startup_events,
+    __tauri_command_name_gateway_startup, __tauri_command_name_retry_gateway_startup,
+    __tauri_command_name_runtime_copy, gateway_startup, retry_gateway_startup, runtime_copy,
+    startup_events,
 };
 pub(crate) use commands::{desktop_startup_wait, GatewayReader, GatewayUnread};
 pub use selection::{

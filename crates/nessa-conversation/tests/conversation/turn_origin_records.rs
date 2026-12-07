@@ -66,7 +66,7 @@ async fn conversation() -> Fixture {
     *provider.finish_audit.lock().unwrap() = Some(audit.clone());
     let agents = ConversationAgents::new(
         HashMap::from([(
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationAgent {
                 workspace: None,
                 provider: Arc::new(Provider::new(provider.clone())),
@@ -77,7 +77,7 @@ async fn conversation() -> Fixture {
                     nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )]),
-        AgentId::Claude,
+        AgentId::CLAUDE,
     )
     .unwrap();
     let service = ConversationService::new(

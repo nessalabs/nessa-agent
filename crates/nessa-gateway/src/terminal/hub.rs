@@ -1,12 +1,13 @@
 //! The person's terminals and the rules for several views of one: who owns
 //! the size, which views are attached, and who hears the list.
 use super::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use tokio::sync::{mpsc, watch};
 
+mod apply;
 mod resume;
 
 /// The engine side of a terminal: reserved while its program starts, with
@@ -17,9 +18,12 @@ enum Process {
 }
 
 impl Process {
-    fn send(&mut self, command: EngineCommand) {
+    fn send(&mut self, command: EngineCommand) -> Result<(), TerminalError> {
         match self {
-            Self::Starting(waiting) => waiting.push(command),
+            Self::Starting(waiting) => {
+                waiting.push(command);
+                Ok(())
+            }
             Self::Started(running) => running.send(command),
         }
     }
@@ -47,6 +51,55 @@ struct Hub {
     /// Set while the box service puts this gateway to sleep: no terminal
     /// opens until it is reopened.
     closed: bool,
+    omitted: HashSet<String>,
+    unresolved_resume_clears: HashSet<String>,
+    /// Restores whose open has not committed. Lane callbacks for these ids
+    /// wait here instead of taking the resume lock the open no longer holds.
+    restoring: HashSet<String>,
+    deferred: Vec<(String, DeferredDuringRestore)>,
+}
+
+#[derive(Clone)]
+enum DeferredDuringRestore {
+    Resume(ResumeChange),
+    ResumeClear {
+        epoch: u64,
+        token: u64,
+    },
+    Ended {
+        status: Option<i32>,
+        program_status: Option<ProgramStatus>,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RestoreOpen {
+    Started,
+    Unavailable,
+    Failed,
+}
+
+/// Clears a restoration if the open unwinds before its lane job runs, and
+/// wakes a settings change that is waiting for that open to finish.
+struct Restoration<'a> {
+    hub: &'a TerminalHub,
+    id: String,
+}
+
+impl Drop for Restoration<'_> {
+    fn drop(&mut self) {
+        let removed = self.hub.lock().restoring.remove(&self.id);
+        if removed {
+            if let Some(resume) = &self.hub.resume {
+                resume.wake.notify_all();
+            }
+        }
+    }
+}
+
+struct QueuedOutput {
+    bytes: usize,
+    saturated: HashSet<ViewKey>,
 }
 
 /// What keeps programs across restarts (OSC 7577): where records and
@@ -56,37 +109,246 @@ pub struct ResumeParts {
     pub processes: Arc<dyn Processes>,
 }
 
+struct ResumeBody {
+    settings: ResumeSettings,
+    phase: ResumePhase,
+    pending: HashMap<String, ResumePending>,
+    /// Set as the gateway stops. It is not a phase: stopping does not turn
+    /// resume off and does not delete files. A transition that has not
+    /// entered yet does not forget a record because the process is exiting.
+    frozen: bool,
+    owner: Option<std::thread::ThreadId>,
+    depth: u32,
+}
+
 struct Resume {
     store: Arc<dyn ResumeStore>,
     processes: Arc<dyn Processes>,
-    settings: Mutex<ResumeSettings>,
-    /// Set as the gateway stops: from then on nothing kept is forgotten,
-    /// since its programs end because the gateway does, not because the
-    /// person ended them.
-    frozen: AtomicBool,
-    /// Held across "is it still open" and the write that follows, so a
-    /// terminal closed meanwhile never has a record written after its
-    /// close forgot it.
-    writing: Mutex<()>,
+    /// One lock for the resume record. A second transition waits until this
+    /// one commits. The same thread can re-enter.
+    body: Mutex<ResumeBody>,
+    wake: Condvar,
+    /// Runs once after a restore has listed the saved ids and before it
+    /// takes the lock, so a test can forget or disable in that gap.
+    #[cfg(test)]
+    resume_window: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// Runs once after a restore has re-read a record and before that
+    /// record's command is launched, while the admission still holds the lock.
+    #[cfg(test)]
+    admission_window: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
+
+/// Held for one resume transition, including a re-entry on the same thread.
+pub(crate) struct ResumeHold<'a> {
+    resume: &'a Resume,
+}
+
+impl Drop for ResumeHold<'_> {
+    fn drop(&mut self) {
+        let mut body = self
+            .resume
+            .body
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        body.depth = body.depth.saturating_sub(1);
+        if body.depth == 0 {
+            body.owner = None;
+            self.resume.wake.notify_all();
+        }
+    }
 }
 
 impl Resume {
-    fn settings(&self) -> ResumeSettings {
-        self.settings
-            .lock()
-            .map(|settings| settings.clone())
-            .unwrap_or_default()
-    }
-
-    fn writing(&self) -> std::sync::MutexGuard<'_, ()> {
-        self.writing
+    fn body(&self) -> std::sync::MutexGuard<'_, ResumeBody> {
+        self.body
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn forget(&self, id: &str) {
-        if let Err(error) = self.store.remove(id) {
-            tracing::warn!(target: "nessa::terminal", terminal = %id, %error, "resume record not forgotten");
+    /// The one resume lock. A caller that does not already hold it waits.
+    fn hold(&self) -> ResumeHold<'_> {
+        let id = std::thread::current().id();
+        let mut body = self.body();
+        while body.depth > 0 && body.owner != Some(id) {
+            body = self
+                .wake
+                .wait(body)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+        body.owner = Some(id);
+        body.depth += 1;
+        drop(body);
+        ResumeHold { resume: self }
+    }
+
+    fn settings(&self) -> ResumeSettings {
+        self.body().settings.clone()
+    }
+
+    fn phase(&self) -> ResumePhase {
+        self.body().phase.clone()
+    }
+
+    fn frozen(&self) -> bool {
+        self.body().frozen
+    }
+
+    fn held_by_current_thread(&self) -> bool {
+        let body = self.body();
+        body.depth > 0 && body.owner == Some(std::thread::current().id())
+    }
+
+    fn set_frozen(&self, frozen: bool) {
+        self.body().frozen = frozen;
+    }
+
+    fn pending_map(&self) -> HashMap<String, ResumePending> {
+        self.body().pending.clone()
+    }
+
+    fn pending_of(&self, id: &str) -> Option<ResumePending> {
+        self.body().pending.get(id).cloned()
+    }
+
+    fn pending_entries(&self) -> Vec<(String, ResumePending)> {
+        self.body()
+            .pending
+            .iter()
+            .map(|(id, pending)| (id.clone(), pending.clone()))
+            .collect()
+    }
+
+    fn pending_list(pending: &HashMap<String, ResumePending>) -> Vec<PendingEntry> {
+        let mut entries: Vec<PendingEntry> = pending
+            .iter()
+            .map(|(id, pending)| PendingEntry {
+                id: id.clone(),
+                pending: pending.clone(),
+            })
+            .collect();
+        entries.sort_by(|left, right| left.id.cmp(&right.id));
+        entries
+    }
+
+    /// Phase, pending, files, and audits move together. A failed commit
+    /// leaves the in-memory record where it was; the store rolls the files back.
+    fn commit(&self, write: ResumeWrite) -> Result<(), String> {
+        let result = self.store.commit(&write);
+        if result.is_ok() {
+            let mut body = self.body();
+            if let Some(settings) = &write.settings {
+                body.settings = settings.clone();
+            }
+            if let Some(phase) = &write.phase {
+                body.phase = phase.clone();
+            }
+            if let Some(pending) = &write.pending {
+                body.pending = pending
+                    .iter()
+                    .map(|entry| (entry.id.clone(), entry.pending.clone()))
+                    .collect();
+            }
+        }
+        result
+    }
+}
+
+/// One terminal's transactions. The same thread may re-enter: a start can
+/// observe a close on its own stack. Every other thread waits.
+struct TerminalGate {
+    state: Mutex<GateState>,
+    wake: Condvar,
+}
+
+struct GateState {
+    owner: Option<std::thread::ThreadId>,
+    depth: u32,
+    /// Lookups that have not released the gate. A waiter counts from the
+    /// moment it finds the gate, so a finished transaction cannot remove it
+    /// out from under someone about to enter.
+    users: u32,
+}
+
+struct GateGuard<'a> {
+    gate: &'a TerminalGate,
+}
+
+impl TerminalGate {
+    fn new() -> Self {
+        Self {
+            state: Mutex::new(GateState {
+                owner: None,
+                depth: 0,
+                users: 0,
+            }),
+            wake: Condvar::new(),
+        }
+    }
+
+    fn lock(&self) -> GateGuard<'_> {
+        self.enter(true)
+            .expect("waiting for a terminal transaction does not give up")
+    }
+
+    fn try_lock(&self) -> Result<GateGuard<'_>, ()> {
+        self.enter(false)
+    }
+
+    fn enter(&self, wait: bool) -> Result<GateGuard<'_>, ()> {
+        let me = std::thread::current().id();
+        let mut state = if wait {
+            self.state
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+        } else {
+            self.state.try_lock().map_err(|_| ())?
+        };
+        loop {
+            if state.owner.is_none() || state.owner == Some(me) {
+                if state.owner == Some(me) {
+                    state.depth += 1;
+                } else {
+                    state.owner = Some(me);
+                    state.depth = 1;
+                }
+                return Ok(GateGuard { gate: self });
+            }
+            if !wait {
+                return Err(());
+            }
+            state = self
+                .wake
+                .wait(state)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+    }
+}
+
+struct GateLease {
+    id: String,
+    gate: Arc<TerminalGate>,
+    hub: std::sync::Weak<TerminalHub>,
+}
+
+impl Drop for GateLease {
+    fn drop(&mut self) {
+        if let Some(hub) = self.hub.upgrade() {
+            hub.release_terminal_gate(&self.id, &self.gate);
+        }
+    }
+}
+
+impl Drop for GateGuard<'_> {
+    fn drop(&mut self) {
+        let mut state = self
+            .gate
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        state.depth = state.depth.saturating_sub(1);
+        if state.depth == 0 {
+            state.owner = None;
+            self.gate.wake.notify_one();
         }
     }
 }
@@ -113,6 +375,10 @@ pub enum ResumeSettingsError {
     Unavailable,
     Invalid(RuleError),
     Storage(String),
+    /// The helper refused the change. The stored settings are unchanged.
+    Rejected,
+    /// The helper went away. The stored settings are unchanged, and retention is reconciled on the next inventory.
+    Unknown,
 }
 
 /// The person's terminals on this gateway.
@@ -124,6 +390,25 @@ pub struct TerminalHub {
     next_connection: AtomicU64,
     /// Ticks whenever any list changes, for tests and diagnostics.
     changes: watch::Sender<u64>,
+    snapshot_applied: AtomicBool,
+    /// Inventory adoption. Held for the whole adopt, which does not wait on the helper.
+    adopt_tx: Mutex<()>,
+    /// One transaction at a time for each terminal's helper-facing changes.
+    terminal_gates: Mutex<HashMap<String, Arc<TerminalGate>>>,
+    /// Inputs for the one writer. The helper reader only enqueues.
+    lane_tx: std::sync::mpsc::Sender<super::lane::Job>,
+    /// What a lane job may call. It cannot open, close, or rename.
+    facts: Option<super::lane::LaneEngine>,
+    /// Output bytes queued on the lane, per session.
+    queued_output: Mutex<HashMap<String, QueuedOutput>>,
+    #[cfg(test)]
+    before_saved_write: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// A test pause before a dirty title is read inside its transaction.
+    #[cfg(test)]
+    before_title_reconcile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// The title tell started from the lane, so a test can wait for it.
+    #[cfg(test)]
+    title_reconcile: Mutex<Option<std::thread::JoinHandle<()>>>,
     me: std::sync::Weak<TerminalHub>,
 }
 
@@ -131,27 +416,43 @@ struct HubEvents(std::sync::Weak<TerminalHub>);
 
 impl EngineEvents for HubEvents {
     fn exited(&self, terminal: &str, status: Option<i32>, program_status: Option<ProgramStatus>) {
-        if let Some(hub) = self.0.upgrade() {
-            hub.ended(terminal, status, program_status);
-        }
+        let Some(hub) = self.0.upgrade() else {
+            return;
+        };
+        let terminal = terminal.to_owned();
+        hub.post(move |hub| hub.ended(&terminal, status, program_status));
     }
 
     fn thread_ended(&self, terminal: &str) {
-        if let Some(hub) = self.0.upgrade() {
-            hub.thread_ended(terminal);
-        }
+        let Some(hub) = self.0.upgrade() else {
+            return;
+        };
+        let terminal = terminal.to_owned();
+        hub.post(move |hub| hub.thread_ended(&terminal));
     }
 
     fn program_status(&self, terminal: &str, status: Option<ProgramStatus>) {
-        if let Some(hub) = self.0.upgrade() {
-            hub.program_status_changed(terminal, status);
-        }
+        let Some(hub) = self.0.upgrade() else {
+            return;
+        };
+        let terminal = terminal.to_owned();
+        hub.post(move |hub| hub.program_status_changed(&terminal, status));
     }
 
-    fn resume(&self, terminal: &str, change: ResumeChange) {
-        if let Some(hub) = self.0.upgrade() {
-            hub.resume_changed(terminal, change);
+    fn resume(&self, terminal: &str, change: ResumeChange, revision: u64) {
+        let Some(hub) = self.0.upgrade() else {
+            return;
+        };
+        if hub
+            .resume
+            .as_ref()
+            .is_some_and(|resume| resume.held_by_current_thread())
+        {
+            hub.resume_changed(terminal, change, revision);
+            return;
         }
+        let terminal = terminal.to_owned();
+        hub.post(move |hub| hub.resume_changed(&terminal, change, revision));
     }
 
     fn processes(&self) -> Arc<dyn Processes> {
@@ -200,22 +501,240 @@ impl TerminalHub {
         clock: Arc<dyn TerminalClock>,
         resume: Option<ResumeParts>,
     ) -> Arc<Self> {
-        let resume = resume.map(|parts| Resume {
-            settings: Mutex::new(parts.store.settings()),
-            store: parts.store,
-            processes: parts.processes,
-            frozen: AtomicBool::new(false),
-            writing: Mutex::new(()),
+        let resume = resume.map(|parts| {
+            let initial = parts.store.settings();
+            let loaded = parts.store.record();
+            let phase = match loaded.phase {
+                ResumePhase::Reconciling { .. } => loaded.phase,
+                _ => ResumePhase::Starting,
+            };
+            Resume {
+                store: parts.store,
+                processes: parts.processes,
+                body: Mutex::new(ResumeBody {
+                    settings: initial,
+                    phase,
+                    pending: loaded
+                        .pending
+                        .into_iter()
+                        .map(|entry| (entry.id, entry.pending))
+                        .collect(),
+                    frozen: false,
+                    owner: None,
+                    depth: 0,
+                }),
+                wake: Condvar::new(),
+                #[cfg(test)]
+                resume_window: Mutex::new(None),
+                #[cfg(test)]
+                admission_window: Mutex::new(None),
+            }
         });
-        Arc::new_cyclic(|me| Self {
+        let hooked = engine.clone();
+        let (lane_tx, lane_rx) = std::sync::mpsc::channel();
+        let hub = Arc::new_cyclic(|me| Self {
             engine,
             clock,
             resume,
             hub: Mutex::new(Hub::default()),
             next_connection: AtomicU64::new(1),
             changes: watch::channel(0).0,
+            snapshot_applied: AtomicBool::new(false),
+            adopt_tx: Mutex::new(()),
+            terminal_gates: Mutex::new(HashMap::new()),
+            lane_tx,
+            facts: hooked
+                .as_ref()
+                .map(|engine| super::lane::LaneEngine::new(Arc::clone(engine))),
+            queued_output: Mutex::new(HashMap::new()),
+            #[cfg(test)]
+            before_saved_write: Mutex::new(None),
+            #[cfg(test)]
+            before_title_reconcile: Mutex::new(None),
+            #[cfg(test)]
+            title_reconcile: Mutex::new(None),
             me: me.clone(),
-        })
+        });
+        let lane_hub = Arc::downgrade(&hub);
+        std::thread::Builder::new()
+            .name("terminal-lane".into())
+            .spawn(move || super::lane::run(lane_hub, lane_rx))
+            .expect("terminal lane");
+        if let Some(engine) = hooked {
+            let weak = Arc::downgrade(&hub);
+            engine.on_frames(Arc::new(move |epoch, message| {
+                let Some(hub) = weak.upgrade() else {
+                    return;
+                };
+                hub.enqueue_frame(epoch, message);
+            }));
+            let weak = Arc::downgrade(&hub);
+            engine.on_inventory(Arc::new(move |sessions, omitted| {
+                let Some(hub) = weak.upgrade() else {
+                    return;
+                };
+                hub.post(move |hub| hub.finish_inventory(sessions, omitted));
+            }));
+        }
+        hub
+    }
+
+    /// Run `job` on the lane and wait until it, and anything it deferred, has
+    /// finished. A call from the lane itself runs inline, as part of the
+    /// current input.
+    fn on_lane<T: Send + 'static>(&self, job: impl FnOnce(&Self) -> T + Send + 'static) -> T {
+        if super::lane::on_this_thread() {
+            return job(self);
+        }
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        self.lane_tx
+            .send(Box::new(move |hub| {
+                let value = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job(hub)));
+                super::lane::drain(hub);
+                let _ = tx.send(value);
+            }))
+            .expect("terminal lane stopped");
+        match rx
+            .recv()
+            .unwrap_or_else(|_| panic!("terminal lane stopped"))
+        {
+            Ok(value) => value,
+            Err(payload) => std::panic::resume_unwind(payload),
+        }
+    }
+
+    /// One forwarded frame. Output beyond [`super::lane::QUEUED_OUTPUT_CAP`]
+    /// for its session is dropped, and each view that lost output is marked
+    /// once until those bytes drain. Every other frame is queued, in arrival
+    /// order.
+    fn enqueue_frame(&self, epoch: u64, message: HelperMessage) {
+        let HelperMessage::Output {
+            id,
+            connection,
+            view,
+            messages,
+        } = &message
+        else {
+            self.post(move |hub| hub.apply_forwarded(epoch, message));
+            return;
+        };
+        let bytes = messages
+            .iter()
+            .map(|message| message.to_string().len())
+            .sum::<usize>();
+        let mut queued = self
+            .queued_output
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let slot = queued.entry(id.clone()).or_insert(QueuedOutput {
+            bytes: 0,
+            saturated: HashSet::new(),
+        });
+        if slot.bytes > 0 && slot.bytes.saturating_add(bytes) > super::lane::QUEUED_OUTPUT_CAP {
+            let key = ViewKey {
+                connection: *connection,
+                view: view.clone(),
+            };
+            if slot.saturated.insert(key) {
+                let id = id.clone();
+                let view = view.clone();
+                let connection = *connection;
+                drop(queued);
+                self.post(move |hub| {
+                    if let Some(facts) = &hub.facts {
+                        facts.mark_saturated(epoch, &id, connection, &view);
+                    }
+                });
+            }
+            return;
+        }
+        slot.bytes = slot.bytes.saturating_add(bytes);
+        let release = id.clone();
+        drop(queued);
+        self.post(move |hub| {
+            hub.apply_forwarded(epoch, message);
+            hub.release_output(&release, bytes);
+        });
+    }
+
+    fn apply_forwarded(&self, epoch: u64, message: HelperMessage) {
+        if let Some(facts) = &self.facts {
+            match message {
+                HelperMessage::ResumeClear { id, token } => {
+                    if facts.is_current_frame(epoch) {
+                        self.helper_resume_clear(&id, epoch, token);
+                    }
+                }
+                message => facts.apply_frame(epoch, message),
+            }
+        }
+    }
+
+    fn release_output(&self, id: &str, bytes: usize) {
+        let mut queued = self
+            .queued_output
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let Some(slot) = queued.get_mut(id) else {
+            return;
+        };
+        slot.bytes = slot.bytes.saturating_sub(bytes);
+        if slot.bytes == 0 {
+            slot.saturated.clear();
+        }
+    }
+
+    /// One input. The reader enqueues it and keeps reading. The lane defers it
+    /// until the current input returns. Any other caller waits for it.
+    fn post(&self, job: impl FnOnce(&Self) + Send + 'static) {
+        if super::lane::on_this_thread() {
+            super::lane::defer(Box::new(job));
+        } else if super::lane::reader_thread() {
+            self.lane_tx
+                .send(Box::new(job))
+                .expect("terminal lane stopped");
+        } else {
+            self.on_lane(job);
+        }
+    }
+
+    fn finish_inventory(
+        &self,
+        sessions: Vec<crate::terminal::ipc::InventorySession>,
+        omitted: Vec<String>,
+    ) {
+        self.sync_retention_after_inventory(sessions, omitted);
+        if let Some(facts) = &self.facts {
+            facts.note_inventory_applied();
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn finish_lane(&self) {
+        self.on_lane(|_| {});
+    }
+
+    #[cfg(test)]
+    pub(crate) fn run_on_lane<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(&Self) -> T + Send + 'static,
+    ) -> T {
+        self.on_lane(job)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn arm_before_saved_write(&self, window: impl FnOnce() + Send + 'static) {
+        *self
+            .before_saved_write
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Box::new(window));
+    }
+
+    #[cfg(test)]
+    pub(crate) fn probe_resume_unlocked(&self) {
+        if let Some(resume) = &self.resume {
+            drop(resume.hold());
+        }
     }
 
     /// Whether this build can start a terminal at all.
@@ -253,6 +772,84 @@ impl TerminalHub {
         self.hub
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn terminal_gate(&self, id: &str) -> GateLease {
+        let mut gates = self
+            .terminal_gates
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let gate = gates
+            .entry(id.to_owned())
+            .or_insert_with(|| Arc::new(TerminalGate::new()))
+            .clone();
+        {
+            let mut state = gate
+                .state
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            state.users = state.users.saturating_add(1);
+        }
+        GateLease {
+            id: id.to_owned(),
+            gate,
+            hub: self.me.clone(),
+        }
+    }
+
+    fn release_terminal_gate(&self, id: &str, gate: &Arc<TerminalGate>) {
+        let mut gates = self
+            .terminal_gates
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = gate
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        state.users = state.users.saturating_sub(1);
+        if state.users == 0
+            && state.owner.is_none()
+            && gates.get(id).is_some_and(|held| Arc::ptr_eq(held, gate))
+        {
+            gates.remove(id);
+        }
+    }
+
+    /// Runs `body` only after every other transaction on `id` has committed.
+    /// The thread that holds it may enter again. The gate goes away once
+    /// nobody is using it.
+    fn with_terminal_tx<T>(&self, id: &str, body: impl FnOnce() -> T) -> T {
+        let lease = self.terminal_gate(id);
+        let _held = lease.gate.lock();
+        body()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn finish_title_reconcile(&self) {
+        let handle = self
+            .title_reconcile
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        if let Some(handle) = handle {
+            let _ = handle.join();
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn arm_title_reconcile(&self, hook: Box<dyn FnOnce() + Send>) {
+        *self
+            .before_title_reconcile
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(hook);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn gate_count(&self) -> usize {
+        self.terminal_gates
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .len()
     }
 
     /// The owner's terminals, oldest first; one still starting is not one
@@ -297,6 +894,7 @@ impl TerminalHub {
         &self,
         request: &OpenRequest,
         shell_display: &str,
+        id: String,
     ) -> Result<Reserved, TerminalError> {
         let engine = self.engine.clone().ok_or(TerminalError::Unavailable)?;
         let shell_name = std::path::Path::new(shell_display)
@@ -312,10 +910,7 @@ impl TerminalHub {
         };
         let now = self.clock.now_ms();
         let entry = TerminalEntry {
-            id: match &request.reopen {
-                Some(reopen) => reopen.id.clone(),
-                None => format!("t_{}", uuid::Uuid::new_v4().simple()),
-            },
+            id,
             request_id: request.request_id.clone(),
             title,
             kind: request.kind.clone(),
@@ -344,7 +939,7 @@ impl TerminalHub {
         {
             return Ok(Reserved::Existing(live.entry.clone()));
         }
-        if hub.closed {
+        if hub.closed || hub.omitted.contains(&entry.id) {
             return Err(TerminalError::Unavailable);
         }
         if hub
@@ -391,7 +986,7 @@ impl TerminalHub {
         };
         let Some(index) = index else {
             // Closed while it started: it is not one of theirs any more.
-            running.send(EngineCommand::Close);
+            let _ = running.send(EngineCommand::Close);
             return Err(TerminalError::NotFound);
         };
         let live = &mut hub.terminals[index];
@@ -401,10 +996,17 @@ impl TerminalHub {
             unreachable!("only this open starts its reservation");
         };
         for command in waiting {
-            live.running.send(command);
+            let _ = live.running.send(command);
         }
         let entry = live.entry.clone();
         self.announce(&mut hub, owner);
+        drop(hub);
+        let _ = self.apply_record(
+            id,
+            super::record::RecordEvent::Open {
+                title: entry.title.clone(),
+            },
+        );
         Ok(entry)
     }
 
@@ -413,14 +1015,84 @@ impl TerminalHub {
     /// The request is reserved, under the lock, before its program starts:
     /// a retry that races it answers the same terminal and starts nothing,
     /// and the limit counts it. What its views ask, and an exit the engine
-    /// reports, while it starts are kept on the reservation.
+    /// reports, while it starts are kept on the reservation. A close of this
+    /// id waits until the start has committed, unless it is the start's own
+    /// thread observing that close.
     pub fn open(
         &self,
         request: OpenRequest,
         shell: PathBuf,
     ) -> Result<TerminalEntry, TerminalError> {
+        if super::lane::on_this_thread() {
+            let id = match &request.reopen {
+                Some(reopen) => reopen.id.clone(),
+                None => format!("t_{}", uuid::Uuid::new_v4().simple()),
+            };
+            let key = id.clone();
+            return self.with_terminal_tx(&key, || self.open_in(request, shell, id));
+        }
+        if let Some(engine) = &self.engine {
+            engine.prepare_open()?;
+        }
+        let id = match &request.reopen {
+            Some(reopen) => reopen.id.clone(),
+            None => format!("t_{}", uuid::Uuid::new_v4().simple()),
+        };
         let shell_display = shell.to_string_lossy().into_owned();
-        let (entry, engine) = match self.reserve(&request, &shell_display)? {
+        let reserved = {
+            let request = request.clone();
+            let shell_display = shell_display.clone();
+            let id = id.clone();
+            self.on_lane(move |hub| hub.reserve(&request, &shell_display, id))?
+        };
+        let (entry, engine) = match reserved {
+            Reserved::Existing(entry) => return Ok(entry),
+            Reserved::New { entry, engine } => (entry, engine),
+        };
+        let spec = StartSpec {
+            folder: request.folder.clone(),
+            shell,
+            kind: request.kind.clone(),
+            size: request.size,
+            resume_token: self.resume_token(),
+            resume: request.reopen.clone().map(|reopen| reopen.start),
+            identity: Some(super::SessionIdentity {
+                organization: request.owner.organization.clone(),
+                principal: request.owner.principal.clone(),
+                request_id: entry.request_id.clone(),
+                title: entry.title.clone(),
+                channel_id: entry.channel_id.clone(),
+                conversation_id: entry.conversation_id.clone(),
+                runs_on: entry.runs_on.clone(),
+                started_at_ms: entry.started_at_ms,
+            }),
+        };
+        let events: Arc<dyn EngineEvents> = Arc::new(HubEvents(self.me.clone()));
+        let owner = request.owner.clone();
+        let id = entry.id.clone();
+        let key = id.clone();
+        self.with_terminal_tx(&key, || {
+            let started = {
+                let reservation = Reservation {
+                    hub: self,
+                    id: &entry.id,
+                };
+                let started = engine.start(&entry.id, &spec, events);
+                std::mem::forget(reservation);
+                started
+            };
+            self.on_lane(move |hub| hub.commit(&owner, &id, started))
+        })
+    }
+
+    fn open_in(
+        &self,
+        request: OpenRequest,
+        shell: PathBuf,
+        id: String,
+    ) -> Result<TerminalEntry, TerminalError> {
+        let shell_display = shell.to_string_lossy().into_owned();
+        let (entry, engine) = match self.reserve(&request, &shell_display, id)? {
             Reserved::Existing(entry) => return Ok(entry),
             Reserved::New { entry, engine } => (entry, engine),
         };
@@ -431,6 +1103,16 @@ impl TerminalHub {
             size: request.size,
             resume_token: self.resume_token(),
             resume: request.reopen.map(|reopen| reopen.start),
+            identity: Some(super::SessionIdentity {
+                organization: request.owner.organization.clone(),
+                principal: request.owner.principal.clone(),
+                request_id: entry.request_id.clone(),
+                title: entry.title.clone(),
+                channel_id: entry.channel_id.clone(),
+                conversation_id: entry.conversation_id.clone(),
+                runs_on: entry.runs_on.clone(),
+                started_at_ms: entry.started_at_ms,
+            }),
         };
         let events: Arc<dyn EngineEvents> = Arc::new(HubEvents(self.me.clone()));
         // A start that fails or panics takes its reservation with it.
@@ -443,49 +1125,280 @@ impl TerminalHub {
         self.commit(&request.owner, &entry.id, started)
     }
 
-    fn ended(&self, terminal: &str, status: Option<i32>, program_status: Option<ProgramStatus>) {
-        let at_ms = self.clock.now_ms();
-        let mut hub = self.lock();
-        let Some(live) = hub
-            .terminals
-            .iter_mut()
-            .find(|live| live.entry.id == terminal)
-        else {
+    /// Rows the helper still had when this server connected. A running row is
+    /// the same shell. An exited row drops its resume record on the next
+    /// `resume_saved` and is not started again. `false` when the helper has
+    /// not answered yet: that is not an empty list. A snapshot the inventory
+    /// hook already applied is not read again.
+    pub fn restore(&self) -> bool {
+        if !super::lane::on_this_thread() {
+            return self.on_lane(|hub| hub.restore());
+        }
+        if self.snapshot_applied.load(Ordering::Acquire) {
+            return true;
+        }
+        let Some(facts) = self.facts.clone() else {
+            return false;
+        };
+        let Some(sessions) = facts.inventory() else {
+            return false;
+        };
+        let omitted = facts.omitted();
+        self.finish_inventory(sessions, omitted);
+        true
+    }
+
+    fn bind_inventory_rows(&self, sessions: &[ipc::InventorySession], omitted: Vec<String>) {
+        let _adopt = self
+            .adopt_tx
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        {
+            let mut hub = self.lock();
+            hub.omitted = omitted
+                .into_iter()
+                .chain(sessions.iter().map(|session| session.id.clone()))
+                .collect();
+        }
+        let Some(facts) = self.facts.clone() else {
             return;
         };
-        live.entry.ended = Some(TerminalEnd { status, at_ms });
-        // Drop live (working/blocked) states atomically with exit; keep settled states.
-        let post_exit = program_status.filter(|s| !s.state.is_live());
-        if live.entry.program_status.as_ref().map(|s| &s.status) != post_exit.as_ref() {
-            live.entry.program_status = post_exit.map(|status| StampedProgramStatus {
-                status,
-                updated_at_ms: at_ms,
-            });
+        let events: Arc<dyn EngineEvents> = Arc::new(HubEvents(self.me.clone()));
+        for session in sessions {
+            let Some(identity) = session.spec.identity.clone() else {
+                continue;
+            };
+            if self
+                .lock()
+                .terminals
+                .iter()
+                .any(|live| live.entry.id == session.id)
+            {
+                continue;
+            }
+            let Ok(running) = facts.bind(&session.id, Arc::clone(&events)) else {
+                continue;
+            };
+            let at_ms = self.clock.now_ms();
+            let ended = match &session.life {
+                ipc::SessionLife::Running => None,
+                ipc::SessionLife::Exited { status } => Some(TerminalEnd {
+                    status: *status,
+                    at_ms,
+                }),
+            };
+            let program_status =
+                session
+                    .program_status
+                    .clone()
+                    .map(|status| StampedProgramStatus {
+                        status,
+                        updated_at_ms: at_ms,
+                    });
+            let owner = TerminalOwner {
+                organization: identity.organization.clone(),
+                principal: identity.principal.clone(),
+            };
+            let id = session.id.clone();
+            let _retention = self.resume.as_ref().map(|resume| resume.hold());
+            let clear_unresolved = self.lock().unresolved_resume_clears.contains(&id);
+            let kept = self
+                .resume
+                .as_ref()
+                .filter(|resume| resume.settings().enabled && !clear_unresolved)
+                .and_then(|resume| {
+                    resume
+                        .store
+                        .saved()
+                        .into_iter()
+                        .find(|saved| saved.id == session.id)
+                });
+            let title = kept
+                .as_ref()
+                .map(|saved| saved.title.clone())
+                .unwrap_or_else(|| identity.title.clone());
+            let resume_command = kept
+                .as_ref()
+                .map(|saved| display_command(&saved.record.argv));
+            let saved_record = kept.as_ref().map(|saved| saved.record.clone());
+            {
+                let mut hub = self.lock();
+                if hub.terminals.iter().any(|live| live.entry.id == session.id) {
+                    continue;
+                }
+                hub.terminals.push(Live {
+                    owner: owner.clone(),
+                    entry: TerminalEntry {
+                        id: session.id.clone(),
+                        request_id: identity.request_id,
+                        title,
+                        kind: session.spec.kind.clone(),
+                        channel_id: identity.channel_id,
+                        conversation_id: identity.conversation_id,
+                        folder: session.spec.folder.display().to_string(),
+                        shell: session.spec.shell.display().to_string(),
+                        runs_on: identity.runs_on,
+                        started_at_ms: identity.started_at_ms,
+                        ended,
+                        program_status,
+                        resume_command,
+                        resumed_at_ms: None,
+                    },
+                    saved: saved_record,
+                    running: Process::Started(running),
+                    views: HashMap::new(),
+                    size_owner: None,
+                    size: session.spec.size,
+                });
+                self.announce(&mut hub, &owner);
+            }
+            let _ = self.apply_record(
+                &id,
+                super::record::RecordEvent::Adopt {
+                    helper_title: identity.title.clone(),
+                },
+            );
         }
-        // The program ended on its own (or the person ended it): nothing
-        // brings it back, unless the gateway is stopping, which ends every
-        // terminal and keeps their records.
-        let forget = self
-            .resume
-            .as_ref()
-            .is_some_and(|resume| !resume.frozen.load(Ordering::Acquire))
-            && (live.saved.take().is_some() | live.entry.resume_command.take().is_some());
-        let owner = live.owner.clone();
-        let listed = matches!(live.running, Process::Started(_));
+        {
+            let mut hub = self.lock();
+            for session in sessions {
+                if hub.terminals.iter().any(|live| live.entry.id == session.id) {
+                    hub.omitted.remove(&session.id);
+                }
+            }
+        }
+        let stale: Vec<String> = {
+            let hub = self.lock();
+            hub.terminals
+                .iter()
+                .filter(|live| {
+                    matches!(live.running, Process::Started(_))
+                        && !hub.omitted.contains(&live.entry.id)
+                        && !sessions.iter().any(|session| session.id == live.entry.id)
+                })
+                .map(|live| live.entry.id.clone())
+                .collect()
+        };
+        for id in stale {
+            self.settle_termination(&id, super::record::RecordEvent::InventoryDropped);
+            self.take_running(&id, None);
+        }
+    }
+
+    fn reconcile_session(&self, session: &ipc::InventorySession) {
+        let already_ended = self
+            .lock()
+            .terminals
+            .iter()
+            .any(|live| live.entry.id == session.id && live.entry.ended.is_some());
+        if already_ended && matches!(session.life, ipc::SessionLife::Running) {
+            return;
+        }
+        if let ipc::SessionLife::Exited { status } = &session.life {
+            if !already_ended {
+                self.ended(&session.id, *status, session.program_status.clone());
+            }
+        } else {
+            self.program_status_changed(&session.id, session.program_status.clone());
+        }
+        self.apply_resume(&session.id, session);
+        self.apply_recorded_fit(session);
+    }
+
+    fn apply_recorded_fit(&self, session: &ipc::InventorySession) {
+        let lease = self.terminal_gate(&session.id);
+        let Ok(_held) = lease.gate.try_lock() else {
+            return;
+        };
+        let helper_title = {
+            let mut hub = self.lock();
+            let Some(live) = hub
+                .terminals
+                .iter_mut()
+                .find(|live| live.entry.id == session.id)
+            else {
+                return;
+            };
+            live.size = session.spec.size;
+            session
+                .spec
+                .identity
+                .as_ref()
+                .map(|identity| identity.title.clone())
+        };
+        if let Some(helper_title) = helper_title {
+            let _ = self.apply_record(
+                &session.id,
+                super::record::RecordEvent::InventoryRunning { helper_title },
+            );
+        }
+    }
+
+    fn apply_resume(&self, id: &str, session: &ipc::InventorySession) {
+        if matches!(session.life, ipc::SessionLife::Exited { .. }) {
+            self.settle_termination(id, super::record::RecordEvent::InventoryExited);
+        }
+    }
+
+    /// `true` once the helper has answered, or `false` if it has not within
+    /// `limit`. The inventory hook has already adopted that answer. This
+    /// does not adopt it again. An engine that never calls the hook is
+    /// adopted here, once.
+    pub fn restore_when_ready(&self, limit: std::time::Duration) -> bool {
+        let Some(engine) = &self.engine else {
+            return false;
+        };
+        if !engine.wait_ready(limit) {
+            return false;
+        }
+        if self.snapshot_applied.load(Ordering::Acquire) {
+            return true;
+        }
+        self.restore()
+    }
+
+    fn ended(&self, terminal: &str, status: Option<i32>, program_status: Option<ProgramStatus>) {
+        {
+            let mut hub = self.lock();
+            if hub.restoring.contains(terminal) {
+                hub.deferred.push((
+                    terminal.to_owned(),
+                    DeferredDuringRestore::Ended {
+                        status,
+                        program_status,
+                    },
+                ));
+                return;
+            }
+        }
+        let at_ms = self.clock.now_ms();
+        let mut hub = self.lock();
+        let (owner, listed) = {
+            let Some(live) = hub
+                .terminals
+                .iter_mut()
+                .find(|live| live.entry.id == terminal)
+            else {
+                return;
+            };
+            live.entry.ended = Some(TerminalEnd { status, at_ms });
+            let post_exit = program_status.filter(|s| !s.state.is_live());
+            if live.entry.program_status.as_ref().map(|s| &s.status) != post_exit.as_ref() {
+                live.entry.program_status = post_exit.map(|status| StampedProgramStatus {
+                    status,
+                    updated_at_ms: at_ms,
+                });
+            }
+            (
+                live.owner.clone(),
+                matches!(live.running, Process::Started(_)),
+            )
+        };
         if listed {
             self.announce(&mut hub, &owner);
         }
         drop(hub);
-        if forget {
-            if let Some(resume) = &self.resume {
-                // Again under the lock `freeze` takes: a freeze between the
-                // first look and here keeps the record.
-                let _writing = resume.writing();
-                if !resume.frozen.load(Ordering::Acquire) {
-                    resume.forget(terminal);
-                }
-            }
-        }
+        self.settle_termination(terminal, super::record::RecordEvent::Exited);
     }
 
     fn program_status_changed(&self, terminal: &str, status: Option<ProgramStatus>) {
@@ -549,21 +1462,31 @@ impl TerminalHub {
         view: &str,
         fit: GridSize,
     ) -> Result<(), TerminalError> {
+        self.with_terminal_tx(id, || self.attach_in(link, id, view, fit))
+    }
+
+    fn attach_in(
+        &self,
+        link: &TerminalLink,
+        id: &str,
+        view: &str,
+        fit: GridSize,
+    ) -> Result<(), TerminalError> {
         let key = link.key(view);
         self.with_terminal(&link.owner, id, |live| {
             if !live.views.contains_key(&key) && live.views.len() >= MAX_VIEWS_PER_TERMINAL {
                 return Err(TerminalError::Limit);
             }
-            live.views.insert(key.clone(), fit);
             live.running.send(EngineCommand::Attach {
                 key: key.clone(),
                 out: link.out.clone(),
-            });
+            })?;
+            live.views.insert(key.clone(), fit);
             // Nobody sizes it (its owner closed, or it was never focused):
             // this view does, so a pane that comes back after its old view
             // went is not left showing a grid sized for a box that is gone.
             if live.size_owner.is_none() {
-                Self::take_size(live, key, fit);
+                Self::take_size(live, key, fit)?;
             }
             Ok(())
         })
@@ -577,29 +1500,50 @@ impl TerminalHub {
         view: &str,
         fit: GridSize,
     ) -> Result<(), TerminalError> {
+        self.with_terminal_tx(id, || self.focus_in(link, id, view, fit))
+    }
+
+    fn focus_in(
+        &self,
+        link: &TerminalLink,
+        id: &str,
+        view: &str,
+        fit: GridSize,
+    ) -> Result<(), TerminalError> {
         let key = link.key(view);
         self.with_terminal(&link.owner, id, |live| {
             if !live.views.contains_key(&key) {
                 return Err(TerminalError::NotFound);
             }
             live.views.insert(key.clone(), fit);
-            Self::take_size(live, key, fit);
+            Self::take_size(live, key, fit)?;
             Ok(())
         })
     }
 
     /// `key` owns the size from now on; the terminal takes its fit.
-    fn take_size(live: &mut Live, key: ViewKey, fit: GridSize) {
-        live.size_owner = Some(key);
+    fn take_size(live: &mut Live, key: ViewKey, fit: GridSize) -> Result<(), TerminalError> {
         if live.size != fit {
+            live.running.send(EngineCommand::Resize(fit))?;
             live.size = fit;
-            live.running.send(EngineCommand::Resize(fit));
         }
+        live.size_owner = Some(key);
+        Ok(())
     }
 
     /// The view's box changed. The size owner's change resizes; an unowned
     /// terminal is taken by the view whose box changed.
     fn fit(
+        &self,
+        link: &TerminalLink,
+        id: &str,
+        view: &str,
+        fit: GridSize,
+    ) -> Result<(), TerminalError> {
+        self.with_terminal_tx(id, || self.fit_in(link, id, view, fit))
+    }
+
+    fn fit_in(
         &self,
         link: &TerminalLink,
         id: &str,
@@ -614,27 +1558,33 @@ impl TerminalHub {
             live.views.insert(key.clone(), fit);
             match &live.size_owner {
                 Some(owner) if owner != &key => {}
-                _ => Self::take_size(live, key, fit),
+                _ => Self::take_size(live, key, fit)?,
             }
             Ok(())
         })
     }
 
-    fn detach_key(live: &mut Live, key: &ViewKey) {
-        if live.views.remove(key).is_some() {
-            if live.size_owner.as_ref() == Some(key) {
-                live.size_owner = None;
-            }
-            live.running
-                .send(EngineCommand::Detach { key: key.clone() });
+    fn detach_key(live: &mut Live, key: &ViewKey) -> Result<(), TerminalError> {
+        if !live.views.contains_key(key) {
+            return Ok(());
+        }
+        live.running
+            .send(EngineCommand::Detach { key: key.clone() })?;
+        Self::forget_view(live, key);
+        Ok(())
+    }
+
+    fn forget_view(live: &mut Live, key: &ViewKey) {
+        live.views.remove(key);
+        if live.size_owner.as_ref() == Some(key) {
+            live.size_owner = None;
         }
     }
 
     fn detach(&self, link: &TerminalLink, id: &str, view: &str) -> Result<(), TerminalError> {
-        let key = link.key(view);
-        self.with_terminal(&link.owner, id, |live| {
-            Self::detach_key(live, &key);
-            Ok(())
+        self.with_terminal_tx(id, || {
+            let key = link.key(view);
+            self.with_terminal(&link.owner, id, |live| Self::detach_key(live, &key))
         })
     }
 
@@ -643,8 +1593,7 @@ impl TerminalHub {
             if live.entry.ended.is_some() {
                 return Err(TerminalError::NotFound);
             }
-            live.running.send(EngineCommand::Input(bytes));
-            Ok(())
+            live.running.send(EngineCommand::Input(bytes))
         })
     }
 
@@ -662,24 +1611,147 @@ impl TerminalHub {
                 return Err(TerminalError::NotFound);
             }
             live.running
-                .send(EngineCommand::History { key, start, count });
-            Ok(())
+                .send(EngineCommand::History { key, start, count })
         })
     }
 
     /// End `id` and take it off the list.
+    ///
+    /// The helper acknowledgement is a lane input, so this wait never runs
+    /// on the lane. A caller that is already the lane hands the close to
+    /// `terminal-close` and returns. That thread writes the forget, drops
+    /// the resume lock, and posts the result back here.
     pub fn close(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
-        let mut running = self
-            .take_running(id, Some(owner))
-            .ok_or(TerminalError::NotFound)?;
-        running.send(EngineCommand::Close);
-        self.forget_kept(id, true);
+        if super::lane::on_this_thread() {
+            let Some(me) = self.me.upgrade() else {
+                return Ok(());
+            };
+            let owner = owner.clone();
+            let id = id.to_owned();
+            let _started = std::thread::Builder::new()
+                .name("terminal-close".into())
+                .spawn(move || {
+                    let key = id.clone();
+                    let _ = me.with_terminal_tx(&key, || me.close_in(&owner, &id));
+                });
+            return Ok(());
+        }
+        let owner = owner.clone();
+        let id = id.to_owned();
+        let key = id.clone();
+        self.with_terminal_tx(&key, || self.close_in(&owner, &id))
+    }
+
+    /// The close intent, before the shell is killed. The file stays until
+    /// termination.
+    fn arm_close(&self, owner: &TerminalOwner, id: &str) -> Result<bool, TerminalError> {
+        let owned = self
+            .lock()
+            .terminals
+            .iter()
+            .any(|live| live.entry.id == id && &live.owner == owner);
+        if !owned {
+            return Err(TerminalError::NotFound);
+        }
+        let outcome = self.apply_record(
+            id,
+            super::record::RecordEvent::CloseRequest {
+                initiator: resume::actor(owner),
+            },
+        )?;
+        Ok(outcome.wrote_pending)
+    }
+
+    fn finish_close(
+        &self,
+        owner: &TerminalOwner,
+        id: &str,
+        outcome: Result<super::SessionClose, TerminalError>,
+        armed: bool,
+    ) -> Result<(), TerminalError> {
+        let initiator = resume::actor(owner);
+        let confirmed = match outcome {
+            Ok(close) => matches!(close, super::SessionClose::Confirmed),
+            Err(error) => {
+                let outcome = match error {
+                    TerminalError::Refused if armed => Some(super::record::Ack::Refused),
+                    TerminalError::Unknown => Some(super::record::Ack::Unknown),
+                    _ => None,
+                };
+                if let Some(outcome) = outcome {
+                    self.apply_record(
+                        id,
+                        super::record::RecordEvent::CloseAck { outcome, initiator },
+                    )?;
+                }
+                return Err(error);
+            }
+        };
+        let Some(mut running) = self.take_running(id, Some(owner)) else {
+            if confirmed {
+                self.apply_record(
+                    id,
+                    super::record::RecordEvent::CloseAck {
+                        outcome: super::record::Ack::Ok,
+                        initiator,
+                    },
+                )?;
+                return Ok(());
+            }
+            return Err(TerminalError::NotFound);
+        };
+        if !confirmed {
+            let _ = running.send(EngineCommand::Close);
+        }
+        self.apply_record(
+            id,
+            super::record::RecordEvent::CloseAck {
+                outcome: super::record::Ack::Ok,
+                initiator,
+            },
+        )?;
         Ok(())
     }
 
+    /// Write the forget under the resume lock, drop that lock, ask the
+    /// helper to end the session, then remove the row on the lane. The
+    /// helper call is not a lane job: its acknowledgement is a lane input.
+    fn close_in(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
+        let armed = self.arm_close(owner, id)?;
+        let outcome = match &self.engine {
+            Some(engine) => engine.close_session(id),
+            None => Ok(super::SessionClose::Local),
+        };
+        let owner = owner.clone();
+        let id = id.to_owned();
+        self.on_lane(move |hub| hub.finish_close(&owner, &id, outcome, armed))
+    }
+
+    fn drop_saved_memory(&self, id: &str) {
+        let mut hub = self.lock();
+        let Some(live) = hub.terminals.iter_mut().find(|live| live.entry.id == id) else {
+            return;
+        };
+        live.saved = None;
+        if live.entry.resume_command.take().is_some() {
+            let owner = live.owner.clone();
+            self.announce(&mut hub, &owner);
+        }
+    }
+
+    fn settle_termination(&self, id: &str, event: super::record::RecordEvent) {
+        let _hold = self.resume.as_ref().map(|resume| resume.hold());
+        if let Err(error) = self.apply_record(id, event) {
+            let deferred = self.apply_record(id, super::record::RecordEvent::DeferTermination);
+            tracing::warn!(target: "nessa::terminal", terminal = id, ?error,
+                recovery_error = ?deferred.err(), "terminal termination commit failed");
+        }
+    }
+
     fn thread_ended(&self, id: &str) {
-        if self.take_running(id, None).is_some() {
-            self.forget_kept(id, false);
+        if self.lock().terminals.iter().any(|live| live.entry.id == id) {
+            self.settle_termination(id, super::record::RecordEvent::ThreadEnded);
+            self.take_running(id, None);
         }
     }
 
@@ -697,61 +1769,202 @@ impl TerminalHub {
         Some(live.running)
     }
 
-    fn forget_kept(&self, id: &str, forget_resume: bool) {
-        if let Some(resume) = &self.resume {
-            let _writing = resume.writing();
-            let forget = forget_resume || !resume.frozen.load(Ordering::Acquire);
-            if forget {
-                resume.forget(id);
-            }
-        }
-    }
-
-    #[cfg(all(test, unix, feature = "terminals"))]
+    #[cfg(all(test, unix, feature = "terminal-engine"))]
     pub(super) fn fault(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
         self.with_terminal(owner, id, |live| {
-            live.running.send(EngineCommand::Fault);
+            let _ = live.running.send(EngineCommand::Fault);
             Ok(())
         })
     }
 
-    #[cfg(all(test, unix, feature = "terminals"))]
+    #[cfg(all(test, unix, feature = "terminal-engine"))]
     pub(super) fn fail_drive(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
         self.with_terminal(owner, id, |live| {
-            live.running.send(EngineCommand::Fail);
+            let _ = live.running.send(EngineCommand::Fail);
             Ok(())
         })
     }
 
     /// The person's own name for `id`; every list shows it from now on.
+    ///
+    /// A saved title is committed, with its audit and its intent, before the
+    /// helper is told. The helper answer is applied on the lane. An unknown
+    /// answer leaves the intent; the next inventory tells the helper the
+    /// committed title. An unsaved title is shown only after the helper
+    /// accepts it. A refusal leaves the title the row already has.
     pub fn rename(
         &self,
         owner: &TerminalOwner,
         id: &str,
         title: String,
     ) -> Result<(), TerminalError> {
-        let mut hub = self.lock();
-        let live = hub
-            .terminals
-            .iter_mut()
-            .find(|live| live.entry.id == id && &live.owner == owner)
-            .ok_or(TerminalError::NotFound)?;
-        if live.entry.title == title {
+        let owner = owner.clone();
+        let id = id.to_owned();
+        if super::lane::on_this_thread() {
+            let Some(me) = self.me.upgrade() else {
+                return Ok(());
+            };
+            std::thread::Builder::new()
+                .name("terminal-rename".into())
+                .spawn(move || {
+                    let _ = me.rename_in(owner, id, title);
+                })
+                .map_err(|error| TerminalError::Spawn(error.to_string()))?;
             return Ok(());
         }
-        live.entry.title = title;
-        self.announce(&mut hub, owner);
-        drop(hub);
-        // A kept terminal comes back under the name it has now.
-        if let Some(resume) = &self.resume {
-            let _writing = resume.writing();
-            if let Some(saved) = self.saved_terminal(id) {
-                if let Err(error) = resume.store.save(&saved) {
-                    tracing::warn!(target: "nessa::terminal", terminal = %id, %error, "resume record not renamed");
+        self.rename_in(owner, id, title)
+    }
+
+    fn rename_in(
+        &self,
+        owner: TerminalOwner,
+        id: String,
+        title: String,
+    ) -> Result<(), TerminalError> {
+        let key = id.clone();
+        self.with_terminal_tx(&key, || {
+            let initiator = resume::actor(&owner);
+            let plan = self.on_lane({
+                let id = id.clone();
+                move |hub| hub.write_rename_intent(&owner, &id, title)
+            })?;
+            let Some(title) = plan else {
+                return Ok(());
+            };
+            if let Some(engine) = &self.engine {
+                if engine
+                    .rename_session(&id, &title)?
+                    .is_some_and(|recorded| recorded.title != title)
+                {
+                    return Err(TerminalError::Refused);
                 }
             }
+            self.on_lane(move |hub| {
+                hub.apply_record(
+                    &id,
+                    super::record::RecordEvent::RenameAccepted { title, initiator },
+                )
+                .map(|_| ())
+            })
+        })
+    }
+
+    /// Commit the target title before any helper effect. `None` means the
+    /// row already has it, or the committed file already does. A failed
+    /// commit names no helper.
+    fn write_rename_intent(
+        &self,
+        owner: &TerminalOwner,
+        id: &str,
+        title: String,
+    ) -> Result<Option<String>, TerminalError> {
+        let known = {
+            let hub = self.lock();
+            let live = hub
+                .terminals
+                .iter()
+                .find(|live| live.entry.id == id && &live.owner == owner)
+                .ok_or(TerminalError::NotFound)?;
+            live.entry.title.clone()
+        };
+        if known == title {
+            return Ok(None);
         }
-        Ok(())
+        if self.resume.is_some() {
+            #[cfg(test)]
+            if let Some(window) = self
+                .before_saved_write
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .take()
+            {
+                window();
+            }
+        }
+        let outcome = self.apply_record(
+            id,
+            super::record::RecordEvent::RenameRequest {
+                title: title.clone(),
+                initiator: resume::actor(owner),
+            },
+        )?;
+        Ok(match outcome.ask {
+            Some(super::record::Ask::Rename { title }) => Some(title),
+            _ => None,
+        })
+    }
+
+    fn show_title(&self, id: &str, title: String) {
+        let mut hub = self.lock();
+        let Some(live) = hub.terminals.iter_mut().find(|live| live.entry.id == id) else {
+            return;
+        };
+        if live.entry.title == title {
+            return;
+        }
+        live.entry.title = title;
+        let owner = live.owner.clone();
+        self.announce(&mut hub, &owner);
+    }
+
+    fn finish_restore(&self, id: &str, outcome: RestoreOpen) {
+        let deferred = {
+            let mut hub = self.lock();
+            hub.restoring.remove(id);
+            let mut kept = Vec::new();
+            hub.deferred.retain(|(deferred_id, event)| {
+                if deferred_id == id {
+                    kept.push(event.clone());
+                    false
+                } else {
+                    true
+                }
+            });
+            kept
+        };
+        if outcome == RestoreOpen::Failed {
+            let _ = self.apply_record(id, super::record::RecordEvent::RestoreFailed);
+        }
+        for event in deferred {
+            match event {
+                DeferredDuringRestore::Resume(change) => self.resume_changed(id, change, 0),
+                DeferredDuringRestore::ResumeClear { epoch, token } => {
+                    self.helper_resume_clear(id, epoch, token);
+                }
+                DeferredDuringRestore::Ended {
+                    status,
+                    program_status,
+                } => self.ended(id, status, program_status),
+            }
+        }
+        if let Some(resume) = &self.resume {
+            resume.wake.notify_all();
+        }
+    }
+
+    /// The resume lock, once no restoration open is in flight. The lock is
+    /// not held while this waits, so the open can finish and release it.
+    fn hold_outside_restoration<'a>(&self, resume: &'a Resume) -> ResumeHold<'a> {
+        let caller = std::thread::current().id();
+        loop {
+            let mut body = resume.body();
+            while body.depth > 0 && body.owner != Some(caller) {
+                body = resume
+                    .wake
+                    .wait(body)
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+            }
+            if self.lock().restoring.is_empty() {
+                body.owner = Some(caller);
+                body.depth += 1;
+                drop(body);
+                return ResumeHold { resume };
+            }
+            let _waiting = resume
+                .wake
+                .wait(body)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
     }
 
     /// A connection went: every view it had goes with it.
@@ -766,9 +1979,52 @@ impl TerminalHub {
                 .cloned()
                 .collect();
             for key in keys {
-                Self::detach_key(live, &key);
+                let _ = live
+                    .running
+                    .send(EngineCommand::Detach { key: key.clone() });
+                Self::forget_view(live, &key);
             }
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn resize_for_test(
+        &self,
+        owner: &TerminalOwner,
+        id: &str,
+        fit: GridSize,
+    ) -> Result<(), TerminalError> {
+        self.with_terminal_tx(id, || {
+            self.with_terminal(owner, id, |live| {
+                live.running.send(EngineCommand::Resize(fit))?;
+                live.size = fit;
+                Ok(())
+            })
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn attach_for_test(
+        &self,
+        owner: &TerminalOwner,
+        id: &str,
+        view: &str,
+    ) -> Result<(), TerminalError> {
+        self.with_terminal_tx(id, || {
+            let (out, _output) = mpsc::channel(1);
+            self.with_terminal(owner, id, |live| {
+                let key = ViewKey {
+                    connection: 1,
+                    view: view.to_owned(),
+                };
+                live.running.send(EngineCommand::Attach {
+                    key: key.clone(),
+                    out,
+                })?;
+                live.views.insert(key, GridSize { cols: 80, rows: 24 });
+                Ok(())
+            })
+        })
     }
 
     /// The size owner and size of `id`, for tests and diagnostics.

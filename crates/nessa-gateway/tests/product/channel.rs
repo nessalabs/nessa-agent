@@ -28,7 +28,7 @@ fn a_create_reads_into_a_channel_request_with_ask_by_default() {
     .unwrap();
     assert_eq!(request.name.as_str(), "design-review");
     assert_eq!(request.folder, None);
-    assert_eq!(request.defaults.agent, AgentId::Codex);
+    assert_eq!(request.defaults.agent, AgentId::CODEX);
     assert_eq!(request.defaults.mode, ConversationApprovalMode::Ask);
     assert_eq!(request.resources.paths().len(), 2);
     let chosen = channel_request(&params(json!({
@@ -84,7 +84,7 @@ fn stored(n: u8, notes: &str) -> Channel {
                 made: true,
             },
             defaults: ChannelDefaults {
-                agent: AgentId::Claude,
+                agent: AgentId::CLAUDE,
                 model: ConversationModelId::new("claude-x").unwrap(),
                 mode: ConversationApprovalMode::Auto,
             },
@@ -189,7 +189,7 @@ fn long(index: u16) -> Channel {
                 made: false,
             },
             defaults: ChannelDefaults {
-                agent: AgentId::Claude,
+                agent: AgentId::CLAUDE,
                 model: ConversationModelId::new("claude-x").unwrap(),
                 mode: ConversationApprovalMode::Auto,
             },

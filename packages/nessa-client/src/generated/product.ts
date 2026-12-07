@@ -3222,6 +3222,8 @@ export interface AgentDescription {
   bundledModel?: string
   /** The variable naming the folder a folder account keeps its sign-in in. Absent when it has no folder account. */
   folderVariable?: string
+  /** The catalog model a new chat's composer starts on when this agent is the first one offered. Absent when the composer starts on the catalog's first model. */
+  composerDefaultModel?: string
 }
 /** Default is the sign-in the agent finds on its own; folder is a sign-in kept in a folder of its own; apiKey is a key Nessa keeps. */
 export const AgentAccountKind = {
@@ -4164,6 +4166,14 @@ export interface GrantStreamCursor {
 export interface GrantsSubscribeParams {
   /** The cursor of the last complete grant frame this client applied. No record behind it in the same incarnation is sent. */
   after?: GrantStreamCursor
+  /** Ask whether this native gateway offers desktop LivePage to this enrolled peer. Absent preserves the ordinary subscription reply. */
+  requestLivePage?: boolean
+}
+/** The admitted grant subscription on this connection. */
+export interface GrantsSubscribeResult {
+  subscriptionId: ConversationSubscriptionId
+  /** When requested, whether the authenticated native peer can attempt desktop LivePage. The selected record binding still requires its own current admission. */
+  livePage?: boolean
 }
 /** Continue one incomplete grant snapshot. A grant change since that snapshot replaces it. */
 export interface GrantsPageParams {

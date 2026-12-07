@@ -42,10 +42,12 @@ export function TranscriptHeading({
   sessionId,
   titleRef,
   lease,
+  hidden = false,
 }: {
   sessionId: string
   titleRef: RefObject<HTMLHeadingElement | null>
   lease?: TranscriptLease
+  hidden?: boolean
 }) {
   const dispatch = useWorkspaceDispatch()
   const frame = useWorkspaceFrame()
@@ -82,7 +84,7 @@ export function TranscriptHeading({
     note ? <span key="note">{note}</span> : null,
   ].filter((each) => each !== null)
   return (
-    <div className="workspace-heading">
+    <div className="workspace-heading" hidden={hidden}>
       <h2 ref={titleRef}>{session.title}</h2>
       {said.length > 0 ? (
         <p>

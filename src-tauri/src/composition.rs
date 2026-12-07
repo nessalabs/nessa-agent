@@ -221,7 +221,22 @@ impl HostDependencies {
                 .ok_or_else(|| StartupRefusal::Port {
                     stage: stage.clone(),
                 })?,
-            durable.claude.configuration_directory,
+            durable
+                .folder_agent
+                .configuration_directory
+                .into_iter()
+                .zip(nessa_types::agents::AgentId::parse(
+                    crate::settings::FOLDER_AGENT,
+                ))
+                .flat_map(|(directory, agent)| {
+                    agent
+                        .descriptor()
+                        .launch
+                        .inherited_environment
+                        .iter()
+                        .map(move |variable| (*variable, directory.clone()))
+                })
+                .collect(),
         )
         .map_err(|error| StartupRefusal::ServiceConfiguration(error.to_string()))?;
         // A dynamic app's server finds this gateway as any Nessa client here

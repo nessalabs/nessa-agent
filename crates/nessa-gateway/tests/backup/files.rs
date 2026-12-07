@@ -791,7 +791,7 @@ fn channel_with_settings() -> Channel {
                 made: false,
             },
             defaults: ChannelDefaults {
-                agent: AgentId::Codex,
+                agent: AgentId::CODEX,
                 model: ConversationModelId::new("gpt-5.6-terra").unwrap(),
                 mode: ConversationApprovalMode::Ask,
             },

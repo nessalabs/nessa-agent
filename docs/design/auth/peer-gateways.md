@@ -1390,6 +1390,17 @@ sequenceDiagram
   the rest. Adding the
   table moved the cache's schema version to 2: a cache of the older version
   is refused (`OutdatedSchema`) and, being derived, emptied and read again.
+- **A focused transcript recovers before catalogue metadata.** Once a
+  reconnecting peer has answered fresh pinned status and its first catalogue
+  head matches the saved scope and progress, the same authenticated Product
+  session can bring the selected, already retained transcript forward by up
+  to four pages. Each page checks the current record authority and comes
+  from the saved checkpoint. The retained writer checks the same grant and
+  checkpoint again before committing, under the read and view lifetimes.
+  A scoped refusal on a connection that the Product session keeps ends
+  the focused copy early. Catalogue metadata, its walk, and grant replay then
+  continue from the current cache. They still own catalogue and grant
+  withdrawal.
 - **Whose catalogue.** A device's session principal owns the catalogue it
   reads, so it checks the answered scope names exactly that owner. A peer
   signs in as itself and reads an owner it cannot name, the one A bound its
@@ -1515,8 +1526,25 @@ sequenceDiagram
   jitter included, is held to `POLL_BACKOFF_CAP` (15 min). That is the wait
   a peer is scheduled for. A peer that is due while every read slot is taken
   waits for a slot, and is not failed for it. A read stopped at a bound, or
-  by an owner command, continues sooner. Every wait is on the
-  injected monotonic clock and the jitter is drawn from injected entropy.
+  by an owner command, continues sooner. A synced peer whose focused chat loses
+  its transport is reported as unreachable immediately. The poller can try
+  after 200–300 ms and make up to five further early attempts, each due
+  500–750 ms after a failed status connection ends. The first wait, spacing
+  and the original retry share one draw of jitter. The original retry keeps
+  its due time and failure count. It is due after an eighth of the interval
+  (3–4.5 s with the default interval).
+
+  Repeated early attempts are for failures to reach pinned status, which
+  include an incomplete TLS handshake. Each attempt checks the same current
+  enrollment and requires a focused chat when it takes the turn. A status
+  that reaches an enrollment result follows the regular decision for that
+  result. After an Active status, a later read failure keeps the original
+  retry and does not add an early attempt. An in-flight status or read keeps
+  the original setup deadline. A stalled connection or unavailable read
+  slot can use the time for later early attempts. The configured spacing is
+  the wait after a finished miss, before waiting for a read slot. The original
+  retry checks the saved pin again and backs off normally after failure. Every
+  wait is on the injected monotonic clock.
   `POLL_INTERVAL`, `POLL_BACKOFF_CAP`, `READ_BUDGET`, `READS_AT_ONCE` and
   `PREEMPT` are rows of [`limits.md`](../../limits.md).
 - **`peer.list` shows the reading.** Beside each pending or active peer:
@@ -1572,6 +1600,10 @@ original stop assertions are unchanged.
 | R19 | A cached conversation over quota, then one the peer stopped granting; then a stop or a lost connection | The second is withdrawn; the read ends `quota`, still `quota` when the walk is then stopped or loses its connection; a storage failure is held back the same way, and only a damaged cache or a lost connection stops the withdrawals | `a_full_cache_still_withdraws_what_the_gateway_no_longer_grants`, `a_full_catalogue_still_withdraws_and_quota_outranks_a_storage_failure`, `a_withdrawal_that_cannot_be_written_does_not_stop_the_others`, `a_full_cache_is_listed_quota_and_a_read_that_saved_nothing_unreachable`, `a_held_quota_outlasts_a_stop_or_a_lost_connection` |
 | R20 | A status step whose write fails after it began, or lands before the status fails; a cycle giving back the turn as an owner command asks; a read whose worker panics after a withdrawal | Named by the transition begun (`peer_ended` after a failed ending, `peer_approved` after a failed save), its outcome the store's (refused when the write failed, succeeded when it landed, whatever the status said); the owner command finds the turn free or a cycle to stop, never `peer_busy`; the withdrawal is still reported and audited | `a_slot_names_the_transition_a_status_began_whatever_storage_did`, `a_status_change_is_named_by_the_transition_its_store_began`, `a_status_change_outcome_is_what_its_store_did`, `a_cycle_gives_back_the_turn_as_it_clears_itself`, `a_read_that_panics_still_reports_what_it_withdrew` |
 | R21 | A walk cut short after its catalogue pass (A unshared Y, the pass reached A's new head, Y not yet asked), then a restart, at A's unchanged head | No walk is noted, so the next read walks every cached conversation and withdraws Y, audited; `synced` only after that, holding nothing; a note that cannot be written fails the read as the cache's failure, backed off | `a_peer_reads_only_what_it_is_granted_and_stops_at_revocation` (the cache put back as the cut walk left it), `a_cache_without_the_walk_marker_is_walked_at_an_unchanged_head`, `a_marker_that_cannot_be_written_fails_the_read`, `a_walk_marker_is_kept_per_catalogue_and_goes_with_a_purge` |
+| R21a | A warm peer reconnects with a focused, retained grant and matching catalogue scope | After the verified catalogue head, ask for up to four pages for the selected transcript before catalogue metadata. The normal walk uses the advanced durable checkpoint. | `a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages` |
+| R21b | The grant, scope, checkpoint, or lifetime invalidates the focused copy | The accelerated read commits no stale page or grant cursor. Catalogue and grant control retain withdrawal ownership. A typed scope reset or uncertain cache commit follows the read failure path. | `product_page_uses_the_exact_current_grant_and_checkpoint`, `a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages` |
+| R21c | The focused Head or Page returns a per-record refusal during reconnect | A refusal that leaves the Product session up yields to catalogue refresh on that session. A refusal that closes the session keeps its original typed failure. Neither moves the record or grant cursor. | `a_catalogue_refresh_continues_only_when_the_record_refusal_keeps_its_connection` |
+| R21d | A focused page encounters a storage failure and catalogue refresh then loses its transport or spends its budget | Keep the storage failure and any pages already committed. A terminal refusal or reset still takes its own path. | `a_focused_cache_error_outlasts_a_catalogue_disconnect`, `a_focused_cache_error_outlasts_the_catalogue_budget_after_a_page_commits`, `a_spent_budget_with_progress_keeps_a_held_storage_failure` |
 | R22 | The audit queue is full (the store fell behind) | Answered at once, no wait: `peer.enroll`, `peer.forget` and `peer.relay` are `peer_audit_unavailable` with nothing dialed, removed or changed; a poller change lands and its record is logged as not kept, never written; each refusal uses up its sequence, so the next kept record follows a gap | `a_full_queue_refuses_the_owner_and_drops_the_poller_record` |
 | R23 | Native pairing stops with records queued and the store stalled; or its writer panics | The audit is closed and drained within one `AUDIT_DEADLINE` on the injected clock: records before the stall are written, the rest are logged and not, and the writer ends once the stalled write returns; a writer that panicked ends the drain at once, reported as not drained, its unwritten records logged | `close_drains_within_one_deadline`, `a_writer_that_panics_does_not_hold_the_drain` |
 | R24 | Native pairing stops while an enroll and a forget have handed over their intents; while a command holds the turn; or a command is asked after | The peer commands are closed before the audit. The first two are waited for, find the turn closed, and answer `peer_unavailable` with their outcomes kept, having read, dialed and removed nothing. A command holding the turn is waited for, within `PREEMPT`, and its outcome kept before the audit closes (past `PREEMPT`, see Known limits). One asked after is refused `peer_unavailable` before its intent, leaving no record | `a_command_admitted_before_shutdown_ends_with_its_outcome_and_no_effect`, `close_waits_for_a_command_holding_the_turn_and_keeps_its_outcome`, `a_command_asked_after_close_is_refused_before_its_intent` |
@@ -1580,6 +1612,9 @@ original stop assertions are unchanged.
 | R27 | A peer kept with a relay whose address stops answering | Its status dial and its read race the address with the relay and go through the relay; the grant is read as over a direct connection | `a_peer_whose_address_stops_answering_is_read_through_its_relay`; the race itself in `crates/nessa-peer-gateways/tests/connector.rs` |
 | R28 | A peer kept with a relay whose address does not answer, and whose relay says it is not registered there; or says `NoAnswer` | `away`, backed off as `unreachable`, the cache kept; a relay's `NoAnswer` (a busy peer) or a timeout stays `unreachable` | `a_peer_whose_relay_says_it_is_offline_is_listed_away`; the relay's answer kept in `both_failing_is_the_relays_refusal` |
 | R17 | The wait after each cycle | The interval when settled, and when a peer is still pending after one soon retry; an eighth of it the first time a peer is seen pending, and when incomplete or stopped; doubling from the interval on each failure in a row; spread 80 to 120 percent; never past the cap; a failing entropy source draws the middle | `a_peer_seen_pending_is_read_again_soon_and_then_waits_the_interval`, `failures_double_the_wait_up_to_the_cap`, `jitter_spreads_a_wait_over_80_to_120_percent_and_the_cap_still_holds` |
+| R17a | A synced peer loses its transport while a chat is focused | The current enrollment may start an early attempt before the original retry is due. It takes the normal read slot and the peer's turn. A synced snapshot ends early setup and the follow stays up. | `a_focused_peer_retries_early_without_spending_its_original_retry` |
+| R17b | Pinned status ends with a transport failure, an early read fails after reaching Active, or early setup reaches the original deadline | A finished status transport miss can add one early attempt if the count allows it and its spacing fits before the original retry. A post-Active transport failure or exhausted deadline keeps just the original retry. The original due time and failure count stay fixed. | `a_pinned_status_miss_spreads_bounded_probes_until_the_original_retry`, `a_slow_miss_gets_spacing_from_completion_and_cannot_push_out_the_original_retry`, `an_early_status_handshake_can_close_or_stall_without_spending_the_original_retry` |
+| R17c | Focus went away or the enrollment changed before early admission, or the early read gets an enrollment, authorization or other non-transport result | Skip the early attempt if it has no matching enrollment or focus. An authenticated or other non-transport result goes through the regular reporting, audit and cadence. | `only_a_synced_focused_follow_gets_one_short_retry_on_transport_loss` |
 | R29 | One peer's connection is accepted and never speaks, and another peer is enrolled while that connection is still held | The second peer is `synced` inside a wait shorter than the handshake deadline. The first peer's held connection is the same one | `a_slow_peer_does_not_hold_up_the_others` |
 | R29b | Both peers are enrolled, approved and granted records; both authenticated record sources are held; A is released only after C's live cycle is captured, and completes its first sync before final observation | A is already `synced` without waiting for another poll interval. The same captured C read remains active, with no replacement connection. Ending C before observation fails the concurrency proof even if a retained socket count is unchanged | `a_first_sync_completed_before_observation_is_not_lost`, `an_ended_peer_read_cannot_prove_concurrent_first_sync`, `an_unfinished_a_cannot_be_hidden_by_an_ended_c` |
 | R30 | `peer.forget` of the peer that just synced, while the other peer's read is held; then `peer.enroll` to a peer that accepts and never answers, and `peer.forget` of the peer being read | The first forget removes that peer and does not open a new connection for the held read. The enroll holds the record set, so the second forget is `peer_busy` and does not stop the held read. Dropping the silent socket ends the enroll | same |

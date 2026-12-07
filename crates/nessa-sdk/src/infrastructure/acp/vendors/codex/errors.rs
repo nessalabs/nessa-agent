@@ -48,7 +48,7 @@ fn codex_limit(data: Option<&Value>, diagnostic: Option<ProviderDiagnostic>) -> 
         return None;
     }
     Some(UsageLimit::unknown(
-        UsageLimitProvider::of(nessa_types::agents::AgentId::Codex),
+        UsageLimitProvider::of(nessa_types::agents::AgentId::CODEX),
         UsageLimitKind::Unspecified,
         diagnostic,
     ))

@@ -19,6 +19,7 @@
       "terminalApps": ["claude", "claude-code"],
       "bundledEntry": "claude-acp/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
       "bundledModel": "claude-sonnet-5",
+      "composerDefaultModel": "claude-opus-5",
       "folderVariable": "CLAUDE_CONFIG_DIR"
     },
     {
