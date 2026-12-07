@@ -516,8 +516,8 @@ impl ProcessGroups for SystemProcessGroups {
         }
     }
 
+    #[cfg(unix)]
     fn end(&self, group: u32) {
-        #[cfg(unix)]
         if let Ok(group) = libc::pid_t::try_from(group) {
             if group > 1 {
                 // SAFETY: killpg only sends a signal to the named group.
@@ -527,6 +527,9 @@ impl ProcessGroups for SystemProcessGroups {
             }
         }
     }
+
+    #[cfg(not(unix))]
+    fn end(&self, _group: u32) {}
 }
 
 /// The processes whose process group is `group`.

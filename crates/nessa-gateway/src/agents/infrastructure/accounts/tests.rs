@@ -475,20 +475,23 @@ mod registry_adapters {
         assert_eq!(listed.len(), MAX_OWN_ACCOUNTS + 2);
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_folder_is_private_and_the_start_sweep_deletes_one_with_no_row() {
-        use std::os::unix::fs::PermissionsExt;
         let data = tempfile::tempdir().expect("data");
         let accounts = registry(data.path());
         let work = accounts.add(add("Work", "r1")).expect("work");
         let folders = DiskAccountFolders::new(data.path());
         let path = folders.path(AgentId::CODEX, work.id());
-        let mode = std::fs::metadata(&path)
-            .expect("folder")
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o777, 0o700);
+        assert!(path.is_dir());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path)
+                .expect("folder")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o700);
+        }
         let orphan = RandomAccountIds.next();
         folders.make(AgentId::CLAUDE, &orphan).expect("orphan");
         std::fs::write(folders.path(AgentId::CLAUDE, &orphan).join("x"), b"x").expect("file");

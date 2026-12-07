@@ -19,7 +19,10 @@ impl TeamGithubApp {
         secrets: Option<&super::stores::secrets::DeploymentSecrets>,
     ) -> Option<Self> {
         let registry: Arc<dyn GithubAppRegistry> = Arc::new(secrets?.clone());
+        #[cfg(unix)]
         let app = super::github::configured_app()?;
+        #[cfg(not(unix))]
+        let app = crate::github::infrastructure::GithubApp::released();
         let github = app.web_url.clone();
         let api: Arc<dyn GithubAppApi> = Arc::new(GithubHttps::new(app)?);
         let tokens = Arc::new(AppInstallationTokens::new(
