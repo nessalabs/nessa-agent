@@ -30,7 +30,6 @@ import { TeamsProvider } from "../../../../src/desktop/settings/ui/teams-context
 import { makeDesktopStore } from "../../../../src/desktop/store"
 import { DesktopIconFamilyProvider } from "../../../../src/desktop/ui/icons"
 import { DesktopWindow } from "../../../../src/desktop/ui/desktop-window"
-import { CostLimitLine } from "../../../../src/desktop/usage"
 import { WidgetRegistryProvider } from "../../../../src/desktop/widgets"
 import { followWorkspace, loadWorkspace } from "../../../../src/desktop/workspace"
 import { fakeGateway } from "../../../../src/desktop/workspace/adapters/gateway/fake-gateway"
@@ -319,32 +318,22 @@ void store.dispatch(loadWorkspace())
 const rootElement = document.getElementById("root")
 if (!rootElement) throw new Error("missing #root")
 createRoot(rootElement).render(
-  state === "chat" || state === "chat-member" ? (
-    <div data-surface="" style={{ maxWidth: 640, margin: "0 auto", padding: 56 }}>
-      <CostLimitLine
-        kind="team"
-        name="Growth"
-        {...(state === "chat" ? { onChange: () => {} } : {})}
-      />
-    </div>
-  ) : (
-    <React.StrictMode>
-      <Provider store={store}>
-        <WidgetRegistryProvider registry={dependencies.widgets}>
-          <ClockProvider now={dependencies.now} elapsed={monotonicElapsed()}>
-            <DesktopIconFamilyProvider>
-              <GatewayRegistryProvider
-                registry={dependencies.gatewayRegistry}
-                sshHosts={dependencies.sshHosts}
-              >
-                <TeamsProvider gateway={dependencies.teams} usage={dependencies.usage}>
-                  <DesktopWindow hostKind="browser" browserSurface inspectable={false} />
-                </TeamsProvider>
-              </GatewayRegistryProvider>
-            </DesktopIconFamilyProvider>
-          </ClockProvider>
-        </WidgetRegistryProvider>
-      </Provider>
-    </React.StrictMode>
-  ),
+  <React.StrictMode>
+    <Provider store={store}>
+      <WidgetRegistryProvider registry={dependencies.widgets}>
+        <ClockProvider now={dependencies.now} elapsed={monotonicElapsed()}>
+          <DesktopIconFamilyProvider>
+            <GatewayRegistryProvider
+              registry={dependencies.gatewayRegistry}
+              sshHosts={dependencies.sshHosts}
+            >
+              <TeamsProvider gateway={dependencies.teams} usage={dependencies.usage}>
+                <DesktopWindow hostKind="browser" browserSurface inspectable={false} />
+              </TeamsProvider>
+            </GatewayRegistryProvider>
+          </DesktopIconFamilyProvider>
+        </ClockProvider>
+      </WidgetRegistryProvider>
+    </Provider>
+  </React.StrictMode>,
 )

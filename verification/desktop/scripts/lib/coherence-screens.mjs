@@ -509,13 +509,6 @@ export const screens = [
     },
     sources: ["src/desktop/usage/ui/cost-limit-section.tsx"],
   },
-  {
-    name: "chat-cost-limit-line",
-    page: `/${costLimits.page}?state=chat`,
-    ready: costLimits.stop,
-    size: { width: 760, height: 300 },
-    sources: ["src/desktop/usage/ui/cost-limit-line.tsx"],
-  },
 ]
 
 const usageColumns = ["", "Cost", "Limit", ""]

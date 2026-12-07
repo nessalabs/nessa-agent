@@ -3,6 +3,8 @@ import { TranscriptDivider } from "@nessa-ui/react/transcript-divider"
 import { KeptState } from "@nessa-ui/react/lib/kept-state"
 import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
 import { DesktopIcon } from "../../../ui/icons"
+import { openSettings, useUsageAccess } from "../../../settings"
+import { costLimitWords } from "../../../usage"
 import {
   PublishedFiles,
   MessageImages,
@@ -313,6 +315,28 @@ function UserCaption({ message }: { message: TurnMessage }) {
 }
 
 function TurnTerminalMark({ terminal }: { terminal: TurnTerminal }) {
+  const usage = useUsageAccess()
+  if (terminal.costLimit)
+    return (
+      <div
+        className="workspace-turn-terminal"
+        role="status"
+        data-usage-stop={terminal.costLimit.scope}
+      >
+        <span className="workspace-turn-terminal-error">
+          {costLimitWords(terminal.costLimit.scope)}
+        </span>
+        {usage === "open" ? (
+          <button
+            type="button"
+            className="workspace-turn-terminal-action"
+            onClick={() => openSettings("usage")}
+          >
+            Change limit
+          </button>
+        ) : null}
+      </div>
+    )
   return (
     <div
       className="workspace-turn-terminal"

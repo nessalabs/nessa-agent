@@ -663,7 +663,9 @@ export function transcriptFrom(
     )
     const ownCard =
       chain.length === 1 &&
-      (turn.authenticationRequired !== undefined || turn.usageLimit !== undefined)
+      (turn.authenticationRequired !== undefined ||
+        turn.usageLimit !== undefined ||
+        turn.budgetExhausted !== undefined)
     const wordsAlone =
       first.app === undefined &&
       first.agent === undefined &&
@@ -954,6 +956,14 @@ function turnTerminal(
     case "failed":
     case "cancelled":
     case "unresolved":
+      if (turn.budgetExhausted)
+        return {
+          status: turn.status,
+          costLimit: {
+            scope: turn.budgetExhausted.scope,
+            period: turn.budgetExhausted.period,
+          },
+        }
       return error === undefined
         ? { status: turn.status }
         : { status: turn.status, error }
