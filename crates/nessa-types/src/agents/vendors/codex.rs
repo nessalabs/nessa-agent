@@ -38,6 +38,8 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
             titles: &[named("codex"), named("openai-codex")],
             name: named("codex"),
         }),
+        account_home: Some(named("CODEX_HOME")),
+        login_variables: &[named("CODEX_API_KEY"), named("OPENAI_API_KEY")],
     },
     mark: named("codex"),
     figure: Some(named("codex")),

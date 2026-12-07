@@ -92,6 +92,7 @@ pub(super) struct CurrentAgentResolver {
     /// Warm-up resolutions scheduled and not yet returned, shared by clones.
     warm_up_resolving: Arc<AtomicUsize>,
     slots: Arc<Semaphore>,
+    launches: Arc<dyn crate::agents::application::AccountLaunches>,
 }
 
 pub(super) struct CurrentAgentResolverInput {
@@ -117,6 +118,8 @@ pub(super) struct CurrentAgentResolverInput {
     pub(super) team_homes: Option<std::path::PathBuf>,
     /// The account registry's gate every agent process is admitted by.
     pub(super) gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
+    /// The account registry, which says how an agent runs on an account.
+    pub(super) launches: Arc<dyn crate::agents::application::AccountLaunches>,
 }
 
 struct Observation {
@@ -154,6 +157,7 @@ impl CurrentAgentResolver {
             warm_up: input.warm_up,
             warm_up_resolving: Arc::new(AtomicUsize::new(0)),
             slots: Arc::new(Semaphore::new(1)),
+            launches: input.launches,
         }
     }
 
@@ -918,6 +922,27 @@ impl ConversationAgentSource for CurrentAgentResolver {
         mode: ConversationApprovalMode,
         brief: &'a AgentBrief,
     ) -> ConversationAgentFuture<'a> {
+        if let Some(id) = brief.account.as_ref().filter(|id| !id.is_default()) {
+            let launch = match self.launches.launch(agent, id) {
+                Ok(launch) => launch,
+                Err(error) => {
+                    tracing::warn!(
+                        agent = agent.name(),
+                        ?error,
+                        "an account could not be launched on"
+                    );
+                    return Box::pin(async { Err(ConversationError::Unavailable) });
+                }
+            };
+            let mut accounted = match &brief.place {
+                None => self.clone(),
+                Some(place) => self.placed(place),
+            };
+            accounted.config.role_job.clone_from(&brief.job);
+            accounted.config.reply_style.clone_from(&brief.style);
+            accounted.config.account = Some(launch);
+            return Box::pin(accounted.resolve_placed(agent, model.to_owned(), mode));
+        }
         if brief.style.is_none() && brief.job.is_none() {
             return match &brief.place {
                 None => self.resolve_for(agent, model, mode),

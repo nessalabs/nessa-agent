@@ -303,6 +303,22 @@ impl AgentAccountStore for SqliteAgentAccounts {
         owned_row(&self.connection(), owner, agent, id)
     }
 
+    fn found(
+        &self,
+        agent: AgentId,
+        id: &AgentAccountId,
+    ) -> Result<Option<AgentAccount>, AccountStoreFailed> {
+        self.connection()
+            .query_row(
+                &format!("SELECT {COLUMNS} FROM agent_accounts WHERE agent = ?1 AND id = ?2"),
+                params![agent.name(), id.as_str()],
+                read_row,
+            )
+            .optional()
+            .map_err(failed)
+            .map(Option::flatten)
+    }
+
     fn added_by(
         &self,
         owner: &PrincipalId,
@@ -769,14 +785,13 @@ impl DiskAccountFolders {
             root: data.join("accounts"),
         }
     }
-
-    /// Where an account's folder is.
-    pub fn path(&self, agent: AgentId, id: &AgentAccountId) -> PathBuf {
-        self.root.join(agent.name()).join(id.as_str())
-    }
 }
 
 impl AccountFolders for DiskAccountFolders {
+    fn path(&self, agent: AgentId, id: &AgentAccountId) -> PathBuf {
+        self.root.join(agent.name()).join(id.as_str())
+    }
+
     fn make(&self, agent: AgentId, id: &AgentAccountId) -> Result<(), FolderFailed> {
         nessa_local_storage::create_directory(&self.root).map_err(|_| FolderFailed)?;
         if std::fs::symlink_metadata(self.path(agent, id)).is_ok() {

@@ -470,6 +470,9 @@ jobs:
       # The hostedSignIn step signs the phone's Rust path in through this example.
       - name: Build the hosted phone example
         run: cargo build -p nessa-device-client --example hosted_phone
+      # The accountLaunch step runs the fixture agent's launch on an account.
+      - name: Build the fixture agent launch test
+        run: cargo test -p nessa-server --features fixture-agent --lib --no-run
       # The private Swift phone product is exercised by nessa-ios's macOS
       # phone-files-stress workflow against this exact gateway source.
       # This Ubuntu job cannot build that product; it retains core window load.
@@ -602,6 +605,9 @@ jobs:
       # The hostedSignIn step signs the phone's Rust path in through this example.
       - name: Build the hosted phone example
         run: cargo build -p nessa-device-client --example hosted_phone
+      # The accountLaunch step runs the fixture agent's launch on an account.
+      - name: Build the fixture agent launch test
+        run: cargo test -p nessa-server --features fixture-agent --lib --no-run
       # AGENT-003 (a), (c): how each agent is started and what it is told,
       # against the recordings in verification/agents/golden.
       - name: Compare agent launches with the golden recordings

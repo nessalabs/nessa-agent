@@ -163,6 +163,14 @@ pub struct LaunchFacts {
     /// How its interactive program names a terminal's title, when a terminal
     /// can tell it is running there.
     pub terminal_program: Option<TerminalProgram>,
+    /// The variable that names the folder it keeps its sign-in and settings
+    /// in, which an account of its own other than `default` points at that
+    /// account's folder; none for an agent with no such account.
+    pub account_home: Option<&'static str>,
+    /// Every variable it would take a sign-in from. A launch on an account
+    /// other than `default` hands it none of them but the account's own key,
+    /// so nothing outranks the account's login.
+    pub login_variables: &'static [&'static str],
 }
 
 /// How an agent's interactive program is recognised from a terminal title.

@@ -116,6 +116,19 @@ impl AgentAccountStore for Shared {
         Ok(views)
     }
 
+    fn found(
+        &self,
+        agent: AgentId,
+        id: &AgentAccountId,
+    ) -> Result<Option<AgentAccount>, AccountStoreFailed> {
+        Ok(self
+            .world()
+            .rows
+            .iter()
+            .find(|(row, _)| row.agent() == agent && row.id() == id)
+            .map(|(row, _)| row.clone()))
+    }
+
     fn row(
         &self,
         owner: &PrincipalId,
@@ -380,6 +393,11 @@ impl ProcessGroups for Groups {
 }
 
 impl AccountFolders for Shared {
+    fn path(&self, agent: AgentId, id: &AgentAccountId) -> std::path::PathBuf {
+        std::path::Path::new("/accounts")
+            .join(agent.name())
+            .join(id.as_str())
+    }
     fn make(&self, agent: AgentId, id: &AgentAccountId) -> Result<(), FolderFailed> {
         self.world().folders.insert((agent, id.clone()));
         Ok(())
@@ -1264,4 +1282,41 @@ fn an_admission_while_a_dropped_lease_ends_its_group_is_refused() {
         "no opening is admitted while the group is being ended"
     );
     assert_eq!(shared.world().processes.len(), 1, "the record stays");
+}
+
+#[test]
+fn every_added_account_runs_in_its_own_folder_and_default_in_the_agents_own_home() {
+    let shared = Shared::default();
+    let accounts = registry(&shared);
+    let folder = accounts
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1"))
+        .expect("add");
+    let keyed = accounts
+        .add(add("p1", AgentId::CLAUDE, "Key", AccountKind::ApiKey, "r2"))
+        .expect("add");
+    assert!(shared
+        .world()
+        .folders
+        .contains(&(AgentId::CLAUDE, keyed.id().clone())));
+    for made in [&folder, &keyed] {
+        let launch = accounts.launch(made.agent(), made.id()).expect("launch");
+        assert_eq!(launch.kind, made.kind());
+        assert_eq!(
+            launch.home,
+            Some(
+                std::path::Path::new("/accounts")
+                    .join(made.agent().name())
+                    .join(made.id().as_str())
+            )
+        );
+    }
+    let default = accounts
+        .launch(AgentId::CODEX, &AgentAccountId::default_account())
+        .expect("default");
+    assert_eq!((default.kind, default.home), (AccountKind::Default, None));
+    assert_eq!(
+        accounts.launch(AgentId::CLAUDE, folder.id()).err(),
+        Some(AccountCommandError::NotFound),
+        "an account is launched only for its own agent"
+    );
 }
