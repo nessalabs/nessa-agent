@@ -6,6 +6,10 @@ a warm window. A second open window watched the same conversation. Each route us
 owner route shaped the viewer's product socket to the origin. The retained route
 shaped the follower gateway's native transport to the origin.
 
+## Default desktop measurements
+
+The final two-window send-to-visible p95 was 274 ms on the owner, 304 ms on retained direct, and 298 ms on forced relay. All 3,000 messages arrived within five seconds. [Final measurements and reproduction](default-rollout/visible-user-text/README.md) [Default-carrier control](default-rollout/matched-main.md) · [Direct and relay with the new grant scheduler](default-rollout/integrated-retained.md) · [Owner, reply stream and reconnect before the animation change](default-rollout/owner-stream-reconnect.md)
+
 ## Results
 
 | Gateway | Route | Attempts / planned | Painted by 5 s | Misses at 5 s | At or below route target | p50 ms | p95 ms | p99 ms | Max clock uncertainty ms |
