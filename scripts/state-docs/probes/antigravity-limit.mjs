@@ -60,13 +60,13 @@ export const probes = [
   },
   {
     document: "sdk-runtime-antigravity-usage-read",
-    name: "A stopped turn left on the read",
+    name: "A waiter that went away left on the read",
     expectedRules: ["AnsweredWereWaiting"],
-    mutate: off("CancelDetaches"),
+    mutate: off("LeaveDetaches"),
   },
   {
     document: "sdk-runtime-antigravity-usage-read",
-    name: "A stop that kills the read for every turn on it",
+    name: "A waiter going away kills the read for every turn on it",
     expectedRules: ["NoCollateral"],
     mutate: off("KillOnlyWhenLast"),
   },

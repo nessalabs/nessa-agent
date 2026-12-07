@@ -10,9 +10,10 @@ summary: "agy reports a limit only as the text of a failed session/prompt. The
   limit; only then the worker reads `agy usage --output-format json` once,
   shared by the account's waiting turns. The Gemini windows at zero set the
   reset to the latest of theirs; an unreported reset, a reset not after the
-  gateway clock, no window at zero or a failed read leave it Unknown. A turn
-  stopped during the read records nothing. The limit row also shows the
-  account's plan and upgrade link from _meta.antigravity.tier."
+  gateway clock, no window at zero or a failed read leave it Unknown. agy
+  already ended the turn, so a Stop during the read is answered once the bounded
+  read settles and the limit stands. The limit row also shows the account's plan
+  and upgrade link from _meta.antigravity.tier."
 sources:
   - docs/state/tla/services/sdk/AntigravityLimit.tla
   - design/features/agents/antigravity.md
@@ -34,14 +35,13 @@ model:
     Answer: "One usage read answers with Google's windows as they are now, for every
       turn of the account waiting on it."
     ReadFails: "The usage read fails or times out, and the waiting limits are Unknown."
-    Cancel: "The person stops a turn while it waits on the read."
     Deliver: "The scheduled continuation is delivered once its instant passed."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-07T12:44:16.634Z
+  date: 2026-12-07T13:25:32.649Z
   config: tla/services/sdk/AntigravityLimit.cfg
-  modelDigest: 7e57b8f27016f7525eb33ec1566710582ca688c5d07d9371cb949cb8efffd384
-  states: 1408
+  modelDigest: 10cde238dac5c6ddd5be7fd78588d3b565c66e33eb57bff37a17ea98884723d6
+  states: 1252
   held:
     - TypeOK
     - OtherNeverLimited
@@ -49,7 +49,6 @@ modelCheck:
     - UnknownStaysUnknownRule
     - NoPastInstant
     - KnownIsTimed
-    - CancelRecordsNothing
     - ReadsBounded
     - Witness
     - ExhaustionEnds
@@ -86,11 +85,9 @@ stateDiagram-v2
     Running --> Reading: the prompt failed with agy's limit text
     Reading --> Limited: Gemini windows at zero, every reset reported and after the gateway clock (timed)
     Reading --> Limited: an unreported reset, a past reset, no window at zero, or the read failed (Unknown)
-    Reading --> Cancelled: the person stopped the turn (no limit recorded)
     Limited --> Running: a timed limit's instant passed and the continuation is delivered
     Limited --> [*]: Unknown, or the person sends again
     Failed --> [*]
-    Cancelled --> [*]
     Done --> [*]
 ```
 
@@ -99,7 +96,7 @@ stateDiagram-v2
 | Owner | Decides | Does not decide |
 | --- | --- | --- |
 | Antigravity's error reader (`ErrorReading`, pure) | Whether a failure is a limit (agy's pinned texts), and the limit from the buckets it is handed | Anything that needs a process or a clock other than the one it is given |
-| The worker | Whether to await a usage read: only when the reader's first answer is a limit and the profile has a usage port. It awaits with a 10 s bound, cancellable with the turn, off the worker's message loop, then asks the reader again with the buckets and the clock | The limit |
+| The worker | Whether to await a usage read: only when the reader's first answer is a limit and the profile has a usage port. It awaits inline, before the result is saved, with a 10 s bound (a Stop that arrives meanwhile is answered after it), then asks the reader again with the buckets and the clock | The limit |
 | The usage port (the Antigravity process adapter, `AcpProfile::usage_port`) | Nothing: runs `agy usage --output-format json` with the agent's own launch environment, one in flight per account, nothing kept after it, and hands back the parsed buckets or a failure | |
 | The profile | The plan from `session/new`, which it attaches to the limit (`UsageLimit::with_plan`) | |
 | `UsageLimit` | The one place the reset instant and the plan live, saved with the turn's result (`snapshot/errors.rs`), projected to `ConversationUsageLimit` by `nessa-projection` | |
@@ -123,8 +120,8 @@ both, so their answers and the AGENT-003 goldens do not change.
   all. Any other failure is ordinary: no read, ordinary retry, the real error
   shown. A text agy adds later falls into ordinary retry until it is recorded.
 - **One read, and only after a limit.** At most one read per limit; turns of
-  the account failing together share it, and stopping one turn detaches it
-  without killing the read for the others
+  the account failing together share it, and a waiter whose worker goes away
+  detaches without killing the read for the others
   ([one agy usage read per account](antigravity-usage-read.md)). Never on a
   timer or at start.
 - **Only the Gemini group counts.** The `3p-*` buckets never stop a Nessa turn,
@@ -140,8 +137,10 @@ both, so their answers and the AGENT-003 goldens do not change.
   still requires the instant to be after the gateway clock, so an instant that
   passes between the read and the plan is timed, unscheduled and shown as
   "Resets ..." the same way as a Claude limit whose reset passed.
-- **A stopped turn records nothing.** Cancel during the read detaches the turn
-  and saves it as cancelled.
+- **A Stop during the read changes nothing.** agy already ended the turn with
+  its limit text; the read only times the reset. The worker settles the
+  failure before it takes its next message, so a Stop that arrives meanwhile
+  waits at most the 10 s bound and finds the turn ended as a limit.
 - **The instant is checked as for every agent.** It is kept only inside
   2024-01-01 through 2100-01-01 UTC.
 - **The plan rides with the limit.** `session/new` (and `session/load`)
@@ -170,7 +169,6 @@ the read. Sharing one read between turns is its own model,
 | `UnknownStaysUnknownRule` | A timed limit has no window at zero without a reported reset |
 | `NoPastInstant` | A timed limit's instant is after the gateway clock at the read |
 | `KnownIsTimed` | When every Gemini window at zero reports a future reset, the limit is timed |
-| `CancelRecordsNothing` | A turn stopped during the read has no limit |
 | `ReadsBounded` | Never more usage reads than limits |
 | `ExhaustionEnds` | A timed limit inside the horizon is continued |
 

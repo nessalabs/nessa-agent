@@ -36,12 +36,15 @@ static IN_FLIGHT: LazyLock<Mutex<HashMap<OsString, Read>>> = LazyLock::new(Defau
 /// One account's usage read.
 pub(super) struct AgyUsage {
     program: PathBuf,
+    arguments: Vec<OsString>,
     environment: Vec<(OsString, OsString)>,
     account: OsString,
 }
 
 impl AgyUsage {
-    /// The read for the agent `config` launches, in its own environment.
+    /// The read for the agent `config` launches: its own program and launch
+    /// arguments, `acp` swapped for `usage --output-format json`, in its own
+    /// environment.
     pub(super) fn new(config: &AcpConfig) -> Self {
         let environment: Vec<(OsString, OsString)> = config
             .environment
@@ -56,8 +59,14 @@ impl AgyUsage {
             .find(|(key, _)| key == "HOME")
             .map(|(_, value)| value.clone())
             .unwrap_or_default();
+        let mut arguments: Vec<OsString> = config.command_arguments().map(OsString::from).collect();
+        if arguments.last().is_some_and(|last| last == "acp") {
+            arguments.pop();
+        }
+        arguments.extend(["usage", "--output-format", "json"].map(OsString::from));
         Self {
             program: config.executable.executable().to_path_buf(),
+            arguments,
             environment,
             account,
         }
@@ -76,7 +85,7 @@ impl AgyUsage {
         in_flight.insert(self.account.clone(), answer.clone());
         let mut command = Command::new(&self.program);
         command
-            .args(["usage", "--output-format", "json"])
+            .args(&self.arguments)
             .env_clear()
             .envs(self.environment.iter().map(|(key, value)| (key, value)))
             .stdin(Stdio::null())

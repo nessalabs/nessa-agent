@@ -30,7 +30,7 @@ FutureOnly == TRUE
 Gemini == {"h5", "week"}
 Buckets == Gemini \cup {"p3"}
 Never == MaxTime + 1
-States == {"idle", "reading", "limited", "failed", "cancelled", "due", "done"}
+States == {"idle", "reading", "limited", "failed", "due", "done"}
 
 VARIABLES now, left, resetAt, reported,
           turn, cause, rec, at, zero, seenReset, readAt, reads, limitFailures
@@ -150,12 +150,6 @@ ReadFails ==
   /\ zero' = [t \in Turns |-> IF t \in Waiting THEN {} ELSE zero[t]]
   /\ UNCHANGED <<now, left, resetAt, reported, cause, at, seenReset, readAt, reads, limitFailures>>
 
-\* The person stops the turn while it waits on the read: no limit is recorded.
-Cancel(t) ==
-  /\ turn[t] = "reading"
-  /\ turn' = [turn EXCEPT ![t] = "cancelled"]
-  /\ UNCHANGED <<now, left, resetAt, reported, cause, rec, at, zero, seenReset, readAt, reads, limitFailures>>
-
 \* The scheduled continuation is delivered once its instant passed.
 Deliver(t) ==
   /\ turn[t] = "limited"
@@ -169,7 +163,7 @@ Next ==
   \/ Answer
   \/ ReadFails
   \/ Spend("h5")
-  \/ \E t \in Turns : Run(t) \/ Cancel(t) \/ Deliver(t)
+  \/ \E t \in Turns : Run(t) \/ Deliver(t)
 
 Spec == Init /\ [][Next]_vars /\ WF_vars(Tick) /\ \A t \in Turns : WF_vars(Deliver(t))
 
@@ -196,9 +190,6 @@ KnownIsTimed ==
     (turn[t] = "limited" /\ zero[t] \cap Gemini # {} /\
      \A b \in zero[t] \cap Gemini : reported[b] /\ seenReset[t][b] > readAt[t])
       => rec[t] = "timed"
-
-\* Stopping a turn while it waits records no limit.
-CancelRecordsNothing == \A t \in Turns : turn[t] = "cancelled" => rec[t] = "none"
 
 \* Reads happen only after agy reported a limit: never more reads than limits.
 ReadsBounded == reads <= limitFailures
