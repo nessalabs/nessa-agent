@@ -540,15 +540,34 @@ async function runSession(browser, stack, recordRoute, number, total, evidence) 
         const start = performance.now()
         const ticks = cpuTicks()
         const wire = link.bytes()
+        const active = link.active()
+        const beforeIdle = trace()
         await sleep(idleMs)
         const after = link.bytes()
+        const afterIdle = trace()
+        const retainedCarrier =
+          beforeIdle.accept.length > 0 &&
+          beforeIdle.arms.length > 0 &&
+          beforeIdle.accept.length === afterIdle.accept.length &&
+          beforeIdle.product.length === afterIdle.product.length &&
+          active === link.active()
         session.idle = {
           elapsedMs: performance.now() - start,
           cpuTicks: cpuTicks() - ticks,
           toOriginBytes: after.toOrigin - wire.toOrigin,
           fromOriginBytes: after.fromOrigin - wire.fromOrigin,
+          activeSocketsBefore: active,
+          activeSocketsAfter: link.active(),
+          acceptedBefore: beforeIdle.accept.length,
+          acceptedDuring: afterIdle.accept.length - beforeIdle.accept.length,
+          armsBefore: beforeIdle.arms.length,
+          armsDuring: afterIdle.arms.length - beforeIdle.arms.length,
+          productRequests: afterIdle.product.length - beforeIdle.product.length,
+          retainedCarrier: live ? retainedCarrier : null,
         }
         save()
+        if (live && !retainedCarrier)
+          throw new Error("The selected carrier changed during the idle observation")
       }
       const background = backgroundNotes ? ids[0] : null
       const wave = background ? "chat1898-background-" + randomUUID() : null
