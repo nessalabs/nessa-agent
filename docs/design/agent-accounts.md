@@ -78,6 +78,27 @@ Two rules carry the design. Each fact has one owner.
    thread an agent starts) asks the same rule and goes through the switch
    journal. No path writes the account by itself.
 
+### One account view, one admission rule
+
+Every other part reads an account through one view the registry publishes,
+and asks one question of it. Nothing keeps its own copy.
+
+- **Presence:** `active`, `removing` or `gone`. Marking an account removing
+  drops its sign-in evidence, clears it as anyone's default, and shows it as
+  "Removing" in `agentAccount.list`.
+- **Signed in:** the registry's cached answer from the agent's own status
+  check, checked again when the account's credential stamp moves. Refused-turn
+  evidence only drives the sign-in card, which is advice; it never blocks an
+  opening by itself.
+- **`admissible(account, purpose)`**, defined once in the registry:
+  presence `active`, and for `turn`, `resume`, `read`, `delivery`, `app` and
+  `warmup`, signed in. `erase` and `status` need presence `active` only.
+  `logout` is the one purpose admitted on a `removing` row, and only for the
+  removal itself. The chat model, the sign-in model and the code all use this
+  predicate; none restates it.
+- An opening while a switch is pending runs the pending target (as handoffs do
+  today), so admission asks about the pending row's account.
+
 ### Agent account
 
 | Field | Meaning |
@@ -131,14 +152,14 @@ and under that person's chats.
 
 Every opening goes through one admission in the registry:
 `admit(account, purpose)` with purpose `turn`, `resume`, `read`, `delivery`,
-`app`, `erase`, `status` or `logout`.
+`app`, `warmup`, `erase`, `status` or `logout`, answered by
+`admissible` above.
 
-- It answers yes only while the row is `active`, and for every purpose but
-  `erase`, `status` and `logout`, only while the account is signed in. The
-  eraser needs the folder, not a login.
 - On yes it takes a lease and writes a durable **process record** before the
-  process starts: account, purpose, gateway run id, and once spawned the
-  process group id and start time.
+  process can do anything: account, purpose, gateway run id, process group id
+  and start time. The child is spawned held on a pipe and released only once
+  its record holds the group id, so a crash between spawn and record cannot
+  leave a group the start-up step does not know about.
 - When the process ends, the lease and the record go.
 - At start, before serving anything, the registry reads records from older
   gateway runs. Harnesses are their own process group (`process_group(0)`)
@@ -184,7 +205,14 @@ Settings › Accounts shows every account.
 
 ### Launch
 
-The launch identity is `(agent, account, model)`. It is a parameter of
+The launch identity is `(agent, account, model)`. Account kinds, login
+variables and which kinds an agent offers come from its descriptor (the
+refactor's single agent list); shared code never names an agent. Claude
+offers `default`, `folder`, `apiKey`; Codex `default`, `folder`; an agent
+added later lists its own (Antigravity: its Mac login, an API key, a cloud
+project). The descriptor's inherited variables exclude every login variable
+for `folder` and `apiKey`. The builder calls the registry's gate with
+`(identity, purpose)` before each spawn and after the process ends. It is a parameter of
 `ConversationAgentSource` and of the one provider builder, which the agent-core
 refactor introduces. Every place that builds a launch takes it:
 `provider_for_fixed`, `provider_for_managed_adapter`, `resolve`, the
@@ -204,16 +232,19 @@ would outrank the folder's login and a Work chat would run on the default key.
 ### A chat's account
 
 `Conversation.account` sits beside `agent` and `model`, never null. Old stores
-are reset, not migrated (alpha rule). The deletion record (`deletions`) and
-the scheduled continuation also record the account.
+are reset, not migrated (alpha rule). The scheduled continuation records the
+account. A chat records every account it has opened on, and its deletion
+erases the native session in each of them (today a deletion erases only the
+last provider session, which an agent switch already leaves behind).
 
 The one rule, `account_for(owner, agent, requested)`:
 
 - A `requested` account is kept only if it is active, belongs to `agent`, and
   `owner` is the person who owns it.
-- Otherwise the answer is the owner's default for `agent`: the person's own
-  default account per agent (kept per person, not in `ChannelDefaults`), or
-  `default` for a group owner.
+- Otherwise the answer is the owner's default for `agent` if it is active:
+  the person's own default per agent, which the registry owns
+  (`agentAccount.setDefault`, cleared when that account is marked removing);
+  else `default`. A group owner always gets `default`.
 
 Who calls it:
 
@@ -222,7 +253,7 @@ Who calls it:
 | New chat | the person's default for the agent | at create |
 | Switch from the composer | the picked account | through the switch journal, between turns |
 | Change of agent, team profile (`conversation.setProfile`) | none | through the switch journal |
-| Owner transfer (`owner.transfer`) | the chat's account | through the switch journal; a move to a group lands on `default`. A transfer is refused while a switch is pending, and its rebind is retried until it applies (never given up like a person's switch), so a group chat is never left on a personal account |
+| Owner transfer (`owner.transfer`) | the chat's account | through the switch journal; a move to a group lands on `default`. `owner.transfer` moves a whole channel: it is refused unless every chat it moves is idle, owes no turn and has no pending switch, and every rebind row is written in the owner-move transaction. A rebind is retried until it applies (never given up like a person's switch). While a group chat's rebind waits on a signed-out `default`, it shows the sign-in card for `default` |
 | Fork, a thread an agent starts | the source chat's account | at create; refused with `account_unavailable` instead of falling back |
 
 ### Switching account
@@ -306,7 +337,7 @@ Every new product method names `result` in `manifest.json`.
 
 | Phase | Scope | Depends on |
 | --- | --- | --- |
-| 0 Contracts | this page, the three state pages and their models and controls, domain types, wire schema, store schema, stress fixture (scripted agent reports which account folder it launched with) | none |
+| 0 Contracts | bring the three models onto the one account view and `admissible` (round 3), domain types, wire schema, store schema (accounts, per-person defaults, process records in the gateway's local store), stress fixture (scripted agent reports which account folder it launched with) | agent-core refactor's contract commits |
 | 1 Gateway | registry and store, folders, admission with durable process records and the start-up process sweep, per-account status checks, launch identity through every builder (on the agent-core refactor), credentials by account, removal, refused sign-in keyed by account, `agentAccount.*` | 0, agent-core refactor |
 | 2 Conversation | `Conversation.account`, `account_for` and every caller (create, switch, profile, owner transfer, fork, child threads), per-person defaults, suspension on the registry's request, refusal before any opening, deletions and scheduled continuation record the account, usage-limit account | 0 (merges after 1) |
 | 3 Desktop | mock first (emil-design-eng skill), then Settings › Accounts rows for Claude and Codex, composer account row when an agent has two or more, sign-in card names the account and signs that one in, limit row names the account | 0, mock approved; merges last |
@@ -340,6 +371,14 @@ composer cancels the scheduled continuation).
   non-turn openings, incomplete builder list, switch/fork/profile missing the
   account, an unsound sign-in version, sign-in command path spelling, two key
   writers, remote gateways, a switch offered on the limit row.
+- Round 3 (independent): nothing blocking. Admission's "signed in" had no
+  single source; owner transfer moves a whole channel; openings while a
+  switch is pending; a crash between spawn and the process record; three
+  names for presence; the per-person default had no owner; warm-up and the
+  descriptor rules; deletion erased one account. The cause was that each
+  model restated the registry's facts in its own words. "One account view,
+  one admission rule" fixes it; phase 0 brings the three models onto that
+  one predicate.
 - Round 2 (independent): no durable per-account process record; owner
   transfer; eraser admission and settling on a removed account; two
   authorities for whether a switch happened; folder processes without a
