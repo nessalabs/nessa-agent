@@ -549,9 +549,11 @@ function signIns(env) {
   return names.length ? names.join(",") : "none"
 }
 
-// Each sign-in variable with the last four characters of its value, so a
-// test can tell which key a launch was handed without a whole key in its
-// output.
+/**
+ * Each sign-in variable with the last four characters of its value, so a
+ * test can tell which key a launch was handed without a whole key in its
+ * output.
+ */
 function signInTails(env) {
   const tails = signInNames(env).map((name) => `${name}:${env[name].slice(-4)}`)
   return tails.length ? tails.join(",") : "none"
