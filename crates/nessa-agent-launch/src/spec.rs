@@ -113,6 +113,17 @@ pub enum SessionSettings {
     },
 }
 
+impl SessionSettings {
+    /// The fixed command a session hands the agent to fetch its model
+    /// credential, for a launch kind whose session settings name one.
+    pub fn credential_helper(&self) -> Option<String> {
+        match self {
+            Self::Claude { api_key_helper } => fixed_text(api_key_helper),
+            Self::Codex { .. } => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct NativeHome {
     pub variable: String,
