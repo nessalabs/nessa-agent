@@ -8212,7 +8212,10 @@
           "x-utf8MaxBytes": 32,
           "description": "The agent, as agents.describe names it."
         },
-        "source": { "$ref": "#/$defs/AgentLaunchSource" }
+        "source": {
+          "$ref": "#/$defs/AgentLaunchSource",
+          "description": "The program the next start of the gateway builds this agent from."
+        }
       },
       "required": ["agent", "source"]
     },
@@ -8235,7 +8238,10 @@
           "x-utf8MaxBytes": 32,
           "description": "The agent, as agents.describe names it."
         },
-        "source": { "$ref": "#/$defs/AgentLaunchSource" }
+        "source": {
+          "$ref": "#/$defs/AgentLaunchSource",
+          "description": "The program to store for this agent."
+        }
       },
       "required": ["requestId", "agent", "source"]
     },

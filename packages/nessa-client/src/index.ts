@@ -399,6 +399,7 @@ export {
 } from "./protocol/attachment-validate.js"
 export { clientDueAtMs, deadlinePendingLine } from "./protocol/deadline-pending.js"
 export { agentsDescribe } from "./protocol/agents-validate.js"
+export { AgentLaunchSource, AgentStartedSource } from "./generated/product.js"
 export type {
   ConversationView,
   ConversationEarlier,
@@ -410,6 +411,8 @@ export type {
   AgentOption,
   NativeHooksAgent,
   AgentsSetNativeHooksResult,
+  AgentLaunchSourceChoice,
+  AgentsSetLaunchSourceResult,
   InstallableAgent,
   AgentInstallOffer,
   AgentInstallOptionsResult,

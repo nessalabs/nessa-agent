@@ -3146,6 +3146,7 @@ export type AgentStartedSource =
 export interface AgentLaunchSourceChoice {
   /** The agent, as agents.describe names it. */
   agent: string
+  /** The program the next start of the gateway builds this agent from. */
   source: AgentLaunchSource
 }
 /** Store which program an agent starts from. The gateway reads it once when it starts, so the change applies after the gateway restarts; agents.list shows the source the running gateway started with beside the choice stored now. Refused invalid_request for mock on an agent that has no mock, and for a requestId already used for another choice or whose first attempt's choice has since moved. Each change is recorded with its caller before the stored choice moves and again after; audit_unavailable means a record was not written: when the first one was not, nothing changed, and when the second was not, the change stands and agents.list shows it. */
@@ -3154,6 +3155,7 @@ export interface AgentsSetLaunchSourceParams {
   requestId: string
   /** The agent, as agents.describe names it. */
   agent: string
+  /** The program to store for this agent. */
   source: AgentLaunchSource
 }
 /** Whether the stored choice changed. */

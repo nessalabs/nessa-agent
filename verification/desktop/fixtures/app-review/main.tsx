@@ -339,6 +339,7 @@ const settingsParts = {
     installOptions: unused,
     install: unused,
     setNativeHooks: unused,
+    setLaunchSource: unused,
   } as AgentsApi,
 }
 

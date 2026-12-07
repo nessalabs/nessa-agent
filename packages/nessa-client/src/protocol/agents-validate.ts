@@ -1,5 +1,7 @@
 import {
   AgentAccountKind,
+  AgentLaunchSource,
+  AgentStartedSource,
   InstallableAgent,
   NativeHooksAgent,
   bounds,
@@ -9,6 +11,7 @@ import type {
   AgentInstallResult,
   AgentsDescribeResult,
   AgentsListResult,
+  AgentsSetLaunchSourceResult,
   AgentsSetNativeHooksResult,
   ApprovalModeChoice,
 } from "../generated/product.js"
@@ -86,8 +89,48 @@ export function agentsList(value: unknown): AgentsListResult {
       approvalModeChoices(model.approvalModes)
     }
     if (!models.has(defaultModel)) throw new Error("Agent default model is unavailable")
+    if (!startedSources.has(agent.launchSource as string))
+      throw new Error("Invalid agent launch source")
   }
+  launchSourceChoices(result.launchSources)
   return result as unknown as AgentsListResult
+}
+
+const startedSources = new Set<string>(Object.values(AgentStartedSource))
+const launchSources = new Set<string>(Object.values(AgentLaunchSource))
+
+/** The stored launch source of every agent: one entry each, at most one per
+ * agent this build knows. */
+function launchSourceChoices(value: unknown): void {
+  if (!Array.isArray(value) || value.length > bounds.maxConfiguredAgents)
+    throw new Error("Invalid launch sources")
+  const seen = new Set<string>()
+  for (const entry of value) {
+    const choice = object(entry)
+    const agent = text(choice, "agent", 32)
+    if (seen.has(agent) || !launchSources.has(choice.source as string))
+      throw new Error("Invalid launch source")
+    seen.add(agent)
+  }
+}
+
+/** Validate a launch source answer. */
+export function agentsSetLaunchSource(value: unknown): AgentsSetLaunchSourceResult {
+  const result = object(value)
+  if (typeof result.applied !== "boolean") throw new Error("Invalid launch source result")
+  return value as AgentsSetLaunchSourceResult
+}
+
+/** Validate the schema-owned bound before sending a launch source command. */
+export function launchSourceRequestId(value: string): string {
+  if (
+    typeof value !== "string" ||
+    !value ||
+    !wellFormedText(value) ||
+    utf8.encode(value).byteLength > 256
+  )
+    throw new Error("Invalid launch source request ID")
+  return value
 }
 
 const installAgents = new Set<string>(Object.values(InstallableAgent))

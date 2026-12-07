@@ -2,7 +2,9 @@ import type {
   AgentInstallOptionsResult,
   AgentInstallResult,
   AgentsDescribeResult,
+  AgentLaunchSource,
   AgentsListResult,
+  AgentsSetLaunchSourceResult,
   AgentsSetNativeHooksResult,
   InstallableAgent,
   NativeHooksAgent,
@@ -15,7 +17,9 @@ import {
   agentInstallRequestId,
   agentsDescribe,
   agentsList,
+  agentsSetLaunchSource,
   agentsSetNativeHooks,
+  launchSourceRequestId,
   nativeHooksRequestId,
 } from "../protocol/agents-validate.js"
 import { checkedRequests } from "./checked-requests.js"
@@ -51,6 +55,17 @@ export type AgentsApi = {
     enabled: boolean,
     requestId: string,
   ): Promise<AgentsSetNativeHooksResult>
+  /**
+   * Store which program an agent starts from: its own, or its mock. The
+   * running gateway keeps what it started with; the stored choice applies
+   * after it restarts. `list()` shows both. A retry reuses `requestId`; a
+   * new choice needs a new one.
+   */
+  setLaunchSource(
+    agent: string,
+    source: AgentLaunchSource,
+    requestId: string,
+  ): Promise<AgentsSetLaunchSourceResult>
 }
 
 export function createAgentsApi(port: RpcRequester): AgentsApi {
@@ -77,6 +92,14 @@ export function createAgentsApi(port: RpcRequester): AgentsApi {
           requestId: nativeHooksRequestId(requestId),
         }),
         { agent, requestId },
+      ),
+    setLaunchSource: async (agent, source, requestId) =>
+      agentsSetLaunchSource(
+        await session.request(ProductMethod.AgentsSetLaunchSource, {
+          agent,
+          source,
+          requestId: launchSourceRequestId(requestId),
+        }),
       ),
   }
 }

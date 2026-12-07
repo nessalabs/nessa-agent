@@ -70,10 +70,12 @@
  */
 export { openSettings, SettingsHost, useSettingsOpening } from "./ui/settings-view"
 export { useUsageAccess } from "./ui/teams-context"
+export { useMockedAgents } from "./ui/use-mocked-agents"
 export {
   DecisionSettingsProvider,
   GatewayRegistryProvider,
   GithubProvider,
+  LaunchSourcesProvider,
   LinkedDevicesProvider,
   McpServersProvider,
   NativeHooksProvider,
@@ -108,6 +110,11 @@ export {
   type NativeHooksClient,
   type NativeHooksGateway,
 } from "./adapters/native-hooks-gateway"
+export {
+  launchSourcesGateway,
+  type LaunchSourcesClient,
+  type LaunchSourcesGateway,
+} from "./adapters/launch-sources-gateway"
 export {
   githubGateway,
   type GithubClient,

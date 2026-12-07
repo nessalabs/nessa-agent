@@ -45,7 +45,7 @@ function groups(
     const { name, mark } = agentMark(entry.agent)
     return {
       id: entry.agent,
-      label: name,
+      label: entry.launchSource === "mock" ? `${name} mock` : name,
       icon: mark,
       models: entry.models.map((model) => ({
         id: model.modelId,
@@ -104,6 +104,8 @@ export function ComposerModelPicker({
     .find((group) => group.id === value.agent)
     ?.models.find((model) => model.id === value.model)
   const name = current?.label ?? value.model
+  const mocked =
+    catalog.agents.find((entry) => entry.agent === value.agent)?.launchSource === "mock"
   // Escape or a press hides the hover label until the pointer leaves (or, for
   // the keyboard, focus does), so it neither needs moving away from nor comes
   // back over the picker's trigger after the picker closes.
@@ -112,6 +114,7 @@ export function ComposerModelPicker({
   return (
     <span
       className="nessa-model-hint relative flex shrink-0"
+      data-mock={mocked || undefined}
       data-dismissed={dismissed || undefined}
       onKeyDown={(event) => {
         if (event.key === "Escape") setDismissed(true)
@@ -143,7 +146,7 @@ export function ComposerModelPicker({
         }}
         side="top"
         align="end"
-        triggerLabel={`Model: ${name}`}
+        triggerLabel={mocked ? `Model: ${name}, mock agent` : `Model: ${name}`}
         // Only the mark shows: the label is kept for assistive technology and the
         // chevron is dropped, so the control is the same size as its neighbours.
         // Both rely on the trigger's child order, which a test pins.
@@ -157,7 +160,7 @@ export function ComposerModelPicker({
             {current.icon}
           </span>
         ) : null}
-        {name}
+        {mocked ? `${name} · Mock` : name}
       </span>
     </span>
   )
