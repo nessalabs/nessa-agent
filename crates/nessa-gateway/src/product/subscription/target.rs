@@ -604,6 +604,7 @@ async fn read_batch(
                 return Err(not_configured());
             }
             (Target::View { conversation, .. }, Some(service)) => {
+                tracing::debug!(%conversation, "subscription view projection requested");
                 // A follower opens nothing (row S26).
                 let read = read_view(
                     state,
@@ -832,6 +833,12 @@ impl Sent {
                 {
                     return Framed::Behind { more };
                 }
+                tracing::debug!(
+                    conversation = view.conversation_id,
+                    subscription = self.id,
+                    position = cursor.position,
+                    "subscription view payload encoded"
+                );
                 let payload = serde_json::to_value(ConversationViewed {
                     subscription_id: self.id.clone(),
                     cursor: cursor.wire(),
@@ -1139,6 +1146,15 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
         } else {
             sources.changed().await
         };
+        if let Target::View { conversation, .. } = &target {
+            let cause = match &wake {
+                Wake::Changed => "conversation",
+                Wake::Catalogue => "catalogue",
+                Wake::Shared => "membership",
+                Wake::Closed => "closed",
+            };
+            tracing::debug!(%conversation, subscription = id, cause, "subscription view woke");
+        }
         match wake {
             Wake::Changed => {}
             Wake::Catalogue => {}
