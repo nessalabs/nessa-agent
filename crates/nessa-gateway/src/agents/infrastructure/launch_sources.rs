@@ -156,6 +156,7 @@ impl LaunchSourcePreferences {
             return Err(LaunchSourceError::RequestReused);
         }
         if self.audit.finished(&change).map_err(audit)? {
+            (self.sync)(&self.directory).map_err(|_| LaunchSourceError::Storage)?;
             return Ok(false);
         }
         let now = current.selection.get(change.agent);
@@ -327,7 +328,11 @@ fn without_time(mut record: Value) -> Value {
 impl LaunchSourceAudit for DurableLaunchSourceAudit {
     fn finished(&self, change: &LaunchSourceChange) -> Result<bool, LaunchSourceAuditFailed> {
         let (_, path) = self.path(change, LaunchSourcePhase::Outcome);
-        Ok(Self::stored(&path)?.is_some())
+        if Self::stored(&path)?.is_none() {
+            return Ok(false);
+        }
+        sync_directory(&self.directory).map_err(|_| LaunchSourceAuditFailed)?;
+        Ok(true)
     }
 
     fn requested(
