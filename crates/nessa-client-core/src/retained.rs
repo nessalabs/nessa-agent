@@ -968,6 +968,24 @@ impl DeferredProductReads<'_> {
     }
 }
 
+impl FollowedChats {
+    fn trim_to_slots(&mut self, chat_slots: usize, focused: Option<&str>) {
+        while self.views.len() + usize::from(self.opening.is_some()) > chat_slots {
+            let index = self
+                .views
+                .iter()
+                .rposition(|chat| !chat.pending && Some(chat.conversation.as_str()) != focused)
+                .or_else(|| {
+                    self.views
+                        .iter()
+                        .rposition(|chat| Some(chat.conversation.as_str()) != focused)
+                })
+                .unwrap_or(self.views.len() - 1);
+            self.views.remove(index);
+        }
+    }
+}
+
 fn native_follow_chat_slots(live_reader: bool, product_backfill: bool) -> usize {
     NATIVE_CONNECTION_CAPACITY
         .saturating_sub(1 + usize::from(live_reader) + usize::from(product_backfill))
@@ -1360,21 +1378,7 @@ impl RetainedCache {
             #[cfg(feature = "joined-record-pilot")]
             let reserves_backfill = backfill.reserve_slot(uses_backfill);
             let chat_slots = native_follow_chat_slots(focused.is_some(), reserves_backfill);
-            if chats.views.len() + usize::from(chats.opening.is_some()) > chat_slots {
-                let index = chats
-                    .views
-                    .iter()
-                    .rposition(|chat| {
-                        !chat.pending && Some(chat.conversation.as_str()) != focused.as_deref()
-                    })
-                    .or_else(|| {
-                        chats.views.iter().rposition(|chat| {
-                            Some(chat.conversation.as_str()) != focused.as_deref()
-                        })
-                    })
-                    .unwrap_or(chats.views.len() - 1);
-                chats.views.remove(index);
-            }
+            chats.trim_to_slots(chat_slots, focused.as_deref());
             let ready_lane =
                 !chats.views.is_empty() || chats.opening.is_some() || focused.is_some();
             let grant_wait = if ready_lane {
