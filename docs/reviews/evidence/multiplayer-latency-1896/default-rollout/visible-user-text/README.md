@@ -31,3 +31,7 @@ done
 ```
 
 Repeat five times in independent workers per route. The release rollup uses nearest-rank percentiles over all sends. Keep the five-second misses in the denominator and the worker exit statuses with the raw results. The historical pre-rollout desktop run used an earlier version of the visible-text observer. Its direct/relay p95 of 825/793 ms gives release history. The before/after table above holds the observer fixed. [Historical desktop evidence](../../live-delivery/README.md)
+
+## Scripted reply and recovery
+
+Three fresh sessions per route delivered all 18 scripted reply chunks through LivePage. The first visible reply ranged from 506–608 ms direct and 470–510 ms through the relay. The largest adjacent paint gaps were 294 and 225 ms respectively. A separate link-loss experiment restored all 18 missing messages, each visible once. Each recovered marker arrived via an authorized Product record request. The intentionally live-only carrier assertion returned exit 1 on those recovery runs. The original exits, emission brackets and offline timing boundaries are preserved. [Owner, stream and recovery results](owner-stream-reconnect.md) · [Nine raw reports and commands](owner-stream-reconnect.tar.gz)
