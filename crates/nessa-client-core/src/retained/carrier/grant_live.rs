@@ -477,6 +477,7 @@ impl RetainedCache {
         if let Some(position) = position {
             tracing::debug!(
                 conversation = scope.stream().as_str(),
+                after = pending.request.after,
                 position,
                 "retained LivePage committed"
             );

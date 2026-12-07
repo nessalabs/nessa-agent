@@ -579,22 +579,22 @@ export const probes = [
   })),
   ...[
     [
-      "Leave the screen where it was when the anchored stand-in becomes its turn",
+      "Leave the screen where it was when turns join above it",
       "PlaceHeld",
-      '         IN (IF a.edge = "bottom" THEN Pos(g[1], g[2]) + Hgt(g[1], g[2]) ELSE Pos(g[1], g[2])) - a.off',
-      "         IN top",
+      'Resolve(a) == (IF a.edge = "bottom" THEN Pos(a.row) + Hgt(a.row) ELSE Pos(a.row)) - a.off',
+      "Resolve(a) == top",
     ],
     [
       "Hold the partial turn by its top while its head is read",
       "PlaceHeld",
-      '              THEN [row |-> r, edge |-> "bottom", off |-> Pos(3, "body") + Hgt(3, "body") - top]',
-      '              THEN [row |-> r, edge |-> "top", off |-> Pos(3, "body") - top]',
+      '              THEN [row |-> 3, edge |-> "bottom", off |-> Pos(3) + Hgt(3) - top]',
+      '              THEN [row |-> 3, edge |-> "top", off |-> Pos(3) - top]',
     ],
     [
       "Join a page asked of a history since let go",
       "StaleDropped",
-      "  /\\ IF flight.gen = gen",
-      "  /\\ IF TRUE",
+      "       /\\ IF flight.gen = gen",
+      "       /\\ IF TRUE",
     ],
     [
       "Hold the place even while following the end",
@@ -603,10 +603,16 @@ export const probes = [
       "(IF FALSE THEN Max ELSE Clamp(top))",
     ],
     [
-      "Keep the anchor from before a settle instead of taking it again",
-      "PlaceHeld",
-      "        /\\ anchor' = IF t2 # top THEN anchor ELSE Capture(t2)",
-      "        /\\ anchor' = anchor",
+      "Show every turn held, even one older than a turn not read yet",
+      "NoGapShown",
+      "Shown(k) == k = 3 \\/ k > Edge",
+      "Shown(k) == k = 3 \\/ read[k]",
+    ],
+    [
+      "Ask only for a reader who is not at the end",
+      "TopAsks",
+      "Wants(t) == t < V",
+      "Wants(t) == t < V /\\ t # Max",
     ],
   ].map(([name, rule, from, to]) => ({
     document: "desktop-transcript-paging",
