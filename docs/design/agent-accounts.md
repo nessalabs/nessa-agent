@@ -342,7 +342,7 @@ refused at delivery and shows the same card a send would.
 | `agentAccount.rename {id, label, expectedRevision}` | the account | |
 | `agentAccount.remove {id, expectedRevision}` | `removing`, then a change event when gone | |
 | `agentAccount.signInCommand {id}` | program and environment for the desktop to run | local gateway only; the desktop quotes it |
-| `agentAccount.setKey {id, key, expectedRevision}` | | Claude `apiKey` accounts; the registry is the only keychain writer |
+| `agentAccount.setKey {agent, id, key, expectedRevision, requestId}` | the account (`keySet`, never the key) | Claude `apiKey` accounts, the owner's own; the registry is the only keychain writer |
 | `agentAccount.setDefault {agent, id}` | | the person's own default per agent |
 | `conversation.switchAgent` | gains optional `account` | same-agent account switch allowed |
 
@@ -475,8 +475,8 @@ Phase 1, third part (launch on an account), as built:
   for that account alone, and launches it under
   `AccountRef::Registered(id)`, which admission then checks for each
   process. Phase 2's `account_for` fills it in; until then every chat is on
-  `default`. An API key account's key is read at each start once
-  `agentAccount.setKey` lands.
+  `default`. An API key account's key is read at each start (see the
+  fourth part).
 - Checked by the stress step `accountLaunch`: the fixture agent, composed as
   a chat's agent is, runs a turn on a seeded folder account and answers with
   the home it was launched with and the sign-in variables it was handed
@@ -484,6 +484,38 @@ Phase 1, third part (launch on an account), as built:
   sign-ins). Also a resolver test (an unknown account is refused
   before anything is built), registry tests, and exhaustive tests of
   `account_environment` over every agent and account kind.
+
+Phase 1, fourth part (an API key account's key), as built
+(state page `gateway-agent-account-keys`, model `AgentAccountKeys.tla`):
+
+- `agentAccount.setKey` (grant `conversation.write`, Cedar account action
+  `signIn`: the owner's own accounts only, never `default`) keeps the key of
+  an active `apiKey` account in a Nessa keychain item named for the account:
+  the agent's own stored key item with the account id after it
+  (`<stage>:claude-api-key-<id>`), in the same service. The gateway writes
+  the item itself, so its noninteractive read at each start finds it without
+  a prompt. A gateway with no keychain (Linux, Windows today) answers
+  `account_store_unavailable`. The gateway's vault was not used: it is open
+  only while the connection that unlocked it lives, and a chat's agent starts
+  when no window is connected.
+- The change runs under the registry's change lock, which removal takes too
+  (`Locking`); only on an active account at the revision the person read
+  (`ActiveOnly`); writes the key before it records the change (`SecretFirst`),
+  and puts back the key it found when the record is not written (`Restore`).
+  The record (`keySet`) keeps the request id and a fingerprint of the key,
+  never the key; a retry with the same request id answers the first result,
+  and the same id with another key is refused. The row's `key_set` flag and
+  the answer's `keySet` say whether a key is kept.
+- A launch on an `apiKey` account is handed `AccountKey`, a credential
+  source reading the account's item at each start, as its only sign-in: a
+  key set later is the next start's key, a deleted one leaves it none.
+- Checked by the stress steps `accountLaunch` (the fixture agent, which now
+  offers `apiKey`, is handed `QUOKKA_API_KEY` from the account's key, a
+  changed key at the next start, none once deleted) and `agentAccounts`
+  (setKey over the wire: answered with `keySet` and a moved revision, or
+  `account_store_unavailable` with the row unchanged where there is no
+  keychain; a retry, a reused id, a folder account), registry tests with
+  every refusal and the put-back, store tests and socket tests.
 
 Stress steps (one file each in `verification/desktop/scripts/stress-steps/`):
 `agentAccounts` (two folder accounts, each chat launches with its own folder,

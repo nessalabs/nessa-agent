@@ -3487,6 +3487,7 @@ pub struct AgentAccount {
     pub login_expires_at: Option<u64>,
     pub is_default: bool,
     pub revision: u64,
+    pub key_set: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3538,6 +3539,7 @@ pub struct AgentAccountVariable {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentAccountSetKeyParams {
+    pub request_id: String,
     pub id: AgentAccountId,
     pub agent: String,
     pub key: String,
@@ -8831,6 +8833,7 @@ pub mod product_method {
     pub const AGENT_ACCOUNT_ADD: &str = "agentAccount.add";
     pub const AGENT_ACCOUNT_RENAME: &str = "agentAccount.rename";
     pub const AGENT_ACCOUNT_SET_DEFAULT: &str = "agentAccount.setDefault";
+    pub const AGENT_ACCOUNT_SET_KEY: &str = "agentAccount.setKey";
     pub const AGENTS_LIST: &str = "agents.list";
     pub const AGENTS_DESCRIBE: &str = "agents.describe";
     pub const AGENTS_APPLY_LAUNCH_SOURCES: &str = "agents.applyLaunchSources";
@@ -9258,7 +9261,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 281
+                items.len() <= 282
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -9348,6 +9351,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "agentAccount.add",
     "agentAccount.rename",
     "agentAccount.setDefault",
+    "agentAccount.setKey",
     "agents.list",
     "agents.describe",
     "agents.applyLaunchSources",
@@ -9761,6 +9765,8 @@ pub enum ProductMethod {
     AgentAccountRename,
     /// `agentAccount.setDefault`
     AgentAccountSetDefault,
+    /// `agentAccount.setKey`
+    AgentAccountSetKey,
     /// `agents.list`
     AgentsList,
     /// `agents.describe`
@@ -10266,6 +10272,7 @@ impl ProductMethod {
         ProductMethod::AgentAccountAdd,
         ProductMethod::AgentAccountRename,
         ProductMethod::AgentAccountSetDefault,
+        ProductMethod::AgentAccountSetKey,
         ProductMethod::AgentsList,
         ProductMethod::AgentsDescribe,
         ProductMethod::AgentsApplyLaunchSources,
@@ -10556,6 +10563,7 @@ impl ProductMethod {
             "agentAccount.add" => Some(ProductMethod::AgentAccountAdd),
             "agentAccount.rename" => Some(ProductMethod::AgentAccountRename),
             "agentAccount.setDefault" => Some(ProductMethod::AgentAccountSetDefault),
+            "agentAccount.setKey" => Some(ProductMethod::AgentAccountSetKey),
             "agents.list" => Some(ProductMethod::AgentsList),
             "agents.describe" => Some(ProductMethod::AgentsDescribe),
             "agents.applyLaunchSources" => Some(ProductMethod::AgentsApplyLaunchSources),
@@ -10849,6 +10857,7 @@ impl ProductMethod {
             ProductMethod::AgentAccountAdd => "agentAccount.add",
             ProductMethod::AgentAccountRename => "agentAccount.rename",
             ProductMethod::AgentAccountSetDefault => "agentAccount.setDefault",
+            ProductMethod::AgentAccountSetKey => "agentAccount.setKey",
             ProductMethod::AgentsList => "agents.list",
             ProductMethod::AgentsDescribe => "agents.describe",
             ProductMethod::AgentsApplyLaunchSources => "agents.applyLaunchSources",
@@ -11140,6 +11149,7 @@ impl ProductMethod {
             ProductMethod::AgentAccountAdd => Some("conversation.write"),
             ProductMethod::AgentAccountRename => Some("conversation.write"),
             ProductMethod::AgentAccountSetDefault => Some("conversation.write"),
+            ProductMethod::AgentAccountSetKey => Some("conversation.write"),
             ProductMethod::AgentsList => Some("server.read"),
             ProductMethod::AgentsDescribe => Some("server.read"),
             ProductMethod::AgentsApplyLaunchSources => Some("credential.manage"),
@@ -11430,6 +11440,7 @@ impl ProductMethod {
             ProductMethod::AgentAccountAdd => false,
             ProductMethod::AgentAccountRename => false,
             ProductMethod::AgentAccountSetDefault => false,
+            ProductMethod::AgentAccountSetKey => false,
             ProductMethod::AgentsList => false,
             ProductMethod::AgentsDescribe => false,
             ProductMethod::AgentsApplyLaunchSources => false,
@@ -11718,6 +11729,7 @@ impl ProductMethod {
             ProductMethod::AgentAccountAdd => ProductLane::Requests,
             ProductMethod::AgentAccountRename => ProductLane::Requests,
             ProductMethod::AgentAccountSetDefault => ProductLane::Requests,
+            ProductMethod::AgentAccountSetKey => ProductLane::Requests,
             ProductMethod::AgentsList => ProductLane::Requests,
             ProductMethod::AgentsDescribe => ProductLane::Requests,
             ProductMethod::AgentsApplyLaunchSources => ProductLane::Requests,
@@ -12013,6 +12025,7 @@ impl ProductMethod {
             ProductMethod::AgentAccountAdd => Some(&["AgentAccount"]),
             ProductMethod::AgentAccountRename => Some(&["AgentAccount"]),
             ProductMethod::AgentAccountSetDefault => Some(&["EmptyResult"]),
+            ProductMethod::AgentAccountSetKey => Some(&["AgentAccount"]),
             ProductMethod::AgentsList => Some(&["AgentsListResult"]),
             ProductMethod::AgentsDescribe => Some(&["AgentsDescribeResult"]),
             ProductMethod::AgentsApplyLaunchSources => Some(&["AgentsApplyLaunchSourcesResult"]),
@@ -12456,6 +12469,9 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::AgentAccountSetDefault => ProductParams::AgentAccountSetDefault(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AgentAccountSetKey => ProductParams::AgentAccountSetKey(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::AgentsList => match params {
@@ -13239,6 +13255,7 @@ pub enum ProductParams {
     AgentAccountAdd(AgentAccountAddParams),
     AgentAccountRename(AgentAccountRenameParams),
     AgentAccountSetDefault(AgentAccountSetDefaultParams),
+    AgentAccountSetKey(AgentAccountSetKeyParams),
     AgentsList,
     AgentsDescribe,
     AgentsApplyLaunchSources(AgentsApplyLaunchSourcesParams),
@@ -13537,6 +13554,7 @@ impl ProductParams {
             ProductParams::AgentAccountAdd(_) => ProductMethod::AgentAccountAdd,
             ProductParams::AgentAccountRename(_) => ProductMethod::AgentAccountRename,
             ProductParams::AgentAccountSetDefault(_) => ProductMethod::AgentAccountSetDefault,
+            ProductParams::AgentAccountSetKey(_) => ProductMethod::AgentAccountSetKey,
             ProductParams::AgentsList => ProductMethod::AgentsList,
             ProductParams::AgentsDescribe => ProductMethod::AgentsDescribe,
             ProductParams::AgentsApplyLaunchSources(_) => ProductMethod::AgentsApplyLaunchSources,

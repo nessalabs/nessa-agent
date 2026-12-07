@@ -1,4 +1,5 @@
 use super::*;
+use crate::agents::application::{AgentCredentialKind, AgentCredentialSource};
 use crate::agents::domain::accounts::AccountState;
 use nessa_types::agents::launch::{OpeningLease, OpeningPurpose};
 use std::collections::BTreeSet;
@@ -15,6 +16,10 @@ struct World {
     fail_insert: bool,
     processes: std::collections::BTreeMap<i64, Recorded>,
     next_sequence: i64,
+    keys: std::collections::BTreeMap<(AgentId, AgentAccountId), Vec<u8>>,
+    /// Every key written or deleted, in order: `None` is a delete.
+    key_writes: Vec<Option<Vec<u8>>>,
+    fail_key_write: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -259,6 +264,79 @@ impl AgentAccountStore for Shared {
         Ok(DefaultSet::Committed)
     }
 
+    fn key_set_by(
+        &self,
+        owner: &PrincipalId,
+        request_id: &str,
+    ) -> Result<Option<KeyRequest>, AccountStoreFailed> {
+        let world = self.world();
+        Ok(world
+            .changes
+            .iter()
+            .find_map(|evidence| match &evidence.change {
+                AccountChange::KeySet {
+                    request_id: asked,
+                    fingerprint,
+                    ..
+                } if &evidence.by.principal == owner && asked == request_id => Some(KeyRequest {
+                    agent: evidence.agent,
+                    account: evidence.account.clone(),
+                    fingerprint: fingerprint.clone(),
+                    row: world
+                        .rows
+                        .iter()
+                        .find(|(row, _)| {
+                            row.agent() == evidence.agent && row.id() == &evidence.account
+                        })
+                        .map(|(row, _)| row.clone()),
+                }),
+                _ => None,
+            }))
+    }
+
+    fn set_key(
+        &self,
+        by: &ChangedBy,
+        agent: AgentId,
+        id: &AgentAccountId,
+        expected_revision: u64,
+        request_id: &str,
+        fingerprint: &str,
+    ) -> Result<KeySet, AccountStoreFailed> {
+        let owner = &by.principal;
+        let mut world = self.world();
+        let Some(index) = world.rows.iter().position(|(row, _)| {
+            row.agent() == agent
+                && row.id() == id
+                && row.owner().is_none_or(|made_by| made_by == owner)
+        }) else {
+            return Ok(KeySet::NotFound);
+        };
+        let row = world.rows[index].0.clone();
+        if row.state() != AccountState::Active {
+            return Ok(KeySet::NotActive);
+        }
+        if row.revision() != expected_revision {
+            return Ok(KeySet::RevisionMoved);
+        }
+        if row.kind() != AccountKind::ApiKey {
+            return Ok(KeySet::NotApiKey);
+        }
+        let keyed = row.keyed();
+        world.record(AccountEvidence {
+            by: by.clone(),
+            agent,
+            account: id.clone(),
+            change: AccountChange::KeySet {
+                request_id: request_id.to_owned(),
+                revision: keyed.revision(),
+                fingerprint: fingerprint.to_owned(),
+            },
+        })?;
+        world.rows[index].0 = keyed.clone();
+        Ok(KeySet::Committed(keyed))
+    }
+
     fn added(&self) -> Result<Vec<(AgentId, AgentAccountId)>, AccountStoreFailed> {
         Ok(self
             .world()
@@ -421,8 +499,39 @@ impl AccountFolders for Shared {
     }
 }
 
+impl AccountKeys for Shared {
+    fn read(
+        &self,
+        agent: AgentId,
+        id: &AgentAccountId,
+    ) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>, KeyFailed> {
+        Ok(self
+            .world()
+            .keys
+            .get(&(agent, id.clone()))
+            .cloned()
+            .map(zeroize::Zeroizing::new))
+    }
+    fn write(&self, agent: AgentId, id: &AgentAccountId, key: &[u8]) -> Result<(), KeyFailed> {
+        let mut world = self.world();
+        if world.fail_key_write {
+            return Err(KeyFailed);
+        }
+        world.keys.insert((agent, id.clone()), key.to_vec());
+        world.key_writes.push(Some(key.to_vec()));
+        Ok(())
+    }
+    fn delete(&self, agent: AgentId, id: &AgentAccountId) -> Result<(), KeyFailed> {
+        let mut world = self.world();
+        world.keys.remove(&(agent, id.clone()));
+        world.key_writes.push(None);
+        Ok(())
+    }
+}
+
 /// The owner manages their own accounts; anyone sees and chooses default;
-/// only an admin renames it; a refused owner (`blocked`) manages nothing.
+/// only an admin renames it; nobody signs it in; a refused owner
+/// (`blocked`) manages nothing.
 struct Owners;
 
 impl AgentAccountManagementPolicyEvaluator for Owners {
@@ -435,7 +544,11 @@ impl AgentAccountManagementPolicyEvaluator for Owners {
         let allowed = caller.active
             && match &facts.account_owner {
                 Some(owner) => owner == &caller.principal,
-                None => what != AccountManagement::Rename || caller.role == "admin",
+                None => match what {
+                    AccountManagement::Rename => caller.role == "admin",
+                    AccountManagement::SignIn => false,
+                    _ => true,
+                },
             };
         if allowed {
             AccountUseDecision::Allow
@@ -482,7 +595,8 @@ fn registry_in_run(shared: &Shared, groups: &Groups, run: &str) -> AgentAccounts
             gateway_run: run.to_owned(),
             now_ms: || 1_000,
         },
-    );
+    )
+    .with_keys(Arc::new(shared.clone()));
     accounts.start().expect("start");
     accounts
 }
@@ -1319,4 +1433,380 @@ fn every_added_account_runs_in_its_own_folder_and_default_in_the_agents_own_home
         Some(AccountCommandError::NotFound),
         "an account is launched only for its own agent"
     );
+}
+
+fn set_key<'a>(
+    caller: &'a AccountCaller,
+    agent: AgentId,
+    id: &'a AgentAccountId,
+    key: &'a str,
+    expected_revision: u64,
+    request_id: &'a str,
+) -> SetKey<'a> {
+    SetKey {
+        caller,
+        agent,
+        id,
+        key,
+        expected_revision,
+        request_id,
+    }
+}
+
+fn key_in(shared: &Shared, made: &AgentAccount) -> Option<Vec<u8>> {
+    shared
+        .world()
+        .keys
+        .get(&(made.agent(), made.id().clone()))
+        .cloned()
+}
+
+/// `SecretFirst` and `KeyIsLastAnswer`: an answered key change is the key a
+/// launch on the account reads, and the row says a key is set.
+#[test]
+fn a_set_key_is_the_key_every_later_start_on_the_account_reads() {
+    let shared = Shared::default();
+    let accounts = registry(&shared);
+    let me = caller("p1");
+    let made = accounts
+        .add(add(
+            "p1",
+            AgentId::CLAUDE,
+            "Work key",
+            AccountKind::ApiKey,
+            "r1",
+        ))
+        .expect("add");
+    assert!(!made.key_set());
+    let launch = accounts.launch(AgentId::CLAUDE, made.id()).expect("launch");
+    let key = launch.key.expect("an apiKey launch reads its key");
+    assert!(matches!(key.read(AgentId::CLAUDE), Ok(None)), "no key yet");
+
+    let keyed = accounts
+        .set_key(set_key(
+            &me,
+            AgentId::CLAUDE,
+            made.id(),
+            "sk-one",
+            made.revision(),
+            "k1",
+        ))
+        .expect("set");
+    assert!(keyed.key_set());
+    assert_eq!(keyed.revision(), made.revision() + 1);
+    assert_eq!(key_in(&shared, &made).as_deref(), Some(&b"sk-one"[..]));
+    let Ok(Some(read)) = key.read(AgentId::CLAUDE) else {
+        panic!("a key")
+    };
+    assert_eq!(read.kind(), AgentCredentialKind::ApiKey);
+    assert_eq!(read.expose(), "sk-one");
+    assert!(
+        matches!(key.read(AgentId::CODEX), Ok(None)),
+        "another agent reads nothing"
+    );
+
+    accounts
+        .set_key(set_key(
+            &me,
+            AgentId::CLAUDE,
+            made.id(),
+            "sk-two",
+            keyed.revision(),
+            "k2",
+        ))
+        .expect("set again");
+    let Ok(Some(read)) = key.read(AgentId::CLAUDE) else {
+        panic!("a key")
+    };
+    assert_eq!(
+        read.expose(),
+        "sk-two",
+        "the next start reads the key set last"
+    );
+    let recorded: Vec<_> = shared
+        .world()
+        .changes
+        .iter()
+        .filter_map(|evidence| match &evidence.change {
+            AccountChange::KeySet {
+                request_id,
+                fingerprint,
+                ..
+            } => {
+                assert!(!fingerprint.contains("sk-"), "a record never holds the key");
+                Some(request_id.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(recorded, ["k1", "k2"]);
+}
+
+#[test]
+fn a_key_retry_answers_its_first_result_and_another_key_under_its_id_is_refused() {
+    let shared = Shared::default();
+    let accounts = registry(&shared);
+    let me = caller("p1");
+    let made = accounts
+        .add(add(
+            "p1",
+            AgentId::CLAUDE,
+            "Work key",
+            AccountKind::ApiKey,
+            "r1",
+        ))
+        .expect("add");
+    let first = accounts
+        .set_key(set_key(
+            &me,
+            AgentId::CLAUDE,
+            made.id(),
+            "sk-one",
+            made.revision(),
+            "k1",
+        ))
+        .expect("set");
+    let writes = shared.world().key_writes.len();
+    assert_eq!(
+        accounts.set_key(set_key(
+            &me,
+            AgentId::CLAUDE,
+            made.id(),
+            "sk-one",
+            made.revision(),
+            "k1"
+        )),
+        Ok(first)
+    );
+    assert_eq!(
+        accounts.set_key(set_key(
+            &me,
+            AgentId::CLAUDE,
+            made.id(),
+            "sk-other",
+            made.revision(),
+            "k1"
+        )),
+        Err(AccountCommandError::RequestReused)
+    );
+    assert_eq!(
+        shared.world().key_writes.len(),
+        writes,
+        "a retry writes nothing"
+    );
+    assert_eq!(key_in(&shared, &made).as_deref(), Some(&b"sk-one"[..]));
+}
+
+#[test]
+fn a_key_change_is_refused_before_anything_is_written_unless_it_may_run() {
+    let shared = Shared::default();
+    let accounts = registry(&shared);
+    let me = caller("p1");
+    let keyed = accounts
+        .add(add(
+            "p1",
+            AgentId::CLAUDE,
+            "Work key",
+            AccountKind::ApiKey,
+            "r1",
+        ))
+        .expect("add");
+    let folder = accounts
+        .add(add(
+            "p1",
+            AgentId::CLAUDE,
+            "Work",
+            AccountKind::Folder,
+            "r2",
+        ))
+        .expect("add");
+    let default = AgentAccountId::default_account();
+    let cases = [
+        (
+            set_key(&me, AgentId::CLAUDE, keyed.id(), "", keyed.revision(), "a"),
+            AccountCommandError::InvalidKey,
+        ),
+        (
+            set_key(
+                &me,
+                AgentId::CLAUDE,
+                keyed.id(),
+                "sk one",
+                keyed.revision(),
+                "b",
+            ),
+            AccountCommandError::InvalidKey,
+        ),
+        (
+            set_key(
+                &me,
+                AgentId::CLAUDE,
+                keyed.id(),
+                "sk-one",
+                keyed.revision() + 1,
+                "c",
+            ),
+            AccountCommandError::RevisionMoved,
+        ),
+        (
+            set_key(
+                &me,
+                AgentId::CLAUDE,
+                folder.id(),
+                "sk-one",
+                folder.revision(),
+                "d",
+            ),
+            AccountCommandError::KindNotOffered,
+        ),
+        (
+            set_key(&me, AgentId::CLAUDE, &default, "sk-one", 0, "e"),
+            AccountCommandError::Forbidden,
+        ),
+        (
+            set_key(
+                &me,
+                AgentId::CODEX,
+                keyed.id(),
+                "sk-one",
+                keyed.revision(),
+                "f",
+            ),
+            AccountCommandError::NotFound,
+        ),
+    ];
+    for (asked, refused) in cases {
+        assert_eq!(accounts.set_key(asked), Err(refused));
+    }
+    let other = caller("p2");
+    assert_eq!(
+        accounts.set_key(set_key(
+            &other,
+            AgentId::CLAUDE,
+            keyed.id(),
+            "sk-one",
+            keyed.revision(),
+            "g"
+        )),
+        Err(AccountCommandError::NotFound),
+        "only the owner's own rows are found"
+    );
+    let long = "k".repeat(MAX_KEY_BYTES + 1);
+    assert_eq!(
+        accounts.set_key(set_key(
+            &me,
+            AgentId::CLAUDE,
+            keyed.id(),
+            &long,
+            keyed.revision(),
+            "h"
+        )),
+        Err(AccountCommandError::InvalidKey)
+    );
+    assert!(shared.world().key_writes.is_empty());
+}
+
+/// `ActiveOnly`: once a removal marked the account, no key is written for it.
+#[test]
+fn an_account_being_removed_takes_no_key() {
+    let shared = Shared::default();
+    let accounts = registry(&shared);
+    let made = accounts
+        .add(add(
+            "p1",
+            AgentId::CLAUDE,
+            "Work key",
+            AccountKind::ApiKey,
+            "r1",
+        ))
+        .expect("add");
+    mark_removing(&shared, &made);
+    assert_eq!(
+        accounts.set_key(set_key(
+            &caller("p1"),
+            AgentId::CLAUDE,
+            made.id(),
+            "sk-one",
+            made.revision() + 1,
+            "k1"
+        )),
+        Err(AccountCommandError::NotActive)
+    );
+    assert!(shared.world().key_writes.is_empty());
+}
+
+/// `Restore`: a change whose record is not written puts back the key it
+/// found, so the vault holds the last answered key.
+#[test]
+fn a_key_change_whose_record_is_not_written_puts_back_the_key_it_found() {
+    let shared = Shared::default();
+    let accounts = registry(&shared);
+    let me = caller("p1");
+    let made = accounts
+        .add(add(
+            "p1",
+            AgentId::CLAUDE,
+            "Work key",
+            AccountKind::ApiKey,
+            "r1",
+        ))
+        .expect("add");
+    shared.world().fail_record = true;
+    assert_eq!(
+        accounts.set_key(set_key(
+            &me,
+            AgentId::CLAUDE,
+            made.id(),
+            "sk-one",
+            made.revision(),
+            "k1"
+        )),
+        Err(AccountCommandError::Unavailable)
+    );
+    assert_eq!(
+        key_in(&shared, &made),
+        None,
+        "no key was there, so none is left"
+    );
+    shared.world().fail_record = false;
+    let keyed = accounts
+        .set_key(set_key(
+            &me,
+            AgentId::CLAUDE,
+            made.id(),
+            "sk-one",
+            made.revision(),
+            "k2",
+        ))
+        .expect("set");
+    shared.world().fail_record = true;
+    assert_eq!(
+        accounts.set_key(set_key(
+            &me,
+            AgentId::CLAUDE,
+            made.id(),
+            "sk-two",
+            keyed.revision(),
+            "k3"
+        )),
+        Err(AccountCommandError::Unavailable)
+    );
+    assert_eq!(key_in(&shared, &made).as_deref(), Some(&b"sk-one"[..]));
+    let row = accounts.launch(AgentId::CLAUDE, made.id()).expect("launch");
+    assert_eq!(row.kind, AccountKind::ApiKey);
+    shared.world().fail_record = false;
+    shared.world().fail_key_write = true;
+    assert_eq!(
+        accounts.set_key(set_key(
+            &me,
+            AgentId::CLAUDE,
+            made.id(),
+            "sk-two",
+            keyed.revision(),
+            "k4"
+        )),
+        Err(AccountCommandError::Unavailable),
+        "a key that cannot be written records nothing"
+    );
+    assert_eq!(key_in(&shared, &made).as_deref(), Some(&b"sk-one"[..]));
 }

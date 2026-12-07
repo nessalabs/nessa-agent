@@ -613,7 +613,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 281,
+          "maxItems": 282,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -8635,9 +8635,18 @@
           "x-utf8MaxBytes": 160,
           "description": "What the person calls the account, unique per agent and person; trimmed, no control characters."
         },
-        "kind": { "$ref": "#/$defs/AgentAccountKind", "description": "What the account is." },
-        "state": { "$ref": "#/$defs/AgentAccountState", "description": "Whether it takes new chats or is being removed." },
-        "signIn": { "$ref": "#/$defs/AgentAccountSignIn", "description": "Whether the agent says this account is signed in." },
+        "kind": {
+          "$ref": "#/$defs/AgentAccountKind",
+          "description": "What the account is."
+        },
+        "state": {
+          "$ref": "#/$defs/AgentAccountState",
+          "description": "Whether it takes new chats or is being removed."
+        },
+        "signIn": {
+          "$ref": "#/$defs/AgentAccountSignIn",
+          "description": "Whether the agent says this account is signed in."
+        },
         "loginExpiresAt": {
           "type": "integer",
           "minimum": 0,
@@ -8653,6 +8662,10 @@
           "minimum": 0,
           "maximum": 9007199254740991,
           "description": "Moves on every committed change of the account."
+        },
+        "keySet": {
+          "type": "boolean",
+          "description": "Whether an apiKey account has its key, as its last answered agentAccount.setKey left it. Always false for other kinds."
         }
       },
       "required": [
@@ -8663,7 +8676,8 @@
         "state",
         "signIn",
         "isDefault",
-        "revision"
+        "revision",
+        "keySet"
       ]
     },
     "AgentAccountListResult": {
@@ -8836,8 +8850,15 @@
     "AgentAccountSetKeyParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Store the key of an apiKey account in Nessa's keychain. The registry is the only writer of that item.",
+      "description": "Store the key of the caller's own active apiKey account in its Nessa keychain item, at the revision the person saw; the registry is the only writer of that entry, and the account's chats read it at each start. A retry with the same requestId answers the account the first attempt changed; the same requestId for another account or key is refused invalid_request. Refused account_not_found for an account that is not the caller's own, invalid_request for a key that is empty, too long or not printable ASCII and for an account that keeps no key, account_not_active while it is being removed, revision_conflict when the revision moved, and account_store_unavailable when the keychain or the store could not be written, or this gateway has no keychain.",
       "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
         "id": { "$ref": "#/$defs/AgentAccountId" },
         "agent": {
           "type": "string",
@@ -8860,7 +8881,7 @@
           "description": "Moves on every committed change of the account."
         }
       },
-      "required": ["id", "agent", "key", "expectedRevision"]
+      "required": ["requestId", "id", "agent", "key", "expectedRevision"]
     },
     "AgentAccountSetDefaultParams": {
       "type": "object",

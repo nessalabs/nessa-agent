@@ -47,6 +47,8 @@ pub enum AccountManagement {
     Rename,
     /// Make it their own default for its agent.
     Choose,
+    /// Sign it in: set its key, or get the command that signs it in.
+    SignIn,
 }
 
 impl AccountManagement {
@@ -56,6 +58,7 @@ impl AccountManagement {
             Self::See => "see",
             Self::Rename => "rename",
             Self::Choose => "choose",
+            Self::SignIn => "signIn",
         }
     }
 }

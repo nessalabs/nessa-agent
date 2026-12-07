@@ -39,6 +39,19 @@ export type AgentAccountsApi = {
   ): Promise<AgentAccount>
   /** Make an active account the caller's default for its agent. */
   setDefault(agent: string, id: string): Promise<void>
+  /**
+   * Keep the key of the caller's own active API key account, at the revision
+   * the caller read. The key is never answered back. A retry with the same
+   * `requestId` answers the account the first attempt changed; the same id
+   * with another key is refused invalid_request.
+   */
+  setKey(
+    agent: string,
+    id: string,
+    key: string,
+    expectedRevision: number,
+    requestId: string,
+  ): Promise<AgentAccount>
 }
 
 export function createAgentAccountsApi(port: RpcRequester): AgentAccountsApi {
@@ -66,5 +79,13 @@ export function createAgentAccountsApi(port: RpcRequester): AgentAccountsApi {
     setDefault: async (agent, id) => {
       await session.request(ProductMethod.AgentAccountSetDefault, { agent, id })
     },
+    setKey: async (agent, id, key, expectedRevision, requestId) =>
+      (await session.request(ProductMethod.AgentAccountSetKey, {
+        agent,
+        id,
+        key,
+        expectedRevision,
+        requestId,
+      })) as AgentAccount,
   }
 }

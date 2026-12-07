@@ -15,7 +15,7 @@ import { INSTANCE, explain, prompt, settled } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "agentAccountRounds",
   default: 1,
-  what: "agentAccount.*: every agent lists its default; two Codex folder accounts are added, each with a private folder of its own; a retry of one add answers the same account, even after a rename, a reused add id with another label and a taken label are refused; a rename at a stale revision is refused; a default is set and listed; a chat's harness is admitted with a process record naming its group; after the gateway is killed and started again the accounts and their folders are still there, a folder with no row is gone, and the harness the killed gateway left is ended and its record deleted",
+  what: "agentAccount.*: every agent lists its default; two Codex folder accounts are added, each with a private folder of its own; a retry of one add answers the same account, even after a rename, a reused add id with another label and a taken label are refused; a rename at a stale revision is refused; a default is set and listed; a Claude API key account takes its key at the revision read (or, on a gateway with no keychain, answers account_store_unavailable and is left unchanged), a retry answers the same account, the key is never answered back, and a folder account takes no key; a chat's harness is admitted with a process record naming its group; after the gateway is killed and started again the accounts and their folders are still there, a folder with no row is gone, and the harness the killed gateway left is ended and its record deleted",
   after: 904,
 }
 
@@ -141,6 +141,64 @@ export default async function agentAccountsStep(run, step, failures) {
   if (reused !== "invalid_request")
     say(`an add id reused for another label was answered ${reused}`)
   await accounts().setDefault("codex", work.id)
+
+  const keyAccount = await accounts().add(
+    "claude",
+    `Key ${round}`,
+    "apiKey",
+    randomUUID(),
+  )
+  if (keyAccount.keySet) say(`a new API key account says it has a key`)
+  const keyAttempt = randomUUID()
+  const secret = `sk-stress-${round}`
+  let keyed
+  try {
+    keyed = await accounts().setKey(
+      "claude",
+      keyAccount.id,
+      secret,
+      keyAccount.revision,
+      keyAttempt,
+    )
+  } catch (error) {
+    if (error?.code !== "account_store_unavailable")
+      say(`setting a key was answered ${error?.code ?? error}`)
+  }
+  if (keyed) {
+    if (!keyed.keySet || keyed.revision !== keyAccount.revision + 1)
+      say(`a set key did not mark the account and move its revision`)
+    if (JSON.stringify(keyed).includes(secret))
+      say(`agentAccount.setKey answered the key back`)
+    const again = await accounts().setKey(
+      "claude",
+      keyAccount.id,
+      secret,
+      keyAccount.revision,
+      keyAttempt,
+    )
+    if (again.revision !== keyed.revision)
+      say(`a retry of one key change changed it again`)
+  } else {
+    const row = (await accounts().list()).accounts.find((one) => one.id === keyAccount.id)
+    if (row?.keySet || row?.revision !== keyAccount.revision)
+      say(`a key this gateway could not keep still changed the account`)
+  }
+  const otherKey = await refused(() =>
+    accounts().setKey(
+      "claude",
+      keyAccount.id,
+      `${secret}-other`,
+      keyAccount.revision,
+      keyAttempt,
+    ),
+  )
+  if (keyed && otherKey !== "invalid_request")
+    say(`a key change id reused for another key was answered ${otherKey}`)
+  const onFolder = await refused(() =>
+    accounts().setKey("codex", work.id, secret, work.revision, randomUUID()),
+  )
+  if (onFolder !== "invalid_request")
+    say(`a key for a folder account was answered ${onFolder}`)
 
   const root = accountsRoot(run.stack.gateway.directory)
   if (!root) {

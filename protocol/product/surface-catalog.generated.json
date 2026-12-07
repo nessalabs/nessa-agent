@@ -582,6 +582,13 @@
       "destructive": false
     },
     {
+      "name": "agentAccount.setKey",
+      "params": "AgentAccountSetKeyParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "agents.list",
       "params": null,
       "grant": "server.read",

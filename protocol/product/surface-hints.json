@@ -289,6 +289,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "agentAccount.setKey": {
+    "readOnly": false,
+    "destructive": false
+  },
   "agents.list": {
     "readOnly": true,
     "destructive": false

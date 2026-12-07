@@ -2904,7 +2904,8 @@ async fn dispatch_authorized(
         ProductMethod::AgentAccountList
         | ProductMethod::AgentAccountAdd
         | ProductMethod::AgentAccountRename
-        | ProductMethod::AgentAccountSetDefault => {
+        | ProductMethod::AgentAccountSetDefault
+        | ProductMethod::AgentAccountSetKey => {
             super::agent_accounts::dispatch(state, session, frame).await
         }
         ProductMethod::AgentsInstallOptions | ProductMethod::AgentsInstall => {
@@ -9755,6 +9756,60 @@ mod tests {
         }
 
         fn state_as(directory: &std::path::Path, role: MembershipRole) -> ProductRouteState {
+            state_with(
+                directory,
+                role,
+                &["server.read", "conversation.write"],
+                Arc::new(crate::agents::application::NoAccountKeys),
+            )
+        }
+
+        #[derive(Default)]
+        struct Keys(std::sync::Mutex<std::collections::BTreeMap<String, Vec<u8>>>);
+
+        impl crate::agents::application::AccountKeys for Keys {
+            fn read(
+                &self,
+                _: AgentId,
+                id: &nessa_types::agents::accounts::AgentAccountId,
+            ) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>, crate::agents::application::KeyFailed>
+            {
+                Ok(self
+                    .0
+                    .lock()
+                    .unwrap()
+                    .get(id.as_str())
+                    .cloned()
+                    .map(zeroize::Zeroizing::new))
+            }
+            fn write(
+                &self,
+                _: AgentId,
+                id: &nessa_types::agents::accounts::AgentAccountId,
+                key: &[u8],
+            ) -> Result<(), crate::agents::application::KeyFailed> {
+                self.0
+                    .lock()
+                    .unwrap()
+                    .insert(id.as_str().to_owned(), key.to_vec());
+                Ok(())
+            }
+            fn delete(
+                &self,
+                _: AgentId,
+                id: &nessa_types::agents::accounts::AgentAccountId,
+            ) -> Result<(), crate::agents::application::KeyFailed> {
+                self.0.lock().unwrap().remove(id.as_str());
+                Ok(())
+            }
+        }
+
+        fn state_with(
+            directory: &std::path::Path,
+            role: MembershipRole,
+            grants: &[&str],
+            keys: Arc<dyn crate::agents::application::AccountKeys>,
+        ) -> ProductRouteState {
             let store = SqliteAgentAccounts::open(&agent_accounts_path(directory)).unwrap();
             let accounts = AgentAccounts::new(
                 Box::new(store.clone()),
@@ -9768,14 +9823,12 @@ mod tests {
                     gateway_run: "run".to_owned(),
                     now_ms: || 0,
                 },
-            );
+            )
+            .with_keys(keys);
             accounts.start().unwrap();
             let (state, authority) = fixture(role);
-            *authority.snapshot.lock().unwrap() = snapshot_with(
-                role,
-                MembershipStatus::Active,
-                &["server.read", "conversation.write"],
-            );
+            *authority.snapshot.lock().unwrap() =
+                snapshot_with(role, MembershipStatus::Active, grants);
             state.with_agent_accounts(Arc::new(accounts))
         }
 
@@ -9908,6 +9961,83 @@ mod tests {
                 .await,
                 Ok(json!({}))
             );
+        }
+
+        #[tokio::test]
+        async fn a_member_sets_their_own_key_accounts_key_and_it_is_never_answered_back() {
+            let directory = tempfile::tempdir().unwrap();
+            let keys = Arc::new(Keys::default());
+            let state = state_with(
+                directory.path(),
+                MembershipRole::Member,
+                &["server.read", "conversation.write"],
+                keys.clone(),
+            );
+            let made = call(
+                &state,
+                "agentAccount.add",
+                json!({ "requestId": "r1", "agent": "claude", "label": "Key", "kind": "apiKey" }),
+            )
+            .await
+            .unwrap();
+            assert_eq!(made["keySet"], false);
+            let id = made["id"].as_str().unwrap().to_owned();
+            let set = json!({
+                "requestId": "k1", "agent": "claude", "id": id, "key": "sk-secret-1",
+                "expectedRevision": made["revision"]
+            });
+            let keyed = call(&state, "agentAccount.setKey", set.clone())
+                .await
+                .unwrap();
+            assert_eq!(keyed["keySet"], true);
+            assert_eq!(keyed["revision"], made["revision"].as_u64().unwrap() + 1);
+            assert!(!keyed.to_string().contains("sk-secret"), "{keyed}");
+            assert_eq!(
+                call(&state, "agentAccount.setKey", set).await.unwrap(),
+                keyed
+            );
+            assert_eq!(
+                keys.0.lock().unwrap().get(&id).map(Vec::as_slice),
+                Some(&b"sk-secret-1"[..])
+            );
+            let refused = [
+                (
+                    json!({ "requestId": "k2", "agent": "claude", "id": id, "key": "sk-secret-2", "expectedRevision": made["revision"] }),
+                    "revision_conflict",
+                ),
+                (
+                    json!({ "requestId": "k1", "agent": "claude", "id": id, "key": "sk-secret-2", "expectedRevision": keyed["revision"] }),
+                    "invalid_request",
+                ),
+                (
+                    json!({ "requestId": "k3", "agent": "claude", "id": id, "key": "has space", "expectedRevision": keyed["revision"] }),
+                    "invalid_request",
+                ),
+                (
+                    json!({ "requestId": "k4", "agent": "claude", "id": "default", "key": "sk-secret-2", "expectedRevision": 0 }),
+                    "forbidden",
+                ),
+                (
+                    json!({ "requestId": "k5", "agent": "claude", "id": "acct_zzzzzzzzzz", "key": "sk-secret-2", "expectedRevision": 1 }),
+                    "account_not_found",
+                ),
+            ];
+            for (params, code) in refused {
+                assert_eq!(
+                    call(&state, "agentAccount.setKey", params.clone()).await,
+                    Err(code.into()),
+                    "{params}"
+                );
+            }
+            let listed = call(&state, "agentAccount.list", json!({})).await.unwrap();
+            let row = listed["accounts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|account| account["id"] == id.as_str())
+                .unwrap()
+                .clone();
+            assert_eq!(row, keyed);
         }
 
         #[tokio::test]

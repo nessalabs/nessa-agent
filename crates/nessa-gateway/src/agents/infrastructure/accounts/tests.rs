@@ -470,6 +470,128 @@ mod registry_adapters {
         assert_eq!(folders, 1, "the refused add deleted its folder");
     }
 
+    #[derive(Default)]
+    struct Keys(std::sync::Mutex<std::collections::BTreeMap<String, Vec<u8>>>);
+
+    impl crate::agents::application::AccountKeys for Keys {
+        fn read(
+            &self,
+            _: AgentId,
+            id: &AgentAccountId,
+        ) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>, crate::agents::application::KeyFailed>
+        {
+            Ok(self
+                .0
+                .lock()
+                .unwrap()
+                .get(id.as_str())
+                .cloned()
+                .map(zeroize::Zeroizing::new))
+        }
+        fn write(
+            &self,
+            _: AgentId,
+            id: &AgentAccountId,
+            key: &[u8],
+        ) -> Result<(), crate::agents::application::KeyFailed> {
+            self.0
+                .lock()
+                .unwrap()
+                .insert(id.as_str().to_owned(), key.to_vec());
+            Ok(())
+        }
+        fn delete(
+            &self,
+            _: AgentId,
+            id: &AgentAccountId,
+        ) -> Result<(), crate::agents::application::KeyFailed> {
+            self.0.lock().unwrap().remove(id.as_str());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_key_change_is_recorded_on_the_row_without_the_key() {
+        use crate::agents::application::{AgentCredentialSource, SetKey};
+        let data = tempfile::tempdir().expect("data");
+        let accounts = registry(data.path()).with_keys(std::sync::Arc::new(Keys::default()));
+        let me = caller("p1");
+        let made = accounts
+            .add(AddAccount {
+                agent: AgentId::CLAUDE,
+                kind: AccountKind::ApiKey,
+                ..add("Work key", "r1")
+            })
+            .expect("add");
+        let asked = |key: &'static str, request: &'static str| SetKey {
+            caller: &me,
+            agent: AgentId::CLAUDE,
+            id: made.id(),
+            key,
+            expected_revision: made.revision(),
+            request_id: request,
+        };
+        let keyed = accounts.set_key(asked("sk-one", "k1")).expect("set");
+        assert!(keyed.key_set());
+        assert_eq!(accounts.set_key(asked("sk-one", "k1")), Ok(keyed.clone()));
+        assert_eq!(
+            accounts.set_key(asked("sk-two", "k1")),
+            Err(AccountCommandError::RequestReused)
+        );
+        assert_eq!(
+            accounts.set_key(asked("sk-two", "k2")),
+            Err(AccountCommandError::RevisionMoved)
+        );
+        let listed = accounts.list(&me).expect("list");
+        let row = listed
+            .iter()
+            .find(|view| view.account.id() == made.id())
+            .expect("row");
+        assert_eq!(
+            row.account, keyed,
+            "the store keeps the flag and the revision"
+        );
+        let key = accounts
+            .launch(AgentId::CLAUDE, made.id())
+            .expect("launch")
+            .key
+            .expect("key");
+        let Ok(Some(read)) = key.read(AgentId::CLAUDE) else {
+            panic!("the key store answers the key");
+        };
+        assert_eq!(read.expose(), "sk-one");
+        let recorded = changes(data.path());
+        assert_eq!(
+            recorded.last().map(|change| change.0.as_str()),
+            Some("keySet")
+        );
+        let fingerprint: String =
+            nessa_local_database::rusqlite::Connection::open(agent_accounts_path(data.path()))
+                .expect("read")
+                .query_row(
+                    "SELECT key_fingerprint FROM agent_account_changes WHERE change = 'keySet'",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("fingerprint");
+        assert_eq!(fingerprint.len(), 64);
+        assert!(!fingerprint.contains("sk-one"));
+    }
+
+    #[test]
+    fn the_store_keeps_a_key_flag_only_on_an_api_key_account() {
+        let data = tempfile::tempdir().expect("data");
+        let _ = registry(data.path());
+        let connection =
+            nessa_local_database::rusqlite::Connection::open(agent_accounts_path(data.path()))
+                .expect("open");
+        let refused = connection.execute(
+            "UPDATE agent_accounts SET key_set = 1 WHERE id = 'default'",
+            [],
+        );
+        assert!(refused.is_err(), "a default row keeps no key");
+    }
+
     fn add(label: &str, request: &str) -> AddAccount {
         AddAccount {
             caller: caller("p1"),

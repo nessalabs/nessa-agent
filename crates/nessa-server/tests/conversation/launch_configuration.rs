@@ -847,6 +847,7 @@ async fn a_launch_on_a_folder_account_runs_in_that_accounts_folder() {
             id: nessa_types::agents::accounts::AgentAccountId::parse("acct_abcdefghij").unwrap(),
             kind: nessa_types::agents::AccountKind::Folder,
             home: Some(launched),
+            key: None,
         })
     })
     .await;
@@ -877,6 +878,106 @@ async fn a_launch_on_a_folder_account_runs_in_that_accounts_folder() {
     assert_eq!(leaked(&on_account), Vec::<String>::new(), "{on_account}");
     assert_eq!(said(&on_default, "home"), "default");
     assert!(!leaked(&on_default).is_empty(), "the control: {on_default}");
+}
+
+/// The one key an API key account keeps, which the test changes between
+/// starts.
+#[cfg(feature = "fixture-agent")]
+struct OneKey(std::sync::Mutex<Option<Vec<u8>>>);
+
+#[cfg(feature = "fixture-agent")]
+impl crate::agents::application::AccountKeys for OneKey {
+    fn read(
+        &self,
+        _: AgentId,
+        _: &nessa_types::agents::accounts::AgentAccountId,
+    ) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>, crate::agents::application::KeyFailed> {
+        Ok(self.0.lock().unwrap().clone().map(zeroize::Zeroizing::new))
+    }
+    fn write(
+        &self,
+        _: AgentId,
+        _: &nessa_types::agents::accounts::AgentAccountId,
+        key: &[u8],
+    ) -> Result<(), crate::agents::application::KeyFailed> {
+        *self.0.lock().unwrap() = Some(key.to_vec());
+        Ok(())
+    }
+    fn delete(
+        &self,
+        _: AgentId,
+        _: &nessa_types::agents::accounts::AgentAccountId,
+    ) -> Result<(), crate::agents::application::KeyFailed> {
+        *self.0.lock().unwrap() = None;
+        Ok(())
+    }
+}
+
+/// A chat on an API key account runs its agent in the account's folder with
+/// that account's key as its one sign-in, read at each start: a key set
+/// between two starts is the second start's key. The stress step
+/// `accountLaunch` runs this test and reads the evidence line it prints.
+#[cfg(feature = "fixture-agent")]
+#[tokio::test]
+async fn a_launch_on_a_key_account_is_handed_its_own_key_read_at_each_start() {
+    use crate::agents::application::{AccountKey, AccountKeys, AccountLaunch};
+    use nessa_types::agents::accounts::AgentAccountId;
+    let root = tempfile::tempdir().unwrap();
+    let scenario = root.path().join("account.json");
+    std::fs::write(
+        &scenario,
+        r#"{"turns":[{"steps":[{"do":"text","chunks":["home=${session.accountFolder};tails=${session.signInTails};"]},{"do":"end"}]}]}"#,
+    )
+    .unwrap();
+    let home = root.path().join("accounts").join("acct_abcdefghij");
+    let keys = std::sync::Arc::new(OneKey(std::sync::Mutex::new(Some(
+        b"sk-first-1111".to_vec(),
+    ))));
+    let on = |keys: std::sync::Arc<OneKey>, home: std::path::PathBuf| {
+        move |agent| {
+            let id = AgentAccountId::parse("acct_abcdefghij").unwrap();
+            Some(AccountLaunch {
+                agent,
+                id: id.clone(),
+                kind: nessa_types::agents::AccountKind::ApiKey,
+                home: Some(home),
+                key: Some(AccountKey::new(keys, agent, id)),
+            })
+        }
+    };
+    let first = fixture_turn(&scenario, on(keys.clone(), home.clone())).await;
+    let id = AgentAccountId::parse("acct_abcdefghij").unwrap();
+    keys.write(AgentId::FIXTURE, &id, b"sk-second-2222")
+        .unwrap();
+    let second = fixture_turn(&scenario, on(keys.clone(), home.clone())).await;
+    keys.delete(AgentId::FIXTURE, &id).unwrap();
+    let none = fixture_turn(&scenario, on(keys, home.clone())).await;
+    let said = |events: &str, field: &str| {
+        let start = events.find(&format!("{field}=")).expect(field) + field.len() + 1;
+        events[start..start + events[start..].find(';').unwrap()].to_owned()
+    };
+    let variable = nessa_types::agents::vendors::named_back("QUOKKA_API_KEY");
+    let tails = |events: &str| {
+        said(events, "tails")
+            .split(',')
+            .filter(|tail| *tail != "none")
+            .map(nessa_types::agents::vendors::named_back)
+            .collect::<Vec<_>>()
+    };
+    println!(
+        "account-key-launch {}",
+        serde_json::json!({
+            "folder": home.display().to_string(),
+            "home": said(&first, "home"),
+            "first": tails(&first),
+            "second": tails(&second),
+            "removed": tails(&none),
+        })
+    );
+    assert_eq!(said(&first, "home"), home.display().to_string());
+    assert_eq!(tails(&first), [format!("{variable}:1111")], "{first}");
+    assert_eq!(tails(&second), [format!("{variable}:2222")], "{second}");
+    assert_eq!(tails(&none), Vec::<String>::new(), "{none}");
 }
 
 /// Run one turn of the fixture agent on `scenario`, launched on the account

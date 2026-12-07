@@ -55,6 +55,9 @@ pub struct AgentAccount {
     kind: AccountKind,
     state: AccountState,
     revision: u64,
+    /// Whether an `apiKey` account's key is in the vault, as its last
+    /// answered key change left it.
+    key_set: bool,
 }
 
 impl AgentAccount {
@@ -68,6 +71,7 @@ impl AgentAccount {
             kind: AccountKind::Default,
             state: AccountState::Active,
             revision: 0,
+            key_set: false,
         }
     }
 
@@ -93,6 +97,7 @@ impl AgentAccount {
             kind,
             state: AccountState::Active,
             revision: 1,
+            key_set: false,
         })
     }
 
@@ -120,7 +125,26 @@ impl AgentAccount {
             kind,
             state,
             revision,
+            key_set: false,
         })
+    }
+
+    /// The same row with the key flag the store keeps; only an `apiKey`
+    /// account can have a key.
+    pub fn with_key_set(self, key_set: bool) -> Result<Self, AccountError> {
+        if key_set && self.kind != AccountKind::ApiKey {
+            return Err(AccountError::KindNotOffered);
+        }
+        Ok(Self { key_set, ..self })
+    }
+
+    /// The same account with its key set, one revision on.
+    pub fn keyed(&self) -> Self {
+        Self {
+            key_set: true,
+            revision: self.revision + 1,
+            ..self.clone()
+        }
     }
 
     /// The same account under `label`, one revision on.
@@ -158,6 +182,10 @@ impl AgentAccount {
 
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    pub fn key_set(&self) -> bool {
+        self.key_set
     }
 
     pub fn presence(&self) -> AccountPresence {

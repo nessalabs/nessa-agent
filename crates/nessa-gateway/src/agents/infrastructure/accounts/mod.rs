@@ -21,6 +21,8 @@ pub fn open(path: &Path) -> Result<Connection, OpenError> {
 
 mod cedar;
 pub use cedar::CedarAgentAccountPolicy;
+mod keys;
+pub use keys::KeychainAccountKeys;
 mod registry;
 pub use registry::{
     DiskAccountFolders, RandomAccountIds, SqliteAgentAccounts, SystemProcessGroups,

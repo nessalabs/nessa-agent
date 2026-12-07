@@ -51,6 +51,13 @@
           "resourceTypes": ["Account"],
           "context": { "type": "Record", "attributes": {}, "additionalAttributes": false }
         }
+      },
+      "signIn": {
+        "appliesTo": {
+          "principalTypes": ["Caller"],
+          "resourceTypes": ["Account"],
+          "context": { "type": "Record", "attributes": {}, "additionalAttributes": false }
+        }
       }
     }
   }
