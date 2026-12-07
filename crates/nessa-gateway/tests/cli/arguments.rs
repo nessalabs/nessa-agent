@@ -621,6 +621,33 @@ fn deployment_commands_parse_and_anything_else_prints_their_help() {
         asked.extend(more);
         assert!(parse(&args(&asked)).is_err(), "{asked:?}");
     }
+    for (more, if_absent) in [(None, false), (Some("--if-absent"), true)] {
+        let mut asked = vec!["deployment", "set-boat-key", "--key-file", "/run/boat.key"];
+        asked.extend(more);
+        assert_eq!(
+            parse(&args(&asked)).unwrap(),
+            Command::Deployment(DeploymentCommand::SetBoatKey {
+                key_file: "/run/boat.key".into(),
+                if_absent,
+            })
+        );
+    }
+    for refused in [
+        vec!["deployment", "set-boat-key"],
+        vec!["deployment", "set-boat-key", "--key-file"],
+        vec!["deployment", "set-boat-key", "--key", "boat_live_123"],
+        vec!["deployment", "set-boat-key", "--key-file", "--if-absent"],
+        vec![
+            "deployment",
+            "set-boat-key",
+            "--key-file",
+            "/run/boat.key",
+            "--if-absent",
+            "--if-absent",
+        ],
+    ] {
+        assert!(parse(&args(&refused)).is_err(), "{refused:?}");
+    }
     for help in [vec!["deployment"], vec!["deployment", "--help"]] {
         assert_eq!(
             parse(&args(&help)).unwrap(),

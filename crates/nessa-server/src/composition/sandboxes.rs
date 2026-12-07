@@ -463,13 +463,13 @@ impl Placed {
                     model_egress: model_egress.clone(),
                 })
             }
-            SandboxProviderConfig::Ec2(ec2) => {
-                let hosted = super::hosted::compose(config, ec2, secrets)?;
+            SandboxProviderConfig::Hosted(settings) => {
+                let hosted = super::hosted::compose(config, settings, secrets)?;
                 Ok(Self {
                     provider: hosted.provider.clone(),
                     uploads: hosted.uploads.clone(),
                     template: hosted.template.clone(),
-                    timing: ec2.timing,
+                    timing: settings.timing,
                     mcp_stand_in: PathBuf::from(nessa_protocol::mcp_stand_in::IMAGE_PATH),
                     hosted: Some(hosted),
                     model_egress: None,

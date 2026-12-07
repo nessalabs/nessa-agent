@@ -15,8 +15,8 @@ pub use administration::{
     AdminError, DeploymentAdministration, Recreated, RestoreSource, SchemaVersion,
 };
 pub use audit::{
-    AuditEvent, AuditSink, Initiator, DEPLOYMENT_RECREATED, DEPLOYMENT_RESTORED,
-    DEPLOYMENT_SANDBOXES_DESTROYED, DEPLOYMENT_SANDBOX_CA_IMPORTED,
+    AuditEvent, AuditSink, Initiator, DEPLOYMENT_BOAT_KEY_SET, DEPLOYMENT_RECREATED,
+    DEPLOYMENT_RESTORED, DEPLOYMENT_SANDBOXES_DESTROYED, DEPLOYMENT_SANDBOX_CA_IMPORTED,
 };
 pub use identity::{IdentityUnavailable, WorkloadCredentials, WorkloadIdentity};
 pub use leadership::{Leadership, LeadershipEnd, Standing, Term};

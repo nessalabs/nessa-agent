@@ -1,4 +1,5 @@
 pub mod boat;
+mod boat_key;
 pub mod boot_environment;
 pub mod ec2;
 mod file_blobs;
@@ -20,6 +21,10 @@ pub mod tagged;
 mod workload_signing;
 
 pub use boat::{BoatConfig, BoatKeys, BoatSandboxProvider, BoatSize};
+pub use boat_key::{
+    boat_api_key, boat_key_recorded, key_fingerprint, set_boat_key, stored_boat_key, KeyError,
+    SetKey, StoredBoatKey, StoredKey, BOAT_API_KEY,
+};
 pub use ec2::{Ec2Config, Ec2SandboxProvider, Ec2Size};
 pub use file_blobs::{file_url, url_path, FileSnapshotBlobs};
 pub use fly::{FlyConfig, FlyMachinesProvider};

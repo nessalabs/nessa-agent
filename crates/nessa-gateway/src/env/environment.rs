@@ -69,23 +69,55 @@ pub enum SandboxProviderConfig {
         model_egress: Option<String>,
         timing: SandboxTimingConfig,
     },
-    Ec2(Box<Ec2Settings>),
+    Hosted(Box<HostedSandboxes>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Ec2Settings {
+pub struct HostedSandboxes {
+    pub compute: SandboxCompute,
+    pub image: nessa_sandbox::ImageRef,
+    pub blobs: BlobSettings,
+    pub fake_keys: Option<FakeAwsKeys>,
+    pub timing: SandboxTimingConfig,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SandboxCompute {
+    Ec2(Ec2Compute),
+    Boat(BoatCompute),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ec2Compute {
     pub region: String,
     pub endpoint: Option<String>,
     pub launch_template: String,
     pub launch_template_version: Option<String>,
     pub subnets: Vec<String>,
     pub instance_types: Vec<String>,
-    pub image: nessa_sandbox::ImageRef,
-    pub blob_bucket: String,
-    pub blob_prefix: String,
-    pub blob_endpoint: Option<String>,
-    pub fake_keys: Option<FakeAwsKeys>,
-    pub timing: SandboxTimingConfig,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BoatCompute {
+    pub endpoint: Option<String>,
+    pub machine_types: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BlobSettings {
+    pub region: String,
+    pub bucket: String,
+    pub prefix: String,
+    pub endpoint: Option<String>,
+}
+
+impl SandboxCompute {
+    pub fn faked(&self) -> bool {
+        match self {
+            Self::Ec2(ec2) => ec2.endpoint.is_some(),
+            Self::Boat(boat) => boat.endpoint.is_some(),
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -397,23 +429,29 @@ fn load_sandbox_provider(
                 "NESSA_SANDBOX_PROVIDER=local-process needs an absolute NESSA_SANDBOX_RUNNER",
             )),
         },
-        Some("ec2") => {
-            load_ec2(source, stage).map(|ec2| Some(SandboxProviderConfig::Ec2(Box::new(ec2))))
-        }
+        Some(provider @ ("ec2" | "boat")) => load_hosted(source, stage, provider)
+            .map(|hosted| Some(SandboxProviderConfig::Hosted(Box::new(hosted)))),
         Some(_) => Err(EnvironmentError::Backend(
-            "NESSA_SANDBOX_PROVIDER must be ec2 or local-process",
+            "NESSA_SANDBOX_PROVIDER must be ec2, boat or local-process",
         )),
     }
 }
 
-fn load_ec2(source: &impl EnvSource, stage: Stage) -> Result<Ec2Settings, EnvironmentError> {
+fn load_hosted(
+    source: &impl EnvSource,
+    stage: Stage,
+    provider: &str,
+) -> Result<HostedSandboxes, EnvironmentError> {
     const INCOMPLETE: EnvironmentError = EnvironmentError::Backend(
-        "NESSA_SANDBOX_PROVIDER=ec2 needs NESSA_EC2_REGION, NESSA_EC2_LAUNCH_TEMPLATE, NESSA_EC2_SUBNETS, NESSA_SANDBOX_IMAGE, NESSA_BLOB_BUCKET and NESSA_BLOB_PREFIX",
+        "NESSA_SANDBOX_PROVIDER=ec2 or boat needs NESSA_SANDBOX_IMAGE, NESSA_BLOB_REGION, NESSA_BLOB_BUCKET and NESSA_BLOB_PREFIX; ec2 also needs NESSA_EC2_REGION, NESSA_EC2_LAUNCH_TEMPLATE and NESSA_EC2_SUBNETS",
     );
     const FAKE: EnvironmentError =
         EnvironmentError::Backend(
-            "NESSA_EC2_ENDPOINT, NESSA_BLOB_ENDPOINT and the NESSA_AWS_ keys need NESSA_STAGE=ci, and the keys come as a pair",
+            "NESSA_EC2_ENDPOINT, NESSA_BOAT_ENDPOINT, NESSA_BLOB_ENDPOINT and the NESSA_AWS_ keys need NESSA_STAGE=ci, and the keys come as a pair",
         );
+    const OTHER_PROVIDER: EnvironmentError = EnvironmentError::Backend(
+        "the NESSA_EC2_ names go with NESSA_SANDBOX_PROVIDER=ec2 and the NESSA_BOAT_ names with boat",
+    );
     let required = |name| match read_optional(source, name)? {
         Some(value) if !value.trim().is_empty() => Ok(value.trim().to_owned()),
         _ => Err(INCOMPLETE),
@@ -442,29 +480,65 @@ fn load_ec2(source: &impl EnvSource, stage: Stage) -> Result<Ec2Settings, Enviro
         (None, None) => None,
         _ => return Err(FAKE),
     };
-    let subnets = list(key::EC2_SUBNETS)?;
     let blob_prefix = required(key::BLOB_PREFIX)?;
-    if subnets.is_empty() {
-        return Err(INCOMPLETE);
-    }
     if !blob_prefix.ends_with('/') || blob_prefix.starts_with('/') {
         return Err(EnvironmentError::Backend(
             "NESSA_BLOB_PREFIX must end in / and not start with one",
         ));
     }
-    Ok(Ec2Settings {
-        region: required(key::EC2_REGION)?,
-        endpoint: fake(key::EC2_ENDPOINT)?,
-        launch_template: required(key::EC2_LAUNCH_TEMPLATE)?,
-        launch_template_version: read_optional(source, key::EC2_LAUNCH_TEMPLATE_VERSION)?,
-        subnets,
-        instance_types: list(key::EC2_INSTANCE_TYPES)?,
+    let names_of = |names: &[&'static str]| -> Result<bool, EnvironmentError> {
+        for name in names {
+            if read_optional(source, name)?.is_some() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    };
+    let ec2_names = [
+        key::EC2_REGION,
+        key::EC2_ENDPOINT,
+        key::EC2_LAUNCH_TEMPLATE,
+        key::EC2_LAUNCH_TEMPLATE_VERSION,
+        key::EC2_SUBNETS,
+        key::EC2_INSTANCE_TYPES,
+    ];
+    let boat_names = [key::BOAT_ENDPOINT, key::BOAT_MACHINE_TYPES];
+    let compute = if provider == "ec2" {
+        if names_of(&boat_names)? {
+            return Err(OTHER_PROVIDER);
+        }
+        let subnets = list(key::EC2_SUBNETS)?;
+        if subnets.is_empty() {
+            return Err(INCOMPLETE);
+        }
+        SandboxCompute::Ec2(Ec2Compute {
+            region: required(key::EC2_REGION)?,
+            endpoint: fake(key::EC2_ENDPOINT)?,
+            launch_template: required(key::EC2_LAUNCH_TEMPLATE)?,
+            launch_template_version: read_optional(source, key::EC2_LAUNCH_TEMPLATE_VERSION)?,
+            subnets,
+            instance_types: list(key::EC2_INSTANCE_TYPES)?,
+        })
+    } else {
+        if names_of(&ec2_names)? {
+            return Err(OTHER_PROVIDER);
+        }
+        SandboxCompute::Boat(BoatCompute {
+            endpoint: fake(key::BOAT_ENDPOINT)?,
+            machine_types: list(key::BOAT_MACHINE_TYPES)?,
+        })
+    };
+    Ok(HostedSandboxes {
+        compute,
         image: nessa_sandbox::ImageRef::parse(&required(key::SANDBOX_IMAGE)?).ok_or(
             EnvironmentError::Backend("NESSA_SANDBOX_IMAGE must be repository@sha256:<64 hex>"),
         )?,
-        blob_bucket: required(key::BLOB_BUCKET)?,
-        blob_prefix,
-        blob_endpoint: fake(key::BLOB_ENDPOINT)?,
+        blobs: BlobSettings {
+            region: required(key::BLOB_REGION)?,
+            bucket: required(key::BLOB_BUCKET)?,
+            prefix: blob_prefix,
+            endpoint: fake(key::BLOB_ENDPOINT)?,
+        },
         fake_keys,
         timing: load_sandbox_timing(source)?,
     })
@@ -884,6 +958,7 @@ mod tests {
                     key::SANDBOX_IMAGE,
                     format!("nessa/sandbox@sha256:{}", "ab".repeat(32)),
                 )
+                .set(key::BLOB_REGION, "us-east-1")
                 .set(key::BLOB_BUCKET, "blobs")
                 .set(key::BLOB_PREFIX, "d_acme/")
         };
@@ -891,20 +966,17 @@ mod tests {
             Environment::load(&cell().set(key::EC2_INSTANCE_TYPES, "t4g.small"))
                 .unwrap()
                 .sandbox_provider(),
-            Some(&SandboxProviderConfig::Ec2(Box::new(Ec2Settings {
-                region: "us-east-1".to_owned(),
-                endpoint: None,
-                launch_template: "lt-1".to_owned(),
-                launch_template_version: None,
-                subnets: vec!["subnet-a".to_owned(), "subnet-b".to_owned()],
-                instance_types: vec!["t4g.small".to_owned()],
-                image: nessa_sandbox::ImageRef {
-                    repository: "nessa/sandbox".to_owned(),
-                    digest: [0xab; 32],
-                },
-                blob_bucket: "blobs".to_owned(),
-                blob_prefix: "d_acme/".to_owned(),
-                blob_endpoint: None,
+            Some(&SandboxProviderConfig::Hosted(Box::new(HostedSandboxes {
+                compute: SandboxCompute::Ec2(Ec2Compute {
+                    region: "us-east-1".to_owned(),
+                    endpoint: None,
+                    launch_template: "lt-1".to_owned(),
+                    launch_template_version: None,
+                    subnets: vec!["subnet-a".to_owned(), "subnet-b".to_owned()],
+                    instance_types: vec!["t4g.small".to_owned()],
+                }),
+                image: image(),
+                blobs: blobs(),
                 fake_keys: None,
                 timing: SandboxTimingConfig::default(),
             })))
@@ -914,6 +986,8 @@ mod tests {
             cell().set(key::BLOB_PREFIX, "d_acme"),
             cell().set(key::BLOB_PREFIX, "/d_acme/"),
             cell().set(key::EC2_REGION, " "),
+            cell().set(key::BLOB_REGION, ""),
+            cell().set(key::BOAT_MACHINE_TYPES, "small"),
             cell().set(key::SANDBOX_IMAGE, "nessa/sandbox@sha256:00"),
             cell().set(key::SANDBOX_IMAGE, "nessa/sandbox:latest"),
             cell().set(key::EC2_ENDPOINT, "http://127.0.0.1:1"),
@@ -929,6 +1003,69 @@ mod tests {
             &cell()
                 .set(STAGE, "ci")
                 .set(key::EC2_ENDPOINT, "http://127.0.0.1:1")
+                .set(key::BLOB_ENDPOINT, "http://127.0.0.1:1")
+        )
+        .is_ok());
+    }
+
+    fn image() -> nessa_sandbox::ImageRef {
+        nessa_sandbox::ImageRef {
+            repository: "nessa/sandbox".to_owned(),
+            digest: [0xab; 32],
+        }
+    }
+
+    fn blobs() -> BlobSettings {
+        BlobSettings {
+            region: "us-east-1".to_owned(),
+            bucket: "blobs".to_owned(),
+            prefix: "d_acme/".to_owned(),
+            endpoint: None,
+        }
+    }
+
+    #[test]
+    fn spec_bsbx_011_the_boat_provider_reads_its_machine_types_and_blob_settings() {
+        let cell = || {
+            MockEnv::new()
+                .set(STAGE, "alpha")
+                .set(key::SANDBOX_PROVIDER, "boat")
+                .set(
+                    key::SANDBOX_IMAGE,
+                    format!("nessa/sandbox@sha256:{}", "ab".repeat(32)),
+                )
+                .set(key::BLOB_REGION, "us-east-1")
+                .set(key::BLOB_BUCKET, "blobs")
+                .set(key::BLOB_PREFIX, "d_acme/")
+        };
+        assert_eq!(
+            Environment::load(&cell().set(key::BOAT_MACHINE_TYPES, "small, large"))
+                .unwrap()
+                .sandbox_provider(),
+            Some(&SandboxProviderConfig::Hosted(Box::new(HostedSandboxes {
+                compute: SandboxCompute::Boat(BoatCompute {
+                    endpoint: None,
+                    machine_types: vec!["small".to_owned(), "large".to_owned()],
+                }),
+                image: image(),
+                blobs: blobs(),
+                fake_keys: None,
+                timing: SandboxTimingConfig::default(),
+            })))
+        );
+        for refused in [
+            cell().set(key::BLOB_REGION, " "),
+            cell().set(key::SANDBOX_IMAGE, "nessa/sandbox:latest"),
+            cell().set(key::BOAT_ENDPOINT, "http://127.0.0.1:1"),
+            cell().set(key::EC2_SUBNETS, "subnet-a"),
+            cell().set(key::EC2_REGION, "us-east-1"),
+        ] {
+            assert!(Environment::load(&refused).is_err());
+        }
+        assert!(Environment::load(
+            &cell()
+                .set(STAGE, "ci")
+                .set(key::BOAT_ENDPOINT, "http://127.0.0.1:1")
                 .set(key::BLOB_ENDPOINT, "http://127.0.0.1:1")
         )
         .is_ok());
