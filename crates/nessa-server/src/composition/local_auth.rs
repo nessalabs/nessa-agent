@@ -2686,7 +2686,16 @@ fn agent_accounts(
             },
         },
     )
-    .with_keys(Arc::new(KeychainAccountKeys::new(credentials)));
+    .with_keys(Arc::new(KeychainAccountKeys::new(credentials)))
+    .with_programs(Arc::new(super::installed_launch::InstalledPrograms {
+        host: nessa_agent_install::infrastructure::host_platform(),
+        store: Arc::new(nessa_agent_install::infrastructure::ManagedRuntimes::new(
+            directory
+                .parent()
+                .ok_or_else(|| RunError::Agent("invalid namespace directory".into()))?
+                .join("agents"),
+        )),
+    }));
     accounts
         .start()
         .map_err(|_| RunError::Agent("the agent accounts start could not run".into()))?;

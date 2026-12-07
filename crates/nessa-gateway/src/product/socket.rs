@@ -2905,7 +2905,8 @@ async fn dispatch_authorized(
         | ProductMethod::AgentAccountAdd
         | ProductMethod::AgentAccountRename
         | ProductMethod::AgentAccountSetDefault
-        | ProductMethod::AgentAccountSetKey => {
+        | ProductMethod::AgentAccountSetKey
+        | ProductMethod::AgentAccountSignInCommand => {
             super::agent_accounts::dispatch(state, session, frame).await
         }
         ProductMethod::AgentsInstallOptions | ProductMethod::AgentsInstall => {
@@ -9804,6 +9805,18 @@ mod tests {
             }
         }
 
+        struct CodexOnly;
+
+        impl crate::agents::application::AgentPrograms for CodexOnly {
+            fn program(
+                &self,
+                agent: AgentId,
+            ) -> Result<Option<std::path::PathBuf>, crate::agents::application::ProgramUnknown>
+            {
+                Ok((agent == AgentId::CODEX).then(|| "/agents/codex/bin/codex".into()))
+            }
+        }
+
         fn state_with(
             directory: &std::path::Path,
             role: MembershipRole,
@@ -9824,7 +9837,8 @@ mod tests {
                     now_ms: || 0,
                 },
             )
-            .with_keys(keys);
+            .with_keys(keys)
+            .with_programs(Arc::new(CodexOnly));
             accounts.start().unwrap();
             let (state, authority) = fixture(role);
             *authority.snapshot.lock().unwrap() =
@@ -10038,6 +10052,79 @@ mod tests {
                 .unwrap()
                 .clone();
             assert_eq!(row, keyed);
+        }
+
+        #[tokio::test]
+        async fn a_member_gets_the_sign_in_for_their_own_folder_account_on_its_folder() {
+            let directory = tempfile::tempdir().unwrap();
+            let state = state_with(
+                directory.path(),
+                MembershipRole::Member,
+                &["server.read", "conversation.write"],
+                Arc::new(Keys::default()),
+            );
+            let mut made = std::collections::BTreeMap::new();
+            for (agent, kind) in [
+                ("codex", "folder"),
+                ("claude", "folder"),
+                ("claude", "apiKey"),
+            ] {
+                let account = call(
+                    &state,
+                    "agentAccount.add",
+                    json!({ "requestId": format!("{agent}-{kind}"), "agent": agent, "label": kind, "kind": kind }),
+                )
+                .await
+                .unwrap();
+                made.insert((agent, kind), account["id"].as_str().unwrap().to_owned());
+            }
+            let codex = &made[&("codex", "folder")];
+            let command = call(
+                &state,
+                "agentAccount.signInCommand",
+                json!({ "agent": "codex", "id": codex }),
+            )
+            .await
+            .unwrap();
+            let folder = crate::agents::application::AccountFolders::path(
+                &DiskAccountFolders::new(directory.path()),
+                AgentId::CODEX,
+                &nessa_types::agents::accounts::AgentAccountId::parse(codex).unwrap(),
+            );
+            assert_eq!(
+                command,
+                json!({
+                    "program": "/agents/codex/bin/codex",
+                    "args": ["login"],
+                    "environment": [{ "name": "CODEX_HOME", "value": folder.to_str().unwrap() }]
+                })
+            );
+            let refused = [
+                (
+                    json!({ "agent": "claude", "id": made[&("claude", "folder")] }),
+                    "agent_not_installed",
+                ),
+                (
+                    json!({ "agent": "claude", "id": made[&("claude", "apiKey")] }),
+                    "invalid_request",
+                ),
+                (json!({ "agent": "codex", "id": "default" }), "forbidden"),
+                (
+                    json!({ "agent": "codex", "id": "acct_zzzzzzzzzz" }),
+                    "account_not_found",
+                ),
+                (
+                    json!({ "agent": "codex", "id": codex, "extra": 1 }),
+                    "invalid_request",
+                ),
+            ];
+            for (params, code) in refused {
+                assert_eq!(
+                    call(&state, "agentAccount.signInCommand", params.clone()).await,
+                    Err(code.into()),
+                    "{params}"
+                );
+            }
         }
 
         #[tokio::test]

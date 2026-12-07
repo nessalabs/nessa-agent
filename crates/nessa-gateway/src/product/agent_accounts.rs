@@ -4,6 +4,7 @@
 //! ```text
 //! agentAccount.list | add | rename | setDefault ──▶ AgentAccounts ──▶ rows, folders
 //! agentAccount.setKey ──▶ AgentAccounts::set_key ──▶ keychain item, then row
+//! agentAccount.signInCommand ──▶ AgentAccounts::sign_in_command ──▶ program, words, home
 //! ```
 
 use super::socket::{failure, success};
@@ -18,7 +19,8 @@ use nessa_auth::domain::MembershipRole;
 use nessa_protocol::product::generated::{
     AgentAccount as WireAccount, AgentAccountAddParams, AgentAccountKind, AgentAccountListResult,
     AgentAccountRenameParams, AgentAccountSetDefaultParams, AgentAccountSetKeyParams,
-    AgentAccountSignIn, AgentAccountState, EmptyResult,
+    AgentAccountSignIn, AgentAccountSignInCommandParams, AgentAccountSignInCommandResult,
+    AgentAccountState, AgentAccountVariable, EmptyResult,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::agents::accounts::AgentAccountId;
@@ -54,6 +56,7 @@ fn refusal(error: AccountCommandError) -> &'static str {
         | AccountCommandError::RequestReused => "invalid_request",
         AccountCommandError::NotFound => "account_not_found",
         AccountCommandError::Forbidden => "forbidden",
+        AccountCommandError::NotInstalled => "agent_not_installed",
         AccountCommandError::LabelTaken => "label_taken",
         AccountCommandError::RevisionMoved => "revision_conflict",
         AccountCommandError::NotActive => "account_not_active",
@@ -199,6 +202,36 @@ pub(super) async fn dispatch(
                 })?;
                 let view = accounts.view(&caller, keyed)?;
                 Ok(serde_json::to_value(wire(&view.account, view.is_default)))
+            })
+            .await
+        }
+        "agentAccount.signInCommand" => {
+            let Ok(params) =
+                serde_json::from_value::<AgentAccountSignInCommandParams>(frame.params)
+            else {
+                return failure(&id, "invalid_request");
+            };
+            let Some((agent, account)) = target(&params.agent, &params.id) else {
+                return failure(&id, "invalid_request");
+            };
+            tokio::task::spawn_blocking(move || {
+                let command = accounts.sign_in_command(&caller, agent, &account)?;
+                let Some(program) = command.program.to_str() else {
+                    return Err(AccountCommandError::Unavailable);
+                };
+                let mut environment = Vec::new();
+                for (name, value) in command.environment {
+                    let value = value.to_str().ok_or(AccountCommandError::Unavailable)?;
+                    environment.push(AgentAccountVariable {
+                        name,
+                        value: value.to_owned(),
+                    });
+                }
+                Ok(serde_json::to_value(AgentAccountSignInCommandResult {
+                    program: program.to_owned(),
+                    args: command.args,
+                    environment,
+                }))
             })
             .await
         }

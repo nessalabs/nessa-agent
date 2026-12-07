@@ -406,6 +406,12 @@
       "lane": "requests",
       "result": "AgentAccount"
     },
+    "agentAccount.signInCommand": {
+      "params": "AgentAccountSignInCommandParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "AgentAccountSignInCommandResult"
+    },
     "agents.list": {
       "params": null,
       "grant": "server.read",

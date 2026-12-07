@@ -285,6 +285,8 @@ pub enum AccountCommandError {
     NotActive,
     /// The policy refused.
     Forbidden,
+    /// This gateway has no program for the agent.
+    NotInstalled,
     /// The person already has [`MAX_OWN_ACCOUNTS`] accounts.
     TooMany,
     Unavailable,
@@ -334,6 +336,7 @@ pub struct AgentAccounts {
     admission: AdmissionParts,
     leases: Leases,
     keys: std::sync::Arc<dyn AccountKeys>,
+    programs: std::sync::Arc<dyn AgentPrograms>,
     /// Held by every change of an account's key and by a removal's steps,
     /// so a key is never written beside a removal of its account
     /// (docs/state/services/gateway/agent-account-keys.md, `Locking`).
@@ -359,6 +362,7 @@ impl AgentAccounts {
             admission,
             leases: Leases::default(),
             keys: std::sync::Arc::new(NoAccountKeys),
+            programs: std::sync::Arc::new(NoAgentPrograms),
             changing: std::sync::Mutex::new(()),
         }
     }
@@ -368,6 +372,15 @@ impl AgentAccounts {
     #[must_use]
     pub fn with_keys(mut self, keys: std::sync::Arc<dyn AccountKeys>) -> Self {
         self.keys = keys;
+        self
+    }
+
+    /// The registry finding each agent's own program in `programs`, for
+    /// the command that signs a folder account in. Without it every sign-in
+    /// is refused as not installed.
+    #[must_use]
+    pub fn with_programs(mut self, programs: std::sync::Arc<dyn AgentPrograms>) -> Self {
+        self.programs = programs;
         self
     }
 
@@ -570,6 +583,7 @@ impl AgentAccounts {
 mod admission;
 mod keys;
 mod launch;
+mod sign_in;
 use admission::Leases;
 pub use admission::{
     gateway_run, purpose_name, AccountGate, AccountLease, AccountProcessRecords, AdmissionParts,
@@ -578,6 +592,7 @@ pub use admission::{
 };
 pub use keys::{AccountKey, AccountKeys, KeyFailed, NoAccountKeys, SetKey, MAX_KEY_BYTES};
 pub use launch::{account_environment, AccountLaunch, AccountLaunches, NoAccountLaunches};
+pub use sign_in::{AgentPrograms, NoAgentPrograms, ProgramUnknown, SignInCommand};
 
 #[cfg(test)]
 mod tests;

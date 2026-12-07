@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs"
-import { join } from "node:path"
+import { isAbsolute, join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { setTimeout as sleep } from "node:timers/promises"
 import {
@@ -15,7 +15,7 @@ import { INSTANCE, explain, prompt, settled } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "agentAccountRounds",
   default: 1,
-  what: "agentAccount.*: every agent lists its default; two Codex folder accounts are added, each with a private folder of its own; a retry of one add answers the same account, even after a rename, a reused add id with another label and a taken label are refused; a rename at a stale revision is refused; a default is set and listed; a Claude API key account takes its key at the revision read (or, on a gateway with no keychain, answers account_store_unavailable and is left unchanged), a retry answers the same account, the key is never answered back, and a folder account takes no key; a chat's harness is admitted with a process record naming its group; after the gateway is killed and started again the accounts and their folders are still there, a folder with no row is gone, and the harness the killed gateway left is ended and its record deleted",
+  what: "agentAccount.*: every agent lists its default; two Codex folder accounts are added, each with a private folder of its own; a retry of one add answers the same account, even after a rename, a reused add id with another label and a taken label are refused; a rename at a stale revision is refused; a default is set and listed; a Claude API key account takes its key at the revision read (or, on a gateway with no keychain, answers account_store_unavailable and is left unchanged), a retry answers the same account, the key is never answered back, and a folder account takes no key; a folder account's sign-in is the agent's own login program pointed at that account's folder (or agent_not_installed on a gateway with no installed program), and default and an API key account are refused one; a chat's harness is admitted with a process record naming its group; after the gateway is killed and started again the accounts and their folders are still there, a folder with no row is gone, and the harness the killed gateway left is ended and its record deleted",
   after: 904,
 }
 
@@ -210,6 +210,28 @@ export default async function agentAccountsStep(run, step, failures) {
     if (!existsSync(path)) say(`${made.id} has no folder`)
     else if ((statSync(path).mode & 0o777) !== 0o700)
       say(`${made.id}'s folder is not private to this user`)
+  }
+  let signIn
+  try {
+    signIn = await accounts().signInCommand("codex", work.id)
+  } catch (error) {
+    if (error?.code !== "agent_not_installed")
+      say(`a folder account's sign-in was answered ${error?.code ?? error}`)
+  }
+  if (signIn) {
+    if (!isAbsolute(signIn.program)) say(`the sign-in program ${signIn.program} is not absolute`)
+    if (JSON.stringify(signIn.args) !== JSON.stringify(["login"]))
+      say(`the sign-in ran ${JSON.stringify(signIn.args)}, not the agent's own login`)
+    const home = signIn.environment.find((variable) => variable.name === "CODEX_HOME")
+    if (signIn.environment.length !== 1 || home?.value !== join(root, "codex", work.id))
+      say(`the sign-in does not point the agent at the account's own folder`)
+  }
+  for (const [agent, id, code] of [
+    ["codex", "default", "forbidden"],
+    ["claude", keyAccount.id, "invalid_request"],
+  ]) {
+    const answered = await refused(() => accounts().signInCommand(agent, id))
+    if (answered !== code) say(`a sign-in for ${agent} ${id} was answered ${answered}`)
   }
   const conversationId = randomUUID()
   const first = prompt(run, STRESS.reply, step, ` account lease ${CHILD_OUTLIVES_INPUT}`)

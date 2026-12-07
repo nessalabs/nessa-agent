@@ -22,10 +22,10 @@ pub use accounts::{
     AccountEvidence, AccountFolders, AccountGate, AccountIds, AccountKey, AccountKeys,
     AccountLaunch, AccountLaunches, AccountLease, AccountProcessRecords, AccountStoreFailed,
     AccountView, AddAccount, AddedRequest, AdmissionParts, AgentAccountStore, AgentAccounts,
-    ChangedBy, DefaultSet, FolderEntry, FolderFailed, GroupEnd, Inserted, KeyFailed, KeyRequest,
-    KeySet, NewProcessRecord, NoAccountKeys, NoAccountLaunches, ProcessGroups, ProcessRecord,
-    Renamed, SetKey, ACCOUNT_STORE_UNAVAILABLE, ACCOUNT_UNAVAILABLE, DEFAULT_LABEL, MAX_KEY_BYTES,
-    MAX_OWN_ACCOUNTS,
+    AgentPrograms, ChangedBy, DefaultSet, FolderEntry, FolderFailed, GroupEnd, Inserted, KeyFailed,
+    KeyRequest, KeySet, NewProcessRecord, NoAccountKeys, NoAccountLaunches, NoAgentPrograms,
+    ProcessGroups, ProcessRecord, ProgramUnknown, Renamed, SetKey, SignInCommand,
+    ACCOUNT_STORE_UNAVAILABLE, ACCOUNT_UNAVAILABLE, DEFAULT_LABEL, MAX_KEY_BYTES, MAX_OWN_ACCOUNTS,
 };
 mod launch_sources;
 pub use launch_sources::{

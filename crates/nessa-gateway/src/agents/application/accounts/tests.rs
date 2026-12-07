@@ -1810,3 +1810,109 @@ fn a_key_change_whose_record_is_not_written_puts_back_the_key_it_found() {
     );
     assert_eq!(key_in(&shared, &made).as_deref(), Some(&b"sk-one"[..]));
 }
+
+struct Programs(Result<Option<std::path::PathBuf>, ProgramUnknown>);
+
+impl AgentPrograms for Programs {
+    fn program(&self, _: AgentId) -> Result<Option<std::path::PathBuf>, ProgramUnknown> {
+        self.0.clone()
+    }
+}
+
+fn with_program(shared: &Shared, program: Result<Option<&str>, ProgramUnknown>) -> AgentAccounts {
+    registry(shared).with_programs(Arc::new(Programs(
+        program.map(|found| found.map(std::path::PathBuf::from)),
+    )))
+}
+
+#[test]
+fn a_folder_accounts_sign_in_runs_the_agents_own_program_on_the_folder_its_launch_uses() {
+    let shared = Shared::default();
+    let accounts = with_program(&shared, Ok(Some("/nessa/agents/codex/bin/codex")));
+    let made = accounts
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1"))
+        .expect("add");
+    let command = accounts
+        .sign_in_command(&caller("p1"), AgentId::CODEX, made.id())
+        .expect("command");
+    let launch = accounts.launch(AgentId::CODEX, made.id()).expect("launch");
+    assert_eq!(
+        command,
+        SignInCommand {
+            program: "/nessa/agents/codex/bin/codex".into(),
+            args: vec!["login".to_owned()],
+            environment: vec![(
+                "CODEX_HOME".to_owned(),
+                launch.home.expect("a folder account has a home")
+            )],
+        }
+    );
+    let claude = accounts
+        .add(add(
+            "p1",
+            AgentId::CLAUDE,
+            "Work",
+            AccountKind::Folder,
+            "r2",
+        ))
+        .expect("add");
+    let command = accounts
+        .sign_in_command(&caller("p1"), AgentId::CLAUDE, claude.id())
+        .expect("command");
+    assert_eq!(command.args, vec!["auth".to_owned(), "login".to_owned()]);
+    assert_eq!(command.environment[0].0, "CLAUDE_CONFIG_DIR");
+}
+
+#[test]
+fn only_the_owners_active_folder_account_is_signed_in_and_only_with_an_installed_program() {
+    let shared = Shared::default();
+    let accounts = with_program(&shared, Ok(Some("/bin/codex")));
+    let folder = accounts
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1"))
+        .expect("add");
+    let keyed = accounts
+        .add(add("p1", AgentId::CLAUDE, "Key", AccountKind::ApiKey, "r2"))
+        .expect("add");
+    let refused = |accounts: &AgentAccounts, who: &str, agent, id: &AgentAccountId| {
+        accounts.sign_in_command(&caller(who), agent, id).err()
+    };
+    assert_eq!(
+        refused(
+            &accounts,
+            "p1",
+            AgentId::CODEX,
+            &AgentAccountId::default_account()
+        ),
+        Some(AccountCommandError::Forbidden),
+        "default signs in with the agent's own sign-in, never through an account"
+    );
+    assert_eq!(
+        refused(&accounts, "p2", AgentId::CODEX, folder.id()),
+        Some(AccountCommandError::NotFound),
+        "another person's account is not theirs to see"
+    );
+    assert_eq!(
+        refused(&accounts, "p1", AgentId::CLAUDE, keyed.id()),
+        Some(AccountCommandError::KindNotOffered)
+    );
+    assert_eq!(
+        refused(&accounts, "p1", AgentId::CLAUDE, folder.id()),
+        Some(AccountCommandError::NotFound),
+        "an account signs in only for its own agent"
+    );
+    let missing = with_program(&shared, Ok(None));
+    assert_eq!(
+        refused(&missing, "p1", AgentId::CODEX, folder.id()),
+        Some(AccountCommandError::NotInstalled)
+    );
+    let unknown = with_program(&shared, Err(ProgramUnknown));
+    assert_eq!(
+        refused(&unknown, "p1", AgentId::CODEX, folder.id()),
+        Some(AccountCommandError::Unavailable)
+    );
+    mark_removing(&shared, &folder);
+    assert_eq!(
+        refused(&accounts, "p1", AgentId::CODEX, folder.id()),
+        Some(AccountCommandError::NotActive)
+    );
+}

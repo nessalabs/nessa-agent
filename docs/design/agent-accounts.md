@@ -517,6 +517,31 @@ Phase 1, fourth part (an API key account's key), as built
   keychain; a retry, a reused id, a folder account), registry tests with
   every refusal and the put-back, store tests and socket tests.
 
+Phase 1, fifth part (signing a folder account in), as built:
+
+- `agentAccount.signInCommand {agent, id}` (grant `conversation.write`,
+  Cedar action `signIn`: the owner's own accounts only, never `default`)
+  answers for an active `folder` account the agent's own program, the words
+  after the program in its descriptor's `terminal_sign_in` (`codex login`,
+  `claude auth login`), and one variable: the descriptor's `account_home`
+  set to the account's folder, spelled by `AccountFolders::path`, the same
+  call a launch on the account uses.
+- The program comes from `AgentPrograms`, which composition answers with
+  the executable the runtime store verified for the agent's current pin, the
+  one a chat's agent runs. A gateway with no installed program answers
+  `agent_not_installed`; a program found on `PATH` is never offered. An
+  `apiKey` account or an agent with no home variable is refused
+  `invalid_request`, one being removed `account_not_active`.
+- Only the local gateway builds the registry, so only it answers; the
+  desktop runs the command in its own terminal. The sign-in is the person's
+  own process and takes no lease; a removal racing it is the case described
+  under "Remove" above.
+- Checked by registry tests (the command, every refusal), a socket test (the
+  wire answer and its refusals) and the stress step `agentAccounts` (the
+  answer points `CODEX_HOME` at the account's own folder with an absolute
+  program, or `agent_not_installed` on a gateway with no installed Codex;
+  `default` and an API key account are refused).
+
 Stress steps (one file each in `verification/desktop/scripts/stress-steps/`):
 `agentAccounts` (two folder accounts, each chat launches with its own folder,
 removal suspends an idle chat and waits for a running one, a harness from

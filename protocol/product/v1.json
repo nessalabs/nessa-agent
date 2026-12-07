@@ -613,7 +613,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 282,
+          "maxItems": 283,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -8814,12 +8814,14 @@
             "description": "One argument."
           },
           "maxItems": 16,
+          "x-whole": "crates/nessa-gateway/src/agents/application/accounts/sign_in.rs#MAX_SIGN_IN_ARGS",
           "description": "Its arguments."
         },
         "environment": {
           "type": "array",
           "items": { "$ref": "#/$defs/AgentAccountVariable" },
           "maxItems": 8,
+          "x-whole": "crates/nessa-gateway/src/agents/application/accounts/sign_in.rs#SIGN_IN_VARIABLES",
           "description": "Variables to set for it."
         }
       },

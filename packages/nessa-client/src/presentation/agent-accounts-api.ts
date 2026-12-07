@@ -2,6 +2,7 @@ import type {
   AgentAccount,
   AgentAccountKind,
   AgentAccountListResult,
+  AgentAccountSignInCommandResult,
 } from "../generated/product.js"
 import { ProductMethod } from "../generated/product.js"
 import type { RpcRequester } from "../application/session-port.js"
@@ -52,6 +53,13 @@ export type AgentAccountsApi = {
     expectedRevision: number,
     requestId: string,
   ): Promise<AgentAccount>
+  /**
+   * The agent's own sign-in for the caller's active folder account: its
+   * program, arguments, and the variable that points it at the account's
+   * folder. Run it in a terminal on the machine this gateway runs on. A
+   * gateway with no program for the agent refuses agent_not_installed.
+   */
+  signInCommand(agent: string, id: string): Promise<AgentAccountSignInCommandResult>
 }
 
 export function createAgentAccountsApi(port: RpcRequester): AgentAccountsApi {
@@ -87,5 +95,10 @@ export function createAgentAccountsApi(port: RpcRequester): AgentAccountsApi {
         expectedRevision,
         requestId,
       })) as AgentAccount,
+    signInCommand: async (agent, id) =>
+      (await session.request(ProductMethod.AgentAccountSignInCommand, {
+        agent,
+        id,
+      })) as AgentAccountSignInCommandResult,
   }
 }

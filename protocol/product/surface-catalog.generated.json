@@ -589,6 +589,13 @@
       "destructive": false
     },
     {
+      "name": "agentAccount.signInCommand",
+      "params": "AgentAccountSignInCommandParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "agents.list",
       "params": null,
       "grant": "server.read",
