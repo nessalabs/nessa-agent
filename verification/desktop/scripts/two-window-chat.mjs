@@ -21,7 +21,7 @@ import {
   scriptedLaunch,
   waitFor,
 } from "./lib/gateway-stack.mjs"
-import { grantChat } from "./lib/grant-chat.mjs"
+import { grantChats } from "./lib/grant-chat.mjs"
 import { openStressConversation } from "./lib/stress-conversation.mjs"
 import { freePort } from "./lib/server.mjs"
 import { css, composerControls } from "./lib/selectors.mjs"
@@ -35,21 +35,31 @@ const { values } = parseArgs({
     sessions: { type: "string", default: "3" },
     output: { type: "string" },
     "binary-revision": { type: "string" },
+    "retained-chats": { type: "string", default: "1" },
+    "background-notes": { type: "string", default: "0" },
+    "selected-live": { type: "boolean", default: false },
   },
 })
 const route = values.route
 const samples = Number(values.samples)
 const sessions = Number(values.sessions)
+const retainedChats = Number(values["retained-chats"])
+const backgroundNotes = Number(values["background-notes"])
+const selectedLive = values["selected-live"]
 if (
   !["owner", "retained"].includes(route) ||
   !Number.isSafeInteger(samples) ||
   !Number.isSafeInteger(sessions) ||
   samples < sessions ||
   sessions < 1 ||
+  ![1, 8, 9].includes(retainedChats) ||
+  ![0, 64].includes(backgroundNotes) ||
+  (backgroundNotes > 0 && retainedChats < 8) ||
+  (route === "owner" && (retainedChats !== 1 || selectedLive)) ||
   !values.output
 )
   throw new Error(
-    "Use --route owner|retained --output PATH [--samples 1000 --sessions 3 --binary-revision SHA]",
+    "Use --route owner|retained --output PATH [--samples 1000 --sessions 3 --binary-revision SHA] [--retained-chats 1|8|9 --background-notes 0|64 --selected-live]",
   )
 const agent = "claude"
 const binary = resolve(process.env.MCP_LIVE_NESSA ?? join(repoRoot, "target/debug/nessa"))
@@ -71,6 +81,9 @@ const report = {
         ? "viewer socket to origin"
         : "follower native connection to origin",
   },
+  retainedChats: route === "retained" ? retainedChats : null,
+  backgroundNotes,
+  selectedLive,
   plannedSamples: samples,
   plannedSessions: sessions,
   sessions: [],
@@ -128,7 +141,7 @@ async function openWindow(browser, origin, gw, endpoint, id, title, track) {
   }
 }
 
-function applyProbe(directory, peerKey) {
+function applyProbe(directory, peerKey, stream) {
   const name = Buffer.from(peerKey).toString("hex") + ".sqlite3"
   const path = readdirSync(directory, { recursive: true }).find(
     (path) => basename(path) === name,
@@ -138,14 +151,17 @@ function applyProbe(directory, peerKey) {
   db.exec("PRAGMA busy_timeout = 50")
   const stmt = db.prepare(`SELECT hex(r.position) AS position, hex(p.applied) AS applied
     FROM transcript_records r JOIN transcript_progress p USING(receiver, origin, stream)
-    WHERE r.position > ? AND r.position <= p.applied AND instr(r.payload, ?) > 0
+    WHERE r.stream = ? AND r.position > ? AND r.position <= p.applied AND instr(r.payload, ?) > 0
     ORDER BY r.position LIMIT 1`)
+  const retained = db.prepare(
+    "SELECT EXISTS(SELECT 1 FROM grant_rows WHERE conversation_id = ?) OR EXISTS(SELECT 1 FROM transcript_progress WHERE stream = ?) AS held",
+  )
   let previous = Buffer.alloc(8)
   return {
     read(marker) {
       let hit
       try {
-        hit = stmt.get(previous, Buffer.from(marker))
+        hit = stmt.get(stream, previous, Buffer.from(marker))
       } catch (error) {
         if (error.errcode === 5 || error.errcode === 6) return null
         throw error
@@ -153,11 +169,12 @@ function applyProbe(directory, peerKey) {
       if (hit) previous = Buffer.from(hit.position, "hex")
       return hit ?? null
     },
+    held: () => Boolean(retained.get(stream, stream).held),
     close: () => db.close(),
   }
 }
 
-async function measure(sender, viewer, sent, accepted, db, raw) {
+async function measure(sender, viewer, sent, accepted, db, raw, beforeSend) {
   const marker = "chat1896-" + randomUUID()
   raw.id = marker
   const text = marker.padEnd(256, ".")
@@ -182,6 +199,7 @@ async function measure(sender, viewer, sent, accepted, db, raw) {
       { once: true, capture: true },
     ),
   )
+  await beforeSend?.()
   await button.click({ timeout: 5000 })
   const clicked = await sender.evaluate(() => window.__chatSample.action)
   if (clicked === null) throw new Error("No composer click observed")
@@ -241,23 +259,34 @@ async function runSession(browser, stack, nativePort, number, total) {
       let viewerEndpoint = "ws://" + link.address
       let db
       let checkPeerRoute
-      const id = randomUUID()
+      let peerKey
+      let credentialId
+      let follower
+      const ids = Array.from({ length: native ? retainedChats : 1 }, randomUUID).sort()
+      const id = ids[Math.min(7, ids.length) - 1]
       const title = "Window latency " + number
-      await stack.client.conversation.create({ conversationId: id, agent })
-      await stack.client.conversation.submit(
-        stack.client.conversation.prepare(id, "hello from the grantor"),
-      )
-      if (
-        !(await waitFor(
-          async () =>
-            (await stack.client.conversation.read(id)).messages?.some(
-              (m) => m.userText === "hello from the grantor",
-            ),
-          30000,
-        ))
-      )
-        throw new Error("Seed turn missing")
-      await stack.client.conversation.rename(id, title)
+      for (const [index, conversation] of ids.entries()) {
+        await stack.client.conversation.create({ conversationId: conversation, agent })
+        await stack.client.conversation.submit(
+          stack.client.conversation.prepare(conversation, "hello from the grantor"),
+        )
+        if (
+          !(await waitFor(
+            async () =>
+              (await stack.client.conversation.read(conversation)).messages?.some(
+                (m) => m.userText === "hello from the grantor",
+              ),
+            30000,
+          ))
+        )
+          throw new Error("Seed turn missing")
+        await stack.client.conversation.rename(
+          conversation,
+          conversation === id ? title : title + " idle " + index,
+        )
+      }
+      session.foreground = id
+      session.followOrder = ids
       if (native) {
         const launch = scriptedLaunch(agent, { scenario: TEXT_REPLY_SCENARIO }).command
         viewerGateway = await startLocalGateway({
@@ -271,18 +300,24 @@ async function runSession(browser, stack, nativePort, number, total) {
           model: launch.model,
           mcpServers: [],
           signedOut: true,
-          native: { enabled: true, listenAddress: "127.0.0.1:" + (await freePort()) },
+          native: {
+            enabled: true,
+            listenAddress: "127.0.0.1:" + (await freePort()),
+            desktopLiveRecord: selectedLive,
+          },
         })
         close.push(() => viewerGateway.stop())
         const client = await connectClient(viewerGateway, "chat-viewer", "panel")
         close.push(() => client.close())
+        follower = client
         const enrolled = {}
-        await grantChat(
+        credentialId = await grantChats(
           client,
           { client: stack.client, address: link.address },
-          id,
+          ids,
           enrolled,
         )
+        peerKey = enrolled.peerKey
         checkPeerRoute = async () => {
           const peers = await client.peer.list()
           const peer = peers.items.find((item) =>
@@ -292,7 +327,7 @@ async function runSession(browser, stack, nativePort, number, total) {
             throw new Error("The retained follower changed its direct route")
         }
         await checkPeerRoute()
-        db = applyProbe(viewerGateway.directory, enrolled.peerKey)
+        db = applyProbe(viewerGateway.directory, enrolled.peerKey, id)
         close.push(() => db.close())
         viewerEndpoint = viewerGateway.url.replace(/^http/, "ws")
       }
@@ -332,26 +367,178 @@ async function runSession(browser, stack, nativePort, number, total) {
         title,
       )
       close.push(() => viewer.close())
+      if (native) {
+        const expected =
+          1 +
+          Math.min(7 - Number(selectedLive), ids.length - Number(selectedLive)) +
+          Number(selectedLive)
+        if (!(await waitFor(() => link.active() >= expected, 60_000))) {
+          session.activeShapedConnections = link.active()
+          throw new Error(
+            `The retained follower had ${session.activeShapedConnections} of ${expected} active shaped sockets`,
+          )
+        }
+        await sleep(750)
+        session.activeShapedConnections = link.active()
+        if (session.activeShapedConnections < expected)
+          throw new Error("The retained follower lost its warm shaped sockets")
+      }
+      const logLines = (gateway, marker, scope = id) =>
+        gateway
+          .log()
+          .split("\n")
+          .filter((line) => line.includes(marker) && line.includes(scope))
+      if (selectedLive) {
+        session.selectedRoute = await waitFor(
+          () =>
+            logLines(viewerGateway, "retained LivePage accepted")
+              .at(-1)
+              ?.includes('route="direct"') &&
+            logLines(viewerGateway, "retained LivePage arming").length > 0,
+          30_000,
+        )
+        if (!session.selectedRoute)
+          throw new Error("No armed direct native carrier for the foreground chat")
+      }
       session.shapedConnections = link.count()
       if (!session.shapedConnections)
         throw new Error("No connection used the measured link")
+      const background = backgroundNotes ? ids[0] : null
+      const wave = background ? "chat1898-background-" + randomUUID() : null
+      let publishWave
+      const submitBackground = async (note) => {
+        const text = (wave + "-" + note).padEnd(6144, ".")
+        await stack.client.conversation.submit(
+          stack.client.conversation.prepare(background, text),
+        )
+        return text
+      }
+      const startWave = async () => {
+        const first = await submitBackground(0)
+        publishWave = (async () => {
+          let previous = first
+          for (let note = 1; note < backgroundNotes; note++) {
+            const settled = await waitFor(async () => {
+              const view = await stack.client.conversation.read(background)
+              return view.messages?.some(
+                (message) =>
+                  message.userText === previous && message.status === "completed",
+              )
+            }, 30_000)
+            if (!settled) throw new Error("A background seed turn did not complete")
+            previous = await submitBackground(note)
+          }
+        })()
+        publishWave.catch(() => {})
+      }
       for (let i = 0; i < total; i++) {
         const before = link.bytes()
+        const requestCount = native
+          ? logLines(stack.gateway, "Product record request").length
+          : 0
+        const readCount = native
+          ? logLines(viewerGateway, "retained LivePage committed").length
+          : 0
         const raw = {}
         session.samples.push(raw)
         try {
-          await measure(sender.page, viewer.page, sent, accepted, db, raw)
+          await measure(
+            sender.page,
+            viewer.page,
+            sent,
+            accepted,
+            db,
+            raw,
+            i === 0 && wave ? startWave : undefined,
+          )
         } catch (error) {
           raw.error = error.message
           throw error
         } finally {
           const after = link.bytes()
+          if (native) {
+            raw.productRecordRequests =
+              logLines(stack.gateway, "Product record request").length - requestCount
+            raw.livePageCommits =
+              logLines(viewerGateway, "retained LivePage committed").length - readCount
+          }
           raw.shapedBytes = {
             toOrigin: after.toOrigin - before.toOrigin,
             fromOrigin: after.fromOrigin - before.fromOrigin,
           }
           save()
         }
+      }
+      if (publishWave) {
+        await publishWave
+        const pending = applyProbe(viewerGateway.directory, peerKey, background)
+        try {
+          const tail = wave + "-" + (backgroundNotes - 1)
+          session.backgroundCaughtUp = Boolean(
+            await waitFor(() => pending.read(tail), 45_000),
+          )
+          if (!session.backgroundCaughtUp)
+            throw new Error("Background transcript did not catch up")
+        } finally {
+          pending.close()
+        }
+      }
+      if (native && ids.length > 7) {
+        const overflow = ids.at(-1)
+        const marker = "chat1898-overflow-" + randomUUID()
+        const overflowDb = applyProbe(viewerGateway.directory, peerKey, overflow)
+        try {
+          const before = performance.now()
+          await stack.client.conversation.submit(
+            stack.client.conversation.prepare(overflow, marker),
+          )
+          const hit = await waitFor(() => overflowDb.read(marker), 30_000)
+          session.overflow = hit
+            ? { ...hit, observedMs: performance.now() - before }
+            : null
+          if (!hit) throw new Error("Overflow transcript did not catch up")
+        } finally {
+          overflowDb.close()
+        }
+      }
+      if (native && ids.length > 1) {
+        const revoked = selectedLive ? id : ids[0]
+        const next = ids.find((conversation) => conversation !== revoked)
+        if (selectedLive) {
+          const lastArm = logLines(viewerGateway, "retained LivePage arming").length
+          const newlyArmed = await waitFor(
+            () => logLines(viewerGateway, "retained LivePage arming").length > lastArm,
+            10_000,
+          )
+          if (!newlyArmed) throw new Error("No new selected arm before revocation")
+        }
+        const nextMarker = "chat1898-after-withdrawal-" + randomUUID()
+        const nextDb = applyProbe(viewerGateway.directory, peerKey, next)
+        const revokedDb = applyProbe(viewerGateway.directory, peerKey, revoked)
+        close.push(
+          () => nextDb.close(),
+          () => revokedDb.close(),
+        )
+        if (!revokedDb.held())
+          throw new Error("The revoked chat was absent before withdrawal")
+        const request = performance.now()
+        const withdrawing = stack.client.conversation.unshare(revoked, credentialId)
+        const otherWrite = stack.client.conversation.submit(
+          stack.client.conversation.prepare(next, nextMarker),
+        )
+        await withdrawing
+        const fenced = await waitFor(async () => {
+          if (revokedDb.held()) return false
+          const list = await follower.conversation.list({})
+          return !list.conversations.some((row) => row.conversationId === revoked)
+        }, 12_000)
+        if (!fenced) throw new Error("Revocation did not remove the granted chat")
+        session.withdrawalObservedMs = performance.now() - request
+        await otherWrite
+        const advanced = await waitFor(() => nextDb.read(nextMarker), 30_000)
+        if (!advanced)
+          throw new Error("The unrelated retained chat stalled during withdrawal")
+        session.unrelatedAfterWithdrawalMs = performance.now() - request
       }
       await checkPeerRoute?.()
     },
@@ -377,7 +564,11 @@ try {
   stack = await startGatewayStack({ agent, mode: "prod" }, "chat-latency", {
     as: "panel",
     scenario: TEXT_REPLY_SCENARIO,
-    native: { enabled: true, listenAddress: "127.0.0.1:" + port },
+    native: {
+      enabled: true,
+      listenAddress: "127.0.0.1:" + port,
+      recordCarrier: selectedLive,
+    },
   })
   for (let index = 0; index < sessions; index++)
     await runSession(

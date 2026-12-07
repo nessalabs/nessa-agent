@@ -67,6 +67,7 @@ export async function chatLink(port, { rttMs, megabits }) {
   return {
     address: "127.0.0.1:" + server.address().port,
     count: () => connections,
+    active: () => sockets.size / 2,
     bytes: () => ({ ...bytes }),
     async close() {
       for (const socket of sockets) socket.destroy()
