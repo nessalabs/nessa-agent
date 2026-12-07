@@ -1,0 +1,600 @@
+{
+  "provenance": {
+    "1936-baseline-direct": {
+      "checkout": "9a345158e25b4259a8dea75723c49161577af6d2",
+      "transport": "direct",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "37dee365c64aaa58122e5dcbf34328759bfc2ef7833762347da6e9b263d0c5f7",
+      "fixture_sha256": "3ce7e6f1fd51ac4869f800c19fe2837213484c41c0ad6abb58b2e65220570edb",
+      "observation_patch_sha256": "22bd768f2dee675bef481ae4d9a0e87082ce6fd4498e886166980811b4191328",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "source_tree": "d037a60a255a2f339d2e46fad15c859a8574b6d0",
+      "exit": "1",
+      "browser": "153.0.8010.12"
+    },
+    "1936-baseline-relay": {
+      "checkout": "9a345158e25b4259a8dea75723c49161577af6d2",
+      "transport": "relay",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "37dee365c64aaa58122e5dcbf34328759bfc2ef7833762347da6e9b263d0c5f7",
+      "fixture_sha256": "3ce7e6f1fd51ac4869f800c19fe2837213484c41c0ad6abb58b2e65220570edb",
+      "observation_patch_sha256": "22bd768f2dee675bef481ae4d9a0e87082ce6fd4498e886166980811b4191328",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "source_tree": "d037a60a255a2f339d2e46fad15c859a8574b6d0",
+      "exit": "1",
+      "browser": "153.0.8010.12"
+    },
+    "1936-candidate-direct": {
+      "checkout": "0fc7f331daba8e45720481ac8a12bb14f806e14c",
+      "source_tree": "80ba97e93a4cbf52c4bb58bf007d29457d6db6fb",
+      "transport": "direct",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "91cb4dc5087b147063fe23fb3337825d9282e2418ea24d9cf4e6f1e26bee82b5",
+      "fixture_sha256": "3ce7e6f1fd51ac4869f800c19fe2837213484c41c0ad6abb58b2e65220570edb",
+      "observation_patch_sha256": "22bd768f2dee675bef481ae4d9a0e87082ce6fd4498e886166980811b4191328",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "exit": "1",
+      "browser": "153.0.8010.12"
+    },
+    "1936-candidate-relay": {
+      "checkout": "0fc7f331daba8e45720481ac8a12bb14f806e14c",
+      "source_tree": "80ba97e93a4cbf52c4bb58bf007d29457d6db6fb",
+      "transport": "relay",
+      "executable": "/work/nessa-agent/target/debug/nessa",
+      "executable_sha256": "91cb4dc5087b147063fe23fb3337825d9282e2418ea24d9cf4e6f1e26bee82b5",
+      "fixture_sha256": "3ce7e6f1fd51ac4869f800c19fe2837213484c41c0ad6abb58b2e65220570edb",
+      "observation_patch_sha256": "22bd768f2dee675bef481ae4d9a0e87082ce6fd4498e886166980811b4191328",
+      "cpu_count": "4",
+      "memory_config_mib": "12288",
+      "kernel": "Linux 4.19.0-gvisor x86_64",
+      "node": "v24.16.0",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "libc": "glibc 2.36",
+      "rtt_ms": "100",
+      "megabits_per_tcp_connection": "10",
+      "exit": "1",
+      "browser": "153.0.8010.12"
+    }
+  },
+  "cohorts": {
+    "1936-baseline-direct": {
+      "report": "raw/1936-baseline-direct/reconnect.json",
+      "transport": "direct",
+      "fixtureRevision": "9a345158e25b4259a8dea75723c49161577af6d2",
+      "binaryRevision": "9a345158e25b4259a8dea75723c49161577af6d2",
+      "binarySha256": "37dee365c64aaa58122e5dcbf34328759bfc2ef7833762347da6e9b263d0c5f7",
+      "browser": "153.0.8010.12",
+      "hardware": {
+        "cpu": "unknown",
+        "arch": "x64",
+        "osRelease": "4.19.0-gvisor"
+      },
+      "network": {
+        "rttMs": 100,
+        "megabits": 10,
+        "boundary": "follower native connection to origin"
+      },
+      "plannedSessions": 3,
+      "completedSessions": 3,
+      "fiveSecondMisses": 3,
+      "plannedRecords": 9,
+      "committedRecords": 9,
+      "durableRecords": 9,
+      "recoveryCarriers": {
+        "product": 9
+      },
+      "runnerComplete": true,
+      "runnerUnverifiedReconnectCarrier": 3,
+      "sessions": [
+        {
+          "restoreToFirstTcpAcceptMs": 3672.6995929999975,
+          "restoreToFirstProductHeadMs": 5235.802978515625,
+          "restoreToFirstProductPageMs": 5678.802978515625,
+          "firstTcpAcceptToFirstProductHeadMs": 1563.1033855156275,
+          "firstProductHeadToFirstDurableObservationMs": 542.6406664843671,
+          "allMarkersPainted": true,
+          "restoreToLastObservedMarkerPaintMs": 6576.485166000028,
+          "session": 1,
+          "forcedRelayRefusedDirect": false,
+          "plannedRecords": 3,
+          "committedRecords": 3,
+          "durableRecords": 3,
+          "allPresentOnce": true,
+          "restoreToFirstDurableObservationMs": 5778.443644999992,
+          "restoreToLastDurableObservationMs": 6446.5258049999975,
+          "restoreToFinalPaintMs": 6576.485166000028,
+          "lastDurableObservationToFinalPaintMs": 129.95936100003019,
+          "clockUncertaintyMs": 0.40980499999568565,
+          "warmCarrier": "live",
+          "recoveryCarriers": {
+            "product": 3
+          }
+        },
+        {
+          "restoreToFirstTcpAcceptMs": 3213.703098999991,
+          "restoreToFirstProductHeadMs": 4777.079833984375,
+          "restoreToFirstProductPageMs": 5218.079833984375,
+          "firstTcpAcceptToFirstProductHeadMs": 1563.3767349843838,
+          "firstProductHeadToFirstDurableObservationMs": 519.2569490156166,
+          "allMarkersPainted": true,
+          "restoreToLastObservedMarkerPaintMs": 6047.097984500011,
+          "session": 2,
+          "forcedRelayRefusedDirect": false,
+          "plannedRecords": 3,
+          "committedRecords": 3,
+          "durableRecords": 3,
+          "allPresentOnce": true,
+          "restoreToFirstDurableObservationMs": 5296.336782999992,
+          "restoreToLastDurableObservationMs": 5979.849684999994,
+          "restoreToFinalPaintMs": 6047.097984500011,
+          "lastDurableObservationToFinalPaintMs": 67.24829950001731,
+          "clockUncertaintyMs": 0.3697844999987865,
+          "warmCarrier": "live",
+          "recoveryCarriers": {
+            "product": 3
+          }
+        },
+        {
+          "restoreToFirstTcpAcceptMs": 3407.3326499999966,
+          "restoreToFirstProductHeadMs": 4971.56494140625,
+          "restoreToFirstProductPageMs": 5415.56494140625,
+          "firstTcpAcceptToFirstProductHeadMs": 1564.2322914062534,
+          "firstProductHeadToFirstDurableObservationMs": 539.4494125937636,
+          "allMarkersPainted": true,
+          "restoreToLastObservedMarkerPaintMs": 6308.299361500016,
+          "session": 3,
+          "forcedRelayRefusedDirect": false,
+          "plannedRecords": 3,
+          "committedRecords": 3,
+          "durableRecords": 3,
+          "allPresentOnce": true,
+          "restoreToFirstDurableObservationMs": 5511.014354000014,
+          "restoreToLastDurableObservationMs": 6197.414367999998,
+          "restoreToFinalPaintMs": 6308.299361500016,
+          "lastDurableObservationToFinalPaintMs": 110.88499350001803,
+          "clockUncertaintyMs": 0.3810665000055451,
+          "warmCarrier": "live",
+          "recoveryCarriers": {
+            "product": 3
+          }
+        }
+      ]
+    },
+    "1936-baseline-relay": {
+      "report": "raw/1936-baseline-relay/reconnect.json",
+      "transport": "relay",
+      "fixtureRevision": "9a345158e25b4259a8dea75723c49161577af6d2",
+      "binaryRevision": "9a345158e25b4259a8dea75723c49161577af6d2",
+      "binarySha256": "37dee365c64aaa58122e5dcbf34328759bfc2ef7833762347da6e9b263d0c5f7",
+      "browser": "153.0.8010.12",
+      "hardware": {
+        "cpu": "unknown",
+        "arch": "x64",
+        "osRelease": "4.19.0-gvisor"
+      },
+      "network": {
+        "rttMs": 100,
+        "megabits": 10,
+        "boundary": "follower native connection to opaque relay"
+      },
+      "plannedSessions": 3,
+      "completedSessions": 3,
+      "fiveSecondMisses": 3,
+      "plannedRecords": 9,
+      "committedRecords": 9,
+      "durableRecords": 9,
+      "recoveryCarriers": {
+        "product": 9
+      },
+      "runnerComplete": true,
+      "runnerUnverifiedReconnectCarrier": 3,
+      "sessions": [
+        {
+          "restoreToFirstTcpAcceptMs": 3870.180763999997,
+          "restoreToFirstProductHeadMs": 5646.51416015625,
+          "restoreToFirstProductPageMs": 6086.51416015625,
+          "firstTcpAcceptToFirstProductHeadMs": 1776.333396156253,
+          "firstProductHeadToFirstDurableObservationMs": 521.464491843748,
+          "allMarkersPainted": true,
+          "restoreToLastObservedMarkerPaintMs": 6916.123038999991,
+          "session": 1,
+          "forcedRelayRefusedDirect": true,
+          "plannedRecords": 3,
+          "committedRecords": 3,
+          "durableRecords": 3,
+          "allPresentOnce": true,
+          "restoreToFirstDurableObservationMs": 6167.978651999998,
+          "restoreToLastDurableObservationMs": 6846.834508000007,
+          "restoreToFinalPaintMs": 6916.123038999991,
+          "lastDurableObservationToFinalPaintMs": 69.28853099998378,
+          "clockUncertaintyMs": 0.36899000000266824,
+          "warmCarrier": "live",
+          "recoveryCarriers": {
+            "product": 3
+          }
+        },
+        {
+          "restoreToFirstTcpAcceptMs": 4282.78403699999,
+          "restoreToFirstProductHeadMs": 6057.210693359375,
+          "restoreToFirstProductPageMs": 6502.210693359375,
+          "firstTcpAcceptToFirstProductHeadMs": 1774.4266563593847,
+          "firstProductHeadToFirstDurableObservationMs": 534.215109640616,
+          "allMarkersPainted": true,
+          "restoreToLastObservedMarkerPaintMs": 7375.03636300005,
+          "session": 2,
+          "forcedRelayRefusedDirect": true,
+          "plannedRecords": 3,
+          "committedRecords": 3,
+          "durableRecords": 3,
+          "allPresentOnce": true,
+          "restoreToFirstDurableObservationMs": 6591.425802999991,
+          "restoreToLastDurableObservationMs": 7288.600164999996,
+          "restoreToFinalPaintMs": 7375.03636300005,
+          "lastDurableObservationToFinalPaintMs": 86.43619800005399,
+          "clockUncertaintyMs": 0.4328509999977541,
+          "warmCarrier": "live",
+          "recoveryCarriers": {
+            "product": 3
+          }
+        },
+        {
+          "restoreToFirstTcpAcceptMs": 4309.822202999989,
+          "restoreToFirstProductHeadMs": 6083.98046875,
+          "restoreToFirstProductPageMs": 6526.98046875,
+          "firstTcpAcceptToFirstProductHeadMs": 1774.1582657500112,
+          "firstProductHeadToFirstDurableObservationMs": 534.7578362500062,
+          "allMarkersPainted": true,
+          "restoreToLastObservedMarkerPaintMs": 7132.371839999978,
+          "session": 3,
+          "forcedRelayRefusedDirect": true,
+          "plannedRecords": 3,
+          "committedRecords": 3,
+          "durableRecords": 3,
+          "allPresentOnce": true,
+          "restoreToFirstDurableObservationMs": 6618.738305000006,
+          "restoreToLastDurableObservationMs": 7081.544706999994,
+          "restoreToFinalPaintMs": 7132.371839999978,
+          "lastDurableObservationToFinalPaintMs": 50.827132999984315,
+          "clockUncertaintyMs": 0.4368819999945117,
+          "warmCarrier": "live",
+          "recoveryCarriers": {
+            "product": 3
+          }
+        }
+      ]
+    },
+    "1936-candidate-direct": {
+      "report": "raw/1936-candidate-direct/reconnect.json",
+      "transport": "direct",
+      "fixtureRevision": "0fc7f331daba8e45720481ac8a12bb14f806e14c",
+      "binaryRevision": "0fc7f331daba8e45720481ac8a12bb14f806e14c",
+      "binarySha256": "91cb4dc5087b147063fe23fb3337825d9282e2418ea24d9cf4e6f1e26bee82b5",
+      "browser": "153.0.8010.12",
+      "hardware": {
+        "cpu": "unknown",
+        "arch": "x64",
+        "osRelease": "4.19.0-gvisor"
+      },
+      "network": {
+        "rttMs": 100,
+        "megabits": 10,
+        "boundary": "follower native connection to origin"
+      },
+      "plannedSessions": 3,
+      "completedSessions": 3,
+      "fiveSecondMisses": 0,
+      "plannedRecords": 9,
+      "committedRecords": 9,
+      "durableRecords": 9,
+      "recoveryCarriers": {
+        "product": 9
+      },
+      "runnerComplete": true,
+      "runnerUnverifiedReconnectCarrier": 3,
+      "sessions": [
+        {
+          "restoreToFirstTcpAcceptMs": 189.45689200000197,
+          "restoreToFirstProductHeadMs": 1746.907470703125,
+          "restoreToFirstProductPageMs": 2187.907470703125,
+          "firstTcpAcceptToFirstProductHeadMs": 1557.450578703123,
+          "firstProductHeadToFirstDurableObservationMs": 529.1630022968748,
+          "allMarkersPainted": true,
+          "restoreToLastObservedMarkerPaintMs": 3015.1672765000258,
+          "session": 1,
+          "forcedRelayRefusedDirect": false,
+          "plannedRecords": 3,
+          "committedRecords": 3,
+          "durableRecords": 3,
+          "allPresentOnce": true,
+          "restoreToFirstDurableObservationMs": 2276.0704729999998,
+          "restoreToLastDurableObservationMs": 2944.7645279999997,
+          "restoreToFinalPaintMs": 3015.1672765000258,
+          "lastDurableObservationToFinalPaintMs": 70.40274850002606,
+          "clockUncertaintyMs": 0.4549974999972619,
+          "warmCarrier": "live",
+          "recoveryCarriers": {
+            "product": 3
+          }
+        },
+        {
+          "restoreToFirstTcpAcceptMs": 192.63433699999587,
+          "restoreToFirstProductHeadMs": 1753.05712890625,
+          "restoreToFirstProductPageMs": 2194.05712890625,
+          "firstTcpAcceptToFirstProductHeadMs": 1560.4227919062541,
+          "firstProductHeadToFirstDurableObservationMs": 516.2305800937465,
+          "allMarkersPainted": true,
+          "restoreToLastObservedMarkerPaintMs": 3018.5472010000085,
+          "session": 2,
+          "forcedRelayRefusedDirect": false,
+          "plannedRecords": 3,
+          "committedRecords": 3,
+          "durableRecords": 3,
+          "allPresentOnce": true,
+          "restoreToFirstDurableObservationMs": 2269.2877089999965,
+          "restoreToLastDurableObservationMs": 2975.9027040000074,
+          "restoreToFinalPaintMs": 3018.5472010000085,
+          "lastDurableObservationToFinalPaintMs": 42.64449700000114,
+          "clockUncertaintyMs": 0.3476980000050389,
+          "warmCarrier": "live",
+          "recoveryCarriers": {
+            "product": 3
+          }
+        },
+        {
+          "restoreToFirstTcpAcceptMs": 176.9895940000133,
+          "restoreToFirstProductHeadMs": 1736.425537109375,
+          "restoreToFirstProductPageMs": 2181.425537109375,
+          "firstTcpAcceptToFirstProductHeadMs": 1559.4359431093617,
+          "firstProductHeadToFirstDurableObservationMs": 515.2072978906217,
+          "allMarkersPainted": true,
+          "restoreToLastObservedMarkerPaintMs": 3027.9380919999385,
+          "session": 3,
+          "forcedRelayRefusedDirect": false,
+          "plannedRecords": 3,
+          "committedRecords": 3,
+          "durableRecords": 3,
+          "allPresentOnce": true,
+          "restoreToFirstDurableObservationMs": 2251.6328349999967,
+          "restoreToLastDurableObservationMs": 2970.5364950000076,
+          "restoreToFinalPaintMs": 3027.9380919999385,
+          "lastDurableObservationToFinalPaintMs": 57.401596999930916,
+          "clockUncertaintyMs": 0.38124999999126885,
+          "warmCarrier": "live",
+          "recoveryCarriers": {
+            "product": 3
+          }
+        }
+      ]
+    },
+    "1936-candidate-relay": {
+      "report": "raw/1936-candidate-relay/reconnect.json",
+      "transport": "relay",
+      "fixtureRevision": "0fc7f331daba8e45720481ac8a12bb14f806e14c",
+      "binaryRevision": "0fc7f331daba8e45720481ac8a12bb14f806e14c",
+      "binarySha256": "91cb4dc5087b147063fe23fb3337825d9282e2418ea24d9cf4e6f1e26bee82b5",
+      "browser": "153.0.8010.12",
+      "hardware": {
+        "cpu": "unknown",
+        "arch": "x64",
+        "osRelease": "4.19.0-gvisor"
+      },
+      "network": {
+        "rttMs": 100,
+        "megabits": 10,
+        "boundary": "follower native connection to opaque relay"
+      },
+      "plannedSessions": 3,
+      "completedSessions": 3,
+      "fiveSecondMisses": 0,
+      "plannedRecords": 9,
+      "committedRecords": 9,
+      "durableRecords": 9,
+      "recoveryCarriers": {
+        "product": 9
+      },
+      "runnerComplete": true,
+      "runnerUnverifiedReconnectCarrier": 3,
+      "sessions": [
+        {
+          "restoreToFirstTcpAcceptMs": 123.34281899999769,
+          "restoreToFirstProductHeadMs": 1908.347900390625,
+          "restoreToFirstProductPageMs": 2361.347900390625,
+          "firstTcpAcceptToFirstProductHeadMs": 1785.0050813906273,
+          "firstProductHeadToFirstDurableObservationMs": 555.2757756093779,
+          "allMarkersPainted": true,
+          "restoreToLastObservedMarkerPaintMs": 3227.8401834999386,
+          "session": 1,
+          "forcedRelayRefusedDirect": true,
+          "plannedRecords": 3,
+          "committedRecords": 3,
+          "durableRecords": 3,
+          "allPresentOnce": true,
+          "restoreToFirstDurableObservationMs": 2463.623676000003,
+          "restoreToLastDurableObservationMs": 3154.6825379999937,
+          "restoreToFinalPaintMs": 3227.8401834999386,
+          "lastDurableObservationToFinalPaintMs": 73.15764549994492,
+          "clockUncertaintyMs": 0.44649049999861745,
+          "warmCarrier": "live",
+          "recoveryCarriers": {
+            "product": 3
+          }
+        },
+        {
+          "restoreToFirstTcpAcceptMs": 126.42559800000163,
+          "restoreToFirstProductHeadMs": 1904.879638671875,
+          "restoreToFirstProductPageMs": 2348.879638671875,
+          "firstTcpAcceptToFirstProductHeadMs": 1778.4540406718734,
+          "firstProductHeadToFirstDurableObservationMs": 541.3624573281268,
+          "allMarkersPainted": true,
+          "restoreToLastObservedMarkerPaintMs": 3179.022919999945,
+          "session": 2,
+          "forcedRelayRefusedDirect": true,
+          "plannedRecords": 3,
+          "committedRecords": 3,
+          "durableRecords": 3,
+          "allPresentOnce": true,
+          "restoreToFirstDurableObservationMs": 2446.2420960000018,
+          "restoreToLastDurableObservationMs": 3126.1837689999957,
+          "restoreToFinalPaintMs": 3179.022919999945,
+          "lastDurableObservationToFinalPaintMs": 52.8391509999492,
+          "clockUncertaintyMs": 0.3307669999994687,
+          "warmCarrier": "live",
+          "recoveryCarriers": {
+            "product": 3
+          }
+        },
+        {
+          "restoreToFirstTcpAcceptMs": 112.5685850000009,
+          "restoreToFirstProductHeadMs": 1886.489013671875,
+          "restoreToFirstProductPageMs": 2328.489013671875,
+          "firstTcpAcceptToFirstProductHeadMs": 1773.920428671874,
+          "firstProductHeadToFirstDurableObservationMs": 525.4394213281339,
+          "allMarkersPainted": true,
+          "restoreToLastObservedMarkerPaintMs": 3165.157701500022,
+          "session": 3,
+          "forcedRelayRefusedDirect": true,
+          "plannedRecords": 3,
+          "committedRecords": 3,
+          "durableRecords": 3,
+          "allPresentOnce": true,
+          "restoreToFirstDurableObservationMs": 2411.928435000009,
+          "restoreToLastDurableObservationMs": 3092.259691000014,
+          "restoreToFinalPaintMs": 3165.157701500022,
+          "lastDurableObservationToFinalPaintMs": 72.89801050000824,
+          "clockUncertaintyMs": 0.4164174999896204,
+          "warmCarrier": "live",
+          "recoveryCarriers": {
+            "product": 3
+          }
+        }
+      ]
+    }
+  },
+  "extendedOutage": [
+    {
+      "route": "direct",
+      "report": "raw/1936-extended-direct/reconnect.json",
+      "provenance": {
+        "checkout": "0fc7f331daba8e45720481ac8a12bb14f806e14c",
+        "source_tree": "80ba97e93a4cbf52c4bb58bf007d29457d6db6fb",
+        "transport": "direct",
+        "workload_variant": "extended-outage",
+        "post_commit_outage_ms": "1250",
+        "executable": "/work/nessa-agent/target/debug/nessa",
+        "executable_sha256": "91cb4dc5087b147063fe23fb3337825d9282e2418ea24d9cf4e6f1e26bee82b5",
+        "fixture_sha256": "3ce7e6f1fd51ac4869f800c19fe2837213484c41c0ad6abb58b2e65220570edb",
+        "observation_patch_sha256": "ac0e79811b1b332687a0de0480bceecee9a9eb8ca1c4c8d86e94032aafba1e04",
+        "cpu_count": "4",
+        "memory_config_mib": "12288",
+        "kernel": "Linux 4.19.0-gvisor x86_64",
+        "node": "v24.16.0",
+        "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "libc": "glibc 2.36",
+        "rtt_ms": "100",
+        "megabits_per_tcp_connection": "10",
+        "browser": "153.0.8010.12",
+        "exit": "1"
+      },
+      "actualHoldAfterCommitObservedMs": 1253.146213,
+      "totalTimeOfflineMs": 1363.5467459999927,
+      "discardedSocketFromLinkCutMs": [
+        214.70273299999826
+      ],
+      "restoreToFirstTcpAcceptMs": 1749.1900670000032,
+      "restoreToFirstProductHeadMs": 3313.25341796875,
+      "restoreToFirstProductPageMs": 3755.25341796875,
+      "firstTcpAcceptToFirstProductHeadMs": 1564.0633509687468,
+      "firstProductHeadToFirstDurableObservationMs": 537.7656920312584,
+      "allMarkersPainted": true,
+      "restoreToLastObservedMarkerPaintMs": 4613.048822500001,
+      "session": 1,
+      "forcedRelayRefusedDirect": false,
+      "plannedRecords": 3,
+      "committedRecords": 3,
+      "durableRecords": 3,
+      "allPresentOnce": true,
+      "restoreToFirstDurableObservationMs": 3851.0191100000084,
+      "restoreToLastDurableObservationMs": 4525.99414000001,
+      "restoreToFinalPaintMs": 4613.048822500001,
+      "lastDurableObservationToFinalPaintMs": 87.05468249999103,
+      "clockUncertaintyMs": 0.45657049999863375,
+      "warmCarrier": "live",
+      "recoveryCarriers": {
+        "product": 3
+      }
+    },
+    {
+      "route": "relay",
+      "report": "raw/1936-extended-relay/reconnect.json",
+      "provenance": {
+        "checkout": "0fc7f331daba8e45720481ac8a12bb14f806e14c",
+        "source_tree": "80ba97e93a4cbf52c4bb58bf007d29457d6db6fb",
+        "transport": "relay",
+        "workload_variant": "extended-outage",
+        "post_commit_outage_ms": "1250",
+        "executable": "/work/nessa-agent/target/debug/nessa",
+        "executable_sha256": "91cb4dc5087b147063fe23fb3337825d9282e2418ea24d9cf4e6f1e26bee82b5",
+        "fixture_sha256": "3ce7e6f1fd51ac4869f800c19fe2837213484c41c0ad6abb58b2e65220570edb",
+        "observation_patch_sha256": "ac0e79811b1b332687a0de0480bceecee9a9eb8ca1c4c8d86e94032aafba1e04",
+        "cpu_count": "4",
+        "memory_config_mib": "12288",
+        "kernel": "Linux 4.19.0-gvisor x86_64",
+        "node": "v24.16.0",
+        "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "libc": "glibc 2.36",
+        "rtt_ms": "100",
+        "megabits_per_tcp_connection": "10",
+        "browser": "153.0.8010.12",
+        "exit": "1"
+      },
+      "actualHoldAfterCommitObservedMs": 1253.2539220000035,
+      "totalTimeOfflineMs": 1379.6982819999976,
+      "discardedSocketFromLinkCutMs": [
+        300.8293080000003
+      ],
+      "restoreToFirstTcpAcceptMs": 3029.3778430000093,
+      "restoreToFirstProductHeadMs": 4794.92138671875,
+      "restoreToFirstProductPageMs": 5237.92138671875,
+      "firstTcpAcceptToFirstProductHeadMs": 1765.5435437187407,
+      "firstProductHeadToFirstDurableObservationMs": 513.6828012812475,
+      "allMarkersPainted": true,
+      "restoreToLastObservedMarkerPaintMs": 6090.402571499944,
+      "session": 1,
+      "forcedRelayRefusedDirect": true,
+      "plannedRecords": 3,
+      "committedRecords": 3,
+      "durableRecords": 3,
+      "allPresentOnce": true,
+      "restoreToFirstDurableObservationMs": 5308.6041879999975,
+      "restoreToLastDurableObservationMs": 6011.021062,
+      "restoreToFinalPaintMs": 6090.402571499944,
+      "lastDurableObservationToFinalPaintMs": 79.38150949994451,
+      "clockUncertaintyMs": 0.5139425000015763,
+      "warmCarrier": "live",
+      "recoveryCarriers": {
+        "product": 3
+      }
+    }
+  ]
+}
