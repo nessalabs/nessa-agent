@@ -31,7 +31,7 @@ import {
   selectStressModel,
   selectedStressConversation,
 } from "./stress-conversation.mjs"
-import { dock, prompt, shows } from "./stress-shared.mjs"
+import { dock, openDialog, prompt, shows } from "./stress-shared.mjs"
 import { freePort, repoRoot } from "./server.mjs"
 
 export const SANDBOX_AGENT = "claude"
@@ -404,8 +404,7 @@ function cwdOf(pid) {
   } catch {
     return null
   }
-  const sandboxUid = process.getuid() === 0 ? NOBODY : process.getuid()
-  if (Number(uid) !== sandboxUid) return null
+  if (process.getuid() !== 0 || Number(uid) !== NOBODY) return null
   const seen = spawnSync(
     "setpriv",
     [
@@ -577,6 +576,8 @@ export async function startSandboxGateway(
     await page.keyboard.press(keys.newSession)
     const home = page.locator(`${css.focusedPane} ${css.paneHome}`)
     await home.locator(css.field).waitFor({ timeout: 15_000 })
+    const covering = await openDialog(page)
+    if (covering) throw new Error(`a dialog covers the new chat: ${covering}`)
     const model = catalog.models.find((row) => row.modelId === run.stack.profile.model)
     await selectStressModel(page, home.locator(css.modelChip), model.displayName)
     await home.locator(css.field).fill(text)

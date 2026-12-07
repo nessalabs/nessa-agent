@@ -4,8 +4,8 @@
 \* can adopt it. An owed shell belongs to Guardian after the helper process
 \* is gone. The next helper does not adopt that shell.
 EXTENDS Naturals
-VARIABLES gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept, resume
-vars == <<gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept, resume>>
+VARIABLES gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept, resume, link
+vars == <<gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept, resume, link>>
 
 Init ==
   /\ gateway = "down"
@@ -18,6 +18,7 @@ Init ==
   /\ reply = "none"
   /\ epoch = 0
   /\ kept = FALSE
+  /\ link = "none"
   /\ resume = [current |-> 0, pending |-> 0, committed |-> 0,
                  disk |-> FALSE, staged |-> FALSE, released |-> FALSE, inspected |-> 0, fenced |-> FALSE]
 
@@ -28,6 +29,7 @@ Boot ==
   /\ gateway' = "up"
   /\ UNCHANGED <<helper, session, shell, owed, viewTold, model, reply, epoch, kept>>
   /\ UNCHANGED resume
+  /\ UNCHANGED link
 
 \* This server spawns a helper. A detached helper is adopted, not spawned.
 Start ==
@@ -39,6 +41,8 @@ Start ==
   /\ epoch' = epoch + 1
   /\ UNCHANGED <<gateway, session, shell, owed, viewTold, model, reply, kept>>
   /\ UNCHANGED resume
+  /\ link = "none"
+  /\ link' = "opening"
 
 Ready ==
   /\ gateway = "up"
@@ -46,6 +50,8 @@ Ready ==
   /\ helper' = "ready"
   /\ UNCHANGED <<gateway, session, shell, owed, viewTold, model, reply, epoch, kept>>
   /\ UNCHANGED resume
+  /\ link = "opening"
+  /\ link' = "open"
 
 Open ==
   /\ gateway = "up"
@@ -60,6 +66,7 @@ Open ==
   /\ kept' = FALSE
   /\ UNCHANGED <<gateway, helper, owed, epoch>>
   /\ UNCHANGED resume
+  /\ UNCHANGED link
 
 Opened ==
   /\ helper = "ready"
@@ -70,6 +77,7 @@ Opened ==
   /\ kept' = TRUE
   /\ UNCHANGED <<gateway, helper, shell, owed, viewTold, model, reply, epoch>>
   /\ UNCHANGED resume
+  /\ UNCHANGED link
 
 Finish ==
   /\ helper \in {"ready", "detached"}
@@ -82,6 +90,7 @@ Finish ==
   /\ kept' = FALSE
   /\ UNCHANGED <<gateway, helper, owed, epoch>>
   /\ resume' = [resume EXCEPT !.staged = FALSE, !.released = FALSE]
+  /\ UNCHANGED link
 
 \* The server exits. The helper and a running session stay.
 Leave ==
@@ -91,6 +100,7 @@ Leave ==
   /\ helper' = "detached"
   /\ UNCHANGED <<session, shell, owed, viewTold, model, reply, epoch, kept>>
   /\ resume' = [resume EXCEPT !.inspected = 0, !.fenced = FALSE]
+  /\ link' = IF link = "open" THEN "none" ELSE link
 
 \* The next server takes the same process back. It does not spawn.
 Adopt ==
@@ -101,6 +111,8 @@ Adopt ==
   /\ UNCHANGED <<session, shell, owed, viewTold, model, reply, epoch, kept>>
   /\ resume' = [resume EXCEPT !.inspected = resume.pending,
                              !.fenced = (resume.pending > resume.committed)]
+  /\ link = "none"
+  /\ link' = "open"
 
 \* The process is gone. A live shell becomes owed to Guardian. The model is gone.
 \* A connected server keeps an ended row. A server that is away does not.
@@ -117,12 +129,14 @@ Crash ==
   /\ UNCHANGED <<gateway, epoch>>
   /\ resume' = [resume EXCEPT !.current = 0, !.pending = 0, !.committed = 0,
                              !.staged = FALSE, !.released = FALSE, !.inspected = 0]
+  /\ link' = "none"
 
 Sweep ==
   /\ owed = TRUE
   /\ owed' = FALSE
   /\ UNCHANGED <<gateway, helper, session, shell, viewTold, model, reply, epoch, kept>>
   /\ UNCHANGED resume
+  /\ UNCHANGED link
 
 Restart ==
   /\ gateway = "up"
@@ -131,6 +145,7 @@ Restart ==
   /\ helper' = "restarting"
   /\ UNCHANGED <<gateway, session, shell, owed, viewTold, model, reply, epoch, kept>>
   /\ UNCHANGED resume
+  /\ UNCHANGED link
 
 \* Keep the latest clear even when the detached pump disappears.
 ClearReport ==
@@ -140,6 +155,7 @@ ClearReport ==
   /\ resume' = [resume EXCEPT !.current = @ + 1, !.pending = resume.current + 1,
                              !.staged = FALSE, !.released = FALSE]
   /\ UNCHANGED <<gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept>>
+  /\ UNCHANGED link
 
 SaveReport ==
   /\ session = "running"
@@ -148,6 +164,7 @@ SaveReport ==
         ELSE /\ helper = "ready"
              /\ resume' = [resume EXCEPT !.disk = TRUE]
   /\ UNCHANGED <<gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept>>
+  /\ UNCHANGED link
 
 \* Can repeat after delivery or acknowledgement is lost, before adoption.
 CommitClear ==
@@ -155,6 +172,7 @@ CommitClear ==
   /\ resume.pending # 0
   /\ resume' = [resume EXCEPT !.disk = FALSE, !.committed = resume.pending, !.fenced = FALSE]
   /\ UNCHANGED <<gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept>>
+  /\ UNCHANGED link
 
 \* Older and duplicate acknowledgements stutter. A released save may be lost.
 AckClear ==
@@ -162,6 +180,7 @@ AckClear ==
   /\ resume.pending = resume.committed
   /\ resume' = [resume EXCEPT !.pending = 0, !.released = resume.staged, !.staged = FALSE]
   /\ UNCHANGED <<gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept>>
+  /\ UNCHANGED link
 
 DeliverSave ==
   /\ session = "running"
@@ -169,10 +188,21 @@ DeliverSave ==
   /\ resume.released
   /\ resume' = [resume EXCEPT !.released = FALSE, !.disk = TRUE]
   /\ UNCHANGED <<gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept>>
+  /\ UNCHANGED link
+
+\* A launch that shutdown did not see finishes after the server left. The
+\* steward closes that link when it ends: the helper serves one connection,
+\* and the next server adopts only a helper whose last link is closed.
+StewardEnds ==
+  /\ gateway = "down"
+  /\ link = "opening"
+  /\ link' = "none"
+  /\ UNCHANGED <<gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept>>
+  /\ UNCHANGED resume
 
 Next ==
   \/ Boot \/ Start \/ Ready \/ Open \/ Opened \/ Finish
-  \/ Leave \/ Adopt \/ Crash \/ Sweep \/ Restart
+  \/ Leave \/ StewardEnds \/ Adopt \/ Crash \/ Sweep \/ Restart
   \/ ClearReport \/ SaveReport \/ CommitClear \/ AckClear \/ DeliverSave
 Spec == Init /\ [][Next]_vars
 
@@ -187,6 +217,7 @@ TypeOK ==
   /\ reply \in {"none", "helper"}
   /\ epoch \in 0..2
   /\ kept \in BOOLEAN
+  /\ link \in {"none", "opening", "open"}
 
 \* The model that writes query replies exists only in the live helper process.
 ModelInHelper ==
@@ -229,6 +260,9 @@ CommittedClearHasNoFile ==
 LaterSaveWaitsForAck ==
   /\ resume.staged => resume.pending # 0
   /\ resume.released => resume.pending = 0
+\* A server that left holds no open link to the helper.
+LeftLinkClosed == gateway = "down" => link # "open"
+
 AdoptionFencesFailedClear ==
   resume.inspected > resume.committed => resume.fenced
 =============================================================================

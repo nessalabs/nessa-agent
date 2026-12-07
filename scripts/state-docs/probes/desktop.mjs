@@ -698,6 +698,16 @@ export const probes = [
   })),
   {
     document: "desktop-terminal-helper",
+    name: "Leave the link a late launch opened after the server left",
+    expectedRules: ["LeftLinkClosed"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ link = "opening"\n  /\\ link\' = "none"\n',
+        '  /\\ link = "opening"\n  /\\ link\' = "open"\n',
+      ),
+  },
+  {
+    document: "desktop-terminal-helper",
     name: "Adopt with an unresolved clear and allow restoration",
     expectedRules: ["AdoptionFencesFailedClear"],
     mutate: (spec) =>
