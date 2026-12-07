@@ -144,6 +144,10 @@ enum Frame {
 }
 impl WireClient {
     pub(crate) fn connect(root: &Path) -> Self {
+        Self::connect_with_ready(root).0
+    }
+
+    pub(crate) fn connect_with_ready(root: &Path) -> (Self, Value) {
         let profile: Value =
             serde_json::from_slice(&std::fs::read(root.join("profile.json")).unwrap()).unwrap();
         // The fixture owns this profile and opens its real private state only
@@ -199,9 +203,9 @@ impl WireClient {
         };
         let ready = client.call(PRODUCT_HANDSHAKE_METHOD, &params);
         assert_eq!(ready["ok"], true, "{ready}");
-        client
+        (client, ready)
     }
-    fn value(&mut self) -> Value {
+    pub(crate) fn value(&mut self) -> Value {
         match self.frame() {
             Frame::Text { value } => value,
             Frame::Closed => panic!("the gateway closed the probe connection"),

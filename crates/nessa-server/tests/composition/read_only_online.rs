@@ -26,6 +26,96 @@ use std::{
     time::{Duration, Instant},
 };
 #[test]
+fn enrolled_peer_product_view_follows_only_its_current_grant() {
+    use nessa_protocol::product::generated::{product_event, ConversationSubscribeParams};
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("gateway");
+    let mut gateway = Gateway::start_peer_view(&root);
+    let setup: Setup =
+        serde_json::from_slice(&std::fs::read(root.join("setup.json")).unwrap()).unwrap();
+    let (mut client, ready) = WireClient::connect_with_ready(&root);
+    let key = nessa_auth::domain::pairing::DeviceKey::new(setup.claimed_device_key);
+    let principal = nessa_auth::domain::pairing::peer_principal(&key).unwrap();
+    assert_eq!(
+        ready["payload"]["principalId"],
+        principal.as_str(),
+        "{ready}"
+    );
+    assert_ne!(principal.as_str(), setup.owner);
+
+    let params = |conversation_id: &str| ConversationSubscribeParams {
+        conversation_id: conversation_id.to_owned(),
+        after: None,
+    };
+    let ungranted = client.call(
+        product_method::CONVERSATION_SUBSCRIBE,
+        &params(&setup.empty),
+    );
+    assert_eq!(
+        ungranted["error"]["code"], "conversation_not_found",
+        "{ungranted}"
+    );
+    let admitted = client.call(
+        product_method::CONVERSATION_SUBSCRIBE,
+        &params(&setup.conversation),
+    );
+    assert_eq!(admitted["ok"], true, "{admitted}");
+    let subscription = &admitted["payload"]["subscriptionId"];
+    let view = client.value();
+    assert_eq!(view["event"], product_event::CONVERSATION_VIEW, "{view}");
+    let payload = &view["payload"];
+    assert_eq!(&payload["subscriptionId"], subscription);
+    assert_eq!(payload["view"]["conversationId"], setup.conversation);
+    for capability in ["queue", "steer", "resume", "permissions", "imageInput"] {
+        assert_eq!(payload["view"]["capabilities"][capability], false, "{view}");
+    }
+    assert!(payload["view"]["runtime"].is_null(), "{view}");
+    let initial: u64 = payload["cursor"]["position"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    gateway.commit_record_pilot();
+    let changed = client.value();
+    assert_eq!(
+        changed["event"],
+        product_event::CONVERSATION_VIEW,
+        "{changed}"
+    );
+    assert_eq!(&changed["payload"]["subscriptionId"], subscription);
+    let advanced: u64 = changed["payload"]["cursor"]["position"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(advanced > initial, "{view} / {changed}");
+
+    gateway.revoke_record_pilot();
+    gateway.commit_record_pilot();
+    let ended = client.value();
+    assert_eq!(
+        ended["event"],
+        product_event::CONVERSATION_SUBSCRIPTION_ENDED,
+        "{ended}"
+    );
+    assert_eq!(&ended["payload"]["subscriptionId"], subscription);
+    assert_eq!(
+        ended["payload"]["code"], "conversation_not_found",
+        "{ended}"
+    );
+    let refused = client.call(
+        product_method::CONVERSATION_SUBSCRIBE,
+        &params(&setup.conversation),
+    );
+    assert_eq!(
+        refused["error"]["code"], "conversation_not_found",
+        "{refused}"
+    );
+}
+
+#[test]
 fn online_process_restarts_reuse_actual_binding() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("gateway");
