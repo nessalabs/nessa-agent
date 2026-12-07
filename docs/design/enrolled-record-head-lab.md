@@ -219,3 +219,15 @@ acceptance. Leaving the focused pane withdraws its lease and resumes Product
 for that scope, even while the ordinary view subscription stays warm.
 
 For the development native app, select its ordinary fixed-target Page route. For desktop, clear the follower's `desktopLiveRecord` setting.
+
+The production Chromium check uses two disposable direct-linked gateways. It
+waits for an accepted native arm, sends a unique follow-up into the focused
+pane, and counts the origin's Product record requests through the visible
+paint. It then moves focus and checks that Product copies another follow-up
+while the shared view stays warm.
+
+```bash
+cargo build -p nessa-server -p nessa-mcp
+mapfile -t skip < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const name of Object.keys(KNOBS)) if (!['seed', 'sharedChats'].includes(name)) console.log('--' + name + '\n0')")
+pnpm test:e2e:stress --only sharedChat --desktopLiveRecord --mode prod --engine chromium --channel bundled "${skip[@]}"
+```
