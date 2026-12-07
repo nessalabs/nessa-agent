@@ -5,10 +5,11 @@
 //!
 //! The runtime's session and terminal types are synchronous and polled, so
 //! they stay on this thread and never meet the async executor.
+use super::batch::BatchSlot;
 use super::wire::{self, Sent, ServerMessage, StyleTable, VERSION};
 use super::{
-    EngineCommand, EngineEvents, RunningTerminal, StartSpec, TerminalEngine, TerminalError,
-    TerminalKind, TerminalSignal, ViewKey,
+    EngineCommand, EngineEvents, GridSize, RunningTerminal, StartSpec, TerminalEngine,
+    TerminalError, TerminalKind, TerminalSignal, ViewKey,
 };
 use crate::timer::clock;
 use pty_runtime::{
@@ -24,7 +25,6 @@ use std::pin::Pin;
 use std::sync::{mpsc as std_mpsc, Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
-use tokio::sync::mpsc;
 
 /// The interval between rendered frames. Output is fed as fast as it comes
 /// but projected on this cadence, so `yes` does not make a frame per read.
@@ -49,23 +49,74 @@ impl GhosttyEngine {
     }
 }
 
-struct Thread(Mutex<std_mpsc::Sender<EngineCommand>>);
+pub(crate) enum PumpCommand {
+    Attach {
+        key: ViewKey,
+        slot: Arc<BatchSlot>,
+    },
+    Detach {
+        key: ViewKey,
+    },
+    Input(Vec<u8>),
+    Resize(GridSize),
+    History {
+        key: ViewKey,
+        start: u64,
+        count: u16,
+    },
+    Saturated {
+        key: ViewKey,
+    },
+    Fail,
+    #[cfg(test)]
+    Fault,
+    #[cfg(test)]
+    DriveFail,
+    Close,
+}
 
-impl RunningTerminal for Thread {
-    fn send(&self, command: EngineCommand) {
-        if let Ok(sender) = self.0.lock() {
-            let _ = sender.send(command);
+pub(crate) struct SessionPump {
+    commands: Mutex<std_mpsc::Sender<PumpCommand>>,
+}
+
+#[cfg(test)]
+static OPEN_RECEIVERS: Mutex<Vec<std_mpsc::Receiver<PumpCommand>>> = Mutex::new(Vec::new());
+
+impl SessionPump {
+    #[cfg(test)]
+    pub(crate) fn inert() -> Self {
+        let (sender, _receiver) = std_mpsc::channel();
+        Self {
+            commands: Mutex::new(sender),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn open() -> Self {
+        let (sender, receiver) = std_mpsc::channel();
+        OPEN_RECEIVERS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(receiver);
+        Self {
+            commands: Mutex::new(sender),
+        }
+    }
+
+    pub(crate) fn send(&self, command: PumpCommand) -> bool {
+        self.commands
+            .lock()
+            .is_ok_and(|sender| sender.send(command).is_ok())
     }
 }
 
-impl TerminalEngine for GhosttyEngine {
-    fn start(
+impl GhosttyEngine {
+    pub(crate) fn spawn_session(
         &self,
         id: &str,
         spec: &StartSpec,
         events: Arc<dyn EngineEvents>,
-    ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
+    ) -> Result<SessionPump, TerminalError> {
         let size = TerminalSize::new(spec.size.cols, spec.size.rows)
             .map_err(|_| TerminalError::Invalid)?;
         let command = build_command_spec(spec)?;
@@ -143,7 +194,83 @@ impl TerminalEngine for GhosttyEngine {
                 }
             })
             .map_err(|error| TerminalError::Spawn(error.to_string()))?;
-        Ok(Box::new(Thread(Mutex::new(sender))))
+        Ok(SessionPump {
+            commands: Mutex::new(sender),
+        })
+    }
+}
+
+struct DirectTerminal {
+    id: String,
+    pump: SessionPump,
+}
+
+impl RunningTerminal for DirectTerminal {
+    fn send(&self, command: EngineCommand) -> Result<(), TerminalError> {
+        let command = match command {
+            EngineCommand::Attach { key, out } => {
+                let slot = bridge_slot(&self.id, &key, out);
+                PumpCommand::Attach { key, slot }
+            }
+            EngineCommand::Detach { key } => PumpCommand::Detach { key },
+            EngineCommand::Input(bytes) => PumpCommand::Input(bytes),
+            EngineCommand::Resize(size) => PumpCommand::Resize(size),
+            EngineCommand::History { key, start, count } => {
+                PumpCommand::History { key, start, count }
+            }
+            EngineCommand::Close => PumpCommand::Close,
+            #[cfg(test)]
+            EngineCommand::Fault => PumpCommand::Fault,
+            #[cfg(test)]
+            EngineCommand::Fail => PumpCommand::DriveFail,
+        };
+        if self.pump.send(command) {
+            Ok(())
+        } else {
+            Err(TerminalError::Unavailable)
+        }
+    }
+}
+
+fn bridge_slot(
+    id: &str,
+    key: &ViewKey,
+    out: tokio::sync::mpsc::Sender<TerminalSignal>,
+) -> Arc<BatchSlot> {
+    let slot = BatchSlot::new();
+    let queued = Arc::downgrade(&slot);
+    let id = id.to_owned();
+    let view = key.view.clone();
+    slot.on_push(Arc::new(move || {
+        let Some(slot) = queued.upgrade() else {
+            return;
+        };
+        let Some(messages) = slot.take() else {
+            return;
+        };
+        for message in messages {
+            let _ = out.try_send(TerminalSignal::Output {
+                terminal_id: id.clone(),
+                view_id: view.clone(),
+                message,
+            });
+        }
+    }));
+    slot
+}
+
+impl TerminalEngine for GhosttyEngine {
+    fn start(
+        &self,
+        id: &str,
+        spec: &StartSpec,
+        events: Arc<dyn EngineEvents>,
+    ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
+        let pump = self.spawn_session(id, spec, events)?;
+        Ok(Box::new(DirectTerminal {
+            id: id.to_owned(),
+            pump,
+        }))
     }
 }
 
@@ -180,6 +307,7 @@ fn build_command_spec(spec: &StartSpec) -> Result<CommandSpec, TerminalError> {
         arguments.extend(["-i".into(), "-c".into(), run_script(&spec.shell).into()]);
         environment.push(("NESSA_RUN_COMMAND".into(), command.into()));
     }
+    environment.extend(super::system_host::account_environment());
     CommandSpec::new(spec.shell.clone(), folder, arguments)
         .and_then(|command| {
             command.with_environment(EnvironmentPolicy::Inherit, removed, environment)
@@ -213,15 +341,12 @@ impl LocalPtyTransport {
                 clock::os::sleep(Duration::from_millis(5));
             }
         }
-        match self.runtime.forget(&self.session_id) {
-            Err(pty_runtime::RuntimeError::NotFinished) => {
-                tracing::warn!(
-                    target: "nessa::terminal",
-                    terminal = %self.terminal_id,
-                    "session not forgotten; the child had not finished"
-                );
-            }
-            _ => {}
+        if let Err(pty_runtime::RuntimeError::NotFinished) = self.runtime.forget(&self.session_id) {
+            tracing::warn!(
+                target: "nessa::terminal",
+                terminal = %self.terminal_id,
+                "session not forgotten; the child had not finished"
+            );
         }
     }
 
@@ -344,12 +469,10 @@ fn blank_palette() -> TerminalPalette {
 
 /// What one view has been sent.
 struct View {
-    out: mpsc::Sender<TerminalSignal>,
+    slot: Arc<BatchSlot>,
     sent: Sent,
     styles: StyleTable,
-    /// Sent nothing yet, or lost a message: draw it whole next time.
     redraw: bool,
-    /// Whether it has been told the program ended.
     exit_told: bool,
 }
 
@@ -370,7 +493,7 @@ impl Run {
     fn drive(
         &mut self,
         transport: &mut LocalPtyTransport,
-        commands: std_mpsc::Receiver<EngineCommand>,
+        commands: std_mpsc::Receiver<PumpCommand>,
         events: &dyn EngineEvents,
     ) {
         let mut pending_input: VecDeque<u8> = VecDeque::new();
@@ -381,11 +504,11 @@ impl Run {
             // Every command waiting, in order.
             loop {
                 match commands.try_recv() {
-                    Ok(EngineCommand::Attach { key, out }) => {
+                    Ok(PumpCommand::Attach { key, slot }) => {
                         self.views.insert(
                             key,
                             View {
-                                out,
+                                slot,
                                 sent: Sent::default(),
                                 styles: StyleTable::default(),
                                 redraw: true,
@@ -393,15 +516,23 @@ impl Run {
                             },
                         );
                     }
-                    Ok(EngineCommand::Detach { key }) => {
+                    Ok(PumpCommand::Detach { key }) => {
                         self.views.remove(&key);
                     }
-                    Ok(EngineCommand::Input(bytes)) => {
+                    Ok(PumpCommand::Input(bytes)) => {
                         if self.exit.is_none() {
                             pending_input.extend(bytes);
                         }
                     }
-                    Ok(EngineCommand::Resize(size)) => {
+                    Ok(PumpCommand::Saturated { key }) => {
+                        if let Some(view) = self.views.get_mut(&key) {
+                            view.redraw = true;
+                        }
+                    }
+                    Ok(PumpCommand::Fail) => {
+                        return self.fail("a frame did not fit the helper socket", events);
+                    }
+                    Ok(PumpCommand::Resize(size)) => {
                         let Ok(size) = TerminalSize::new(size.cols, size.rows) else {
                             continue;
                         };
@@ -419,16 +550,16 @@ impl Run {
                         }
                         dirty = true;
                     }
-                    Ok(EngineCommand::History { key, start, count }) => {
+                    Ok(PumpCommand::History { key, start, count }) => {
                         self.history(&key, start, count);
                     }
                     #[cfg(test)]
-                    Ok(EngineCommand::Fault) => panic!("terminal drive fault"),
+                    Ok(PumpCommand::Fault) => panic!("terminal drive fault"),
                     #[cfg(test)]
-                    Ok(EngineCommand::Fail) => {
+                    Ok(PumpCommand::DriveFail) => {
                         return self.fail("terminal drive fail", events);
                     }
-                    Ok(EngineCommand::Close) | Err(std_mpsc::TryRecvError::Disconnected) => {
+                    Ok(PumpCommand::Close) | Err(std_mpsc::TryRecvError::Disconnected) => {
                         return;
                     }
                     Err(std_mpsc::TryRecvError::Empty) => break,
@@ -520,8 +651,7 @@ impl Run {
             Err(_) => (0, 0),
         };
         let exit = self.exit;
-        let id = self.id.clone();
-        for (key, target) in &mut self.views {
+        for target in self.views.values_mut() {
             if !changed && !target.redraw {
                 continue;
             }
@@ -544,7 +674,7 @@ impl Run {
                     messages.push(encode(&ServerMessage::Exit { v: VERSION, status }));
                 }
             }
-            if deliver(&id, key, target, messages) {
+            if deliver(target, messages) {
                 target.exit_told |= exit.is_some();
             } else {
                 target.redraw = true;
@@ -601,8 +731,7 @@ impl Run {
             let keep = (rows.len() * MESSAGE_BUDGET / message.len()).clamp(1, rows.len() - 1);
             rows.truncate(keep);
         }
-        let id = self.id.clone();
-        if !deliver(&id, key, target, messages) {
+        if !deliver(target, messages) {
             target.redraw = true;
         }
     }
@@ -614,7 +743,7 @@ impl Run {
         };
         for body in reports {
             if let Some(change) = tracker.report(&body, wall_ms(), &*self.processes) {
-                events.resume(&self.id, change);
+                events.resume(&self.id, change, 0);
             }
         }
     }
@@ -626,7 +755,7 @@ impl Run {
             return;
         };
         if let Some(change) = tracker.poll(wall_ms(), &*self.processes) {
-            events.resume(&self.id, change);
+            events.resume(&self.id, change, 0);
         }
     }
 
@@ -635,12 +764,11 @@ impl Run {
             v: VERSION,
             status: None,
         });
-        let id = self.id.clone();
-        for (key, target) in &mut self.views {
+        for target in self.views.values_mut() {
             if target.exit_told {
                 continue;
             }
-            if deliver(&id, key, target, vec![text.clone()]) {
+            if deliver(target, vec![text.clone()]) {
                 target.exit_told = true;
             }
         }
@@ -661,9 +789,8 @@ impl Run {
             v: VERSION,
             message: message.to_owned(),
         });
-        let id = self.id.clone();
-        for (key, target) in &mut self.views {
-            let _ = deliver(&id, key, target, vec![text.clone()]);
+        for target in self.views.values_mut() {
+            let _ = deliver(target, vec![text.clone()]);
         }
         tracing::warn!(terminal = %self.id, reason = message, "terminal ended");
     }
@@ -735,21 +862,11 @@ fn split(messages: Vec<ServerMessage>) -> Vec<String> {
 
 /// Queue `messages` for one view. False when its connection's queue was
 /// full or gone: the view is then redrawn whole when there is room.
-fn deliver(id: &str, key: &ViewKey, target: &mut View, messages: Vec<String>) -> bool {
-    if target.out.capacity() < messages.len() {
-        return false;
+fn deliver(target: &mut View, messages: Vec<String>) -> bool {
+    if messages.is_empty() {
+        return true;
     }
-    for message in messages {
-        let signal = TerminalSignal::Output {
-            terminal_id: id.to_owned(),
-            view_id: key.view.clone(),
-            message,
-        };
-        if target.out.try_send(signal).is_err() {
-            return false;
-        }
-    }
-    true
+    target.slot.try_push(messages)
 }
 
 /// The script a Run's shell runs: its prompt as the person sees it, the
