@@ -197,7 +197,12 @@
                       "resume": {}
                     }
                   },
-                  "authMethods": []
+                  "authMethods": [],
+                  "_meta": {
+                    "steering": {
+                      "supported": true
+                    }
+                  }
                 }
               }
             },
@@ -478,7 +483,12 @@
                       "resume": {}
                     }
                   },
-                  "authMethods": []
+                  "authMethods": [],
+                  "_meta": {
+                    "steering": {
+                      "supported": true
+                    }
+                  }
                 }
               }
             },
@@ -1111,7 +1121,12 @@
                       "resume": {}
                     }
                   },
-                  "authMethods": []
+                  "authMethods": [],
+                  "_meta": {
+                    "steering": {
+                      "supported": true
+                    }
+                  }
                 }
               }
             },
@@ -1568,7 +1583,12 @@
                       "resume": {}
                     }
                   },
-                  "authMethods": []
+                  "authMethods": [],
+                  "_meta": {
+                    "steering": {
+                      "supported": true
+                    }
+                  }
                 }
               }
             },
@@ -1995,7 +2015,12 @@
                       "resume": {}
                     }
                   },
-                  "authMethods": []
+                  "authMethods": [],
+                  "_meta": {
+                    "steering": {
+                      "supported": true
+                    }
+                  }
                 }
               }
             }
@@ -2066,7 +2091,12 @@
                       "resume": {}
                     }
                   },
-                  "authMethods": []
+                  "authMethods": [],
+                  "_meta": {
+                    "steering": {
+                      "supported": true
+                    }
+                  }
                 }
               }
             }

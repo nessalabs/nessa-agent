@@ -175,7 +175,12 @@
                       "resume": {}
                     }
                   },
-                  "authMethods": []
+                  "authMethods": [],
+                  "_meta": {
+                    "steering": {
+                      "supported": false
+                    }
+                  }
                 }
               }
             },
@@ -641,7 +646,12 @@
                       "resume": {}
                     }
                   },
-                  "authMethods": []
+                  "authMethods": [],
+                  "_meta": {
+                    "steering": {
+                      "supported": false
+                    }
+                  }
                 }
               }
             },
@@ -983,7 +993,12 @@
                       "resume": {}
                     }
                   },
-                  "authMethods": []
+                  "authMethods": [],
+                  "_meta": {
+                    "steering": {
+                      "supported": false
+                    }
+                  }
                 }
               }
             },
@@ -1297,7 +1312,12 @@
                       "resume": {}
                     }
                   },
-                  "authMethods": []
+                  "authMethods": [],
+                  "_meta": {
+                    "steering": {
+                      "supported": false
+                    }
+                  }
                 }
               }
             }
