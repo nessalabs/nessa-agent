@@ -453,6 +453,38 @@ Phase 1, second part, as built:
   record naming a running group, kills the gateway with `SIGKILL`, and checks
   the start ended that group and deleted the old run's records.
 
+Phase 1, third part (launch on an account), as built:
+
+- Each agent's launch facts name `account_home` (the variable that points it
+  at a home of its own: `CLAUDE_CONFIG_DIR`, `CODEX_HOME`) and
+  `login_variables` (every variable it takes a sign-in from). A descriptor
+  test holds that an agent with an account kind beyond `default` names its
+  home, and that every kept, ambient and leased login variable is listed.
+- Every added account has a folder, made before its row commits: a folder
+  account keeps its login there, an API key account runs with it as an
+  empty home.
+- `AgentAccounts::launch(agent, id)` answers how a launch runs on an
+  account: its kind and folder, refused for an unknown or removing one.
+  `account_environment` makes the launch's environment: on `default`
+  nothing changes; otherwise every login variable is removed from the
+  process and from the kept sign-in, and the home variable names the
+  account's folder. A launch on an account is not handed Nessa's stored
+  credential, so nothing outranks the account's login.
+- `AgentBrief.account` names the account a chat runs on (`None`: `default`).
+  The resolver asks the registry before it builds anything, builds the agent
+  for that account alone, and launches it under
+  `AccountRef::Registered(id)`, which admission then checks for each
+  process. Phase 2's `account_for` fills it in; until then every chat is on
+  `default`. An API key account's key is read at each start once
+  `agentAccount.setKey` lands.
+- Checked by the stress step `accountLaunch`: the fixture agent, composed as
+  a chat's agent is, runs a turn on a seeded folder account and answers with
+  the home it was launched with and the sign-in variables it was handed
+  (none), against the same launch on `default` (its own home, the gateway's
+  sign-ins). Also a resolver test (an unknown account is refused
+  before anything is built), registry tests, and exhaustive tests of
+  `account_environment` over every agent and account kind.
+
 Stress steps (one file each in `verification/desktop/scripts/stress-steps/`):
 `agentAccounts` (two folder accounts, each chat launches with its own folder,
 removal suspends an idle chat and waits for a running one, a harness from

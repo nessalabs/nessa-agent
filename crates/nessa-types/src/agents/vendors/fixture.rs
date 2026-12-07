@@ -43,6 +43,8 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
             titles: &[named("quokka"), named("quokka cli")],
             name: named("quokka cli"),
         }),
+        account_home: Some(named("QUOKKA_HOME")),
+        login_variables: &[named("QUOKKA_TOKEN"), named("QUOKKA_KEY")],
     },
     mark: named("quokka"),
     figure: None,

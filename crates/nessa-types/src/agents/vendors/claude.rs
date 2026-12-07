@@ -52,6 +52,12 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
             titles: &[named("claude"), named("claude code"), named("claude-code")],
             name: named("claude code"),
         }),
+        account_home: Some(named("CLAUDE_CONFIG_DIR")),
+        login_variables: &[
+            named("ANTHROPIC_API_KEY"),
+            named("ANTHROPIC_AUTH_TOKEN"),
+            named("CLAUDE_CODE_OAUTH_TOKEN"),
+        ],
     },
     mark: named("claude"),
     figure: Some(named("clawd")),

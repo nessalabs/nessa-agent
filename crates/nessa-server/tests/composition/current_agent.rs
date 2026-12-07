@@ -328,6 +328,7 @@ fn resolver_started(
         images: Arc::new(NoImages),
         started_sources,
         gate: Arc::new(nessa_types::agents::launch::AdmitAll),
+        launches: Arc::new(crate::agents::application::NoAccountLaunches),
         native_hooks: crate::agents::infrastructure::NativeHooksPreferences::open(
             root.join("providers"),
             Arc::new(SystemClock),
@@ -2101,4 +2102,70 @@ fn a_fixed_agent_started_on_its_mock_is_ready_without_the_real_install_or_accoun
     assert_eq!(evidence.installed, Ok(true));
     assert_eq!(evidence.authenticated, None);
     assert_eq!(credentials.reads.load(Ordering::SeqCst), 0);
+}
+
+struct OneFolderAccount(PathBuf);
+
+impl crate::agents::application::AccountLaunches for OneFolderAccount {
+    fn launch(
+        &self,
+        agent: AgentId,
+        id: &nessa_types::agents::accounts::AgentAccountId,
+    ) -> Result<
+        crate::agents::application::AccountLaunch,
+        crate::agents::application::AccountCommandError,
+    > {
+        if id.as_str() != "acct_abcdefghij" {
+            return Err(crate::agents::application::AccountCommandError::NotFound);
+        }
+        Ok(crate::agents::application::AccountLaunch {
+            agent,
+            id: id.clone(),
+            kind: nessa_types::agents::AccountKind::Folder,
+            home: Some(self.0.clone()),
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_chat_on_an_account_is_built_for_it_and_one_on_an_unknown_account_is_opened_nowhere() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::new(StoreAnswer::Ready(executable(root.path()))));
+    let mut source = resolver(
+        root.path(),
+        store.clone(),
+        Arc::new(ClaudeCredentials),
+        HashMap::new(),
+    );
+    let agent = AgentId::CLAUDE;
+    let model = "claude-sonnet-5";
+    let mut runtime = source.config.runtime(agent).unwrap().clone();
+    runtime.model = model.into();
+    std::fs::write(runtime.command.executable(), "adapter fixture").unwrap();
+    source.config.runtimes.insert(agent.name().into(), runtime);
+    source.managed_adapters.insert(agent);
+    source.launches = Arc::new(OneFolderAccount(root.path().join("accounts/work")));
+    let on = |id: &str| crate::conversation::application::AgentBrief {
+        account: Some(nessa_types::agents::accounts::AgentAccountId::parse(id).unwrap()),
+        ..Default::default()
+    };
+    let known = on("acct_abcdefghij");
+    assert!(source
+        .resolve_briefed(agent, model, ConversationApprovalMode::Ask, &known)
+        .await
+        .unwrap()
+        .is_some());
+    let reads = store.reads.load(Ordering::SeqCst);
+    let unknown = on("acct_zzzzzzzzzz");
+    assert!(matches!(
+        source
+            .resolve_briefed(agent, model, ConversationApprovalMode::Ask, &unknown)
+            .await,
+        Err(ConversationError::Unavailable)
+    ));
+    assert_eq!(
+        store.reads.load(Ordering::SeqCst),
+        reads,
+        "an unknown account is refused before anything is built"
+    );
 }

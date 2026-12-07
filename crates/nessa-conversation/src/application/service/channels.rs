@@ -11,7 +11,7 @@
 //!   ──▶ ChannelStore::create
 //! conversation.create { channelId } ──▶ channel.use (Cedar) ──▶ ChannelStore::place
 //! opening ──▶ ChannelStore::channel_of ──▶ AgentPlace { folder, instructions }
-//!   ──▶ AgentBrief { place, style } ──▶ ConversationAgentSource::resolve_briefed
+//!   ──▶ AgentBrief { place, style, account } ──▶ ConversationAgentSource::resolve_briefed
 //! ```
 //!
 //! The folder is the one path a request may name, and only here: a
@@ -274,6 +274,9 @@ pub struct AgentBrief {
     /// Its role's job (a coordinator's), fixed when it was made.
     pub job: Option<String>,
     pub style: Option<String>,
+    /// The account it runs on (`None`: the agent's `default`). Whether the
+    /// conversation may run on it is decided before the brief is made.
+    pub account: Option<nessa_types::agents::accounts::AgentAccountId>,
 }
 
 impl AgentPlace {
@@ -1194,6 +1197,7 @@ impl ConversationService {
             place: self.agent_place(id).await?,
             job,
             style,
+            account: None,
         })
     }
 

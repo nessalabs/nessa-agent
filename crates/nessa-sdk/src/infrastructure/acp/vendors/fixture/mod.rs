@@ -154,6 +154,10 @@ impl AcpProfile for FixtureProfile {
         &Fixture
     }
 
+    fn steer_outlives_cancel(&self) -> bool {
+        false
+    }
+
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
         let (name, version) = HARNESS;
         if result.pointer("/agentInfo/name").and_then(Value::as_str) != Some(name)

@@ -505,6 +505,7 @@ async function openSession(params, sessionId, opening) {
       systemPrompt:
         typeof params._meta?.systemPrompt === "string" ? params._meta.systemPrompt : "",
       accountFolder: accountFolder(agent, process.env),
+      signIns: signIns(process.env),
     },
   })
   if (agent === "kiro") return { sessionId, ...kiroSession(values) }
@@ -519,12 +520,28 @@ async function openSession(params, sessionId, opening) {
 
 /**
  * The account folder this process was launched with: the agent's own home
- * variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), or `default` when the launch
+ * variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, the fixture's `QUOKKA_HOME`), or `default` when the launch
  * left it to the agent, so a check can say which account a turn ran on.
  */
 function accountFolder(agentName, env) {
-  const variable = { claude: "CLAUDE_CONFIG_DIR", codex: "CODEX_HOME" }[agentName]
+  const variable = {
+    claude: "CLAUDE_CONFIG_DIR",
+    codex: "CODEX_HOME",
+    quokka: "QUOKKA_HOME",
+  }[agentName]
   return (variable && env[variable]) || "default"
+}
+
+/**
+ * The variables this process was handed that look like a sign-in (a name
+ * ending in `_KEY` or `_TOKEN`), sorted and joined by commas, or `none`, so a
+ * check can say no sign-in of the gateway's reached a launch on an account.
+ */
+function signIns(env) {
+  const names = Object.keys(env)
+    .filter((name) => /_(KEY|TOKEN)$/.test(name) && env[name])
+    .sort()
+  return names.length ? names.join(",") : "none"
 }
 
 function sessionModel(params) {
