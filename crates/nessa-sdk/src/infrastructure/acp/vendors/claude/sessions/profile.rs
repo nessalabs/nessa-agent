@@ -13,7 +13,7 @@ use crate::domain::model_metadata::value_objects::EffortLevel;
 use crate::infrastructure::acp::fields::{identifier, string};
 use crate::infrastructure::acp::profile::AcpProfile;
 use crate::infrastructure::acp::sessions::{thought_level, AcpConfig};
-use crate::infrastructure::acp::wire::VendorWire;
+use crate::infrastructure::acp::wire::ErrorReading;
 use crate::infrastructure::json_rpc::protocol;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -130,7 +130,7 @@ impl ClaudeProfile {
     }
 }
 impl AcpProfile for ClaudeProfile {
-    fn wire(&self) -> &'static dyn VendorWire {
+    fn errors(&self) -> &'static dyn ErrorReading {
         &super::super::Claude
     }
 

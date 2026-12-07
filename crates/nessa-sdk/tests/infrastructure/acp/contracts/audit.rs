@@ -226,7 +226,7 @@ async fn decline_publication_consumer_loss_keeps_its_cause_after_wire_delivery()
     let (root, mut config, model) = test_acp_configuration("declined-tool", 16);
     // The gated audit's own bound never passes while the test holds it.
     let _clock = manual_clock(&mut config);
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -294,7 +294,7 @@ async fn dropping_idle_session_handles_audits_before_event_stream_ends() {
     let _slot = process_test_slot().await;
     let audit = Arc::new(RecordingAudit::default());
     let (root, config, model) = test_acp_configuration("echo", 16);
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -350,7 +350,7 @@ async fn failed_session_audit_still_attempts_pending_permission_evidence() {
         records: Mutex::new(Vec::new()),
     });
     let (root, config, model) = test_acp_configuration("permission-stop", 16);
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -420,7 +420,7 @@ async fn every_permission_free_outcome_has_once_only_execution_evidence() {
         // Audit semantics for completed provider outcomes: no execution bound,
         // so no deadline outcome however loaded the machine.
         let (root, config, model) = test_acp_configuration(mode, 16);
-        let binding = ClaudeAcpProvider::new(
+        let binding = AcpBinding::<Claude>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -492,7 +492,7 @@ async fn failed_execution_audit_prevents_success_and_still_cleans_up() {
         records: Mutex::new(Vec::new()),
     });
     let (root, config, model) = test_acp_configuration("echo", 16);
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -570,7 +570,7 @@ async fn malformed_provider_control_fails_unlimited_execution_and_audits_cleanup
         let audit = Arc::new(RecordingAudit::default());
         let (root, mut config, model) = test_acp_configuration(mode, 16);
         config.execution_timeout = None;
-        let binding = ClaudeAcpProvider::new(
+        let binding = AcpBinding::<Claude>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -658,7 +658,7 @@ async fn each_bulk_cancellation_gets_its_own_audit_deadline() {
     config.execution_timeout = None;
     let clock = manual_clock(&mut config);
     let audit_deadline = config.shutdown_grace;
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -729,7 +729,7 @@ async fn malformed_startup_permission_closes_the_known_idle_context() {
         // The malformed frame is the behavior under test. Nothing moves this
         // clock, so no startup budget passes however slow the fixture is.
         let _clock = manual_clock(&mut config);
-        let binding = ClaudeAcpProvider::new(
+        let binding = AcpBinding::<Claude>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),

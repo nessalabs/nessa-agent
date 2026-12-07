@@ -15,12 +15,12 @@ see `codex_acp/sessions/profile.rs`.
 
 Identical to the Claude binding in shape. The host supplies a selected
 `ModelMetadata`, explicit `TokenLimits`, an `infrastructure::acp::sessions::AcpConfig`,
-and an `Arc<dyn ExecutionAudit>` to `CodexAcpProvider::new`. The factory is
+and an `Arc<dyn ExecutionAudit>` to `AcpBinding<Codex>::new`. The factory is
 immutable, and `Agent::prepare(provider, manager, audit)` loads durable evidence; `authorize_attachment` and `start_attachment` open or resume the context.
 
 ```text
 host -> Agent(provider, SessionManager)
-          |-> CodexAcpProvider -> ProviderSession -> ACP worker
+          |-> AcpBinding<Codex> -> ProviderSession -> ACP worker
           |-> SessionManager -> SessionStorageLease
           |-> hooks + optional UI subscribers
 ```
@@ -138,7 +138,7 @@ sign it in.
 
 ## Deleting a session
 
-`CodexAcpProvider` implements `ProviderSessionDeleter`. The adapter advertises
+`AcpBinding<Codex>` implements `ProviderSessionDeleter`. The adapter advertises
 `sessionCapabilities.delete` but answers `session/delete` by archiving the thread
 (`threadArchive`): the transcript stays in Codex's store. A successful answer is
 therefore reported as `ProviderSessionDeletion::Archived`, never as erased.

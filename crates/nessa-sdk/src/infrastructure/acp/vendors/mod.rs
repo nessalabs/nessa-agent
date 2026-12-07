@@ -22,8 +22,9 @@ use crate::domain::agent_execution::leases::SandboxProfiles;
 use crate::domain::agent_execution::prompts::SystemPrompt;
 use crate::domain::common::value_objects::TokenLimits;
 use crate::domain::model_metadata::entities::ModelMetadata;
+use crate::infrastructure::acp::binding::{AcpBinding, VendorWire};
 use crate::infrastructure::acp::sessions::AcpConfig;
-use crate::infrastructure::acp::wire::VendorWire;
+use crate::infrastructure::acp::wire::ErrorReading;
 use nessa_types::agents::{AgentDescriptor, AgentId};
 use std::{path::PathBuf, sync::Arc};
 
@@ -73,16 +74,19 @@ pub fn bind(agent: AgentId, request: BindingRequest) -> Result<Bound, AgentError
 /// The approval presets `agent`'s binding has verified for the catalog model
 /// `model_id`, in the order a person is offered them.
 pub fn approval_modes(agent: AgentId, model_id: &str) -> &'static [ApprovalModeChoice] {
-    vendor(agent).wire.approval_modes(model_id)
+    (vendor(agent).approval_modes)(model_id)
 }
 
-/// One agent's descriptor, its wire and how its binding is built.
+/// One agent's descriptor, its error reading and how its binding is built.
 pub(crate) struct Vendor {
     /// The agent's facts.
     pub(crate) descriptor: &'static AgentDescriptor,
-    /// Where the agent's wire differs from plain ACP.
-    pub(crate) wire: &'static dyn VendorWire,
+    /// How the agent reports sign-in failures and usage limits; its profile
+    /// hands the same reading to the worker.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) errors: &'static dyn ErrorReading,
     bind: fn(BindingRequest) -> Result<Bound, AgentError>,
+    approval_modes: fn(&str) -> &'static [ApprovalModeChoice],
     /// The policy check of an agent that signs in with a kept API key.
     validate_policy: Option<PolicyCheck>,
 }
@@ -95,27 +99,31 @@ type PolicyCheck = fn(&ModelMetadata, TokenLimits, bool) -> Result<(), AgentErro
 pub(crate) const VENDORS: &[Vendor] = &[
     Vendor {
         descriptor: &nessa_types::agents::vendors::claude::DESCRIPTOR,
-        wire: &claude::Claude,
-        bind: claude::bind,
+        errors: &claude::Claude,
+        bind: bind_with::<claude::Claude>,
+        approval_modes: claude::Claude::approval_modes,
         validate_policy: None,
     },
     Vendor {
         descriptor: &nessa_types::agents::vendors::codex::DESCRIPTOR,
-        wire: &codex::Codex,
-        bind: codex::bind,
+        errors: &codex::Codex,
+        bind: bind_with::<codex::Codex>,
+        approval_modes: codex::Codex::approval_modes,
         validate_policy: None,
     },
     Vendor {
         descriptor: &nessa_types::agents::vendors::opencode::DESCRIPTOR,
-        wire: &opencode::Opencode,
-        bind: opencode::bind,
-        validate_policy: Some(opencode::validate_policy),
+        errors: &opencode::Opencode,
+        bind: bind_with::<opencode::Opencode>,
+        approval_modes: opencode::Opencode::approval_modes,
+        validate_policy: Some(policy_with::<opencode::Opencode>),
     },
     Vendor {
         descriptor: &nessa_types::agents::vendors::kiro::DESCRIPTOR,
-        wire: &kiro::Kiro,
-        bind: kiro::bind,
-        validate_policy: Some(kiro::validate_policy),
+        errors: &kiro::Kiro,
+        bind: bind_with::<kiro::Kiro>,
+        approval_modes: kiro::Kiro::approval_modes,
+        validate_policy: Some(policy_with::<kiro::Kiro>),
     },
 ];
 
@@ -145,26 +153,45 @@ pub fn validate_policy(
     }
 }
 
-pub(super) fn fixed_ask(approval_mode: ApprovalMode) -> Result<(), AgentError> {
-    if approval_mode == ApprovalMode::Ask {
-        Ok(())
-    } else {
-        Err(AgentError::Configuration(
+fn bind_with<V: VendorWire>(request: BindingRequest) -> Result<Bound, AgentError> {
+    let BindingRequest {
+        config,
+        model,
+        limits,
+        audit,
+        prompt,
+        approval_mode,
+        native_hooks,
+        state_directory,
+    } = request;
+    let mut binding =
+        AcpBinding::<V>::new(config, &model, limits, audit)?.with_state_directory(state_directory);
+    if V::TAKES_SETTINGS {
+        binding = binding
+            .with_approval_mode(approval_mode)?
+            .with_native_hooks(native_hooks);
+        if let Some(prompt) = prompt {
+            binding = binding.with_system_prompt(prompt)?;
+        }
+    } else if approval_mode != ApprovalMode::Ask {
+        return Err(AgentError::Configuration(
             "this agent's approval policy is fixed to ask".into(),
-        ))
+        ));
     }
-}
-
-pub(super) fn bound<B: AgentProvider + ProviderSessionDeleter + 'static>(
-    sandbox: SandboxProfiles,
-    binding: B,
-) -> Bound {
     let binding = Arc::new(binding);
-    Bound {
+    Ok(Bound {
         provider: binding.clone(),
         deleter: binding,
-        sandbox,
-    }
+        sandbox: V::SANDBOX_PROFILES,
+    })
+}
+
+fn policy_with<V: VendorWire>(
+    model: &ModelMetadata,
+    limits: TokenLimits,
+    tools_enabled: bool,
+) -> Result<(), AgentError> {
+    AcpBinding::<V>::validate_policy(model, limits, tools_enabled, true)
 }
 
 #[cfg(test)]

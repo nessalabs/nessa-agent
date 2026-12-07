@@ -5,32 +5,26 @@
 
 use super::profile::OpencodeProfile;
 use crate::application::agent_execution::agents::AgentError;
-use crate::application::agent_execution::executions::ExecutionAudit;
 use crate::application::agent_execution::providers::{
-    AgentProvider, HarnessHostIdentity, ProviderIdentity, ProviderOpenFuture, ProviderOpenRequest,
+    ApprovalMode, ApprovalModeChoice, HarnessHost, HarnessLaunch, ProviderSessionDeletion,
 };
-use crate::application::agent_execution::traces::LocalTraceStore;
-use crate::domain::agent_execution::permissions::PermissionScope;
+use crate::domain::agent_execution::leases::SandboxProfiles;
 use crate::domain::common::value_objects::TokenLimits;
 use crate::domain::effective_capabilities::value_objects::{
     BindingRestrictions, EffectiveCapabilities,
 };
 use crate::domain::model_metadata::entities::ModelMetadata;
 use crate::domain::model_metadata::value_objects::{Modalities, ModelFeatures, ModelProvider};
-use crate::infrastructure::acp::sessions::{
-    binding as acp_binding, deletion::DeletionCleanups, identity, AcpConfig,
-};
-use crate::infrastructure::process::ProcessScope;
+use crate::infrastructure::acp::binding::{AcpBinding, LaunchHooks, VendorWire};
+use crate::infrastructure::acp::sessions::AcpConfig;
+use nessa_types::agents::AgentDescriptor;
 use std::{
-    ffi::OsStr,
-    path::{Path, PathBuf},
+    collections::BTreeMap,
+    ffi::{OsStr, OsString},
+    path::Path,
     sync::Arc,
 };
 use tokio::process::Command;
-
-/// The provider name every session this binding opens records in its
-/// history, as its provider identity.
-pub const PROVIDER_NAME: &str = nessa_types::agents::vendors::opencode::DESCRIPTOR.provider_name;
 
 /// What an Opencode session launched by this binding is allowed to do, as the
 /// `OPENCODE_PERMISSION` value its process is started with.
@@ -135,213 +129,7 @@ pub const PROVIDER_NAME: &str = nessa_types::agents::vendors::opencode::DESCRIPT
 /// the permission rules rather than the last rule merged.
 pub(crate) const SESSION_POLICY: &str = r#"{"*":"deny","read":{"*":"allow","mcp:*":"ask","*.env":"deny","*.env.*":"deny","*.env.example":"allow","mcp:*.env.example":"ask"},"grep":"allow","glob":"allow","lsp":"allow","todowrite":"allow"}"#;
 
-/// Immutable composition factory; opening twice creates independent process scopes.
-#[derive(Clone)]
-pub struct OpencodeAcpProvider {
-    config: AcpConfig,
-    host: Option<Arc<dyn crate::application::agent_execution::providers::HarnessHost>>,
-    capabilities: EffectiveCapabilities,
-    audit: Arc<dyn ExecutionAudit>,
-    /// Deletions this binding started that are still stopping their process.
-    deletions: DeletionCleanups,
-    /// Spans for every session this factory opens.
-    traces: Arc<LocalTraceStore>,
-    /// Where every process it launches keeps its sessions (`OPENCODE_DB`),
-    /// so a session outlives the process and its private home; `None` keeps
-    /// them in that home, gone with it.
-    session_database: Option<PathBuf>,
-}
-
-impl OpencodeAcpProvider {
-    /// The sandbox profiles this binding can set up: only the harness's own
-    /// default today, since it configures no sandbox of its own. A lease that
-    /// asks for any other is refused, never run under a weaker one.
-    pub const SANDBOX_PROFILES: crate::domain::agent_execution::leases::SandboxProfiles =
-        crate::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT;
-    /// The existing fixed plan policy exposed for a configured OpenCode model.
-    /// OpenCode mode switching remains unavailable until its approval behavior
-    /// is verified with this binding's complete launch profile.
-    pub fn approval_modes(
-    ) -> &'static [crate::application::agent_execution::providers::ApprovalModeChoice] {
-        use crate::application::agent_execution::providers::{ApprovalMode, ApprovalModeChoice};
-        const FIXED: ApprovalModeChoice = ApprovalModeChoice {
-            id: ApprovalMode::Ask,
-            name: "Fixed plan policy",
-            description:
-                "OpenCode reads and plans. It asks before reading an MCP resource and denies edits, commands and MCP tools.",
-        };
-        &[FIXED]
-    }
-
-    /// Check the model, token ceilings, and tool policy without constructing a
-    /// process factory or performing effects.
-    ///
-    /// Composition uses this before it reads a managed runtime or credential,
-    /// so a statically invalid profile cannot be mistaken for a missing
-    /// installation or sign-in. `image_input` states whether composition can
-    /// supply image bytes; it changes advertised capabilities but not process
-    /// ownership. No process, file, credential, or network operation occurs.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use nessa_sdk::{
-    ///     application::dto::{ModalitiesDto, ModelMetadataDto},
-    ///     domain::{
-    ///         common::value_objects::TokenLimits,
-    ///         model_metadata::entities::ModelMetadata,
-    ///     },
-    ///     infrastructure::acp::vendors::opencode::sessions::OpencodeAcpProvider,
-    /// };
-    ///
-    /// let text = ModalitiesDto { text: true, image: false, audio: false };
-    /// let model = ModelMetadata::try_from(ModelMetadataDto {
-    ///     provider: "opencode".into(),
-    ///     model_id: "opencode/example".into(),
-    ///     display_name: "Example".into(),
-    ///     input: text,
-    ///     image_input: None,
-    ///     output: text,
-    ///     tool_use: true,
-    ///     reasoning: None,
-    ///     fast_mode: false,
-    ///     max_context_window_tokens: 100_000,
-    ///     max_output_tokens: 4096,
-    ///     knowledge_cutoff: "2026-01".into(),
-    ///     documentation_url: "https://example.com/model".into(),
-    /// })?;
-    /// OpencodeAcpProvider::validate_policy(
-    ///     &model,
-    ///     TokenLimits::new(72_000, 3072)?,
-    ///     true,
-    ///     false,
-    /// )?;
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// ```
-    ///
-    /// # Errors
-    /// Returns the same model, limit, and tool-policy errors as [`Self::new`].
-    pub fn validate_policy(
-        model: &ModelMetadata,
-        limits: TokenLimits,
-        tools_enabled: bool,
-        image_input: bool,
-    ) -> Result<(), AgentError> {
-        capabilities(model, limits, tools_enabled, image_input).map(|_| ())
-    }
-
-    /// Configure an Opencode ACP execution factory without starting a process.
-    ///
-    /// `config` supplies the executable, isolated environment, workspace,
-    /// permission offers, and runtime bounds. `model` must be validated
-    /// OpenCode Zen metadata; `limits` selects context/output token ceilings
-    /// within model and binding support. `audit` receives mandatory permission
-    /// evidence independently of event consumers; its implementation defines
-    /// durability and must remain live. Each subsequent provider open owns a
-    /// separate process scope. This factory retains its configuration,
-    /// capability snapshot, and shared audit adapter.
-    ///
-    /// Opencode brings its own tools, so what a session may do is decided by
-    /// the policy it is launched under rather than by a tool set the host
-    /// withholds: every session is launched under the read-only permission
-    /// policy this module documents, which allows reading and searching and
-    /// denies the rest. The session mode is pinned to the less permissive of
-    /// the two Opencode has, but that is a preference on top of the policy, not
-    /// the bound — see `sessions::profile`. Configuring a binding with tools
-    /// disabled is refused rather than accepted as a text-only Opencode that
-    /// does not exist.
-    ///
-    /// # Errors
-    /// Returns [`AgentError::Configuration`] for invalid process settings, a
-    /// model served by anything but OpenCode Zen, an oversized provider model
-    /// identity, or incompatible token limits.
-    /// Returns [`AgentError::Unsupported`] for reusable permission scopes, which
-    /// this profile cannot enforce, and for a binding with tools disabled. No
-    /// provider or model request occurs here.
-    pub fn new(
-        config: AcpConfig,
-        model: &ModelMetadata,
-        limits: TokenLimits,
-        audit: Arc<dyn ExecutionAudit>,
-    ) -> Result<Self, AgentError> {
-        config.validate()?;
-        let config = isolated_config(config);
-        if config
-            .permissions
-            .decisions()
-            .iter()
-            .any(|decision| decision.scope() != &PermissionScope::request())
-        {
-            return Err(AgentError::Unsupported("Opencode permissions currently support exact-request scope only; session/application rule enforcement is not implemented".into()));
-        }
-        let capabilities =
-            capabilities(model, limits, config.tools_enabled, config.images.is_some())?;
-        ProviderIdentity::new(PROVIDER_NAME, capabilities.model().model_id(), "")?;
-        Ok(Self {
-            config,
-            host: None,
-            capabilities,
-            audit,
-            deletions: DeletionCleanups::default(),
-            traces: LocalTraceStore::new(),
-            session_database: None,
-        })
-    }
-    /// Keep the sessions of every process this factory launches in the
-    /// SQLite database at `path`, which OpenCode creates when it is missing.
-    ///
-    /// Each process still gets a fresh private home, so no configuration,
-    /// plugin or credential carries from one launch to the next; only the
-    /// sessions do. Without this they live in that home and are deleted with
-    /// it, and `session/resume` after the process stops fails. Several
-    /// processes may share one database: OpenCode opens it in WAL mode.
-    /// The path is not part of the provider fingerprint, so moving it does
-    /// not make recorded sessions unrestorable on its own.
-    pub fn with_session_database(mut self, path: PathBuf) -> Self {
-        self.session_database = Some(path);
-        self
-    }
-    /// Record this factory's turns into `traces`.
-    ///
-    /// The default store is private to the factory. A host that rebuilds the
-    /// factory for the same conversation passes the store it already reads.
-    pub fn with_traces(mut self, traces: Arc<LocalTraceStore>) -> Self {
-        self.traces = traces;
-        self
-    }
-
-    // No `with_system_prompt`, deliberately, and its absence is the contract:
-    // Nessa has found no way to give Opencode instructions over ACP that it can
-    // show arrives.
-    //
-    // The other two profiles each have one and prove it. Claude carries the
-    // text in `_meta.systemPrompt`; Codex writes it into `CODEX_CONFIG` and has
-    // a test that reads it back out of the launched process. Opencode offers no
-    // equivalent that could be tested: `initialize` advertises no such
-    // capability, and while `session/new` accepts `instructions`,
-    // `systemPrompt` and `_meta.systemPrompt` without complaint, so does it
-    // accept `thisFieldIsNonsense` — the server ignores unknown parameters
-    // rather than rejecting them, so acceptance says nothing about delivery,
-    // and the one thing that would say is a model turn.
-    //
-    // A builder here would compile, look like the others, and drop the text in
-    // silence. It would also change the provider fingerprint, so editing a
-    // prompt that never arrived would invalidate restorable Opencode sessions
-    // for no effect on them. Leaving it out makes composition unable to pass
-    // one by accident, which is the property worth having.
-    //
-    // What this costs: Opencode runs under its own default instructions, not
-    // Nessa's. The MCP servers are still handed over at `session/new`, but
-    // under `SESSION_POLICY` their tools are denied, so what is offered is a
-    // list Opencode can see and not call, and whose resources it reads only
-    // after a person allows that one read. That is deliberate while the profile
-    // reads and plans — Nessa's own server exposes a shell, which is exactly
-    // what this policy is for — and it is the second thing to solve, with the
-    // prompt, before Opencode is given a mode that acts.
-
-    /// Variables a remote gateway may set. OpenCode model selection travels
-    /// through ACP; launch credentials and policy are owned by the host.
-    pub const LAUNCH_VARIABLES: &'static [&'static str] = &[];
+impl super::super::Opencode {
     /// Start a host-owned command under the same private-home and fixed-plan
     /// policy as local OpenCode. The host owns executable, credentials and its
     /// optional session database. The private home survives uncertain cleanup.
@@ -416,20 +204,129 @@ impl OpencodeAcpProvider {
             // sentence that is true of the entry point true of the binary.
             .env("OPENCODE_DISABLE_AUTOUPDATE", "1");
     }
-    fn launch_command(&self, private_home: &Path) -> Command {
-        let mut command = Command::new(self.config.executable.executable());
-        command
-            .args(self.config.command_arguments())
-            .current_dir(&self.config.workspace)
-            .env_clear()
-            .envs(&self.config.environment)
-            .envs(&self.config.runtime_environment)
-            .envs(&self.config.credential_environment);
-        Self::isolate_command(&mut command, private_home);
-        if let Some(database) = &self.session_database {
-            command.env("OPENCODE_DB", database);
+}
+
+/// Opencode brings its own tools, so what a session may do is decided by the
+/// policy it is launched under rather than by a tool set the host withholds:
+/// every session is launched under [`SESSION_POLICY`], which allows reading
+/// and searching and denies the rest. The session mode is pinned to the less
+/// permissive of the two Opencode has, but that is a preference on top of the
+/// policy, not the bound (see `sessions::profile`). Configuring a binding with
+/// tools disabled is refused rather than accepted as a text-only Opencode that
+/// does not exist.
+impl VendorWire for super::super::Opencode {
+    type Profile = OpencodeProfile;
+    const DESCRIPTOR: &'static AgentDescriptor =
+        &nessa_types::agents::vendors::opencode::DESCRIPTOR;
+    /// None: OpenCode model selection travels through ACP; launch credentials
+    /// and policy are owned by the host.
+    const LAUNCH_VARIABLES: &'static [&'static str] = &[];
+    /// Only the harness's own default: it configures no sandbox of its own.
+    const SANDBOX_PROFILES: SandboxProfiles = SandboxProfiles::HARNESS_DEFAULT;
+    /// No system prompt, deliberately, and its refusal is the contract:
+    /// Nessa has found no way to give Opencode instructions over ACP that it can
+    /// show arrives.
+    ///
+    /// The other two profiles each have one and prove it. Claude carries the
+    /// text in `_meta.systemPrompt`; Codex writes it into `CODEX_CONFIG` and has
+    /// a test that reads it back out of the launched process. Opencode offers no
+    /// equivalent that could be tested: `initialize` advertises no such
+    /// capability, and while `session/new` accepts `instructions`,
+    /// `systemPrompt` and `_meta.systemPrompt` without complaint, so does it
+    /// accept `thisFieldIsNonsense` — the server ignores unknown parameters
+    /// rather than rejecting them, so acceptance says nothing about delivery,
+    /// and the one thing that would say is a model turn.
+    ///
+    /// Accepting one would drop the text in silence. It would also change the
+    /// provider fingerprint, so editing a prompt that never arrived would
+    /// invalidate restorable Opencode sessions for no effect on them. Refusing
+    /// it makes composition unable to pass one by accident, which is the
+    /// property worth having.
+    ///
+    /// What this costs: Opencode runs under its own default instructions, not
+    /// Nessa's. The MCP servers are still handed over at `session/new`, but
+    /// under `SESSION_POLICY` their tools are denied, so what is offered is a
+    /// list Opencode can see and not call, and whose resources it reads only
+    /// after a person allows that one read. That is deliberate while the profile
+    /// reads and plans — Nessa's own server exposes a shell, which is exactly
+    /// what this policy is for — and it is the second thing to solve, with the
+    /// prompt, before Opencode is given a mode that acts.
+    const TAKES_SETTINGS: bool = false;
+    const PRIVATE_HOME: bool = true;
+    const DELETES_IN_CONTEXT: bool = false;
+    const DELETED: ProviderSessionDeletion = ProviderSessionDeletion::Acknowledged;
+
+    /// The existing fixed plan policy; OpenCode mode switching remains
+    /// unavailable until its approval behavior is verified with this binding's
+    /// complete launch profile.
+    fn approval_modes(_model_id: &str) -> &'static [ApprovalModeChoice] {
+        const FIXED: ApprovalModeChoice = ApprovalModeChoice {
+            id: ApprovalMode::Ask,
+            name: "Fixed plan policy",
+            description:
+                "OpenCode reads and plans. It asks before reading an MCP resource and denies edits, commands and MCP tools.",
+        };
+        &[FIXED]
+    }
+
+    fn prepare(config: AcpConfig) -> AcpConfig {
+        isolated_config(config)
+    }
+
+    fn capabilities(
+        model: &ModelMetadata,
+        limits: TokenLimits,
+        tools_enabled: bool,
+        image_input: bool,
+    ) -> Result<EffectiveCapabilities, AgentError> {
+        capabilities(model, limits, tools_enabled, image_input)
+    }
+
+    fn profile(binding: &AcpBinding<Self>, _hooks: LaunchHooks) -> OpencodeProfile {
+        OpencodeProfile::new(binding.effective().model().model_id())
+    }
+
+    fn launch_environment(
+        _binding: &AcpBinding<Self>,
+        _allowed: bool,
+    ) -> BTreeMap<OsString, OsString> {
+        BTreeMap::new()
+    }
+
+    fn host_launch(
+        _binding: &AcpBinding<Self>,
+        _host: &Arc<dyn HarnessHost>,
+        _allowed: bool,
+    ) -> HarnessLaunch {
+        HarnessLaunch::default()
+    }
+
+    /// Every process gets a fresh private home, so no configuration, plugin or
+    /// credential carries from one launch to the next; only the sessions do,
+    /// in the SQLite database `sessions.sqlite3` in the agent's state
+    /// directory, which OpenCode creates when it is missing and opens in WAL
+    /// mode so several processes may share it. Without a state directory they
+    /// live in that home and go with it.
+    fn finish_command(
+        binding: &AcpBinding<Self>,
+        command: &mut Command,
+        _allowed: bool,
+        private_home: Option<&Path>,
+    ) {
+        if let Some(private_home) = private_home {
+            Self::isolate_command(command, private_home);
         }
-        command
+        if let Some(state) = binding.state_directory() {
+            command.env("OPENCODE_DB", state.join("sessions.sqlite3"));
+        }
+    }
+
+    fn restores_saved_context(_has_invocations: bool) -> bool {
+        true
+    }
+
+    fn model_change_context(_binding: &AcpBinding<Self>) -> Option<String> {
+        None
     }
 }
 
@@ -507,105 +404,6 @@ fn capabilities(
     Ok(capabilities)
 }
 
-impl AgentProvider for OpencodeAcpProvider {
-    fn harness_host_identity(&self) -> HarnessHostIdentity<'_> {
-        self.host
-            .as_ref()
-            .map_or_else(HarnessHostIdentity::local, HarnessHostIdentity::hosted)
-    }
-    fn approval_mode(
-        &self,
-    ) -> Option<crate::application::agent_execution::providers::ApprovalMode> {
-        Some(crate::application::agent_execution::providers::ApprovalMode::Ask)
-    }
-    fn launch_fingerprint(&self) -> String {
-        identity::launch_fingerprint(&self.config)
-    }
-    fn identity(&self) -> ProviderIdentity {
-        ProviderIdentity::new(
-            PROVIDER_NAME,
-            self.capabilities.model().model_id(),
-            // `None`: there is no prompt to hash, and hashing one that never
-            // reached the process would tie restoration to text it never saw.
-            identity::fingerprint(&self.config, self.capabilities.limits(), None),
-        )
-        .expect("validated model and fixed-size context fingerprint")
-    }
-
-    fn capabilities(&self) -> &EffectiveCapabilities {
-        &self.capabilities
-    }
-
-    fn on_host(
-        &self,
-        host: Arc<dyn crate::application::agent_execution::providers::HarnessHost>,
-    ) -> Result<Arc<dyn AgentProvider>, AgentError> {
-        let config = self.config.for_host(&host);
-        config.validate()?;
-        Ok(Arc::new(Self {
-            config,
-            host: Some(host),
-            ..self.clone()
-        }))
-    }
-    fn traces(&self) -> Option<Arc<LocalTraceStore>> {
-        Some(self.traces.clone())
-    }
-    fn open(&self, request: ProviderOpenRequest) -> ProviderOpenFuture<'_> {
-        let traces = self.traces.clone();
-        // This open's credentials, read once for every start of its process.
-        let opened = Self {
-            config: self.config.with_open_credentials(),
-            ..self.clone()
-        };
-        Box::pin(async move {
-            acp_binding::open(
-                opened.process_factory(),
-                opened.config.clone(),
-                self.capabilities.clone(),
-                self.profile(),
-                self.audit.clone(),
-                request,
-                traces,
-            )
-            .await
-        })
-    }
-}
-impl OpencodeAcpProvider {
-    /// The launch configuration every connection this provider opens uses.
-    pub(super) fn config(&self) -> &AcpConfig {
-        &self.config
-    }
-    /// Deletions this binding started that are still stopping their process.
-    pub(super) fn deletions(&self) -> &DeletionCleanups {
-        &self.deletions
-    }
-    /// The profile every connection this provider opens speaks.
-    pub(super) fn profile(&self) -> OpencodeProfile {
-        OpencodeProfile::new(self.capabilities.model().model_id())
-    }
-    /// How every connection this provider opens is launched: in a private
-    /// home of its own, retained until the process is confirmed stopped.
-    pub(super) fn process_factory(&self) -> acp_binding::ProcessFactory {
-        if let Some(host) = &self.host {
-            let host = host.clone();
-            return Arc::new(move || {
-                Ok(ProcessScope::remote(host.start(
-                    crate::application::agent_execution::providers::HarnessLaunch::default(),
-                )?))
-            });
-        }
-        let factory = self.clone();
-        Arc::new(move || {
-            ProcessScope::spawn_with_private_directory(|private_home| {
-                factory.launch_command(private_home)
-            })
-            .map(|(scope, _)| scope)
-        })
-    }
-}
-
 fn isolated_config(mut config: AcpConfig) -> AcpConfig {
     for key in [
         "HOME",
@@ -616,7 +414,6 @@ fn isolated_config(mut config: AcpConfig) -> AcpConfig {
         "OPENCODE_CONFIG",
         "OPENCODE_CONFIG_CONTENT",
         "OPENCODE_CONFIG_DIR",
-        // Only `with_session_database` names where sessions are kept.
         "OPENCODE_DB",
     ] {
         config.environment.remove(OsStr::new(key));

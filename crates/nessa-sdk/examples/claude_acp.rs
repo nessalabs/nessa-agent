@@ -20,7 +20,8 @@ use nessa_sdk::domain::agent_execution::prompts::{
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_sdk::domain::common::value_objects::TokenLimits;
 use nessa_sdk::domain::model_metadata::entities::ModelMetadata;
-use nessa_sdk::infrastructure::acp::vendors::claude::sessions::ClaudeAcpProvider;
+use nessa_sdk::infrastructure::acp::binding::AcpBinding;
+use nessa_sdk::infrastructure::acp::vendors::claude::Claude;
 use nessa_sdk::infrastructure::model_metadata_json::load_catalog;
 use nessa_sdk::infrastructure::session_storage::RecordStorage;
 use nessa_sdk::infrastructure::{acp::sessions::AcpConfig, clock::RuntimeClock};
@@ -236,7 +237,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
     // These small smoke-test values are not model defaults or elapsed-time limits.
     let limits = TokenLimits::new(100_000, 1000)?;
     let audit: Arc<dyn ExecutionAudit> = Arc::new(TracingExecutionAudit);
-    let binding = ClaudeAcpProvider::new(
+    let binding = AcpBinding::<Claude>::new(
         AcpConfig {
             executable: ExecutableUseSnapshot::unmanaged(PathBuf::from(&args[1])),
             arguments: vec![args[2].clone()],
@@ -279,7 +280,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
                 "You are Nessa, a helpful assistant. Follow the user's request.",
             )
             .build()?,
-    );
+    )?;
     let storage = Arc::new(RecordStorage::new(workspace.join(".nessa/sessions"))?);
     let result = async {
         storage.initialize().await?;
@@ -313,7 +314,7 @@ struct SmokeRun<'a> {
 }
 
 async fn run_with_storage(
-    binding: ClaudeAcpProvider,
+    binding: AcpBinding<Claude>,
     audit: Arc<dyn ExecutionAudit>,
     storage: Arc<RecordStorage>,
     run: SmokeRun<'_>,

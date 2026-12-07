@@ -64,7 +64,7 @@ async fn selected_claude_preset_survives_a_real_agent_close_and_restore() {
     metadata.model_id = "claude-sonnet-5".into();
     let model = ModelMetadata::try_from(metadata).unwrap();
     let provider = Arc::new(
-        ClaudeAcpProvider::new(
+        AcpBinding::<Claude>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -166,7 +166,7 @@ async fn selected_codex_preset_survives_a_real_agent_close_and_restore() {
     metadata.model_id = "gpt-6-sol".into();
     let model = ModelMetadata::try_from(metadata).unwrap();
     let provider = Arc::new(
-        CodexAcpProvider::new(
+        AcpBinding::<Codex>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),
@@ -250,7 +250,7 @@ async fn selected_codex_preset_survives_a_real_agent_close_and_restore() {
 /// hook is a settings file in that same workspace, not a file in the login
 /// directory.
 ///
-/// `ClaudeAcpProvider` cannot plant that user hook through `--settings`. The
+/// `AcpBinding<Claude>` cannot plant that user hook through `--settings`. The
 /// profile hardcodes `disableAllHooks: true` and `settingSources: []`, and the
 /// ACP launch has no CLI `--settings` argument. Writing the hook into the real
 /// login directory would mutate it, so this test does not. `CLAUDE_CONFIG_DIR`
@@ -352,7 +352,7 @@ async fn claude_project_and_user_hooks_stay_quiet_across_prompt_and_restore() {
     metadata.model_id = "claude-sonnet-5".into();
     let model = ModelMetadata::try_from(metadata).unwrap();
     let provider = Arc::new(
-        ClaudeAcpProvider::new(
+        AcpBinding::<Claude>::new(
             config,
             &model,
             TokenLimits::new(900, 100).unwrap(),

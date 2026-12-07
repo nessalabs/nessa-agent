@@ -274,7 +274,7 @@ async fn every_request_carries_the_grant(provider: &dyn AgentProvider, root: &te
 async fn claudes_session_requests_carry_the_grant() {
     let _process_slot = process_test_slot().await;
     let (root, config, model) = test_acp_configuration("stand-ins", 16);
-    let provider = ClaudeAcpProvider::new(
+    let provider = AcpBinding::<Claude>::new(
         with_stand_ins(config),
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -288,7 +288,7 @@ async fn claudes_session_requests_carry_the_grant() {
 async fn codexs_session_requests_carry_the_grant() {
     let _process_slot = process_test_slot().await;
     let (root, config, model) = codex_configuration("stand-ins", 16);
-    let provider = CodexAcpProvider::new(
+    let provider = AcpBinding::<Codex>::new(
         with_stand_ins(config),
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -302,7 +302,7 @@ async fn codexs_session_requests_carry_the_grant() {
 async fn opencodes_session_requests_carry_the_grant() {
     let _process_slot = process_test_slot().await;
     let (root, config, model) = opencode_configuration("stand-ins", 16);
-    let provider = OpencodeAcpProvider::new(
+    let provider = AcpBinding::<Opencode>::new(
         with_stand_ins(config),
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -354,7 +354,7 @@ async fn each_open_reads_the_hosts_servers_and_keeps_them_through_a_relaunch() {
     live.set(&["first"]);
     config.tools_enabled = true;
     config.mcp_servers = McpServerList::read_from(live.clone());
-    let provider = ClaudeAcpProvider::new(
+    let provider = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -466,7 +466,7 @@ async fn claude_reads_the_hosts_credentials_at_each_open() {
     let _process_slot = process_test_slot().await;
     let (root, config, model) = test_acp_configuration("stand-ins", 16);
     let (config, sign_in) = signed_in(config);
-    let provider = ClaudeAcpProvider::new(
+    let provider = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -481,7 +481,7 @@ async fn codex_reads_the_hosts_credentials_at_each_open() {
     let _process_slot = process_test_slot().await;
     let (root, config, model) = codex_configuration("stand-ins", 16);
     let (config, sign_in) = signed_in(config);
-    let provider = CodexAcpProvider::new(
+    let provider = AcpBinding::<Codex>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -496,7 +496,7 @@ async fn opencode_reads_the_hosts_credentials_at_each_open() {
     let _process_slot = process_test_slot().await;
     let (root, config, model) = opencode_configuration("stand-ins", 16);
     let (config, sign_in) = signed_in(config);
-    let provider = OpencodeAcpProvider::new(
+    let provider = AcpBinding::<Opencode>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),
@@ -518,7 +518,7 @@ async fn a_configured_variable_wins_over_an_open_credential_of_its_name() {
     let sign_in = Arc::new(SignIn::default());
     *sign_in.0.lock().unwrap() = Some("token");
     config.open_credentials = OpenCredentials::read_from(sign_in);
-    let provider = ClaudeAcpProvider::new(
+    let provider = AcpBinding::<Claude>::new(
         config,
         &model,
         TokenLimits::new(900, 100).unwrap(),

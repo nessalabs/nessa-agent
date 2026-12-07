@@ -1,7 +1,7 @@
 //! Configures and opens a Claude harness context through shared ACP sessions.
 //!
 //! ```text
-//! host config -> ClaudeAcpProvider -> profile -> ACP session
+//! host config -> AcpBinding<Claude> -> profile -> ACP session
 //!                                     |
 //!                             Claude configuration checks
 //! ```
@@ -14,8 +14,7 @@
 //! The negotiated suppression fact stays unknown either way.
 //! `deletion` says what a successful `session/delete` means for Claude: the
 //! adapter deletes the session file.
-mod binding;
 mod configuration;
 mod deletion;
+mod launch;
 pub(crate) mod profile;
-pub use binding::{ClaudeAcpProvider, PROVIDER_NAME};
