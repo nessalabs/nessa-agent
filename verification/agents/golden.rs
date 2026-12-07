@@ -28,7 +28,10 @@ fn sorted(value: &serde_json::Value) -> serde_json::Value {
 
 pub fn assert_golden(name: &str, value: &serde_json::Value) {
     let path = golden_path(name);
-    let rendered = format!("{}\n", serde_json::to_string_pretty(&sorted(value)).unwrap());
+    let rendered = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&sorted(value)).unwrap()
+    );
     if std::env::var_os("NESSA_GOLDEN_WRITE").is_some() {
         std::fs::write(&path, &rendered).unwrap();
         return;
