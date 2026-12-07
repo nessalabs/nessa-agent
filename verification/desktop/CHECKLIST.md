@@ -1335,6 +1335,12 @@ _Check:_ `shared-work.mjs` drives all four in Chromium and WebKit.
   runs, its owner row shows how long the turn has run ("3m 16s") and drops it
   when the turn ends; a helper whose agent posted a plan shows a step bar and
   "done/total". _Check:_ stress step `turnProgress`.
+- [ ] **A task page reads like the mock.** A task with no comments goes from
+  the owner row straight to Comments and the comment box, with no "No comments
+  yet." line, and the box sits flush under the header; with comments it sits
+  on the rail. The Comment button never looks disabled: an empty send puts the
+  caret in the box. _Check:_ `task-page-shots.mjs --mock <project tabs mock>`
+  (new, comments, Activity, dark and light, beside the mock).
 
 ## Settings
 

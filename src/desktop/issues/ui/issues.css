@@ -1369,6 +1369,10 @@
   transition: border-color var(--desktop-fast) ease;
 }
 
+.issue-timeline:empty + .issue-comment-box {
+  margin: 0;
+}
+
 .issue-comment-box:focus-within {
   border-color: var(--issues-line-2);
 }
