@@ -27,8 +27,10 @@ use crate::{
         SnapshotRef,
     },
     infrastructure::{
-        labels::{snapshot_id, InstanceLabels, DEPLOYMENT, KEY, SANDBOX},
+        labels::{InstanceLabels, DEPLOYMENT, KEY, SANDBOX},
         runner_cli::provider_environment,
+        runner_upload,
+        tagged::{self, after_change, labels_match, Found},
     },
 };
 
@@ -125,20 +127,10 @@ fn gone(instance: &Instance) -> bool {
     instance_state(&instance.state) == InstanceState::Gone
 }
 
-enum Found {
-    Nothing,
-    Retired,
-    Live(Instance),
-}
-
-fn found(instances: Vec<Instance>) -> Found {
-    if instances.iter().any(gone) {
-        return Found::Retired;
-    }
-    instances
-        .into_iter()
-        .min_by(|a, b| (&a.launched, &a.id).cmp(&(&b.launched, &b.id)))
-        .map_or(Found::Nothing, Found::Live)
+fn found(instances: Vec<Instance>) -> Found<Instance> {
+    tagged::found(instances, gone, |instance| {
+        (instance.launched.clone(), instance.id.clone())
+    })
 }
 
 const NOTHING_HAPPENED: [&str; 7] = [
@@ -211,13 +203,6 @@ fn write_error(error: CallError) -> SandboxError {
                 SandboxError::Unavailable(answered(status, code, &message))
             }
         }
-    }
-}
-
-fn after_change(error: SandboxError) -> SandboxError {
-    match error {
-        SandboxError::Uncertain(detail) => SandboxError::Uncertain(detail),
-        other => SandboxError::Uncertain(format!("after the change took effect: {other}")),
     }
 }
 
@@ -303,14 +288,7 @@ impl Ec2SandboxProvider {
     }
 
     fn admitted(&self, key: &InstanceKey, spec: &SandboxSpec) -> Result<&str, SandboxError> {
-        if spec.labels.store != key.store
-            || spec.labels.generation != key.generation
-            || spec.labels.conversation != key.sandbox.conversation()
-        {
-            return Err(SandboxError::InvalidSpec(
-                "labels name another instance key".to_owned(),
-            ));
-        }
+        labels_match(key, spec)?;
         provider_environment(spec, None)?;
         self.instance_type(&spec.size)
     }
@@ -519,27 +497,14 @@ impl SandboxProvider for Ec2SandboxProvider {
                 instance.state
             )));
         }
-        let upload = match request.upload {
-            Some(upload) => upload,
-            None => {
-                self.blobs
-                    .upload(&snapshot_id(key)?, self.snapshot_max_bytes)
-                    .await?
-            }
-        };
-        let limit = upload.max_bytes.min(self.snapshot_max_bytes);
-        let too_large = SandboxError::SnapshotTooLarge { max_bytes: limit };
-        let archived = match self.archives.archive(key, &upload, limit).await {
-            Ok(archived) if archived.bytes <= limit => archived,
-            Ok(_) | Err(SandboxError::SnapshotTooLarge { .. }) => return Err(too_large),
-            Err(other) => return Err(other),
-        };
-        Ok(SnapshotRef {
-            id: upload.id,
-            generation: key.generation,
-            bytes: archived.bytes,
-            sha256: archived.sha256,
-        })
+        runner_upload::snapshot(
+            self.blobs.as_ref(),
+            self.archives.as_ref(),
+            key,
+            request,
+            self.snapshot_max_bytes,
+        )
+        .await
     }
 
     async fn delete_snapshot(&self, snapshot: &SnapshotRef) -> Result<Asked, SandboxError> {
