@@ -3,7 +3,7 @@ id: desktop-terminal-record
 title: Terminal record lane
 kind: statechart
 status: proposed
-sourceRevision: "f0f6d6de8e06622ce1f850c1d2e1beb0b672e071"
+sourceRevision: "c93655bcdfda6f68f8c08047a48cd389d6814dbd"
 summary: One lane applies every terminal input in order. The gateway store is the only saved-command store. An intent records the initiator before any helper effect.
 parent: desktop-workspace
 sources:
