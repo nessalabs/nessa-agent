@@ -27,6 +27,7 @@
     "architecture": "node --test scripts/architecture/*.test.mjs && node scripts/check-architecture.mjs",
     "agents:check": "node --test scripts/agents/*.test.mjs",
     "agents:golden": "node verification/agents/golden-capture.mjs",
+    "agents:sources": "node scripts/check-agent-sources.mjs",
     "protocol:generate": "node scripts/generate-protocol-types.mjs && node scripts/generate-product-protocol.mjs",
     "protocol:check": "node scripts/check-protocol.mjs && node scripts/check-product-protocol.mjs",
     "client:typecheck": "pnpm --dir packages/nessa-client typecheck",
