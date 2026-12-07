@@ -1512,6 +1512,25 @@ impl RetainedCache {
             self.cache
                 .commit_grant_entries(&receiver, &changed.cursor.incarnation, position, &ordered)
                 .map_err(|error| cache_failure(&error))?;
+            if synced {
+                #[cfg(feature = "joined-record-pilot")]
+                if selector.is_some() {
+                    self.service_live_grant(workers, access, selected, &mut scheduled, budget)?;
+                    if let Some(selected) = &scheduled {
+                        chats
+                            .views
+                            .retain(|chat| !selected.owns(&chat.conversation));
+                    }
+                }
+                self.drain_chats(
+                    &connection,
+                    &id,
+                    access.access_epoch,
+                    &mut chats.views,
+                    withdrawn,
+                    &mut on_withdrawn,
+                )?;
+            }
             let present = self.followed_present(&receiver, follow)?;
             #[cfg(feature = "joined-record-pilot")]
             let present = match &scheduled {
