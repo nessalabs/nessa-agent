@@ -152,6 +152,7 @@ fn runner_frames() -> Vec<RunnerFrame> {
             credential: Secret("nsb1.claims.signature".to_owned()),
             adopted: None,
             runs: Vec::new(),
+            timings: nessa_protocol::sandbox_runner::HelloTimings::default(),
         }),
         RunnerFrame::Hello(Hello {
             protocol: fingerprint(),
@@ -167,6 +168,11 @@ fn runner_frames() -> Vec<RunnerFrame> {
                 cmd_epoch: 2,
                 kind: RunKind::Turn,
             }],
+            timings: nessa_protocol::sandbox_runner::HelloTimings {
+                setup_ms: 1200,
+                restore_ms: 900,
+                dial_ms: 40,
+            },
         }),
         RunnerFrame::Adopted(Adopted {
             epoch: 3,

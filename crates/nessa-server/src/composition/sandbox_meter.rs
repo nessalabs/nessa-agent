@@ -9,6 +9,7 @@ pub(super) const AWAKE_SECONDS: &str = "nessa.sandbox.awake.seconds";
 pub(super) const SNAPSHOT_BYTES: &str = "nessa.sandbox.snapshot.bytes";
 pub(super) const SNAPSHOT_DURATION: &str = "nessa.sandbox.snapshot.duration";
 pub(super) const ORPHANS_SWEPT: &str = "nessa.sandbox.orphans.swept";
+pub(super) const HELLOS_REFUSED: &str = "nessa.sandbox.hellos.refused";
 
 pub(super) struct SandboxTelemetry {
     telemetry: Telemetry,
@@ -44,6 +45,10 @@ fn reading(measure: SandboxMeasure) -> Reading {
         SandboxMeasure::Wake { provider } => counted(WAKES, provider),
         SandboxMeasure::LostWake { provider } => counted(LOST_WAKES, provider),
         SandboxMeasure::OrphanSwept { provider } => counted(ORPHANS_SWEPT, provider),
+        SandboxMeasure::HelloRefused { provider, reason } => Reading {
+            phase: Some(nessa_sandbox::application::refusal_label(reason)),
+            ..counted(HELLOS_REFUSED, provider)
+        },
         SandboxMeasure::WakePhase {
             provider,
             phase,
@@ -167,6 +172,26 @@ mod tests {
                 millis: 2000
             }),
             (SNAPSHOT_DURATION, None, 2.0, MeasureKind::Gauge)
+        );
+        assert_eq!(
+            read(SandboxMeasure::WakePhase {
+                provider,
+                phase: WakePhase::Restore,
+                millis: 500
+            }),
+            (WAKE_DURATION, Some("restore"), 0.5, MeasureKind::Gauge)
+        );
+        assert_eq!(
+            read(SandboxMeasure::HelloRefused {
+                provider,
+                reason: nessa_protocol::sandbox_runner::RefusedReason::NotLeading
+            }),
+            (
+                HELLOS_REFUSED,
+                Some("not_leading"),
+                1.0,
+                MeasureKind::Counter
+            )
         );
         assert_eq!(
             reading(SandboxMeasure::Wake { provider }).provider,

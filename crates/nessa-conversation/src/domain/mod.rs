@@ -15,7 +15,7 @@ mod background_task;
 mod command_policy;
 pub use background_task::{
     BackgroundCommand, BackgroundTaskId, TaskCause, TaskDelivery, TaskInitiator, TaskInputError,
-    TaskLifecycle, TaskOutcome, TaskStop, TaskTransitionError,
+    TaskLifecycle, TaskOutcome, TaskPlace, TaskStop, TaskTransitionError,
 };
 mod entities;
 mod profile_id;

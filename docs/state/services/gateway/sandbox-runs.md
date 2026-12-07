@@ -82,7 +82,10 @@ A team chat's turns run in its org sandbox (see
 [sandbox-turn.md](sandbox-turn.md)), and so do its background tasks. The
 leader runs each of them as a run: the lease id names a turn's run, a fresh
 id a task's. The runner owns the processes (see
-[sandbox-runner.md](sandbox-runner.md)); the leader owns everything it
+[sandbox-runner.md](sandbox-runner.md)), so a task's outcome says it ran in
+the sandbox and names no local process: its exit is the runner's
+`taskEnded`, not a process the gateway watched. A local outcome must name its
+process to claim an exit; a sandbox one must name none. The leader owns everything it
 decides about a run, in one place: `nessa_sandbox::domain::runs::RunTable`,
 one per sandbox. It is a reducer. The hub feeds it every frame of the
 sandbox's runner (`RunnerFrames`), the harness feeds it writes, reads and

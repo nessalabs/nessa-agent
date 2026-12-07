@@ -8,10 +8,11 @@ use nessa_protocol::{
     lease::CommandEnd,
     sandbox_runner::{
         Accounted, Ack, Activity, Adopt, Adopted, Cleanup, Data, Draining, EgressConnection,
-        EgressPolicy, Exited, GitCredentialAnswer, GitCredentialMint, Hello, HelloRun, Keepalive,
-        Killed, Launch, LaunchRefusal, LaunchRefused, LeaderFrame, McpOpened, Output, OutputClosed,
-        RunKind, RunnerFrame, Secret, SnapshotFailed, SnapshotFailure, SnapshotUpload, Snapshotted,
-        StartTask, Started, TaskEnded, WorkloadCertificatePem, MAX_DATA_BYTES,
+        EgressPolicy, Exited, GitCredentialAnswer, GitCredentialMint, Hello, HelloRun,
+        HelloTimings, Keepalive, Killed, Launch, LaunchRefusal, LaunchRefused, LeaderFrame,
+        McpOpened, Output, OutputClosed, RunKind, RunnerFrame, Secret, SnapshotFailed,
+        SnapshotFailure, SnapshotUpload, Snapshotted, StartTask, Started, TaskEnded,
+        WorkloadCertificatePem, MAX_DATA_BYTES,
     },
 };
 
@@ -36,6 +37,8 @@ pub struct BootFacts {
     pub bootstrap: Secret,
     pub protocol: String,
     pub build: String,
+    pub setup_ms: u64,
+    pub restore_ms: u64,
 }
 
 impl BootFacts {
@@ -532,6 +535,13 @@ impl Runner {
                     kind: state.kind,
                 })
                 .collect(),
+            timings: HelloTimings {
+                setup_ms: self.boot.setup_ms,
+                restore_ms: self.boot.restore_ms,
+                dial_ms: self
+                    .disconnected_since_ms
+                    .map_or(0, |since| now_ms.saturating_sub(since)),
+            },
         };
         effects.push(Effect::Send(connection, RunnerFrame::Hello(hello)));
     }

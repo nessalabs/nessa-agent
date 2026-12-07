@@ -48,15 +48,20 @@ fn person() -> Initiator {
 type Client =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
-struct OpenPolicy;
+struct OpenPolicy(Arc<Gate>);
 
 #[async_trait]
 impl EgressHostPolicy for OpenPolicy {
     async fn decide(
         &self,
         _conversation: &str,
-        _candidate: &EgressCandidate,
+        candidate: &EgressCandidate,
     ) -> Result<EgressVerdict, EgressError> {
+        if self.0.forbidding.load(Ordering::SeqCst) && candidate.host.as_str() == "github.com" {
+            return Ok(EgressVerdict::Forbidden {
+                policies: vec!["closed".to_owned()],
+            });
+        }
         Ok(EgressVerdict::Allowed {
             policies: vec!["open".to_owned()],
         })
@@ -68,6 +73,7 @@ struct Gate {
     failing: std::sync::atomic::AtomicBool,
     closed: std::sync::atomic::AtomicBool,
     moved: std::sync::atomic::AtomicBool,
+    forbidding: std::sync::atomic::AtomicBool,
     entered: tokio::sync::Notify,
     open: tokio::sync::Notify,
 }
@@ -193,7 +199,7 @@ impl World {
                 Arc::new(GitHub {
                     gate: hosts.clone(),
                 }),
-                Arc::new(OpenPolicy),
+                Arc::new(OpenPolicy(hosts.clone())),
                 Arc::new(MemorySandboxAudit::new()),
             ),
             uploads: Arc::new(NativeSnapshots),
@@ -307,6 +313,7 @@ impl World {
             credential: Secret(environment[BOOTSTRAP_TOKEN].clone()),
             adopted: None,
             runs: Vec::new(),
+            timings: nessa_protocol::sandbox_runner::HelloTimings::default(),
         }
     }
 
@@ -1014,7 +1021,7 @@ async fn a_refreshed_allow_set_goes_out_at_a_higher_revision() {
 }
 
 #[tokio::test]
-async fn an_allow_set_is_derived_again_only_when_the_chats_hosts_moved() {
+async fn an_allow_set_is_derived_again_only_when_what_it_reads_moved() {
     let world = World::new(HubTiming::default()).await;
     let key = world.woken().await;
     let client = world.adopted(&key).await;
@@ -1037,8 +1044,15 @@ async fn an_allow_set_is_derived_again_only_when_the_chats_hosts_moved() {
     assert_eq!(policy.revision, 1);
     assert_eq!(policy.git_hosts, vec!["github.com", "ghe.example"]);
     world.hub.refresh_moved(&key, connection).await.unwrap();
-    let (_client, heard) = quiet(client).await;
-    assert_eq!(heard, None, "the same hosts are not derived twice");
+    let (mut client, heard) = quiet(client).await;
+    assert_eq!(heard, None, "the same reading is not derived twice");
+    world.hosts.forbidding.store(true, Ordering::SeqCst);
+    world.hub.refresh_moved(&key, connection).await.unwrap();
+    let Some(LeaderFrame::EgressPolicy(policy)) = next(&mut client).await else {
+        panic!("expected an egress policy after the policy alone changed");
+    };
+    assert_eq!(policy.revision, 2);
+    assert_eq!(policy.git_hosts, vec!["ghe.example"]);
     world.hosts.failing.store(true, Ordering::SeqCst);
     assert_eq!(
         world.hub.refresh_moved(&key, connection).await,

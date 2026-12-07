@@ -177,3 +177,26 @@ async fn an_unrecorded_decision_fails_the_allow_set() {
     audit.fail(true);
     assert!(audited(vec![], Refusing(vec![]), &audit).await.is_err());
 }
+
+#[tokio::test]
+async fn a_reading_is_what_a_derivation_would_read_and_records_nothing() {
+    let audit = MemorySandboxAudit::new();
+    let set = |refused: Vec<(&'static str, EgressOrigin)>| {
+        EgressAllowSet::new(
+            Arc::new(Hosts(vec!["github.com"])),
+            Arc::new(Refusing(refused)),
+            Arc::new(audit.clone()),
+        )
+    };
+    let open = set(vec![]);
+    let reading = open.reading("conversation-1").await.unwrap();
+    assert!(audit.egress_decisions().is_empty());
+    assert_eq!(reading.len(), DEFAULT_HOSTS.len() + 1);
+    assert_eq!(open.derive("conversation-1").await.unwrap().read, reading);
+    let closed = set(vec![("github.com", EgressOrigin::Connector)]);
+    assert_ne!(
+        closed.reading("conversation-1").await.unwrap(),
+        reading,
+        "the same hosts under another answer of the policy read differently"
+    );
+}
