@@ -1341,3 +1341,75 @@ test("with --holds-asks a cancel still ends a turn waiting on a permission reque
   agent.child.stdin.end()
   assert.equal(await exited(agent.child, 5000), true)
 })
+
+test("a message steered into the running turn is read there; idle, each adapter answers its own way", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "scripted-steer-"))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const scenario = join(root, "scenario.json")
+  writeFileSync(
+    scenario,
+    JSON.stringify({
+      turns: [{ steps: [{ do: "text", chunks: ["Working."] }, { do: "wait-cancel" }] }],
+    }),
+  )
+  const said = (notes) =>
+    notes.map((note) => note.params?.update?.content?.text).filter(Boolean)
+  for (const profile of ["claude", "codex"]) {
+    const agent = start(
+      profile,
+      profile === "codex" ? { CODEX_CONFIG: '{"model":"gpt-test"}' } : {},
+      "--scenario",
+      [scenario],
+    )
+    const init = await agent.request("initialize", { protocolVersion: 1 })
+    assert.equal(init.result._meta.steering.supported, true)
+    const opened = await agent.request("session/new", {
+      cwd: root,
+      mcpServers: [],
+      ...(profile === "claude"
+        ? { _meta: { claudeCode: { options: { model: "claude-test" } } } }
+        : {}),
+    })
+    assert.equal(opened.error, undefined, JSON.stringify(opened.error))
+    const { sessionId } = opened.result
+    const idle = await agent.request("_session/steering", {
+      sessionId,
+      prompt: [{ type: "text", text: "idle" }],
+    })
+    assert.deepEqual(
+      idle.result,
+      profile === "claude"
+        ? { outcome: "promptRequired", reason: "noRunningTurn" }
+        : { outcome: "startedNewTurn" },
+    )
+    const turn = agent.request("session/prompt", {
+      sessionId,
+      prompt: [{ type: "text", text: "go" }],
+    })
+    await sleep(100)
+    const steered = await agent.request("_session/steering", {
+      sessionId,
+      prompt: [{ type: "text", text: "also this" }],
+    })
+    assert.deepEqual(steered.result, { outcome: "injected" })
+    await sleep(100)
+    agent.notify("session/cancel", { sessionId })
+    const ended = await turn
+    assert.deepEqual(ended.result, { stopReason: "cancelled" })
+    assert.ok(said(ended.notes).includes("Steered: also this"))
+    const next = agent.request("session/prompt", {
+      sessionId,
+      prompt: [{ type: "text", text: "next" }],
+    })
+    await sleep(100)
+    agent.notify("session/cancel", { sessionId })
+    const after = said((await next).notes)
+    assert.equal(after.includes("After Stop: also this"), profile === "claude")
+    agent.child.stdin.end()
+    assert.equal(await exited(agent.child, 5000), true)
+  }
+  const opencode = start("opencode", {}, "--scenario", [scenario])
+  const init = await opencode.request("initialize", { protocolVersion: 1 })
+  assert.equal(init.result._meta.steering.supported, false)
+  opencode.child.stdin.end()
+})

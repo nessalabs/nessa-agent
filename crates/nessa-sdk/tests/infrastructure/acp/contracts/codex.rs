@@ -473,7 +473,7 @@ async fn codex_reporting_its_configuration_while_it_is_being_configured_is_not_a
 }
 
 #[tokio::test]
-async fn codex_steers_by_queue_although_its_adapter_offers_the_extension() {
+async fn codex_steers_natively_like_every_agent_that_offers_the_extension() {
     let _process_slot = process_test_slot().await;
     let (root, binding) = test_codex_binding("echo", 16);
     let opened = binding
@@ -481,19 +481,13 @@ async fn codex_steers_by_queue_although_its_adapter_offers_the_extension() {
         .await
         .unwrap();
     // The fixture advertises `_meta.steering.supported` because the pinned
-    // adapter does. What it does not implement is the contract that goes with
-    // it: a steer arriving with no live turn is answered by starting a turn of
-    // Codex's own, owned by no prompt this runtime sent, where the shared
-    // worker requires `promptRequired` and would read anything else as a
-    // protocol violation and tear the session down. The profile declines, so
-    // steering queues a prompt instead — see `codex_acp/sessions/profile.rs`.
     let capabilities = opened.session.operation_capabilities();
     assert!(capabilities.negotiated());
     assert_eq!(
         capabilities.incoming_elicitation(),
         IncomingElicitationCapability::Unsupported
     );
-    assert!(!capabilities.native_steering());
+    assert!(capabilities.native_steering());
     assert!(capabilities.session_resume());
     // The fixture saw `features.hooks: false` and `notify: []` in `CODEX_CONFIG`
     // before it wrote its pid. That request is a session override. Legacy

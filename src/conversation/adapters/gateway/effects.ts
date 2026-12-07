@@ -280,6 +280,7 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   // conversation that will never answer differently. A total map asks.
   agent_not_configured: "unavailable",
   agent_operation_failed: "unavailable",
+  steering_unconfirmed: "unavailable",
   // These two are arguably permanent — a gateway running no conversations, and
   // a conversation naming an agent this build cannot open — and "Nessa keeps
   // trying" is not quite true of either. `unavailable` is what they already got

@@ -138,6 +138,7 @@ const outcomes: Readonly<Record<ConversationErrorCode, Outcome>> = {
   [ConversationErrorCode.EnvironmentNotConfigured]: "failed",
   [ConversationErrorCode.EnvironmentUnavailable]: "failed",
   [ConversationErrorCode.AgentOperationFailed]: "failed",
+  [ConversationErrorCode.SteeringUnconfirmed]: "failed",
   [ConversationErrorCode.ImageInputUnsupported]: "failed",
   [ConversationErrorCode.AttachmentNotFound]: "failed",
   [ConversationErrorCode.AttachmentUnavailable]: "failed",

@@ -1819,20 +1819,29 @@ export async function noticeTakenBack(run, notice, how, failures) {
   if (!gone) failures.push(`the notice of a review ${how} was not taken back`)
 }
 
+/** A steer given to a running turn is answered by that turn: it is at rest once its host is. */
+function answered(view, turn) {
+  if (turn.status !== "injected") return ended(turn)
+  const host = view.messages.find((each) => each.executionId === turn.steeringTarget)
+  return host !== undefined && ended(host)
+}
+
 export async function atRest(run, ids) {
   const failures = []
   for (const conversationId of ids) {
     const { view } = await untilView(
       run,
       conversationId,
-      (current) => current.messages.every(ended) && current.pending.length === 0,
+      (current) =>
+        current.messages.every((each) => answered(current, each)) &&
+        current.pending.length === 0,
       60,
     )
     if (!view) {
       failures.push(`${conversationId} could not be read`)
       continue
     }
-    const running = view.messages.filter((each) => !ended(each))
+    const running = view.messages.filter((each) => !answered(view, each))
     if (running.length)
       failures.push(`${conversationId} still has ${running.length} turns at work`)
     for (const turn of view.messages) {

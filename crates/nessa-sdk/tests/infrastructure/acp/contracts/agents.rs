@@ -454,6 +454,180 @@ async fn explicit_turn_cancel_finishes_that_turn_and_keeps_the_provider_process(
     assert_gone(&root, "pid");
 }
 
+/// The person's view of MIDTURN-005..007 through the Agent: Stop after a
+/// Claude steer ends the turn cancelled and closes the agent, the next
+/// message runs on a fresh process, and nothing is owed to be sent again.
+#[tokio::test]
+async fn stop_after_a_steer_restarts_the_agent_and_owes_nothing() {
+    let _slot = process_test_slot().await;
+    let (root, provider) = test_acp_binding("steering-hold", 32);
+    let agent = attached_agent(
+        Arc::new(provider),
+        SessionManager::open(
+            None,
+            Arc::new(InMemoryStorage::new()),
+            std::sync::Arc::new(
+                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+            ),
+        )
+        .await
+        .unwrap(),
+    )
+    .await
+    .unwrap();
+    let mut events = agent.subscribe();
+    let first = agent
+        .enqueue(prompt("first"), Submitter::owner(close_action()))
+        .await
+        .unwrap();
+    timeout(Duration::from_secs(5), async {
+        loop {
+            let event = events.next().await.unwrap().unwrap();
+            if event.update() == &ExecutionUpdate::Message(MessageChunk::text("running:first")) {
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert!(matches!(
+        agent
+            .steer(prompt("joined"), Submitter::owner(close_action()))
+            .await
+            .unwrap(),
+        SteeringDelivery::Injected { target, .. } if target.as_str() == "first"
+    ));
+    agent
+        .cancel_turn(ExecutionId::new("first").unwrap())
+        .await
+        .unwrap();
+    assert_eq!(first.wait().await, Ok(ExecutionOutcome::Cancelled));
+    assert!(agent.owed_turns().await.is_empty());
+    let second = agent
+        .enqueue(prompt("second"), Submitter::owner(close_action()))
+        .await
+        .unwrap();
+    timeout(Duration::from_secs(10), async {
+        loop {
+            let event = events.next().await.unwrap().unwrap();
+            if event.execution_id().as_str() != "second" {
+                continue;
+            }
+            let update = event.update();
+            assert_ne!(
+                update,
+                &ExecutionUpdate::Message(MessageChunk::text("leaked:after-cancel"))
+            );
+            if update == &ExecutionUpdate::Message(MessageChunk::text("running:second")) {
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    let launches: Vec<u32> =
+        serde_json::from_slice(&std::fs::read(root.path().join("launches")).unwrap()).unwrap();
+    assert_eq!(launches.len(), 2);
+    agent
+        .cancel_turn(ExecutionId::new("second").unwrap())
+        .await
+        .unwrap();
+    assert_eq!(second.wait().await, Ok(ExecutionOutcome::Cancelled));
+    agent.close(close_action()).await.unwrap();
+    assert_gone(&root, "pid");
+}
+
+/// A steer the agent took after its turn ended is unconfirmed: never sent
+/// again, the agent restarts, and the next message runs once
+/// (MIDTURN-006, MIDTURN-007).
+#[tokio::test]
+async fn an_unconfirmed_steer_is_not_owed_and_the_next_message_runs_on_a_fresh_agent() {
+    let _slot = process_test_slot().await;
+    let (root, provider) = test_acp_binding("steering-late", 32);
+    let agent = attached_agent(
+        Arc::new(provider),
+        SessionManager::open(
+            None,
+            Arc::new(InMemoryStorage::new()),
+            std::sync::Arc::new(
+                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+            ),
+        )
+        .await
+        .unwrap(),
+    )
+    .await
+    .unwrap();
+    let mut events = agent.subscribe();
+    let first = agent
+        .enqueue(prompt("first"), Submitter::owner(close_action()))
+        .await
+        .unwrap();
+    timeout(Duration::from_secs(5), async {
+        loop {
+            let event = events.next().await.unwrap().unwrap();
+            if event.update() == &ExecutionUpdate::Message(MessageChunk::text("running:first")) {
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    let steered = timeout(
+        Duration::from_secs(10),
+        agent.steer(prompt("late"), Submitter::owner(close_action())),
+    )
+    .await
+    .expect("the steer settles");
+    match &steered {
+        Err(error) => assert!(
+            error_is(error, &AgentError::SteeringUnconfirmed),
+            "{error:?}"
+        ),
+        Ok(_) => panic!("a steer answered after its turn ended was confirmed"),
+    }
+    assert_eq!(
+        timeout(Duration::from_secs(10), first.wait())
+            .await
+            .expect("first settles"),
+        Ok(ExecutionOutcome::Completed)
+    );
+    assert!(agent.owed_turns().await.is_empty());
+    let second = agent
+        .enqueue(prompt("second"), Submitter::owner(close_action()))
+        .await
+        .unwrap();
+    timeout(Duration::from_secs(10), async {
+        loop {
+            let event = events.next().await.unwrap().unwrap();
+            if event.update() == &ExecutionUpdate::Message(MessageChunk::text("running:second")) {
+                break;
+            }
+        }
+    })
+    .await
+    .expect("the next message runs");
+    agent
+        .cancel_turn(ExecutionId::new("second").unwrap())
+        .await
+        .unwrap();
+    assert_eq!(second.wait().await, Ok(ExecutionOutcome::Cancelled));
+    let launches: Vec<u32> =
+        serde_json::from_slice(&std::fs::read(root.path().join("launches")).unwrap()).unwrap();
+    assert_eq!(launches.len(), 2);
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("steering-count")).unwrap(),
+        "1"
+    );
+    agent.close(close_action()).await.unwrap();
+    assert_gone(&root, "pid");
+}
+
+/// Whether `error`, or any failure it wraps, is `expected`.
+fn error_is(error: &AgentError, expected: &AgentError) -> bool {
+    error == expected || format!("{error:?}").contains(&format!("{expected:?}"))
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cancelled_generation_is_sealed_while_terminal_audit_is_pending() {
     let _slot = process_test_slot().await;
@@ -1286,4 +1460,80 @@ async fn claude_replaces_only_uninvoked_context_and_requires_resume_after_work()
         std::fs::read_to_string(root.path().join("new-session-count")).unwrap(),
         "2"
     );
+}
+
+/// A message queued behind a turn that owes a restart runs once that turn
+/// ends, on a fresh process: the restart ends the old process, not the
+/// queue (MIDTURN-003, MIDTURN-006).
+#[tokio::test]
+async fn a_message_queued_behind_a_turn_that_owes_a_restart_runs_on_a_fresh_agent() {
+    let _slot = process_test_slot().await;
+    let (root, provider) = test_acp_binding("steering-detached", 32);
+    let agent = attached_agent(
+        Arc::new(provider),
+        SessionManager::open(
+            None,
+            Arc::new(InMemoryStorage::new()),
+            std::sync::Arc::new(
+                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+            ),
+        )
+        .await
+        .unwrap(),
+    )
+    .await
+    .unwrap();
+    let mut events = agent.subscribe();
+    let running = |text: &'static str| ExecutionUpdate::Message(MessageChunk::text(text));
+    let first = agent
+        .enqueue(prompt("first"), Submitter::owner(close_action()))
+        .await
+        .unwrap();
+    timeout(Duration::from_secs(5), async {
+        while events.next().await.unwrap().unwrap().update() != &running("running:first") {}
+    })
+    .await
+    .unwrap();
+    let steered = timeout(
+        Duration::from_secs(10),
+        agent.steer(prompt("detached"), Submitter::owner(close_action())),
+    )
+    .await
+    .expect("the steer settles");
+    match &steered {
+        Err(error) => assert!(
+            error_is(error, &AgentError::SteeringUnconfirmed),
+            "{error:?}"
+        ),
+        Ok(_) => panic!("a steer the agent took outside its turn was confirmed"),
+    }
+    let second = agent
+        .enqueue(prompt("second"), Submitter::owner(close_action()))
+        .await
+        .unwrap();
+    agent
+        .cancel_turn(ExecutionId::new("first").unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        timeout(Duration::from_secs(10), first.wait())
+            .await
+            .expect("first settles"),
+        Ok(ExecutionOutcome::Cancelled)
+    );
+    timeout(Duration::from_secs(10), async {
+        while events.next().await.unwrap().unwrap().update() != &running("running:second") {}
+    })
+    .await
+    .expect("the queued message runs");
+    agent
+        .cancel_turn(ExecutionId::new("second").unwrap())
+        .await
+        .unwrap();
+    assert_eq!(second.wait().await, Ok(ExecutionOutcome::Cancelled));
+    assert!(agent.owed_turns().await.is_empty());
+    let launches: Vec<u32> =
+        serde_json::from_slice(&std::fs::read(root.path().join("launches")).unwrap()).unwrap();
+    assert_eq!(launches.len(), 2);
+    agent.close(close_action()).await.unwrap();
 }

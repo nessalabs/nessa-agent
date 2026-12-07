@@ -214,6 +214,10 @@ for line in sys.stdin:
         result(msg["id"], configs())
     elif method == "session/prompt":
         pending = msg["id"]
+        if mode == "steering-stall":
+            # The turn runs until it is stopped.
+            text("running")
+            continue
         if mode == "terminal-command":
             update(command_tool_call())
             # Terminal output arrives as deltas, one frame per chunk, and the
@@ -298,7 +302,11 @@ for line in sys.stdin:
             text(msg["params"]["prompt"][0]["text"])
         result(pending, {"stopReason": "end_turn"})
         pending = None
+    elif method == "_session/steering":
+        # steering-stall: the steer is never answered.
+        (root / "steering-observed").write_text("yes")
     elif method == "session/cancel":
+        (root / "cancel-observed").write_text("yes")
         if pending is not None:
             result(pending, {"stopReason": "cancelled"})
             pending = None

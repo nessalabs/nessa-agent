@@ -103,6 +103,7 @@ impl AgentError {
                 | Self::UnknownApp(_)
                 | Self::MessageTooLarge { .. }
                 | Self::Busy
+                | Self::SteeringUnconfirmed
                 | Self::ApprovalModeChanged
                 | Self::Closed
                 | Self::StalePermission

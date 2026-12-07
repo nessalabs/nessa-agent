@@ -223,6 +223,8 @@ export function rejectedBeforeDispatch(code: ConversationErrorCode): boolean {
     // command that was never saved.
     case ConversationErrorCode.UnavailableAfterSave:
       return false
+    case ConversationErrorCode.SteeringUnconfirmed:
+      return false
     case ConversationErrorCode.StalePermission:
     case ConversationErrorCode.AgentOperationFailed:
     case ConversationErrorCode.AttachmentCapacity:

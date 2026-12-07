@@ -2529,6 +2529,54 @@ describe("writes", () => {
     ])
   })
 
+  it("MIDTURN-002: a message typed while another waits is queued behind it, never steered ahead", async () => {
+    const { gateway, source } = started()
+    gateway.views.set(
+      conversationA,
+      view(conversationA, {
+        messages: [running(), { ...running("waiting"), status: "queued" as const }],
+      }),
+    )
+    await source.transcript(conversationA)
+    await flush()
+    await source.send({
+      sessionId: conversationA,
+      messageId: "later",
+      text: "later",
+      model,
+      initiator: "person",
+    })
+    const sent = gateway.calls.filter((call) => call.method === "send")
+    expect(sent.map((call) => call.args[4])).toEqual([
+      { executionId: "later", requestId: expect.any(String) },
+    ])
+  })
+
+  it("MIDTURN-002: a message typed while the turn runs is sent into it; one typed while nothing runs is queued", async () => {
+    const { gateway, source } = started()
+    gateway.views.set(conversationA, view(conversationA, { messages: [running()] }))
+    gateway.views.set(
+      conversationB,
+      view(conversationB, { messages: [{ ...running(), status: "completed" as const }] }),
+    )
+    await source.transcript(conversationA)
+    await source.transcript(conversationB)
+    await flush()
+    for (const sessionId of [conversationA, conversationB])
+      await source.send({
+        sessionId,
+        messageId: sessionId,
+        text: "also",
+        model,
+        initiator: "person",
+      })
+    const sent = gateway.calls.filter((call) => call.method === "send")
+    expect(sent.map((call) => call.args[4])).toEqual([
+      { executionId: conversationA, requestId: expect.any(String), mode: "steering" },
+      { executionId: conversationB, requestId: expect.any(String) },
+    ])
+  })
+
   it("W1: a first message's images go into its conversation before the message, which names what it holds", async () => {
     const { gateway, source } = started()
     const bytes = new Uint8Array([1, 2, 3])

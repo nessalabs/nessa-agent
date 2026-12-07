@@ -293,6 +293,13 @@ pub enum AgentError {
     ApprovalModeChanged,
     /// The operation was locally cancelled or its provider context disconnected; cleanup is a separate fact.
     Closed,
+    /// A message steered into a running turn may have reached the agent outside
+    /// any turn this runtime holds: the agent started a turn of its own with
+    /// it, accepted it after its turn had ended, did not answer in time, or the
+    /// turn was stopped before it answered. It is never sent again, since the
+    /// agent may already hold it, and the binding restarts the agent before
+    /// its next prompt (design/features/agents/mid-turn-input.md, MIDTURN-007).
+    SteeringUnconfirmed,
     /// The review is no longer pending or the execution/review/option correlation was rejected.
     StalePermission,
     /// The adapter received a representation inconsistent with its protocol contract.
@@ -440,6 +447,7 @@ impl AgentError {
             | Self::ImageInputRefused(_)
             | Self::MessageTooLarge { .. }
             | Self::Busy
+            | Self::SteeringUnconfirmed
             | Self::ApprovalModeChanged
             | Self::StalePermission
             | Self::AuthenticationRequired { .. }

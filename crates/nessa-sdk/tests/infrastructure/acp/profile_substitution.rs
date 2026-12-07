@@ -130,6 +130,9 @@ pub(crate) struct TestAcpProfile {
     pub(crate) reject_session: bool,
 }
 impl AcpProfile for TestAcpProfile {
+    fn steer_outlives_cancel(&self) -> bool {
+        false
+    }
     fn errors(&self) -> &'static dyn crate::infrastructure::acp::wire::ErrorReading {
         &crate::infrastructure::acp::wire::StandardAcp
     }
@@ -196,6 +199,9 @@ struct PinnedProfile {
     modes: Arc<Mutex<Vec<bool>>>,
 }
 impl AcpProfile for PinnedProfile {
+    fn steer_outlives_cancel(&self) -> bool {
+        false
+    }
     fn errors(&self) -> &'static dyn crate::infrastructure::acp::wire::ErrorReading {
         &crate::infrastructure::acp::wire::StandardAcp
     }
@@ -258,6 +264,9 @@ impl ProvenStopProfile {
     }
 }
 impl AcpProfile for ProvenStopProfile {
+    fn steer_outlives_cancel(&self) -> bool {
+        false
+    }
     fn errors(&self) -> &'static dyn crate::infrastructure::acp::wire::ErrorReading {
         &crate::infrastructure::acp::wire::StandardAcp
     }
@@ -1374,6 +1383,9 @@ struct GatedReadyProfile {
     gate: Arc<ReadinessGate>,
 }
 impl AcpProfile for GatedReadyProfile {
+    fn steer_outlives_cancel(&self) -> bool {
+        false
+    }
     fn errors(&self) -> &'static dyn crate::infrastructure::acp::wire::ErrorReading {
         &crate::infrastructure::acp::wire::StandardAcp
     }

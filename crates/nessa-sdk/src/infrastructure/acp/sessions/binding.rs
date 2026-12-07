@@ -1148,7 +1148,7 @@ impl<P: AcpProfile + Clone + Sync> ProviderSessionBackend for AcpSession<P> {
             started();
             receiver.await.unwrap_or_else(|_| {
                 Err(ProviderOperationFailure::new(
-                    AgentError::Closed,
+                    AgentError::SteeringUnconfirmed,
                     ProviderSessionState::CleanupRequired,
                 ))
             })

@@ -101,6 +101,7 @@ import {
   configOptions,
   initialOptions,
   initializeResult,
+  STEERS,
   KIRO_AGENTS,
   kiroSession,
   recordedArguments,
@@ -586,6 +587,40 @@ const handlers = {
 
   "session/prompt": async (params) =>
     scenario ? scenarioTurn(params) : recordedTurn(params),
+
+  "_session/steering": (params) => steer(params),
+}
+
+/**
+ * A message sent into the running turn, as the harness's adapter takes it.
+ * Running: it is injected, and the turn says it read it. Idle: Claude's
+ * adapter asks for a prompt; Codex's starts a turn of its own that no prompt
+ * owns. Claude Code keeps a message it took while a cancel was on its way:
+ * the next prompt of the session says it first.
+ */
+function steer({ sessionId, prompt: blocks }) {
+  if (!STEERS.has(agent)) throw new Error(`${agent} does not steer`)
+  const session = sessionOf(sessionId)
+  const text = promptText(blocks)
+  const say = (words) =>
+    send({
+      method: "session/update",
+      params: {
+        sessionId,
+        update: {
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: words },
+        },
+      },
+    })
+  if (!session.prompt) {
+    if (agent === "claude") return { outcome: "promptRequired", reason: "noRunningTurn" }
+    setImmediate(() => say(`Detached: ${text}`))
+    return { outcome: "startedNewTurn" }
+  }
+  session.prompt.steered = [...(session.prompt.steered ?? []), text]
+  setImmediate(() => say(`Steered: ${text}`))
+  return { outcome: "injected" }
 }
 
 /**
@@ -752,6 +787,12 @@ async function scenarioTurn({ sessionId, prompt: blocks }) {
   const calls = new Map()
   const update = (frame) =>
     send({ method: "session/update", params: { sessionId, update: frame } })
+  for (const leaked of session.leaked ?? [])
+    update({
+      sessionUpdate: "agent_message_chunk",
+      content: { type: "text", text: `After Stop: ${leaked}` },
+    })
+  session.leaked = undefined
   try {
     recordNativePrompt(sessionId, session)
     const outcome = await runSteps(matched.steps, {
@@ -908,6 +949,8 @@ createInterface({ input: process.stdin })
     if (message.method === "session/cancel") {
       const prompt = sessions.get(message.params?.sessionId)?.prompt
       if (prompt) {
+        if (agent === "claude" && prompt.steered?.length)
+          sessions.get(message.params.sessionId).leaked = prompt.steered
         prompt.cancelled = true
         const waiting = prompt.waiters ?? []
         prompt.waiters = []

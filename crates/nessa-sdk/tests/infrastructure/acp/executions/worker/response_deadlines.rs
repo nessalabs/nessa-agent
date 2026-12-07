@@ -110,6 +110,10 @@ async fn blocked_worker(
         }),
         observed_rate_limit: Default::default(),
         steering: None,
+        abandoned_steering: Vec::new(),
+        steered: false,
+        close_for_stop: false,
+        detached_turn: false,
         steering_supported: false,
         agent_accepts_images: false,
         permission_authority: PermissionAuthoritySource::default(),
@@ -160,6 +164,7 @@ async fn live_nested_responses_observe_earliest_execution_or_steering_deadline()
             let (reply, _) = oneshot::channel();
             worker.steering = Some(PendingSteering {
                 id: 2,
+                target: ExecutionId::new("context-turn").unwrap(),
                 reply,
                 deadline: if steering_first { soon } else { later },
             });
@@ -379,6 +384,7 @@ async fn shutdown_grace_preserves_explicit_cause_past_old_steering_deadline() {
     let (reply, _) = oneshot::channel();
     worker.steering = Some(PendingSteering {
         id: 2,
+        target: ExecutionId::new("context-turn").unwrap(),
         reply,
         deadline: began + Duration::from_millis(5),
     });

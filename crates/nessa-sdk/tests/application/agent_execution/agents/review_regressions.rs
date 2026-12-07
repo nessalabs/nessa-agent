@@ -2471,7 +2471,7 @@ async fn failure_and_explicit_close_share_cleanup_while_native_steering_is_waiti
             .unwrap()
             .unwrap();
         assert!(
-            matches!(delivery, Err(AgentError::Closed)),
+            matches!(delivery, Err(AgentError::SteeringUnconfirmed)),
             "uncertain delivery must not become a queued fallback"
         );
         assert_eq!(backend.closes.load(Ordering::SeqCst), 1);
@@ -2511,7 +2511,7 @@ async fn failure_and_explicit_close_share_cleanup_while_native_steering_is_waiti
         assert_eq!(*backend.close_requests.lock().unwrap(), vec![expected]);
         assert_eq!(
             storage.snapshot().invocations[1].result,
-            Some(Err(AgentError::Closed))
+            Some(Err(AgentError::SteeringUnconfirmed))
         );
         assert_eq!(backend.executions.load(Ordering::SeqCst), 1);
         drop(control_release);

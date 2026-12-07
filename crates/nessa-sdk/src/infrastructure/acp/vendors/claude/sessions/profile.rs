@@ -150,11 +150,11 @@ impl AcpProfile for ClaudeProfile {
             .collect();
         self
     }
-    fn supports_steering(&self, initialize: &Value) -> bool {
-        initialize
-            .pointer("/_meta/steering/supported")
-            .and_then(Value::as_bool)
-            == Some(true)
+    /// claude-agent-acp pushes a steered message onto the agent's input
+    /// queue. A cancel ends the turn but leaves that queue, so the message
+    /// can run after the cancelled turn has answered (seen on 0.76.0).
+    fn steer_outlives_cancel(&self) -> bool {
+        true
     }
 
     fn capture_native_hooks(&mut self) {
