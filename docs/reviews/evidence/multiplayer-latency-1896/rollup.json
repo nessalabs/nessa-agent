@@ -1,0 +1,394 @@
+{
+  "complete": true,
+  "harness": "085c463001f67835e8471f33e09add404f5490c7",
+  "results": [
+    {
+      "name": "baseline",
+      "route": "owner",
+      "binaryRevision": "a79f734314be06bf5eeefe731a4954d01fd627f5",
+      "binarySha256": "501713d6f9a91e232e3b6be83e93aef8d6ea140103de7fe74bbbb96b20b8393c",
+      "complete": true,
+      "planned": 1000,
+      "samples": 1000,
+      "missesAt5s": 0,
+      "withinTarget": 995,
+      "targetMs": 350,
+      "p50": 203.3869374999922,
+      "p95": 265.3843110000089,
+      "p99": 301.0926179999951,
+      "maxClockUncertaintyMs": 1.7382249999973283,
+      "localEchoMs": {
+        "n": 1000,
+        "p50": 108.89999999999418,
+        "p95": 168.79999999999563,
+        "p99": 194.40000000000873
+      },
+      "originObservedMs": {
+        "n": 1000,
+        "p50": 34.80975949999993,
+        "p95": 43.464265999995405,
+        "p99": 52.91618649999873
+      },
+      "durableApplyMs": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "p99": null
+      },
+      "applyObservationToPaintMs": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "p99": null
+      },
+      "shards": [
+        {
+          "shard": 1,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 0,
+          "withinTarget": 195,
+          "targetMs": 350,
+          "p50": 208.94074900001578,
+          "p95": 278.7678125000093,
+          "p99": 414.8336840000047
+        },
+        {
+          "shard": 2,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 0,
+          "withinTarget": 200,
+          "targetMs": 350,
+          "p50": 199.34078499999305,
+          "p95": 254.00244500000554,
+          "p99": 276.8643849999935
+        },
+        {
+          "shard": 3,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 0,
+          "withinTarget": 200,
+          "targetMs": 350,
+          "p50": 206.26204150000558,
+          "p95": 267.6521129999892,
+          "p99": 307.9386475000065
+        },
+        {
+          "shard": 4,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 0,
+          "withinTarget": 200,
+          "targetMs": 350,
+          "p50": 205.8006260000111,
+          "p95": 262.85758599999826,
+          "p99": 286.17176550000295
+        },
+        {
+          "shard": 5,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 0,
+          "withinTarget": 200,
+          "targetMs": 350,
+          "p50": 187.12108050000825,
+          "p95": 237.2792014999941,
+          "p99": 256.59977799999615
+        }
+      ]
+    },
+    {
+      "name": "baseline",
+      "route": "retained",
+      "binaryRevision": "a79f734314be06bf5eeefe731a4954d01fd627f5",
+      "binarySha256": "501713d6f9a91e232e3b6be83e93aef8d6ea140103de7fe74bbbb96b20b8393c",
+      "complete": true,
+      "planned": 1000,
+      "samples": 1000,
+      "missesAt5s": 1000,
+      "withinTarget": 0,
+      "targetMs": 500,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "maxClockUncertaintyMs": 1.4328404999978375,
+      "localEchoMs": {
+        "n": 1000,
+        "p50": 100.40000000002328,
+        "p95": 158.10000000003492,
+        "p99": 204.5
+      },
+      "originObservedMs": {
+        "n": 1000,
+        "p50": 36.69357200001832,
+        "p95": 47.76995899993926,
+        "p99": 126.16354149987455
+      },
+      "durableApplyMs": {
+        "n": 1000,
+        "p50": 807.2850669999607,
+        "p95": 1235.7002395000309,
+        "p99": 1287.8996270000935
+      },
+      "applyObservationToPaintMs": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "p99": null
+      },
+      "shards": [
+        {
+          "shard": 1,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 200,
+          "withinTarget": 0,
+          "targetMs": 500,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        },
+        {
+          "shard": 2,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 200,
+          "withinTarget": 0,
+          "targetMs": 500,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        },
+        {
+          "shard": 3,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 200,
+          "withinTarget": 0,
+          "targetMs": 500,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        },
+        {
+          "shard": 4,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 200,
+          "withinTarget": 0,
+          "targetMs": 500,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        },
+        {
+          "shard": 5,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 200,
+          "withinTarget": 0,
+          "targetMs": 500,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        }
+      ]
+    },
+    {
+      "name": "candidate",
+      "route": "owner",
+      "binaryRevision": "2075451e03ebe054a3b6d2520cf4b5c1afbe8268",
+      "binarySha256": "be50f0951236ddbf017451d043d542272ecda5ece7f03c82d4828fad625ac306",
+      "complete": true,
+      "planned": 1000,
+      "samples": 1000,
+      "missesAt5s": 0,
+      "withinTarget": 993,
+      "targetMs": 350,
+      "p50": 201.85980449996714,
+      "p95": 264.252794,
+      "p99": 314.5377254999912,
+      "maxClockUncertaintyMs": 1.4228559999974095,
+      "localEchoMs": {
+        "n": 1000,
+        "p50": 109.39999999999418,
+        "p95": 176.10000000000582,
+        "p99": 195
+      },
+      "originObservedMs": {
+        "n": 1000,
+        "p50": 33.979204999996,
+        "p95": 40.62797500001034,
+        "p99": 66.53302350000013
+      },
+      "durableApplyMs": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "p99": null
+      },
+      "applyObservationToPaintMs": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "p99": null
+      },
+      "shards": [
+        {
+          "shard": 1,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 0,
+          "withinTarget": 195,
+          "targetMs": 350,
+          "p50": 204.0243789999804,
+          "p95": 279.1757734999992,
+          "p99": 423.72900399996433
+        },
+        {
+          "shard": 2,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 0,
+          "withinTarget": 200,
+          "targetMs": 350,
+          "p50": 197.4484150000062,
+          "p95": 241.60709000000497,
+          "p99": 266.06959499999357
+        },
+        {
+          "shard": 3,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 0,
+          "withinTarget": 200,
+          "targetMs": 350,
+          "p50": 203.97395499999402,
+          "p95": 264.252794,
+          "p99": 288.32538550002937
+        },
+        {
+          "shard": 4,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 0,
+          "withinTarget": 199,
+          "targetMs": 350,
+          "p50": 208.23030799999833,
+          "p95": 264.56649599997036,
+          "p99": 294.7128679999587
+        },
+        {
+          "shard": 5,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 0,
+          "withinTarget": 199,
+          "targetMs": 350,
+          "p50": 188.9684495000256,
+          "p95": 245.33943799999543,
+          "p99": 290.23734449996846
+        }
+      ]
+    },
+    {
+      "name": "candidate",
+      "route": "retained",
+      "binaryRevision": "2075451e03ebe054a3b6d2520cf4b5c1afbe8268",
+      "binarySha256": "be50f0951236ddbf017451d043d542272ecda5ece7f03c82d4828fad625ac306",
+      "complete": true,
+      "planned": 1000,
+      "samples": 1000,
+      "missesAt5s": 0,
+      "withinTarget": 4,
+      "targetMs": 500,
+      "p50": 1286.596670500061,
+      "p95": 1366.1756424999912,
+      "p99": 1404.8353399999323,
+      "maxClockUncertaintyMs": 1.1621015000055195,
+      "localEchoMs": {
+        "n": 1000,
+        "p50": 105.30000000004657,
+        "p95": 165.19999999995343,
+        "p99": 182.89999999990687
+      },
+      "originObservedMs": {
+        "n": 1000,
+        "p50": 35.881030500051565,
+        "p95": 40.9745254998561,
+        "p99": 58.211348500000895
+      },
+      "durableApplyMs": {
+        "n": 1000,
+        "p50": 1174.9373254999518,
+        "p95": 1241.7397829999682,
+        "p99": 1264.7792790000967
+      },
+      "applyObservationToPaintMs": {
+        "n": 1000,
+        "p50": 109.85144199995557,
+        "p95": 168.11593399997219,
+        "p99": 196.832052999991
+      },
+      "shards": [
+        {
+          "shard": 1,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 0,
+          "withinTarget": 0,
+          "targetMs": 500,
+          "p50": 1290.6672549999785,
+          "p95": 1362.9133954997524,
+          "p99": 1391.5053999999072
+        },
+        {
+          "shard": 2,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 0,
+          "withinTarget": 1,
+          "targetMs": 500,
+          "p50": 1293.9017349997303,
+          "p95": 1366.5387400001637,
+          "p99": 1394.5241300000343
+        },
+        {
+          "shard": 3,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 0,
+          "withinTarget": 2,
+          "targetMs": 500,
+          "p50": 1279.7116574997199,
+          "p95": 1375.7773419998412,
+          "p99": 1397.6118400002597
+        },
+        {
+          "shard": 4,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 0,
+          "withinTarget": 0,
+          "targetMs": 500,
+          "p50": 1273.863488999952,
+          "p95": 1362.615118999951,
+          "p99": 1412.5677390000492
+        },
+        {
+          "shard": 5,
+          "complete": true,
+          "samples": 200,
+          "missesAt5s": 0,
+          "withinTarget": 1,
+          "targetMs": 500,
+          "p50": 1289.682303000067,
+          "p95": 1354.0909735000168,
+          "p99": 1415.7337710001739
+        }
+      ]
+    }
+  ]
+}
