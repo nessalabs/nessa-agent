@@ -228,13 +228,13 @@ Every person or system action commits one intent in that same store transaction,
 | Forget, or resume turned off or on | The settings or the file change, the audit, and the intent, done true, with that person. | None. | There is no later writer who could substitute another initiator. |
 | Shell reports a command, resume on | The file and the audit, or neither. | None. The helper did not store the command. | A failed commit leaves the row without a saved command. |
 | Shell reports a command, resume off | Nothing. | None. | The report is ignored. |
-| Rename | The target title, that person's audit, and a title intent. | Tell the helper the committed title. The caller waits off the lane. | The intent is cleared when the helper holds that title. |
+| Rename | The target title, that person's audit, and a title intent. Refused while a close intent is open: that intent stays, and nothing is written. | Tell the helper the committed title. The caller waits off the lane. | The intent is cleared when the helper holds that title. |
 | Rename, outcome unknown | The same intent. The committed title stays. | None further. | The next inventory tells the helper the committed title. |
 | Rename, the commit fails | Nothing. The previous title stays. | None. | No audit, and the helper is not told. |
 
 ### A dumb reader
 
-The helper reader forwards every raw frame, untouched and in arrival order, into the enqueue. It does not look a session up, choose a destination, or drop a frame. The enqueue keeps that order. Output for one session is capped; further output is dropped and one saturation mark takes its place until those bytes drain. A lifecycle or control frame is never dropped. Each frame carries the link epoch it arrived on, and the lane checks that epoch when it applies the frame. The lane applies inventory, and the bind it defers, before the next frame. An exit that arrived after the inventory therefore sees the row. Waiting for the helper to become ready, or for an open, a close, or a rename to be acknowledged, is not an input. Those waits run on the caller or on the restore thread. No lock is held across a wait on the lane.
+The helper reader forwards every raw frame, untouched and in arrival order, into the enqueue. It does not look a session up, choose a destination, or drop a frame. The enqueue keeps that order. Output for one session is capped; further output is dropped, and each view that lost output is marked for a redraw until those bytes drain. A lifecycle or control frame is never dropped. Each frame carries the link epoch it arrived on, and the lane checks that epoch when it applies the frame. The lane applies inventory, and the bind it defers, before the next frame. An exit that arrived after the inventory therefore sees the row. Waiting for the helper to become ready, or for an open, a close, or a rename to be acknowledged, is not an input. Those waits run on the caller or on the restore thread. No lock is held across a wait on the lane.
 
 ### Resume and intent states
 
@@ -248,11 +248,21 @@ The helper reader forwards every raw frame, untouched and in arrival order, into
 | File present | The person closes, and the helper refuses | File present, no intent | No audit. |
 | Resume on, files present | The person turns resume off | Settings off, files gone | One commit. The audits name that person. A reconnect has nothing to reconcile with a helper. |
 | Inventory arriving, then an exit | The lane | The row is bound, then the exit is applied | The reader did not drop the exit for lack of a row. |
+| File present, close intent open | The person renames | Close intent unchanged. The rename is refused | The close is not replaced by a title. Reconnect still retries the kill. A later exit keeps that person. |
 | File present | The person renames, and the helper accepts | File holds the new title, no title intent | The intent and the audit were written before the helper was told. |
 | File present | The person renames, and the outcome is unknown | File holds the new title, title intent still open | The next inventory tells the helper the committed title. Nothing is renamed back. |
 | File present | The person renames, and the commit fails | File holds the previous title | The helper was not told. |
 | No row, file present | This server adopts the helper's session | The row's saved record is the file | A later rename writes that file. A title the helper does not hold is an open intent. |
 | Resume on, file present, row absent | Restoration opens the program | The open's result is a lane job | The resume lock was not held while the open waited. Callbacks during the open wait until that job. |
+
+One terminal has one intent. A close is terminal.
+
+| From | To | Result |
+| --- | --- | --- |
+| none | Title | Allowed. The rename commits the title and the title intent. |
+| none | Forget | Allowed. The close commits the person's intent before the kill. |
+| Title | Forget | Allowed. A close replaces an unresolved title. |
+| Forget | any other intent | Refused. The close stays until that close completes or is refused. |
 
 ### Invariants of this record
 
@@ -265,6 +275,7 @@ The helper reader forwards every raw frame, untouched and in arrival order, into
 | A frame is applied on the link it arrived on. | A frame from the socket that dropped, applied because the lane read the replacement's epoch. |
 | Output queued for one session is bounded. Lifecycle and control frames are not dropped. | A noisy session growing the lane queue without a bound, or a dropped exit, ready, or close. |
 | Adopting a retained session loads its saved record from the gateway store. | A later rename that skips the file and the audit because the row remembered no record. |
+| A close intent is terminal. None may become a title or a close, a title may become a close, and a close is not replaced by any other intent. | A rename after an unknown close that stores a title intent, so reconnect stops retrying the kill and the exit is audited as the gateway. |
 | One commit writes the settings, the files, and the audit, or it writes none of them. | A disable that deleted the files and then lost the person's audit. A failed save that left a discoverable command. |
 
 ### Alternatives, and why they lose
@@ -919,4 +930,4 @@ list, a pump that has ended, the order of a resume notification
 against its record, or a startup snapshot adopted a second time. The
 helper tests are that evidence.
 
-Also try to falsify the lane rule: a lane job that waits for a helper reply, including a compensating rename or a restoration open; a resume lock held across that wait; a frame applied under the link epoch current at apply time rather than the epoch it arrived on; an unbounded reader-to-lane output queue; and an adopted session whose saved record was not loaded, so a later rename writes no file and no audit. `TerminalRecord.tla` checks the title intent: owing a title means the person's audit was written with it. `PersonAuditHeld` checks that an exit does not replace the audit written with a person's close. `TerminalHub::settle_saved` is the only removal of a saved record on an exit, an inventory exit, a thread end, or a close completion. It reads the pending close inside the resume lock and keeps that person's cause and initiator. A saved write, including a rename, reads the current file inside that same lock, and writes nothing back when resume is off or the file is already gone. `TerminalHub::close_in` writes the forget under the resume lock, drops that lock, runs `close_session` off the lane, and removes the row in a lane job. A caller that is already the lane hands that sequence to `terminal-close` and does not wait. `refuse_wait` checks the lane thread in every build: it panics in a debug or test build and returns `Unavailable` in a release build, so the check does not compile out.
+Also try to falsify the lane rule: a lane job that waits for a helper reply, including a compensating rename or a restoration open; a resume lock held across that wait; a frame applied under the link epoch current at apply time rather than the epoch it arrived on; an unbounded reader-to-lane output queue; and an adopted session whose saved record was not loaded, so a later rename writes no file and no audit. `TerminalRecord.tla` checks the title intent: owing a title means the person's audit was written with it. `PersonAuditHeld` checks that an exit does not replace the audit written with a person's close. `CloseDominates` checks that a close intent is not replaced by a title. Output past the session cap marks every view that lost bytes, not only the first. `TerminalHub::settle_saved` is the only removal of a saved record on an exit, an inventory exit, a thread end, or a close completion. It reads the pending close inside the resume lock and keeps that person's cause and initiator. A saved write, including a rename, reads the current file inside that same lock, and writes nothing back when resume is off or the file is already gone. `TerminalHub::close_in` writes the forget under the resume lock, drops that lock, runs `close_session` off the lane, and removes the row in a lane job. A caller that is already the lane hands that sequence to `terminal-close` and does not wait. `refuse_wait` checks the lane thread in every build: it panics in a debug or test build and returns `Unavailable` in a release build, so the check does not compile out.

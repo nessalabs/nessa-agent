@@ -758,6 +758,16 @@ export const probes = [
   },
   {
     document: "desktop-terminal-record",
+    name: "Replace a close intent with a title",
+    expectedRules: ["CloseDominates"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ pending = "none"\n  /\\ title = "same"',
+        '/\\ pending \\in {"none", "person"}\n  /\\ title = "same"',
+      ),
+  },
+  {
+    document: "desktop-terminal-record",
     name: "Owe a title without the person's audit",
     expectedRules: ["TitleIntent"],
     mutate: (spec) =>

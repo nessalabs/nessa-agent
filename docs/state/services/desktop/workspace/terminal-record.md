@@ -25,10 +25,10 @@ stateDiagram-v2
     Applying --> Idle: commit succeeded, or the commit failed and the record is unchanged
 ```
 
-An exit noted while inventory is the current input stays queued. The lane binds the row, then the exit marks it ended. A close writes that person's intent before the shell is killed. The audit at completion uses that initiator. An unknown outcome leaves the intent, and a later exit frame or an exited inventory row reads that intent inside the resume lock instead of substituting the helper. A write of a saved record reads the file inside that same lock and does not put a record back after resume is off or the file is gone.
+An exit noted while inventory is the current input stays queued. The lane binds the row, then the exit marks it ended. A close writes that person's intent before the shell is killed. The audit at completion uses that initiator. An unknown outcome leaves the intent, and a later exit frame or an exited inventory row reads that intent inside the resume lock instead of substituting the helper. A rename while that close is unresolved is refused in the same lock, and the close intent stays. A write of a saved record reads the file inside that same lock and does not put a record back after resume is off or the file is gone. Output past the session cap is dropped, and every view that lost output is marked for a redraw.
 
 ## Model coverage
 
-One terminal. The model checks that an exit is not applied before the row is bound, that a person's close is audited as that person because the intent wrote the initiator before completion, that an exit does not replace that audit, and that a title the helper still owes was audited as that person when the intent was written.
+One terminal. The model checks that an exit is not applied before the row is bound, that a person's close is audited as that person because the intent wrote the initiator before completion, that an exit does not replace that audit, that a title the helper still owes was audited as that person when the intent was written, and that a close intent is not replaced by a title.
 
 Not modelled: more than one terminal, the helper process itself ([supervised terminal helper](terminal-helper.md)), or frame budgets. The helper keeps no saved-command revision, so the explicit-forget revision gap does not remain. Safety only. No progress claim. The gateway tests of the lane are the execution evidence; this model is not.

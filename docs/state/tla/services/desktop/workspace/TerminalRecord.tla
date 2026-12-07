@@ -5,7 +5,8 @@
 \* An exit observed while inventory is the current input stays queued.
 \* A title intent is the committed title, audited as the person, before the helper.
 \* The negative controls drop the exit, audit a close as the helper, owe a
-\* title without that person's audit, or let an exit replace the person's audit.
+\* title without that person's audit, let an exit replace the person's audit,
+\* or replace a close intent with a title.
 EXTENDS Naturals
 
 VARIABLES step, bound, life, pending, audit, noted, title, person
@@ -41,6 +42,7 @@ FinishInventory ==
   /\ UNCHANGED <<pending, audit, noted, title, person>>
 
 ApplyExit ==
+  /\ ~(life = "absent" /\ pending = "none")
   /\ step = 2
   /\ noted = "queued"
   /\ bound
@@ -50,11 +52,23 @@ ApplyExit ==
   /\ pending' = "none"
   /\ UNCHANGED <<step, bound, title, person>>
 
+\* The close already removed the record. The later exit is consumed and
+\* does not rewrite the audit that close wrote.
+ApplySettledExit ==
+  /\ step = 2
+  /\ noted = "queued"
+  /\ bound
+  /\ life = "absent"
+  /\ pending = "none"
+  /\ noted' = "applied"
+  /\ life' = "ended"
+  /\ UNCHANGED <<step, bound, pending, audit, title, person>>
+
 \* The intent and the audit are the same write, before the shell is killed.
 WriteIntent ==
   /\ step = 2
   /\ life = "running"
-  /\ pending = "none"
+  /\ pending \in {"none", "title"}
   /\ pending' = "person"
   /\ audit' = "person"
   /\ person' = TRUE
@@ -71,22 +85,27 @@ SettleClose ==
 WriteTitle ==
   /\ step = 2
   /\ life = "running"
+  /\ pending = "none"
   /\ title = "same"
   /\ title' = "owed"
   /\ audit' = "person"
-  /\ UNCHANGED <<step, bound, life, pending, noted, person>>
+  /\ pending' = "title"
+  /\ UNCHANGED <<step, bound, life, noted, person>>
 
 \* The helper now holds the committed title. The audit is not rewritten.
 SettleTitle ==
   /\ title = "owed"
+  /\ pending = "title"
   /\ title' = "same"
-  /\ UNCHANGED <<step, bound, life, pending, audit, noted, person>>
+  /\ pending' = "none"
+  /\ UNCHANGED <<step, bound, life, audit, noted, person>>
 
 Next ==
   \/ BeginInventory
   \/ NoteExit
   \/ FinishInventory
   \/ ApplyExit
+  \/ ApplySettledExit
   \/ WriteIntent
   \/ SettleClose
   \/ WriteTitle
@@ -98,7 +117,7 @@ TypeOK ==
   /\ step \in 0..2
   /\ bound \in BOOLEAN
   /\ life \in {"absent", "running", "ended"}
-  /\ pending \in {"none", "person"}
+  /\ pending \in {"none", "person", "title"}
   /\ audit \in {"none", "person", "helper"}
   /\ noted \in {"none", "queued", "applied"}
   /\ title \in {"same", "owed"}
@@ -123,5 +142,10 @@ TitleIntent ==
 \* written with the close intent. It is not replaced by the helper.
 PersonAuditHeld ==
   person => audit = "person"
+
+\* A close is not replaced by a title. Once written, the open intent is
+\* that close until the close completes.
+CloseDominates ==
+  person => pending \in {"person", "none"}
 
 =============================================================================

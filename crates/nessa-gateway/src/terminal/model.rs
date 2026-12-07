@@ -192,6 +192,8 @@ pub enum TerminalError {
     Storage(String),
     /// The helper refused the change, or the wait ended while it was still there.
     Refused,
+    /// A close is unresolved, so this change does not replace it.
+    Closing,
     /// The helper went away after the change was sent. Whether it landed is unknown.
     Unknown,
 }

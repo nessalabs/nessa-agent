@@ -546,7 +546,7 @@ impl TerminalHub {
     }
 
     fn clear_pending(&self, resume: &Resume, id: &str) {
-        let pending = resume.pending_replacing(id, None);
+        let pending = resume.pending_cleared(id);
         let _ = resume.commit(ResumeWrite {
             settings: None,
             phase: None,
@@ -599,7 +599,9 @@ impl TerminalHub {
             .file_generation(id)
             .is_some_and(|file| !save_still_applies(file, generation))
         {
-            self.clear_pending(resume, id);
+            if matches!(resume.pending_of(id), Some(ResumePending::Save { .. })) {
+                self.clear_pending(resume, id);
+            }
             return;
         }
         if !resume.settings().enabled || matches!(resume.phase(), ResumePhase::Off) {

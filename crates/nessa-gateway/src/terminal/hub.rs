@@ -106,7 +106,7 @@ impl Drop for Restoration<'_> {
 
 struct QueuedOutput {
     bytes: usize,
-    saturated: bool,
+    saturated: HashSet<ViewKey>,
 }
 
 /// What keeps programs across restarts (OSC 7577): where records and
@@ -257,18 +257,12 @@ impl Resume {
         entries
     }
 
-    /// The pending map after `id` takes `next`, with a save's generation
-    /// clearing an older forget and rewriting a title debt.
+    /// The pending map after a save of `id`. A close stays. A title debt
+    /// stays a title debt at `generation`. A save debt is the save landing.
     fn pending_for_save(&self, id: &str, generation: u64, title_commit: bool) -> Vec<PendingEntry> {
         let mut pending = self.pending_map();
         match pending.get(id) {
-            Some(ResumePending::Forget {
-                generation: owed,
-                cause,
-                ..
-            }) if *owed < generation && !matches!(cause, ResumeCause::Person) => {
-                pending.remove(id);
-            }
+            Some(ResumePending::Forget { .. }) => {}
             Some(ResumePending::Title { .. }) if title_commit => {
                 pending.remove(id);
             }
@@ -278,22 +272,25 @@ impl Resume {
             Some(ResumePending::Save { .. }) => {
                 pending.remove(id);
             }
-            _ => {}
+            None => {}
         }
         Self::pending_list(&pending)
     }
 
-    fn pending_replacing(&self, id: &str, next: Option<ResumePending>) -> Vec<PendingEntry> {
+    fn pending_cleared(&self, id: &str) -> Vec<PendingEntry> {
         let mut pending = self.pending_map();
-        match next {
-            Some(entry) => {
-                pending.insert(id.to_owned(), entry);
-            }
-            None => {
-                pending.remove(id);
-            }
-        }
+        pending.remove(id);
         Self::pending_list(&pending)
+    }
+
+    /// `None` when `next` would replace a close. A close is not rewritten.
+    fn pending_set(&self, id: &str, next: ResumePending) -> Option<Vec<PendingEntry>> {
+        let mut pending = self.pending_map();
+        if matches!(pending.get(id), Some(ResumePending::Forget { .. })) {
+            return None;
+        }
+        pending.insert(id.to_owned(), next);
+        Some(Self::pending_list(&pending))
     }
 
     /// Phase, pending, files, and audits move together. A failed commit
@@ -333,7 +330,7 @@ impl Resume {
                     }) if owed == generation
                 );
                 if stale {
-                    let pending = self.pending_replacing(id, None);
+                    let pending = self.pending_cleared(id);
                     let _ = self.commit(ResumeWrite {
                         settings: None,
                         phase: None,
@@ -346,7 +343,7 @@ impl Resume {
                 return Ok(());
             }
         }
-        let pending = self.pending_replacing(id, None);
+        let pending = self.pending_cleared(id);
         let result = self.commit(ResumeWrite {
             settings: None,
             phase: None,
@@ -366,7 +363,7 @@ impl Resume {
             if self.pending_of(id).is_none() {
                 return Ok(());
             }
-            let pending = self.pending_replacing(id, None);
+            let pending = self.pending_cleared(id);
             return self.commit(ResumeWrite {
                 settings: None,
                 phase: None,
@@ -731,8 +728,9 @@ impl TerminalHub {
     }
 
     /// One forwarded frame. Output beyond [`super::lane::QUEUED_OUTPUT_CAP`]
-    /// for its session is dropped and one saturation mark takes its place.
-    /// Every other frame is queued, in arrival order.
+    /// for its session is dropped, and each view that lost output is marked
+    /// once until those bytes drain. Every other frame is queued, in arrival
+    /// order.
     fn enqueue_frame(&self, epoch: u64, message: HelperMessage) {
         let HelperMessage::Output {
             id,
@@ -754,11 +752,14 @@ impl TerminalHub {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let slot = queued.entry(id.clone()).or_insert(QueuedOutput {
             bytes: 0,
-            saturated: false,
+            saturated: HashSet::new(),
         });
         if slot.bytes > 0 && slot.bytes.saturating_add(bytes) > super::lane::QUEUED_OUTPUT_CAP {
-            if !slot.saturated {
-                slot.saturated = true;
+            let key = ViewKey {
+                connection: *connection,
+                view: view.clone(),
+            };
+            if slot.saturated.insert(key) {
                 let id = id.clone();
                 let view = view.clone();
                 let connection = *connection;
@@ -796,7 +797,7 @@ impl TerminalHub {
         };
         slot.bytes = slot.bytes.saturating_sub(bytes);
         if slot.bytes == 0 {
-            slot.saturated = false;
+            slot.saturated.clear();
         }
     }
 
@@ -1392,20 +1393,21 @@ impl TerminalHub {
                     };
                     if let Some(saved) = current {
                         if resume.pending_of(&id).is_none() {
-                            let pending = resume.pending_replacing(
+                            if let Some(pending) = resume.pending_set(
                                 &id,
-                                Some(ResumePending::Title {
+                                ResumePending::Title {
                                     generation: saved.generation,
-                                }),
-                            );
-                            let _ = resume.commit(ResumeWrite {
-                                settings: None,
-                                phase: None,
-                                pending: Some(pending),
-                                save: Vec::new(),
-                                remove: Vec::new(),
-                                audits: Vec::new(),
-                            });
+                                },
+                            ) {
+                                let _ = resume.commit(ResumeWrite {
+                                    settings: None,
+                                    phase: None,
+                                    pending: Some(pending),
+                                    save: Vec::new(),
+                                    remove: Vec::new(),
+                                    audits: Vec::new(),
+                                });
+                            }
                         }
                     }
                 }
@@ -1931,14 +1933,16 @@ impl TerminalHub {
         };
         let _hold = resume.hold();
         let generation = resume.file_generation(id).unwrap_or(0);
-        let pending = resume.pending_replacing(
+        let Some(pending) = resume.pending_set(
             id,
-            Some(ResumePending::Forget {
+            ResumePending::Forget {
                 generation,
                 cause: ResumeCause::Person,
                 initiator: initiator.to_owned(),
-            }),
-        );
+            },
+        ) else {
+            return Ok(());
+        };
         resume
             .commit(ResumeWrite {
                 settings: None,
@@ -1968,7 +1972,7 @@ impl TerminalHub {
         if !matches {
             return Ok(());
         }
-        let pending = resume.pending_replacing(id, None);
+        let pending = resume.pending_cleared(id);
         resume
             .commit(ResumeWrite {
                 settings: None,
@@ -2116,9 +2120,6 @@ impl TerminalHub {
         if known.0 == title {
             return Ok(None);
         }
-        if !known.1 {
-            return Ok(Some(RenamePlan::Live(title)));
-        }
         let Some(resume) = &self.resume else {
             return Ok(Some(RenamePlan::Live(title)));
         };
@@ -2132,8 +2133,11 @@ impl TerminalHub {
             window();
         }
         let _hold = resume.hold();
+        if matches!(resume.pending_of(id), Some(ResumePending::Forget { .. })) {
+            return Err(TerminalError::Closing);
+        }
         let retained = resume.settings().enabled && !matches!(resume.phase(), ResumePhase::Off);
-        if !retained {
+        if !known.1 || !retained {
             self.show_title(id, title.clone());
             return Ok(Some(RenamePlan::Live(title)));
         }
@@ -2153,7 +2157,9 @@ impl TerminalHub {
         }
         let generation = saved.generation;
         saved.title = title.clone();
-        let pending = resume.pending_replacing(id, Some(ResumePending::Title { generation }));
+        let Some(pending) = resume.pending_set(id, ResumePending::Title { generation }) else {
+            return Err(TerminalError::Closing);
+        };
         resume
             .commit(ResumeWrite {
                 settings: None,
@@ -2197,7 +2203,7 @@ impl TerminalHub {
         if !matches!(resume.pending_of(id), Some(ResumePending::Title { .. })) {
             return Ok(());
         }
-        let pending = resume.pending_replacing(id, None);
+        let pending = resume.pending_cleared(id);
         resume
             .commit(ResumeWrite {
                 settings: None,

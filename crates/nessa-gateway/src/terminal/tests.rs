@@ -68,6 +68,7 @@ struct FakeEngine {
     applied_output: std::sync::atomic::AtomicUsize,
     applied_control: std::sync::atomic::AtomicUsize,
     saturated: std::sync::atomic::AtomicUsize,
+    saturated_views: Mutex<Vec<(u64, String)>>,
 }
 
 struct RenamePause {
@@ -176,9 +177,13 @@ impl TerminalEngine for FakeEngine {
         }
     }
 
-    fn mark_saturated(&self, _epoch: u64, _id: &str, _connection: u64, _view: &str) {
+    fn mark_saturated(&self, _epoch: u64, _id: &str, connection: u64, view: &str) {
         self.saturated
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.saturated_views
+            .lock()
+            .unwrap()
+            .push((connection, view.to_owned()));
     }
 }
 
@@ -2695,6 +2700,57 @@ fn an_unanswered_close_keeps_that_person_and_is_retried() {
 }
 
 #[test]
+fn an_unresolved_close_refuses_a_rename_and_a_later_exit_keeps_that_person() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = unknown_person_close(store.clone());
+    assert_eq!(
+        hub.rename(&owner("ana"), "t_kept", "logs".into()),
+        Err(TerminalError::Closing)
+    );
+    assert!(engine.renames.lock().unwrap().is_empty());
+    assert_eq!(hub.list(&owner("ana"))[0].title, "edit");
+    assert_eq!(store.saved()[0].title, "edit");
+    assert!(matches!(
+        store.record().pending.as_slice(),
+        [PendingEntry {
+            pending: ResumePending::Forget {
+                cause: ResumeCause::Person,
+                initiator,
+                ..
+            },
+            ..
+        }] if initiator == "org:ana"
+    ));
+    let hook = engine.hook.lock().unwrap().clone().expect("inventory hook");
+    hook(
+        vec![described("t_kept", ipc::SessionLife::Running)],
+        Vec::new(),
+    );
+    assert_eq!(
+        engine.retried.lock().unwrap().as_slice(),
+        ["t_kept".to_owned()]
+    );
+    assert!(matches!(
+        store.record().pending.as_slice(),
+        [PendingEntry {
+            pending: ResumePending::Forget {
+                cause: ResumeCause::Person,
+                ..
+            },
+            ..
+        }]
+    ));
+    let events = engine.events.lock().unwrap().clone().expect("started");
+    events.exited("t_kept", Some(0), None);
+    hub.finish_lane();
+    assert!(store.saved().is_empty());
+    let forget = person_forget(&store);
+    assert_eq!(forget.cause, ResumeCause::Person);
+    assert_eq!(forget.initiator, "org:ana");
+    assert_eq!(forget.target, "t_kept");
+}
+
+#[test]
 fn a_disable_records_the_person_in_the_same_commit_as_the_files() {
     let store = Arc::new(MemoryResumeStore::default());
     let (hub, _engine) = resuming(store.clone());
@@ -2978,4 +3034,56 @@ fn queued_output_is_capped_and_lifecycle_frames_are_kept() {
             .load(std::sync::atomic::Ordering::SeqCst),
         1
     );
+}
+
+#[test]
+fn two_views_that_overflow_each_get_a_redraw() {
+    let engine = Arc::new(FakeEngine::default());
+    let hub = TerminalHub::new(Some(engine.clone()), Arc::new(Fixed));
+    let frames = engine.frames.lock().unwrap().clone().expect("frames");
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let held = Arc::clone(&hub);
+    let holding = std::thread::spawn(move || {
+        held.run_on_lane(move |_| {
+            let _ = entered_tx.send(());
+            let _ = release_rx.recv();
+        });
+    });
+    entered_rx.recv().expect("lane held");
+    super::lane::run_as_reader(|| {
+        frames(
+            1,
+            HelperMessage::Output {
+                id: "t1".into(),
+                connection: 1,
+                view: "main".into(),
+                messages: vec![serde_json::json!("x".repeat(super::lane::QUEUED_OUTPUT_CAP))],
+            },
+        );
+        frames(
+            1,
+            HelperMessage::Output {
+                id: "t1".into(),
+                connection: 1,
+                view: "side".into(),
+                messages: vec![serde_json::json!("more")],
+            },
+        );
+        frames(
+            1,
+            HelperMessage::Output {
+                id: "t1".into(),
+                connection: 1,
+                view: "main".into(),
+                messages: vec![serde_json::json!("more")],
+            },
+        );
+    });
+    let _ = release_tx.send(());
+    holding.join().expect("lane released");
+    hub.finish_lane();
+    let mut views = engine.saturated_views.lock().unwrap().clone();
+    views.sort();
+    assert_eq!(views, vec![(1, "main".to_owned()), (1, "side".to_owned())]);
 }

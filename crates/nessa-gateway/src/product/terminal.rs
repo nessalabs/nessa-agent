@@ -351,6 +351,7 @@ fn refused(id: &str, error: &TerminalError) -> OutgoingMessage {
             failure(id, "terminal_resume_storage_unavailable")
         }
         TerminalError::Refused | TerminalError::Unknown => failure(id, "terminal_unavailable"),
+        TerminalError::Closing => failure(id, "terminal_closing"),
     }
 }
 
