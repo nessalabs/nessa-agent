@@ -386,6 +386,48 @@
       "maxOutputTokens": 32000,
       "knowledgeCutoff": "2025-01",
       "documentationUrl": "https://kiro.dev/docs/cli/"
+    },
+    {
+      "provider": "google",
+      "modelId": "gemini-4-neon",
+      "displayName": "Gemini 4 Neon",
+      "input": { "text": true, "image": true, "audio": false },
+      "output": { "text": true, "image": false, "audio": false },
+      "toolUse": true,
+      "reasoning": { "effortLevels": ["low", "medium", "high", "xhigh"] },
+      "fastMode": false,
+      "maxContextWindowTokens": 1048576,
+      "maxOutputTokens": 65536,
+      "knowledgeCutoff": "2026-03",
+      "documentationUrl": "https://deepmind.google/models/model-cards/gemini-4-neon/"
+    },
+    {
+      "provider": "google",
+      "modelId": "gemini-4-carbon",
+      "displayName": "Gemini 4 Carbon",
+      "input": { "text": true, "image": true, "audio": false },
+      "output": { "text": true, "image": false, "audio": false },
+      "toolUse": true,
+      "reasoning": { "effortLevels": ["low", "medium", "high"] },
+      "fastMode": false,
+      "maxContextWindowTokens": 1048576,
+      "maxOutputTokens": 65536,
+      "knowledgeCutoff": "2026-03",
+      "documentationUrl": "https://deepmind.google/models/model-cards/gemini-4-carbon/"
+    },
+    {
+      "provider": "google",
+      "modelId": "gemini-4-hydrogen",
+      "displayName": "Gemini 4 Hydrogen",
+      "input": { "text": true, "image": true, "audio": false },
+      "output": { "text": true, "image": false, "audio": false },
+      "toolUse": true,
+      "reasoning": { "effortLevels": ["low", "medium", "high", "xhigh"] },
+      "fastMode": false,
+      "maxContextWindowTokens": 1048576,
+      "maxOutputTokens": 65536,
+      "knowledgeCutoff": "2026-03",
+      "documentationUrl": "https://deepmind.google/models/model-cards/gemini-4-hydrogen/"
     }
   ]
 }
