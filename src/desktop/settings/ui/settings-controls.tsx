@@ -197,7 +197,7 @@ export function ItemRow({
           {...data}
           onKeyDown={onKeyDown}
           className={className ? `settings-row ${className}` : "settings-row"}
-          data-setting={settingId}
+          data-setting={settingId ?? data["data-setting"]}
           // The kit's row owns its `data-found` and `data-disabled` (a row not
           // available yet is a disabled one): they are said through its props.
           found={found}

@@ -190,6 +190,21 @@ export function agentsDescribe(value: unknown): AgentsDescribeResult {
     text(agent, "displayName", 64)
     text(agent, "terminalSignIn", 256)
     text(agent, "catalogProvider", 64)
+    text(agent, "mark", 64)
+    text(agent, "signInArt", 64)
+    for (const [key, max] of [
+      ["figure", 64],
+      ["keyHint", 512],
+      ["bundledEntry", 512],
+      ["bundledModel", 256],
+      ["folderVariable", 128],
+    ] as const)
+      if (agent[key] !== undefined) text(agent, key, max)
+    if (
+      !Array.isArray(agent.terminalApps) ||
+      agent.terminalApps.some((app) => typeof app !== "string" || !app)
+    )
+      throw new Error("Invalid agent terminal apps")
     if (
       !Array.isArray(agent.accountKinds) ||
       !agent.accountKinds.length ||

@@ -4,7 +4,10 @@
  * Claude out of the catalog. `?state=failed` refuses the next change, so
  * the row says it could not change. Codex stays off and configured.
  */
+import type { AgentsDescribeResult } from "@nessa/client"
 import { createRoot } from "react-dom/client"
+import described from "../../../../protocol/defaults/agents-described.json"
+import { learnAgents } from "../../../../src/onboarding/model/onboarding"
 import { Provider } from "react-redux"
 import { monotonicWallClock } from "../../../../src/conversation/adapters/browser/wall-clock"
 import { ClockProvider, monotonicElapsed } from "../../../../src/clock"
@@ -19,7 +22,7 @@ import "@fontsource-variable/geist-mono"
 import "../../../../src/desktop/styles.css"
 
 const state = new URLSearchParams(window.location.search).get("state") ?? "on"
-const claudeConfigured = state !== "unset"
+learnAgents(described as AgentsDescribeResult)
 const gateway: NativeHooksGateway = {
   read: () =>
     Promise.resolve({
@@ -27,9 +30,8 @@ const gateway: NativeHooksGateway = {
       choice: {
         claude: true,
         codex: false,
-        claudeConfigured,
-        codexConfigured: true,
       },
+      unconfigured: state === "unset" ? ["claude"] : [],
     }),
   set: (agent, enabled) =>
     state === "failed"

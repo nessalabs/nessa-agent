@@ -36,5 +36,16 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
             warm_up_at_start: true,
         }),
         remembers_rules: false,
+        lease_login_variables: &["OPENCODE_API_KEY"],
+        api_key_prefix: None,
+        sandbox_egress: None,
+        terminal_program: None,
     },
+    mark: "opencode",
+    figure: None,
+    sign_in_art: "opencode",
+    key_hint: Some(
+        "OpenCode connects through Zen using your API key. Depending on the configured model, messages may be metered.",
+    ),
+    terminal_apps: &[],
 };

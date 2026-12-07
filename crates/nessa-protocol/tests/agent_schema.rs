@@ -114,6 +114,18 @@ fn spec_agent_001_registries_match_descriptors_negative_control() {
 }
 
 #[test]
+fn spec_agent_001_registries_match_descriptors_profile_agents() {
+    let asking = agents_where(|agent| agent.asks_before_every_tool);
+    for definition_name in ["AgentProfile", "ProfileSaveParams"] {
+        assert_eq!(
+            strings(&definition(definition_name)["properties"]["agent"]["enum"]),
+            asking,
+            "{definition_name}.agent"
+        );
+    }
+}
+
+#[test]
 fn account_ids_on_the_wire_are_the_ids_the_registry_parses() {
     use nessa_types::agents::accounts::AgentAccountId;
     let id = definition("AgentAccountId");

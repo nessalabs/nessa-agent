@@ -8385,6 +8385,62 @@
         "asksBeforeEveryTool": {
           "type": "boolean",
           "description": "Whether it asks before every tool call it makes, so a tool policy can judge each one: only such an agent runs team profiles and terminal programs."
+        },
+        "mark": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The id of the logo a client draws for it, a key of the client's own table of published marks."
+        },
+        "figure": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The 3D figure first-run setup stands it on. Absent when it has none."
+        },
+        "signInArt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The id of the light its sign-in card glows with."
+        },
+        "keyHint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "What a person is told beside the key field when it signs in with a key Nessa keeps. Absent when there is nothing more to say."
+        },
+        "terminalApps": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 64, "x-utf8MaxBytes": 64 },
+          "maxItems": 8,
+          "uniqueItems": true,
+          "description": "The names its program reports itself by inside a terminal."
+        },
+        "bundledEntry": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "The entry of the adapter the desktop bundle ships for it, relative to the bundle's harness root. Absent when none is bundled."
+        },
+        "bundledModel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The catalog model its bundled adapter runs until someone configures another. Absent when none is bundled."
+        },
+        "folderVariable": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "The variable naming the folder a folder account keeps its sign-in in. Absent when it has no folder account."
         }
       },
       "required": [
@@ -8399,7 +8455,10 @@
         "usageLimits",
         "offeredAtSetup",
         "catalogProvider",
-        "asksBeforeEveryTool"
+        "asksBeforeEveryTool",
+        "mark",
+        "signInArt",
+        "terminalApps"
       ]
     },
     "AgentAccountKind": {

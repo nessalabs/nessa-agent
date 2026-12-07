@@ -3205,6 +3205,22 @@ export interface AgentDescription {
   catalogProvider: string
   /** Whether it asks before every tool call it makes, so a tool policy can judge each one: only such an agent runs team profiles and terminal programs. */
   asksBeforeEveryTool: boolean
+  /** The id of the logo a client draws for it, a key of the client's own table of published marks. */
+  mark: string
+  /** The 3D figure first-run setup stands it on. Absent when it has none. */
+  figure?: string
+  /** The id of the light its sign-in card glows with. */
+  signInArt: string
+  /** What a person is told beside the key field when it signs in with a key Nessa keeps. Absent when there is nothing more to say. */
+  keyHint?: string
+  /** The names its program reports itself by inside a terminal. */
+  terminalApps: string[]
+  /** The entry of the adapter the desktop bundle ships for it, relative to the bundle's harness root. Absent when none is bundled. */
+  bundledEntry?: string
+  /** The catalog model its bundled adapter runs until someone configures another. Absent when none is bundled. */
+  bundledModel?: string
+  /** The variable naming the folder a folder account keeps its sign-in in. Absent when it has no folder account. */
+  folderVariable?: string
 }
 /** Default is the sign-in the agent finds on its own; folder is a sign-in kept in a folder of its own; apiKey is a key Nessa keeps. */
 export const AgentAccountKind = {

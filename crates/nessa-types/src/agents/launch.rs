@@ -126,6 +126,30 @@ pub struct LaunchFacts {
     /// Whether it is offered the permission rules a person chose to remember,
     /// and answers a waiting review from one.
     pub remembers_rules: bool,
+    /// The variables its harness reads a leased login from, the first being
+    /// where a login goes unless it is an API key.
+    pub lease_login_variables: &'static [&'static str],
+    /// How its API keys begin, when they can be told apart from its other
+    /// logins: such a login goes in its kept API key variable.
+    pub api_key_prefix: Option<&'static str>,
+    /// The model egress provider that serves it when a team chat runs it in
+    /// a sandbox; none for an agent no team chat runs.
+    pub sandbox_egress: Option<&'static str>,
+    /// How its interactive program names a terminal's title, when a terminal
+    /// can tell it is running there.
+    pub terminal_program: Option<TerminalProgram>,
+}
+
+/// How an agent's interactive program is recognised from a terminal title.
+#[derive(Debug, PartialEq, Eq)]
+pub struct TerminalProgram {
+    /// The app name a recognised terminal reports.
+    pub app: &'static str,
+    /// Whole titles, lowercased, that are the program.
+    pub titles: &'static [&'static str],
+    /// The name, lowercased, a title starts with before a space, `:`, ` -`
+    /// or ` —`, or ends with after ` - ` or ` — `.
+    pub name: &'static str,
 }
 
 /// A bundled ACP adapter that drives the agent's own program.

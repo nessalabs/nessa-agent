@@ -1263,22 +1263,24 @@ pub(super) mod build {
     /// native session. They move into `AcpConfig::runtime_environment`. Every
     /// key left in the identity environment is hashed, including an endpoint
     /// or profile selector.
-    const RUNTIME_ENVIRONMENT: &[&str] = &[
-        "PATH",
-        "TMPDIR",
-        "USER",
-        "LOGNAME",
-        "CODEX_PATH",
-        "CLAUDE_CODE_EXECUTABLE",
-    ];
+    /// The program variable of every bundled adapter is one of them.
+    const RUNTIME_ENVIRONMENT: &[&str] = &["PATH", "TMPDIR", "USER", "LOGNAME"];
 
     fn split_runtime_environment(
         mut environment: BTreeMap<OsString, OsString>,
     ) -> (BTreeMap<OsString, OsString>, BTreeMap<OsString, OsString>) {
         let mut runtime = BTreeMap::new();
-        for key in RUNTIME_ENVIRONMENT {
+        let adapters = AgentId::ALL.iter().filter_map(|agent| {
+            agent
+                .descriptor()
+                .launch
+                .bundled
+                .as_ref()
+                .map(|adapter| adapter.executable_variable)
+        });
+        for key in RUNTIME_ENVIRONMENT.iter().copied().chain(adapters) {
             if let Some(value) = environment.remove(std::ffi::OsStr::new(key)) {
-                runtime.insert(OsString::from(*key), value);
+                runtime.insert(OsString::from(key), value);
             }
         }
         (environment, runtime)

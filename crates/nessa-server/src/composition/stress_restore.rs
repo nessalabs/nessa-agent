@@ -189,8 +189,8 @@ fn write_metadata(
                     id, organization_id, owner_kind, owner_id, creator_surface, creator_id, creation_action,
                     creation_requested_at_ms, agent, model, approval_mode,
                     creation_revision, change_revision, creation_owner_kind, creation_owner_id
-                 ) VALUES (?1, 'restored', 'person', 'restored', 'stress', 'restored', 'restore', 1, 'claude', 'claude-sonnet-5', 'ask', 1, 1, 'person', 'restored')",
-                params![conversation.id],
+                 ) VALUES (?1, 'restored', 'person', 'restored', 'stress', 'restored', 'restore', 1, ?2, ?3, 'ask', 1, 1, 'person', 'restored')",
+                params![conversation.id, restored_agent().name, restored_model()],
             )
             .map_err(|error| error.to_string())?;
         connection
@@ -265,8 +265,12 @@ async fn save_opened(storage: &RecordStorage, id: &str) -> Result<(), String> {
         .clone();
     let opened = SessionSaveUnit::new(vec![SessionChange::Opened {
         id: session,
-        provider: ProviderIdentity::new("claude-acp", "claude-sonnet-5", "restored")
-            .map_err(|error| error.to_string())?,
+        provider: ProviderIdentity::new(
+            restored_agent().provider_name,
+            restored_model(),
+            "restored",
+        )
+        .map_err(|error| error.to_string())?,
         context: ProviderContext::Absent,
     }])
     .map_err(|error| error.to_string())?;
@@ -338,4 +342,18 @@ async fn save_loaded(storage: &RecordStorage, id: &str) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     drop(lease);
     Ok(())
+}
+
+/// The agent the restored conversations ran on: the first agent listed.
+fn restored_agent() -> &'static nessa_types::agents::AgentDescriptor {
+    nessa_types::agents::all()[0]
+}
+
+/// The model they ran, the restored agent's bundled default.
+fn restored_model() -> &'static str {
+    restored_agent()
+        .launch
+        .bundled
+        .as_ref()
+        .map_or("", |adapter| adapter.default_model)
 }
