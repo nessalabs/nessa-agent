@@ -811,11 +811,12 @@ async fn spec_agent_002_fixture_agent_runs() {
     };
     use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
 
+    use nessa_types::agents::vendors::named_back;
     let agent = AgentId::FIXTURE;
     let adapter = bundled_launch(agent).expect("the fixture agent is bundled");
     let scripts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/mcp-test-server");
     let node = std::env::split_paths(&std::env::var_os("PATH").unwrap())
-        .map(|directory| directory.join(adapter.command))
+        .map(|directory| directory.join(named_back(adapter.command)))
         .find(|candidate| candidate.is_file())
         .expect("node is on the search path");
     let root = tempfile::tempdir().unwrap();
@@ -842,7 +843,8 @@ async fn spec_agent_002_fixture_agent_runs() {
     let mut catalog: serde_json::Value =
         serde_json::from_slice(&std::fs::read(sdk_catalog()).unwrap()).unwrap();
     let mut entry = catalog["models"][0].clone();
-    entry["provider"] = agent.descriptor().catalog_provider.into();
+    entry["provider"] =
+        nessa_types::agents::vendors::named_back(agent.descriptor().catalog_provider).into();
     entry["modelId"] = adapter.default_model.into();
     catalog["models"].as_array_mut().unwrap().push(entry);
     std::fs::write(bundle.join("models.json"), catalog.to_string()).unwrap();
@@ -852,7 +854,7 @@ async fn spec_agent_002_fixture_agent_runs() {
     let agents = settings.agents.unwrap();
     let runtime = AgentRuntime {
         args: vec![
-            agent.name().into(),
+            named_back(agent.name()),
             "--scenario".into(),
             scripts
                 .join("scenarios/text-reply.json")

@@ -78,6 +78,11 @@ fn account_kind(kind: AccountKind) -> AgentAccountKind {
 
 #[cfg(test)]
 mod tests {
+    fn described_back() -> serde_json::Value {
+        let text = serde_json::to_string(&super::describe()).unwrap();
+        serde_json::from_str(&nessa_types::agents::vendors::named_back(&text)).unwrap()
+    }
+
     #[cfg(not(feature = "fixture-agent"))]
     #[test]
     fn spec_agent_001_registries_match_descriptors_client_fixture() {
@@ -85,7 +90,7 @@ mod tests {
             "../../../../protocol/defaults/agents-described.json"
         ))
         .unwrap();
-        assert_eq!(serde_json::to_value(super::describe()).unwrap(), fixture);
+        assert_eq!(described_back(), fixture);
     }
 
     #[cfg(feature = "fixture-agent")]
@@ -136,6 +141,6 @@ mod tests {
             "../../../../protocol/defaults/agents-described-fixture.json"
         ))
         .unwrap();
-        assert_eq!(serde_json::to_value(super::describe()).unwrap(), fixture);
+        assert_eq!(described_back(), fixture);
     }
 }

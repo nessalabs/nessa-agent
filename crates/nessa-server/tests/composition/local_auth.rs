@@ -954,7 +954,8 @@ fn spec_agent_002_fixture_agent_listed() {
     let mut catalog: serde_json::Value =
         serde_json::from_str(include_str!("../../../nessa-sdk/data/models.json")).unwrap();
     let mut entry = catalog["models"][0].clone();
-    entry["provider"] = agent.descriptor().catalog_provider.into();
+    entry["provider"] =
+        nessa_types::agents::vendors::named_back(agent.descriptor().catalog_provider).into();
     entry["modelId"] = model.into();
     catalog["models"] = serde_json::json!([entry]);
     let path = root.path().join("models.json");
