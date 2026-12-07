@@ -53,8 +53,15 @@ cloud adapter shares are in `crates/nessa-sandbox/src/infrastructure/tagged.rs`.
 
 ## Adversarial review
 
-Pending.
+The Boat client change had a separate quality and adversarial review
+(workspace-sdk `docs/reviews/boat-client-labels.md`): absent or null labels
+now read as none, and a label update replaces every label, so the adapter
+only retires sandboxes it found by their key label. The provider pull request
+is reviewed by Codex.
 
 ## Verification
 
-Pending.
+- Model: `node scripts/state-docs/check.mjs --models --page=gateway-sandbox-boat-key`: 664 states, every rule held; `probe-models.mjs --page=gateway-sandbox-boat-key` catches each negative control (Idempotency-Key off, answered sandbox not read, delete without the retired label) and each witness.
+- Adapter: `cargo test -p nessa-sandbox --features contract-tests --test boat`: 22 tests, the provider contract among them, through the real `boat_client` against `FakeBoat`. `--test ec2`, `--test fly` and the library tests still pass after the shared modules moved.
+- Stress: `node verification/desktop/scripts/conversation-stress.mjs --only sandboxEc2,sandboxBoat` held at the defaults and at `NESSA_STRESS_SANDBOXBOATS=3 NESSA_STRESS_SANDBOXEC2S=2` (9/9).
+- Not yet: a real Boat account (plan item `live`).
