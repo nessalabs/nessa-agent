@@ -62,6 +62,7 @@ describe("the settings catalogue", () => {
     expect(tabsOf("advanced").map((tab) => tab.id)).toEqual([
       "mode",
       "experimental",
+      "mock-agents",
       "setup",
     ])
     expect(settingsTab("experimental")).toMatchObject({

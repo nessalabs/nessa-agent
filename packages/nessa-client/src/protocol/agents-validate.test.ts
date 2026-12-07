@@ -20,7 +20,11 @@ describe("agent installation request ID", () => {
 
 describe("the agent catalog", () => {
   it("names its agents and hooks switches, and no other place to run", () => {
-    const catalog = { agents: [], nativeHooks: { claude: "off", codex: "off" } }
+    const catalog = {
+      agents: [],
+      nativeHooks: { claude: "off", codex: "off" },
+      launchSources: [],
+    }
     expect(agentsList(catalog)).toEqual(catalog)
     // Every gateway runs only its own agents (ADR 1417): an older gateway's
     // places are not a catalog this client reads.

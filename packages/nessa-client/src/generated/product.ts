@@ -3146,6 +3146,7 @@ export type AgentStartedSource =
 export interface AgentLaunchSourceChoice {
   /** The agent, as agents.describe names it. */
   agent: string
+  /** The program the next start of the gateway builds this agent from. */
   source: AgentLaunchSource
 }
 /** Store which program an agent starts from. The gateway reads it once when it starts, so the change applies after the gateway restarts; agents.list shows the source the running gateway started with beside the choice stored now. Refused invalid_request for mock on an agent that has no mock, and for a requestId already used for another choice or whose first attempt's choice has since moved. Each change is recorded with its caller before the stored choice moves and again after; audit_unavailable means a record was not written: when the first one was not, nothing changed, and when the second was not, the change stands and agents.list shows it. */
@@ -3154,12 +3155,23 @@ export interface AgentsSetLaunchSourceParams {
   requestId: string
   /** The agent, as agents.describe names it. */
   agent: string
+  /** The program to store for this agent. */
   source: AgentLaunchSource
 }
 /** Whether the stored choice changed. */
 export interface AgentsSetLaunchSourceResult {
   /** False when the agent already had that source stored. */
   applied: boolean
+}
+/** Restart the gateway so each configured agent starts from its stored launch source, when one started from another. The gateway answers first and then drains and starts itself again as one process, so running turns end the way a restart ends them. A retry of the same request id before the restart begins answers restarting true; a retry after it finds nothing owed and answers restarting false. Refused temporarily_unavailable while a restart is already held or the gateway is stopping, unsupported where the gateway cannot start itself again, and audit_unavailable when the restart could not be recorded with its caller and the agents it changes, in which case nothing restarts. */
+export interface AgentsApplyLaunchSourcesParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+}
+/** Whether the gateway is starting again. */
+export interface AgentsApplyLaunchSourcesResult {
+  /** True when a configured agent's started source differs from its stored one and the restart was scheduled; false when nothing was owed. */
+  restarting: boolean
 }
 /** Turn this gateway's usage-limit continuation preference on or off. The preference is shared by every conversation on this gateway. Turning it on schedules a continuation for each currently blocked eligible turn. Turning it off cancels open schedules. */
 export interface ConversationSetUsageLimitAutoContinueParams {
@@ -7773,7 +7785,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 276,
+  maxReadyMethods: 277,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -7785,6 +7797,8 @@ export const bounds = {
   maxAgentInstallRequestIdBytes: 256,
   minNativeHooksRequestIdCharacters: 1,
   maxNativeHooksRequestIdBytes: 256,
+  minLaunchSourceRequestIdCharacters: 1,
+  maxLaunchSourceRequestIdBytes: 256,
   maxSavedTerminalPrograms: 64,
   maxListedCredentials: 1000,
   maxListedDirectoryGrants: 1000,
@@ -8063,6 +8077,7 @@ export const ProductMethod = {
   AttachmentWrite: "attachment.write",
   AgentsList: "agents.list",
   AgentsDescribe: "agents.describe",
+  AgentsApplyLaunchSources: "agents.applyLaunchSources",
   AgentsSetLaunchSource: "agents.setLaunchSource",
   AgentsSetNativeHooks: "agents.setNativeHooks",
   AgentsSubscribe: "agents.subscribe",
@@ -8362,6 +8377,7 @@ export const productReadyMethods = [
   "attachment.write",
   "agents.list",
   "agents.describe",
+  "agents.applyLaunchSources",
   "agents.setLaunchSource",
   "agents.setNativeHooks",
   "agents.subscribe",
@@ -8642,6 +8658,7 @@ export const productMethodGrants = {
   "attachment.write": "conversation.write",
   "agents.list": "server.read",
   "agents.describe": "server.read",
+  "agents.applyLaunchSources": "credential.manage",
   "agents.setLaunchSource": "credential.manage",
   "agents.setNativeHooks": "credential.manage",
   "agents.subscribe": "server.read",

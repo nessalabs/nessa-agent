@@ -1115,6 +1115,10 @@ pub(super) async fn product_state(
             .with_agents_catalog(agents_catalog)
             .with_native_hooks(native_hooks)
             .with_launch_sources(launch_sources);
+        #[cfg(unix)]
+        {
+            product = product.with_self_restart(restart.clone());
+        }
         // The route redeems on the store the conversation service issues on.
         if let Some((tickets, audit)) = resource_route {
             product = product.with_resource_tickets(tickets, audit);
@@ -1927,6 +1931,11 @@ async fn conversations(
     let mut configured: HashSet<AgentId> = built.providers.keys().copied().collect();
     configured.extend(configured_keyed.iter().copied());
     configured.extend(managed_adapters.iter().copied());
+    configured.extend(
+        built
+            .started_sources
+            .mock_missing(agents.agents().into_iter().map(|(agent, _)| agent)),
+    );
     let agents_catalog = agent_catalog(
         agents,
         &configured,

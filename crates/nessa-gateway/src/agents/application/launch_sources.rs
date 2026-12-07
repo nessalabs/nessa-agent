@@ -79,6 +79,15 @@ impl LaunchSourceSelection {
         Some(next)
     }
 
+    /// Whether some agent this run started from another source than the
+    /// one stored now: the next start would build it differently.
+    pub fn owes_restart(
+        &self,
+        started: impl IntoIterator<Item = (AgentId, StartedSource)>,
+    ) -> bool {
+        !self.owed(started).is_empty()
+    }
+
     /// Every agent and its choice, in listing order.
     pub fn choices(&self) -> impl Iterator<Item = (AgentId, LaunchSourceChoice)> + '_ {
         AgentId::ALL.iter().map(|agent| (*agent, self.get(*agent)))
@@ -104,6 +113,12 @@ impl StartedSource {
             Self::Mock => "mock",
             Self::MockMissing => "mockMissing",
         }
+    }
+
+    /// Whether a start could have made this of `choice`: a missing mock was
+    /// still started from the mock choice, so it owes no restart.
+    pub fn agrees_with(self, choice: LaunchSourceChoice) -> bool {
+        self == Self::at_start(choice, self == Self::Mock)
     }
 
     /// What a start makes of a stored `choice`, given whether the mock's
@@ -188,6 +203,61 @@ impl LaunchSourceChange {
     }
 }
 
+/// Who asked for a gateway restart onto the stored launch sources.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LaunchSourceRestart {
+    /// Stable id for this command. A retry reuses it.
+    pub request_id: String,
+    /// Organization of the caller.
+    pub organization_id: String,
+    /// Principal of the caller.
+    pub principal_id: String,
+    /// Credential id of the caller. This is the surface.
+    pub surface_id: String,
+    /// `person`, `agent`, `integration`, `gateway`, or `unknown`.
+    pub caller_kind: String,
+    /// Each agent whose started source disagrees with its stored choice.
+    pub owed: Vec<(AgentId, StartedSource, LaunchSourceChoice)>,
+}
+
+impl LaunchSourceSelection {
+    /// The agents among `started` that a restart would build differently.
+    pub fn owed(
+        &self,
+        started: impl IntoIterator<Item = (AgentId, StartedSource)>,
+    ) -> Vec<(AgentId, StartedSource, LaunchSourceChoice)> {
+        started
+            .into_iter()
+            .filter(|(agent, source)| !source.agrees_with(self.get(*agent)))
+            .map(|(agent, source)| (agent, source, self.get(agent)))
+            .collect()
+    }
+}
+
+/// Where a restart onto the stored launch sources got to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LaunchSourceRestartPhase {
+    /// Written before the restart is scheduled: no record, no restart.
+    Requested,
+    /// The drain finished and the process is replacing itself.
+    Exec,
+    /// The process could not replace itself; the run ends as a failure.
+    ExecFailed,
+    /// The run ended without starting again: a stop won, or the drain failed.
+    Cancelled,
+}
+
+impl LaunchSourceRestartPhase {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Requested => "requested",
+            Self::Exec => "exec",
+            Self::ExecFailed => "execFailed",
+            Self::Cancelled => "cancelled",
+        }
+    }
+}
+
 /// The port a launch source change records through. A requested record that
 /// is not written stops the change; an outcome record that is not written
 /// fails the command, and the requested record still says who asked.
@@ -206,6 +276,12 @@ pub trait LaunchSourceAudit: Send + Sync {
     /// Write one record. A record already written for this command must
     /// agree with it, or the write fails.
     fn record(&self, evidence: &LaunchSourceEvidence) -> Result<(), LaunchSourceAuditFailed>;
+    /// Write one record of a restart onto the stored launch sources.
+    fn record_restart(
+        &self,
+        restart: &LaunchSourceRestart,
+        phase: LaunchSourceRestartPhase,
+    ) -> Result<(), LaunchSourceAuditFailed>;
 }
 
 /// The audit record was not written.
@@ -218,6 +294,50 @@ mod tests {
 
     const CHOICES: [LaunchSourceChoice; 2] =
         [LaunchSourceChoice::Default, LaunchSourceChoice::Mock];
+
+    const STARTED: [StartedSource; 3] = [
+        StartedSource::Default,
+        StartedSource::Mock,
+        StartedSource::MockMissing,
+    ];
+
+    #[test]
+    fn a_started_source_agrees_with_exactly_the_choice_a_start_makes_it_from() {
+        for started in STARTED {
+            for choice in CHOICES {
+                let made = [true, false]
+                    .into_iter()
+                    .any(|found| StartedSource::at_start(choice, found) == started);
+                assert_eq!(started.agrees_with(choice), made, "{started:?} {choice:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_restart_is_owed_only_when_one_started_agent_disagrees_with_its_choice() {
+        let agents: Vec<AgentId> = AgentId::ALL
+            .iter()
+            .copied()
+            .filter(|agent| LaunchSourceChoice::Mock.offered_for(*agent))
+            .take(2)
+            .collect();
+        for first in CHOICES {
+            for second in CHOICES {
+                let selection = LaunchSourceSelection::default()
+                    .with(agents[0], first)
+                    .and_then(|selection| selection.with(agents[1], second))
+                    .expect("both agents offer a mock");
+                for one in STARTED {
+                    for two in STARTED {
+                        let started = [(agents[0], one), (agents[1], two)];
+                        let owed = !one.agrees_with(first) || !two.agrees_with(second);
+                        assert_eq!(selection.owes_restart(started), owed);
+                        assert!(!selection.owes_restart([]));
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn every_agent_has_its_own_program_and_only_agents_with_a_mock_have_a_mock() {

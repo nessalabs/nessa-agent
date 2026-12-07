@@ -125,6 +125,7 @@ import {
   githubGateway,
   linkedDevicesGateway,
   mcpServersGateway,
+  launchSourcesGateway,
   nativeHooksGateway,
   permissionRulesGateway,
   terminalResumeGateway,
@@ -137,6 +138,8 @@ import {
   type LinkedDevicesGateway,
   type McpServersClient,
   type McpServersGateway,
+  type LaunchSourcesClient,
+  type LaunchSourcesGateway,
   type NativeHooksClient,
   type NativeHooksGateway,
   type PermissionRulesClient,
@@ -214,6 +217,8 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly devices: DevicesGateway | undefined
   /** Claude and Codex native-hook choices, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly nativeHooks: NativeHooksGateway | undefined
+  /** Each agent's stored launch source beside the one this run started from, for Settings › Advanced › Mock agents; absent without a gateway. Provided by `main.tsx`. */
+  readonly launchSources: LaunchSourcesGateway | undefined
   /** Auto-pick, for Settings › Chat settings › Decisions; absent without a gateway. Provided by `main.tsx`. */
   readonly decisionSettings: DecisionSettingsGateway | undefined
   /** Terminal resume settings and kept programs, for Settings › Terminal; absent without a gateway. Provided by `main.tsx`. */
@@ -536,6 +541,9 @@ export function createDesktopDependencies(
     nativeHooks: source
       ? nativeHooksGateway({ connected: () => source.connected() })
       : undefined,
+    launchSources: source
+      ? launchSourcesGateway({ connected: () => source.connected() })
+      : undefined,
     decisionSettings: source
       ? decisionSettingsGateway({ connected: () => source.connected() })
       : undefined,
@@ -757,6 +765,7 @@ type WindowGatewayClient = {
   } & McpServersClient &
   LinkedDevicesClient &
   NativeHooksClient &
+  LaunchSourcesClient &
   DecisionSettingsClient &
   PermissionRulesClient &
   SharingClient &

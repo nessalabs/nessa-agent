@@ -568,6 +568,13 @@
       "destructive": false
     },
     {
+      "name": "agents.applyLaunchSources",
+      "params": "AgentsApplyLaunchSourcesParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "agents.setLaunchSource",
       "params": "AgentsSetLaunchSourceParams",
       "grant": "credential.manage",

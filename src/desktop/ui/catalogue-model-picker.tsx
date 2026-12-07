@@ -16,6 +16,7 @@ import {
   type ComposerModel,
 } from "../model/composer-options"
 import type { ModelRef } from "../workspace/model/workspace-index"
+import { useMockedAgents } from "../settings"
 
 /**
  * A provider's mark on a small glass tile, like an app icon: the agent's own
@@ -80,20 +81,21 @@ function ProviderGlyph({ id, label }: { id: string; label: string }) {
  * each model with its short name and the thinking levels its entry lists.
  * A "none" level lights no bar: chosen, the model answers without thinking.
  */
-function levelPickerGroups(): ModelLevelPickerGroup[] {
+function levelPickerGroups(mocked: ReadonlySet<string>): ModelLevelPickerGroup[] {
   return composerProviders().map((provider) => {
     const agent = agentForProvider(provider.id)
     const fill = agent ? agentMarkDrawing(agent)?.fill : undefined
     const branded = fill !== undefined && fill !== "currentColor"
+    const mock = agent !== undefined && mocked.has(agent)
     return {
       id: provider.id,
-      label: provider.label,
+      label: mock ? `${provider.label} mock` : provider.label,
       icon: <ProviderGlyph id={provider.id} label={provider.label} />,
       ...(branded ? { accent: fill, accentForeground: "#fff" } : {}),
       models: provider.models.map((model) => ({
         id: model.modelId,
         label: model.displayName,
-        shortLabel: shortModelName(model),
+        shortLabel: mock ? `Mock ${shortModelName(model)}` : shortModelName(model),
         levels: thinkingLevelsFor(model).map((level) => ({
           value: level.value,
           label: level.label,
@@ -138,7 +140,7 @@ export function ComposerModelPicker({
 }) {
   const [starred, setStarred] = useStarredModels()
   useDescribedAgents()
-  const levelGroups = levelPickerGroups()
+  const levelGroups = levelPickerGroups(useMockedAgents())
   const current = value ? findComposerModel(value.provider, value.modelId) : undefined
   // Where the model cannot change, the others are listed but cannot be chosen;
   // the model in use still takes another level.
@@ -201,8 +203,8 @@ export function ComposerModelPicker({
 }
 
 /** The catalogue without thinking: a new channel chooses only its model. */
-function modelOnlyGroups(): ModelLevelPickerGroup[] {
-  return levelPickerGroups().map((group) => ({
+function modelOnlyGroups(mocked: ReadonlySet<string>): ModelLevelPickerGroup[] {
+  return levelPickerGroups(mocked).map((group) => ({
     ...group,
     models: group.models.map(({ levels: _levels, ...model }) => model),
   }))
@@ -228,7 +230,7 @@ export function CatalogueModelPicker({
 }) {
   const [starred, setStarred] = useStarredModels()
   useDescribedAgents()
-  const all = modelOnlyGroups()
+  const all = modelOnlyGroups(useMockedAgents())
   const groups = agents
     ? all.filter((group) => {
         const agent = agentForProvider(group.id)

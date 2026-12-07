@@ -17,6 +17,8 @@ it.each([
     installOptions: vi.fn(),
     install: vi.fn().mockRejectedValue(new NessaRpcError(code, "same diagnostic")),
     setNativeHooks: vi.fn(),
+    setLaunchSource: vi.fn(),
+    applyLaunchSources: vi.fn(),
   }
   const source = gatewayAgentInstallations(
     () => api,
@@ -34,6 +36,8 @@ it("does not mistake a transport failure or another agent's answer for confirmed
     installOptions: vi.fn(),
     install: vi.fn().mockRejectedValue(new Error("lost connection")),
     setNativeHooks: vi.fn(),
+    setLaunchSource: vi.fn(),
+    applyLaunchSources: vi.fn(),
   }
   const source = gatewayAgentInstallations(
     () => api,
@@ -62,6 +66,8 @@ it("waits for the composed gateway before making the captured installation reque
     list: vi.fn(),
     installOptions: vi.fn(),
     setNativeHooks: vi.fn(),
+    setLaunchSource: vi.fn(),
+    applyLaunchSources: vi.fn(),
     install: vi.fn().mockResolvedValue({
       agent: "claude",
       version: "pinned",

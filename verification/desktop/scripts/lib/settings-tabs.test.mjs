@@ -3,7 +3,10 @@ import { test } from "node:test"
 import { settingsTabFailures } from "./settings-tabs.mjs"
 
 test("Advanced requires its published tabs in their catalogue order", () => {
-  assert.deepEqual(settingsTabFailures("advanced", ["Mode", "Experimental", "Setup"]), [])
+  assert.deepEqual(
+    settingsTabFailures("advanced", ["Mode", "Experimental", "Mock agents", "Setup"]),
+    [],
+  )
   for (const shown of [
     [],
     ["Experimental", "Setup"],

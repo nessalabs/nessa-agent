@@ -68,6 +68,7 @@ import { GatewaysTab } from "./gateways-tab"
 import { DecisionSettingsRows } from "./decision-settings-rows"
 import { TerminalResumeRows } from "./terminal-resume-rows"
 import { NativeHooksRows } from "./native-hooks-rows"
+import { LaunchSourceRows } from "./launch-source-rows"
 import { PermissionRuleRows, TrustedAppRows } from "./permission-rule-rows"
 import { ReviewNoticeRows } from "./review-notice-rows"
 import {
@@ -111,6 +112,7 @@ export const settingsTabPages: Record<SettingsTabId, ComponentType> = {
   "native-hooks": NativeHooksRows,
   mode: ModeTab,
   experimental: ExperimentalTab,
+  "mock-agents": LaunchSourceRows,
   setup: SetupTab,
   about: AboutTab,
 }

@@ -231,3 +231,35 @@ it("relies on the trigger's order: mark, then label, then chevron", () => {
   expect(children.at(-1)?.tagName.toLowerCase()).toBe("svg")
   expect(trigger().className).toContain("[&>span:nth-of-type(2)]:sr-only")
 })
+
+it("marks an agent this run starts from its mock, on the mark and in its name", () => {
+  const mocked: AgentsListResult = {
+    ...catalog,
+    agents: catalog.agents.map((entry) =>
+      entry.agent === "claude" ? { ...entry, launchSource: "mock" } : entry,
+    ),
+  }
+  act(() => {
+    root.render(
+      <ComposerModelPicker
+        catalog={mocked}
+        value={{ agent: "claude", model: "claude-sonnet-5" }}
+        onChoose={vi.fn()}
+      />,
+    )
+  })
+  expect(container.querySelector(".nessa-model-hint")?.hasAttribute("data-mock")).toBe(
+    true,
+  )
+  expect(trigger().getAttribute("aria-label")).toBe("Model: Sonnet 5, mock agent")
+  expect(container.querySelector('[data-slot="model-hint"]')?.textContent).toBe(
+    "Sonnet 5 · Mock",
+  )
+})
+
+it("wears no mock mark for an agent started from its own program", () => {
+  render()
+  expect(container.querySelector(".nessa-model-hint")?.hasAttribute("data-mock")).toBe(
+    false,
+  )
+})

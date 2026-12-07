@@ -613,7 +613,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 276,
+          "maxItems": 277,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -8212,7 +8212,10 @@
           "x-utf8MaxBytes": 32,
           "description": "The agent, as agents.describe names it."
         },
-        "source": { "$ref": "#/$defs/AgentLaunchSource" }
+        "source": {
+          "$ref": "#/$defs/AgentLaunchSource",
+          "description": "The program the next start of the gateway builds this agent from."
+        }
       },
       "required": ["agent", "source"]
     },
@@ -8235,7 +8238,10 @@
           "x-utf8MaxBytes": 32,
           "description": "The agent, as agents.describe names it."
         },
-        "source": { "$ref": "#/$defs/AgentLaunchSource" }
+        "source": {
+          "$ref": "#/$defs/AgentLaunchSource",
+          "description": "The program to store for this agent."
+        }
       },
       "required": ["requestId", "agent", "source"]
     },
@@ -8250,6 +8256,33 @@
         }
       },
       "required": ["applied"]
+    },
+    "AgentsApplyLaunchSourcesParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Restart the gateway so each configured agent starts from its stored launch source, when one started from another. The gateway answers first and then drains and starts itself again as one process, so running turns end the way a restart ends them. A retry of the same request id before the restart begins answers restarting true; a retry after it finds nothing owed and answers restarting false. Refused temporarily_unavailable while a restart is already held or the gateway is stopping, unsupported where the gateway cannot start itself again, and audit_unavailable when the restart could not be recorded with its caller and the agents it changes, in which case nothing restarts.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        }
+      },
+      "required": ["requestId"]
+    },
+    "AgentsApplyLaunchSourcesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Whether the gateway is starting again.",
+      "properties": {
+        "restarting": {
+          "type": "boolean",
+          "description": "True when a configured agent's started source differs from its stored one and the restart was scheduled; false when nothing was owed."
+        }
+      },
+      "required": ["restarting"]
     },
     "ConversationSetUsageLimitAutoContinueParams": {
       "type": "object",

@@ -57,18 +57,37 @@ pub enum RestartEnd {
 /// Told how the held restart ended.
 pub type RestartReport = Box<dyn Fn(RestartEnd) + Send + Sync>;
 
+/// What [`SelfRestart::schedule_for`] did with a command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scheduled {
+    /// This command now holds the restart; its report is kept.
+    Held,
+    /// The same command already holds the restart: a retry, nothing new is
+    /// held and its report is dropped.
+    AlreadyHeld,
+    /// Another restart is held, or the run is stopping: nothing is held for
+    /// this command and its report is dropped.
+    Refused,
+}
+
+/// The held restart: which command holds it, and who is told how it ended.
+struct Holder {
+    command: Option<String>,
+    report: RestartReport,
+}
+
 /// The run's one answer to "stop, and start again?".
 pub struct SelfRestart {
     phase: watch::Sender<Phase>,
-    /// The held restart's report, from [`Self::schedule`].
-    report: Mutex<Option<RestartReport>>,
+    /// The held restart, from [`Self::schedule_for`].
+    holder: Mutex<Option<Holder>>,
 }
 
 impl Default for SelfRestart {
     fn default() -> Self {
         Self {
             phase: watch::channel(Phase::Serving).0,
-            report: Mutex::new(None),
+            holder: Mutex::new(None),
         }
     }
 }
@@ -78,6 +97,34 @@ impl SelfRestart {
     /// how it ends. `false` once one is held, or the run is stopping: the
     /// change waits for that to end, and `report` is dropped.
     pub fn schedule(&self, report: RestartReport) -> bool {
+        self.hold(None, report) == Scheduled::Held
+    }
+
+    /// [`Self::schedule`] for the command named `command`: a retry of the
+    /// command that holds the restart is told so, rather than refused, so
+    /// it is never taken for a command that did not restart.
+    pub fn schedule_for(&self, command: &str, report: RestartReport) -> Scheduled {
+        self.hold(Some(command.to_owned()), report)
+    }
+
+    /// Whether `command` holds the restart now, held or under way: a retry
+    /// of it asks this before it does anything else.
+    pub fn holds(&self, command: &str) -> bool {
+        let holder = self
+            .holder
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        *self.phase.borrow() != Phase::Stopping
+            && holder
+                .as_ref()
+                .is_some_and(|held| held.command.as_deref() == Some(command))
+    }
+
+    fn hold(&self, command: Option<String>, report: RestartReport) -> Scheduled {
+        let mut holder = self
+            .holder
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
         let held = self.phase.send_if_modified(|phase| {
             let serving = *phase == Phase::Serving;
             if serving {
@@ -86,23 +133,29 @@ impl SelfRestart {
             serving
         });
         if held {
-            *self
-                .report
-                .lock()
-                .unwrap_or_else(|poison| poison.into_inner()) = Some(report);
+            *holder = Some(Holder { command, report });
+            return Scheduled::Held;
         }
-        held
+        let stopping = *self.phase.borrow() == Phase::Stopping;
+        let same = holder
+            .as_ref()
+            .is_some_and(|held| command.is_some() && held.command == command);
+        if same && !stopping {
+            Scheduled::AlreadyHeld
+        } else {
+            Scheduled::Refused
+        }
     }
 
     /// Tell the held restart's report how it ended; nothing when none is held.
     pub fn finish(&self, end: RestartEnd) {
-        if let Some(report) = self
-            .report
+        if let Some(holder) = self
+            .holder
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
             .as_ref()
         {
-            report(end);
+            (holder.report)(end);
         }
     }
 
@@ -199,7 +252,7 @@ pub fn exec_again() -> std::io::Error {
 
 #[cfg(test)]
 mod tests {
-    use super::{stop_or_restart, RestartEnd, SelfRestart};
+    use super::{stop_or_restart, RestartEnd, Scheduled, SelfRestart};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
@@ -276,6 +329,26 @@ mod tests {
         asked.request();
         asked.stop_unless_restarting();
         assert!(asked.restarts());
+    }
+
+    #[test]
+    fn a_retry_of_the_holding_command_is_told_it_holds_the_restart() {
+        let restart = SelfRestart::default();
+        assert!(!restart.holds("r1"));
+        assert_eq!(restart.schedule_for("r1", quiet()), Scheduled::Held);
+        assert!(restart.holds("r1") && !restart.holds("r2"));
+        assert_eq!(restart.schedule_for("r1", quiet()), Scheduled::AlreadyHeld);
+        assert_eq!(restart.schedule_for("r2", quiet()), Scheduled::Refused);
+        assert!(!restart.schedule(quiet()));
+        restart.request();
+        assert_eq!(restart.schedule_for("r1", quiet()), Scheduled::AlreadyHeld);
+        assert!(restart.holds("r1"));
+        restart.stop();
+        assert!(!restart.holds("r1"));
+        assert_eq!(restart.schedule_for("r1", quiet()), Scheduled::Refused);
+        let unnamed = SelfRestart::default();
+        assert!(unnamed.schedule(quiet()));
+        assert_eq!(unnamed.schedule_for("r1", quiet()), Scheduled::Refused);
     }
 
     #[test]

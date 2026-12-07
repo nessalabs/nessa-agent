@@ -191,7 +191,7 @@ describe("Advanced", () => {
       await mount()
       await act(async () => setOpen(true))
       await act(async () => navItem("Advanced")?.click())
-      expect(tabNames()).toEqual(["Mode", "Experimental", "Setup"])
+      expect(tabNames()).toEqual(["Mode", "Experimental", "Mock agents", "Setup"])
       const panel = () => document.querySelector("#settings-panel")
       const switches = () => [
         ...(panel()?.querySelectorAll<HTMLButtonElement>('[role="switch"]') ?? []),
