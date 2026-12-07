@@ -74,6 +74,6 @@ export const probes = [
     document: "sdk-runtime-antigravity-usage-read",
     name: "Two turns share a read",
     expectedRules: ["Witness"],
-    mutate: witness('~(\\E t, u \\in Turns : t # u /\\ read[t] /\\ read[u])'),
+    mutate: witness("~(\\E t, u \\in Turns : t # u /\\ read[t] /\\ read[u])"),
   },
 ]
