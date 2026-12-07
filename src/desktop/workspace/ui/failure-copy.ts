@@ -75,6 +75,10 @@ export function readFailureCopy(
  * `setupFailed` when its cloud machine did not start, else the gateway's
  * code where it names one a person can act on, else the reason.
  */
+/** Whether a message that did not go may be sent again from its row. */
+export const resendable = (code: string | undefined): boolean =>
+  code !== "steering_unconfirmed"
+
 export function unsentLabel(
   reason: WorkspaceFailureReason,
   code: string | undefined,
@@ -82,6 +86,8 @@ export function unsentLabel(
 ): string {
   // A cause the person can fix themselves is named first.
   switch (code) {
+    case "steering_unconfirmed":
+      return "May not have reached the agent"
     case "agent_sign_in_required":
       return "Not signed in"
     case "environment_not_configured":

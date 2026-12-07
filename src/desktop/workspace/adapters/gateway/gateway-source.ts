@@ -1830,6 +1830,15 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       // the agent works, which may be another machine than this one.
       const images = drafts.filter((draft) => draft.kind === "image")
       const files = drafts.filter((draft) => draft.kind === "file")
+      const known = reads.get(sessionId)?.view
+      const mode =
+        !start &&
+        known !== undefined &&
+        known.messages.some((turn) => turn.status === "running") &&
+        !known.messages.some((turn) => turn.status === "queued") &&
+        known.pending.length === 0
+          ? "steering"
+          : "queued"
       const submission = (
         attachments: ImageAttachment[],
         uploads: UploadedFileAttachment[],
@@ -1848,7 +1857,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             attachments,
             ...(uploads.length ? { uploads } : {}),
             ...(message.spoken ? { spoken: true } : {}),
-            mode: "queued",
+            mode,
           })
         } catch (error) {
           if (error instanceof TypeError) throw new WorkspaceSourceError("not-supported")
@@ -2895,6 +2904,7 @@ function reasonFor(
     case ConversationErrorCode.TemporarilyUnavailable:
     case ConversationErrorCode.AuditUnavailable:
     case ConversationErrorCode.SubmissionUnresolved:
+    case ConversationErrorCode.SteeringUnconfirmed:
     case ConversationErrorCode.AgentStartupDeadline:
     case ConversationErrorCode.SandboxUnavailable:
     case ConversationErrorCode.EnvironmentUnavailable:

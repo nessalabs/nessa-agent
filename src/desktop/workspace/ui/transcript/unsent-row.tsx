@@ -6,7 +6,7 @@ import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store
 import { entry } from "../../application/workspace-state"
 import { setupFailedFor } from "../../model/machine-setup"
 import type { TurnMessage } from "../../model/transcript"
-import { failureCopy, unsentLabel } from "../failure-copy"
+import { failureCopy, resendable, unsentLabel } from "../failure-copy"
 
 /**
  * Why the person's message did not go, right under it, in two or three
@@ -47,18 +47,20 @@ export function UnsentRow({
   return (
     <div className="workspace-unsent" role="status" data-unsent="">
       <span className="workspace-unsent-why">{label}</span>
-      <button
-        type="button"
-        className="workspace-unsent-action"
-        data-unsent-retry=""
-        onClick={() =>
-          void dispatch(
-            resendMessage({ sessionId, messageId: message.id, initiator: "person" }),
-          )
-        }
-      >
-        Send again
-      </button>
+      {resendable(diagnostic?.code) ? (
+        <button
+          type="button"
+          className="workspace-unsent-action"
+          data-unsent-retry=""
+          onClick={() =>
+            void dispatch(
+              resendMessage({ sessionId, messageId: message.id, initiator: "person" }),
+            )
+          }
+        >
+          Send again
+        </button>
+      ) : null}
       <button
         type="button"
         className="workspace-unsent-action"

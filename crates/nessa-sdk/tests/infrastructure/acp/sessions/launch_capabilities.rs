@@ -40,6 +40,9 @@ struct HooksProfile {
 }
 
 impl AcpProfile for HooksProfile {
+    fn steer_outlives_cancel(&self) -> bool {
+        false
+    }
     fn errors(&self) -> &'static dyn crate::infrastructure::acp::wire::ErrorReading {
         &crate::infrastructure::acp::wire::StandardAcp
     }

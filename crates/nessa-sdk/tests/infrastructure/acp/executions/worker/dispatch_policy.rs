@@ -137,6 +137,9 @@ async fn worker_projection_after_reload(
     restored
 }
 impl AcpProfile for PolicyProfile {
+    fn steer_outlives_cancel(&self) -> bool {
+        false
+    }
     fn errors(&self) -> &'static dyn crate::infrastructure::acp::wire::ErrorReading {
         &crate::infrastructure::acp::wire::StandardAcp
     }
@@ -307,6 +310,10 @@ async fn worker_with_ready_frames_boundary(
             active: None,
             observed_rate_limit: Default::default(),
             steering: None,
+            abandoned_steering: Vec::new(),
+            steered: false,
+            close_for_stop: false,
+            detached_turn: false,
             steering_supported: true,
             agent_accepts_images: false,
             permission_authority: PermissionAuthoritySource::default(),

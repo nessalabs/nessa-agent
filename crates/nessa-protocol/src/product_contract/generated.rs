@@ -155,6 +155,8 @@ pub enum ConversationErrorCode {
     AgentStartupDeadline,
     #[serde(rename = "agent_operation_failed")]
     AgentOperationFailed,
+    #[serde(rename = "steering_unconfirmed")]
+    SteeringUnconfirmed,
     #[serde(rename = "image_input_unsupported")]
     ImageInputUnsupported,
     #[serde(rename = "attachment_not_found")]
@@ -275,6 +277,7 @@ impl ConversationErrorCode {
             Self::StalePermission => "stale_permission",
             Self::AgentStartupDeadline => "agent_startup_deadline",
             Self::AgentOperationFailed => "agent_operation_failed",
+            Self::SteeringUnconfirmed => "steering_unconfirmed",
             Self::ImageInputUnsupported => "image_input_unsupported",
             Self::AttachmentNotFound => "attachment_not_found",
             Self::AttachmentUnavailable => "attachment_unavailable",

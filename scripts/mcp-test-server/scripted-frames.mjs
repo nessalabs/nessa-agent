@@ -118,7 +118,11 @@ export const initializeResult = (agent) => ({
     sessionCapabilities: { resume: {} },
   },
   authMethods: [],
+  _meta: { steering: { supported: STEERS.has(agent) } },
 })
+
+/** The harnesses whose adapter answers `_session/steering`. */
+export const STEERS = new Set(["claude", "codex"])
 
 /**
  * The config options a session of each harness has, by id, with the ACP

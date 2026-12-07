@@ -179,7 +179,6 @@ async fn ambiguous_steering_errors_are_terminal_and_never_replayed() {
     let _slot = process_test_slot().await;
     for mode in [
         "steering-malformed",
-        "steering-detached",
         "steering-wrong-id",
         "steering-error",
         "steering-transport",
@@ -199,16 +198,7 @@ async fn ambiguous_steering_errors_are_terminal_and_never_replayed() {
         .await
         .unwrap()
         .map_err(|failure| failure.into_error());
-        assert!(result.is_err(), "{mode}");
-        if mode == "steering-error" {
-            assert_eq!(
-                result,
-                Err(AgentError::Provider {
-                    code: -32001,
-                    diagnostic: Some(ProviderDiagnostic::new("ambiguous")),
-                })
-            );
-        }
+        assert_eq!(result, Err(AgentError::SteeringUnconfirmed), "{mode}");
         assert!(active.await.unwrap().is_err());
         opened
             .session
@@ -270,13 +260,19 @@ async fn pending_steering_blocks_new_prompts_and_close_settles_the_reply() {
         .await
         .into_result()
         .unwrap();
-    assert_eq!(steering.await.unwrap(), Err(AgentError::Closed));
+    assert_eq!(
+        steering.await.unwrap(),
+        Err(AgentError::SteeringUnconfirmed)
+    );
     assert_eq!(active.await.unwrap().unwrap(), ExecutionOutcome::Cancelled);
     assert_gone(&root, "pid");
 }
 
+/// A steer with no reply in time may or may not have reached the agent. It
+/// is never sent again, and the turn it was sent into goes on; that turn's end
+/// asks for a fresh process (MIDTURN-006, MIDTURN-007).
 #[tokio::test]
-async fn steering_has_a_deadline_even_when_execution_has_none() {
+async fn a_steer_with_no_reply_in_time_is_unconfirmed_and_its_turn_goes_on() {
     let _slot = process_test_slot().await;
     let audit = Arc::new(RecordingAudit::default());
     let (root, mut config, model) = test_acp_configuration("steering-stall", 16);
@@ -305,6 +301,123 @@ async fn steering_has_a_deadline_even_when_execution_has_none() {
                 &|| {},
             )
             .await
+            .map_err(|failure| (failure.session_state().clone(), failure.into_error()))
+    });
+    wait_for_file(&root, "steering-observed").await;
+    clock.advance(Duration::from_secs(6));
+    assert_eq!(
+        timeout(Duration::from_secs(5), steering)
+            .await
+            .unwrap()
+            .unwrap(),
+        Err((
+            ProviderSessionState::Usable,
+            AgentError::SteeringUnconfirmed
+        ))
+    );
+    assert!(!active.is_finished());
+    assert_eq!(
+        opened
+            .session
+            .steer(
+                ExecutionId::new("first").unwrap(),
+                prompt("another"),
+                &opened.session.capabilities(),
+                &|| {}
+            )
+            .await
+            .map_err(|failure| failure.into_error()),
+        Ok(SteeringOutcome::PromptRequired)
+    );
+    opened
+        .session
+        .shutdown(SessionCloseRequest::Explicit(close_action()))
+        .await
+        .into_result()
+        .unwrap();
+    assert_eq!(active.await.unwrap(), Ok(ExecutionOutcome::Cancelled));
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("steering-count")).unwrap(),
+        "1"
+    );
+    assert_gone(&root, "pid");
+}
+
+/// The agent answered `startedNewTurn` (codex-acp with no running turn), or
+/// `injected` after the turn it was sent into had ended. Either way the
+/// message is unconfirmed and the process ends at once, dropping whatever
+/// the agent was doing with it (MIDTURN-004, MIDTURN-006).
+#[tokio::test]
+async fn a_steer_the_agent_took_outside_its_turn_is_unconfirmed_and_owes_a_restart() {
+    let _slot = process_test_slot().await;
+    for mode in [
+        "steering-late",
+        "steering-detached-idle",
+        "steering-detached-output-first",
+    ] {
+        let (root, mut opened) = steering_session(mode).await;
+        let active = start(&opened, "first").await;
+        next(&mut opened).await;
+        let result = timeout(
+            Duration::from_secs(5),
+            opened.session.steer(
+                ExecutionId::new("first").unwrap(),
+                prompt("outside"),
+                &opened.session.capabilities(),
+                &|| {},
+            ),
+        )
+        .await
+        .unwrap()
+        .map_err(|failure| (failure.session_state().clone(), failure.into_error()));
+        assert_eq!(
+            result,
+            Err((
+                ProviderSessionState::Usable,
+                AgentError::SteeringUnconfirmed
+            )),
+            "{mode}"
+        );
+        assert_eq!(
+            active.await.unwrap(),
+            Ok(ExecutionOutcome::Completed),
+            "{mode}"
+        );
+        wait_until_gone(&root, "pid").await;
+    }
+}
+
+/// A `startedNewTurn` that comes after its steer was given up on still
+/// marks the agent's own turn: its output is shown in no turn (MIDTURN-004).
+#[tokio::test]
+async fn a_late_started_new_turn_after_a_timeout_shows_nothing_in_the_held_turn() {
+    let _slot = process_test_slot().await;
+    let (root, mut config, model) = test_acp_configuration("steering-late-detached", 16);
+    config.execution_timeout = None;
+    let clock = manual_clock(&mut config);
+    let binding = AcpBinding::<Claude>::new(
+        config,
+        &model,
+        TokenLimits::new(900, 100).unwrap(),
+        Arc::new(RecordingAudit::default()),
+    )
+    .unwrap();
+    let mut opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    let active = start(&opened, "first").await;
+    next(&mut opened).await;
+    let session = opened.session.clone();
+    let steering = tokio::spawn(async move {
+        session
+            .steer(
+                ExecutionId::new("first").unwrap(),
+                prompt("late"),
+                &session.capabilities(),
+                &|| {},
+            )
+            .await
             .map_err(|failure| failure.into_error())
     });
     wait_for_file(&root, "steering-observed").await;
@@ -314,32 +427,252 @@ async fn steering_has_a_deadline_even_when_execution_has_none() {
             .await
             .unwrap()
             .unwrap(),
-        Err(AgentError::Deadline)
+        Err(AgentError::SteeringUnconfirmed)
     );
-    assert_eq!(active.await.unwrap(), Err(AgentError::Deadline));
+    std::fs::write(root.path().join("release-steer"), "yes").unwrap();
+    let detached = ExecutionUpdate::Message(MessageChunk::text("detached:late"));
+    while let Ok(Ok(Some(event))) = timeout(Duration::from_millis(500), opened.events.next()).await
+    {
+        assert_ne!(
+            event.into_update(),
+            detached,
+            "the detached turn's output was shown"
+        );
+    }
     opened
         .session
         .shutdown(SessionCloseRequest::Explicit(close_action()))
         .await
         .into_result()
         .unwrap();
-    let closures = audit.closures.lock().unwrap();
-    let finishes = audit.finishes.lock().unwrap();
-    assert_eq!(closures.len(), 1);
-    assert_eq!(finishes.len(), 1);
+    assert_eq!(active.await.unwrap(), Ok(ExecutionOutcome::Cancelled));
+}
+
+/// Stop after a steer went unanswered closes the agent even where a cancel
+/// would end a steered turn: the agent may take the late steer after the
+/// cancel and start a turn of its own (MIDTURN-005).
+#[tokio::test]
+async fn stop_after_a_steer_timed_out_closes_the_agent() {
+    let _slot = process_test_slot().await;
+    let (root, mut config, model) = codex_configuration("steering-stall", 16);
+    config.execution_timeout = None;
+    let clock = manual_clock(&mut config);
+    let binding = AcpBinding::<Codex>::new(
+        config,
+        &model,
+        TokenLimits::new(900, 100).unwrap(),
+        Arc::new(RecordingAudit::default()),
+    )
+    .unwrap();
+    let mut opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    let active = start(&opened, "first").await;
+    next(&mut opened).await;
+    let session = opened.session.clone();
+    let steering = tokio::spawn(async move {
+        session
+            .steer(
+                ExecutionId::new("first").unwrap(),
+                prompt("pending"),
+                &session.capabilities(),
+                &|| {},
+            )
+            .await
+            .map_err(|failure| failure.into_error())
+    });
+    wait_for_file(&root, "steering-observed").await;
+    clock.advance(Duration::from_secs(6));
     assert_eq!(
-        closures[0].closure().reason(),
-        &PermissionCancellationReason::deadline_exceeded()
+        timeout(Duration::from_secs(5), steering)
+            .await
+            .unwrap()
+            .unwrap(),
+        Err(AgentError::SteeringUnconfirmed)
     );
-    assert_eq!(
-        finishes[0].result(),
-        &Err(PermissionCancellationReason::deadline_exceeded())
-    );
-    assert_eq!(
-        closures[0].closure().execution_id(),
-        Some(finishes[0].execution_id())
-    );
+    opened
+        .session
+        .cancel_turn(ExecutionId::new("first").unwrap())
+        .await
+        .unwrap();
+    assert_eq!(active.await.unwrap(), Ok(ExecutionOutcome::Cancelled));
+    wait_until_gone(&root, "pid").await;
+}
+
+/// The agent's startedNewTurn while a turn runs is unconfirmed too; the turn
+/// goes on and is not failed by it.
+#[tokio::test]
+async fn started_new_turn_while_a_turn_runs_leaves_that_turn_running() {
+    let _slot = process_test_slot().await;
+    let (root, mut opened) = steering_session("steering-detached").await;
+    let active = start(&opened, "first").await;
+    next(&mut opened).await;
+    let result = opened
+        .session
+        .steer(
+            ExecutionId::new("first").unwrap(),
+            prompt("detached"),
+            &opened.session.capabilities(),
+            &|| {},
+        )
+        .await
+        .map_err(|failure| failure.into_error());
+    assert_eq!(result, Err(AgentError::SteeringUnconfirmed));
+    assert!(!active.is_finished());
+    wait_for_file(&root, "detached-review").await;
+    wait_for_file(&root, "detached-ask").await;
+    let review: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.path().join("detached-review")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(review["outcome"]["outcome"], "cancelled", "{review}");
+    let ask: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(root.path().join("detached-ask")).unwrap())
+            .unwrap();
+    assert_eq!(ask["action"], "cancel", "{ask}");
+    opened
+        .session
+        .shutdown(SessionCloseRequest::Explicit(close_action()))
+        .await
+        .into_result()
+        .unwrap();
+    assert_eq!(active.await.unwrap(), Ok(ExecutionOutcome::Cancelled));
     assert_gone(&root, "pid");
+    let detached = ExecutionUpdate::Message(MessageChunk::text("detached:detached"));
+    while let Ok(Ok(Some(event))) = timeout(Duration::from_millis(200), opened.events.next()).await
+    {
+        let update = event.into_update();
+        assert_ne!(update, detached, "the detached turn's output was shown");
+        assert!(
+            !matches!(
+                update,
+                ExecutionUpdate::Plan(_)
+                    | ExecutionUpdate::PermissionRequested { .. }
+                    | ExecutionUpdate::ReviewDeclined(_)
+                    | ExecutionUpdate::QuestionAsked { .. }
+            ),
+            "the detached turn's request was put to the held turn: {update:?}"
+        );
+    }
+}
+
+/// A message typed while the agent waits on a review, or after Stop, is the
+/// next prompt: nothing is sent to the agent (MIDTURN-002).
+#[tokio::test]
+async fn a_steer_waits_while_a_review_is_open_or_after_stop() {
+    let _slot = process_test_slot().await;
+    for mode in ["steering-permission", "steering-slow-stop"] {
+        let (root, mut opened) = steering_session(mode).await;
+        let active = start(&opened, "first").await;
+        next(&mut opened).await;
+        if mode == "steering-permission" {
+            loop {
+                if matches!(
+                    next(&mut opened).await,
+                    ExecutionUpdate::PermissionRequested { .. }
+                ) {
+                    break;
+                }
+            }
+        } else {
+            opened
+                .session
+                .cancel_turn(ExecutionId::new("first").unwrap())
+                .await
+                .unwrap();
+            wait_for_file(&root, "cancel-observed").await;
+        }
+        assert_eq!(
+            opened
+                .session
+                .steer(
+                    ExecutionId::new("first").unwrap(),
+                    prompt("waits"),
+                    &opened.session.capabilities(),
+                    &|| {}
+                )
+                .await
+                .map_err(|failure| failure.into_error()),
+            Ok(SteeringOutcome::PromptRequired),
+            "{mode}"
+        );
+        assert!(!root.path().join("steering-observed").exists(), "{mode}");
+        opened
+            .session
+            .shutdown(SessionCloseRequest::Explicit(close_action()))
+            .await
+            .into_result()
+            .unwrap();
+        let _ = active.await.unwrap();
+        assert_gone(&root, "pid");
+    }
+}
+
+/// Stop while a steer waits for its reply closes the agent: the turn ends
+/// cancelled, the steer is unconfirmed, and the process is gone
+/// (MIDTURN-005).
+#[tokio::test]
+async fn stop_while_a_steer_waits_closes_the_agent() {
+    let _slot = process_test_slot().await;
+    let (root, mut opened) = steering_session("steering-stall").await;
+    let active = start(&opened, "first").await;
+    next(&mut opened).await;
+    let session = opened.session.clone();
+    let steering = tokio::spawn(async move {
+        session
+            .steer(
+                ExecutionId::new("first").unwrap(),
+                prompt("pending"),
+                &session.capabilities(),
+                &|| {},
+            )
+            .await
+            .map_err(|failure| failure.into_error())
+    });
+    wait_for_file(&root, "steering-observed").await;
+    opened
+        .session
+        .cancel_turn(ExecutionId::new("first").unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        steering.await.unwrap(),
+        Err(AgentError::SteeringUnconfirmed)
+    );
+    assert_eq!(active.await.unwrap(), Ok(ExecutionOutcome::Cancelled));
+    wait_until_gone(&root, "pid").await;
+}
+
+/// Stop after Claude took a steer closes the agent instead of cancelling:
+/// Claude would run the queued steer once the cancelled turn ended
+/// (MIDTURN-005).
+#[tokio::test]
+async fn stop_after_a_claude_steer_closes_the_agent() {
+    let _slot = process_test_slot().await;
+    let (root, mut opened) = steering_session("steering-hold").await;
+    let active = start(&opened, "first").await;
+    next(&mut opened).await;
+    assert_eq!(
+        opened
+            .session
+            .steer(
+                ExecutionId::new("first").unwrap(),
+                prompt("joined"),
+                &opened.session.capabilities(),
+                &|| {}
+            )
+            .await
+            .map_err(|failure| failure.into_error()),
+        Ok(SteeringOutcome::Injected)
+    );
+    opened
+        .session
+        .cancel_turn(ExecutionId::new("first").unwrap())
+        .await
+        .unwrap();
+    assert_eq!(active.await.unwrap(), Ok(ExecutionOutcome::Cancelled));
+    wait_until_gone(&root, "pid").await;
 }
 
 #[tokio::test]

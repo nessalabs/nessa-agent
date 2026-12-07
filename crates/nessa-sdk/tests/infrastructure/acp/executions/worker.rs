@@ -238,6 +238,10 @@ async fn worker_initial_and_fallback_cancellation_share_grace_with_a_full_pipe()
             active: None,
             observed_rate_limit: Default::default(),
             steering: None,
+            abandoned_steering: Vec::new(),
+            steered: false,
+            close_for_stop: false,
+            detached_turn: false,
             steering_supported: false,
             agent_accepts_images: false,
             permission_authority: PermissionAuthoritySource::default(),
@@ -452,6 +456,7 @@ async fn usage_read_before_a_rejected_dispatch_does_not_land_on_the_next_turn() 
     let (steer_reply, _steer_result) = oneshot::channel();
     worker.steering = Some(PendingSteering {
         id: 7,
+        target: ExecutionId::new("context-turn").unwrap(),
         reply: steer_reply,
         deadline: worker.config.clock.now() + steering::RESPONSE_TIMEOUT,
     });

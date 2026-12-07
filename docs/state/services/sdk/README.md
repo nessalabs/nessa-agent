@@ -158,3 +158,5 @@ Component index. This page groups independent owners; its component arrows are n
 - [Native context admission and opening](context-admission.md)
 - [Retained context validation](context-validation.md)
 - [Captured Stop recovery](stop-recovery.md)
+- [Messages sent into a running turn, and Stop](mid-turn-input.md)
+- [Messages sent into a running Codex turn](mid-turn-input-codex.md)

@@ -358,6 +358,9 @@ fn owed(
     if record.submission == SubmissionMode::Immediate || resumed {
         return None;
     }
+    if given_to_a_running_turn(record) {
+        return None;
+    }
     let last = record.scheduling.last()?;
     let stop = match last.stage {
         InvocationStage::Cancelled | InvocationStage::Settled
@@ -523,6 +526,19 @@ fn not_resumed(
         actor: Some(actor),
         at_ms: None,
     })
+}
+
+/// A message steered into a running turn that never ran as a turn of its
+/// own. The agent may hold it whatever its record says, so it is never sent
+/// again (MIDTURN-007). One that fell back to the queue and then ran is a
+/// turn like any other.
+fn given_to_a_running_turn(record: &InvocationRecord) -> bool {
+    record.submission == SubmissionMode::Steering
+        && record
+            .scheduling
+            .first()
+            .is_some_and(|edge| edge.target.is_some())
+        && !dispatched(record)
 }
 
 fn dispatched(record: &InvocationRecord) -> bool {

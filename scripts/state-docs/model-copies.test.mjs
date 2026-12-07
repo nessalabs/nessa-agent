@@ -10,6 +10,7 @@ const tla = (path) =>
   )
 
 const copies = [
+  ["services/sdk/MidTurnInput.tla", "services/sdk/MidTurnInputCodex.tla"],
   [
     "services/gateway/DeploymentLeader.tla",
     "services/gateway/DeploymentLeaderEffects.tla",

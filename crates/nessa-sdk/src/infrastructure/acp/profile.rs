@@ -59,10 +59,26 @@ pub(crate) trait AcpProfile: Send + Sync + 'static {
     fn native_hook_suppression(&self) -> NativeHookSuppressionCapability {
         NativeHookSuppressionCapability::Unknown
     }
-    /// Profiles opt into their explicitly verified steering extension.
-    fn supports_steering(&self, _initialize: &Value) -> bool {
-        false
+    /// Whether the agent takes a message into a running turn: the standard
+    /// steering extension it advertises in `initialize`
+    /// (`_meta.steering.supported`). Every agent that offers it is steered the
+    /// same way; what each answers is read in `executions/steering.rs`
+    /// (design/features/agents/mid-turn-input.md, MIDTURN-002).
+    fn supports_steering(&self, initialize: &Value) -> bool {
+        initialize
+            .pointer("/_meta/steering/supported")
+            .and_then(Value::as_bool)
+            == Some(true)
     }
+    /// Whether a message steered into a turn can still run after that turn's
+    /// `session/cancel` is answered. When it can, Stop closes the agent
+    /// instead of cancelling, and the next prompt goes to a fresh process
+    /// (MIDTURN-005).
+    ///
+    /// Each agent states this; there is no default. Claude's adapter queues a
+    /// steered message and runs it once the cancelled turn ends; Codex folds
+    /// it into the running turn, which the cancel ends.
+    fn steer_outlives_cancel(&self) -> bool;
     /// Whether this agent may put its own questions to a person.
     ///
     /// Declared rather than assumed: an agent is only offered the tool that

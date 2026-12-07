@@ -235,8 +235,9 @@ async fn file_preparation_spends_the_steering_reply_budget() {
     clock.advance(RESPONSE_TIMEOUT - RESPONSE_TIMEOUT / 2);
     assert_eq!(
         promptly(clock.passing(a_grace, running)).await.unwrap(),
-        Err(AgentError::Deadline)
+        Err(AgentError::SteeringUnconfirmed)
     );
+    close(&opened, &clock).await;
     let _ = promptly(clock.passing(a_grace, active)).await;
 }
 #[tokio::test]

@@ -763,6 +763,7 @@ export function fakeGateway(
               requestId: prepared.requestId,
               // Named only when the message carries other files.
               ...(prepared.uploads.length ? { uploads: prepared.uploads } : {}),
+              ...(prepared.mode === "steering" ? { mode: "steering" } : {}),
             },
             // Recorded only when given, so a plain send's arguments stay as they were.
             ...(options ? [options] : []),

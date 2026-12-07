@@ -288,6 +288,8 @@ results for the other models. [Gateway model evidence](../reviews/gateway-covera
 | [Usage limits and scheduled continuation](services/sdk/runtime/usage-limit-continuation.md) | Direct model | 5 rules held; 9 states |
 | [Submission scheduling and recovery](services/sdk/scheduling.md) | Direct model | 7 rules held; 81 states |
 | [Finish a captured Stop after restart](services/sdk/stop-recovery.md) | Direct model | 5 rules held; 42 states |
+| [Send a message into a running turn, and stop it, the same way on every agent](services/sdk/mid-turn-input.md) | Direct model | 7 rules held; 962 states |
+| [Send a message into a running Codex turn, and stop it](services/sdk/mid-turn-input-codex.md) | Direct model | 7 rules held; 1521 states |
 
 ## Sync features
 

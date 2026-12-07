@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { unsentLabel } from "../ui/failure-copy"
+import { resendable, unsentLabel } from "../ui/failure-copy"
 import { atWork, emptyTranscript } from "./transcript"
 import {
   SETUP_WORTH_A_LINE_MS,
@@ -63,6 +63,11 @@ describe("why a message did not go, in two or three words", () => {
     expect(unsentLabel("unavailable", "environment_unreachable", false)).toBe(
       "Machine unreachable",
     )
+    expect(unsentLabel("unavailable", "steering_unconfirmed", false)).toBe(
+      "May not have reached the agent",
+    )
+    expect(resendable("steering_unconfirmed")).toBe(false)
+    expect(resendable("agent_operation_failed")).toBe(true)
     expect(unsentLabel("agent-not-configured", undefined, false)).toBe(
       "Agent needs setup",
     )

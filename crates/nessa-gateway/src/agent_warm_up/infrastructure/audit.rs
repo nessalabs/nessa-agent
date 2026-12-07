@@ -76,6 +76,7 @@ fn error(failure: &AgentError) -> Value {
         }),
         AgentError::Deadline => json!({"kind": "deadline"}),
         AgentError::Closed => json!({"kind": "closed"}),
+        AgentError::SteeringUnconfirmed => json!({"kind": "steering_unconfirmed"}),
         AgentError::CleanupUncertain => json!({"kind": "cleanup_uncertain"}),
         AgentError::AuditFailure => json!({"kind": "audit_failure"}),
         AgentError::AuthenticationRequired { diagnostic } => json!({

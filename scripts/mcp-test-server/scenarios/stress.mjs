@@ -137,6 +137,11 @@ export const STRESS = {
   raise: "stress raise access",
   large: "stress large review",
   wait: "stress wait",
+  /**
+   * A message typed while a `wait` turn runs. No turn answers it: the agent
+   * takes it into the running turn (`_session/steering` in scripted-agent.mjs).
+   */
+  steer: "stress steer",
   /** Publishes a plan of three steps, one done and one under way, then waits to be stopped. */
   planned: "stress planned",
   pause: "stress pause",

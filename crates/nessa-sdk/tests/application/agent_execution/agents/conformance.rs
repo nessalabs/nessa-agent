@@ -537,7 +537,7 @@ async fn native_stop_keeps_target_settlement_and_never_replays_interrupted_deliv
     bounded(agent.close(actor())).await.unwrap();
     assert!(matches!(
         bounded(steering).await.unwrap(),
-        Err(AgentError::Closed)
+        Err(AgentError::SteeringUnconfirmed)
     ));
     assert_eq!(
         bounded(target).await.unwrap(),
@@ -569,7 +569,10 @@ async fn native_stop_keeps_target_settlement_and_never_replays_interrupted_deliv
     );
     assert!(saved.invocations[1].provider_report.is_none());
     assert!(saved.invocations[1].events.is_empty());
-    assert_eq!(saved.invocations[1].result, Some(Err(AgentError::Closed)));
+    assert_eq!(
+        saved.invocations[1].result,
+        Some(Err(AgentError::SteeringUnconfirmed))
+    );
     let stop = saved.invocations[1].scheduling.last().unwrap();
     assert_eq!(stop.before, Some(InvocationStage::Queued));
     assert_eq!(stop.stage, InvocationStage::Cancelled);
@@ -580,10 +583,44 @@ async fn native_stop_keeps_target_settlement_and_never_replays_interrupted_deliv
         agent
             .steer(request("correction"), Submitter::owner(actor()))
             .await,
-        Err(AgentError::Closed)
+        Err(AgentError::SteeringUnconfirmed)
     ));
     assert_eq!(backend.steering.lock().unwrap().len(), 1);
     assert_eq!(backend.executions.lock().unwrap().len(), 1);
+}
+
+/// A steer the provider had when the host suspended is not owed: the agent
+/// may hold it, so the next process never sends it again (MIDTURN-007).
+#[tokio::test]
+async fn a_steer_the_provider_had_at_suspend_is_not_sent_again_after_a_restart() {
+    let (agent, backend, storage) = workflow().await;
+    let (_release, gate) = oneshot::channel();
+    *backend.execution_gate.lock().unwrap() = Some(gate);
+    let _target = Mode::Direct.start(agent.clone(), request("target"));
+    bounded(backend.dispatched.notified()).await;
+    let (_steering_release, gate) = oneshot::channel();
+    *backend.steering_gate.lock().unwrap() = Some(gate);
+    let steering = tokio::spawn({
+        let agent = agent.clone();
+        async move {
+            agent
+                .steer(request("correction"), Submitter::owner(actor()))
+                .await
+        }
+    });
+    bounded(backend.steering_admitted.notified()).await;
+    bounded(agent.suspend(actor())).await.unwrap();
+    assert!(bounded(steering).await.unwrap().is_err());
+    let restored = MemoryStorage::default();
+    restored.0.lock().unwrap().snapshot = Some(storage.snapshot());
+    let (agent, _backend, _storage) = workflow_from_storage(restored).await;
+    let owed = agent.owed_turns().await;
+    assert!(
+        owed.iter()
+            .all(|turn| turn.execution_id().as_str() != "correction"),
+        "a steer the agent may hold is owed again"
+    );
+    bounded(agent.close(actor())).await.unwrap();
 }
 
 #[tokio::test]

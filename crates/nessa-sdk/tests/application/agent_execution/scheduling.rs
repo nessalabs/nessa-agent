@@ -1085,11 +1085,11 @@ async fn scheduling_close_interrupts_stalled_native_steering_and_retains_caller_
     within(agent.close(close_action())).await.unwrap();
     assert!(matches!(
         within(steering).await.unwrap(),
-        Err(AgentError::Closed)
+        Err(AgentError::SteeringUnconfirmed)
     ));
     assert_eq!(within(active.wait()).await, Ok(ExecutionOutcome::Cancelled));
     let saved = record(&storage, "stalled");
-    assert_eq!(saved.result, Some(Err(AgentError::Closed)));
+    assert_eq!(saved.result, Some(Err(AgentError::SteeringUnconfirmed)));
     let event = saved.scheduling.last().unwrap();
     assert_eq!(event.before, Some(InvocationStage::Queued));
     assert_eq!(event.stage, InvocationStage::Cancelled);
@@ -1128,12 +1128,12 @@ async fn scheduling_close_wins_when_stalled_native_steering_returns_prompt_requi
     );
     assert!(matches!(
         within(steering).await.unwrap(),
-        Err(AgentError::Closed)
+        Err(AgentError::SteeringUnconfirmed)
     ));
     within(closing).await.unwrap().unwrap();
     assert_eq!(within(active.wait()).await, Ok(ExecutionOutcome::Cancelled));
     let saved = record(&storage, "stalled");
-    assert_eq!(saved.result, Some(Err(AgentError::Closed)));
+    assert_eq!(saved.result, Some(Err(AgentError::SteeringUnconfirmed)));
     let event = saved.scheduling.last().unwrap();
     assert_eq!(event.stage, InvocationStage::Cancelled);
     assert_eq!(event.cause, SchedulingCause::SessionClosed);
