@@ -39,7 +39,6 @@ struct Record {
 #[serde(deny_unknown_fields)]
 pub(super) struct Outcome {
     cause: Cause,
-    #[serde(default)]
     ran_in: Place,
     scope: Option<u64>,
     process: Option<u64>,
@@ -53,10 +52,9 @@ pub(super) struct Outcome {
     output_complete: bool,
     error: Option<String>,
 }
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Place {
-    #[default]
     Local,
     Sandbox,
 }
