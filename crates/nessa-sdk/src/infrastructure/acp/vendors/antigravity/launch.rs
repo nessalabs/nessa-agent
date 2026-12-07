@@ -11,7 +11,7 @@ impl VendorWire for Antigravity {
         &nessa_types::agents::vendors::antigravity::DESCRIPTOR;
     const LAUNCH_VARIABLES: &'static [&'static str] = &[];
     const SANDBOX_PROFILES: SandboxProfiles = SandboxProfiles::HARNESS_DEFAULT;
-    const TAKES_SETTINGS: bool = false;
+    const TAKES_INSTRUCTIONS: bool = false;
     const PRIVATE_HOME: bool = false;
     const DELETES_IN_CONTEXT: bool = false;
     const DELETED: ProviderSessionDeletion = ProviderSessionDeletion::Acknowledged;

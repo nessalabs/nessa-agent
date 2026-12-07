@@ -251,7 +251,7 @@ impl VendorWire for super::super::Opencode {
     /// reads and plans — Nessa's own server exposes a shell, which is exactly
     /// what this policy is for — and it is the second thing to solve, with the
     /// prompt, before Opencode is given a mode that acts.
-    const TAKES_SETTINGS: bool = false;
+    const TAKES_INSTRUCTIONS: bool = false;
     const PRIVATE_HOME: bool = true;
     const DELETES_IN_CONTEXT: bool = false;
     const DELETED: ProviderSessionDeletion = ProviderSessionDeletion::Acknowledged;
