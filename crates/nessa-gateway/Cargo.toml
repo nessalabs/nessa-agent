@@ -16,6 +16,8 @@ test-support = [
 # Ghostty's terminal model. Needs the pinned Ghostty library built first
 # (scripts/terminal/ghostty.sh), named by PTY_RUNTIME_GHOSTTY_SOURCE.
 terminals = ["dep:pty-runtime", "dep:pty-runtime-infrastructure"]
+# The test-only fixture agent (design/features/agents/agent-descriptors.md, AGENT-002).
+fixture-agent = ["nessa-types/fixture-agent", "nessa-sdk/fixture-agent"]
 
 [dependencies]
 nessa-host-core = { path = "../nessa-host-core" }

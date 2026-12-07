@@ -30,6 +30,8 @@ path = "src/backup_restore_main.rs"
 # Terminals in the gateway (docs/design/terminals.md); needs the pinned Ghostty
 # library, named by PTY_RUNTIME_GHOSTTY_SOURCE (scripts/terminal/ghostty.sh).
 terminals = ["nessa-gateway/terminals"]
+# The test-only fixture agent (design/features/agents/agent-descriptors.md, AGENT-002).
+fixture-agent = ["nessa-gateway/fixture-agent"]
 
 [dependencies]
 url = "2"

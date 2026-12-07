@@ -792,3 +792,133 @@ fn a_team_launch_removes_every_credential_a_personal_launch_passes_on() {
         }
     }
 }
+
+/// The fixture agent, launched from its descriptor's bundled facts as the
+/// desktop stages them, runs a turn against the scripted ACP agent.
+#[cfg(feature = "fixture-agent")]
+#[tokio::test]
+async fn spec_agent_002_fixture_agent_runs() {
+    use nessa_sdk::application::agent_execution::{
+        agents::{Agent, AttachmentRequest},
+        executions::{ExecutionRequest, Submitter},
+        permissions::ActionContext,
+        sessions::{SessionManager, SessionStorage},
+    };
+    use nessa_sdk::domain::agent_execution::{
+        executions::value_objects::{ExecutionId, ExecutionOutcome},
+        prompts::value_objects::{PromptText, UserMessage},
+        sessions::SessionId,
+    };
+    use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+
+    let agent = AgentId::FIXTURE;
+    let adapter = bundled_launch(agent).expect("the fixture agent is bundled");
+    let scripts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/mcp-test-server");
+    let node = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|directory| directory.join(adapter.command))
+        .find(|candidate| candidate.is_file())
+        .expect("node is on the search path");
+    let root = tempfile::tempdir().unwrap();
+    let data = root.path().join("data");
+    nessa_local_storage::create_directory(&data).unwrap();
+    let bundle = root.path().join("runtime");
+    for other in AgentId::ALL
+        .iter()
+        .filter_map(|agent| bundled_launch(*agent))
+    {
+        for name in [other.command, other.entry] {
+            let path = bundle.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "").unwrap();
+        }
+    }
+    for (name, target) in [
+        (adapter.command, node),
+        (adapter.entry, scripts.join("scripted-agent.mjs")),
+    ] {
+        std::fs::remove_file(bundle.join(name)).unwrap();
+        std::os::unix::fs::symlink(target, bundle.join(name)).unwrap();
+    }
+    let mut catalog: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(sdk_catalog()).unwrap()).unwrap();
+    let mut entry = catalog["models"][0].clone();
+    entry["provider"] = agent.descriptor().catalog_provider.into();
+    entry["modelId"] = adapter.default_model.into();
+    catalog["models"].as_array_mut().unwrap().push(entry);
+    std::fs::write(bundle.join("models.json"), catalog.to_string()).unwrap();
+    std::fs::write(bundle.join("nessa-mcp"), "").unwrap();
+    let mut settings = RuntimeConfig::default();
+    configure(&mut settings, &bundle, &data).unwrap();
+    let agents = settings.agents.unwrap();
+    let runtime = AgentRuntime {
+        args: vec![
+            agent.name().into(),
+            "--scenario".into(),
+            scripts
+                .join("scenarios/text-reply.json")
+                .to_string_lossy()
+                .into_owned(),
+        ],
+        ..agents.runtime(agent).unwrap().clone()
+    };
+    let dependencies = provider_dependencies(root.path());
+    let provider = super::build::provider(
+        agent,
+        &agents,
+        &runtime,
+        ApprovalMode::Ask,
+        &dependencies,
+        super::build::environment(agent, BTreeMap::new()),
+        None,
+    )
+    .unwrap_or_else(|error| panic!("fixture provider: {error}"))
+    .provider;
+
+    let actor =
+        |request: &str| ActionContext::new("fixture-host", "fixture-tests", request).unwrap();
+    let storage = Arc::new(RecordStorage::new(&root.path().join("sessions")).unwrap());
+    let manager = SessionManager::open(
+        Some(SessionId::new("fixture-agent").unwrap()),
+        storage.clone(),
+        Arc::new(RuntimeMessageCommitClock::new()),
+    )
+    .await
+    .unwrap();
+    let session = Agent::prepare(provider, manager, Arc::new(AcceptingAudit))
+        .await
+        .unwrap();
+    let attachment = session
+        .authorize_attachment(AttachmentRequest::CallerRequested(actor("attach")))
+        .unwrap();
+    session
+        .start_attachment(attachment)
+        .unwrap()
+        .wait()
+        .await
+        .unwrap();
+    let outcome = session
+        .invoke(
+            ExecutionRequest {
+                execution_id: ExecutionId::new("fixture-turn").unwrap(),
+                user_message: UserMessage::text_only(PromptText::new("hello").unwrap()),
+                estimated_input_tokens: 1,
+                reserved_output_tokens: runtime.output_tokens,
+            },
+            Submitter::owner(actor("turn")),
+        )
+        .await;
+    assert_eq!(outcome, Ok(ExecutionOutcome::Completed));
+    assert_eq!(
+        session
+            .session_manager()
+            .snapshot()
+            .await
+            .unwrap()
+            .invocations
+            .len(),
+        1
+    );
+    session.close(actor("close")).await.unwrap();
+    drop(session);
+    storage.shutdown().await.unwrap();
+}

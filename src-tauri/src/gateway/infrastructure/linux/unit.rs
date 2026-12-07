@@ -382,6 +382,39 @@ mod tests {
         assert!(installed_directories(b"not a unit").is_err());
     }
 
+    #[cfg(feature = "fixture-agent")]
+    #[test]
+    fn spec_agent_002_fixture_service_variables() {
+        let descriptor = nessa_types::agents::AgentId::FIXTURE.descriptor();
+        let [variable] = descriptor.launch.inherited_environment else {
+            panic!("the fixture agent inherits one directory variable");
+        };
+        assert_eq!(agent_directory_variable(variable), Some(*variable));
+        let directories = AgentDirectories::from([(*variable, PathBuf::from("/work/fixture"))]);
+        let rendered = render(UnitDefinition {
+            unit: &unit_name("prod", None).unwrap(),
+            runtime: Path::new("/runtime"),
+            configuration: &ServiceConfiguration::new(
+                "prod".into(),
+                PathBuf::from("/data"),
+                None,
+                7420,
+                directories.clone(),
+            )
+            .unwrap(),
+            working_directory: Path::new("/data"),
+            home: Path::new("/home/me"),
+            agent_path: &SearchPath::parse("/usr/bin").unwrap(),
+            fingerprint: &"a".repeat(64),
+            generation: &"b".repeat(64),
+        })
+        .unwrap();
+        assert!(rendered
+            .arguments
+            .contains(&format!("{variable}=/work/fixture")));
+        assert_eq!(installed_directories(&rendered.bytes), Ok(directories));
+    }
+
     #[test]
     fn installed_agent_directories_come_from_unique_environment_arguments() {
         let unit = unit_name("prod", None).unwrap();
