@@ -22,6 +22,7 @@ PersonPicks == TRUE              \* FALSE: on a usage limit Nessa moves the chat
 SwitchCancelsScheduled == TRUE   \* FALSE: an applied switch leaves the old account's scheduled continuation in place
 ForkRefusesGone == TRUE          \* FALSE: a fork whose source account the rule does not keep is made on the rule's answer
 KeepWords == TRUE                \* FALSE: a refused or given-up switch opening clears the words a refused send kept
+TransferWhenIdle == TRUE         \* FALSE: an owner transfer that keeps the account goes through while a turn runs or is owed
 
 Agents == {"g1", "g2"}
 Accounts == {"a1", "a2", "b1"}
@@ -38,11 +39,11 @@ ScheduleStates == {"none", "scheduled", "cancelled", "delivered", "refused"}
 
 VARIABLES owner, moves, agent, committed, committedVer, born, hist, target, tagent, status,
           ver, inflight, turn, runOn, warm, admitting, side, sideOn, chat, acct, sched,
-          schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct
+          schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct, badMove
 
 vars == <<owner, moves, agent, committed, committedVer, born, hist, target, tagent, status,
           ver, inflight, turn, runOn, warm, admitting, side, sideOn, chat, acct, sched,
-          schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct>>
+          schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct, badMove>>
 
 Ready(a) == acct[a] = "ready"
 Active(a) == acct[a] \in {"ready", "signedOut"}
@@ -88,6 +89,7 @@ TypeOK ==
   /\ badPick \in BOOLEAN
   /\ forkSrc \in Accounts \cup {None}
   /\ forkAcct \in Accounts \cup {None}
+  /\ badMove \in BOOLEAN
 
 Init ==
   /\ acct = [a \in Accounts |-> "ready"]
@@ -118,6 +120,7 @@ Init ==
   /\ badPick = FALSE
   /\ forkSrc = None
   /\ forkAcct = None
+  /\ badMove = FALSE
 
 SwitchArea == ver > 0
 LimitArea == sched # "none"
@@ -186,16 +189,20 @@ Ask(g, b) ==
 Switch(g, b) ==
   /\ <<g, AccountFor(owner, g, b)>> # <<agent, committed>>
   /\ Ask(g, AccountFor(owner, g, b))
-  /\ UNCHANGED <<owner, moves>>
+  /\ UNCHANGED <<owner, moves, badMove>>
 
 ChangeAgent(g) ==
   /\ g # agent
   /\ Ask(g, AccountFor(owner, g, None))
-  /\ UNCHANGED <<owner, moves>>
+  /\ UNCHANGED <<owner, moves, badMove>>
+
+TransferIdle == Between /\ ~owed /\ sched # "scheduled"
 
 OwnerTransfer(o) ==
   /\ o # owner /\ chat = "live" /\ moves < 2 /\ NoPending
+  /\ TransferWhenIdle => TransferIdle
   /\ owner' = o /\ moves' = moves + 1
+  /\ badMove' = (badMove \/ ~TransferIdle)
   /\ IF TransferRebinds /\ AccountFor(o, agent, committed) # committed
        THEN Ask(agent, AccountFor(o, agent, committed))
        ELSE UNCHANGED <<agent, committed, committedVer, born, hist, target, tagent, status,
@@ -210,7 +217,7 @@ Open(v) ==
   /\ badOpen' = (badOpen \/ ~Ready(target[v]))
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, turn, runOn, warm, admitting, side, sideOn, chat, acct,
-                 sched, schedAcct, held, owed, badPick, forkSrc, forkAcct>>
+                 sched, schedAcct, held, owed, badPick, forkSrc, forkAcct, badMove>>
 
 Land(v) ==
   /\ v \in inflight
@@ -218,14 +225,14 @@ Land(v) ==
   /\ hist' = v
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, target, tagent, status,
                  ver, turn, runOn, warm, admitting, side, sideOn, chat, acct, sched,
-                 schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct>>
+                 schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct, badMove>>
 
 Stop(v) ==
   /\ v \in inflight
   /\ inflight' = inflight \ {v}
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, turn, runOn, warm, admitting, side, sideOn, chat, acct,
-                 sched, schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct>>
+                 sched, schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct, badMove>>
 
 Settle(v) ==
   /\ status[v] = "pending" /\ hist = v /\ v \notin inflight
@@ -236,7 +243,7 @@ Settle(v) ==
   /\ sched' = IF SwitchCancelsScheduled /\ sched = "scheduled" THEN "cancelled" ELSE sched
   /\ UNCHANGED <<owner, moves, born, hist, target, tagent, ver, inflight, turn, runOn, warm,
                  admitting, side, sideOn, chat, acct, schedAcct, held, owed, badOpen,
-                 badPick, forkSrc, forkAcct>>
+                 badPick, forkSrc, forkAcct, badMove>>
 
 NotApplied(v) ==
   /\ status[v] = "pending" /\ hist # v
@@ -245,7 +252,7 @@ NotApplied(v) ==
   /\ held' = (held /\ KeepWords)
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  ver, inflight, turn, runOn, warm, admitting, side, sideOn, chat, acct,
-                 sched, schedAcct, owed, badOpen, badPick, forkSrc, forkAcct>>
+                 sched, schedAcct, owed, badOpen, badPick, forkSrc, forkAcct, badMove>>
 
 OpenRefused(v) ==
   /\ status[v] = "pending" /\ v \notin inflight /\ chat = "live" /\ Between /\ ~Admits(target[v])
@@ -269,14 +276,14 @@ Send ==
             /\ UNCHANGED <<turn, runOn, warm, badOpen>>
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, admitting, side, sideOn, chat, acct, sched,
-                 schedAcct, badPick, forkSrc, forkAcct>>
+                 schedAcct, badPick, forkSrc, forkAcct, badMove>>
 
 SendAdmitted ==
   /\ ~OneLock /\ Quiet /\ ~held /\ LaunchOn = committed
   /\ admitting' = TRUE
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, turn, runOn, warm, side, sideOn, chat, acct, sched,
-                 schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct>>
+                 schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct, badMove>>
 
 SendLaunched ==
   /\ admitting
@@ -285,7 +292,7 @@ SendLaunched ==
   /\ badOpen' = (badOpen \/ ~Ready(committed))
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, side, sideOn, chat, acct, sched, schedAcct, held,
-                 owed, badPick, forkSrc, forkAcct>>
+                 owed, badPick, forkSrc, forkAcct, badMove>>
 
 Resend ==
   /\ Quiet /\ held /\ LaunchOn # None
@@ -293,28 +300,28 @@ Resend ==
   /\ held' = FALSE /\ owed' = FALSE
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, admitting, side, sideOn, chat, acct, sched,
-                 schedAcct, badPick, forkSrc, forkAcct>>
+                 schedAcct, badPick, forkSrc, forkAcct, badMove>>
 
 Cancel ==
   /\ held
   /\ held' = FALSE /\ owed' = FALSE
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, turn, runOn, warm, admitting, side, sideOn, chat,
-                 acct, sched, schedAcct, badOpen, badPick, forkSrc, forkAcct>>
+                 acct, sched, schedAcct, badOpen, badPick, forkSrc, forkAcct, badMove>>
 
 Finish ==
   /\ turn = "running"
   /\ turn' = "idle" /\ runOn' = None /\ warm' = (committed \in Personal)
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, admitting, side, sideOn, chat, acct, sched,
-                 schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct>>
+                 schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct, badMove>>
 
 SignInRefused ==
   /\ turn = "running" /\ acct[runOn] = "signedOut"
   /\ turn' = "idle" /\ runOn' = None
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, warm, admitting, side, sideOn, chat, acct, sched,
-                 schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct>>
+                 schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct, badMove>>
 
 Limit ==
   /\ turn = "running" /\ sched # "scheduled"
@@ -327,7 +334,7 @@ Limit ==
             /\ sched' = "scheduled"
   /\ UNCHANGED <<owner, moves, agent, committedVer, born, hist, target, tagent, status, ver,
                  inflight, warm, admitting, side, sideOn, chat, acct, held, owed, badOpen,
-                 badPick, forkSrc, forkAcct>>
+                 badPick, forkSrc, forkAcct, badMove>>
 
 Deliver ==
   /\ Quiet /\ sched = "scheduled"
@@ -338,7 +345,7 @@ Deliver ==
             /\ UNCHANGED <<turn, runOn, warm, badOpen>>
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, admitting, side, sideOn, chat, acct, schedAcct,
-                 held, owed, badPick, forkSrc, forkAcct>>
+                 held, owed, badPick, forkSrc, forkAcct, badMove>>
 
 Read ==
   /\ Quiet
@@ -347,21 +354,21 @@ Read ==
   /\ badOpen' = (badOpen \/ ~Ready(committed))
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, turn, runOn, warm, admitting, chat, acct, sched,
-                 schedAcct, held, owed, badPick, forkSrc, forkAcct>>
+                 schedAcct, held, owed, badPick, forkSrc, forkAcct, badMove>>
 
 ReadEnds ==
   /\ side = "reading"
   /\ side' = "none" /\ sideOn' = None
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, turn, runOn, warm, admitting, chat, acct, sched,
-                 schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct>>
+                 schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct, badMove>>
 
 Delete ==
   /\ Quiet /\ inflight = {}
   /\ chat' = "deleting" /\ warm' = FALSE
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, turn, runOn, admitting, side, sideOn, acct, sched,
-                 schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct>>
+                 schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct, badMove>>
 
 Erase ==
   /\ chat = "deleting" /\ side = "none"
@@ -370,14 +377,14 @@ Erase ==
   /\ badOpen' = (badOpen \/ ~Active(committed))
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, turn, runOn, warm, admitting, chat, acct, sched,
-                 schedAcct, held, owed, badPick, forkSrc, forkAcct>>
+                 schedAcct, held, owed, badPick, forkSrc, forkAcct, badMove>>
 
 Erased ==
   /\ side = "erasing"
   /\ side' = "none" /\ sideOn' = None /\ chat' = "erased"
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, turn, runOn, warm, admitting, acct, sched,
-                 schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct>>
+                 schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct, badMove>>
 
 ErasedWithAccount ==
   /\ GoneSettles
@@ -385,7 +392,7 @@ ErasedWithAccount ==
   /\ chat' = "erased"
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, turn, runOn, warm, admitting, side, sideOn, acct,
-                 sched, schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct>>
+                 sched, schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct, badMove>>
 
 Fork ==
   /\ chat = "live" /\ forkSrc = None
@@ -395,42 +402,42 @@ Fork ==
   /\ badPick' = (badPick \/ (forkAcct' # None /\ ~Active(forkAcct')))
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, turn, runOn, warm, admitting, side, sideOn, chat,
-                 acct, sched, schedAcct, held, owed, badOpen>>
+                 acct, sched, schedAcct, held, owed, badOpen, badMove>>
 
 SignOut(a) ==
   /\ acct[a] = "ready"
   /\ acct' = [acct EXCEPT ![a] = "signedOut"]
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, turn, runOn, warm, admitting, side, sideOn, chat,
-                 sched, schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct>>
+                 sched, schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct, badMove>>
 
 SignIn(a) ==
   /\ acct[a] = "signedOut"
   /\ acct' = [acct EXCEPT ![a] = "ready"]
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, turn, runOn, warm, admitting, side, sideOn, chat,
-                 sched, schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct>>
+                 sched, schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct, badMove>>
 
 Remove(a) ==
   /\ a \in Personal /\ Active(a)
   /\ acct' = [acct EXCEPT ![a] = "removing"]
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, turn, runOn, warm, admitting, side, sideOn, chat,
-                 sched, schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct>>
+                 sched, schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct, badMove>>
 
 Suspend(a) ==
   /\ acct[a] = "removing" /\ warm /\ committed = a /\ turn = "idle"
   /\ warm' = FALSE
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, turn, runOn, admitting, side, sideOn, chat, acct,
-                 sched, schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct>>
+                 sched, schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct, badMove>>
 
 Removed(a) ==
   /\ acct[a] = "removing" /\ ~Leased(a)
   /\ acct' = [acct EXCEPT ![a] = "gone"]
   /\ UNCHANGED <<owner, moves, agent, committed, committedVer, born, hist, target, tagent,
                  status, ver, inflight, turn, runOn, warm, admitting, side, sideOn, chat,
-                 sched, schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct>>
+                 sched, schedAcct, held, owed, badOpen, badPick, forkSrc, forkAcct, badMove>>
 
 Next ==
   \/ Send \/ SendAdmitted \/ SendLaunched \/ Resend \/ Cancel \/ Finish \/ SignInRefused
@@ -480,6 +487,9 @@ RulePicksActiveAccount ==
 
 ScheduledFollowsAccount ==
   sched = "scheduled" => committed = schedAcct
+
+TransferOnlyWhenIdle ==
+  ~badMove
 
 ForkKeepsSourceAccount ==
   forkAcct # None => forkAcct = forkSrc

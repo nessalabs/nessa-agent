@@ -37,9 +37,9 @@ model:
       decides the account and one pending switch row is written."
     ChangeAgent: "The person or a team profile changes the chat's agent; account_for
       with no requested account gives the owner's default for that agent."
-    OwnerTransfer: "The chat moves to another owner; when account_for does not keep
-      its account, a rebind row on the new owner's default is written in the
-      same step."
+    OwnerTransfer: "The idle chat, owing no turn, moves to another owner; when
+      account_for does not keep its account, a rebind row on the new owner's
+      default is written in the same step."
     Open: "The next opening goes through admission and launches the pending row's
       account."
     Land: "The opening saves the handoff, so the chat's history holds this switch."
@@ -240,9 +240,9 @@ work:
 modelCheck:
   sourceRevision: "cf177f7e809decf513ef09754bfcb1931671c3d2"
   checker: tlc-1.7.4
-  date: 2026-12-07T01:15:28.080Z
+  date: 2026-12-07T01:55:21.004Z
   config: tla/services/gateway/ConversationAccount.cfg
-  modelDigest: ec421962c696b6456483168220663e373e87daba8dfb6b3b6b8505ea57d97f8f
+  modelDigest: af1960934f278ed2a825de6161df685b8fb4718af58b476d947216133d659ae6
   states: 1943
   held:
     - TypeOK
@@ -257,6 +257,7 @@ modelCheck:
     - AccountOwnedByChatOwner
     - RulePicksActiveAccount
     - ScheduledFollowsAccount
+    - TransferOnlyWhenIdle
     - ForkKeepsSourceAccount
     - WordsKeptUntilSentOrCancelled
     - DeletionNeverStuck
@@ -479,6 +480,9 @@ signed out is refused at delivery like any opening.
   was removing or removed.
 - `ScheduledFollowsAccount`: an open scheduled continuation belongs to the
   chat's committed account.
+- `TransferOnlyWhenIdle`: an owner transfer happens only while the chat is
+  between turns and owes none (no refused words kept, no scheduled
+  continuation), whether or not it rebinds the account.
 - `ForkKeepsSourceAccount`: a fork that was made sits on the source chat's
   account.
 - `WordsKeptUntilSentOrCancelled`: words a refused send kept stay kept until
@@ -527,6 +531,7 @@ product:
 | `Switch`: the composer names an account of another agent | `RuleChecksAgent` | Let account_for keep a requested account of another agent | `AccountOfChatAgent` |
 | `Fork`: the source chat's account was removed | `RuleChecksActive` | Let account_for keep a requested account that is removing or gone | `RulePicksActiveAccount` |
 | `OwnerTransfer`: a chat on a person's own account moves to a group | `TransferRebinds` | Transfer the chat to a group without rebinding its account | `AccountOwnedByChatOwner` |
+| `OwnerTransfer`: a chat whose account the new owner keeps moves while a turn runs | `TransferWhenIdle` | Let an owner transfer that keeps the account go through while a turn runs | `TransferOnlyWhenIdle` |
 | `GiveUp`: the rebind's opening is stopped before it saves the handoff | `RebindRetries` | Give up a transfer's rebind like a switch the person asked for | `AccountOwnedByChatOwner` |
 | `Switch`: a switch arrives while a turn runs | `IdleOnly` | Accept a switch while a turn runs | `SwitchOnlyBetweenTurns` |
 | `Switch`: a second switch arrives while one is pending | `OnePending` | Write a second switch while one is pending | `AtMostOnePending` |
@@ -562,6 +567,7 @@ harness sits on it.
 | Let account_for keep a requested account of another agent | `AccountOfChatAgent` |
 | Let account_for keep a requested account that is removing or gone | `RulePicksActiveAccount` |
 | Transfer the chat to a group without rebinding its account | `AccountOwnedByChatOwner` |
+| Let an owner transfer that keeps the account go through while a turn runs | `TransferOnlyWhenIdle` |
 | Give up a transfer's rebind like a switch the person asked for | `AccountOwnedByChatOwner` |
 | Accept a switch while a turn runs | `SwitchOnlyBetweenTurns` |
 | Write a second switch while one is pending | `AtMostOnePending` |

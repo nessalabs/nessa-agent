@@ -41,6 +41,17 @@ export const probes = [
   },
   {
     document,
+    name: "Let an owner transfer that keeps the account go through while a turn runs",
+    expectedRules: ["TransferOnlyWhenIdle"],
+    mutate: (spec) =>
+      narrow(
+        flip(spec, "TransferWhenIdle", "TRUE", "FALSE"),
+        "Switch(g, b) ==\n  /\\ <<g, AccountFor(owner, g, b)>> # <<agent, committed>>",
+        "FALSE",
+      ),
+  },
+  {
+    document,
     name: "Give up a transfer's rebind like a switch the person asked for",
     expectedRules: ["AccountOwnedByChatOwner"],
     mutate: (spec) => flip(spec, "RebindRetries", "TRUE", "FALSE"),
