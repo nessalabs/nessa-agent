@@ -5,7 +5,7 @@ kind: guide
 status: mixed
 summary: Which sync failures keep the copy, which drop the connection, and who is allowed to try again.
 parent: sync
-sourceRevision: "47a3ed71bb59efceca06c39ec5d79801a98ca9c2"
+sourceRevision: "a64fc5330b4a674f98bb688fb546f9c6298b3a2b"
 sources:
   - crates/nessa-client-core/src/read_only_sync/application/driver.rs
   - crates/nessa-client-core/src/read_only_sync/application/follow.rs
@@ -94,7 +94,9 @@ grant and checkpoint under the current read and view lifetimes. A
 conversation-specific refusal that leaves the connection up ends this early
 copy and lets the catalogue refresh finish on that connection. The normal
 walk resumes at durable record positions, and grant replay advances its own
-cursor.
+cursor. If a focused write fails for lack of space or another storage error,
+a later catalogue disconnect or read deadline preserves that failure and any
+pages already saved.
 
 The source checkpoint covers peer retry admission, pinned status, the
 bounded transcript recovery, and the handoff to the catalogue and grant
