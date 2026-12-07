@@ -1527,6 +1527,16 @@ impl RetainedCache {
                 &mut chats,
                 focused.as_deref(),
             );
+            if !synced {
+                self.drain_chats(
+                    &connection,
+                    &id,
+                    access.access_epoch,
+                    &mut chats.views,
+                    withdrawn,
+                    &mut on_withdrawn,
+                )?;
+            }
             let count = u64::try_from(
                 self.cache
                     .grant_ids(&receiver)
@@ -1537,14 +1547,6 @@ impl RetainedCache {
             on_synced(count);
             synced = true;
             ending.relax();
-            self.drain_chats(
-                &connection,
-                &id,
-                access.access_epoch,
-                &mut chats.views,
-                withdrawn,
-                &mut on_withdrawn,
-            )?;
         }
         let conversations = self
             .cache
@@ -1625,6 +1627,8 @@ impl RetainedCache {
         chats: &mut FollowedChats,
         focused: Option<&str>,
     ) {
+        let now = self.clock.elapsed_ms();
+        chats.retry_at_ms.retain(|_, retry| *retry > now);
         let chat_slots = native_follow_chat_slots(focused.is_some());
         if chats.views.len() >= chat_slots {
             return;
@@ -1634,10 +1638,9 @@ impl RetainedCache {
             .iter()
             .filter(|(id, _, _)| is_focused(id))
             .chain(present.iter().filter(|(id, _, _)| !is_focused(id)));
-        let now = self.clock.elapsed_ms();
         let Some((conversation, _, _)) = ordered
             .filter(|(id, _, _)| !chats.views.iter().any(|chat| &chat.conversation == id))
-            .find(|(id, _, _)| chats.retry_at_ms.get(id).is_none_or(|retry| *retry <= now))
+            .find(|(id, _, _)| !chats.retry_at_ms.contains_key(id))
         else {
             return;
         };

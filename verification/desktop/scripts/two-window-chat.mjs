@@ -424,6 +424,34 @@ async function runSession(browser, stack, nativePort, number, total) {
         if (!session.selectedRoute)
           throw new Error("No armed direct native carrier for the foreground chat")
       }
+      if (coldProduct) {
+        const refusedProduct = () =>
+          ids.reduce(
+            (total, conversation) =>
+              total +
+              logLines(stack.gateway, "conversation read refused", conversation).filter(
+                (line) => line.includes("conversation_not_found"),
+              ).length,
+            0,
+          )
+        const refusedNative = () =>
+          ids.reduce(
+            (total, conversation) =>
+              total +
+              logLines(
+                viewerGateway,
+                "retained Product chat subscribe ended",
+                conversation,
+              ).filter((line) => line.includes("ConversationNotFound")).length,
+            0,
+          )
+        session.coldProductRefusals = await waitFor(
+          () => refusedProduct() || refusedNative(),
+          15_000,
+        )
+        if (!session.coldProductRefusals)
+          throw new Error("Cold Product workload did not witness a refused retained view")
+      }
       session.shapedConnections = link.count()
       if (!session.shapedConnections)
         throw new Error("No connection used the measured link")
