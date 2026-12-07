@@ -184,7 +184,9 @@ use nessa_local_database::rusqlite::{OptionalExtension, Transaction};
 
 /// Last record that still grants each conversation. An earlier tombstone does
 /// not survive a later grant in the same frame.
-fn last_present(entries: &[(String, bool, Option<String>, i64)]) -> Vec<(String, String, i64)> {
+pub(crate) fn last_present(
+    entries: &[(String, bool, Option<String>, i64)],
+) -> Vec<(String, String, i64)> {
     let mut last: Vec<&(String, bool, Option<String>, i64)> = Vec::new();
     for entry in entries {
         last.retain(|kept| kept.0 != entry.0);

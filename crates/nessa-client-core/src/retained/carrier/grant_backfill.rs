@@ -1,34 +1,59 @@
 //! Bounded Product transcript fetches for the retained grant writer.
 use super::super::{
-    connect_reader, failure, Arc, AtomicBool, ConversationId, CopyStop, GatewayConnection,
-    GatewayError, Id, ReadFailure, ReadStop, ReaderAccess, RetainedCache, Stopping, HANDSHAKE_MS,
+    connect_reader, failure, Arc, AtomicBool, CachedProgress, ConversationId, CopyStop,
+    GatewayConnection, GatewayError, Id, ReadFailure, ReadStop, ReaderAccess, RetainedCache,
+    Stopping, HANDSHAKE_MS,
 };
 use super::grant_live::PendingPage;
 use nessa_protocol::product_contract::generated::RecordReadErrorCode;
 use nessa_sync::replication::{
     application::{RecordSource, SyncError},
-    domain::{validate_page, Page},
+    domain::{validate_page, Limits, OpenPageRequest, Page, Scope},
 };
 use std::{
     sync::mpsc::{self, Receiver, SyncSender, TryRecvError},
     thread::{self, ScopedJoinHandle},
 };
 
-enum Fetched {
+pub(in crate::retained) enum Fetched {
     Page(Page),
-    AtHead(u64),
+    AtHead { scope: Scope, head: u64 },
     Withdrawn,
 }
 
+pub(in crate::retained) struct GrantCopy {
+    pub(in crate::retained) grant: Arc<()>,
+    pub(in crate::retained) conversation: ConversationId,
+    pub(in crate::retained) receiver: Id,
+    pub(in crate::retained) saved: Option<CachedProgress>,
+    pub(in crate::retained) limits: Limits,
+}
+
+enum ProductRead {
+    Held(PendingPage),
+    Grant(GrantCopy),
+}
+
+impl ProductRead {
+    fn conversation(&self) -> String {
+        match self {
+            Self::Held(pending) => pending.request.scope.stream().as_str().to_owned(),
+            Self::Grant(pending) => pending.conversation.to_string(),
+        }
+    }
+}
+
+type ProductReply<Request> = (Request, Result<Fetched, ReadFailure>);
+
 enum WorkerReply {
     ConnectionFailed(ReadFailure),
-    Read(Box<(PendingPage, Result<Fetched, ReadFailure>)>),
+    Read(Box<ProductReply<ProductRead>>),
 }
 
 pub(in crate::retained) struct ProductBackfill<'scope> {
     stop: Arc<ReadStop>,
     worker: ScopedJoinHandle<'scope, ()>,
-    request: Option<SyncSender<PendingPage>>,
+    request: Option<SyncSender<ProductRead>>,
     reply: Receiver<WorkerReply>,
     pending: Option<String>,
 }
@@ -101,7 +126,18 @@ impl<'scope> ProductBackfill<'scope> {
     }
 
     pub(in crate::retained) fn request(&mut self, pending: PendingPage) -> Result<(), ReadFailure> {
-        let stream = pending.request.scope.stream().as_str().to_owned();
+        self.send(ProductRead::Held(pending))
+    }
+
+    pub(in crate::retained) fn request_grant(
+        &mut self,
+        pending: GrantCopy,
+    ) -> Result<(), ReadFailure> {
+        self.send(ProductRead::Grant(pending))
+    }
+
+    fn send(&mut self, pending: ProductRead) -> Result<(), ReadFailure> {
+        let stream = pending.conversation();
         self.request
             .as_ref()
             .ok_or(ReadFailure::Stopped)?
@@ -117,14 +153,13 @@ impl<'scope> ProductBackfill<'scope> {
         follow_stop: &ReadStop,
         selected: Option<&str>,
     ) -> Result<Option<(String, CopyStop)>, ReadFailure> {
-        if self.stopped() {
-            return Ok(None);
-        }
-        let (pending, outcome) = match self.reply.try_recv() {
-            Ok(WorkerReply::ConnectionFailed(error)) => return Err(error),
-            Ok(WorkerReply::Read(reply)) => *reply,
-            Err(TryRecvError::Empty) => return Ok(None),
-            Err(TryRecvError::Disconnected) => return Err(ReadFailure::Unreachable),
+        let (pending, outcome) = match self.receive_result()? {
+            Some((ProductRead::Held(pending), outcome)) => (pending, outcome),
+            Some((ProductRead::Grant(_), _)) => {
+                self.pending = None;
+                return Ok(None);
+            }
+            None => return Ok(None),
         };
         let handled = (|| {
             let stream = pending.request.scope.stream().as_str();
@@ -145,7 +180,7 @@ impl<'scope> ProductBackfill<'scope> {
             };
             let head = match &fetched {
                 Fetched::Page(page) => page.request.target,
-                Fetched::AtHead(head) => *head,
+                Fetched::AtHead { head, .. } => *head,
                 Fetched::Withdrawn => unreachable!(),
             };
             let position =
@@ -157,7 +192,7 @@ impl<'scope> ProductBackfill<'scope> {
                             .map_err(SyncError::Validation)?;
                         Ok((target, Some(plan)))
                     }
-                    Fetched::AtHead(head) => Ok((head, None)),
+                    Fetched::AtHead { head, .. } => Ok((head, None)),
                     Fetched::Withdrawn => unreachable!(),
                 }) {
                     Ok(position) => position,
@@ -177,6 +212,31 @@ impl<'scope> ProductBackfill<'scope> {
         }
         handled
     }
+
+    pub(in crate::retained) fn receive_grant(
+        &mut self,
+    ) -> Result<Option<ProductReply<GrantCopy>>, ReadFailure> {
+        let reply = self.receive_result()?;
+        if reply.is_some() {
+            self.pending = None;
+        }
+        match reply {
+            Some((ProductRead::Grant(request), outcome)) => Ok(Some((request, outcome))),
+            _ => Ok(None),
+        }
+    }
+
+    fn receive_result(&mut self) -> Result<Option<ProductReply<ProductRead>>, ReadFailure> {
+        if self.stopped() {
+            return Ok(None);
+        }
+        match self.reply.try_recv() {
+            Ok(WorkerReply::ConnectionFailed(error)) => Err(error),
+            Ok(WorkerReply::Read(reply)) => Ok(Some(*reply)),
+            Err(TryRecvError::Empty) => Ok(None),
+            Err(TryRecvError::Disconnected) => Err(ReadFailure::Unreachable),
+        }
+    }
 }
 
 impl Drop for ProductBackfill<'_> {
@@ -188,12 +248,30 @@ impl Drop for ProductBackfill<'_> {
 fn fetch(
     connection: &GatewayConnection,
     epoch: u64,
-    pending: &PendingPage,
+    pending: &ProductRead,
 ) -> Result<Fetched, ReadFailure> {
-    let expected = &pending.request.scope;
-    let conversation =
-        ConversationId::new(expected.stream().as_str()).map_err(|_| ReadFailure::Protocol)?;
-    let receiver = Id::new(expected.receiver().as_str()).map_err(|_| ReadFailure::Protocol)?;
+    let (receiver, conversation, saved, limits) = match pending {
+        ProductRead::Held(pending) => {
+            let scope = &pending.request.scope;
+            let conversation =
+                ConversationId::new(scope.stream().as_str()).map_err(|_| ReadFailure::Protocol)?;
+            (
+                scope.receiver().clone(),
+                conversation,
+                Some((scope, pending.request.after)),
+                pending.limits,
+            )
+        }
+        ProductRead::Grant(pending) => (
+            pending.receiver.clone(),
+            pending.conversation.clone(),
+            pending
+                .saved
+                .as_ref()
+                .map(|saved| (&saved.scope, saved.downloaded)),
+            pending.limits,
+        ),
+    };
     let mut source = connection.records(receiver, epoch, conversation);
     let discovery = connection.run(|| source.discover()).map_err(failure)?;
     let (scope, head) = match (discovery.result, discovery.outcome.failure) {
@@ -204,13 +282,22 @@ fn fetch(
         (Some(Ok(result)), None) => result,
         (None, None) => return Err(ReadFailure::Protocol),
     };
-    if scope != *expected || head < pending.request.after {
-        return Err(ReadFailure::ResetRequired);
+    let after = match saved {
+        Some((expected, after)) if scope == *expected && head >= after => after,
+        Some(_) => return Err(ReadFailure::ResetRequired),
+        None => 0,
+    };
+    if head == after {
+        return Ok(Fetched::AtHead { scope, head });
     }
-    if head == pending.request.after {
-        return Ok(Fetched::AtHead(head));
+    let request = OpenPageRequest {
+        scope,
+        after,
+        max_records: limits.max_records(),
+        max_payload_bytes: limits.max_payload_bytes(),
+        max_record_bytes: limits.max_record_bytes(),
     }
-    let request = pending.request.for_target(head);
+    .for_target(head);
     let attempt = connection.run(|| source.page(&request)).map_err(failure)?;
     match (attempt.result, attempt.outcome.failure) {
         (_, Some(error)) => Err(failure(error)),
