@@ -1,3 +1,5 @@
+pub mod boat;
+pub mod boot_environment;
 pub mod ec2;
 mod file_blobs;
 pub mod fly;
@@ -10,11 +12,14 @@ mod memory_signer;
 mod memory_store;
 mod memory_workload;
 pub mod runner_cli;
+pub mod runner_upload;
 mod secret_workload;
 mod sql_store;
 mod stored_secrets;
+pub mod tagged;
 mod workload_signing;
 
+pub use boat::{BoatConfig, BoatKeys, BoatSandboxProvider, BoatSize};
 pub use ec2::{Ec2Config, Ec2SandboxProvider, Ec2Size};
 pub use file_blobs::{file_url, url_path, FileSnapshotBlobs};
 pub use fly::{FlyConfig, FlyMachinesProvider};

@@ -19,14 +19,14 @@ use nessa_sandbox::{
         SandboxStore, SpecTemplate, Woken, BOOTSTRAP_TOKEN,
     },
     infrastructure::{
-        ec2::fake::FakeEc2, write_test_root, MemoryRunnerTokenSigner, MemorySandboxAudit,
-        MemorySandboxSecrets, MemorySandboxStore, SecretWorkloadIssuer,
+        write_test_root, MemoryRunnerTokenSigner, MemorySandboxAudit, MemorySandboxSecrets,
+        MemorySandboxStore, SecretWorkloadIssuer,
     },
     EgressRule, HostName, InstanceKey, InstanceNonce, SandboxId,
 };
 use serde_json::{json, Value};
 
-use super::{image, text, SIZE};
+use super::{clouds::FakeCloud, image, text, SIZE};
 
 struct OpenPolicy;
 
@@ -109,7 +109,7 @@ pub struct Leader {
     audit: MemorySandboxAudit,
     link: Link,
     clock: Arc<AtomicU64>,
-    ec2: FakeEc2,
+    cloud: Arc<dyn FakeCloud>,
 }
 
 pub fn secrets() -> Arc<MemorySandboxSecrets> {
@@ -128,7 +128,7 @@ impl Leader {
     pub fn over(
         provider: Arc<dyn SandboxProvider>,
         secrets: Arc<MemorySandboxSecrets>,
-        ec2: FakeEc2,
+        cloud: Arc<dyn FakeCloud>,
         request: &Value,
     ) -> Result<Self, String> {
         write_test_root(secrets.as_ref()).map_err(failed)?;
@@ -185,7 +185,7 @@ impl Leader {
             audit,
             link: Link::default(),
             clock,
-            ec2,
+            cloud,
         })
     }
 
@@ -225,7 +225,7 @@ impl Leader {
             "leaderLosesRunner" => chat().and_then(|chat| {
                 let key = self.serving(chat)?;
                 locked(&self.link.connected).remove(&key.name());
-                self.ec2.lock().lost_runners.insert(key.name());
+                self.cloud.lose_runner(&key);
                 Ok(json!("lost"))
             }),
             "leaderWaits" => {
@@ -242,6 +242,7 @@ impl Leader {
                     json!({
                         "abandoned": swept.abandoned.iter().map(ToString::to_string).collect::<Vec<_>>(),
                         "settled": swept.settled.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                        "destroyed": swept.destroyed.iter().map(InstanceKey::name).collect::<Vec<_>>(),
                         "failed": swept.failed.iter().map(|(sandbox, error)| format!("{sandbox}: {error:?}")).collect::<Vec<_>>(),
                     })
                 })
@@ -281,7 +282,7 @@ impl Leader {
     async fn hello(&self, request: &Value) -> Result<Value, String> {
         let key = self.serving(text(request, "conversation")?)?;
         let environment = self
-            .ec2
+            .cloud
             .environment(&key)
             .ok_or("the key has no running instance")?;
         let hello = Hello {
