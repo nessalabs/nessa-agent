@@ -8,7 +8,7 @@
 //!
 //! [`AcpBinding`] holds what every agent's binding holds and implements
 //! [`AgentProvider`] and [`ProviderSessionDeleter`] once. What differs between
-//! agents is a [`VendorWire`] implementation under `vendors/`, whose items are
+//! agents is a `VendorWire` implementation under `vendors/`, whose items are
 //! all required; the shared code branches only on the values it states.
 
 #![allow(clippy::disallowed_types)]
@@ -279,7 +279,7 @@ impl<V: VendorWire> AcpBinding<V> {
     ///
     /// # Errors
     /// Returns [`AgentError::Unsupported`] for an agent that does not
-    /// [take instructions](VendorWire::TAKES_INSTRUCTIONS): it would drop the text in
+    /// take instructions (`VendorWire::TAKES_INSTRUCTIONS`): it would drop the text in
     /// silence.
     pub fn with_system_prompt(mut self, prompt: SystemPrompt) -> Result<Self, AgentError> {
         if !V::TAKES_INSTRUCTIONS {

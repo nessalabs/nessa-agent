@@ -16,7 +16,8 @@ Checks, per engine:
   shared      a pick on the issue shows in Needs you, the same answer
   own-words   "Something else? Write it below." binds the comment box to the
               ask; Cancel gives the box back to comments with the person's
-              unsent comment still in it
+              unsent comment still in it; Send with an empty or blank
+              answer sends nothing and puts focus back in the box
   sent        Send answers once: the entry reads Decided with the label and
               Needs you no longer offers it
   full        a question with facts to compare shows "N choices · X suggests Y"
@@ -126,6 +127,22 @@ await main(meta, async ({ options, rep, url }) => {
         () => document.activeElement?.closest("[data-answering]") !== null,
       )
       if (!focused) throw new Error("the bound box did not take focus")
+      const answer = box.getByRole("textbox")
+      for (const draft of ["", "   "]) {
+        await answer.fill(draft)
+        await box.locator("[data-question-own-send]").click()
+        await page.waitForTimeout(300)
+        const back = await page.evaluate(
+          () =>
+            document.activeElement?.closest("[data-answering]") !== null &&
+            document.activeElement?.tagName === "TEXTAREA",
+        )
+        if (!back)
+          throw new Error(`Send with ${JSON.stringify(draft)} did not focus the box`)
+        if ((await detail.locator('[data-question-state="open"]').count()) !== 1)
+          throw new Error(`Send with ${JSON.stringify(draft)} answered the question`)
+      }
+      await answer.fill("")
       await page.keyboard.type("Only on the second launch")
       await shoot(page, box, "own-words")
       await box.getByRole("button", { name: "Cancel" }).click()
