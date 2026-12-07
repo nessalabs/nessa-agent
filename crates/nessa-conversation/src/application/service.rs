@@ -3683,6 +3683,12 @@ impl ConversationService {
             .map(|execution| execution.as_str().to_owned()))
     }
 
+    /// Wakes an open view when a peer commits new facts for that conversation.
+    pub fn retained_transcript_publisher(&self) -> Arc<dyn Fn(&ConversationId) + Send + Sync> {
+        let changes = self.inner.live_changes.clone();
+        Arc::new(move |id| changes.publish(id))
+    }
+
     /// Follow `id`'s live facts: subscribe before [`Self::read_at`], and a
     /// change during or after that read is not missed.
     pub fn live_changes(&self, id: &ConversationId) -> tokio::sync::watch::Receiver<u64> {

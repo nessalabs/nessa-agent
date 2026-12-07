@@ -10,7 +10,18 @@ use std::{net::SocketAddr, sync::Arc};
 #[derive(uniffi::Enum)]
 pub enum NativeOwnerRecordRoute {
     Direct,
-    Relay { address: String },
+    Relay {
+        address: String,
+    },
+    /// Stay on the direct development carrier for up to this many page credits.
+    LiveDirect {
+        pages: u8,
+    },
+    /// Select only this relay. Each additional credit follows a committed page.
+    LiveRelay {
+        address: String,
+        pages: u8,
+    },
 }
 
 #[doc(hidden)]
@@ -36,10 +47,20 @@ pub enum NativeOwnerRecordCatchUp {
 }
 
 impl NativeOwnerRecordRoute {
+    fn live_pages(&self) -> Result<Option<std::num::NonZeroU8>, NativeCallError> {
+        match self {
+            Self::LiveDirect { pages } | Self::LiveRelay { pages, .. } => {
+                std::num::NonZeroU8::new(*pages)
+                    .map(Some)
+                    .ok_or(NativeCallError::InvalidArgument)
+            }
+            Self::Direct | Self::Relay { .. } => Ok(None),
+        }
+    }
     fn relay(self) -> Result<Option<SocketAddr>, NativeCallError> {
         match self {
-            Self::Direct => Ok(None),
-            Self::Relay { address } => {
+            Self::Direct | Self::LiveDirect { .. } => Ok(None),
+            Self::Relay { address } | Self::LiveRelay { address, .. } => {
                 let endpoint: SocketAddr = address
                     .parse()
                     .map_err(|_| NativeCallError::InvalidArgument)?;
@@ -62,11 +83,13 @@ impl NativeDeviceSession {
         conversation: String,
         stop: Arc<NativeReadStop>,
     ) -> Result<NativeOwnerRecordCatchUp, NativeCallError> {
+        let live_pages = route.live_pages()?;
         let relay = route.relay()?;
         let conversation =
             ConversationId::new(&conversation).map_err(|_| NativeCallError::InvalidArgument)?;
         let Some((initial, record)) = self.value.catch_up_profile_record(
             relay,
+            live_pages,
             conversation,
             &stamp.stamp(),
             stop.value.clone(),

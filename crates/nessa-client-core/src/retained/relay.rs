@@ -51,15 +51,29 @@ pub(crate) fn race<T: Send + 'static>(
     head_start: Duration,
     stopped: &dyn Fn() -> bool,
 ) -> IoResult<T> {
+    dial_with_relay(Some(direct), relay, timeout, head_start, stopped)
+}
+
+pub(super) fn dial_with_relay<T: Send + 'static>(
+    direct: Option<impl FnOnce(Duration) -> IoResult<T> + Send + 'static>,
+    relay: impl FnOnce(Duration) -> IoResult<T> + Send + 'static,
+    timeout: Duration,
+    head_start: Duration,
+    stopped: &dyn Fn() -> bool,
+) -> IoResult<T> {
     let started = nessa_timer::clock::os::now();
     let deadline = started
         .checked_add(timeout)
         .ok_or_else(|| Error::from(ErrorKind::InvalidInput))?;
     let (sender, results) = mpsc::channel();
-    spawn(Leg::Direct, direct, timeout, sender.clone())?;
+    let (mut running, mut relay_at) = match direct {
+        Some(direct) => {
+            spawn(Leg::Direct, direct, timeout, sender.clone())?;
+            (1, started + head_start.min(timeout))
+        }
+        None => (0, started),
+    };
     let mut relay = Some(relay);
-    let mut relay_at = started + head_start.min(timeout);
-    let mut running = 1;
     let mut direct_error = None;
     let mut relay_error = None;
     loop {
