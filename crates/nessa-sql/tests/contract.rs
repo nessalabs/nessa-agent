@@ -353,5 +353,8 @@ fn spec_dsec_004_a_reader_opens_a_store_under_a_linked_directory_but_not_a_linke
     let linked_file = private.join("alias.sqlite3");
     std::os::unix::fs::symlink(&path, &linked_file).unwrap();
     let refused = read(&linked_file);
-    assert!(matches!(refused, Err(SqlError::Unavailable(_))), "{refused:?}");
+    assert!(
+        matches!(refused, Err(SqlError::Unavailable(_))),
+        "{refused:?}"
+    );
 }
