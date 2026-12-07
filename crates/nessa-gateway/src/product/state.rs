@@ -192,6 +192,7 @@ pub struct ReadRoutes {
     pub conversation_access: Option<Arc<dyn ConversationAccessPolicyEvaluator>>,
     pub catalogue_source: Option<Arc<dyn CatalogueReadSource>>,
     pub record_source: Option<Arc<dyn RecordReadSource>>,
+    pub(super) mounted_record_carrier: Option<super::native::MountedRecordCarrier>,
     /// The local catalogue's owner, from the credential registry. A granted
     /// chat is that owner's. Absent, the peer cache is not shown.
     pub(crate) catalogue_owner: Option<Owner>,

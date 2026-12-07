@@ -32,12 +32,13 @@ use nessa_protocol::product::generated::{
     wire_shape_session_authenticate_params, wire_shape_session_challenge,
     ConversationSubscribeParams, ConversationSubscribeResult, ConversationSubscriptionEndReason,
     ConversationSubscriptionEnded, ConversationUnsubscribeParams, ConversationViewCursor,
-    ConversationViewed, GrantsChanged, GrantsSubscribeParams, ProductClientMetadata,
-    ProductSessionReady, ProductSurface, ProductSurfaceKind, SessionAuthenticateParams,
-    SessionChallenge, CONVERSATION_SUBSCRIPTION_ID_PATTERN, MAX_AUTH_CREDENTIAL_CHARACTERS,
-    MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
-    MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS,
-    PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION, TRANSCRIPT_STATES,
+    ConversationViewed, GrantsChanged, GrantsSubscribeParams, GrantsSubscribeResult,
+    ProductClientMetadata, ProductSessionReady, ProductSurface, ProductSurfaceKind,
+    SessionAuthenticateParams, SessionChallenge, CONVERSATION_SUBSCRIPTION_ID_PATTERN,
+    MAX_AUTH_CREDENTIAL_CHARACTERS, MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS,
+    MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
+    MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS, PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION,
+    TRANSCRIPT_STATES,
 };
 use nessa_protocol::product::handshake::{
     accepted_termination, authentication_close_reason, supports_product_version,
@@ -829,7 +830,7 @@ impl Session {
     pub(crate) fn subscribe_grants(
         &mut self,
         params: &GrantsSubscribeParams,
-    ) -> Result<String, GatewayError> {
+    ) -> Result<bool, GatewayError> {
         if self.events.grant_id.is_some() || self.events.grant_opening {
             return Err(self.fail(GatewayError::Busy));
         }
@@ -844,7 +845,7 @@ impl Session {
                 return Err(error);
             }
         };
-        let result = match strict_decode::<ConversationSubscribeResult>(value) {
+        let result = match strict_decode::<GrantsSubscribeResult>(value) {
             Ok(result) if conforming_subscription_id(&result.subscription_id) => result,
             _ => {
                 self.events.grant_opening = false;
@@ -852,8 +853,8 @@ impl Session {
             }
         };
         self.events.grant_opening = false;
-        self.events.grant_id = Some(result.subscription_id.clone());
-        Ok(result.subscription_id)
+        self.events.grant_id = Some(result.subscription_id);
+        Ok(params.request_live_page == Some(true) && result.live_page == Some(true))
     }
     pub(crate) fn grant_subscription(&self) -> Option<String> {
         self.events.grant_id.clone()

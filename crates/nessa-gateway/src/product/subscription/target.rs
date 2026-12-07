@@ -153,6 +153,7 @@ pub(in crate::product) enum Target {
     /// This connection's paired receiver's grant log.
     Grants {
         after: Option<Cursor>,
+        request_live_page: bool,
     },
     /// One project's issues (`issue.subscribe`), or every project's when
     /// `project` is `None`, resumed after `after`.

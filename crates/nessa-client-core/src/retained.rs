@@ -1237,19 +1237,27 @@ impl RetainedCache {
                 }
             })
         };
-        let resume = if let Err(error) = connection.subscribe_grants(cursor_of(&stored)) {
-            if stored.is_some() && grant_cursor_refused(&error) {
-                self.cache
-                    .clear_grant_cursor(&receiver)
-                    .map_err(|cause| cache_failure(&cause))?;
-                connection.subscribe_grants(None).map_err(failure)?;
-                None
-            } else {
-                return Err(failure(error));
-            }
-        } else {
-            cursor_of(&stored)
-        };
+        #[cfg(feature = "joined-record-pilot")]
+        let request_live_page = selector.is_some();
+        #[cfg(not(feature = "joined-record-pilot"))]
+        let request_live_page = false;
+        let resume = cursor_of(&stored);
+        let (resume, live_page) =
+            match connection.subscribe_grants(resume.as_ref(), request_live_page) {
+                Ok(live_page) => (resume, live_page),
+                Err(error) if stored.is_some() && grant_cursor_refused(&error) => {
+                    self.cache
+                        .clear_grant_cursor(&receiver)
+                        .map_err(|cause| cache_failure(&cause))?;
+                    let live_page = connection.subscribe_grants(None, false).map_err(failure)?;
+                    (None, live_page)
+                }
+                Err(error) => return Err(failure(error)),
+            };
+        #[cfg(feature = "joined-record-pilot")]
+        let selector = selector.filter(|_| live_page);
+        #[cfg(not(feature = "joined-record-pilot"))]
+        let _ = live_page;
         let mut staged: Vec<nessa_protocol::product::generated::GrantFrameEntry> = Vec::new();
         let mut staged_bytes = 0_usize;
         let mut staged_snapshot: Option<String> = None;
