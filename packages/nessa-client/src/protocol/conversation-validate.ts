@@ -473,6 +473,18 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
       }
       if (limit.autoResuming !== undefined && typeof limit.autoResuming !== "boolean")
         throw new Error("Conversation usage limit has invalid autoResuming")
+      if (limit.planName !== undefined) {
+        const planName = text(limit, "planName")
+        if (planName.length === 0 || [...planName].length > 80)
+          throw new Error("Conversation usage limit has an invalid planName")
+      }
+      if (limit.upgradeUrl !== undefined) {
+        if (limit.planName === undefined)
+          throw new Error("Conversation usage limit has an upgradeUrl without a plan")
+        const upgradeUrl = text(limit, "upgradeUrl")
+        if (upgradeUrl.length > 512 || !/^https:\/\/[^/\s]\S*$/.test(upgradeUrl))
+          throw new Error("Conversation usage limit has an upgradeUrl that is not https")
+      }
     }
     if (
       message.requiredWorkFailed !== undefined &&

@@ -2068,3 +2068,37 @@ describe("the view's machine setup", () => {
       )
   })
 })
+
+it("spec_agent_021_antigravity_limit_plan_row reads the plan and refuses a link that is not https", () => {
+  const sample = view()
+  const limited = (usageLimit: Record<string, unknown>) => ({
+    ...sample,
+    messages: [
+      {
+        ...sample.messages[1],
+        parts: [],
+        status: "failed",
+        error: "Usage limit reached",
+        usageLimit: { provider: "antigravity", recovery: "unknown", ...usageLimit },
+      },
+    ],
+    pending: [],
+    permissions: [],
+    questions: [],
+    tools: [],
+  })
+  const plan = {
+    planName: "Google AI Pro",
+    upgradeUrl: "https://antigravity.google/g1-upgrade",
+  }
+  expect(
+    conversationView(limited(plan), CONVERSATION).messages[0]?.usageLimit,
+  ).toMatchObject(plan)
+  for (const bad of [
+    { planName: "Google AI Pro", upgradeUrl: "http://antigravity.google/g1-upgrade" },
+    { planName: "Google AI Pro", upgradeUrl: "javascript:alert(1)" },
+    { upgradeUrl: "https://antigravity.google/g1-upgrade" },
+    { planName: "" },
+  ])
+    expect(() => conversationView(limited(bad), CONVERSATION)).toThrow()
+})

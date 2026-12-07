@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react"
 import {
   USAGE_LIMIT_TITLE,
   USAGE_LIMIT_TOGGLE,
+  USAGE_LIMIT_UPGRADE,
   usageLimitDetail,
+  usageLimitUpgradeUrl,
   type UsageLimitNotice,
 } from "../model/usage-limit"
 import { useNow } from "../../clock"
@@ -45,6 +47,7 @@ export function UsageLimitCard({
   }, [pending, enabled, settled])
   const shown = pending ?? enabled
   const detail = usageLimitDetail(limit, enabled, nowMs)
+  const upgrade = usageLimitUpgradeUrl(limit)
   return (
     <section
       className="usage-limit-card"
@@ -58,6 +61,16 @@ export function UsageLimitCard({
         {USAGE_LIMIT_TITLE}
       </h3>
       <p data-usage-limit-detail>{detail}</p>
+      {limit.planName === undefined ? null : (
+        <p className="usage-limit-card-plan" data-usage-limit-plan>
+          <span>{limit.planName}</span>
+          {upgrade === undefined ? null : (
+            <a href={upgrade} target="_blank" rel="noreferrer" data-usage-limit-upgrade>
+              {USAGE_LIMIT_UPGRADE}
+            </a>
+          )}
+        </p>
+      )}
       <label>
         <input
           type="checkbox"

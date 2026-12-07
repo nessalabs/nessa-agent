@@ -304,3 +304,40 @@ it("says scheduling failed once the confirmed preference is on and nothing is au
   expect(detail()).toBe(usageLimitDetail(limit, true, reset - 1))
   expect(detail()).toBe("Scheduling failed.")
 })
+
+it("spec_agent_021_antigravity_limit_plan_row names the plan and opens only an https upgrade link", () => {
+  act(() => {
+    render(
+      <UsageLimitCard
+        limit={{
+          ...limit,
+          provider: "antigravity",
+          planName: "Google AI Pro",
+          upgradeUrl: "https://antigravity.google/g1-upgrade",
+        }}
+        enabled={false}
+      />,
+    )
+  })
+  const plan = host.querySelector("[data-usage-limit-plan]")
+  expect(plan?.textContent).toBe("Google AI ProUpgrade")
+  const link = host.querySelector<HTMLAnchorElement>("[data-usage-limit-upgrade]")
+  expect(link?.href).toBe("https://antigravity.google/g1-upgrade")
+  expect(link?.rel).toBe("noreferrer")
+
+  act(() => {
+    render(
+      <UsageLimitCard
+        limit={{ ...limit, planName: "Google AI Pro", upgradeUrl: "javascript:alert(1)" }}
+        enabled={false}
+      />,
+    )
+  })
+  expect(host.querySelector("[data-usage-limit-plan]")?.textContent).toBe("Google AI Pro")
+  expect(host.querySelector("[data-usage-limit-upgrade]")).toBeNull()
+
+  act(() => {
+    render(<UsageLimitCard limit={limit} enabled={false} />)
+  })
+  expect(host.querySelector("[data-usage-limit-plan]")).toBeNull()
+})
