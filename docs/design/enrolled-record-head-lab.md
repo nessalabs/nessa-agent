@@ -176,3 +176,69 @@ The option selects the same Rust feature on device, simulator, and macOS
 and enables the matching Swift worker in the generated package. Omitting
 the option builds the stock native library and worker. A consuming app
 still has to explicitly select the development path for a warm conversation.
+
+## Live pages on the explicitly selected carrier
+
+The gateway must mount `native.recordCarrier`. An enrolled caller selects
+`mode: "livePage"` on the pinned channel and waits for explicit acceptance.
+The grantor admits the current receiver and conversation before installing the
+SDK's conversation-specific commit watch. Binding verifies the actual source.
+Both record head and page permissions are checked throughout each armed
+request, including after a missed wake and at fragment egress. The server
+rechecks an idle request every second and ends an empty read after two
+seconds, subject to source, authorization and native I/O deadlines.
+
+A warmed Rust peer can call `RetainedCache::open_live_records` and
+`retain_next`. The subscription borrows the existing cache. Each call reloads
+the durable position, gives credit for one bounded page, and validates, folds
+and commits the result in the ordinary SQLite transaction. An error retires
+the binding. Opening again loads the stored cursor.
+
+The development `joined-record-app` package also accepts
+`LiveDirect { pages }` and `LiveRelay { address, pages }` at
+`NativeDeviceSession::catch_up_owner_record`. These select the issued owner's
+existing enrollment, profile pin and held target before opening live delivery.
+A positive page budget permits successive arms on one record connection.
+The call returns after an idle page or the requested number of credits.
+Its existing five-second episode also bounds status, setup, waits and transfer.
+A failure after an earlier commit leaves that commit in the cache. The next
+operation reads the durable position. The existing Direct and Relay selections
+still request an ordinary fixed-target Page.
+
+A desktop with an existing native peer enrollment asks for LivePage support
+when it opens its authenticated Product grant subscription. By default the
+origin advertises its mounted carrier only to an enrolled peer credential.
+An older origin rejects the new option. The follower opens the ordinary
+grant subscription once on the same connection and keeps copying through
+Product until a later authenticated connection reports support.
+
+An admitted conversation view can lease its exact retained scope while the
+same socket's window publication shows that conversation in the focused
+pane. The follower still needs explicit acceptance for that exact binding
+before taking ownership of record delivery.
+
+The grant-control connection continues processing withdrawals while a worker
+receives a bounded live page. The existing cache writer applies the page with
+its current scope and grant admission, then uses the committed-transcript
+wake to refresh the view. Product keeps copying until explicit LivePage
+acceptance. Leaving the focused pane withdraws its lease and resumes Product
+for that scope, even while the ordinary view subscription stays warm.
+
+Set `native.desktopLiveRecord` to `false` on the follower and restart to
+roll back desktop LivePage. Set `native.recordCarrier` to `false` on the origin
+and restart to turn off the carrier there. Omitting the origin flag allows
+LivePage only for enrolled peer gateways and leaves development Head and
+Page modes behind explicit `recordCarrier: true`. The development native
+app can select its ordinary fixed-target Page route independently.
+
+The production Chromium check uses two disposable direct-linked gateways. It
+waits for an accepted native arm, sends a unique follow-up into the focused
+pane, and counts the origin's Product record requests through the visible
+paint. It then moves focus and checks that Product copies another follow-up
+while the shared view stays warm.
+
+```bash
+cargo build -p nessa-server -p nessa-mcp
+mapfile -t skip < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const name of Object.keys(KNOBS)) if (!['seed', 'sharedChats'].includes(name)) console.log('--' + name + '\n0')")
+pnpm test:e2e:stress --only sharedChat --desktopLiveRecord --mode prod --engine chromium --channel bundled "${skip[@]}"
+```

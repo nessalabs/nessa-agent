@@ -202,7 +202,7 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
           (!summaries.has(message.sessionId) && !message.start)
         )
           throw new WorkspaceSourceError("unknown-session")
-        message.onProfileBound?.()
+        message.onProfileBindingResult?.(true)
       }),
     // Like any source: the conversation that no longer asks reaches subscribers first.
     approve: (sessionId, approvalId, scope, initiator, optionId) =>

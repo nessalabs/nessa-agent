@@ -752,7 +752,7 @@ No request supplies owner/member/org/audience/resource/grants/expiry/approval bo
 | Method | Exact params | Exact result shape / existing owner |
 | --- | --- | --- |
 | pairing.create | empty object | `{invitationId, expiresAtMs, code}` plus fixed public intent reference `{consentId,generation,class}`; GatewayPairing.create does current prepare/registration/CAS before code. Code shown once; no secret in logs or audit. |
-| pairing.pending | empty object | bounded unfinished `{items:[PairingOwnerStatus]}` from existing pending_pairings collection and current exact-intent owner authorization for each result; no broad registry-history listing. Needed to discover an Available invitation after lost create answer without replaying stored secret. |
+| pairing.pending | empty object | bounded unfinished `{complete:true, items:[PairingOwnerStatus]}` from existing pending_pairings collection and current exact-intent owner authorization for each result; no broad registry-history listing. Needed to discover an Available invitation after lost create answer without replaying stored secret. |
 | pairing.status | `{invitationId}` | `PairingOwnerStatus` from current owner_status; canonical phase/terminal/cleanup plus exact claimed key and consent projection when present. |
 | pairing.approve | `{invitationId,deviceKey:[32 bytes]}` | canonical status after exact OwnerDecision::Approve and existing ActivatePairing with server-generated credential/request reserved at registry owner. Intermediate Approved/Staging remains visible if physical activation fails; route must retain typed effect/cleanup outcome. |
 | pairing.deny | `{invitationId}` | current owner decide Deny + exact cleanup coordinator where required; returns canonical status or typed pending cleanup failure. |
@@ -911,6 +911,12 @@ membership, audience, organization and composition gateway correlation. Candidat
 selection grants no access: the selected record still passes current session and
 Cedar admission through `AuthorizePairing`. The same relation replaces its existing
 identity comparison; direct foreign status continues to refuse.
+
+After admission and expiry checks, the owner reads the unfinished set again.
+A matching invitation added during those checks makes this read stale. The
+gateway returns `pairing_unavailable`, and a fresh request checks the new
+invitation. A successful response includes every matching record in that final
+snapshot.
 
 | Row | Ordering | Required enforcing fixture |
 | --- | --- | --- |
@@ -1830,7 +1836,7 @@ the route parses, asks, and maps the record it gets back.
 | Method | Params | Result |
 | --- | --- | --- |
 | `pairing.create` | `PairingCreateParams {enrollee?}` (`device`, the default, or `gateway` for a [peer gateway](peer-gateways.md)) | `PairingCreateResult {code, status}`; `code` is the grouped display form, shown once |
-| `pairing.pending` | `{}` | `PairingPendingResult {items: PairingOwnerStatus[]}` |
+| `pairing.pending` | `{}` | `PairingPendingResult {complete: true, items: PairingOwnerStatus[]}` |
 | `pairing.status` | `PairingInvitationParams {invitationId}` | `PairingOwnerStatus` |
 | `pairing.approve` | `PairingApproveParams {invitationId, deviceKey}` | `PairingApproveResult {status: PairingOwnerStatus, activationStopped?}` (slice 2b; in 2a it was `PairingOwnerStatus`) |
 | `pairing.deny` | `PairingInvitationParams` | `PairingOwnerStatus` |

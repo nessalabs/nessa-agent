@@ -254,8 +254,8 @@ pub use owner_phone_policy::{
     OwnerPhonePolicyFacts, OwnerPhoneReader, OwnerPhoneReceiverAuthority,
 };
 pub use workspace_windows::{
-    CommandRefusal, PublishedWindow, WindowAnswer, WindowCommand, WindowPublished, WindowSlot,
-    WorkspaceWindows, MAX_WINDOW_COMMANDS,
+    CommandRefusal, FocusedConversation, PublishedWindow, WindowAnswer, WindowCommand, WindowFocus,
+    WindowFocusHold, WindowPublished, WindowSlot, WorkspaceWindows, MAX_WINDOW_COMMANDS,
 };
 // Input resolution holds a lease on every host, independently of composition.
 pub use environment::LeaseHold;
@@ -325,6 +325,7 @@ pub use resource_shares::{
     MAX_RECEIVED_PAGE, MAX_RESOURCE_SHARES,
 };
 pub use service::ObservationPage;
+pub use service::TurnOutcomeWrite;
 pub use service::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
     ThreadEvent,

@@ -11,14 +11,12 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
   type RefObject,
 } from "react"
 import { createPortal, flushSync } from "react-dom"
 import { curveToken, durationToken } from "../../../adapters/motion"
 import { IconButton } from "../../../ui/icon-button"
-import { SkeletonBar } from "../../../ui/skeleton"
 import {
   loadEarlier,
   retryTranscript,
@@ -48,11 +46,10 @@ import { isAppPluginId } from "../../../widgets"
 import {
   growingRow,
   isUnread,
+  newestUnread,
   rowGroup,
-  turnHeight,
-  withUnread,
+  shownRows,
   type TranscriptRow,
-  type UnreadRow,
 } from "./unread-turns"
 
 const noMessages: readonly MessageValue[] = []
@@ -140,34 +137,7 @@ const entranceWindow = 1000
 const messageKey = (message: MessageValue) => message.id
 const rowKey = (row: TranscriptRow) => row.id
 
-const standInStep = 64
-const standInTop = 4
-const standInBar = 10
-const standInLine = 24
-const standInParagraph = 12
-const standInSaid = 38
-const standInSaidGap = 31
-const standInLinesInParagraph = 4
-
-export function standInLines(height: number): number {
-  let lines = 0
-  while (
-    Math.floor(lines / standInLinesInParagraph) * standInParagraph +
-      lines * standInLine +
-      standInBar <=
-    height
-  )
-    lines += 1
-  return lines
-}
-const fallbackTurnHeight = 360
-
-const topScreens = 3
-
 const streamPause = 250
-
-const standInSize = (row: UnreadRow, height: number) =>
-  row.head ? Math.round(height / 2) : height
 
 const runsAnApp = new WeakMap<MessageValue, boolean>()
 /**
@@ -254,9 +224,9 @@ export const Transcript = memo(function Transcript({
   const stayPut = useRef<ReadonlySet<string> | null>(null)
   // Whether the reader is far enough from the end to be offered the way back.
   const [away, setAway] = useState(false)
-  const [farUp, setFarUp] = useState(false)
   const jump = useRef<HTMLButtonElement>(null)
-  const jumpUp = useRef<HTMLButtonElement>(null)
+  const lastWheel = useRef<number | null>(null)
+  const nearFirstShown = useRef<((near: boolean) => void) | null>(null)
   const report = useRef(onHeadingVisible)
   report.current = onHeadingVisible
 
@@ -277,20 +247,9 @@ export const Transcript = memo(function Transcript({
     const scroller = scrollRef.current
     if (!scroller) return
     let active = true
-    let lastTop = scroller.scrollTop
-    let lastHeight: number | null = null
-    let rising = false
     const measure = () => {
       setAway(distanceFromEnd(scroller) > scroller.clientHeight * awayScreens)
-      const top = scroller.scrollTop
-      const height = scroller.scrollHeight
-      if (height === lastHeight) {
-        if (top < lastTop - 1) rising = true
-        else if (top > lastTop + 1) rising = false
-      }
-      lastTop = top
-      lastHeight = height
-      setFarUp(rising && top > scroller.clientHeight * topScreens)
+      nearFirstShown.current?.(scroller.scrollTop < scroller.clientHeight)
     }
     // A tool disclosure holds the end still for its own motion; once it has
     // finished, where the reader is decides whether a later growth follows
@@ -335,6 +294,10 @@ export const Transcript = memo(function Transcript({
     follow()
     const arrivals = new MutationObserver(follow)
     if (inner) arrivals.observe(inner, { childList: true })
+    const noteWheel = (event: WheelEvent) => {
+      lastWheel.current = Math.max(lastWheel.current ?? event.timeStamp, event.timeStamp)
+    }
+    scroller.addEventListener("wheel", noteWheel, { capture: true, passive: true })
     scroller.addEventListener("scroll", measure, { passive: true })
     return () => {
       active = false
@@ -343,6 +306,8 @@ export const Transcript = memo(function Transcript({
       stopWatchingDisclosure()
       arrivals.disconnect()
       observer.disconnect()
+      scroller.removeEventListener("wheel", noteWheel, true)
+      lastWheel.current = null
       scroller.removeEventListener("scroll", measure)
     }
   }, [scrollRef])
@@ -355,12 +320,6 @@ export const Transcript = memo(function Transcript({
     if (jump.current && scroller.ownerDocument.activeElement === jump.current)
       scroller.focus({ preventScroll: true })
   }, [away, scrollRef])
-  useEffect(() => {
-    const scroller = scrollRef.current
-    if (farUp || !scroller) return
-    if (jumpUp.current && scroller.ownerDocument.activeElement === jumpUp.current)
-      scroller.focus({ preventScroll: true })
-  }, [farUp, scrollRef])
 
   const returning = useRef<(() => void) | null>(null)
   useEffect(() => () => returning.current?.(), [])
@@ -376,9 +335,12 @@ export const Transcript = memo(function Transcript({
       let frame = 0
       let quiet = 0
       let landed = false
-      let previousWheel = view.performance.now()
-      let streaming = true
-      let streamed = false
+      const wheelBeforeJump = lastWheel.current
+      let previousWheel =
+        wheelBeforeJump !== null && view.performance.now() - wheelBeforeJump < streamPause
+          ? wheelBeforeJump
+          : null
+      let holding = false
       const finish = () => {
         view.cancelAnimationFrame(frame)
         view.clearTimeout(quiet)
@@ -388,22 +350,21 @@ export const Transcript = memo(function Transcript({
         if (returning.current === finish) returning.current = null
       }
       const quieted = () => {
-        streaming = false
-        if (landed) finish()
+        holding = false
       }
       const onWheel = (event: WheelEvent) => {
-        if (event.timeStamp - previousWheel >= streamPause) {
+        if (previousWheel === null || event.timeStamp - previousWheel >= streamPause) {
           finish()
           return
         }
         previousWheel = Math.max(previousWheel, event.timeStamp)
-        streamed = true
+        holding = true
         if (event.cancelable) event.preventDefault()
         view.clearTimeout(quiet)
         quiet = view.setTimeout(quieted, streamPause)
       }
       const hold = () => {
-        if (!landed || !streamed) return
+        if (!landed || !holding) return
         const to = target()
         if (Math.abs(scroller.scrollTop - to) > 1) scroller.scrollTop = to
       }
@@ -411,9 +372,8 @@ export const Transcript = memo(function Transcript({
         landed = true
         view.cancelAnimationFrame(frame)
         if (edge === "end") stack.current?.follow()
-        if (!streaming) finish()
+        if (previousWheel === null) finish()
       }
-      quiet = view.setTimeout(quieted, streamPause)
       for (const type of interrupts)
         scroller.addEventListener(type, finish, { passive: true })
       scroller.addEventListener("wheel", onWheel, { passive: false })
@@ -445,7 +405,6 @@ export const Transcript = memo(function Transcript({
     [scrollRef],
   )
   const returnToLatest = useCallback(() => travel("end"), [travel])
-  const returnToStart = useCallback(() => travel("start"), [travel])
 
   // The person's own new message brings the chat back to its newest turn, as
   // sending does in any chat: what they sent and its answer are what they read
@@ -526,7 +485,8 @@ export const Transcript = memo(function Transcript({
   }, [messages])
   const loaded = transcript !== undefined
   const unread = transcript?.history?.earlier === true ? transcript.unread : undefined
-  const rows = useMemo(() => withUnread(messages, unread), [messages, unread])
+  const rows = useMemo(() => shownRows(messages, unread), [messages, unread])
+  const edge = newestUnread(unread)
 
   const unreadRef = useRef(unread)
   unreadRef.current = unread
@@ -556,28 +516,15 @@ export const Transcript = memo(function Transcript({
   }, [dispatch, sessionId])
   pumpRef.current = pump
   useEffect(() => () => clearTimeout(retryEarlier.current), [])
-  const want = useCallback((place: number, shown: boolean) => {
-    if (!shown) {
-      wanted.current.delete(place)
-      return
-    }
-    wanted.current.add(place)
-    queueMicrotask(() => pumpRef.current())
-  }, [])
+  nearFirstShown.current = (near: boolean) => {
+    const place = near ? edge : null
+    const now = wanted.current
+    if (place === null ? now.size === 0 : now.size === 1 && now.has(place)) return
+    wanted.current = new Set(place === null ? [] : [place])
+    if (place !== null) queueMicrotask(() => pumpRef.current())
+  }
 
   const sizes = useMemo(() => sizesFor(`${sessionId}\u0000${view}`), [sessionId, view])
-  const standInHeight = useMemo(
-    () =>
-      Math.max(
-        standInStep,
-        Math.round(turnHeight(rows, sizes, 24, fallbackTurnHeight) / standInStep) *
-          standInStep,
-      ),
-    [rows, sizes],
-  )
-  for (const row of rows)
-    if (row.role === "unread" && !sizes.has(row.id))
-      sizes.set(row.id, standInSize(row, standInHeight))
   const holdEnd = useCallback(
     () => scrollRef.current?.hasAttribute("data-disclosure-hold") === true,
     [scrollRef],
@@ -587,8 +534,6 @@ export const Transcript = memo(function Transcript({
   const arrived = useRef(new Map<string, number>())
   const drawRow = useCallback(
     (message: TranscriptRow) => {
-      if (message.role === "unread")
-        return <UnreadTurn row={message} height={standInHeight} want={want} />
       let isNew = false
       if (stayPut.current !== null && !stayPut.current.has(message.id)) {
         const now = performance.now()
@@ -598,7 +543,7 @@ export const Transcript = memo(function Transcript({
       }
       return <Message sessionId={sessionId} message={message} isNew={isNew} view={view} />
     },
-    [sessionId, view, standInHeight, want],
+    [sessionId, view],
   )
 
   return (
@@ -613,12 +558,14 @@ export const Transcript = memo(function Transcript({
         // leaves the body out (`split-panes-drag.ts`).
         data-split-scroll
         data-transcript-view={view}
+        data-older-unread={edge ?? undefined}
       >
         <div className="workspace-transcript-inner">
           <TranscriptHeading
             sessionId={sessionId}
             titleRef={titleRef}
             lease={transcript?.lease}
+            hidden={edge !== null}
           />
           {failure && !loaded ? (
             <div className="workspace-transcript-note" role="status">
@@ -711,20 +658,6 @@ export const Transcript = memo(function Transcript({
             : null}
         </div>
       </div>
-      <IconButton
-        ref={jumpUp}
-        icon="chevronUp"
-        label="Jump to Top"
-        size="lg"
-        shape="pill"
-        className="workspace-to-top"
-        tooltipSide="above"
-        data-paired={jumpSlot ? undefined : ""}
-        data-hidden={farUp ? undefined : ""}
-        aria-hidden={farUp ? undefined : true}
-        tabIndex={farUp ? undefined : -1}
-        onClick={returnToStart}
-      />
       {placeJump(
         <IconButton
           ref={jump}
@@ -735,7 +668,6 @@ export const Transcript = memo(function Transcript({
           className="workspace-jump"
           tooltipSide="above"
           data-placement={jumpSlot ? "inline" : undefined}
-          data-paired={farUp && !jumpSlot ? "" : undefined}
           data-hidden={away ? undefined : ""}
           aria-hidden={away ? undefined : true}
           tabIndex={away ? undefined : -1}
@@ -746,46 +678,3 @@ export const Transcript = memo(function Transcript({
     </div>
   )
 })
-
-function UnreadTurn({
-  row,
-  height,
-  want,
-}: {
-  row: UnreadRow
-  height: number
-  want: (place: number, shown: boolean) => void
-}) {
-  useEffect(() => {
-    want(row.turn, true)
-    return () => want(row.turn, false)
-  }, [row.turn, want])
-  const size = standInSize(row, height)
-  const lines = Math.max(
-    1,
-    standInLines(size - standInTop - (row.head ? 0 : standInSaid + standInSaidGap)),
-  )
-  return (
-    <div
-      className="workspace-unread-turn"
-      aria-hidden
-      data-unread-turn={row.turn}
-      data-unread-head={row.head ? "" : undefined}
-      style={
-        {
-          height: size,
-          "--stand-in-top": `${standInTop}px`,
-          "--stand-in-gap": `${standInLine - standInBar}px`,
-          "--stand-in-paragraph": `${standInParagraph}px`,
-          "--stand-in-said": `${standInSaid}px`,
-          "--stand-in-said-gap": `${standInSaidGap}px`,
-        } as CSSProperties
-      }
-    >
-      {row.head ? null : <SkeletonBar data-said />}
-      {Array.from({ length: lines }, (_, line) => (
-        <SkeletonBar key={line} data-line={line % standInLinesInParagraph} />
-      ))}
-    </div>
-  )
-}

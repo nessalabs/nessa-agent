@@ -214,7 +214,9 @@ export interface ProductSessionReady {
   audienceId: string
   /** Exclusive Unix seconds, or null for no expiry. */
   expiresAt: number | null
-  /** Current credential restrictions; not permanent authorization. */
+  /** Every restriction on the session credential is included. If the complete snapshot cannot fit, the gateway refuses the response. */
+  complete: true
+  /** Every current credential restriction. The response must fit an ordinary frame. */
   grants: ProductGrant[]
   /** Registered product methods; permission is checked for every command. */
   methods: string[]
@@ -275,7 +277,7 @@ export interface ProductCredentialMetadata {
   expiresAt: number | null
   /** Revocation time in Unix seconds, or null if not revoked. */
   revokedAt: number | null
-  /** Action/resource restrictions evaluated along with current server policy. */
+  /** All action/resource restrictions evaluated along with current server policy. */
   grants: ProductGrant[]
 }
 /** Wire input for issuing a scoped credential. Prefer client.credentials.issue, whose IssueCredentialParams allows the SDK to generate requestId. Reuse the same ID and inputs when explicitly retrying an uncertain result. */
@@ -291,8 +293,11 @@ export interface CredentialIssueParams {
   /** Requested action/resource restrictions; at least one is required. */
   grants: ProductGrant[]
 }
-/** Empty wire input for credential.list. The SDK list() method supplies this object. */
-export interface CredentialListParams {}
+/** Request one page of credential metadata. */
+export interface CredentialListParams {
+  /** The previous page's next cursor. Omit for the first page. */
+  after?: string
+}
 /** Wire input for credential.revoke. Prefer client.credentials.revoke to generate and preserve the request ID. */
 export interface CredentialRevokeParams {
   /** Idempotency key to reuse for retries of this revocation. */
@@ -318,6 +323,8 @@ export interface ExistingCredentialResult {
 export interface CredentialListResult {
   /** Non-secret credential records returned by the gateway. */
   credentials: ProductCredentialMetadata[]
+  /** Send as after to read the next page. Absent at the end. */
+  next?: string
 }
 /** Acknowledgement of a credential revocation. */
 export interface CredentialRevokeResult {
@@ -1226,6 +1233,8 @@ export interface ConversationMessage {
   requiredWorkFailed?: boolean
   /** A provider usage limit on this failed turn. Absent when the turn did not end in one. autoResuming is present only after a continuation has been scheduled. */
   usageLimit?: ConversationUsageLimit
+  /** A cost-limit refusal on this failed turn. Absent otherwise. Sibling of usageLimit. */
+  budgetExhausted?: ConversationBudgetExhausted
   /** The turn record's facts. Present on the messages of a turn in a group-owned conversation. */
   turnFacts?: ConversationTurnFacts
   /** Execution that consumed this injected steering input; its shared reply answers this input. */
@@ -2766,6 +2775,8 @@ export interface McpServersAuthorizationHeldDetails {
 }
 /** Result of mcpServers.list: the stored servers and the revision a save or remove must name. */
 export interface McpServersListResult {
+  /** Includes the complete server configuration at this revision. A configuration that cannot fit produces an error. */
+  complete: true
   /** A digest of the stored server list, keyed with a secret this gateway process mints at start: compare for equality only, and list again after a restart, since the same list has another revision then. A save or remove naming any other revision is refused mcp_servers_revision_conflict. */
   revision: string
   /** The stored servers in stored order, then the managed one. */
@@ -3651,6 +3662,8 @@ export interface PairingCreateResult {
 }
 /** Result of pairing.pending: the enrollments an owner can still act on, without any code. */
 export interface PairingPendingResult {
+  /** All unfinished enrollments visible to the caller are included. */
+  complete: true
   /** The caller's unfinished enrollments, including ended ones still owed cleanup. Bounded by the registry's configured capacity rather than a wire constant. */
   items: PairingOwnerStatus[]
 }
@@ -4095,6 +4108,14 @@ export interface GrantStreamCursor {
 export interface GrantsSubscribeParams {
   /** The cursor of the last complete grant frame this client applied. No record behind it in the same incarnation is sent. */
   after?: GrantStreamCursor
+  /** Ask whether this native gateway offers desktop LivePage to this enrolled peer. Absent preserves the ordinary subscription reply. */
+  requestLivePage?: boolean
+}
+/** The admitted grant subscription on this connection. */
+export interface GrantsSubscribeResult {
+  subscriptionId: ConversationSubscriptionId
+  /** When requested, whether the authenticated native peer can attempt desktop LivePage. The selected record binding still requires its own current admission. */
+  livePage?: boolean
 }
 /** Continue one incomplete grant snapshot. A grant change since that snapshot replaces it. */
 export interface GrantsPageParams {
@@ -5255,8 +5276,6 @@ export interface AwsSetupBeginParams {
 export interface AwsSetupForm {
   /** The name the gateway will answer at. */
   gatewayAddress: string
-  /** The Route 53 zone that holds the name, when AWS should make the record. */
-  hostedZoneId?: string
   /** The first admin's email address. */
   adminEmail: string
 }
@@ -5290,6 +5309,10 @@ export interface AwsSetupGatewayParams {
 export interface AwsSetupGatewayResult {
   /** The https origin the gateway answers at, absent while the stack names none. */
   origin?: string
+  /** The gateway's public address, absent while the stack names none. */
+  pointAt?: string
+  /** Whether the stack made the name's DNS record. When false, the name must be pointed at pointAt by hand. */
+  recorded: boolean
 }
 /** Lifecycle state of a persistent cloud gateway VM. */
 export const CloudBoxState = {
@@ -5347,6 +5370,8 @@ export interface CloudBoxRenameParams {
 }
 /** All active persistent cloud gateway VMs. */
 export interface CloudBoxesListResult {
+  /** All active boxes are included. */
+  complete: true
   /** Active persistent cloud gateway VMs ordered by creation time. */
   boxes: CloudBoxSummary[]
 }
@@ -5736,8 +5761,10 @@ export interface TerminalSavedProgram {
 export interface TerminalResumeState {
   /** The settings as kept. */
   settings: TerminalResumeSettings
-  /** The kept programs, oldest first. */
+  /** The most recently kept programs, ordered oldest first. */
   saved: TerminalSavedProgram[]
+  /** Whether older kept programs were omitted. */
+  more: boolean
 }
 /** Forget one kept terminal program (terminal.forgetSaved): it does not come back. The terminal keeps running. */
 export interface TerminalForgetSavedParams {
@@ -6559,10 +6586,17 @@ export interface DirectoryGrant {
   /** What it allows. Empty once revoked. */
   capabilities: DirectoryCapability[]
 }
-/** Result of directory.grants: every party that holds or held a folder grant on this computer. */
+/** Request one page of live and revoked folder grants. */
+export interface DirectoryGrantsParams {
+  /** The previous page's next cursor. Omit for the first page. */
+  after?: string
+}
+/** One page of parties that hold or held a folder grant on this computer. */
 export interface DirectoryGrantsResult {
   /** The grants, live and revoked. */
   grants: DirectoryGrant[]
+  /** Send as after to read the next page. Absent at the end. */
+  next?: string
 }
 /** A gateway on another machine this gateway keeps, added with `nessa host add <ssh-name>`. Its credential stays in this gateway's vault; only remote.credential reads it. */
 export interface RemoteGateway {
@@ -7127,7 +7161,7 @@ export interface ConversationSandbox {
   /** Present exactly while state is waking: how long after sinceMs the controller waits for the runner before it gives the wake up. */
   wakeBudgetMs?: number
 }
-/** Bind a team-owned conversation to a profile its owning group may use (owned by that group or by the organization). Applies from the next turn; a running turn keeps the agent, model and payer it started with. A conversation owned by a person cannot be bound: personal chats keep their own agent and subscription. */
+/** Bind a team-owned conversation to a profile its owning group may use (owned by that group or by the organization). Applies from the next turn; a running turn keeps the agent, model and payer it started with. A conversation owned by a person cannot be bound: personal chats keep their own agent and subscription. A retry returns the original applied result. Reusing a request ID for a different conversation, profile or binding condition is an idempotency conflict. */
 export interface ConversationSetProfileParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
@@ -7135,6 +7169,8 @@ export interface ConversationSetProfileParams {
   requestId: string
   /** A profile id. */
   profileId: string
+  /** For an implicit composer default, bind only if the conversation is still unbound. An existing binding is kept and the result is applied: false. Omit or pass false for an explicit choice. */
+  ifUnbound?: boolean
 }
 /** Who a turn ran for and who paid, fixed in the turn record when the turn started; a successor turn after a leader change carries its predecessor's facts unchanged. Present on the turn's messages in a group-owned conversation. */
 export interface ConversationTurnFacts {
@@ -7555,6 +7591,9 @@ export const bounds = {
   maxAgentInstallRequestIdBytes: 256,
   minNativeHooksRequestIdCharacters: 1,
   maxNativeHooksRequestIdBytes: 256,
+  maxSavedTerminalPrograms: 64,
+  maxListedCredentials: 1000,
+  maxListedDirectoryGrants: 1000,
   maxConfiguredAgents: 4,
   maxToolPolicyPatterns: 16,
   maxToolPatternBytes: 48,

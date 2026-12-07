@@ -95,7 +95,6 @@ export const css = {
   liveTime: ".workspace-live-time",
   message: ".workspace-message[data-role]", // class: one message in a transcript; data-role is user, agent or note
   unreadTurn: "[data-unread-turn]",
-  transcriptToTop: ".workspace-to-top",
   dock: ".workspace-dock", // class: a conversation's composer, at its pane's foot — and a new session's home's, docked there in a small pane
   conversationDock: ".workspace-conversation .workspace-dock", // class: a conversation's composer, never a home's
   paneHome: ".workspace-pane-home", // class: a new session's home in a pane
@@ -1253,8 +1252,6 @@ export const costLimits = {
   row: "[data-usage-row]",
   cell: "[data-cost-limit]",
   cap: "[data-usage-cap]",
-  capMeter: ".usage-cap-meter",
-  table: ".usage-table",
   editor: "[data-usage-editor]",
   tab: "Usage & limits",
   allTeams: "All teams",
@@ -1265,6 +1262,10 @@ export const costLimits = {
 /** The dev-only shares preview (src/desktop/shares/fixture/preview.tsx): Shared with you and a shared project. */
 export const sharesPreview = {
   page: "/shares-preview.html",
+  scenario: "/shares-preview.html?scenario=shared-work",
+  activeScenario: "[data-shared-work-scenario]",
+  otherGateway: '[data-shared-work-scenario][data-other-gateway="true"]',
+  taskSubscriptions: "[data-task-subscriptions]",
   ready: "[data-shared-with-you] .shared-row, [data-shared-project] .project-chats-row",
   tasks: '[data-shared-project] [data-tab="tasks"]',
   taskRow: '[data-shared-project] [id^="issue-row-"]',

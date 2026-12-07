@@ -74,6 +74,7 @@ function setup() {
         ? link
         : {
             id: organizationId,
+            organizationId,
             offers: async () => ({
               offers: offered.map((offer, at) => ({
                 offerId: `o${at}`,

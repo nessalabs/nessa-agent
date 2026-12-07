@@ -1,6 +1,6 @@
 use crate::application::agent_profiles::{
-    AgentProfile, AgentProfiles, BindingApplied, ProfileApplied, ProfileBindings, ProfileChange,
-    ProfileFacts, ProfileName, ProfileSet,
+    AgentProfile, AgentProfiles, BindingApplied, BindingRequest, ProfileApplied, ProfileBindings,
+    ProfileChange, ProfileFacts, ProfileName, ProfileSet,
 };
 use crate::application::model_accounts::{
     ModelAccount, ModelAccountApplied, ModelAccountChange, ModelAccountStore, ModelAccounts,
@@ -506,6 +506,57 @@ impl AgentProfiles for TeamProfileStore {
     }
 }
 
+const BIND_PROFILE: &str = "bind_profile";
+
+struct BindingReceipt {
+    key: String,
+    change: String,
+}
+
+impl BindingReceipt {
+    fn new(conversation: &ConversationId, profile: &ProfileId, request: &BindingRequest) -> Self {
+        Self {
+            key: serde_json::json!([request.principal.as_str(), request.id]).to_string(),
+            change: serde_json::json!([
+                conversation.to_string(),
+                profile.as_str(),
+                request.if_unbound
+            ])
+            .to_string(),
+        }
+    }
+
+    fn read(
+        &self,
+        tx: &mut dyn Tx,
+        organization: &str,
+    ) -> Result<Option<BindingApplied>, SqlError> {
+        Ok(
+            match kept_request(tx, organization, BIND_PROFILE, &self.key, &self.change)? {
+                Kept::Fresh => None,
+                Kept::Repeated { revision: 0, .. } => Some(BindingApplied::Unchanged),
+                Kept::Repeated { revision: 1, .. } => Some(BindingApplied::Committed),
+                Kept::Repeated { .. } => return Err(unreadable("invalid profile binding receipt")),
+                Kept::Reused => Some(BindingApplied::RequestReused),
+            },
+        )
+    }
+
+    fn save(
+        &self,
+        tx: &mut dyn Tx,
+        organization: &str,
+        conversation: &str,
+        changed: bool,
+    ) -> Result<(), SqlError> {
+        tx.execute(
+            "INSERT INTO requests(organization, kind, request, revision, subject, change) VALUES (?, ?, ?, ?, ?, ?)",
+            params![organization, BIND_PROFILE, self.key, u64::from(changed), conversation, self.change],
+        )?;
+        Ok(())
+    }
+}
+
 #[async_trait]
 impl ProfileBindings for TeamProfileStore {
     async fn bind(
@@ -514,27 +565,56 @@ impl ProfileBindings for TeamProfileStore {
         conversation: &ConversationId,
         profile: &ProfileId,
         owner: &GroupId,
+        request: Option<&BindingRequest>,
     ) -> Result<BindingApplied, TeamStoreError> {
         let organization = organization.as_str().to_owned();
+        let receipt = request.map(|request| BindingReceipt::new(conversation, profile, request));
+        let replace = !request.is_some_and(|request| request.if_unbound);
         let conversation = conversation.to_string();
         let profile = profile.clone();
         let owner = owner.clone();
         self.run(move |store| {
             store.write(|tx| {
                 hold_organization(tx, &organization)?;
+                if let Some(receipt) = &receipt {
+                    if let Some(reply) = receipt.read(tx, &organization)? {
+                        return Ok(reply);
+                    }
+                }
                 let profiles = profiles_in(tx, &organization)?;
                 if profiles.profiles.get(&profile).map(|kept| &kept.owner) != Some(&owner) {
                     return Ok(BindingApplied::ProfileGone);
                 }
-                tx.execute(
+                let changed = tx.execute(
                     "INSERT INTO bindings(conversation, organization, profile) VALUES (?, ?, ?)
-                     ON CONFLICT(conversation) DO UPDATE SET organization = excluded.organization, profile = excluded.profile",
-                    params![conversation, organization, profile.as_str()],
-                )?;
-                Ok(BindingApplied::Committed)
+                     ON CONFLICT(conversation) DO UPDATE SET organization = excluded.organization, profile = excluded.profile
+                     WHERE ? AND bindings.profile <> excluded.profile",
+                    params![conversation, organization, profile.as_str(), replace],
+                )? != 0;
+                if let Some(receipt) = &receipt {
+                    receipt.save(tx, &organization, &conversation, changed)?;
+                }
+                Ok(if changed {
+                    BindingApplied::Committed
+                } else {
+                    BindingApplied::Unchanged
+                })
             })
         })
         .await
+    }
+
+    async fn binding_reply(
+        &self,
+        organization: &OrganizationId,
+        conversation: &ConversationId,
+        profile: &ProfileId,
+        request: &BindingRequest,
+    ) -> Result<Option<BindingApplied>, TeamStoreError> {
+        let organization = organization.as_str().to_owned();
+        let receipt = BindingReceipt::new(conversation, profile, request);
+        self.run(move |store| store.read(|tx| receipt.read(tx, &organization)))
+            .await
     }
 
     async fn unbind(&self, conversation: &ConversationId) -> Result<(), TeamStoreError> {
@@ -544,6 +624,30 @@ impl ProfileBindings for TeamProfileStore {
                 tx.execute(
                     "DELETE FROM bindings WHERE conversation = ?",
                     params![conversation],
+                )?;
+                Ok(())
+            })
+        })
+        .await
+    }
+
+    async fn erase(
+        &self,
+        organization: &OrganizationId,
+        conversation: &ConversationId,
+    ) -> Result<(), TeamStoreError> {
+        let organization = organization.as_str().to_owned();
+        let conversation = conversation.to_string();
+        self.run(move |store| {
+            store.write(|tx| {
+                hold_organization(tx, &organization)?;
+                tx.execute(
+                    "DELETE FROM bindings WHERE conversation = ?",
+                    params![conversation],
+                )?;
+                tx.execute(
+                    "DELETE FROM requests WHERE organization = ? AND kind = ? AND subject = ?",
+                    params![organization, BIND_PROFILE, conversation],
                 )?;
                 Ok(())
             })

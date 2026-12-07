@@ -1,7 +1,8 @@
 use super::{
-    CloudFormationStacks, GatewayRelease, KeyExport, ProfileKeys, SsmHostImages, Template,
+    reaches_route53, CloudFormationStacks, GatewayRelease, KeyExport, NoZones, ProfileKeys,
+    Route53Zones, SsmHostImages, Template, ROUTE53_ENDPOINT, ROUTE53_REGION,
 };
-use crate::application::{Accounts, GatewayOrigin, Opened, StackError};
+use crate::application::{Accounts, GatewayOrigin, Opened, Served, StackError, Zones};
 use crate::domain::{profiles, Profile};
 use async_trait::async_trait;
 use nessa_aws::AwsCredentials;
@@ -43,12 +44,18 @@ pub struct ProfileAccounts {
     pub timing: Timing,
 }
 
-struct FixedOrigin(String);
+struct StandInOrigin {
+    endpoint: String,
+    stacks: Arc<CloudFormationStacks>,
+}
 
 #[async_trait]
-impl GatewayOrigin for FixedOrigin {
-    async fn origin(&self) -> Result<Option<String>, StackError> {
-        Ok(Some(self.0.clone()))
+impl GatewayOrigin for StandInOrigin {
+    async fn served(&self) -> Result<Option<Served>, StackError> {
+        Ok(self.stacks.served().await?.map(|served| Served {
+            origin: self.endpoint.clone(),
+            ..served
+        }))
     }
 }
 
@@ -74,12 +81,26 @@ impl Accounts for ProfileAccounts {
             )
             .map_err(|error| StackError::Denied(error.to_string()))?,
         );
-        let (stacks_at, images_at) = match &self.reach {
+        let (stacks_at, images_at, zones_at, zones_region) = match &self.reach {
             Reach::Aws => (
                 CloudFormationStacks::endpoint(region),
                 SsmHostImages::endpoint(region),
+                ROUTE53_ENDPOINT.to_owned(),
+                ROUTE53_REGION,
             ),
-            Reach::StandIn(endpoint) => (endpoint.clone(), endpoint.clone()),
+            Reach::StandIn(endpoint) => {
+                (endpoint.clone(), endpoint.clone(), endpoint.clone(), region)
+            }
+        };
+        let zones: Arc<dyn Zones> = if reaches_route53(region) {
+            Arc::new(Route53Zones::new(
+                &zones_at,
+                zones_region,
+                Arc::clone(&keys),
+                self.timing.call,
+            )?)
+        } else {
+            Arc::new(NoZones)
         };
         let images = Arc::new(SsmHostImages::new(
             &images_at,
@@ -91,11 +112,15 @@ impl Accounts for ProfileAccounts {
             CloudFormationStacks::api(&stacks_at, region, keys, self.timing.call)?,
             self.template.clone(),
             images,
+            zones,
             self.timing.poll,
         ));
         let origin: Arc<dyn GatewayOrigin> = match &self.reach {
             Reach::Aws => stacks.clone(),
-            Reach::StandIn(endpoint) => Arc::new(FixedOrigin(endpoint.clone())),
+            Reach::StandIn(endpoint) => Arc::new(StandInOrigin {
+                endpoint: endpoint.clone(),
+                stacks: Arc::clone(&stacks),
+            }),
         };
         let releases = Arc::new(GatewayRelease::new(
             Arc::clone(&origin),

@@ -6,7 +6,7 @@ import type { LimitChange } from "../model/limit-editor"
 import type { CostLimit, LimitScope } from "../model/limits"
 import type { UsageGrouping } from "../model/usage-summary"
 import type { UsageWindowId } from "../model/usage-window"
-import { CostLimitLine } from "./cost-limit-line"
+import { costLimitWords } from "./cost-limit-line"
 import { useLimitEditor } from "./limit-editor"
 import { stubPopover } from "./popover-stub"
 import { UsageView, type UsageViewRow } from "./usage-view"
@@ -113,7 +113,6 @@ function Harness({
         team={undefined}
         onOpenTeam={onOpenTeam}
         scope={{ kind: "organization" }}
-        scopeName="Nessa Labs"
         today="2026-12-06"
         failure={undefined}
         summary={{
@@ -232,20 +231,8 @@ it("[USAGE-005|test|team-opens-people] a team row opens that team's people", asy
   expect(opened).toHaveBeenCalledWith("design")
 })
 
-it("[USAGE-007|test|chat-line] the line names whose limit it was and offers Change limit only when given", async () => {
-  const change = vi.fn()
-  await act(async () =>
-    root.render(
-      <>
-        <CostLimitLine kind="team" name="Growth" onChange={change} />
-        <CostLimitLine kind="person" />
-      </>,
-    ),
-  )
-  const [team, person] = [...host.querySelectorAll("[data-usage-stop]")]
-  expect(team?.querySelector("span")?.textContent).toBe("Growth reached its cost limit.")
-  expect(team?.textContent).not.toContain("$")
-  await act(async () => team?.querySelector("button")?.click())
-  expect(change).toHaveBeenCalledOnce()
-  expect(person?.textContent).toBe("You reached your cost limit.")
+it("[USAGE-007|test|chat-line] the words name whose limit it was and no amount", () => {
+  expect(costLimitWords("team")).toBe("This team reached its cost limit.")
+  expect(costLimitWords("organization")).toBe("This organization reached its cost limit.")
+  expect(costLimitWords("person")).toBe("A personal cost limit was reached.")
 })

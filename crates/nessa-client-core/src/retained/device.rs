@@ -333,6 +333,25 @@ impl RetainedEnrollmentClient {
         ),
         NativeClientError,
     > {
+        self.read_issued_owner_at(request, expected, received, None)
+            .await
+    }
+
+    #[cfg(feature = "joined-record-pilot")]
+    #[doc(hidden)]
+    pub async fn read_issued_owner_at(
+        &self,
+        request: JoinedRecordRequest,
+        expected: Arc<OwnerPhonePreparation>,
+        received: Option<DisclosedConsent>,
+        live_pages: Option<std::num::NonZeroU8>,
+    ) -> Result<
+        (
+            RetainedOwnerStatus,
+            JoinedRecordDisposition<JoinedRecordProgress>,
+        ),
+        NativeClientError,
+    > {
         let JoinedRecordRequest {
             endpoint,
             pin,
@@ -416,11 +435,18 @@ impl RetainedEnrollmentClient {
                             )
                         }) {
                             Ok(selection) => JoinedRecordDisposition::Page(
-                                super::joined_status::retain_joined_record_page(
-                                    selection,
-                                    || open(),
-                                    |_| {},
-                                )
+                                match live_pages {
+                                    Some(pages) => super::joined_status::retain_joined_live_pages(
+                                        selection,
+                                        pages,
+                                        || open(),
+                                    ),
+                                    None => super::joined_status::retain_joined_record_page(
+                                        selection,
+                                        || open(),
+                                        |_| {},
+                                    ),
+                                }
                                 .map(|(downloaded, pages)| {
                                     JoinedRecordProgress { downloaded, pages }
                                 }),

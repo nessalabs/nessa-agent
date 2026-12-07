@@ -30,8 +30,7 @@ diagramLinks: {}
 
 An organization admin opens Settings › Teams › Usage & limits. The tab shows
 what the organization spent in a period, the cost of each UTC day as bars,
-the chats started and the tasks created and closed, and a table by team or
-by person. A team row opens that team's people. The organization, a team and
+and a table by team or by person with only cost and limit. A team row opens that team's people. The organization, a team and
 a person can each hold a cost limit for a day and for a month. A team's page
 has a Cost limit section, and a person's ⋯ menu there has Set cost limit….
 
@@ -44,7 +43,7 @@ requirements are in `design/features/desktop/usage-and-limits.md`.
 | --- | --- | --- |
 | Which limits exist, their amounts, what was spent and when they reset | the gateway's budget store | shows `budget.list` at its revision |
 | Whether a change is saved | the gateway (`budget.set`, `budget.remove`) | sends it at the revision it read and shows the refusal |
-| Cost, chats and tasks per team, person and day | the gateway (`usage.summary`) | shows the rows and totals as answered, sorted by cost |
+| Cost per team, person and day | the gateway (`usage.summary`) | shows the rows and totals as answered, sorted by cost |
 | Who may read usage and limits | the gateway | shows "Only an admin of this organization sees usage." on `forbidden`, and no Cost limit section |
 | Which period and grouping are shown | the tab | one button each, naming the choice |
 | What is typed in the editor | the limit editor | kept through a refusal |
@@ -105,6 +104,31 @@ pick changes the key, so an answer asked for the pick before is never shown
 [team owners](team-owners.md)). The day bars ask one organization total per
 UTC day, six at a time, and none for Today.
 
+## Who is shown the tab
+
+```mermaid
+stateDiagram-v2
+    [*] --> Unknown: the window connects with Teams on / one limits read is asked
+    [*] --> Open: no gateway
+    Unknown --> Open: the read answers, or fails for a reason other than forbidden
+    Unknown --> Closed: the read is refused as forbidden
+    Open --> Closed: asked again when Settings opens / refused as forbidden
+    Closed --> Open: asked again when Settings opens / answered
+```
+
+The gateway owns who may see usage and limits (`budget.manage`,
+`usage.read`); the window has no fact of its own about who is an admin.
+The window asks the limits when it connects and again each time Settings
+opens, showing the last answer while it asks so the tab strip is settled
+before a person reaches Teams. That read is the one limits read of the window
+(`useLimits`, held by `TeamsProvider`): the tab strip, the Usage & limits tab
+and the team page all show it, so a Try again on a page and the tab's gate
+cannot disagree. The
+tab strip and Settings search list Usage & limits only while the answer is
+Open (`usageAccess` in `src/desktop/usage/model/usage-access.ts`). Unknown
+hides the tab, so a member never sees it appear and go. The tab itself still
+shows the admin line when a read is refused while it is open.
+
 ## Verification
 
 The editor's reducer is small enough to check whole.
@@ -118,9 +142,11 @@ The page tests in `src/desktop/usage/ui/usage-ui.test.tsx` and
 the reread after a refusal and the member's view. Stress step `usageTab`
 sets and removes limits from the window against a real gateway.
 
-The chat line for a turn ended by a limit (`CostLimitLine`) is built and
-tested but not yet shown in a chat: `ConversationMessage.budgetExhausted` is
-still pending wire.
+A turn the gateway ended as `budgetExhausted` ends on one line in the chat
+("This team reached its cost limit.") in place of its Failed mark and its
+Send again, with Change limit only when the window may open Usage & limits.
+`turn-outcomes.mjs` checks it in the browser and stress step
+`budgetExhausted` checks it against a real gateway.
 
 ## Model coverage
 

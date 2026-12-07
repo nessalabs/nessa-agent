@@ -16,7 +16,10 @@ use nessa_protocol::{
         domain::ConversationId,
         read_scope::{validate_passive_read_selector, ReadRefusal},
     },
-    pairing::wire::{RecordCarrierMode, RecordCarrierOpen},
+    pairing::{
+        socket::LiveRecordDeadline,
+        wire::{RecordCarrierMode, RecordCarrierOpen},
+    },
     product::generated::{
         product_method::{CONVERSATION_RECORDS_HEAD, CONVERSATION_RECORDS_PAGE},
         MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS,
@@ -27,8 +30,8 @@ use nessa_sync::replication::{
     application::{Access, RecordReadView, RecordSource, ScopeAuthorizer, SourceError},
     domain::{Page, PageRequest, Scope, SourceHead},
     infrastructure::session::{
-        serve_operation_capability_record_session, RecordOperation, RecordOperationAuthorizer,
-        SessionLimits,
+        serve_live_record_session, serve_operation_capability_record_session, HintSignal,
+        LiveRecordWait, RecordOperation, RecordOperationAuthorizer, SessionLimits,
     },
 };
 use std::{cell::Cell, io::ErrorKind, sync::Arc, time::Duration};
@@ -75,8 +78,22 @@ pub(in crate::product) fn serve(
     }) else {
         return selection.refuse();
     };
-    let page = mode == RecordCarrierMode::Page;
-    let pair = page && pair;
+    let live = mode == RecordCarrierMode::LivePage;
+    let Some(mounted) = state.reads.mounted_record_carrier.as_ref() else {
+        return selection.refuse();
+    };
+    if !mounted.all_modes {
+        let admitted = live
+            && runtime
+                .block_on(async {
+                    tokio::time::timeout(AUTH_BUDGET, mounted.eligible_peer(&session)).await
+                })
+                .unwrap_or(false);
+        if !admitted {
+            return selection.refuse();
+        }
+    }
+    let pair = mode == RecordCarrierMode::Page && pair;
     let remaining = Cell::new(if pair { 2 } else { 1 });
     let uncertain = Cell::new(false);
     let probe = Probe {
@@ -88,39 +105,97 @@ pub(in crate::product) fn serve(
         epoch,
         scope: &scope,
         remaining: &remaining,
-        page,
+        mode,
         pair,
         uncertain: &uncertain,
+        live_deadline: None,
     };
     let mut operations = probe;
     if operations.authorize_operation(&scope, RecordOperation::Head)
         != Access::Allowed(scope.clone())
-        || (probe.page
+        || (probe.mode != RecordCarrierMode::Head
             && operations.authorize_operation(&scope, RecordOperation::Page)
                 != Access::Allowed(scope.clone()))
     {
         return selection.refuse();
     }
-    let mut transport = selection.accept()?;
+    let watch = if live {
+        let Some(watch) = state
+            .reads
+            .record_watches
+            .as_ref()
+            .and_then(|watches| watches.watch(&conversation).ok())
+        else {
+            return selection.refuse();
+        };
+        Some(watch)
+    } else {
+        None
+    };
+    let (mut transport, live_deadline) = if live {
+        let (transport, deadline) = selection.accept_live()?;
+        (transport, Some(deadline))
+    } else {
+        (selection.accept()?, None)
+    };
+    let probe = Probe {
+        live_deadline: live_deadline.as_ref(),
+        ..probe
+    };
+    let mut operations = probe;
     // The bounded Bind already checks Head policy before the physical read
     // and before release. Its source matches the selector to the physical
     // identity; the selector is not itself an origin assertion.
     let mut scope_policy = probe;
+    let limits = SessionLimits {
+        control_bytes: 2048,
+        bindings: 1,
+    };
+    let factory = |_: &Scope| {
+        Ok(View {
+            probe,
+            permit: None,
+        })
+    };
+    if let Some(mut watch) = watch {
+        let signal = HintSignal::new();
+        let wait = LiveRecordWait::new(
+            signal.clone(),
+            Duration::from_secs(1),
+            Duration::from_secs(2),
+        )
+        .map_err(|_| NativeConnectionFailure::Io(ErrorKind::InvalidData))?;
+        let mut wakes = tokio::task::JoinSet::new();
+        wakes.spawn_on(
+            async move {
+                use nessa_sdk::application::agent_execution::sessions::ChangeWatchState;
+                while watch.changed().await == ChangeWatchState::Dirty {
+                    if signal.notify().is_err() {
+                        break;
+                    }
+                }
+            },
+            runtime,
+        );
+        let result = serve_live_record_session(
+            &mut transport,
+            1,
+            limits,
+            &mut scope_policy,
+            &mut operations,
+            factory,
+            &wait,
+        );
+        runtime.block_on(wakes.shutdown());
+        return result.map_err(|_| NativeConnectionFailure::Io(ErrorKind::InvalidData).into());
+    }
     serve_operation_capability_record_session(
         &mut transport,
         1,
-        SessionLimits {
-            control_bytes: 2048,
-            bindings: 1,
-        },
+        limits,
         &mut scope_policy,
         &mut operations,
-        |_| {
-            Ok(View {
-                probe,
-                permit: None,
-            })
-        },
+        factory,
     )
     .map_err(|_| NativeConnectionFailure::Io(ErrorKind::InvalidData).into())
 }
@@ -135,9 +210,10 @@ struct Probe<'a> {
     epoch: u64,
     scope: &'a Scope,
     remaining: &'a Cell<u8>,
-    page: bool,
+    mode: RecordCarrierMode,
     pair: bool,
     uncertain: &'a Cell<bool>,
+    live_deadline: Option<&'a LiveRecordDeadline>,
 }
 
 // The binary codec keeps this view through bounded encoding, then drops it
@@ -246,7 +322,9 @@ impl RecordOperationAuthorizer for Probe<'_> {
             // #121 asks Head independently for binding as well as HEAD_CAP.
             RecordOperation::Bind => return Access::Allowed(scope.clone()),
             RecordOperation::Head => (CONVERSATION_RECORDS_HEAD, PassiveRead::RecordHead),
-            RecordOperation::Authorize | RecordOperation::Page if self.page => {
+            RecordOperation::Authorize | RecordOperation::Page
+                if self.mode != RecordCarrierMode::Head =>
+            {
                 (CONVERSATION_RECORDS_PAGE, PassiveRead::RecordPage)
             }
             RecordOperation::Authorize | RecordOperation::Page => return Access::Denied,
@@ -272,7 +350,16 @@ impl RecordOperationAuthorizer for Probe<'_> {
             })
             .await
         }) {
-            Ok(Ok(_)) => Access::Allowed(scope.clone()),
+            Ok(Ok(_)) => {
+                if matches!(operation, RecordOperation::Page)
+                    && self
+                        .live_deadline
+                        .is_some_and(|deadline| deadline.renew().is_err())
+                {
+                    return Access::Unverifiable;
+                }
+                Access::Allowed(scope.clone())
+            }
             Ok(Err(error)) => access_refused(error),
             Err(_) => Access::Unverifiable,
         }
@@ -291,12 +378,12 @@ impl RecordSource for View<'_> {
     }
 
     fn page(&mut self, request: &PageRequest) -> Result<Page, SourceError> {
-        if !self.probe.page {
+        if self.probe.mode == RecordCarrierMode::Head {
             return Err(SourceError::Denied);
         }
         // The existing one-Page fixture spends its attempt even if the
         // host rejects its limits. The pair reserves validated Pages only.
-        if !self.probe.pair {
+        if !self.probe.pair && self.probe.mode == RecordCarrierMode::Page {
             self.probe.reserve()?;
         }
         if request.scope != *self.probe.scope {
@@ -320,7 +407,7 @@ impl RecordSource for View<'_> {
 
 impl RecordReadView for View<'_> {
     fn view_head(&mut self, scope: &Scope) -> Result<SourceHead, SourceError> {
-        if !self.probe.page {
+        if self.probe.mode == RecordCarrierMode::Head {
             self.probe.reserve()?;
         }
         // A Page view reads Head first. Reject an exhausted pair here, before

@@ -128,7 +128,7 @@ await main(meta, async ({ options, rep, url }) => {
             await waitUntilSettled(page)
             const shot = join(options.shots, `${screen.name}-${theme}.png`)
             await page.screenshot({ path: shot })
-            const measured = await measure(page, options.scope)
+            const measured = await measure(page, screen.scope ?? options.scope)
             const hover = join(options.shots, `${screen.name}-${theme}-hover.png`)
             const first = measured.rest[0]
             if (first)

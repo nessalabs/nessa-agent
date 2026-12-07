@@ -327,10 +327,9 @@ struct LocalTeamHost {
 
 impl LocalTeamHost {
     fn native_home(&self) -> PathBuf {
-        self.parts.agent_homes.join(match self.launch {
-            LaunchAgent::Claude => "claude",
-            LaunchAgent::Codex => "codex",
-        })
+        self.parts
+            .agent_homes
+            .join(crate::local_team::native_home_name(self.launch))
     }
 }
 
@@ -376,7 +375,7 @@ impl HarnessHost for LocalTeamHost {
             .find(|(name, _)| name == "HOME")
             .map(|(_, value)| value.clone())
             .unwrap_or_default();
-        let workspace = self.workspace.to_string_lossy().into_owned();
+        let workspace = here.workspace.to_string_lossy().into_owned();
         let helper = self.parts.token_helper.to_string_lossy().into_owned();
         let at = |slot: Placeholder| match slot {
             Placeholder::ModelBaseUrl => self.parts.model_base_url.clone(),
@@ -402,7 +401,7 @@ impl HarnessHost for LocalTeamHost {
         let process = super::process::start(
             here.executable.executable(),
             &here.arguments,
-            &self.workspace,
+            &here.workspace,
             environment.into_iter().collect(),
         )?;
         Ok(HarnessProcess {

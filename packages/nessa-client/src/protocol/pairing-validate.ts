@@ -171,7 +171,7 @@ export function pairingPendingResult(value: unknown): PairingPendingResult {
   const item = record(value)
   const items = own(item, "items")
   if (!Array.isArray(items)) invalid("items")
-  return { items: items.map(pairingOwnerStatus) }
+  return { complete: true, items: items.map(pairingOwnerStatus) }
 }
 
 /** The answer to `pairing.approve`. */

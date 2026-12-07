@@ -272,6 +272,29 @@ function working(view: AwsSetupView): boolean {
   }
 }
 
+export interface AwsTile {
+  readonly said: string
+  readonly status: "online" | "offline" | "ready"
+  readonly kind: string
+}
+
+export function awsTile(
+  view: AwsSetupView & { readonly profile: string; readonly region: string },
+): AwsTile {
+  const kind = `${view.profile} · ${view.region}`
+  if (awsStopped(view)) return { said: "Stopped", status: "offline", kind }
+  if (awsMoving(view))
+    return {
+      said: view.step === "removing" ? "Removing" : "Setting up",
+      status: "online",
+      kind,
+    }
+  if (view.step === "ready") return { said: "Ready", status: "ready", kind }
+  if (view.step === "notServing")
+    return { said: "Not answering", status: "offline", kind }
+  return { said: "Waiting for you", status: "offline", kind }
+}
+
 export type WorkState = "done" | "working" | "waiting"
 
 export interface WorkRow {
@@ -389,9 +412,39 @@ export function hostOf(origin: string): string {
   }
 }
 
+export interface AwsServedView {
+  readonly origin?: string
+  readonly pointAt?: string
+  readonly recorded?: boolean
+}
+
+export function pointWords(
+  served: AwsServedView,
+  when: "waiting" | "unanswered",
+): string | undefined {
+  if (served.pointAt === undefined) return undefined
+  const name = served.origin === undefined ? "the gateway’s name" : hostOf(served.origin)
+  if (!served.recorded)
+    return `Nessa made no DNS record for ${name}. Point it at ${served.pointAt} where you keep its DNS.`
+  return when === "unanswered"
+    ? `Nessa added a record for ${name} in Route 53. If its DNS is kept somewhere else, point it at ${served.pointAt} there.`
+    : undefined
+}
+
+export function awsNamed(view: AwsSetupView): boolean {
+  switch (view.step) {
+    case "protecting":
+    case "verifying":
+    case "ready":
+    case "notServing":
+      return true
+    default:
+      return awsPage(view) === "update"
+  }
+}
+
 export interface AwsFormFields {
   readonly gatewayAddress: string
-  readonly hostedZoneId: string
   readonly adminEmail: string
 }
 
@@ -402,14 +455,9 @@ export interface AwsFormFields {
  */
 export function formToSend(
   fields: AwsFormFields,
-): { gatewayAddress: string; hostedZoneId?: string; adminEmail: string } | undefined {
+): { gatewayAddress: string; adminEmail: string } | undefined {
   const gatewayAddress = fields.gatewayAddress.trim().toLowerCase()
   const adminEmail = fields.adminEmail.trim()
-  const hostedZoneId = fields.hostedZoneId.trim()
   if (gatewayAddress === "" || adminEmail === "") return undefined
-  return {
-    gatewayAddress,
-    adminEmail,
-    ...(hostedZoneId === "" ? {} : { hostedZoneId }),
-  }
+  return { gatewayAddress, adminEmail }
 }

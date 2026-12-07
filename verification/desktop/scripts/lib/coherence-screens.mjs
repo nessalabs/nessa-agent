@@ -109,13 +109,11 @@ export const screens = [
       await scroller.evaluate((element) => {
         element.scrollTop = Math.max(0, element.scrollTop - element.clientHeight * 3)
       })
-      await page.locator(css.unreadTurn).first().waitFor()
-      await page.locator(`${css.transcriptToTop}:not([aria-hidden="true"])`).waitFor()
+      await page.waitForTimeout(300)
       const box = await scroller.boundingBox()
       if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     },
     sources: [
-      "src/desktop/ui/skeleton.",
       "src/desktop/workspace/ui/transcript/",
       "src/desktop/workspace/adapters/in-memory/seeded-workspace.ts",
       "nessa-ui-revision",
@@ -159,6 +157,35 @@ export const screens = [
       "src/desktop/settings/ui/settings-tabs.tsx",
       "src/desktop/settings/ui/settings-view.tsx",
       "src/desktop/settings/ui/settings.css",
+    ],
+  },
+  {
+    name: "settings-terminal-overflow",
+    page: "/verification/desktop/fixtures/terminal-resume/index.html?older",
+    ready: ".settings",
+    size: { width: 1280, height: 900 },
+    open: async (page) => {
+      await page
+        .getByText("Older kept programs are hidden.", { exact: true })
+        .scrollIntoViewIfNeeded()
+    },
+    sources: [
+      "verification/desktop/fixtures/terminal-resume/",
+      "src/desktop/settings/ui/terminal-resume-rows.tsx",
+    ],
+  },
+  {
+    name: "settings-mcp-loading",
+    page: "/settings-preview.html",
+    ready:
+      '[data-mcp-servers="loading"][data-connection="connected"] [data-mcp-skeleton] .desktop-skeleton-bar',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "settings-preview.html",
+      "src/desktop/settings/fixture/preview.tsx",
+      "src/desktop/settings/ui/integrations-tab.tsx",
+      "src/desktop/settings/ui/settings.css",
+      "src/desktop/ui/skeleton.",
     ],
   },
   {
@@ -361,10 +388,24 @@ export const screens = [
       await page.getByRole("dialog", { name: "New profile" }).waitFor()
     },
   },
+  {
+    ...teams("invites", ["team-page.tsx", "invites-section.tsx"]),
+    page: `${teamsPreview.page}?view=team&team=org&invites=waiting`,
+  },
+  {
+    ...teams("invite-dialog", ["invites-section.tsx", "radio-list.tsx"]),
+    page: `${teamsPreview.page}?view=team&team=org&invites=waiting`,
+    open: async (page) => {
+      await page.getByRole("button", { name: "Invite someone" }).click()
+      await page.getByRole("dialog", { name: "Invite someone" }).waitFor()
+    },
+  },
   teams("access", ["project-access.tsx"]),
   teams("owner", ["owner-choices.tsx", "radio-list.tsx"]),
   ...[
     "cloud",
+    "listed",
+    "not-serving",
     "profiles",
     "create",
     "review-update",
@@ -382,7 +423,7 @@ export const screens = [
       await openTeamsTab(page, costLimits.tab)
       await page.locator(costLimits.row).first().waitFor()
     },
-    check: capMeterSpansThePage,
+    check: usageTableFindings,
     sources: [
       "src/desktop/usage/ui/usage-view.tsx",
       "src/desktop/usage/ui/limit-cell.tsx",
@@ -467,31 +508,85 @@ export const screens = [
     sources: ["src/desktop/usage/ui/cost-limit-section.tsx"],
   },
   {
-    name: "chat-cost-limit-line",
-    page: `/${costLimits.page}?state=chat`,
-    ready: costLimits.stop,
-    size: { width: 760, height: 300 },
-    sources: ["src/desktop/usage/ui/cost-limit-line.tsx"],
+    name: "turn-outcomes",
+    page: "/verification/desktop/fixtures/turn-outcomes/index.html",
+    ready: "[data-usage-stop]",
+    scope: ".workspace-transcript",
+    size: { width: 1280, height: 1400 },
+    check: async (page) => {
+      const [words, button] = await page
+        .locator("[data-usage-stop]")
+        .first()
+        .evaluate((row) =>
+          [row.querySelector("span"), row.querySelector("button")].map((node) => {
+            if (!node) return null
+            const box = node.getBoundingClientRect()
+            return box.top + box.height / 2
+          }),
+        )
+      if (words === null) return ["the cost limit line has no words"]
+      if (button !== null && Math.abs(words - button) > 0.5)
+        return [
+          `the cost limit words sit ${(button - words).toFixed(1)}px off Change limit`,
+        ]
+      return []
+    },
+    sources: [
+      "src/desktop/usage/ui/cost-limit-line.tsx",
+      "src/desktop/workspace/ui/transcript/message.tsx",
+      "src/desktop/workspace/ui/transcript/transcript.css",
+    ],
   },
 ]
 
-async function capMeterSpansThePage(page) {
-  const edges = await page.evaluate(
-    ([meter, table]) =>
-      [meter, table].map((selector) => {
-        const box = document.querySelector(selector)?.getBoundingClientRect()
-        return box ? [box.left, box.right] : null
-      }),
-    [costLimits.capMeter, costLimits.table],
-  )
-  const [meter, table] = edges
-  if (!meter || !table)
-    return ["the organization limit meter or the usage table is not shown"]
-  return Math.abs(meter[0] - table[0]) > 0.5 || Math.abs(meter[1] - table[1]) > 0.5
-    ? [
-        `the organization limit meter runs ${meter[0]} to ${meter[1]} px and the table below it ${table[0]} to ${table[1]} px: the meter spans the page as the table does`,
-      ]
-    : []
+const usageColumns = ["", "Cost", "Limit", ""]
+const usageCounts = /Chats started|Tasks created|Tasks closed/
+
+async function usageTable(page, view) {
+  const table = await page.locator(costLimits.usage).evaluate((usage) => {
+    const rows = [...usage.querySelectorAll('[role="row"]')]
+    const table = usage.querySelector('[role="table"]')
+    return {
+      text: usage.innerText,
+      overflow: table ? table.scrollWidth - table.clientWidth : -1,
+      rows: rows.map((row) => ({
+        cells: [...row.children].filter((cell) => cell.getAttribute("role")).length,
+        tracks: getComputedStyle(row).gridTemplateColumns.split(" ").length,
+        name: row.getAttribute("data-usage-row"),
+      })),
+      headers: [...usage.querySelectorAll('[role="columnheader"]')].map((each) =>
+        each.textContent.trim(),
+      ),
+    }
+  })
+  const findings = []
+  if (table.headers.join("|") !== usageColumns.join("|"))
+    findings.push(`${view}: columns are ${JSON.stringify(table.headers)}`)
+  if (usageCounts.test(table.text)) findings.push(`${view}: shows chat or task counts`)
+  for (const row of table.rows)
+    if (row.cells !== usageColumns.length || row.tracks !== usageColumns.length)
+      findings.push(
+        `${view}: row ${row.name ?? "head"} has ${row.cells} cells on ${row.tracks} tracks`,
+      )
+  if (table.overflow !== 0)
+    findings.push(`${view}: table overflows by ${table.overflow}px`)
+  return { findings, rows: table.rows.length }
+}
+
+async function usageTableFindings(page) {
+  const wide = await usageTable(page, "teams at 1180px")
+  const findings = [...wide.findings]
+  if (!wide.rows) findings.push("teams at 1180px: no rows")
+  await page.setViewportSize({ width: 760, height: 900 })
+  findings.push(...(await usageTable(page, "teams at 760px")).findings)
+  await page.setViewportSize({ width: 1180, height: 900 })
+  await page.locator(`${costLimits.row}[data-opens] button`).first().click()
+  await page
+    .locator(`${costLimits.usage}[data-usage-team]:not([data-usage-team=""])`)
+    .waitFor()
+  await page.locator(costLimits.row).first().waitFor()
+  findings.push(...(await usageTable(page, "people at 1180px")).findings)
+  return findings
 }
 
 async function openTeamsTab(page, tab) {

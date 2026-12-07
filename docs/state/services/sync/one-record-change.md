@@ -3,9 +3,9 @@ id: sync-one-change
 title: One record change, end to end
 kind: guide
 status: implemented
-summary: How one committed conversation record reaches a follower cache.
+summary: How committed conversation records reach a follower cache and wake an open peer transcript.
 parent: sync
-sourceRevision: "f2d721112a96beeb4b335314d56a90083acde9e9"
+sourceRevision: "f4aada6edc073e70daa11ea56983daf1883c4fbf"
 sources:
   - crates/nessa-sdk/src/infrastructure/session_storage/record_writer.rs
   - crates/nessa-sdk/src/infrastructure/session_storage/record.rs
@@ -17,12 +17,16 @@ sources:
   - crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/sources.rs
   - crates/nessa-client-core/src/read_only_sync/infrastructure/cache/records.rs
   - crates/nessa-client-core/src/read_only_sync/application/follow.rs
+  - crates/nessa-peer-gateways/src/infrastructure/poller.rs
+  - crates/nessa-server/src/composition/native_pairing.rs
+  - crates/nessa-conversation/src/application/live_changes.rs
+  - crates/nessa-gateway/src/product/subscription/target.rs
 diagramLinks: {}
 ---
 
 # One record change, end to end
 
-This page follows one new physical record for a single conversation. The gateway commits it first. A follower learns the new head only when it asks, or when a subscription view reports a new cursor and the follow loop asks. The desktop can show a new view of the same conversation without running this pass.
+This page follows one new physical record for a single conversation. The gateway commits it first. A follower learns the new head only when it asks, or when a subscription view reports a new cursor and the follow loop asks. An origin window reads the local store. An open peer window waits for the follower cache to advance.
 
 The pass copies from the follower's saved position up to the head captured at the start. Records written after that capture stay on the gateway until another `begin_pass`.
 
@@ -35,6 +39,7 @@ sequenceDiagram
     participant Driver as run_records
     participant Core as begin_pass and step
     participant Cache as ReadOnlyCache
+    participant View as Peer conversation view
     Writer->>Stream: append the encoded record
     Note over Stream: Head is the committed position
     Driver->>Core: begin_pass
@@ -48,6 +53,10 @@ sequenceDiagram
         Core->>Core: validate_page
         Core->>Cache: apply the commit plan
         Cache->>Cache: fold and commit SQLite
+        opt Peer observer installed and committed fact count increases
+            Cache-->>View: wake this conversation's subscription
+            View->>Cache: read the retained transcript
+        end
     end
     Driver->>Cache: observe_head at the captured target
 ```
@@ -82,7 +91,20 @@ An incomplete pass, because `max_pages` ran out before `next == target`, sets th
 
 `RetainedCache::read` runs the catalogue pass first, then `run_records` for each live conversation. The peer poller reaches that path from `follow_grants` after a fresh active enrollment status.
 
-## What this pass does not update
+## How an open peer view sees new facts
+
+The peer poller installs a conversation wake on its retained cache. The cache
+compares the folded semantic fact count with durable progress inside the page
+transaction. After SQLite commits and the cache finishes publishing its fold,
+the observer signals the existing conversation view subscription for that ID.
+The subscription reads the retained transcript again.
+
+The cache stays quiet for a repeated page, a head observation, a fragment that
+adds no committed facts, or a failed commit. A withdrawn grant still removes
+access through the existing shared-chat change signal. Local origin writes
+continue to wake views through the SDK record watch.
+
+## Other views of this record
 
 Catalogue revisions, desktop summary revisions, and webhook outbox positions move on their own reads. A new transcript record can wake a conversation view without advancing the catalogue head, and it can advance a webhook cursor only when that registration's delivery cycle pages the record.
 

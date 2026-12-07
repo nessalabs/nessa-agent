@@ -4,7 +4,6 @@ use async_trait::async_trait;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Form {
     pub gateway_address: String,
-    pub hosted_zone_id: Option<String>,
     pub admin_email: String,
 }
 
@@ -76,9 +75,21 @@ pub trait Releases: Send + Sync {
     async fn serves(&self, release: &Release) -> Result<bool, StackError>;
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Served {
+    pub origin: String,
+    pub address: Option<String>,
+    pub recorded: bool,
+}
+
 #[async_trait]
 pub trait GatewayOrigin: Send + Sync {
-    async fn origin(&self) -> Result<Option<String>, StackError>;
+    async fn served(&self) -> Result<Option<Served>, StackError>;
+}
+
+#[async_trait]
+pub trait Zones: Send + Sync {
+    async fn holding(&self, address: &str) -> Result<Option<String>, StackError>;
 }
 
 #[async_trait]

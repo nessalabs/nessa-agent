@@ -5,7 +5,7 @@ import { gatewayInvitation, gatewayPairing } from "./gateway-pairing"
 const identity = { gatewayId: "gateway", organizationId: "org", audienceId: "gateway" }
 function fixture() {
   const pairing = {
-    pending: vi.fn(async () => ({ items: [] })),
+    pending: vi.fn(async () => ({ complete: true as const, items: [] })),
     create: vi.fn(),
     status: vi.fn(),
     approve: vi.fn(),

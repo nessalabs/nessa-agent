@@ -265,6 +265,53 @@ async fn a_turn_running_at_shutdown_is_resumed_at_the_next_start() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_ttoken_012_a_turn_refused_for_budget_before_a_restart_is_not_resumed() {
+    use nessa_sdk::application::agent_execution::sessions::HostTurnOutcome;
+    let durable = Durable::new();
+    let first = durable.start();
+    let (id, release) = running_turn(&first, &durable).await;
+    let live = match first.inner.conversations.lock().await.get(&id) {
+        Some(slot) => match slot.value.get() {
+            Some(Ok(live)) => live.clone(),
+            _ => panic!("the conversation is open"),
+        },
+        None => panic!("the conversation is open"),
+    };
+    let turn = live.agent.active_execution_id().expect("the turn runs");
+    live.agent
+        .session_manager()
+        .record_turn_outcome(
+            turn,
+            HostTurnOutcome::new(b"budget refused".to_vec()).unwrap(),
+        )
+        .await
+        .unwrap();
+    drop(live);
+    let stopping = {
+        let first = first.clone();
+        tokio::spawn(async move { first.shutdown().await })
+    };
+    detaching(&first, &id).await;
+    release.send(()).unwrap();
+    tokio::time::timeout(BOUND, stopping)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(durable.marks.holds(&id), "a shutdown leaves the work owed");
+
+    let second = durable.start();
+    second.resume_unfinished().await.unwrap();
+    until(|| !durable.marks.holds(&id)).await;
+    assert_eq!(
+        durable.texts().len(),
+        1,
+        "the refused turn is not asked again"
+    );
+    second.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_turn_a_person_stopped_is_not_resumed() {
     let durable = Durable::new();
     let first = durable.start();

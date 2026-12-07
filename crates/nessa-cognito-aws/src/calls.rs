@@ -1,7 +1,7 @@
 use std::{sync::Arc, time::Duration};
 
 use nessa_aws::{
-    transport::{host_of, SendError, SignedPost},
+    transport::{host_of, SendError, SignedCalls},
     AwsCredentials,
 };
 use serde_json::Value;
@@ -17,7 +17,7 @@ const TARGET_PREFIX: &str = "AWSCognitoIdentityProviderService.";
 pub const CALL_SPACING: Duration = Duration::from_millis(50);
 
 pub(crate) struct Calls {
-    post: SignedPost,
+    post: SignedCalls,
     next_call: tokio::sync::Mutex<Option<tokio::time::Instant>>,
 }
 
@@ -61,7 +61,7 @@ impl Calls {
                 "{endpoint:?} is not a Cognito endpoint: https, or http on this machine"
             ));
         }
-        let post = SignedPost::new(
+        let post = SignedCalls::new(
             SERVICE,
             &endpoint,
             region,

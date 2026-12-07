@@ -80,18 +80,19 @@ impl NativeSession {
         stamp: &PhoneStamp,
         stop: Arc<ReadStop>,
     ) -> Result<Option<IssuedOwnerCatchUp>, SessionFailure> {
-        self.catch_up_owner_with(requested, stamp, stop, |_| (endpoint, pin))
+        self.catch_up_owner_with(requested, stamp, stop, None, |_| (endpoint, pin))
     }
 
     #[cfg(feature = "joined-record-app")]
     pub(crate) fn catch_up_profile_record(
         &self,
         relay: Option<SocketAddr>,
+        live_pages: Option<std::num::NonZeroU8>,
         requested: ConversationId,
         stamp: &PhoneStamp,
         stop: Arc<ReadStop>,
     ) -> Result<Option<IssuedOwnerCatchUp>, SessionFailure> {
-        self.catch_up_owner_with(requested, stamp, stop, |expected| {
+        self.catch_up_owner_with(requested, stamp, stop, live_pages, |expected| {
             let original = expected.original();
             let endpoint = match relay {
                 None => RecordPilotEndpoint::Direct(original.endpoint()),
@@ -106,6 +107,7 @@ impl NativeSession {
         requested: ConversationId,
         stamp: &PhoneStamp,
         stop: Arc<ReadStop>,
+        live_pages: Option<std::num::NonZeroU8>,
         select: impl FnOnce(&OwnerPhonePreparation) -> (RecordPilotEndpoint, [u8; 44]),
     ) -> Result<Option<IssuedOwnerCatchUp>, SessionFailure> {
         let mut operation = self.enter(Some(stop.clone()))?;
@@ -114,7 +116,7 @@ impl NativeSession {
         }
         operation
             .driver()
-            .catch_up_issued_owner_record(requested, stamp, stop, select)
+            .catch_up_issued_owner_record(requested, stamp, stop, live_pages, select)
     }
 
     fn catch_up_record_at(
@@ -164,6 +166,7 @@ impl Driver {
         requested: ConversationId,
         stamp: &PhoneStamp,
         stop: Arc<ReadStop>,
+        live_pages: Option<std::num::NonZeroU8>,
         select: impl FnOnce(&OwnerPhonePreparation) -> (RecordPilotEndpoint, [u8; 44]),
     ) -> Result<Option<IssuedOwnerCatchUp>, SessionFailure> {
         let expires_ms = self.clock.elapsed_ms().saturating_add(5_000);
@@ -183,7 +186,7 @@ impl Driver {
         };
         let result = self
             .runtime
-            .block_on(self.enrollment.catch_up_issued_owner_at(
+            .block_on(self.enrollment.read_issued_owner_at(
                 JoinedRecordRequest {
                     endpoint,
                     pin,
@@ -194,6 +197,7 @@ impl Driver {
                 },
                 Arc::new(expected),
                 self.received.clone(),
+                live_pages,
             ))
             .map_err(SessionFailure::Enrollment)?;
         let status = SessionStatus::Owner(Ok(result.0.clone()));

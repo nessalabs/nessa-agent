@@ -1,5 +1,7 @@
 import {
   guestChats,
+  sameSubject,
+  type ShareSubject,
   projectChatsKept,
   projectChatsSettled,
   receivedWork,
@@ -31,14 +33,14 @@ export interface OfferedGateway {
   /** What its owner calls it: the offer's title. */
   readonly title: string
   /** Who offered it: the organization's principal id of its owner. */
-  readonly from?: string
+  readonly from?: ShareSubject
 }
 
 /** One reached gateway, as the window holds it. */
 export interface ReachedGateway {
   readonly gatewayKey: string
   readonly title: string
-  readonly from?: string
+  readonly from?: ShareSubject
   /** Which reach of this gateway this is, counted by the window: a later one is newer. */
   readonly generation: number
   /** The route its chats were given when it was first held, kept while it is held. */
@@ -62,19 +64,24 @@ export const UNTITLED_GATEWAY = "A teammate’s gateway"
 
 /** The gateways an offers read names, each once, under the first title any of its offers gives. */
 export function offeredGateways(
+  organizationId: string,
   offers: readonly {
     readonly gatewayKey: string
     readonly title?: string
     readonly from?: string
   }[],
 ): readonly OfferedGateway[] {
-  const named = new Map<string, { title?: string; from?: string }>()
+  const named = new Map<string, { title?: string; from?: ShareSubject }>()
   for (const offer of offers) {
     const title = offer.title?.trim() || undefined
     const was = named.get(offer.gatewayKey)
     named.set(offer.gatewayKey, {
       title: was?.title ?? title,
-      from: was?.from ?? offer.from,
+      from:
+        was?.from ??
+        (offer.from === undefined
+          ? undefined
+          : { kind: "person", id: offer.from, organizationId }),
     })
   }
   return [...named].map(([gatewayKey, { title, from }]) => ({
@@ -102,7 +109,8 @@ export function reachedOffers(
     next.set(
       gatewayKey,
       was
-        ? was.title === title && was.from === from
+        ? was.title === title &&
+          (was.from && from ? sameSubject(was.from, from) : was.from === from)
           ? was
           : { ...withoutFrom(was), ...names }
         : newGateway(gatewayKey, names, generation()),
@@ -116,7 +124,7 @@ export function reachedOffers(
 
 function newGateway(
   gatewayKey: string,
-  names: { readonly title: string; readonly from?: string },
+  names: { readonly title: string; readonly from?: ShareSubject },
   generation: number,
 ): ReachedGateway {
   return {
@@ -270,7 +278,7 @@ export interface ReachedWork {
   /** The gateway's name, as its offer gives it. */
   readonly title: string
   /** Who offered the gateway. */
-  readonly from?: string
+  readonly from?: ShareSubject
   readonly away: boolean
   readonly share: Share
 }

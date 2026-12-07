@@ -311,13 +311,17 @@ gateway listens on a network address it announces itself as
 `_nessa-link._tcp` (Bonjour), which is how the phone finds it after scanning
 the desktop's code.
 
-For Sync Engine verification, a development gateway can explicitly set
-`"recordCarrier": true` inside the existing `native` section and restart. Omit
-it or set it to `false` to leave the carrier unmounted. It uses the same
-authenticated native listener and existing receiver permissions, over direct TCP
-or the configured native relay, not the web tunnel. This does not initiate
-pairing or change a client's refresh behavior. See the
-[record carrier lab](../design/enrolled-record-head-lab.md).
+Enrolled desktop peer gateways with a native listener can use LivePage over
+direct TCP or the configured native relay. The follower first asks for support
+on its authenticated grant subscription and uses the ordinary Product path
+when support is absent. Set `"desktopLiveRecord": false` on the follower or
+`"recordCarrier": false` on the origin in the existing `native` section and
+restart that gateway to roll back.
+
+A development gateway can set `"recordCarrier": true` and restart to enable
+the other record carrier modes for verification. Both paths use the existing
+native listener, enrollment and receiver permissions. Phone enrollment keeps
+its existing settings. [Record carrier lab](../design/enrolled-record-head-lab.md)
 
 On first start the gateway creates a private `native-pairing/` directory beside
 `auth/` and publishes its pairing key there before binding anything. A missing key

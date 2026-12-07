@@ -197,6 +197,27 @@ impl ReadOnlyCache {
         Ok(scope)
     }
 
+    /// Read one entry from the same catalogue snapshot and row codec as a page.
+    pub(crate) fn retained_catalogue_entry(
+        &mut self,
+        receiver: &Id,
+        origin: &Id,
+        stream: &Id,
+        conversation: &Id,
+    ) -> Result<Option<CachedCatalogueEntry>, CacheError> {
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Deferred)
+            .map_err(rows::database_error)?;
+        let Some(progress) = catalogue_rows::progress_target(&tx, receiver, origin, stream)? else {
+            return Ok(None);
+        };
+        let entry = catalogue_rows::entry_with_metadata(&tx, &progress.scope, conversation)?
+            .map(|(entry, metadata)| CachedCatalogueEntry::new(entry.manifest, metadata));
+        tx.commit().map_err(rows::database_error)?;
+        Ok(entry)
+    }
+
     pub(crate) fn retained_catalogue_page(
         &mut self,
         receiver: &Id,

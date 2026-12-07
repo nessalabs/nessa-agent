@@ -67,6 +67,14 @@ Opt-in. Not part of `run-all`. The contract is
 
 ## Alpha startup and stress
 
+- [ ] **Send preserves a team profile chosen after the composer read the sole default.**
+  The composer still shows the cached default when Send is pressed. There is one
+  completed turn, the gateway keeps the other client's profile, and the composer
+  displays that profile after refreshing. An explicit picker choice still binds
+  the selected profile.
+  _Check:_ the `teamChatProfile` step of [conversation stress](scripts/conversation-stress.mjs).
+  Contract: [Send in a team chat on a profile](../../docs/state/services/desktop/workspace/team-chat-profile.md).
+
 - [ ] **An agent-authored thread report names its agent and keeps that origin.**
   The saved report source matches the child conversation and watched turn, and
   the window shows “Agent report from” with the child's chat pill. An ordinary
@@ -88,6 +96,13 @@ Opt-in. Not part of `run-all`. The contract is
   and count assertions remain unchanged.
   _Check:_ `lib/stress-followers.test.mjs` includes late, missing, empty, terminal,
   shared-deadline and late-open controls; `conversation-stress.mjs` uses it.
+
+- [ ] **An open peer transcript shows a follow-up.** Open the granted chat
+  after the first copy. Append one marked message on the grantor and confirm
+  the retained cache stores it once. The follower's open transcript shows
+  that exact message once without reopening the chat. Unsharing removes
+  the chat from the follower's list.
+  _Check:_ `conversation-stress.mjs --only sharedChat` in Chromium and WebKit.
 
 - [ ] **Native paired catalogue stress uses the actual protected product child.**
   `conversation-stress.mjs` runs `native_paired_catalogue_stress` while its window,
@@ -1082,6 +1097,15 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   _Check:_ `responsive.mjs --only model-picker` (`--shots <dir>` saves it
   opened and on Starred) and the stress `picker` step; its look by eye in each
   theme, with Claude's colour on its tile and lit bars.
+- [ ] **A long chat opens on its newest turns and pages older ones in
+  above the reader.** No stand-ins and no heading until the first turn;
+  older turns join above the first turn shown without moving what the reader
+  is on. Jump to Latest hands scrolling back after an idle jump: in reduced
+  motion it lands within 2 px of the end, a fresh wheel gesture moves more
+  than 24 px away, and it holds its landing while a wheel stream that began
+  before the jump continues.
+  _Check:_ `conversation-stress.mjs --only longChat` and `--only launch,long`
+  ([paging and jump rules](../../docs/state/services/desktop/workspace/transcript-paging.md)).
 - [ ] **Send from a new session arrives in its transcript.** _Check:_ `smoke.mjs` (`send`).
 - [ ] **Attachment-only Send clears the selected whitespace draft.** Three spaces
   alone leave Send disabled. After attaching one file and sending, the field
@@ -1240,6 +1264,17 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   `activity`, `decided`. Rule:
   [issue-decision-answer](../../docs/state/services/desktop/workspace/issue-decision-answer.md).
 
+## Shared work
+
+- [ ] A directly shared issue keeps its unsent comment through a gateway
+  disconnect and reconnect. The comment can be posted once the gateway is back.
+- [ ] A chat link in that issue opens the chat on the gateway that shared it.
+- [ ] Linked organization members are named even when local IDs collide.
+- [ ] Updating a different gateway's share snapshot leaves the open project's
+  task feed at one subscription.
+
+_Check:_ `shared-work.mjs` drives all four in Chromium and WebKit.
+
 ## Issues: project tabs
 
 - [ ] **A project opens on its lead.** A single click on a project row shows
@@ -1293,6 +1328,14 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   "done/total". _Check:_ stress step `turnProgress`.
 
 ## Settings
+
+- [ ] **Usage & limits shows cost and limit only (USAGE-005).** The teams and
+  people tables have four columns (name, Cost, Limit, chevron) on every row,
+  "No team" included; no chat or task count shows anywhere on the tab; the
+  table does not overflow at a 760 px window. _Check:_ `coherence.mjs`
+  (`usage-and-limits` screen check).
+- [ ] **Kept terminal programs.** The `settings-terminal-overflow` coherence screen
+  shows the notice above the newest page when older programs were omitted.
 
 - [ ] **Live GitHub events are opt-in on the existing account.**
   `github-live-events.mjs` drives the real gateway through Settings in Chromium
@@ -1463,6 +1506,8 @@ publish, and refuses nothing the gateway would judge.
 - [ ] **With no gateway, MCP servers is pending** — the sample preview,
   whose workspace is the in-memory one (U1); the app window and the
   `?gateway` preview have one. _Check:_ unit test `integrations-tab.test.tsx`.
+- [ ] **While the list loads, two shared skeleton bars hold its rows and Add is disabled**
+  (U3). _Check:_ `integrations-tab.test.tsx` and the `settings-mcp-loading` coherence screen.
 - [ ] **Each write is the gateway's, and the list is what is shown** (gate 16):
   added with a variable, one row, its switch on, "Local · 1 variable", and the
   variable's value nowhere in the page — markup or field — after the save

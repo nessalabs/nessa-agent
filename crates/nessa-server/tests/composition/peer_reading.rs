@@ -227,7 +227,8 @@ impl Peer {
         let (prepared, commands, _peers) = prepare(
             &NativeConfig {
                 listen_address: "127.0.0.1:0".parse().unwrap(),
-                record_carrier: false,
+                record_carrier: Some(false),
+                desktop_live_record: false,
                 relay,
                 advertised_address: None,
                 tunnel: None,
@@ -781,7 +782,8 @@ impl Reader {
         let (_, _, prepared) = prepare(
             &NativeConfig {
                 listen_address: "127.0.0.1:0".parse().unwrap(),
-                record_carrier: false,
+                record_carrier: Some(false),
+                desktop_live_record: false,
                 relay: None,
                 advertised_address: None,
                 tunnel: None,
@@ -813,6 +815,7 @@ impl Reader {
         PeerPoller::start(
             self.peers.clone(),
             PollInputs {
+                transcript_advanced: None,
                 policy,
                 wall: Arc::new(SystemClock),
                 entropy: entropy(),

@@ -36,6 +36,36 @@ const MIDDLE: u32 = 200;
 const HIGH: u32 = 400;
 
 #[test]
+fn only_a_synced_focused_follow_gets_one_short_retry_on_transport_loss() {
+    let lost = Unread::Read(ReadFailure::Unreachable);
+    let first = lost.retry_pace(Some(SyncState::Synced), || true);
+    assert_eq!(first, Pace::Reconnect);
+    assert_eq!(
+        next_wait(&POLICY, first, 8, MIDDLE, false),
+        (POLICY.interval / 8, 0)
+    );
+    assert_eq!(
+        lost.retry_pace(Some(SyncState::Unreachable), || true),
+        Pace::Failed
+    );
+    assert_eq!(lost.retry_pace(None, || true), Pace::Failed);
+    assert_eq!(
+        lost.retry_pace(Some(SyncState::Synced), || false),
+        Pace::Failed
+    );
+    for refused in [
+        ReadFailure::Refused,
+        ReadFailure::Quota,
+        ReadFailure::CacheUncertain,
+    ] {
+        assert_eq!(
+            Unread::Read(refused).retry_pace(Some(SyncState::Synced), || true),
+            Pace::Failed
+        );
+    }
+}
+
+#[test]
 fn a_settled_or_waiting_peer_waits_the_interval_and_clears_its_failures() {
     assert_eq!(
         next_wait(&POLICY, Pace::Settled, 5, MIDDLE, false),
@@ -980,6 +1010,7 @@ async fn local_follow_recovery_audits_deletion_even_when_directory_sync_fails() 
     let shared = Shared {
         commands: commands.clone(),
         inputs: PollInputs {
+            transcript_advanced: None,
             policy: POLICY,
             wall: Arc::new(Ticks(AtomicU64::new(1))),
             entropy: Arc::new(|| {

@@ -21,6 +21,7 @@ const readyPayload = {
     audienceId: "gateway",
     expiresAt: null,
     grants: [],
+    complete: true as const,
     methods: ["server.health"],
   },
   health: { ok: true as const, runtimeStatus: "ready" as const, uptimeMs: 1 },

@@ -610,8 +610,12 @@ export function inMemorySource(
     send: (message) =>
       live(() => {
         if (message.profileId) {
-          profileBindings.set(message.sessionId, message.profileId)
-          message.onProfileBound?.()
+          const bound = profileBindings.get(message.sessionId)
+          const applied =
+            bound !== message.profileId &&
+            (!message.profileIfUnbound || bound === undefined)
+          if (applied) profileBindings.set(message.sessionId, message.profileId)
+          message.onProfileBindingResult?.(applied)
         }
         accept(message)
       }),

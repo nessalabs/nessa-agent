@@ -32,12 +32,13 @@ use nessa_protocol::product::generated::{
     wire_shape_session_authenticate_params, wire_shape_session_challenge,
     ConversationSubscribeParams, ConversationSubscribeResult, ConversationSubscriptionEndReason,
     ConversationSubscriptionEnded, ConversationUnsubscribeParams, ConversationViewCursor,
-    ConversationViewed, GrantsChanged, GrantsSubscribeParams, ProductClientMetadata,
-    ProductSessionReady, ProductSurface, ProductSurfaceKind, SessionAuthenticateParams,
-    SessionChallenge, CONVERSATION_SUBSCRIPTION_ID_PATTERN, MAX_AUTH_CREDENTIAL_CHARACTERS,
-    MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
-    MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS,
-    PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION, TRANSCRIPT_STATES,
+    ConversationViewed, GrantsChanged, GrantsSubscribeParams, GrantsSubscribeResult,
+    ProductClientMetadata, ProductSessionReady, ProductSurface, ProductSurfaceKind,
+    SessionAuthenticateParams, SessionChallenge, CONVERSATION_SUBSCRIPTION_ID_PATTERN,
+    MAX_AUTH_CREDENTIAL_CHARACTERS, MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS,
+    MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
+    MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS, PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION,
+    TRANSCRIPT_STATES,
 };
 use nessa_protocol::product::handshake::{
     accepted_termination, authentication_close_reason, supports_product_version,
@@ -829,7 +830,7 @@ impl Session {
     pub(crate) fn subscribe_grants(
         &mut self,
         params: &GrantsSubscribeParams,
-    ) -> Result<String, GatewayError> {
+    ) -> Result<bool, GatewayError> {
         if self.events.grant_id.is_some() || self.events.grant_opening {
             return Err(self.fail(GatewayError::Busy));
         }
@@ -844,7 +845,7 @@ impl Session {
                 return Err(error);
             }
         };
-        let result = match strict_decode::<ConversationSubscribeResult>(value) {
+        let result = match strict_decode::<GrantsSubscribeResult>(value) {
             Ok(result) if conforming_subscription_id(&result.subscription_id) => result,
             _ => {
                 self.events.grant_opening = false;
@@ -852,8 +853,8 @@ impl Session {
             }
         };
         self.events.grant_opening = false;
-        self.events.grant_id = Some(result.subscription_id.clone());
-        Ok(result.subscription_id)
+        self.events.grant_id = Some(result.subscription_id);
+        Ok(params.request_live_page == Some(true) && result.live_page == Some(true))
     }
     pub(crate) fn grant_subscription(&self) -> Option<String> {
         self.events.grant_id.clone()
@@ -872,7 +873,10 @@ impl Session {
     /// The next grant frame already queued, or one frame of socket progress.
     /// An idle tick is `Ok(None)` and leaves the socket up. A timeout of a
     /// blocking read is not used here: that path closes the connection.
-    pub(crate) fn poll_grant(&mut self) -> Result<Option<GrantDelivery>, GatewayError> {
+    pub(crate) fn poll_grant(
+        &mut self,
+        wait_ms: u64,
+    ) -> Result<Option<GrantDelivery>, GatewayError> {
         if let Some(error) = self.active.as_ref().and_then(|active| active.failure) {
             return Err(error);
         }
@@ -880,7 +884,7 @@ impl Session {
             if let Some(delivery) = self.take_grant()? {
                 return Ok(Some(delivery));
             }
-            if !self.poll_socket(200)? {
+            if !self.poll_socket(wait_ms)? {
                 return Ok(None);
             }
         }
@@ -900,7 +904,7 @@ impl Session {
     }
     /// The next view already queued, or one frame of socket progress. An idle
     /// tick is `Ok(None)` and leaves the socket up.
-    pub(crate) fn poll_view(&mut self) -> Result<Option<Wait>, GatewayError> {
+    pub(crate) fn poll_view(&mut self, wait_ms: u64) -> Result<Option<Wait>, GatewayError> {
         if let Some(error) = self.active.as_ref().and_then(|active| active.failure) {
             return Err(error);
         }
@@ -908,7 +912,7 @@ impl Session {
             if let Some(wait) = self.take_view()? {
                 return Ok(Some(wait));
             }
-            if !self.poll_socket(50)? {
+            if !self.poll_socket(wait_ms)? {
                 return Ok(None);
             }
         }

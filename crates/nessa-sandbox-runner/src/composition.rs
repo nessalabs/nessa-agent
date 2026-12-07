@@ -347,13 +347,21 @@ pub async fn serve(
     read: impl Fn(&str) -> Option<String>,
 ) -> Result<i32, (i32, String)> {
     let failed = |message: String| (1, message);
+    let began = nessa_timer::clock::now();
+    let since = |moment: tokio::time::Instant| {
+        u64::try_from(nessa_timer::clock::now().duration_since(moment).as_millis())
+            .unwrap_or(u64::MAX)
+    };
+    let mut restore_ms = 0;
     let boot = read_boot_environment(read).map_err(failed)?;
     let claims = read_bootstrap_claims_unverified(&boot.bootstrap.0)
         .map_err(|error| failed(format!("{BOOTSTRAP_TOKEN}: {error:?}")))?;
     if let Some((url, sha256)) = &boot.restore {
+        let restoring = nessa_timer::clock::now();
         restore(&paths, url, sha256)
             .await
             .map_err(|message| (EXIT_RESTORE_FAILED, format!("restore: {message}")))?;
+        restore_ms = since(restoring);
     }
     for directory in [
         paths.workspace(),
@@ -413,6 +421,8 @@ pub async fn serve(
         bootstrap: boot.bootstrap,
         protocol: fingerprint(),
         build: env!("CARGO_PKG_VERSION").to_owned(),
+        setup_ms: since(began),
+        restore_ms,
     };
     let ports = Ports {
         leader: Arc::new(WebSocketLeader::new(boot.runner_url)),

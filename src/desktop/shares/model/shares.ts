@@ -149,6 +149,13 @@ export function shareStatus(share: Share): string {
     : `${access} · until ${dayLabel(share.endsAtMs)}`
 }
 
+export function personSubject(principalId: string): ShareSubject {
+  const qualified = /^org:([^/]+)\/(.+)$/s.exec(principalId)
+  return qualified
+    ? { kind: "person", organizationId: qualified[1], id: qualified[2] }
+    : { kind: "person", id: principalId }
+}
+
 /** The name a person reads for who a share is with. */
 export function subjectName(subject: ShareSubject, candidates?: Candidates): string {
   if (subject.kind === "group")

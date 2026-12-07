@@ -4459,6 +4459,7 @@ dependencies = [
  "nessa-client-core",
  "nessa-local-storage",
  "nessa-protocol",
+ "nessa-sync",
  "nessa-timer",
  "serde",
  "serde_json",
@@ -4749,7 +4750,7 @@ dependencies = [
 [[package]]
 name = "nessa-sync"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/sync-engine?rev=341c9b844257403bb297f27d7ed9aecbe93e4406#341c9b844257403bb297f27d7ed9aecbe93e4406"
+source = "git+https://github.com/nessalabs/sync-engine?rev=5ad46a93c650e5fc20f18e2f728b3f38ab6542a2#5ad46a93c650e5fc20f18e2f728b3f38ab6542a2"
 dependencies = [
  "sha2 0.10.9",
 ]

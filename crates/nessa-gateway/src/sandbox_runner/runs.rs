@@ -17,7 +17,7 @@ use nessa_conversation::{
         background_tasks::BackgroundRun, LeaseRelease, OrgSandboxes, SandboxFuture, SandboxOpen,
         SandboxPhase, SandboxResetError, SandboxRun, SandboxView,
     },
-    domain::{BackgroundCommand, TaskCause, TaskOutcome, TaskStop},
+    domain::{BackgroundCommand, TaskCause, TaskOutcome, TaskPlace, TaskStop},
     mcp_servers::domain::RELAY_SUBCOMMAND,
 };
 use nessa_deployment::Epoch;
@@ -1483,6 +1483,7 @@ impl OrgSandboxes for OrgSandboxService {
     ) -> BackgroundRun<'_, TaskOutcome> {
         Box::pin(async move {
             let mut outcome = TaskOutcome::not_started();
+            outcome.ran_in = TaskPlace::Sandbox;
             if stop.borrow().is_some() {
                 outcome.cause = TaskCause::Cancelled;
                 return outcome;
@@ -1498,6 +1499,16 @@ impl OrgSandboxes for OrgSandboxService {
                     return outcome;
                 }
             };
+            let side = opened.side.clone();
+            let guard = TaskGuard {
+                runs: self,
+                side: side.clone(),
+                run: run.clone(),
+            };
+            if stop.borrow().is_some() {
+                outcome.cause = TaskCause::Cancelled;
+                return outcome;
+            }
             let timeout_ms = command.timeout_seconds().saturating_mul(1_000);
             let frame = LeaderFrame::StartTask(StartTask {
                 run: run.clone(),
@@ -1512,12 +1523,6 @@ impl OrgSandboxes for OrgSandboxService {
                 cwd: WORKSPACE.to_owned(),
                 timeout_ms,
             });
-            let side = opened.side.clone();
-            let guard = TaskGuard {
-                runs: self,
-                side: side.clone(),
-                run: run.clone(),
-            };
             let now = self.now_ms();
             let launched = self.with_side(&side, |state, effects| {
                 state.table.launch(&run, frame, now, effects)

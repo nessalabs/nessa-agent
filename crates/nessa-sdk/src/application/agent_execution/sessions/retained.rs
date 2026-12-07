@@ -88,6 +88,15 @@ pub(super) fn note(record: &NoteRecord) -> usize {
         )
 }
 
+/// One turn outcome's payload beyond its slot in the list.
+pub(super) fn turn_outcome(record: &super::TurnOutcomeRecord) -> usize {
+    record
+        .turn
+        .as_str()
+        .len()
+        .saturating_add(record.outcome.as_bytes().len())
+}
+
 /// One plan's payload beyond its slot in the snapshot.
 pub(super) fn plan(record: &super::PlanRecord) -> usize {
     record
@@ -313,6 +322,16 @@ fn snapshot_header(value: &SessionSnapshot) -> usize {
         .saturating_add(value.plan.as_ref().map_or(0, plan))
         .saturating_add(
             value
+                .turn_outcomes
+                .iter()
+                .map(|record| {
+                    turn_outcome(record)
+                        .saturating_add(std::mem::size_of::<super::TurnOutcomeRecord>())
+                })
+                .fold(0usize, usize::saturating_add),
+        )
+        .saturating_add(
+            value
                 .provider_context
                 .recorded()
                 .map_or(0, |id| id.as_str().len()),
@@ -529,7 +548,8 @@ pub(super) fn touched(
         | SessionChange::ConfigurationChanged(_)
         | SessionChange::ProviderIdentityChanged { .. }
         | SessionChange::Handoff(_)
-        | SessionChange::Plan(_) => snapshot_header(snapshot),
+        | SessionChange::Plan(_)
+        | SessionChange::TurnOutcome(_) => snapshot_header(snapshot),
         SessionChange::InputAccepted(_) => {
             if include_input {
                 record.map_or(0, invocation)

@@ -130,6 +130,13 @@ export interface TurnTerminal {
    * draws no mark of its own for it.
    */
   readonly onMessage?: true
+  /** The gateway refused the turn at a cost limit (`budgetExhausted`). */
+  readonly costLimit?: TurnCostLimit
+}
+
+export interface TurnCostLimit {
+  readonly scope: "organization" | "team" | "person"
+  readonly period: "day" | "month"
 }
 
 /** The status word, for the mark beside a turn. The diagnostic stays `error`. */
@@ -217,6 +224,7 @@ export interface TurnMessage {
   /** Latest published execution observed when this local message began. */
   readonly observedInput?: string | null
   readonly delivery?: Delivery
+  readonly defaultProfileRequestId?: string
   /**
    * Set on the person's message when they said it aloud (Talk). Kept so a
    * resend says the same; the source records it, nothing here shows it.

@@ -1,7 +1,9 @@
 use crate::records;
 use crate::tool_uis::{McpToolUis, NoMcpToolUis};
 use crate::view_of::{IntoView, ViewOf};
-use nessa_agent_launch::protocol::{PayerKind, TurnFactsRecord};
+use nessa_agent_launch::protocol::{
+    BudgetPeriodKind, BudgetScopeKind, PayerKind, TurnFactsRecord, TurnOutcomeRecord,
+};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, LATEST_TIME_MS,
@@ -11,7 +13,8 @@ use nessa_protocol::conversation::plan::{
 };
 use nessa_protocol::conversation::view::{
     ConversationAnswerOption, ConversationApprovalModeChangeView, ConversationArtifact,
-    ConversationAsked, ConversationBound, ConversationCapabilities, ConversationEarlier,
+    ConversationAsked, ConversationBound, ConversationBudgetExhausted, ConversationBudgetPeriod,
+    ConversationBudgetScope, ConversationCapabilities, ConversationEarlier,
     ConversationHandoffKind, ConversationLeaseCause, ConversationLeaseCleanup,
     ConversationLeaseEnvironment, ConversationLeaseRefusal, ConversationLeaseSandbox,
     ConversationLeaseState, ConversationLeaseView, ConversationLifecycle,
@@ -82,7 +85,8 @@ pub const MAX_VIEW_ARTIFACTS: usize = 64;
 /// Most notes the view lists: the newest, in the order they were left.
 pub const MAX_VIEW_NOTES: usize = 64;
 /// Most handoffs the view lists: as many as a conversation keeps.
-pub const MAX_VIEW_HANDOFFS: usize = 256;
+pub const MAX_VIEW_HANDOFFS: usize =
+    nessa_sdk::application::agent_execution::sessions::HandoffRecord::MAX_PER_CONVERSATION;
 pub use nessa_protocol::conversation::view::MAX_VIEW_BYTES;
 pub use nessa_protocol::product::generated::{
     MAX_LISTED_REVIEWS, MAX_REVIEW_ENTRY_TOOL_NAME_BYTES,
@@ -348,6 +352,9 @@ pub struct Projection {
     /// as `update_plan` recorded it. Read into [`ConversationView::plan`]
     /// when the view is read; the projection never makes one.
     plan: Option<SavedPlan>,
+    /// Each turn's budget refusal, as the leader recorded it on the turn
+    /// ([`SessionSnapshot::turn_outcomes`]), by execution id.
+    budget_refusals: HashMap<String, ConversationBudgetExhausted>,
     /// The turns folded here that the person started ([`starts_turn`]), read
     /// from their records, which the view's messages do not carry.
     person_turns: HashSet<String>,
@@ -636,6 +643,33 @@ fn turn_facts(
         profile_id: record.profile,
         profile_revision: record.profile_revision,
     })
+}
+
+/// The budget refusals the leader recorded on the history's turns. An
+/// outcome this build cannot read is no refusal.
+fn budget_refusals(snapshot: &SessionSnapshot) -> HashMap<String, ConversationBudgetExhausted> {
+    snapshot
+        .turn_outcomes
+        .iter()
+        .filter_map(|record| {
+            let outcome = TurnOutcomeRecord::decode(record.outcome.as_bytes())?.budget_exhausted;
+            Some((
+                record.turn.as_str().to_owned(),
+                ConversationBudgetExhausted {
+                    scope: match outcome.scope {
+                        BudgetScopeKind::Organization => ConversationBudgetScope::Organization,
+                        BudgetScopeKind::Team => ConversationBudgetScope::Team,
+                        BudgetScopeKind::Person => ConversationBudgetScope::Person,
+                    },
+                    period: match outcome.period {
+                        BudgetPeriodKind::Day => ConversationBudgetPeriod::Day,
+                        BudgetPeriodKind::Month => ConversationBudgetPeriod::Month,
+                    },
+                    period_end_ms: outcome.period_end_ms,
+                },
+            ))
+        })
+        .collect()
 }
 
 /// The saved usage limit. [`AgentError::usage_limit`] is the only walk of
@@ -927,6 +961,7 @@ impl Projection {
                 .unwrap_or_default(),
             tool_rows: HashMap::new(),
             plan: snapshot.and_then(saved_plan),
+            budget_refusals: snapshot.map_or_else(HashMap::new, budget_refusals),
             person_turns: HashSet::new(),
             view: ConversationView {
                 selection: None,
@@ -998,6 +1033,7 @@ impl Projection {
         if let Some(snapshot) = snapshot {
             // The turns before the window are read as earlier turns.
             projection.view.earlier = snapshot.invocations.len() > MAX_MESSAGES;
+            projection.view.truncated = snapshot.notes.len() > MAX_VIEW_NOTES;
             // The turn running here is listed however many turns came after
             // it: it is the one a person stops, and a queue longer than the
             // window would otherwise hide it (`ensure_message` never drops it).
@@ -1423,6 +1459,7 @@ impl Projection {
         self.view.messages.push(ConversationMessage {
             turn,
             turn_facts: None,
+            budget_exhausted: None,
             authentication_required: None,
             required_work_failed: None,
             usage_limit: None,
@@ -2188,6 +2225,14 @@ impl Projection {
             }
         }
         self.view.messages[index].error = failure_notice(record);
+        let budget = matches!(
+            self.view.messages[index].status,
+            ConversationMessageStatus::Failed | ConversationMessageStatus::Cancelled
+        )
+        .then(|| self.budget_refusals.get(id).cloned())
+        .flatten();
+        let budget_refused = budget.is_some();
+        self.view.messages[index].budget_exhausted = budget;
         self.view.messages[index].authentication_required = (self.view.messages[index].status
             == ConversationMessageStatus::Failed)
             .then_some(record)
@@ -2202,6 +2247,11 @@ impl Projection {
             == ConversationMessageStatus::Failed)
             .then_some(record)
             .and_then(published_usage_limit);
+        if budget_refused {
+            self.view.messages[index].authentication_required = None;
+            self.view.messages[index].usage_limit = None;
+            self.view.messages[index].required_work_failed = None;
+        }
         // An ask is offered only while its execution is the one running here.
         // A settled or restarted message drops it, and so does a turn that is
         // running but not active: the gap around liveness is not an open ask.
@@ -2697,6 +2747,7 @@ pub fn earlier_turns(
     }
     let restarted = unfinished_not_live(snapshot, live);
     let mut points = steering_points(records);
+    let refusals = budget_refusals(snapshot);
     let mut base = Projection::new(
         conversation_id.to_owned(),
         ConversationCapabilities::read_only(),
@@ -2735,6 +2786,11 @@ pub fn earlier_turns(
         .with_tool_uis(tool_uis.clone());
         if let Some(points) = points.remove(id) {
             projection.steering_points.insert(id.to_owned(), points);
+        }
+        if let Some(refusal) = refusals.get(id) {
+            projection
+                .budget_refusals
+                .insert(id.to_owned(), refusal.clone());
         }
         projection.record(record, restarted.contains(id));
         let view = projection.read();

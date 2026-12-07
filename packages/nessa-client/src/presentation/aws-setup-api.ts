@@ -37,8 +37,12 @@ export type AwsSetupApi = {
   remove(seen: AwsSetupView): Promise<AwsSetupView>
   /** Look at the account again. */
   again(seen: AwsSetupView): Promise<AwsSetupView>
-  /** The https origin the team gateway answers at, `undefined` while the stack names none. */
-  gateway(seen: AwsSetupView): Promise<string | undefined>
+  /**
+   * Where the team gateway answers: its https origin, absent while the stack
+   * names none, the stack's public address, and whether the stack made the
+   * name's DNS record.
+   */
+  gateway(seen: AwsSetupView): Promise<AwsSetupGatewayResult>
   /** Close the setup. AWS keeps whatever it was doing. */
   close(seen: AwsSetupView): Promise<void>
 }
@@ -69,11 +73,9 @@ export function createAwsSetupApi(port: RpcRequester): AwsSetupApi {
     remove: (seen) => press(ProductMethod.CloudAwsRemove, at(seen)),
     again: (seen) => press(ProductMethod.CloudAwsAgain, at(seen)),
     gateway: async (seen) =>
-      (
-        (await session.request(ProductMethod.CloudAwsGateway, {
-          setup: seen.setup,
-        })) as AwsSetupGatewayResult
-      ).origin,
+      (await session.request(ProductMethod.CloudAwsGateway, {
+        setup: seen.setup,
+      })) as AwsSetupGatewayResult,
     close: async (seen) => {
       await session.request(ProductMethod.CloudAwsClose, { setup: seen.setup })
     },

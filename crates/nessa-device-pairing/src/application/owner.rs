@@ -17,7 +17,7 @@ use nessa_auth::{
         Resource,
     },
 };
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 /// Typed refusal at the owner operation boundary; no provider diagnostics.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OwnerError {
@@ -134,9 +134,7 @@ impl PairingOwner<'_> {
     }
     /// Select immutable current-owner candidates, then ask full current admission.
     /// A selector match grants nothing by itself: each match is then read through
-    /// `status`, which asks current session and policy and settles expiry. The
-    /// result is the store's unfinished list after that, limited to the admitted
-    /// records, so the store alone decides what counts as unfinished.
+    /// `status`, which asks current session and policy and settles expiry.
     pub async fn pending(
         &self,
         session: &AuthenticatedSession,
@@ -146,26 +144,35 @@ impl PairingOwner<'_> {
             .pending_pairings()
             .map_err(OwnerError::Enrollment)?;
         let context = session.context();
-        let mut admitted = Vec::new();
-        for record in records {
-            if record.intent().matches_owner(
+        let belongs_to_owner = |record: &PairingRecord| {
+            record.intent().matches_owner(
                 context.principal_id(),
                 context.membership_id(),
                 context.audience_id(),
                 context.organization_id(),
                 self.gateway,
-            ) {
-                admitted.push(self.status(session, record.id()).await?.id());
-            }
+            )
+        };
+        let mut admitted = HashSet::new();
+        for record in records.into_vec().into_iter().filter(belongs_to_owner) {
+            admitted.insert(self.status(session, record.id()).await?.id());
         }
-        Ok(self
+        let current = self
             .enrollments
             .pending_pairings()
-            .map_err(OwnerError::Enrollment)?
+            .map_err(OwnerError::Enrollment)?;
+        current
             .into_vec()
             .into_iter()
-            .filter(|record| admitted.contains(&record.id()))
-            .collect())
+            .filter(belongs_to_owner)
+            .map(|record| {
+                if admitted.contains(&record.id()) {
+                    Ok(record)
+                } else {
+                    Err(OwnerError::Enrollment(PairingStoreError::StaleRevision))
+                }
+            })
+            .collect()
     }
     /// Read protected enrollment history only after current exact-intent
     /// admission; then settle expiry, so a refused caller changes nothing.

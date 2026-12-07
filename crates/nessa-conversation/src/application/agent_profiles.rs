@@ -1,6 +1,6 @@
 use crate::domain::ProfileId;
 use async_trait::async_trait;
-use nessa_auth::domain::{GroupId, OrganizationId};
+use nessa_auth::domain::{GroupId, OrganizationId, PrincipalId};
 use nessa_deployment::application::Revision;
 use nessa_mcp_authorization::application::team_connectors::{ConnectorId, TeamStoreError};
 use nessa_protocol::agents::AgentId;
@@ -216,6 +216,8 @@ pub enum ProfileApplied {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum BindingApplied {
     Committed,
+    Unchanged,
+    RequestReused,
     ProfileGone,
 }
 
@@ -237,6 +239,13 @@ pub trait AgentProfiles: Send + Sync {
     ) -> Result<ProfileApplied, TeamStoreError>;
 }
 
+#[derive(Clone)]
+pub struct BindingRequest {
+    pub principal: PrincipalId,
+    pub id: String,
+    pub if_unbound: bool,
+}
+
 #[async_trait]
 pub trait ProfileBindings: Send + Sync {
     async fn bind(
@@ -245,9 +254,24 @@ pub trait ProfileBindings: Send + Sync {
         conversation: &ConversationId,
         profile: &ProfileId,
         owner: &GroupId,
+        request: Option<&BindingRequest>,
     ) -> Result<BindingApplied, TeamStoreError>;
 
+    async fn binding_reply(
+        &self,
+        organization: &OrganizationId,
+        conversation: &ConversationId,
+        profile: &ProfileId,
+        request: &BindingRequest,
+    ) -> Result<Option<BindingApplied>, TeamStoreError>;
+
     async fn unbind(&self, conversation: &ConversationId) -> Result<(), TeamStoreError>;
+
+    async fn erase(
+        &self,
+        organization: &OrganizationId,
+        conversation: &ConversationId,
+    ) -> Result<(), TeamStoreError>;
 
     async fn bound(
         &self,

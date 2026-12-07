@@ -66,6 +66,7 @@ const sessionReady = {
     grant("conversation.write"),
     grant("credential.manage"),
   ],
+  complete: true,
   methods: [
     "server.health",
     "channel.list",
@@ -266,7 +267,7 @@ function scriptedGateway(scenario = {}) {
         return { ok: true, payload: { terminals: [] } }
       case "pairing.pending":
         // Linked devices, once the empty dialog's link has opened it.
-        return { ok: true, payload: { items: [] } }
+        return { ok: true, payload: { complete: true, items: [] } }
       case "conversation.shares": {
         if (failingReads)
           return {

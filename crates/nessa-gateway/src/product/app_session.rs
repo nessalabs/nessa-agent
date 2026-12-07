@@ -36,12 +36,12 @@ use nessa_auth::application::session::{
     AdmitAppCall, AppCallAsk, AuthenticateAppSession, ReadCurrentAppSession, ScopedAppSession,
 };
 use nessa_protocol::product::generated::{ApprovalMode, ConversationCreateParams};
-use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_sdk::domain::agent_execution::executions::Initiation;
 use serde_json::Value;
 use tokio::time::{interval, timeout, MissedTickBehavior};
 
-use super::socket::{close_reason, close_session, failure, send};
+use super::socket::{bounded_success, close_reason, close_session, failure, send};
 use super::state::ProductRouteState;
 use super::wire::ready_frame;
 use nessa_protocol::product_contract::generated::SessionCloseReason;
@@ -172,13 +172,9 @@ pub(super) async fn serve<S>(
         Vec::new(),
         methods,
     );
-    let Ok(frame) = ResponseFrame::success(&request_id, &ready) else {
-        return;
-    };
-    if send(write_timeout, &mut socket, OutgoingMessage::Response(frame))
-        .await
-        .is_err()
-    {
+    let response = bounded_success(&request_id, &ready);
+    let accepted = response.is_success();
+    if send(write_timeout, &mut socket, response).await.is_err() || !accepted {
         return;
     }
     tracing::info!(

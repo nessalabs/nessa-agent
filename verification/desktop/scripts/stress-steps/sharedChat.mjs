@@ -1,9 +1,10 @@
+import { join } from "node:path"
 import { composerControls, css, keys, selectorFor } from "../lib/selectors.mjs"
 import { connectClient, scriptedLaunch, waitFor } from "../lib/gateway-stack.mjs"
 import { freePort } from "../lib/server.mjs"
 import { openStressConversation } from "../lib/stress-conversation.mjs"
 import { randomUUID } from "node:crypto"
-import { setTimeout as sleep } from "node:timers/promises"
+import { grantChat } from "../lib/grant-chat.mjs"
 import { startLocalGateway } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 import { dock, sessionRow, setWindowLinking } from "../lib/stress-shared.mjs"
 
@@ -11,7 +12,7 @@ import { dock, sessionRow, setWindowLinking } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "sharedChats",
   default: 1,
-  what: "a granted chat opened from the follower's window: the transcript is read, a composed message is refused, and unshare takes the chat off the list",
+  what: "a granted chat opened from the follower's window: the open transcript receives a follow-up, a composed message is refused, and unshare takes the chat off the list",
   after: 230,
   make: (knobs) =>
     Array.from({ length: knobs.sharedChats }, (_, slot) => ({
@@ -81,6 +82,41 @@ export default async function sharedChatStep(run, step, failures) {
       failures.push(
         `the copied transcript ${JSON.stringify(followerSaid)} is not the grantor's ${JSON.stringify(grantorSaid)}`,
       )
+    const synced = await waitFor(async () => {
+      const peer = (await run.client.peer.list()).items.find((item) =>
+        Buffer.from(item.peerKey).equals(Buffer.from(enrolled.peerKey)),
+      )
+      return peer?.sync?.state === "synced" && peer.sync.conversations === 1
+    }, 15_000)
+    if (!synced)
+      throw new Error("the follower did not finish the initial shared chat copy")
+    const pilot = run.desktopLiveRecord
+      ? await armedLivePage(run.stack.gateway.log, grantor.log, opened.id)
+      : undefined
+    const marker = `Grantor follow-up ${randomUUID()}`
+    await grantor.client.conversation.submit(
+      grantor.client.conversation.prepare(opened.id, marker),
+    )
+    const saved = await waitFor(async () => {
+      const view = await run.client.conversation.read(opened.id)
+      return said(view).filter((text) => text === marker).length === 1
+    }, 15_000)
+    if (!saved)
+      throw new Error("the retained cache did not apply the grantor's follow-up")
+    const paneMarker = run.page
+      .locator(".workspace-transcript")
+      .getByText(marker, { exact: true })
+    const painted = await waitFor(
+      async () => (await paneMarker.count()) === 1 && (await paneMarker.isVisible()),
+      10_000,
+    )
+    if (!painted)
+      throw new Error("the saved follow-up never appeared once in the open pane")
+    if (pilot) await pilot.paint()
+    if (run.evidence)
+      await run.page.screenshot({
+        path: join(run.evidence, `shared-chat-follow-up-${run.engine}-${step.index}.png`),
+      })
     const note = `a note composed on the follower ${step.index}`
     const box = dock(run.page).locator("textarea")
     await box.fill(note)
@@ -104,6 +140,20 @@ export default async function sharedChatStep(run, step, failures) {
     const grantorView = await grantor.client.conversation.read(opened.id)
     if (JSON.stringify(grantorView).includes(note))
       failures.push("the follower's note was written on the grantor")
+    if (pilot) {
+      await openStressConversation(run.page, run.main.id, run.main.title)
+      const hidden = `Grantor follow-up after leaving the pane ${randomUUID()}`
+      await grantor.client.conversation.submit(
+        grantor.client.conversation.prepare(opened.id, hidden),
+      )
+      const resumed = await waitFor(async () => {
+        const view = await run.client.conversation.read(opened.id)
+        return said(view).includes(hidden) && pilot.productResumed()
+      }, 25_000)
+      if (!resumed)
+        throw new Error("Product did not resume after focus left the warm pane")
+      process.stderr.write("shared chat focus switch restored Product copying\n")
+    }
     await grantor.client.conversation.unshare(opened.id, opened.credentialId)
     const gone = await waitFor(
       async () => (await sessionRow(run.page, opened.id).count()) === 0,
@@ -121,6 +171,39 @@ export default async function sharedChatStep(run, step, failures) {
         failures.push(`linking was not turned back off: ${error.message ?? error}`)
       })
     await grantor.close()
+  }
+}
+
+async function armedLivePage(followerLog, originLog, id) {
+  const lines = (log, message) =>
+    log()
+      .split("\n")
+      .filter((line) => line.includes(id) && line.includes(message))
+  const productRequests = () => lines(originLog, "Product record request").length
+  const liveCommits = () => lines(followerLog, "retained LivePage committed").length
+  const armed = await waitFor(
+    async () =>
+      lines(followerLog, "retained LivePage accepted").some((line) =>
+        line.includes('route="direct"'),
+      ) && lines(followerLog, "retained LivePage arming").length > 0,
+    25_000,
+  )
+  if (!armed) throw new Error("the focused retained chat never armed direct LivePage")
+  const productBefore = productRequests()
+  const liveBefore = liveCommits()
+  return {
+    async paint() {
+      const advanced = await waitFor(async () => liveCommits() > liveBefore, 2_000)
+      const requests = productRequests() - productBefore
+      if (!advanced || requests !== 0)
+        throw new Error(
+          `focus delivery had ${liveCommits() - liveBefore} LivePage commits and ${requests} Product requests`,
+        )
+      process.stderr.write(
+        `shared chat visible paint: ${liveCommits() - liveBefore} LivePage commits, ${requests} Product requests\n`,
+      )
+    },
+    productResumed: () => productRequests() > productBefore,
   }
 }
 
@@ -143,12 +226,20 @@ async function startGrantor(run) {
       model: launch.command.model,
       mcpServers: [],
       signedOut: true,
-      native: { enabled: true, listenAddress: address },
+      native: {
+        enabled: true,
+        listenAddress: address,
+        ...(run.desktopLiveRecord ? { recordCarrier: true } : {}),
+      },
+      environment: run.desktopLiveRecord
+        ? { RUST_LOG: "info,nessa_gateway::product::record_read::dispatch=debug" }
+        : undefined,
     })
     const client = await connectClient(gateway, "shared-chat-grantor", "panel")
     return {
       client,
       address,
+      log: gateway.log,
       close: async () => {
         client.close()
         await gateway.stop()
@@ -164,12 +255,6 @@ async function startGrantor(run) {
  * Share one renamed chat from `grantor` to this window's gateway, and wait
  * until the window's list names it.
  */
-function samePeerKey(left, right) {
-  return (
-    left?.length === right?.length && left.every((byte, index) => byte === right[index])
-  )
-}
-
 async function grantSharedChat(run, grantor, step, enrolled) {
   const id = randomUUID()
   const title = `Shared chat ${step.index}`
@@ -199,49 +284,6 @@ async function grantSharedChat(run, grantor, step, enrolled) {
     return row ?? null
   }, 15_000)
   if (!named) throw new Error("the grantor did not keep the shared chat's title")
-  const created = await grantor.client.pairing.create({ enrollee: "gateway" })
-  const joined = await run.client.peer.enroll({
-    address: grantor.address,
-    code: created.code,
-  })
-  enrolled.peerKey = joined.peerKey
-  let claimed
-  for (let tries = 0; tries < 40 && !claimed; tries += 1) {
-    claimed = (await grantor.client.pairing.status(created.status.invitationId))
-      .claimedDeviceKey
-    if (!claimed) await sleep(250)
-  }
-  if (!claimed) throw new Error("the follower never claimed the grantor's invitation")
-  const approved = await grantor.client.pairing.approve(
-    created.status.invitationId,
-    claimed,
-  )
-  if (approved.activationStopped)
-    throw new Error(`approving the follower stopped: ${approved.activationStopped}`)
-  const peer = await waitFor(async () => {
-    const found = (await run.client.peer.list()).items.find((item) =>
-      samePeerKey(item.peerKey, enrolled.peerKey),
-    )
-    return found?.phase === "active" && found.credentialId ? found : null
-  }, 45_000)
-  if (!peer?.credentialId) {
-    const found = (await run.client.peer.list()).items.find((item) =>
-      samePeerKey(item.peerKey, enrolled.peerKey),
-    )
-    throw new Error(
-      `the follower has no credential for the grantor (${found?.phase ?? "absent"})`,
-    )
-  }
-  await grantor.client.conversation.share(id, peer.credentialId, ["read"])
-  await run.client.peer.follow({
-    peerKey: peer.peerKey,
-    conversations: [id],
-    keepBytes: 268435456,
-  })
-  const listed = await waitFor(async () => {
-    const { conversations } = await run.client.conversation.list({})
-    return conversations.some((each) => each.conversationId === id) ? id : null
-  }, 45_000)
-  if (!listed) throw new Error("the granted chat never joined the follower's list")
-  return { id, title, credentialId: peer.credentialId }
+  const credentialId = await grantChat(run.client, grantor, id, enrolled)
+  return { id, title, credentialId }
 }

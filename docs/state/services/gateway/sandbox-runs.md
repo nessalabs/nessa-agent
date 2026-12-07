@@ -82,7 +82,10 @@ A team chat's turns run in its org sandbox (see
 [sandbox-turn.md](sandbox-turn.md)), and so do its background tasks. The
 leader runs each of them as a run: the lease id names a turn's run, a fresh
 id a task's. The runner owns the processes (see
-[sandbox-runner.md](sandbox-runner.md)); the leader owns everything it
+[sandbox-runner.md](sandbox-runner.md)), so a task's outcome says it ran in
+the sandbox and names no local process: its exit is the runner's
+`taskEnded`, not a process the gateway watched. A local outcome must name its
+process to claim an exit; a sandbox one must name none. The leader owns everything it
 decides about a run, in one place: `nessa_sandbox::domain::runs::RunTable`,
 one per sandbox. It is a reducer. The hub feeds it every frame of the
 sandbox's runner (`RunnerFrames`), the harness feeds it writes, reads and
@@ -97,6 +100,17 @@ one says hello. After a reset, the next generation's runner dials while the
 old one's frames are in flight. A run of the same name may come back at
 another epoch after a leader change. And the runner replays what it sent
 since the last ack, and the end it owes, every time it is adopted.
+
+## Stopping a task during startup
+
+A task can receive Stop while the gateway is waiting for the runner to
+adopt. After opening the run, the gateway checks for Stop again before
+launching. If Stop is pending, the gateway lets go of the unlaunched run
+and returns a cancelled outcome. The runner receives no `StartTask`.
+The gateway test
+[`stop_during_runner_startup_releases_the_task_without_sending_start_task`](../../../../crates/nessa-gateway/tests/sandbox_runner/runs.rs)
+holds the adoption acknowledgment until Stop is recorded, then checks the
+outcome, the runner's frames, and that the sandbox can reset.
 
 ## One run
 

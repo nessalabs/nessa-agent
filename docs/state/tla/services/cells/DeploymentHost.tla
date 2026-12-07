@@ -18,6 +18,7 @@ TripOnLeave == TRUE           \* FALSE: the host sees the row leave Serving and 
 WaitForStop == TRUE           \* FALSE: the slot is free as soon as the runtime is told to stop
 CancelWaitsForStart == TRUE   \* FALSE: the slot is free while an unwanted start is still in flight
 RequestChecksClosing == TRUE  \* FALSE: a request works on a runtime that was told to stop
+LostWaitsForStop == TRUE      \* FALSE: the slot is free as soon as the running runtime is found lost
 
 VARIABLES
   row,      \* "none" | "serving" | "suspended" | "gone"     owner: the cell's tenancy store
@@ -33,10 +34,11 @@ VARIABLES
   badWork,  \* ghost: a request worked on a runtime that was told to stop
   resumed,  \* ghost: a second runtime ran after the first was stopped
   cut,      \* ghost: a start came back unwanted and its runtime was stopped at once
-  failed    \* ghost: a start failed
+  failed,   \* ghost: a start failed
+  lost      \* ghost: a running runtime ended by itself
 
 vars == <<row, puts, slot, known, flights, open, closing, held, next,
-          badHand, badWork, resumed, cut, failed>>
+          badHand, badWork, resumed, cut, failed, lost>>
 
 Idle == [st |-> "idle", gen |-> 0]
 
@@ -46,14 +48,14 @@ Init ==
   /\ flights = {} /\ open = {} /\ closing = {} /\ held = {}
   /\ next = 1
   /\ badHand = FALSE /\ badWork = FALSE
-  /\ resumed = FALSE /\ cut = FALSE /\ failed = FALSE
+  /\ resumed = FALSE /\ cut = FALSE /\ failed = FALSE /\ lost = FALSE
 
 \* The control plane writes the row. Gone is terminal (model TenancyRow).
 Put(st) ==
   /\ puts < MaxPuts /\ row # "gone" /\ st # row
   /\ row' = st /\ puts' = puts + 1
   /\ UNCHANGED <<slot, known, flights, open, closing, held, next,
-                 badHand, badWork, resumed, cut, failed>>
+                 badHand, badWork, resumed, cut, failed, lost>>
 
 \* The host learns the row is not Serving: on a wake, on its poll, or in admit.
 Leave ==
@@ -70,7 +72,7 @@ Leave ==
 Observe ==
   /\ known' = row
   /\ IF row # "serving" THEN Leave ELSE UNCHANGED <<slot, open, closing, flights>>
-  /\ UNCHANGED <<row, puts, held, next, badHand, badWork, resumed, cut, failed>>
+  /\ UNCHANGED <<row, puts, held, next, badHand, badWork, resumed, cut, failed, lost>>
 
 \* A request asks for the deployment's runtime.
 Admit ==
@@ -90,7 +92,7 @@ Admit ==
                    /\ UNCHANGED <<slot, flights, open, closing, next>>
               [] OTHER ->
                    UNCHANGED <<slot, flights, open, closing, held, next, badHand>>
-  /\ UNCHANGED <<row, puts, badWork, resumed, cut, failed>>
+  /\ UNCHANGED <<row, puts, badWork, resumed, cut, failed, lost>>
 
 \* A factory start comes back with a runtime. It runs only if the slot still
 \* waits for that generation; otherwise it is told to stop at once. The row is
@@ -106,7 +108,7 @@ Started(g) ==
        ELSE /\ closing' = closing \cup {g}
             /\ cut' = TRUE
             /\ UNCHANGED <<slot, open, resumed>>
-  /\ UNCHANGED <<row, puts, known, held, next, badHand, badWork, failed>>
+  /\ UNCHANGED <<row, puts, known, held, next, badHand, badWork, failed, lost>>
 
 \* A factory start fails: nothing was made.
 StartFailed(g) ==
@@ -114,7 +116,7 @@ StartFailed(g) ==
   /\ flights' = flights \ {g}
   /\ slot' = IF slot.gen = g /\ slot.st \in {"starting", "closing"} THEN Idle ELSE slot
   /\ failed' = TRUE
-  /\ UNCHANGED <<row, puts, known, open, closing, held, next, badHand, badWork, resumed, cut>>
+  /\ UNCHANGED <<row, puts, known, open, closing, held, next, badHand, badWork, resumed, cut, lost>>
 
 \* A runtime that was told to stop has let go of its stores.
 Stopped(g) ==
@@ -122,6 +124,17 @@ Stopped(g) ==
   /\ closing' = closing \ {g}
   /\ slot' = IF slot.st = "closing" /\ slot.gen = g /\ g \notin flights THEN Idle ELSE slot
   /\ UNCHANGED <<row, puts, known, flights, open, held, next,
+                 badHand, badWork, resumed, cut, failed, lost>>
+
+\* The running runtime ended by itself (its process exited). The host treats
+\* it as told to stop, whatever the row says, and waits for it like any other.
+Lost ==
+  /\ slot.st = "running"
+  /\ open' = open \ {slot.gen}
+  /\ closing' = closing \cup {slot.gen}
+  /\ slot' = IF LostWaitsForStop THEN [slot EXCEPT !.st = "closing"] ELSE Idle
+  /\ lost' = TRUE
+  /\ UNCHANGED <<row, puts, known, flights, held, next,
                  badHand, badWork, resumed, cut, failed>>
 
 \* A request that holds a runtime does a piece of work on it.
@@ -130,11 +143,11 @@ Work(g) ==
   /\ IF RequestChecksClosing THEN g \in open ELSE g \in open \cup closing
   /\ badWork' = (badWork \/ g \in closing)
   /\ UNCHANGED <<row, puts, slot, known, flights, open, closing, held, next,
-                 badHand, resumed, cut, failed>>
+                 badHand, resumed, cut, failed, lost>>
 
 Next ==
   \/ \E st \in {"serving", "suspended", "gone"} : Put(st)
-  \/ Observe \/ Admit
+  \/ Observe \/ Admit \/ Lost
   \/ \E g \in 1..MaxGen : Started(g) \/ StartFailed(g) \/ Stopped(g) \/ Work(g)
 
 Spec == Init /\ [][Next]_vars
@@ -169,6 +182,7 @@ TypeOK ==
 NoResume == ~resumed
 NoCutStart == ~cut
 NoFailedStart == ~failed
+NoLost == ~lost
 NoHandout == held = {}
 
 Witness == TRUE

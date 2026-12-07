@@ -1515,7 +1515,11 @@ sequenceDiagram
   jitter included, is held to `POLL_BACKOFF_CAP` (15 min). That is the wait
   a peer is scheduled for. A peer that is due while every read slot is taken
   waits for a slot, and is not failed for it. A read stopped at a bound, or
-  by an owner command, continues sooner. Every wait is on the
+  by an owner command, continues sooner. A synced peer whose focused chat loses
+  its transport gets one retry after an eighth of the interval (3–4.5 s with
+  jitter). The poller reports it as unreachable immediately. If that attempt
+  also fails, the ordinary failure backoff applies. Each retry rechecks the
+  enrolled peer and its grants. Every wait is on the
   injected monotonic clock and the jitter is drawn from injected entropy.
   `POLL_INTERVAL`, `POLL_BACKOFF_CAP`, `READ_BUDGET`, `READS_AT_ONCE` and
   `PREEMPT` are rows of [`limits.md`](../../limits.md).

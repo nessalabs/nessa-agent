@@ -133,6 +133,8 @@ const meta = {
     accessScenario: { type: "string", default: "full" },
     evidence: { type: "string" },
     only: { type: "string" },
+    desktopLiveRecord: { type: "boolean" },
+    shard: { type: "string" },
     ...Object.fromEntries(Object.keys(KNOBS).map((name) => [name, { type: "string" }])),
   },
   help: `
@@ -164,8 +166,11 @@ Options:
                         Codex examples: --model gpt-6-astra for full;
                         --model gpt-5.6-terra --accessScenario ask-only on Linux.
   --evidence <dir>      write the plan, acp.jsonl, mcp.jsonl, gateway.log and views/
+  --desktopLiveRecord   qualify focused LivePage and Product resumption in sharedChat
   --only <kinds>        explicit comma-separated selected-step qualification; keeps
-                        all knobs/deadlines and reports selected scope, not a full run`,
+                        all knobs/deadlines and reports selected scope, not a full run
+  --shard <i/n>         run part i of the full plan split n ways; the n parts
+                        together run every planned step once (CI runs them side by side)`,
 }
 
 async function unlockAfterRestart(run) {
@@ -338,7 +343,13 @@ async function background(run, n) {
 async function startStack(options) {
   const profile = stressProfile(options)
   const knobs = knobsFrom(options)
-  const selected = selectedPlan(knobs, options.only, profile.scenario, profile.agent)
+  const selected = selectedPlan(
+    knobs,
+    options.only,
+    profile.scenario,
+    profile.agent,
+    options.shard,
+  )
   if (
     ["opencode", "kiro"].includes(profile.agent) &&
     (profile.scenario !== "ask-only" ||
@@ -393,7 +404,7 @@ async function startStack(options) {
     mkdirSync(options.evidence, { recursive: true })
     writeFileSync(
       join(options.evidence, "plan.txt"),
-      `${JSON.stringify({ ...knobs, profile })}\n${options.only ? `SELECTED SCOPE: ${options.only}\n` : "FULL PLAN\n"}${describe(selected)}\n`,
+      `${JSON.stringify({ ...knobs, profile, desktopLiveRecord: options.desktopLiveRecord })}\n${options.only ? `SELECTED SCOPE: ${options.only}\n` : options.shard ? `SHARD ${options.shard} OF THE FULL PLAN\n` : "FULL PLAN\n"}${describe(selected)}\n`,
     )
   }
   // The `github` step's GitHub, on this machine, which the gateway reads its
@@ -490,6 +501,9 @@ async function startStack(options) {
     NESSA_TUNNEL_PROGRAM: fakeCloudflared(directory),
     // The `namespaceLock` step's unix socket, beside the TCP port.
     NESSA_SOCKET_DIR: sockets,
+    ...(options.desktopLiveRecord
+      ? { RUST_LOG: "info,nessa_client_core::retained::carrier::grant_live=debug" }
+      : {}),
     // The `cloudbox` step's cloud, on this machine (debug builds only).
     ...(cloudBoxHost ? { NESSA_CLOUD_BOX_HOST: cloudBoxHost } : {}),
   }
@@ -501,7 +515,9 @@ async function startStack(options) {
     stack = await startGatewayStack(options, INSTANCE, {
       vault: true,
       // The `webLogin` step opens the window the gateway itself serves.
-      web: selected.some((step) => ["webLogin", "publicOrigin"].includes(step.kind)),
+      web: selected.some((step) =>
+        ["webLogin", "publicOrigin", "rosterSignIn"].includes(step.kind),
+      ),
       beforeListen:
         knobs.restores > 0
           ? async ({ directory, stage, instance }) => {
@@ -576,6 +592,7 @@ async function startStack(options) {
       native: {
         enabled: false,
         listenAddress: nativeListen,
+        ...(options.desktopLiveRecord ? { desktopLiveRecord: true } : {}),
         tunnel: { enabled: false, ingress: `127.0.0.1:${await freePort()}` },
       },
     })
@@ -626,7 +643,13 @@ await main(
   meta,
   async ({ options, rep, target: stack }) => {
     const knobs = stack.knobs
-    const planned = selectedPlan(knobs, options.only, stack.profile.scenario, stack.agent)
+    const planned = selectedPlan(
+      knobs,
+      options.only,
+      stack.profile.scenario,
+      stack.agent,
+      options.shard,
+    )
     log(
       `conversation-stress ${JSON.stringify({ ...knobs, profile: stack.profile })}\n${describe(planned)}`,
     )
@@ -754,11 +777,16 @@ await main(
       run.accessRefusals = accessRefusals
       run.accessRefusalEvidence = []
       run.evidence = options.evidence
+      run.desktopLiveRecord = options.desktopLiveRecord
       run.engine = engine
       const base = {
         engine,
         layout,
-        scope: options.only ? `selected:${options.only}` : "full",
+        scope: options.only
+          ? `selected:${options.only}`
+          : options.shard
+            ? `shard:${options.shard}`
+            : "full",
       }
       let followers = []
       const execute = async () => {

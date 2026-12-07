@@ -750,6 +750,7 @@ pub(super) fn providers(
     deferred: &HashSet<AgentId>,
     telemetry: nessa_telemetry::Telemetry,
     agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
+    team_homes: Option<PathBuf>,
 ) -> Result<ConfiguredAgents, RunError> {
     let configured: HashSet<_> = config
         .agents()
@@ -787,6 +788,7 @@ pub(super) fn providers(
         review_notices: permission_memory.clone(),
         telemetry,
         agent_clock,
+        team_homes,
     };
     for (agent, runtime) in config.agents() {
         if super::keyed_profile::is_keyed(agent) || deferred.contains(&agent) {
@@ -1056,6 +1058,25 @@ pub(super) struct ProviderDependencies {
     /// store, whose telemetry exporter turns span times into wall time with
     /// the clock it was installed with, so every binding must share it.
     pub(super) agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
+    /// Where team chats run here keep their agents' native homes, when local
+    /// team turns are on: a deletion asks there before the agent's own home.
+    pub(super) team_homes: Option<PathBuf>,
+}
+
+/// The variables that put `agent` in the native home team chats run in
+/// under `team_homes`, for an agent the launch spec names.
+#[cfg(unix)]
+fn team_context(team_homes: &Path, agent: AgentId) -> Option<Vec<(OsString, OsString)>> {
+    let launch = nessa_agent_launch::spec::LaunchAgent::named(agent.name())?;
+    Some(vec![(
+        nessa_agent_launch::spec::launch_spec(launch)
+            .native_home
+            .variable
+            .into(),
+        team_homes
+            .join(nessa_gateway::local_team::native_home_name(launch))
+            .into_os_string(),
+    )])
 }
 
 /// Claude and Codex keep the composed rules. OpenCode is given none, so it
@@ -1540,7 +1561,20 @@ pub(super) mod build {
             provider,
             execution_audit: audit,
             sandbox,
-            session_eraser: Arc::new(BindingSessionEraser::new(binding)),
+            session_eraser: Arc::new(BindingSessionEraser::new(
+                match dependencies
+                    .team_homes
+                    .as_deref()
+                    .and_then(|homes| super::team_context(homes, agent))
+                {
+                    Some(context) => Arc::new(
+                        nessa_sdk::application::agent_execution::providers::BothContexts::new(
+                            binding, context,
+                        ),
+                    ),
+                    None => binding,
+                },
+            )),
         })
     }
 

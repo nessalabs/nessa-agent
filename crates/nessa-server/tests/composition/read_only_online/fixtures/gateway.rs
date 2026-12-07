@@ -7,7 +7,7 @@ use crate::composition::native_pairing::{bind, prepare, start, NativeInputs};
 use crate::composition::runtime_config::{RelayAddress, RuntimeConfig};
 use crate::conversation::application::{
     ConversationRepository, RecordReadError, RecordReadFuture, RecordReadLease,
-    RecordReadOperation, RecordReadResponse, RecordReadSource,
+    RecordReadOperation, RecordReadResponse, RecordReadSource, ShareGrantTransition,
 };
 use crate::conversation::domain::Conversation;
 use crate::conversation::domain::Creation;
@@ -78,6 +78,7 @@ struct GatedRead {
     pages: AtomicUsize,
     heads: Arc<HeadHold>,
     budget_head: PathBuf,
+    live_capture_barrier: Option<PathBuf>,
     pair_source_entries: Option<(PathBuf, AtomicUsize)>,
 }
 /// Live mode's held head read: the head reads counted so far, the one
@@ -196,6 +197,21 @@ impl RecordReadSource for GatedRead {
                 );
             }
             let response = response?;
+            if let Some(root) = &self.live_capture_barrier {
+                let pending = root.join(if page {
+                    "live-page.pending"
+                } else {
+                    "live-head.pending"
+                });
+                match std::fs::rename(&pending, pending.with_extension("observed")) {
+                    Ok(()) if !page && root.join("live-head.pause").exists() => {
+                        std::future::pending::<()>().await;
+                    }
+                    Ok(()) => {}
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(error) => panic!("live capture barrier: {error}"),
+                }
+            }
             if !page && self.mode == "before-page" && head == Some(3) {
                 self.authority
                     .change(
@@ -416,8 +432,11 @@ async fn gateway_child() {
     // `conversations_not_configured`.
     let semantic =
         (mode == "semantic").then(|| super::semantic::prepare(storage.clone(), metadata.clone()));
-    let follows = matches!(mode.as_str(), "live" | "preparing-head" | "catalogue")
-        .then(|| super::semantic::reader(storage.clone(), metadata.clone()));
+    let follows = matches!(
+        mode.as_str(),
+        "live" | "preparing-head" | "catalogue" | "record-head-native-pilot"
+    )
+    .then(|| super::semantic::reader(storage.clone(), metadata.clone()));
     let mut state = ProductRouteState::new(
         ResourceId::new(gateway.clone()).unwrap(),
         OrganizationId::new(organization.clone()).unwrap(),
@@ -462,6 +481,11 @@ async fn gateway_child() {
         pages: AtomicUsize::new(0),
         heads: heads.clone(),
         budget_head: root.join("budget-head-entered"),
+        live_capture_barrier: matches!(
+            mode.as_str(),
+            "record-head-native-pilot" | "record-head-owner-pilot"
+        )
+        .then(|| root.to_owned()),
         pair_source_entries: (mode == "record-page-pair")
             .then(|| (root.join("pair-source-entries"), AtomicUsize::new(0))),
     }))
@@ -685,7 +709,13 @@ async fn gateway_child() {
         mode.as_str(),
         "record-head-native-pilot" | "record-head-owner-pilot"
     ) {
-        record_pilot_control(&storage, &setup, issued_owner.then_some(auth.as_ref())).await;
+        record_pilot_control(
+            &storage,
+            &setup,
+            metadata.as_ref(),
+            issued_owner.then_some(auth.as_ref()),
+        )
+        .await;
         return;
     }
     // Serve until the test kills this process.
@@ -695,31 +725,41 @@ async fn gateway_child() {
 async fn record_pilot_control(
     storage: &RecordStorage,
     setup: &Setup,
+    metadata: &LocalConversationStore,
     owner_registry: Option<&LocalCredentialStore>,
 ) {
     let conversation = SessionId::new(setup.conversation.clone()).unwrap();
     let mut lines = BufReader::new(stdin()).lines();
-    let mut committed = false;
+    let mut commits = 0;
     let mut revoked = false;
     while let Some(action) = lines.next_line().await.unwrap() {
         if action == "revoke" {
             assert!(!revoked, "record pilot accepts one revocation");
-            let auth = owner_registry.expect("only the issued owner fixture can revoke here");
-            auth.revoke_sync(RevokeCredentialRequest {
-                request_id: uuid(),
-                issuer_principal_id: setup.owner.clone(),
-                credential_id: setup.credential.clone(),
-                revoked_at: SystemClock.unix_seconds(),
-            })
-            .unwrap();
+            if let Some(auth) = owner_registry {
+                auth.revoke_sync(RevokeCredentialRequest {
+                    request_id: uuid(),
+                    issuer_principal_id: setup.owner.clone(),
+                    credential_id: setup.credential.clone(),
+                    revoked_at: SystemClock.unix_seconds(),
+                })
+                .unwrap();
+            } else {
+                change_device_grants(
+                    metadata,
+                    &ConversationId::new(&setup.conversation).unwrap(),
+                    setup,
+                    ShareGrantTransition::Revoke,
+                )
+                .await;
+            }
             revoked = true;
             println!("DONE revoke");
             io::stdout().flush().unwrap();
             continue;
         }
         assert_eq!(action, "commit");
-        assert!(!committed, "record pilot accepts one append");
-        let append = append_fixture_context(storage, &conversation, 1);
+        commits += 1;
+        let append = append_fixture_context(storage, &conversation, commits);
         if tokio::time::timeout(Duration::from_secs(20), append)
             .await
             .is_err()
@@ -727,7 +767,6 @@ async fn record_pilot_control(
             eprintln!("record fixture append exceeded its 20 s budget");
             panic!("record pilot append must commit within 20 s");
         }
-        committed = true;
         println!("DONE commit");
         io::stdout().flush().unwrap();
     }
@@ -984,6 +1023,20 @@ pub(super) async fn share_with_devices(
     id: &ConversationId,
     setup: &Setup,
 ) {
+    change_device_grants(
+        metadata,
+        id,
+        setup,
+        ShareGrantTransition::Grant(crate::conversation::domain::ShareAccess::read()),
+    )
+    .await;
+}
+async fn change_device_grants(
+    metadata: &LocalConversationStore,
+    id: &ConversationId,
+    setup: &Setup,
+    transition: ShareGrantTransition,
+) {
     let devices = [
         Some((setup.receiver.clone(), setup.credential.clone())),
         setup
@@ -995,9 +1048,7 @@ pub(super) async fn share_with_devices(
         let receipt = crate::conversation::application::ShareGrants::change(
             metadata,
             crate::conversation::application::ShareGrantChange {
-                transition: crate::conversation::application::ShareGrantTransition::Grant(
-                    crate::conversation::domain::ShareAccess::read(),
-                ),
+                transition: transition.clone(),
                 conversation_id: id.clone(),
                 principal_id: Some(PrincipalId::new(format!("grantee-{receiver}")).unwrap()),
                 receiver_id: Some(receiver),

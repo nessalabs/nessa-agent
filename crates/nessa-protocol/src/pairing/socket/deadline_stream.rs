@@ -18,6 +18,8 @@ use std::{
 pub const TLS_DEADLINE: Duration = Duration::from_secs(10);
 /// How long the enrollment phase may last once it begins.
 pub const ENROLLMENT_DEADLINE: Duration = Duration::from_secs(30);
+/// Maximum time after an admitted live record operation to make further progress.
+const LIVE_RECORD_IO_WINDOW: Duration = Duration::from_secs(10);
 
 /// Why the deadline socket refused: the socket's own error category, or a
 /// call that does not apply in the stream's current phase.
@@ -52,6 +54,36 @@ impl NativeDeadline {
             .ok_or_else(|| Error::from(ErrorKind::TimedOut))
     }
 }
+/// Renews the existing native socket window after an admitted record operation.
+pub struct LiveRecordDeadline {
+    deadline: Arc<NativeDeadline>,
+    wake: Arc<WakeEndpoint>,
+}
+
+impl LiveRecordDeadline {
+    /// Renew only while this exact socket is active. Partial reads, rejected
+    /// operations and timed-out I/O do not create another window.
+    pub fn renew(&self) -> Result<(), DeadlineError> {
+        if self.wake.woken() {
+            return Err(DeadlineError::Io(ErrorKind::ConnectionAborted));
+        }
+        let DeadlinePolicy::PhaseWindows(expires) = &self.deadline.policy else {
+            return Err(DeadlineError::Phase);
+        };
+        let mut expires = expires
+            .lock()
+            .map_err(|_| DeadlineError::Io(ErrorKind::Other))?;
+        let now = self.deadline.clock.elapsed_ms();
+        if now >= *expires {
+            return Err(DeadlineError::Io(ErrorKind::TimedOut));
+        }
+        *expires = now
+            .checked_add(LIVE_RECORD_IO_WINDOW.as_millis() as u64)
+            .ok_or(DeadlineError::Io(ErrorKind::InvalidData))?;
+        Ok(())
+    }
+}
+
 /// The socket calls a `DeadlineStream` makes. `TcpStream` is the real one;
 /// tests substitute a recording double.
 pub trait NativeSocket: Read + Write {
@@ -209,6 +241,20 @@ impl<S: NativeSocket> DeadlineStream<S> {
                 .map_err(|error| DeadlineError::Io(error.kind())),
             NativeIo::Buffered(_) => Err(DeadlineError::Phase),
         }
+    }
+    /// Leave enrollment after the proved channel has been admitted as LivePage.
+    pub fn begin_live_record_phase(&self) -> Result<LiveRecordDeadline, DeadlineError> {
+        if !matches!(self.io, NativeIo::Socket(_)) {
+            return Err(DeadlineError::Phase);
+        }
+        self.usable_for()
+            .map_err(|error| DeadlineError::Io(error.kind()))?;
+        let live = LiveRecordDeadline {
+            deadline: self.deadline.clone(),
+            wake: self.wake.clone(),
+        };
+        live.renew()?;
+        Ok(live)
     }
     /// Have the async `reader` woken when the owner wakes this socket; `true`
     /// if it already was, and its IO must stop.

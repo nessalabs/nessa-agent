@@ -101,7 +101,7 @@ test("phone envelopes require complete originals and refuse aliases or secret fi
 test("phone wire bounds grant capacity without copying Auth ordered-action policy", () => {
   const consent = fixtures.PhoneConsent
   assert.equal(validate("PhoneConsent", { ...consent, grants: [] }), false)
-  const capacity = schema.$defs.ProductCredentialMetadata.properties.grants.maxItems
+  const capacity = schema.$defs.CredentialIssueParams.properties.grants.maxItems
   assert.equal(schema.$defs.PhoneConsent.properties.grants.maxItems, capacity)
   assert.equal(
     validate("PhoneConsent", {
@@ -116,6 +116,13 @@ test("phone wire bounds grant capacity without copying Auth ordered-action polic
       grants: Array(capacity + 1).fill(consent.grants[0]),
     }),
     false,
+  )
+  assert.equal(
+    validate("ProductSessionReady", {
+      ...fixtures.ProductSessionReady,
+      grants: Array(capacity + 1).fill(consent.grants[0]),
+    }),
+    true,
   )
   // Policy contradictions are rejected by Auth, not a second wire decision.
   assert.equal(

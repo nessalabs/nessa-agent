@@ -93,7 +93,7 @@ Then the registry decides, by the deployment's membership source (`MembershipSou
 
 Admin powers are not a property of the socket: every request is authorized by Cedar against the registry snapshot current at that request, so a role the feed changed applies to the next request after the write.
 
-`session.refresh` takes a token for the same person: it must verify to the same Nessa credential (same issuer and subject, same organization). The socket's deadline becomes that token's expiry and the session expiry the re-check reads moves with it.
+`session.refresh` takes a token for the same person: it must verify to the same Nessa credential (same issuer and subject, same organization). The socket's deadline becomes that token's expiry and the session expiry the re-check reads moves with it. If verification succeeds but the gateway cannot return the complete renewed session, it closes the connection. The client signs in again.
 
 ```mermaid
 stateDiagram-v2

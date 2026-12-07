@@ -100,7 +100,9 @@ export interface OutgoingMessage {
   /** The model the turn runs on, chosen in the composer. */
   readonly model: ModelRef
   readonly profileId?: string
-  readonly onProfileBound?: () => void
+  readonly profileRequestId?: string
+  readonly profileIfUnbound?: boolean
+  readonly onProfileBindingResult?: (applied: boolean) => void
   /**
    * Present while the source has not spoken of the session — its first
    * message, one sent before the source answered the first, or one sent after

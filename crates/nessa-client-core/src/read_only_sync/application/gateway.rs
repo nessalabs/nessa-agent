@@ -21,7 +21,7 @@ pub(crate) trait Cancellation: Send + Sync {
 }
 
 /// The synchronous connection owner supplies socket I/O and timeout controls.
-pub(crate) trait GatewayStream: Read + Write {
+pub(crate) trait GatewayStream: Read + Write + Send {
     fn read_timeout(&self, timeout: Duration) -> IoResult<()>;
     fn write_timeout(&self, timeout: Duration) -> IoResult<()>;
     fn shutdown(&self) -> IoResult<()>;
