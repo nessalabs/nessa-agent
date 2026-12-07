@@ -876,7 +876,7 @@ async fn spec_agent_002_fixture_agent_runs() {
 
     let actor =
         |request: &str| ActionContext::new("fixture-host", "fixture-tests", request).unwrap();
-    let storage = Arc::new(RecordStorage::new(&root.path().join("sessions")).unwrap());
+    let storage = Arc::new(RecordStorage::new(root.path().join("sessions")).unwrap());
     let manager = SessionManager::open(
         Some(SessionId::new("fixture-agent").unwrap()),
         storage.clone(),
