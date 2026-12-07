@@ -10,30 +10,22 @@ import { css } from "./selectors.mjs"
 export const reconnectDeadlineMs = 120_000
 
 const parts = ["first", "middle", "last"]
-export function streamPrompt(marker) {
-  const markers = Object.fromEntries(
-    parts.map((part) => [part, part + "-" + marker.slice(-12)]),
-  )
-  return { markers, text: marker + " args:" + JSON.stringify(markers) + " :args" }
-}
-
-export const streamScenario = {
-  turns: [
-    {
-      when: " args:",
-      steps: parts
-        .flatMap((part, i) => [
-          ...(i ? [{ do: "pause", ms: 250 }] : []),
-          {
-            do: "text",
-            chunks: [" ", "${prompt.arguments." + part + "}"],
-            ...(i ? { continues: true } : {}),
-          },
-        ])
-        .concat({ do: "end" }),
-    },
-    { steps: [{ do: "text", chunks: ["Ready."] }, { do: "end" }] },
-  ],
+export function scriptedStreams(count) {
+  const prompts = Array.from({ length: count }, () => ({
+    text: "chat1896-" + randomUUID(),
+    markers: Object.fromEntries(parts.map((part) => [part, part + "-" + randomUUID()])),
+  }))
+  const turns = prompts.map(({ text, markers }) => ({
+    when: text,
+    steps: parts
+      .flatMap((part, i) => [
+        ...(i ? [{ do: "pause", ms: 250 }] : []),
+        { do: "text", chunks: [" ", markers[part]], ...(i ? { continues: true } : {}) },
+      ])
+      .concat({ do: "end" }),
+  }))
+  turns.push({ steps: [{ do: "text", chunks: ["Ready."] }, { do: "end" }] })
+  return { prompts, scenario: { turns } }
 }
 
 export async function observeStream(viewer, directory, markers) {
@@ -97,7 +89,8 @@ export async function observeStream(viewer, directory, markers) {
     }
   }, 10)
   return {
-    async result(action, clock) {
+    async result(action, clock, db, userPosition) {
+      const applied = {}
       let painted = {}
       do {
         if (pollingError) throw pollingError
@@ -109,7 +102,15 @@ export async function observeStream(viewer, directory, markers) {
             ),
           parts,
         )
-        if (parts.every((p) => received[p] && painted[p] !== null)) break
+        if (db && userPosition) {
+          for (const part of parts) {
+            if (applied[part] || !received[part]) continue
+            const hit = db.read(markers[part], userPosition)
+            if (hit) applied[part] = { ...hit, observedMs: performance.now() - action }
+          }
+        }
+        if (parts.every((p) => received[p] && painted[p] !== null && (!db || applied[p])))
+          break
         await sleep(12)
       } while (performance.now() - action < 5000)
       const chunks = parts.map((part) => {
@@ -118,6 +119,8 @@ export async function observeStream(viewer, directory, markers) {
           painted[part] === null ? null : painted[part] + clock.offsetMs - action
         return {
           part,
+          marker: markers[part],
+          ...(db ? { applied: applied[part] ?? null } : {}),
           emitEarliestMs: emit ? emit.earliest - action : null,
           emitLatestMs: emit ? emit.latest - action : null,
           peerPaintMs: elapsed,

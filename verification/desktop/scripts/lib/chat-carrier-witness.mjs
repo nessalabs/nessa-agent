@@ -114,3 +114,22 @@ export function reconnectWitnesses(reconnect, trace) {
     ),
   }))
 }
+
+export function streamWitnesses(sample, trace) {
+  return sample.stream.chunks.map(({ marker, applied, emitEarliestMs }) => {
+    if (!applied || emitEarliestMs === null) return { marker, witness: null }
+    return {
+      marker,
+      witness: sampleWitness(
+        {
+          actionNodeMs: sample.actionNodeMs + emitEarliestMs,
+          applied: {
+            position: applied.position,
+            observedMs: applied.observedMs - emitEarliestMs,
+          },
+        },
+        trace,
+      ),
+    }
+  })
+}

@@ -31,8 +31,7 @@ import {
 import { startChatRecordRoute } from "./lib/chat-record-route.mjs"
 import {
   observeStream,
-  streamPrompt,
-  streamScenario,
+  scriptedStreams,
   measureReconnect,
   reconnectDeadlineMs,
 } from "./lib/chat-delivery-workloads.mjs"
@@ -40,6 +39,7 @@ import {
   readCarrierTrace,
   sampleWitness,
   reconnectWitnesses,
+  streamWitnesses,
   verifiedCarrier,
 } from "./lib/chat-carrier-witness.mjs"
 import { openStressConversation } from "./lib/stress-conversation.mjs"
@@ -131,6 +131,13 @@ function save() {
     report.summary.unverifiedCarrier = attempted.filter(
       (s) => !verifiedCarrier(s.witness, carrier),
     ).length
+    if (workload === "stream")
+      report.summary.unverifiedStreamCarrier = attempted.filter(
+        (s) =>
+          !s.stream?.witnesses ||
+          s.stream.witnesses.length !== s.stream.chunks.length ||
+          !s.stream.witnesses.every(({ witness }) => verifiedCarrier(witness, carrier)),
+      ).length
     if (workload === "reconnect")
       report.summary.unverifiedReconnectCarrier = attempted.filter(
         (s) =>
@@ -207,15 +214,18 @@ function applyProbe(directory, peerKey) {
     ORDER BY r.position LIMIT 1`)
   let previous = Buffer.alloc(8)
   return {
-    read(marker) {
+    read(marker, lowerBound) {
       let hit
       try {
-        hit = stmt.get(previous, Buffer.from(marker))
+        hit = stmt.get(
+          lowerBound ? Buffer.from(lowerBound, "hex") : previous,
+          Buffer.from(marker),
+        )
       } catch (error) {
         if (error.errcode === 5 || error.errcode === 6) return null
         throw error
       }
-      if (hit) previous = Buffer.from(hit.position, "hex")
+      if (hit && !lowerBound) previous = Buffer.from(hit.position, "hex")
       return hit ?? null
     },
     close: () => db.close(),
@@ -223,10 +233,10 @@ function applyProbe(directory, peerKey) {
 }
 
 async function measure(sender, viewer, sent, accepted, db, raw, evidence) {
-  const marker = "chat1896-" + randomUUID()
+  const prompt = streams?.prompts[nextStream++]
+  const marker = prompt?.text ?? "chat1896-" + randomUUID()
   raw.id = marker
-  const prompt = workload === "stream" ? streamPrompt(marker) : null
-  const text = (prompt?.text ?? marker).padEnd(256, ".")
+  const text = marker.padEnd(256, ".")
   const dock = sender.locator(css.conversationDock)
   await dock.locator("textarea").fill(text)
   const [senderClock, viewerClock] = await Promise.all([
@@ -291,7 +301,8 @@ async function measure(sender, viewer, sent, accepted, db, raw, evidence) {
       if (deadlinePassedBeforeRead) break
       await sleep(20)
     }
-    if (stream) raw.stream = await stream.result(action, viewerClock)
+    if (stream)
+      raw.stream = await stream.result(action, viewerClock, db, raw.applied?.position)
   } finally {
     stream?.close()
   }
@@ -420,7 +431,11 @@ async function runSession(browser, stack, recordRoute, number, total, evidence) 
         session.samples.push(raw)
         try {
           await measure(sender.page, viewer.page, sent, accepted, db, raw, evidence)
-          if (native) raw.witness = sampleWitness(raw, trace())
+          if (native) {
+            const delivered = trace()
+            raw.witness = sampleWitness(raw, delivered)
+            if (raw.stream) raw.stream.witnesses = streamWitnesses(raw, delivered)
+          }
           if (workload === "reconnect") {
             raw.reconnect = await measureReconnect({
               link,
@@ -462,6 +477,8 @@ async function runSession(browser, stack, recordRoute, number, total, evidence) 
 save()
 let browser, stack, recordRoute, evidence
 let scenario = TEXT_REPLY_SCENARIO
+let streams
+let nextStream = 0
 try {
   browser = await launch("chromium", { channel: "bundled" })
   report.browser = browser.version()
@@ -476,7 +493,8 @@ try {
   if (workload === "stream") {
     evidence = mkdtempSync(join(tmpdir(), "chat-stream-"))
     scenario = join(evidence, "scenario.json")
-    writeFileSync(scenario, JSON.stringify(streamScenario))
+    streams = scriptedStreams(samples)
+    writeFileSync(scenario, JSON.stringify(streams.scenario))
   }
   stack = await startGatewayStack({ agent, mode: "prod" }, "chat-latency", {
     as: "panel",
@@ -523,6 +541,7 @@ try {
 if (
   report.summary.unverifiedCarrier ||
   report.summary.unverifiedReconnectCarrier ||
+  report.summary.unverifiedStreamCarrier ||
   report.summary.incompleteStreams ||
   report.summary.incompleteReconnects ||
   report.summary.missesAt5s ||
