@@ -36,7 +36,6 @@ use nessa_sdk::application::agent_execution::{
     agents::{AttachmentPhase, OwedTurn, Resumed},
     permissions::ActionContext,
     providers::ApprovalMode,
-    sessions::SessionSnapshot,
 };
 use nessa_sdk::domain::agent_execution::executions::Initiator;
 use std::sync::Arc;
@@ -663,8 +662,7 @@ impl ConversationService {
             .session_manager()
             .save_retained_lease_records()
             .await?;
-        let history = live.agent.session_manager().snapshot().await;
-        self.clear_mark(id, history.as_ref()).await
+        self.clear_mark(id).await
     }
 
     /// Mark `id` before its agent is given a turn. Durable before it
@@ -913,26 +911,18 @@ impl ConversationService {
     pub(super) async fn forget_unfinished(
         &self,
         id: &ConversationId,
-        history: Option<&SessionSnapshot>,
     ) -> Result<(), ConversationError> {
         if self.marked(id).is_none() {
             return Ok(());
         }
-        self.clear_mark(id, history).await
+        self.clear_mark(id).await
     }
 
-    /// Clear `id`'s mark once every settled turn in its history, `history`
-    /// or the saved one, has its token usage recorded: the mark is what
-    /// brings a gateway that stopped before a row back to write it.
-    pub(super) async fn clear_mark(
-        &self,
-        id: &ConversationId,
-        history: Option<&SessionSnapshot>,
-    ) -> Result<(), ConversationError> {
+    /// Clear `id`'s mark.
+    pub(super) async fn clear_mark(&self, id: &ConversationId) -> Result<(), ConversationError> {
         if self.inner.unfinished_turns.get().is_none() {
             return Ok(());
         }
-        self.record_settled_usage(id, history).await?;
         self.drop_mark(id).await
     }
 

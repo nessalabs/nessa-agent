@@ -1352,9 +1352,6 @@ struct Inner {
     /// Where a conversation that may have unfinished turns is marked
     /// (`resumption`). Unbound, nothing is marked or resumed.
     unfinished_turns: OnceLock<Arc<dyn super::UnfinishedTurns>>,
-    /// Where each turn's token counts are recorded once (`usage_ledger`).
-    /// Unbound, nothing is recorded.
-    usage_ledger: OnceLock<Arc<dyn super::UsageLedger>>,
     /// The marks as they were read once after this start, into `records`:
     /// by resumption, or by a principal's gate first if it is used sooner
     /// (`resumption::load_unfinished_marks`).
@@ -1954,7 +1951,6 @@ impl ConversationService {
                 note_authors: Arc::new(OnceLock::new()),
                 note_gate: Arc::new(OnceLock::new()),
                 unfinished_turns: OnceLock::new(),
-                usage_ledger: OnceLock::new(),
                 loaded_marks: tokio::sync::OnceCell::new(),
                 failure_backoff: OnceLock::new(),
                 retry_scheduled: tokio::sync::Notify::new(),
@@ -5547,10 +5543,6 @@ impl ConversationService {
         if let Some(_result) = completion.as_mut().now_or_never() {
             self.wake_thread_reports(conversation);
             let snapshot = live.agent.session_manager().snapshot().await;
-            // A retried submission records it again: the row is keyed by the
-            // turn, so the second write is a no-op.
-            self.record_turn_usage(conversation, snapshot.as_ref(), &id)
-                .await;
             if new_submission {
                 self.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
             }
@@ -5580,9 +5572,6 @@ impl ConversationService {
             // Wake reports before summaries or resumption can wait on other work.
             service.wake_thread_reports(&conversation);
             let snapshot = live.agent.session_manager().snapshot().await;
-            service
-                .record_turn_usage(&conversation, snapshot.as_ref(), &id)
-                .await;
             service.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
             let reply = completed_reply(snapshot.as_ref(), &id);
             live.watched.lock().await.remove(&id);
@@ -8391,8 +8380,7 @@ impl ConversationService {
                             }
                         };
                         let closed = if end == AgentEnd::Close && closed.is_ok() {
-                            let history = live.agent.session_manager().snapshot().await;
-                            self.forget_unfinished(id, history.as_ref())
+                            self.forget_unfinished(id)
                                 .await
                                 .map_err(|error| match error {
                                     ConversationError::Storage(error) => AgentError::Storage(error),
@@ -9338,7 +9326,6 @@ use parking::ParkWhen;
 mod resumption;
 mod sandboxes;
 mod unpublish;
-mod usage_ledger;
 pub use activity::{Drain, GatewayActivity};
 pub use event_read::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
