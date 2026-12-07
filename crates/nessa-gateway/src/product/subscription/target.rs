@@ -944,7 +944,7 @@ fn fits(payload: &Value) -> bool {
 }
 
 /// Run one subscription until it ends or its connection lets it go.
-pub(super) async fn run(run: Run) {
+pub(super) async fn run(mut run: Run) {
     if matches!(run.target, Target::Events { .. }) {
         return super::events::run(run).await;
     }
@@ -952,7 +952,6 @@ pub(super) async fn run(run: Run) {
         return super::grants::run(run).await;
     }
     if matches!(run.target, Target::Issues { .. }) {
-        let mut run = run;
         let Some(pages) = run.issue_pages.take() else {
             return;
         };
