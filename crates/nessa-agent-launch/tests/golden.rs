@@ -1,5 +1,3 @@
-//! AGENT-003 (b): the sandbox launch spec and the files it writes keep
-//! today's bytes for every sandbox launch kind.
 use nessa_agent_launch::spec::{codex_config_file, launch_spec, LaunchAgent, Placeholder};
 use serde_json::{json, Map, Value};
 

@@ -136,8 +136,6 @@ function recorded(directory, logs, normalise) {
       started.push({ log, launch: first, frames: rest })
     } else if (fresh.length > 0) kept.push({ log, frames: fresh })
   }
-  // Processes that started in the same step are numbered by how they were
-  // started, not by which won the race to start.
   const order = ({ launch }) =>
     JSON.stringify(launch).replace(/nessa-agent-[A-Za-z0-9]{6}/g, "")
   const launched = started
