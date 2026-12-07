@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import { join } from "node:path"
 import { waitFor } from "../lib/gateway-stack.mjs"
 import { css, keys, names } from "../lib/selectors.mjs"
 import { closeSettings, dock } from "../lib/stress-shared.mjs"
@@ -55,6 +56,10 @@ export default async function mockAgentsStep(run, step, failures) {
       ))
     )
       failures.push(`${step}: ${agent}'s row does not say its mock waits for a restart`)
+    if (run.evidence)
+      await page
+        .screenshot({ path: join(run.evidence, `mock-agents-${run.engine}.png`) })
+        .catch(() => {})
     const now = await client.agents.list()
     if (now.agents.find((each) => each.agent === agent)?.launchSource !== "default")
       failures.push(
