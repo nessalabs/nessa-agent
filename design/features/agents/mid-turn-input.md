@@ -128,3 +128,11 @@ own that no prompt answer ever ends. The statechart and model are
   rule also moved to its owners: the provider's own answer stands, and only
   a close that cut the wait after the provider took the steer ends it
   `steering_unconfirmed`; a close before that stays `closed`.
+- Main chaos check, 2026-12-07 (after the merge): a read failed with
+  "Injected conversation state is incomplete". A steer that waited, or fell
+  back to a turn of its own, kept the event offset saved at admission while
+  naming no target; once the window steered every mid-turn message, chaos
+  reached it. Structural cause: the view's status, target and offset were
+  each derived in a different place. One function (`injected_place` in the
+  projection) now decides all three together: target and offset exactly
+  while the message is injected.
