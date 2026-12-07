@@ -3,6 +3,8 @@ import { test } from "node:test"
 import { lines, record } from "./acp-recorder.mjs"
 import {
   allowOnce,
+  answeringTurn,
+  messageEnded,
   frameShape,
   permissionDecisions,
   parseRecording,
@@ -366,4 +368,36 @@ test("a turn has ended when completed, failed or cancelled; unresolved, running 
     assert.equal(turnEnded(status), true)
   for (const status of ["unresolved", "running", "queued", "injected", undefined])
     assert.equal(turnEnded(status), false)
+})
+
+test("a message steered into a turn ends with that turn, and only then", () => {
+  const host = (status) => ({ executionId: "host", status })
+  const steer = { executionId: "steer", status: "injected", steeringTarget: "host" }
+  const view = (...messages) => ({ messages })
+  assert.equal(messageEnded(view(host("completed"), steer), steer), true)
+  assert.equal(messageEnded(view(host("cancelled"), steer), steer), true)
+  assert.equal(
+    messageEnded(view(host("running"), steer), steer),
+    false,
+    "joined a turn still running",
+  )
+  assert.equal(
+    messageEnded(view(steer), steer),
+    false,
+    "joined a turn the view does not list",
+  )
+  assert.equal(answeringTurn(view(host("running"), steer), steer)?.executionId, "host")
+  const fellBack = { executionId: "steer", status: "queued" }
+  assert.equal(
+    messageEnded(view(host("completed"), fellBack), fellBack),
+    false,
+    "a steer that fell back ends on its own",
+  )
+  assert.equal(
+    messageEnded(view({ ...fellBack, status: "completed" }), {
+      ...fellBack,
+      status: "completed",
+    }),
+    true,
+  )
 })
