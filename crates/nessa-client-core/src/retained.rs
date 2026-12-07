@@ -914,7 +914,7 @@ fn revoked_by_gateway(
     }
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 enum CopyStop {
     More,
     Held,
@@ -945,8 +945,32 @@ struct FollowedChats {
     retry_at_ms: HashMap<String, u64>,
 }
 
-fn native_follow_chat_slots(live_reader: bool) -> usize {
-    NATIVE_CONNECTION_CAPACITY.saturating_sub(1 + usize::from(live_reader))
+#[cfg(feature = "joined-record-pilot")]
+#[derive(Default)]
+struct DeferredProductReads<'scope> {
+    worker: Option<carrier::grant_backfill::ProductBackfill<'scope>>,
+    retry_at_ms: u64,
+    cursor: usize,
+}
+
+#[cfg(feature = "joined-record-pilot")]
+impl DeferredProductReads<'_> {
+    fn reserve_slot(&mut self, enabled: bool) -> bool {
+        if let Some(worker) = self.worker.as_mut() {
+            if !enabled {
+                worker.stop();
+            }
+            if worker.finished() && worker.stopped() {
+                self.worker = None;
+            }
+        }
+        enabled || self.worker.is_some()
+    }
+}
+
+fn native_follow_chat_slots(live_reader: bool, product_backfill: bool) -> usize {
+    NATIVE_CONNECTION_CAPACITY
+        .saturating_sub(1 + usize::from(live_reader) + usize::from(product_backfill))
 }
 
 /// One reader's private retained cache.
@@ -1309,6 +1333,8 @@ impl RetainedCache {
         let mut chats = FollowedChats::default();
         let mut synced = false;
         let mut catch_up = 0_usize;
+        #[cfg(feature = "joined-record-pilot")]
+        let mut backfill = DeferredProductReads::default();
         loop {
             if ending.cancelled() || stop.is_stopped() {
                 break;
@@ -1325,7 +1351,15 @@ impl RetainedCache {
             let focused = selected
                 .as_ref()
                 .map(|selected| selected.scope.stream().as_str().to_owned());
-            let chat_slots = native_follow_chat_slots(focused.is_some());
+            #[cfg(not(feature = "joined-record-pilot"))]
+            let uses_backfill = false;
+            #[cfg(feature = "joined-record-pilot")]
+            let uses_backfill = focused.is_some() && follow.conversations().len() > 1;
+            #[cfg(not(feature = "joined-record-pilot"))]
+            let reserves_backfill = false;
+            #[cfg(feature = "joined-record-pilot")]
+            let reserves_backfill = backfill.reserve_slot(uses_backfill);
+            let chat_slots = native_follow_chat_slots(focused.is_some(), reserves_backfill);
             if chats.views.len() + usize::from(chats.opening.is_some()) > chat_slots {
                 let index = chats
                     .views
@@ -1382,14 +1416,19 @@ impl RetainedCache {
                         }
                     }
                     let id = Id::new(&receiver).map_err(|_| ReadFailure::Protocol)?;
-                    let mut dropped = self.drain_chats(
-                        &connection,
-                        &id,
-                        access.access_epoch,
-                        &mut chats.views,
-                        withdrawn,
-                        &mut on_withdrawn,
-                    )?;
+                    let mut dropped = if uses_backfill {
+                        Self::poll_chats(&mut chats.views)?;
+                        false
+                    } else {
+                        self.drain_chats(
+                            &connection,
+                            &id,
+                            access.access_epoch,
+                            &mut chats.views,
+                            withdrawn,
+                            &mut on_withdrawn,
+                        )?
+                    };
                     if synced {
                         let present = self.followed_present(&receiver, follow)?;
                         #[cfg(feature = "joined-record-pilot")]
@@ -1408,17 +1447,43 @@ impl RetainedCache {
                             &present,
                             &mut chats,
                             focused.as_deref(),
+                            chat_slots,
                         );
-                        dropped |= self.catch_up_one(
-                            &connection,
-                            &id,
-                            access.access_epoch,
-                            &present,
-                            &chats.views,
-                            &mut catch_up,
-                            withdrawn,
-                            &mut on_withdrawn,
-                        )?;
+                        if !uses_backfill {
+                            dropped |= self.catch_up_one(
+                                &connection,
+                                &id,
+                                access.access_epoch,
+                                &present,
+                                &chats.views,
+                                &mut catch_up,
+                                withdrawn,
+                                &mut on_withdrawn,
+                            )?;
+                        }
+                        #[cfg(feature = "joined-record-pilot")]
+                        if uses_backfill {
+                            let live_scope = focused.as_deref().filter(|id| {
+                                scheduled.as_ref().is_some_and(|running| running.owns(id))
+                            });
+                            if let Some(conversation) = self.service_product_backfill(
+                                workers,
+                                access,
+                                stop,
+                                &present,
+                                &mut chats.views,
+                                live_scope,
+                                &mut backfill,
+                            )? {
+                                dropped |= self.copied(
+                                    Conversation::Withdrawn,
+                                    &receiver,
+                                    &conversation,
+                                    withdrawn,
+                                    &mut on_withdrawn,
+                                )? == CopyStop::Gone;
+                            }
+                        }
                     }
                     if dropped {
                         let count = u64::try_from(
@@ -1556,14 +1621,18 @@ impl RetainedCache {
                             .retain(|chat| !selected.owns(&chat.conversation));
                     }
                 }
-                self.drain_chats(
-                    &connection,
-                    &id,
-                    access.access_epoch,
-                    &mut chats.views,
-                    withdrawn,
-                    &mut on_withdrawn,
-                )?;
+                if uses_backfill {
+                    Self::poll_chats(&mut chats.views)?;
+                } else {
+                    self.drain_chats(
+                        &connection,
+                        &id,
+                        access.access_epoch,
+                        &mut chats.views,
+                        withdrawn,
+                        &mut on_withdrawn,
+                    )?;
+                }
             }
             let present = self.followed_present(&receiver, follow)?;
             #[cfg(feature = "joined-record-pilot")]
@@ -1574,9 +1643,33 @@ impl RetainedCache {
                     .collect(),
                 None => present,
             };
+            #[cfg(feature = "joined-record-pilot")]
+            if uses_backfill {
+                let live_scope = focused
+                    .as_deref()
+                    .filter(|id| scheduled.as_ref().is_some_and(|running| running.owns(id)));
+                if let Some(conversation) = self.service_product_backfill(
+                    workers,
+                    access,
+                    stop,
+                    &present,
+                    &mut chats.views,
+                    live_scope,
+                    &mut backfill,
+                )? {
+                    self.copied(
+                        Conversation::Withdrawn,
+                        &receiver,
+                        &conversation,
+                        withdrawn,
+                        &mut on_withdrawn,
+                    )?;
+                }
+            }
             let copied = last_present_ids(&ordered);
             for (conversation, _, _) in &present {
-                if copied.iter().any(|id| id == conversation)
+                if uses_backfill
+                    || copied.iter().any(|id| id == conversation)
                     || chats
                         .views
                         .iter()
@@ -1603,6 +1696,7 @@ impl RetainedCache {
                 &present,
                 &mut chats,
                 focused.as_deref(),
+                chat_slots,
             );
             if !synced {
                 self.drain_chats(
@@ -1655,6 +1749,104 @@ impl RetainedCache {
             .collect())
     }
 
+    #[cfg(feature = "joined-record-pilot")]
+    #[allow(clippy::too_many_arguments)]
+    fn service_product_backfill<'scope, 'env: 'scope>(
+        &mut self,
+        workers: &'scope std::thread::Scope<'scope, 'env>,
+        access: ReaderAccess<'env>,
+        stop: &ReadStop,
+        present: &[(String, String, i64)],
+        views: &mut Vec<FollowedChat>,
+        live_scope: Option<&str>,
+        backfill: &mut DeferredProductReads<'scope>,
+    ) -> Result<Option<String>, ReadFailure> {
+        if let Some(worker) = backfill.worker.as_mut() {
+            match worker.receive(self, stop, live_scope) {
+                Ok(Some((conversation, CopyStop::Gone))) => {
+                    views.retain(|view| view.conversation != conversation);
+                    return Ok(Some(conversation));
+                }
+                Ok(Some((conversation, CopyStop::More))) => {
+                    if let Some(view) = views
+                        .iter_mut()
+                        .find(|view| view.conversation == conversation)
+                    {
+                        view.pending = true;
+                    }
+                }
+                Ok(_) => {}
+                Err(ReadFailure::Unreachable | ReadFailure::Away) => {
+                    worker.stop();
+                    backfill.retry_at_ms = self.clock.elapsed_ms().saturating_add(500);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        let can_request = backfill.worker.as_ref().map_or_else(
+            || self.clock.elapsed_ms() >= backfill.retry_at_ms,
+            carrier::grant_backfill::ProductBackfill::idle,
+        );
+        if !can_request {
+            return Ok(None);
+        }
+        let Some((index, pending)) =
+            self.next_backfill(access.receiver, present, views, backfill.cursor)?
+        else {
+            return Ok(None);
+        };
+        let stream = pending.request.scope.stream().as_str();
+        if let Some(view) = views.iter_mut().find(|view| view.conversation == stream) {
+            view.pending = false;
+        }
+        let worker = match backfill.worker.as_mut() {
+            Some(worker) => worker,
+            None => backfill
+                .worker
+                .insert(carrier::grant_backfill::ProductBackfill::start(
+                    workers, self, access,
+                )?),
+        };
+        worker.request(pending)?;
+        backfill.cursor = index.saturating_add(1);
+        Ok(None)
+    }
+
+    #[cfg(feature = "joined-record-pilot")]
+    fn next_backfill(
+        &mut self,
+        receiver: &str,
+        present: &[(String, String, i64)],
+        chats: &[FollowedChat],
+        cursor: usize,
+    ) -> Result<Option<(usize, carrier::grant_live::PendingPage)>, ReadFailure> {
+        let waiting: Vec<&str> = present
+            .iter()
+            .map(|entry| entry.0.as_str())
+            .filter(|conversation| {
+                chats
+                    .iter()
+                    .find(|chat| chat.conversation == *conversation)
+                    .is_none_or(|chat| chat.pending)
+            })
+            .collect();
+        if waiting.is_empty() {
+            return Ok(None);
+        }
+        for offset in 0..waiting.len() {
+            let index = (cursor + offset) % waiting.len();
+            let conversation =
+                ConversationId::new(waiting[index]).map_err(|_| ReadFailure::Protocol)?;
+            let Some(scope) = self.held_joined_record_scope(receiver, &conversation)? else {
+                continue;
+            };
+            if let Some(pending) = self.prepare_grant_page(&scope)? {
+                return Ok(Some((index, pending)));
+            }
+        }
+        Ok(None)
+    }
+
     /// One retained chat with no live socket, in turn. The grant connection
     /// and the selected native reader share the same pool as chat sockets.
     /// One bounded page keeps a chat current without a dedicated socket.
@@ -1705,10 +1897,10 @@ impl RetainedCache {
         present: &[(String, String, i64)],
         chats: &mut FollowedChats,
         focused: Option<&str>,
+        chat_slots: usize,
     ) {
         let now = self.clock.elapsed_ms();
         chats.retry_at_ms.retain(|_, retry| *retry > now);
-        let chat_slots = native_follow_chat_slots(focused.is_some());
         chats.take_opened(present, chat_slots, now);
         if chats.opening.is_some() || chats.views.len() >= chat_slots {
             return;
@@ -1821,25 +2013,7 @@ impl RetainedCache {
         withdrawn: &mut Vec<String>,
         on_withdrawn: &mut impl FnMut(&[String]),
     ) -> Result<bool, ReadFailure> {
-        let mut index = 0;
-        while index < chats.len() {
-            match chats[index].connection.poll_view(VIEW_PROBE_MS) {
-                Ok(Some(crate::read_only_sync::application::follow::Wait::View { .. })) => {
-                    tracing::debug!(
-                        conversation = chats[index].conversation,
-                        "retained Product chat ready"
-                    );
-                    chats[index].pending = true;
-                }
-                Ok(Some(crate::read_only_sync::application::follow::Wait::Ended(_))) => {
-                    chats.remove(index);
-                    continue;
-                }
-                Ok(None) => {}
-                Err(error) => return Err(failure(error)),
-            }
-            index += 1;
-        }
+        Self::poll_chats(chats)?;
         let Some(index) = chats.iter().position(|chat| chat.pending) else {
             return Ok(false);
         };
@@ -1862,6 +2036,29 @@ impl RetainedCache {
         let next = (index + 1) % chats.len();
         chats.rotate_left(next);
         Ok(false)
+    }
+
+    fn poll_chats(chats: &mut Vec<FollowedChat>) -> Result<(), ReadFailure> {
+        let mut index = 0;
+        while index < chats.len() {
+            match chats[index].connection.poll_view(VIEW_PROBE_MS) {
+                Ok(Some(crate::read_only_sync::application::follow::Wait::View { .. })) => {
+                    tracing::debug!(
+                        conversation = chats[index].conversation,
+                        "retained Product chat ready"
+                    );
+                    chats[index].pending = true;
+                }
+                Ok(Some(crate::read_only_sync::application::follow::Wait::Ended(_))) => {
+                    chats.remove(index);
+                    continue;
+                }
+                Ok(None) => {}
+                Err(error) => return Err(failure(error)),
+            }
+            index += 1;
+        }
+        Ok(())
     }
 
     fn copy_batch(

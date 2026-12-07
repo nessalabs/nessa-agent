@@ -5,6 +5,7 @@ export async function chatLink(port, { rttMs, megabits }) {
   const sockets = new Set()
   let online = true
   let connections = 0
+  let peakSockets = 0
   const bytes = { toOrigin: 0, fromOrigin: 0 }
   function forward(source, destination, direction) {
     const queued = []
@@ -64,6 +65,7 @@ export async function chatLink(port, { rttMs, megabits }) {
       socket.once("close", () => sockets.delete(socket))
       socket.on("error", () => socket.destroy())
     }
+    peakSockets = Math.max(peakSockets, sockets.size)
     forward(client, origin, "toOrigin")
     forward(origin, client, "fromOrigin")
   })
@@ -77,6 +79,7 @@ export async function chatLink(port, { rttMs, megabits }) {
     },
     count: () => connections,
     active: () => sockets.size / 2,
+    peak: () => Math.ceil(peakSockets / 2),
     bytes: () => ({ ...bytes }),
     async close() {
       for (const socket of sockets) socket.destroy()
