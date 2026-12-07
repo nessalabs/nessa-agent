@@ -16,7 +16,8 @@ use nessa_client_core::retained::{
     RetainedTranscript,
 };
 use nessa_peer_gateways::infrastructure::{
-    read_granted_artifact, PeerCommands, PeerEntry, PeerPhase, PeerRecord, PeerRecords,
+    read_granted_artifact, PeerCommands, PeerEntry, PeerLiveRecordSelection, PeerPhase, PeerRecord,
+    PeerRecords,
 };
 use nessa_projection::{CommittedCursor, Projection};
 use nessa_protocol::clock::Clock as MonotonicClock;
@@ -40,6 +41,7 @@ use crate::conversation::application::{load_conversation, ConversationError};
 pub struct OpenedReplica {
     pub view: ConversationView,
     pub cursor: CommittedCursor,
+    pub(super) live_route: Option<PeerLiveRecordSelection>,
 }
 
 /// The follower's copy of chats a peer has granted.
@@ -208,7 +210,8 @@ impl PeerCacheChats {
         let wall = Arc::clone(&self.wall);
         let monotonic = Arc::clone(&self.monotonic);
         let id = id.clone();
-        spawn_blocking(move || find_cached(&records, &active, wall, monotonic, &id, project))
+        let live = self.peers.live_records_enabled();
+        spawn_blocking(move || find_cached(&records, &active, wall, monotonic, &id, project, live))
             .await
             .map_err(|_| ConversationError::Unavailable)?
     }
@@ -762,10 +765,11 @@ fn find_cached(
     monotonic: Arc<dyn MonotonicClock>,
     id: &ConversationId,
     project: bool,
+    live: bool,
 ) -> Result<Option<OpenedReplica>, ConversationError> {
     let mut failed = false;
     for peer in peers {
-        match peer_open(records, peer, &wall, &monotonic, id, project) {
+        match peer_open(records, peer, &wall, &monotonic, id, project, live) {
             Ok(PeerCopy::Opened(opened)) => return Ok(Some(*opened)),
             Ok(PeerCopy::Absent) => {}
             // The first peer that holds the id wins, including when its
@@ -1010,6 +1014,7 @@ fn peer_open(
     monotonic: &Arc<dyn MonotonicClock>,
     id: &ConversationId,
     project: bool,
+    live: bool,
 ) -> Result<PeerCopy, ReadFailure> {
     let mut cache = open_cache(records, peer, wall, monotonic)?;
     let held = cache.conversation_ids(&peer.receiver)?;
@@ -1037,16 +1042,18 @@ fn peer_open(
             return Ok(PeerCopy::Unreadable);
         }
     };
-    if matches!(
-        transcript,
-        RetainedTranscript::NotLoaded | RetainedTranscript::Deleted
-    ) {
+    let RetainedTranscript::Retained(snapshot) = &transcript else {
         // Not loaded yet: there is no transcript cursor. An empty incarnation
         // is not a view the client accepts, so the read stays unavailable
         // until the copy has one.
         return Ok(PeerCopy::Unreadable);
-    }
-    let opened = project_transcript(id, String::new(), selection, transcript);
+    };
+    let live_route = live.then(|| PeerLiveRecordSelection {
+        peer: peer.key,
+        scope: snapshot.progress().scope().clone(),
+    });
+    let mut opened = project_transcript(id, String::new(), selection, transcript);
+    opened.live_route = live_route;
     if opened.cursor.incarnation.is_empty() {
         return Ok(PeerCopy::Unreadable);
     }
@@ -1122,6 +1129,7 @@ fn project_transcript(
                 view.selection = Some(selection);
             }
             OpenedReplica {
+                live_route: None,
                 view,
                 cursor: CommittedCursor {
                     incarnation: progress.scope().incarnation().as_str().to_owned(),
@@ -1139,6 +1147,7 @@ fn project_transcript(
                 projection.selection(selection);
             }
             OpenedReplica {
+                live_route: None,
                 view: projection.read(),
                 cursor: CommittedCursor {
                     incarnation,
@@ -1150,6 +1159,7 @@ fn project_transcript(
         }
         // `peer_open` answers a deleted transcript before this match.
         RetainedTranscript::Deleted => OpenedReplica {
+            live_route: None,
             view: Projection::new(id.to_string(), ConversationCapabilities::read_only(), None)
                 .read(),
             cursor: CommittedCursor {
@@ -1165,6 +1175,7 @@ fn project_transcript(
 /// A membership answer. The caller asked only whether the id is held.
 fn placeholder(id: &ConversationId) -> OpenedReplica {
     OpenedReplica {
+        live_route: None,
         view: Projection::new(id.to_string(), ConversationCapabilities::read_only(), None).read(),
         cursor: CommittedCursor {
             incarnation: String::new(),
@@ -1346,6 +1357,7 @@ mod tests {
                 return Ok(None);
             }
             Ok(Some(OpenedReplica {
+                live_route: None,
                 view: self.view.clone(),
                 cursor: self.cursor.clone(),
             }))

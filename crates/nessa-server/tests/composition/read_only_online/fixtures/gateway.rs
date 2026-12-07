@@ -204,6 +204,9 @@ impl RecordReadSource for GatedRead {
                     "live-head.pending"
                 });
                 match std::fs::rename(&pending, pending.with_extension("observed")) {
+                    Ok(()) if !page && root.join("live-head.pause").exists() => {
+                        std::future::pending::<()>().await;
+                    }
                     Ok(()) => {}
                     Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                     Err(error) => panic!("live capture barrier: {error}"),
@@ -429,8 +432,11 @@ async fn gateway_child() {
     // `conversations_not_configured`.
     let semantic =
         (mode == "semantic").then(|| super::semantic::prepare(storage.clone(), metadata.clone()));
-    let follows = matches!(mode.as_str(), "live" | "preparing-head" | "catalogue")
-        .then(|| super::semantic::reader(storage.clone(), metadata.clone()));
+    let follows = matches!(
+        mode.as_str(),
+        "live" | "preparing-head" | "catalogue" | "record-head-native-pilot"
+    )
+    .then(|| super::semantic::reader(storage.clone(), metadata.clone()));
     let mut state = ProductRouteState::new(
         ResourceId::new(gateway.clone()).unwrap(),
         OrganizationId::new(organization.clone()).unwrap(),

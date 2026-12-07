@@ -122,6 +122,142 @@ fn a_window_that_reconnects_is_one_window_not_two() {
     drop(stale);
 }
 
+async fn next_focus(
+    focus: &WindowFocus,
+    previous: Option<FocusedConversation>,
+) -> Option<FocusedConversation> {
+    tokio::time::timeout(std::time::Duration::from_secs(2), focus.changed(&previous))
+        .await
+        .unwrap();
+    focus.current()
+}
+
+fn chat_window(focused: &ConversationId, showing: WindowShowing) -> WorkspaceWindow {
+    WorkspaceWindow::new(
+        WindowArrangement::Columns,
+        true,
+        true,
+        showing,
+        WindowPanel::new(false, vec![], None).unwrap(),
+        vec![WindowColumn::new(
+            100,
+            vec![WindowPane::new(100, true, PaneContent::Conversation(focused.clone())).unwrap()],
+        )
+        .unwrap()],
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn window_focus_tracks_replacement_and_withdrawal_on_its_own_slot() {
+    let windows = WorkspaceWindows::new();
+    let (org, principal) = owner("owner");
+    let first = windows.open(org.clone(), principal.clone()).0;
+    let second = windows.open(org.clone(), principal.clone()).0;
+    let focus = first.focus();
+    let other = second.focus();
+    let a = ConversationId::new(A).unwrap();
+    let b = ConversationId::new(B).unwrap();
+
+    assert_eq!(focus.current(), None);
+    second.publish(B, 1, Some(chat_window(&b, WindowShowing::Panes)));
+    assert_eq!(focus.current(), None);
+    assert_eq!(other.current().unwrap().conversation(), &b);
+
+    first.publish(A, 1, Some(chat_window(&a, WindowShowing::Panes)));
+    let focused_a = next_focus(&focus, None).await.unwrap();
+    assert_eq!(focused_a.conversation(), &a);
+    first.publish(A, 2, Some(chat_window(&b, WindowShowing::Panes)));
+    let focused_b = next_focus(&focus, Some(focused_a)).await.unwrap();
+    assert_eq!(focused_b.conversation(), &b);
+
+    first.publish(A, 3, Some(chat_window(&b, WindowShowing::Agents)));
+    assert_eq!(next_focus(&focus, Some(focused_b)).await, None);
+    first.publish(A, 4, Some(chat_window(&b, WindowShowing::Panes)));
+    let restored_b = focus.current().unwrap();
+    assert_eq!(restored_b.conversation(), &b);
+
+    let replacement = windows.open(org, principal).0;
+    replacement.publish(A, 5, Some(chat_window(&b, WindowShowing::Panes)));
+    assert_eq!(next_focus(&focus, Some(restored_b)).await, None);
+    assert!(
+        !first
+            .publish(A, 4, Some(chat_window(&a, WindowShowing::Panes)))
+            .applied
+    );
+    assert_eq!(focus.current(), None);
+
+    let newest = replacement.focus();
+    let shown_b = newest.current();
+    drop(replacement);
+    assert_eq!(next_focus(&newest, shown_b).await, None);
+    assert_eq!(other.current().unwrap().conversation(), &b);
+}
+
+#[test]
+fn an_old_focus_loses_its_lease_before_the_observer_runs() {
+    struct Notice(Arc<std::sync::atomic::AtomicBool>);
+    impl Drop for Notice {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+
+    let windows = WorkspaceWindows::new();
+    let (org, principal) = owner("owner");
+    let slot = windows.open(org.clone(), principal.clone()).0;
+    let other_slot = windows.open(org.clone(), principal.clone()).0;
+    let focus = slot.focus();
+    let a = ConversationId::new(A).unwrap();
+    let shown = chat_window(&a, WindowShowing::Panes);
+    slot.publish(A, 1, Some(shown.clone()));
+    let previous = focus.current().unwrap();
+    let retired = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stale = focus
+        .hold(&previous, || Some(Notice(retired.clone())))
+        .unwrap();
+
+    other_slot.publish(B, 1, Some(shown.clone()));
+    let other_focus = other_slot.focus();
+    let retired_other = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let other = other_focus
+        .hold(&other_focus.current().unwrap(), || {
+            Some(Notice(retired_other.clone()))
+        })
+        .unwrap();
+
+    slot.publish(A, 2, None);
+    assert!(
+        retired.load(Ordering::SeqCst),
+        "the published close released the lease before the observer or handle dropped"
+    );
+    assert!(!retired_other.load(Ordering::SeqCst));
+    slot.publish(A, 3, Some(shown.clone()));
+    let current = focus.current().unwrap();
+    assert_eq!(current.conversation(), previous.conversation());
+    assert_ne!(current, previous);
+    assert!(focus
+        .hold::<Notice>(&previous, || panic!("stale focus acquired"))
+        .is_none());
+
+    let retired_next = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let fresh = focus
+        .hold(&current, || Some(Notice(retired_next.clone())))
+        .unwrap();
+    drop(stale);
+    assert!(!retired_next.load(Ordering::SeqCst));
+    let replacement = windows.open(org, principal).0;
+    replacement.publish(A, 4, Some(shown));
+    assert!(retired_next.load(Ordering::SeqCst));
+    assert!(!retired_other.load(Ordering::SeqCst));
+    drop(fresh);
+    drop(slot);
+    drop(replacement);
+    drop(other_slot);
+    assert!(retired_other.load(Ordering::SeqCst));
+    drop(other);
+}
+
 #[test]
 fn nobody_reads_another_persons_windows() {
     let windows = WorkspaceWindows::new();
