@@ -53,23 +53,15 @@ impl TerminalHub {
         (resume.settings().enabled && resume.processes.own_uid() != 0).then(new_token)
     }
 
-    /// The record kept for `id` as it would be written now.
-    /// `generation` is the helper revision this commit stores. `None` keeps
-    /// the generation already on the file.
     pub(super) fn saved_terminal(
         &self,
         id: &str,
-        generation: Option<u64>,
+        generation: u64,
+        incoming: Option<&SavedRecord>,
     ) -> Option<SavedTerminal> {
         let hub = self.lock();
         let live = hub.terminals.iter().find(|live| live.entry.id == id)?;
-        let record = live.saved.clone()?;
-        let generation = generation.unwrap_or_else(|| {
-            self.resume
-                .as_ref()
-                .and_then(|resume| resume.file_generation(&live.entry.id))
-                .unwrap_or(0)
-        });
+        let record = incoming.or(live.saved.as_ref())?.clone();
         Some(SavedTerminal {
             id: live.entry.id.clone(),
             request_id: live.entry.request_id.clone(),
@@ -337,7 +329,7 @@ impl TerminalHub {
         sessions: Vec<crate::terminal::ipc::InventorySession>,
         omitted: Vec<String>,
     ) {
-        self.bind_inventory_rows(&sessions, &omitted);
+        self.bind_inventory_rows(&sessions, omitted);
         self.snapshot_applied
             .store(true, std::sync::atomic::Ordering::Release);
         self.reconcile_retention();
@@ -363,19 +355,22 @@ impl TerminalHub {
             resume.pending_entries()
         };
         for (id, _) in entries {
+            if self.lock().omitted.contains(&id) {
+                continue;
+            }
             let Ok(outcome) = self.apply_record(&id, super::super::record::RecordEvent::Reconcile)
             else {
                 continue;
             };
-            if let Some(super::super::record::Ask::Rename { title, generation }) = outcome.ask {
-                self.reconcile_title(&id, title, generation);
+            if matches!(outcome.ask, Some(super::super::record::Ask::Rename { .. })) {
+                self.reconcile_title(&id);
             }
         }
     }
 
     /// A title the store still owes the helper. The helper's answer is a lane
     /// input, so the wait never runs on the lane.
-    fn reconcile_title(&self, id: &str, title: String, generation: u64) {
+    fn reconcile_title(&self, id: &str) {
         if super::lane::on_this_thread() {
             let Some(me) = self.me.upgrade() else {
                 return;
@@ -383,7 +378,7 @@ impl TerminalHub {
             let id = id.to_owned();
             let started = std::thread::Builder::new()
                 .name("terminal-title".into())
-                .spawn(move || me.reconcile_title_now(&id, title, generation));
+                .spawn(move || me.reconcile_title_now(&id));
             #[cfg(test)]
             if let Ok(started) = started {
                 *self
@@ -395,10 +390,10 @@ impl TerminalHub {
             drop(started);
             return;
         }
-        self.reconcile_title_now(id, title, generation);
+        self.reconcile_title_now(id);
     }
 
-    fn reconcile_title_now(&self, id: &str, title: String, generation: u64) {
+    fn reconcile_title_now(&self, id: &str) {
         let id = id.to_owned();
         self.with_terminal_tx(&id, || {
             #[cfg(test)]
@@ -413,7 +408,16 @@ impl TerminalHub {
             let Some(engine) = &self.engine else {
                 return;
             };
-            if engine.rename_session(&id, &title).is_err() {
+            let Ok(outcome) = self.apply_record(&id, super::super::record::RecordEvent::Reconcile)
+            else {
+                return;
+            };
+            let Some(super::super::record::Ask::Rename { title, generation }) = outcome.ask else {
+                return;
+            };
+            if !matches!(engine.rename_session(&id, &title), Ok(recorded)
+                if recorded.as_ref().is_none_or(|recorded| recorded.title == title))
+            {
                 return;
             }
             let _ = self.apply_record(

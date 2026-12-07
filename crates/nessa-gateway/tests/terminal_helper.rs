@@ -2,8 +2,10 @@
 
 use nessa_gateway::terminal::ipc::{self, HelperMessage};
 use nessa_gateway::terminal::{
-    GridSize, HelperChild, HelperSpawn, HelperSpawner, OpenRequest, SupervisedEngine,
-    SystemTerminalClock, TerminalEngine, TerminalHub, TerminalKind, TerminalOwner, TerminalSignal,
+    FileResumeStore, GridSize, HelperChild, HelperSpawn, HelperSpawner, OpenRequest, PendingEntry,
+    ResumeAudit, ResumeCause, ResumeFact, ResumeParts, ResumePending, ResumeSettings, ResumeStore,
+    SupervisedEngine, SystemProcesses, SystemTerminalClock, TerminalEngine, TerminalError,
+    TerminalHub, TerminalKind, TerminalOwner, TerminalSignal,
 };
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -353,6 +355,97 @@ async fn a_restarted_gateway_adopts_the_helper_and_its_shells() {
         .parse::<i32>()
         .unwrap();
     assert_eq!(after, shells[0].1);
+}
+
+#[test]
+fn a_restart_finishes_an_unknown_close_after_resume_is_disabled() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("helper.sock");
+    let program = PathBuf::from(env!("CARGO_BIN_EXE_terminal-helper-stub"));
+    let store_path = dir.path().join("resume");
+    let store = Arc::new(FileResumeStore::new(store_path.clone()));
+    store
+        .save_settings(&ResumeSettings {
+            enabled: true,
+            rules: Vec::new(),
+        })
+        .unwrap();
+    let owner = request(dir.path(), "unused").owner;
+    let make_hub = |engine: Arc<SupervisedEngine>, store: Arc<FileResumeStore>| {
+        TerminalHub::with_resume(
+            Some(engine),
+            Arc::new(SystemTerminalClock),
+            Some(ResumeParts {
+                store,
+                processes: Arc::new(SystemProcesses),
+            }),
+        )
+    };
+    let engine = SupervisedEngine::spawn_kept(socket.clone(), program.clone());
+    let hub = make_hub(engine.clone(), store.clone());
+    let (link, signals) = hub.connect(owner.clone());
+    let closing = link
+        .open(request(dir.path(), "closing"), "/bin/sh".into())
+        .unwrap();
+    let kept = link
+        .open(request(dir.path(), "kept"), "/bin/sh".into())
+        .unwrap();
+    let shell_pid = |id: &str| {
+        std::fs::read_to_string(format!("{}.{}.pid", socket.display(), id))
+            .unwrap()
+            .trim()
+            .parse::<i32>()
+            .unwrap()
+    };
+    let closing_pid = shell_pid(&closing.id);
+    let kept_pid = shell_pid(&kept.id);
+    let helper_pid = engine.helper_process_id().unwrap();
+    let hold = socket.with_extension("hold-close");
+    std::fs::write(&hold, b"1").unwrap();
+    assert_eq!(link.close(&closing.id), Err(TerminalError::Unknown));
+    hub.set_resume_settings(&owner, ResumeSettings::default())
+        .unwrap();
+    drop(signals);
+    drop(link);
+    drop(hub);
+    drop(engine);
+    drop(store);
+    assert!(process_exists(closing_pid));
+    assert!(process_exists(kept_pid));
+
+    let reopened = Arc::new(FileResumeStore::new(store_path.clone()));
+    assert!(!reopened.settings().enabled);
+    assert!(matches!(
+        reopened.record().pending.as_slice(),
+        [PendingEntry { id, pending: ResumePending::Forget { cause: ResumeCause::Person, initiator, .. } }]
+        if id == &closing.id && initiator == "org:ada"
+    ));
+    std::fs::remove_file(hold).unwrap();
+    let engine = SupervisedEngine::spawn_kept(socket.clone(), program);
+    let hub = make_hub(engine.clone(), reopened.clone());
+    assert!(hub.restore_when_ready(Duration::from_secs(30)));
+    assert_eq!(engine.helper_process_id(), Some(helper_pid));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !reopened.record().pending.is_empty() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(reopened.record().pending.is_empty());
+    assert!(!process_exists(closing_pid));
+    assert_eq!(shell_pid(&kept.id), kept_pid);
+    assert!(process_exists(kept_pid));
+    let (link, _signals) = hub.connect(owner);
+    assert!(link.list().unwrap().iter().all(|row| row.id != closing.id));
+    let log = std::fs::read_to_string(store_path.join("audit.jsonl")).unwrap();
+    let closes: Vec<ResumeAudit> = log
+        .lines()
+        .map(|line| serde_json::from_str::<ResumeAudit>(line).unwrap())
+        .filter(|row| row.fact == ResumeFact::Close)
+        .collect();
+    assert_eq!(closes.len(), 1);
+    assert_eq!(closes[0].target, closing.id);
+    assert_eq!(closes[0].initiator, "org:ada");
+    assert_eq!(closes[0].cause, ResumeCause::Person);
+    link.close(&kept.id).unwrap();
 }
 
 #[tokio::test]

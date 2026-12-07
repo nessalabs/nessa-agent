@@ -10,7 +10,7 @@ use std::collections::{HashMap, VecDeque};
 use std::io::{BufReader, Read};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, Weak};
 
 struct Outbox {
     items: Mutex<VecDeque<Item>>,
@@ -67,6 +67,7 @@ struct Record {
     spec: StartSpec,
     life: SessionLife,
     program_status: Option<ProgramStatus>,
+    closing: Vec<(Weak<Outbox>, u64)>,
 }
 
 struct Link {
@@ -196,11 +197,15 @@ impl EngineEvents for HelperEvents {
     }
 
     fn thread_ended(&self, terminal: &str) {
-        let mut records = self
-            .records
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        records.remove(terminal);
+        let mut records = pumps(&self.records);
+        let record = records.remove(terminal);
+        if let Some(record) = record {
+            for (outbox, token) in record.closing {
+                if let Some(outbox) = outbox.upgrade() {
+                    push_closed(&outbox, terminal.to_owned(), token);
+                }
+            }
+        }
         self.send(HelperMessage::ThreadEnded {
             id: terminal.to_owned(),
         });
@@ -543,13 +548,36 @@ fn dispatch(
         }
         HelperMessage::Close { id, token } => {
             views.remove(&id);
-            let pump = pumps(sessions).remove(&id).and_then(|record| record.pump);
-            if let Some(pump) = pump {
-                pump.send(PumpCommand::Close);
-            }
-            outbox.push(Item::Control(HelperMessage::Closed { id, token }));
+            close_record(sessions, outbox, id, token);
         }
         _ => {}
+    }
+}
+
+fn push_closed(outbox: &Outbox, id: String, token: u64) {
+    outbox.push(Item::Control(HelperMessage::Closed { id, token }));
+}
+
+fn close_record(
+    sessions: &Mutex<HashMap<String, Record>>,
+    outbox: &Arc<Outbox>,
+    id: String,
+    token: u64,
+) {
+    let pump = {
+        let mut records = pumps(sessions);
+        let Some(record) = records.get_mut(&id) else {
+            push_closed(outbox, id, token);
+            return;
+        };
+        record
+            .closing
+            .retain(|(waiting, _)| waiting.strong_count() > 0);
+        record.closing.push((Arc::downgrade(outbox), token));
+        record.pump.take()
+    };
+    if let Some(pump) = pump {
+        pump.send(PumpCommand::Close);
     }
 }
 
@@ -565,6 +593,7 @@ fn begin_record(sessions: &Mutex<HashMap<String, Record>>, id: &str, spec: Start
             spec,
             life: SessionLife::Running,
             program_status: None,
+            closing: Vec::new(),
         },
     );
     true
@@ -687,6 +716,42 @@ mod record_order {
         let life = records.lock().unwrap().get("t").unwrap().life.clone();
         assert_eq!(life, SessionLife::Exited { status: Some(9) });
         assert!(records.lock().unwrap().get("t").unwrap().pump.is_some());
+    }
+
+    #[test]
+    fn a_close_stays_in_inventory_until_the_pump_ends() {
+        let records = Arc::new(Mutex::new(HashMap::new()));
+        assert!(begin_record(&records, "t", spec(None)));
+        store_pump(&records, "t", super::SessionPump::open());
+        let outbox = || {
+            Arc::new(super::Outbox {
+                items: Mutex::new(std::collections::VecDeque::new()),
+                wake: std::sync::Condvar::new(),
+            })
+        };
+        let original = outbox();
+        let replacement = outbox();
+        super::close_record(&records, &original, "t".into(), 1);
+        assert!(original.try_pop().is_none());
+        let pages = inventory(1, &records);
+        assert!(
+            matches!(&pages[0], HelperMessage::Inventory { sessions, .. } if
+            sessions.iter().any(|session| session.id == "t"))
+        );
+        let link = Arc::new(Link::new());
+        link.publish(&records, 1, replacement.clone());
+        while replacement.try_pop().is_some() {}
+        HelperEvents {
+            records: records.clone(),
+            link,
+        }
+        .thread_ended("t");
+        assert!(matches!(original.try_pop(), Some(super::Item::Control(
+            HelperMessage::Closed { id, token: 1 })) if id == "t"));
+        assert!(matches!(replacement.try_pop(), Some(super::Item::Control(
+            HelperMessage::ThreadEnded { id })) if id == "t"));
+        assert!(replacement.try_pop().is_none());
+        assert!(!records.lock().unwrap().contains_key("t"));
     }
 
     #[test]

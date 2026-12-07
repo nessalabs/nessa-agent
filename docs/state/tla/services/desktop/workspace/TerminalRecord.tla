@@ -275,17 +275,16 @@ SaveReport ==
   /\ resume' = resume
   /\ UNCHANGED <<step, bound, life, audit, noted, title, person, stop, shown, asked, accepted>>
 
-\* ResumeOff. One commit. The file is gone and no intent remains.
+\* ResumeOff. One commit. The file is gone and a pending close remains.
 \* A later save does not put the file back until resume is on again.
 ResumeOff ==
   /\ resume = "on"
   /\ resume' = "off"
   /\ file' = "absent"
-  /\ pending' = "none"
-  /\ person' = FALSE
+  /\ pending' = IF pending = "person" THEN "person" ELSE "none"
   /\ title' = "same"
   /\ asked' = FALSE
-  /\ UNCHANGED <<step, bound, life, audit, noted, stop, shown, accepted>>
+  /\ UNCHANGED <<step, bound, life, audit, noted, person, stop, shown, accepted>>
 
 \* ResumeOn. It does not create a file.
 ResumeOn ==
@@ -324,18 +323,14 @@ ReconcileEnded ==
   /\ resume' = resume
   /\ UNCHANGED <<step, bound, life, noted, title, person, shown, asked, accepted>>
 
-\* ForgetSaved. The person drops the file and the intent.
+\* ForgetSaved removes the file and preserves a pending close.
 ForgetSaved ==
   /\ step = 2
-  /\ file = "kept" \/ pending # "none"
+  /\ file = "kept"
   /\ file' = "absent"
-  /\ pending' = "none"
-  /\ person' = FALSE
+  /\ pending' = IF pending = "person" THEN "person" ELSE "none"
   /\ title' = "same"
-  /\ audit' = "person"
-  /\ stop' = "close"
-  /\ resume' = resume
-  /\ UNCHANGED <<step, bound, life, noted, shown, asked, accepted>>
+  /\ UNCHANGED <<step, bound, life, noted, person, audit, stop, resume, shown, asked, accepted>>
 
 \* RestoreFailed while a person's close is open. The file drops.
 \* The close stays.
@@ -423,8 +418,7 @@ CloseDominates ==
   person => pending \in {"person", "none"}
 
 \* A pending close becomes none only after termination evidence: an exit,
-\* a close success, or an explicit refusal. Resume off clears the witness
-\* with the file. A resume clear does not.
+\* a close success, or an explicit refusal. Retention changes preserve it.
 CloseDischargedOnlyByTermination ==
   person => pending = "person" \/ stop /= "none"
 

@@ -27,13 +27,8 @@ pub(super) struct RecordAttach {
 pub(super) struct RecordOutcome {
     pub ask: Option<Ask>,
     pub wrote_file: bool,
+    pub wrote_pending: bool,
     pub launch: bool,
-}
-
-struct Staged {
-    id: String,
-    previous: Option<SavedRecord>,
-    previous_command: Option<String>,
 }
 
 impl TerminalHub {
@@ -212,16 +207,7 @@ impl TerminalHub {
         let mut remove = Vec::new();
         let mut audits = attach.audits;
         let at_ms = self.clock.now_ms();
-        let mut staged = Vec::new();
         for (item, effects) in items.iter().zip(planned.iter()) {
-            let writes_file = effects
-                .iter()
-                .any(|effect| matches!(effect, Effect::SaveFile { .. }));
-            if writes_file {
-                if let Some(record) = &item.stage {
-                    staged.push(self.stage_saved(&item.id, record.clone()));
-                }
-            }
             for effect in effects {
                 match effect {
                     Effect::Pending(next) => match next {
@@ -241,7 +227,7 @@ impl TerminalHub {
                         let mut saved = if let Some(base) = &item.base {
                             base.clone()
                         } else {
-                            self.saved_terminal(&item.id, Some(*generation))
+                            self.saved_terminal(&item.id, *generation, item.stage.as_ref())
                                 .ok_or_else(|| {
                                     TerminalError::Storage(
                                         "saved record is not in memory".to_owned(),
@@ -287,67 +273,39 @@ impl TerminalHub {
         if !durable {
             return Ok(());
         }
-        let committed = resume.commit(ResumeWrite {
-            settings: attach.settings,
-            phase: attach.phase,
-            pending: pending_changed.then(|| Resume::pending_list(&pending)),
-            save,
-            remove,
-            audits,
-        });
-        if let Err(error) = committed {
-            for staged in staged.iter().rev() {
-                self.unstage_saved(staged);
+        resume
+            .commit(ResumeWrite {
+                settings: attach.settings,
+                phase: attach.phase,
+                pending: pending_changed.then(|| Resume::pending_list(&pending)),
+                save,
+                remove,
+                audits,
+            })
+            .map_err(TerminalError::Storage)?;
+        for (item, effects) in items.iter().zip(planned) {
+            if let Some(record) = &item.stage {
+                if effects
+                    .iter()
+                    .any(|effect| matches!(effect, Effect::SaveFile { .. }))
+                {
+                    self.publish_saved(&item.id, record);
+                }
             }
-            return Err(TerminalError::Storage(error));
         }
         Ok(())
     }
 
-    fn stage_saved(&self, id: &str, record: SavedRecord) -> Staged {
+    fn publish_saved(&self, id: &str, record: &SavedRecord) {
         let mut hub = self.lock();
         let Some(live) = hub.terminals.iter_mut().find(|live| live.entry.id == id) else {
-            return Staged {
-                id: id.to_owned(),
-                previous: None,
-                previous_command: None,
-            };
-        };
-        let previous = live.saved.clone();
-        let previous_command = live.entry.resume_command.clone();
-        live.saved = Some(record.clone());
-        let command = Some(super::super::display_command(&record.argv));
-        let announce = live.entry.resume_command != command;
-        if announce {
-            live.entry.resume_command = command;
-        }
-        let owner = live.owner.clone();
-        if announce {
-            self.announce(&mut hub, &owner);
-        }
-        Staged {
-            id: id.to_owned(),
-            previous,
-            previous_command,
-        }
-    }
-
-    fn unstage_saved(&self, staged: &Staged) {
-        let mut hub = self.lock();
-        let Some(live) = hub
-            .terminals
-            .iter_mut()
-            .find(|live| live.entry.id == staged.id)
-        else {
             return;
         };
-        live.saved = staged.previous.clone();
-        let announce = live.entry.resume_command != staged.previous_command;
-        if announce {
-            live.entry.resume_command = staged.previous_command.clone();
-        }
-        let owner = live.owner.clone();
-        if announce {
+        live.saved = Some(record.clone());
+        let command = Some(super::super::display_command(&record.argv));
+        if live.entry.resume_command != command {
+            live.entry.resume_command = command;
+            let owner = live.owner.clone();
             self.announce(&mut hub, &owner);
         }
     }
@@ -381,6 +339,9 @@ fn outcome(effects: &[Effect]) -> RecordOutcome {
         wrote_file: effects
             .iter()
             .any(|effect| matches!(effect, Effect::SaveFile { .. })),
+        wrote_pending: effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Pending(Some(_)))),
         launch: effects
             .iter()
             .any(|effect| matches!(effect, Effect::SaveFile { resumed: true, .. })),

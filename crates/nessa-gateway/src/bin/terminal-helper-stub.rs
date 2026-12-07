@@ -240,6 +240,9 @@ mod unix_stub {
                 vec![HelperMessage::Renamed { id, token, title }]
             }
             HelperMessage::Close { id, token } => {
+                if socket.with_extension("hold-close").is_file() {
+                    return Vec::new();
+                }
                 reap(guardian, shells, &id);
                 let _ = std::fs::remove_file(pid_path(socket, &id));
                 shells

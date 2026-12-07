@@ -268,11 +268,31 @@ One terminal has one intent. A close is terminal.
 | Title | Forget | Allowed. A close replaces an unresolved title. |
 | Forget | any other intent | Refused. The close stays until that close completes or is refused. |
 
+### Recovery ordering
+
+| Evidence | Gateway action |
+| --- | --- |
+| Resume is disabled or a person forgets the saved command while a close is pending | Remove the saved command and audit its removal. Keep the close and its original initiator. |
+| A complete inventory omits the description of a known session, or the gateway cannot bind a listed session | Keep the intent for the next inventory. |
+| A complete inventory confirms a pending close has no session, or reports the session exited | Settle the close with its original initiator regardless of the saved-command generation. When the saved command was already absent, audit the close itself. |
+| Resume is disabled while the gateway is adopting a helper session | Serialize the saved-command read and live-row publication with the settings commit. |
+| A title retry acquires the terminal gate after another operation | Read the current intent and file under the resume lock. Send the title only if the record still owes it. |
+| A save reports a new command | Build the candidate from the report. Publish the command to the live row after the file and audit commit. |
+| Writing or syncing the audit fails | Restore the prior audit length and the replaced files before releasing the store's write lock. Surface rollback errors together with the original error. |
+| The gateway stops before the transaction finishes | The file store restores the journal's prior file contents and audit length before serving the reopened store. |
+| A second explicit close joins an unresolved close and that attempt is refused | Keep the first attempt's intent. The refusal is evidence about the second attempt. |
+| Termination is observed and the audit commit fails | Keep the file and separately record the observed cleanup as a pending forget when the store can still write settings. Recovery retries the original cleanup and keeps its attribution. |
+| The helper link fails with a retry outstanding | The new link may retry from its own inventory. Replies from the old link cannot settle the new link's retry. |
+| A close reaches a helper pump that still owns a session | Keep the record in inventory while the pump applies the close. Acknowledge on the original socket after the pump releases its ownership. |
+| The helper acknowledges an inventory-triggered close retry | Match the close token on the current link and settle the terminal through the same lifecycle callback as thread end. |
+
+The store syncs the undo journal before changing the resume files and syncs any audit append before removing the journal. That removal commits the transaction. Rollback can be repeated if it is interrupted. This covers gateway process interruption. The adapter does not sync directory metadata for sudden power loss. If the store cannot roll back at startup, resume storage stays unavailable to that gateway instance. After storage is repaired, restarting the gateway reloads the durable settings and pending intents while the kept helper continues running its shells.
+
 ### One record step
 
 The rows above are one function, `terminal::record::step`. It takes the record and one event and returns the next record and the effects. It does no I/O, takes no lock, and reads no clock. The effects are: write the pending intent, delete the saved file, write the saved file, write an audit (fact, cause, initiator), ask the helper to rename or to close, show a title, drop the saved command from the live row, and retry a close. `TerminalHub::apply_record` is the only writer. It takes the resume lock, reads the record, calls `step`, persists the intent, the audit, and the file in one transaction, drops the lock, then shows the title, drops the saved memory, or queues the close retry. A helper ask is returned to the caller and is not run under that lock, and it is not a lane job. No other code assigns the live title, constructs a pending intent, or saves or removes a saved file. `show_title` runs only for a `ShowTitle` effect. A settings commit that changes no file and no intent is the settings write itself.
 
-A close is terminal. Title may become Forget. Forget is not replaced except by termination, a matching refusal, resume off, or the person forgetting the kept program. Termination is an exited frame, an exited inventory row, a running row the inventory dropped, the thread ending, or a close success. An unknown close or an unknown rename leaves the intent. A resume clear may drop the file and does not clear a person's close. An unsaved title changes when the helper accepts it, or when a running inventory reports a different title and no title intent is open. A saved title is committed, audited as that person, and shown in the same step that asks the helper.
+A close is terminal. Title may become Forget. Forget is not replaced except by termination or a matching refusal. Termination is an exited frame, an exited inventory row, a running row the inventory dropped, the thread ending, or a close success. An unknown close or an unknown rename leaves the intent. A resume clear may drop the file and does not clear a person's close. An unsaved title changes when the helper accepts it, or when a running inventory reports a different title and no title intent is open. A saved title is committed, audited as that person, and shown in the same step that asks the helper.
 
 | Event | When | Next | Effects |
 | --- | --- | --- | --- |
@@ -306,26 +326,25 @@ A close is terminal. Title may become Forget. Forget is not replaced except by t
 | Termination | Frozen, and the pending close is not a person's | Unchanged | None |
 | Termination | No file and no pending | Unchanged | None |
 | Termination | No file, pending is not a person's close | No intent | Clear the intent, drop the saved memory. No audit |
-| Termination | No file, pending is a person's close | No intent | Clear the intent, audit Forget as that person, drop the saved memory |
+| Termination | No file, pending is a person's close | No intent | Clear the intent, audit Close as that person, drop the saved memory |
 | Termination | A file exists | No file, no intent | Remove the file, audit Forget as that person or as the helper, drop the saved memory |
 | Resume clear | Frozen | Unchanged | None |
 | Resume clear | Pending close is a person's | File gone if it was present. That close stays | Remove the file, audit Forget as the program. Do not clear the intent |
 | Resume clear | Any other close is pending | Unchanged | None |
 | Resume clear | No file | Unchanged | None |
 | Resume clear | Otherwise | No file, no intent | Remove the file, clear the intent, audit Forget as the program, drop the saved memory |
-| Save report | Frozen, or resume is not storing, or no row | Unchanged | None |
+| Save report | Frozen, resume is not storing, or no running row | Unchanged | None |
 | Save report | Otherwise | File at the next generation. A close stays, including its generation. A title intent takes the new generation | Save the file, write that intent, audit Saved as the program |
-| Resume off | Any record this store or the live rows still name | Not storing, not retaining, no file, no intent | Remove a file that existed and audit Forget as the given cause. Drop saved memory when a row exists. One commit for every such id, with the settings |
+| Resume off | Any record this store or the live rows still name | Not storing, not retaining, no file, any pending close retained | Remove a file that existed and audit Forget as the given cause. Drop saved memory when a row exists. One commit for every such id, with the settings |
 | Resume on | Any | Storing and retaining | None from this step. The settings commit does not write a file |
 | Reconnect | A person's close is pending | Unchanged | Do not launch |
 | Reconnect | Not bringing it back, or not retaining, or no file | No file, no intent | Remove the file, clear the intent, audit Forget as reconnect |
 | Reconnect | Otherwise | File at generation 0, resumed | Save the file, keep a close or move a title intent to that generation, audit Saved as resumed, launch |
 | Restore failed | A person's close is pending | File gone if it was present. That close stays | Remove the file, audit Forget as reconnect |
 | Restore failed | Otherwise | No file, no intent | Remove the file, clear the intent, audit Forget as reconnect |
-| Forget saved | The person drops a kept program | No file, no intent | Remove the file at its generation, audit Forget as that person, drop the saved memory |
+| Forget saved | The person drops a kept program | No file, any pending close retained | Remove the file at its generation, audit Forget as that person, drop the saved memory |
 | Reconcile | Row running, a close is pending | Unchanged | Retry the close. Do not wait |
-| Reconcile | Row ended or gone, a close is pending, the file is not newer than the close | No file, no intent | Remove the file, audit Forget as that close |
-| Reconcile | Row ended or gone, a close is pending, the file is newer | That close is cleared. The file stays | Clear the matching close. No audit |
+| Reconcile | A close is pending and complete inventory confirms the row ended or is gone | No file, no intent | Apply the termination effects |
 | Reconcile | A title intent matches the file generation | Unchanged | Ask the helper to rename |
 | Reconcile | A title intent does not match, or there is no file | No title intent | Clear it |
 | Reconcile | A save intent, and the file generation has moved past it | No save intent | Clear it |

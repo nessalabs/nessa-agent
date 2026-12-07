@@ -3,6 +3,8 @@
 //! terminal holding a record, each written whole when it changes.
 use super::ResumeSettings;
 use serde::{Deserialize, Serialize};
+use std::fs::{File, OpenOptions};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -94,6 +96,7 @@ pub enum ResumeCause {
 #[serde(rename_all = "camelCase")]
 pub enum ResumeFact {
     Settings,
+    Close,
     Retention,
     Title,
     Forget,
@@ -216,16 +219,37 @@ pub trait ResumeStore: Send + Sync {
 /// Settings and records in `dir`.
 pub struct FileResumeStore {
     dir: PathBuf,
+    startup_error: Option<String>,
     /// One write at a time, so two changes never interleave a file.
     writing: Mutex<()>,
 }
 
+#[derive(Serialize, Deserialize)]
+enum ResumeFile {
+    Settings,
+    Saved(String),
+}
+
+#[derive(Serialize, Deserialize)]
+struct AuditPosition {
+    previous_len: Option<u64>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct ResumeRollback {
+    files: Vec<(ResumeFile, Option<Vec<u8>>)>,
+    audit: Option<AuditPosition>,
+}
+
 impl FileResumeStore {
     pub fn new(dir: PathBuf) -> Self {
-        Self {
+        let mut store = Self {
             dir,
+            startup_error: None,
             writing: Mutex::new(()),
-        }
+        };
+        store.startup_error = store.recover().err();
+        store
     }
 
     fn records(&self) -> PathBuf {
@@ -241,12 +265,23 @@ impl FileResumeStore {
         valid.then(|| self.records().join(format!("{id}.json")))
     }
 
-    fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), String> {
-        let _held = self
+    fn hold(&self) -> Result<std::sync::MutexGuard<'_, ()>, String> {
+        if let Some(error) = &self.startup_error {
+            return Err(error.clone());
+        }
+        let held = self
             .writing
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        self.write_unlocked(path, bytes)
+        self.recover()?;
+        Ok(held)
+    }
+
+    fn path(&self, file: &ResumeFile) -> Result<PathBuf, String> {
+        match file {
+            ResumeFile::Settings => Ok(self.dir.join("settings.json")),
+            ResumeFile::Saved(id) => self.record(id).ok_or_else(|| "invalid id".to_owned()),
+        }
     }
 
     fn write_unlocked(&self, path: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -254,20 +289,87 @@ impl FileResumeStore {
         private_dir(&self.dir)?;
         private_dir(parent)?;
         let mut file = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
-        std::io::Write::write_all(&mut file, bytes).map_err(|e| e.to_string())?;
+        file.write_all(bytes).map_err(|e| e.to_string())?;
         file.as_file().sync_all().map_err(|e| e.to_string())?;
         file.persist(path).map_err(|e| e.to_string())?;
         Ok(())
     }
 
-    fn restore_file(path: &Path, previous: &Option<Vec<u8>>) {
+    fn restore_file(&self, path: &Path, previous: &Option<Vec<u8>>) -> Result<(), String> {
+        if optional_file(std::fs::read(path))? == *previous {
+            return Ok(());
+        }
         match previous {
-            Some(bytes) => {
-                let _ = std::fs::write(path, bytes);
+            Some(bytes) => self.write_unlocked(path, bytes),
+            None => Self::remove_unlocked(path),
+        }
+    }
+
+    fn append_audit(
+        &self,
+        lines: &[u8],
+        append: impl FnOnce(&mut File, &[u8]) -> io::Result<()>,
+    ) -> Result<(), String> {
+        let mut file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.dir.join("audit.jsonl"))
+            .map_err(|error| error.to_string())?;
+        append(&mut file, lines).map_err(|error| error.to_string())
+    }
+
+    fn journal(&self) -> PathBuf {
+        self.dir.join("resume-rollback.json")
+    }
+
+    fn recover(&self) -> Result<(), String> {
+        let Some(bytes) = optional_file(std::fs::read(self.journal()))? else {
+            return Ok(());
+        };
+        let rollback = serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
+        self.rollback(&rollback)
+    }
+
+    fn rollback(&self, rollback: &ResumeRollback) -> Result<(), String> {
+        let mut errors = Vec::new();
+        if let Some(audit) = &rollback.audit {
+            errors.extend(self.restore_audit(audit).err());
+        }
+        for (file, bytes) in &rollback.files {
+            errors.extend(
+                self.path(file)
+                    .and_then(|path| self.restore_file(&path, bytes))
+                    .err(),
+            );
+        }
+        if !errors.is_empty() {
+            return Err(errors.join("; "));
+        }
+        Self::remove_unlocked(&self.journal())
+    }
+
+    fn restore_audit(&self, audit: &AuditPosition) -> Result<(), String> {
+        let path = self.dir.join("audit.jsonl");
+        match audit.previous_len {
+            Some(len) => {
+                let current = std::fs::metadata(&path)
+                    .map_err(|error| error.to_string())?
+                    .len();
+                if current == len {
+                    return Ok(());
+                }
+                if current < len {
+                    return Err("terminal audit is shorter than its rollback position".into());
+                }
+                let file = OpenOptions::new()
+                    .write(true)
+                    .open(path)
+                    .map_err(|error| error.to_string())?;
+                file.set_len(len)
+                    .and_then(|()| file.sync_all())
+                    .map_err(|error| error.to_string())
             }
-            None => {
-                let _ = std::fs::remove_file(path);
-            }
+            None => Self::remove_unlocked(&path),
         }
     }
 }
@@ -337,30 +439,46 @@ impl FileResumeStore {
 
 impl ResumeStore for FileResumeStore {
     fn settings(&self) -> ResumeSettings {
+        let Ok(_held) = self.hold().inspect_err(log_recovery_failure) else {
+            return ResumeSettings::default();
+        };
         self.read_document().settings()
     }
 
     fn record(&self) -> ResumeRecord {
+        let Ok(_held) = self.hold().inspect_err(log_recovery_failure) else {
+            return ResumeRecord::default();
+        };
         self.read_document().record()
     }
 
     fn save_settings(&self, settings: &ResumeSettings) -> Result<(), String> {
+        let _held = self.hold()?;
         let mut document = self.read_document();
         document.enabled = settings.enabled;
         document.rules = settings.rules.clone();
         let bytes = serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?;
-        self.write(&self.dir.join("settings.json"), &bytes)
+        self.write_unlocked(&self.dir.join("settings.json"), &bytes)
     }
 
     fn saved(&self) -> Vec<SavedTerminal> {
+        let Ok(_held) = self.hold().inspect_err(log_recovery_failure) else {
+            return Vec::new();
+        };
         let Ok(entries) = std::fs::read_dir(self.records()) else {
             return Vec::new();
         };
         let mut saved: Vec<SavedTerminal> = entries
             .flatten()
-            .filter_map(|entry| std::fs::read(entry.path()).ok())
-            .filter_map(|bytes| serde_json::from_slice::<SavedTerminal>(&bytes).ok())
-            .filter(|terminal| self.record(&terminal.id).is_some())
+            .filter_map(|entry| {
+                let path = entry.path();
+                if path.extension().and_then(|extension| extension.to_str()) != Some("json") {
+                    return None;
+                }
+                let bytes = std::fs::read(&path).ok()?;
+                let terminal = serde_json::from_slice::<SavedTerminal>(&bytes).ok()?;
+                (self.record(&terminal.id).as_ref() == Some(&path)).then_some(terminal)
+            })
             .collect();
         saved.sort_by_key(|terminal| terminal.record.saved_at_ms);
         saved
@@ -369,42 +487,44 @@ impl ResumeStore for FileResumeStore {
     fn save(&self, terminal: &SavedTerminal) -> Result<(), String> {
         let path = self.record(&terminal.id).ok_or("invalid id")?;
         let bytes = serde_json::to_vec_pretty(terminal).map_err(|e| e.to_string())?;
-        self.write(&path, &bytes)
+        let _held = self.hold()?;
+        self.write_unlocked(&path, &bytes)
     }
 
     fn remove(&self, id: &str) -> Result<(), String> {
         let path = self.record(id).ok_or("invalid id")?;
-        let _held = self
-            .writing
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _held = self.hold()?;
         Self::remove_unlocked(&path)
     }
 
     fn commit(&self, write: &ResumeWrite) -> Result<(), String> {
-        let _held = self
-            .writing
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let settings_path = self.dir.join("settings.json");
-        let previous_settings = std::fs::read(&settings_path).ok();
-        let mut replaced = Vec::new();
-        for saved in &write.save {
-            let path = self.record(&saved.id).ok_or("invalid id")?;
-            replaced.push((path.clone(), std::fs::read(&path).ok()));
-        }
-        for id in &write.remove {
-            let path = self.record(id).ok_or("invalid id")?;
-            if !replaced.iter().any(|(held, _)| held == &path) {
-                replaced.push((path.clone(), std::fs::read(&path).ok()));
-            }
-        }
-        let rollback = |settings: &Option<Vec<u8>>, files: &[(PathBuf, Option<Vec<u8>>)]| {
-            Self::restore_file(&settings_path, settings);
-            for (path, previous) in files {
-                Self::restore_file(path, previous);
-            }
-        };
+        self.commit_with_audit(write, |file, lines| {
+            file.write_all(lines)?;
+            file.sync_all()
+        })
+    }
+}
+
+fn optional_file<T>(result: io::Result<T>) -> Result<Option<T>, String> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+fn log_recovery_failure(error: &String) {
+    tracing::error!(target: "nessa::terminal", %error, "terminal resume transaction recovery failed");
+}
+
+impl FileResumeStore {
+    fn commit_with_audit(
+        &self,
+        write: &ResumeWrite,
+        append: impl FnOnce(&mut File, &[u8]) -> io::Result<()>,
+    ) -> Result<(), String> {
+        let _held = self.hold()?;
+        let mut updates = Vec::new();
         if write.settings.is_some() || write.phase.is_some() || write.pending.is_some() {
             let mut document = self.read_document();
             if let Some(settings) = &write.settings {
@@ -418,51 +538,69 @@ impl ResumeStore for FileResumeStore {
                 document.pending = pending.clone();
             }
             let bytes = serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?;
-            if let Err(error) = self.write_unlocked(&settings_path, &bytes) {
-                rollback(&previous_settings, &replaced);
-                return Err(error);
-            }
+            updates.push((ResumeFile::Settings, Some(bytes)));
         }
         for saved in &write.save {
-            let path = self.record(&saved.id).ok_or("invalid id")?;
             let bytes = serde_json::to_vec_pretty(saved).map_err(|e| e.to_string())?;
-            if let Err(error) = self.write_unlocked(&path, &bytes) {
-                rollback(&previous_settings, &replaced);
-                return Err(error);
-            }
+            updates.push((ResumeFile::Saved(saved.id.clone()), Some(bytes)));
         }
         for id in &write.remove {
-            let path = self.record(id).ok_or("invalid id")?;
-            if let Err(error) = Self::remove_unlocked(&path) {
-                rollback(&previous_settings, &replaced);
-                return Err(error);
-            }
+            updates.push((ResumeFile::Saved(id.clone()), None));
         }
         let mut lines = Vec::new();
         for audit in &write.audits {
-            let mut line = serde_json::to_vec(audit).map_err(|e| e.to_string())?;
-            line.push(b'\n');
-            lines.extend(line);
+            serde_json::to_writer(&mut lines, audit).map_err(|e| e.to_string())?;
+            lines.push(b'\n');
         }
-        let audit_path = self.dir.join("audit.jsonl");
-        if let Err(error) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&audit_path)
-            .and_then(|mut file| {
-                use std::io::Write;
-                file.write_all(&lines)?;
-                file.sync_all()
+        if updates.is_empty() && lines.is_empty() {
+            return Ok(());
+        }
+        let paths = updates
+            .iter()
+            .map(|(file, _)| self.path(file))
+            .collect::<Result<Vec<_>, _>>()?;
+        let audit = if lines.is_empty() {
+            None
+        } else {
+            let metadata = optional_file(std::fs::metadata(self.dir.join("audit.jsonl")))?;
+            if metadata
+                .as_ref()
+                .is_some_and(|metadata| !metadata.is_file())
+            {
+                return Err("terminal audit path is not a file".into());
+            }
+            Some(AuditPosition {
+                previous_len: metadata.map(|metadata| metadata.len()),
             })
-        {
-            rollback(&previous_settings, &replaced);
-            return Err(error.to_string());
-        }
-        Ok(())
-    }
-}
+        };
+        let (files, new_bytes) = updates.into_iter().unzip::<_, _, Vec<_>, Vec<_>>();
+        let files = files
+            .into_iter()
+            .zip(&paths)
+            .map(|(file, path)| optional_file(std::fs::read(path)).map(|bytes| (file, bytes)))
+            .collect::<Result<Vec<_>, _>>()?;
+        let rollback = ResumeRollback { files, audit };
+        let journal = serde_json::to_vec(&rollback).map_err(|error| error.to_string())?;
+        self.write_unlocked(&self.journal(), &journal)?;
 
-impl FileResumeStore {
+        let result: Result<(), String> = (|| {
+            for (path, contents) in paths.iter().zip(new_bytes) {
+                match contents {
+                    Some(bytes) => self.write_unlocked(path, &bytes)?,
+                    None => Self::remove_unlocked(path)?,
+                }
+            }
+            if !lines.is_empty() {
+                self.append_audit(&lines, append)?;
+            }
+            Self::remove_unlocked(&self.journal())
+        })();
+        result.map_err(|error| match self.rollback(&rollback) {
+            Ok(()) => error,
+            Err(rollback) => format!("{error}; rollback failed: {rollback}"),
+        })
+    }
+
     fn remove_unlocked(path: &Path) -> Result<(), String> {
         match std::fs::remove_file(path) {
             Ok(()) => Ok(()),
@@ -681,6 +819,124 @@ mod tests {
             assert_eq!(mode(&dir.path().join("terminals/saved/t_2.json")), 0o600);
             assert_eq!(mode(&dir.path().join("terminals/settings.json")), 0o600);
         }
+    }
+
+    #[test]
+    fn a_failed_audit_append_restores_files_and_the_previous_log() {
+        for failure in ["partial write", "sync", "interrupted"] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = FileResumeStore::new(dir.path().to_owned());
+            let settings = ResumeSettings {
+                enabled: true,
+                rules: Vec::new(),
+            };
+            store.save_settings(&settings).unwrap();
+            let saved = terminal("t_1");
+            store.save(&saved).unwrap();
+            let audit = ResumeAudit {
+                at_ms: 1,
+                fact: ResumeFact::Forget,
+                target: saved.id.clone(),
+                before: "saved".into(),
+                after: "gone".into(),
+                cause: ResumeCause::Person,
+                initiator: "org:ana".into(),
+            };
+            let audit_path = dir.path().join("audit.jsonl");
+            let original = ResumeAudit {
+                fact: ResumeFact::Saved,
+                ..audit.clone()
+            };
+            let mut before = serde_json::to_vec(&original).unwrap();
+            before.push(b'\n');
+            std::fs::write(&audit_path, &before).unwrap();
+            let write = ResumeWrite {
+                settings: Some(ResumeSettings::default()),
+                phase: Some(ResumePhase::Off),
+                pending: None,
+                save: Vec::new(),
+                remove: vec![saved.id.clone()],
+                audits: vec![audit.clone()],
+            };
+            let result = std::panic::catch_unwind(|| {
+                store.commit_with_audit(&write, |file, lines| {
+                    let written = if failure == "sync" { lines.len() } else { 8 };
+                    file.write_all(&lines[..written])?;
+                    assert_ne!(failure, "interrupted", "interrupted transaction");
+                    Err(io::Error::other("injected audit failure"))
+                })
+            });
+            if failure == "interrupted" {
+                assert!(result.is_err());
+                assert!(store.journal().exists());
+            } else {
+                assert_eq!(result.unwrap(), Err("injected audit failure".into()));
+            }
+            drop(store);
+            let reopened = FileResumeStore::new(dir.path().to_owned());
+            assert_eq!(reopened.settings(), settings);
+            assert!(!reopened.journal().exists());
+            assert_eq!(reopened.saved(), vec![saved]);
+            assert_eq!(std::fs::read(&audit_path).unwrap(), before);
+            reopened.commit(&write).unwrap();
+            let log = std::fs::read_to_string(audit_path).unwrap();
+            let rows: Vec<ResumeAudit> = log
+                .lines()
+                .map(|line| serde_json::from_str(line).unwrap())
+                .collect();
+            assert_eq!(rows, vec![original, audit]);
+            assert!(reopened.saved().is_empty());
+            assert!(!reopened.settings().enabled);
+        }
+    }
+
+    #[test]
+    fn an_unrecoverable_startup_snapshot_stays_unavailable_until_reopened() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = FileResumeStore::new(dir.path().to_owned());
+        let settings = ResumeSettings {
+            enabled: true,
+            rules: Vec::new(),
+        };
+        store.save_settings(&settings).unwrap();
+        let path = dir.path().join("audit.jsonl");
+        let original = b"original evidence\n";
+        std::fs::write(&path, original).unwrap();
+        let rollback = ResumeRollback {
+            files: Vec::new(),
+            audit: Some(AuditPosition {
+                previous_len: Some(original.len() as u64),
+            }),
+        };
+        std::fs::write(store.journal(), serde_json::to_vec(&rollback).unwrap()).unwrap();
+        std::fs::write(&path, b"short").unwrap();
+        drop(store);
+
+        let blocked = FileResumeStore::new(dir.path().to_owned());
+        assert!(!blocked.settings().enabled);
+        std::fs::write(&path, original).unwrap();
+        assert!(blocked.save_settings(&ResumeSettings::default()).is_err());
+        assert!(blocked.journal().exists());
+        assert_eq!(
+            FileResumeStore::new(dir.path().to_owned()).settings(),
+            settings
+        );
+    }
+
+    #[test]
+    fn opening_the_store_ignores_an_unpublished_saved_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = FileResumeStore::new(dir.path().to_owned());
+        let committed = terminal("t_1");
+        store.save(&committed).unwrap();
+        let uncommitted = terminal("t_2");
+        std::fs::write(
+            dir.path().join("saved/.tmpInterrupted"),
+            serde_json::to_vec(&uncommitted).unwrap(),
+        )
+        .unwrap();
+        let reopened = FileResumeStore::new(dir.path().to_owned());
+        assert_eq!(reopened.saved(), vec![committed]);
     }
 
     #[test]

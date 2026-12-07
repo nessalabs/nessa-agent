@@ -80,6 +80,7 @@ pub(crate) enum RecordEvent {
     },
     Exited,
     ThreadEnded,
+    DeferTermination,
     ResumeClear,
     SaveReport,
     ResumeOff {
@@ -152,6 +153,7 @@ pub(crate) fn step(state: &RecordState, event: &RecordEvent) -> Step {
         RecordEvent::CloseAck { outcome, initiator } => close_ack(state, *outcome, initiator),
         RecordEvent::Exited => finish_life(state, false),
         RecordEvent::ThreadEnded => finish_life(state, true),
+        RecordEvent::DeferTermination => defer_termination(state),
         RecordEvent::ResumeClear => resume_clear(state),
         RecordEvent::SaveReport => save_report(state),
         RecordEvent::ResumeOff { initiator, cause } => resume_off(state, initiator, *cause),
@@ -381,6 +383,23 @@ fn finish_life(state: &RecordState, remove_row: bool) -> Step {
     }
 }
 
+fn defer_termination(state: &RecordState) -> Step {
+    let Some(file) = &state.file else {
+        return same(state);
+    };
+    if state.retention.frozen || matches!(state.pending, Some(ResumePending::Forget { .. })) {
+        return same(state);
+    }
+    let pending = ResumePending::Forget {
+        generation: file.generation,
+        cause: ResumeCause::Helper,
+        initiator: "gateway".into(),
+    };
+    let mut deferred = state.clone();
+    deferred.pending = Some(pending.clone());
+    next(deferred, vec![Effect::Pending(Some(pending))])
+}
+
 fn discharge(state: &RecordState) -> Step {
     let person = match &state.pending {
         Some(ResumePending::Forget {
@@ -403,7 +422,7 @@ fn discharge(state: &RecordState) -> Step {
         }
         let audit_effect = person
             .is_some()
-            .then(|| audit(ResumeFact::Forget, cause, &initiator, "saved", "gone"));
+            .then(|| audit(ResumeFact::Close, cause, &initiator, "pending", "confirmed"));
         return clear_pending(state, audit_effect, true);
     }
     forget_now(state, cause, &initiator, true)
@@ -466,6 +485,9 @@ fn save_report(state: &RecordState) -> Step {
     let Some(row) = &state.row else {
         return same(state);
     };
+    if row.ended {
+        return same(state);
+    }
     let generation = state
         .file
         .as_ref()
@@ -530,7 +552,9 @@ fn resume_off(state: &RecordState, initiator: &str, cause: ResumeCause) -> Step 
     disabled.retention.stores_saves = false;
     disabled.retention.retained = false;
     disabled.file = None;
-    disabled.pending = None;
+    if !matches!(state.pending, Some(ResumePending::Forget { .. })) {
+        disabled.pending = None;
+    }
     if let Some(row) = disabled.row.as_mut() {
         row.saved_memory = false;
     }
@@ -539,7 +563,7 @@ fn resume_off(state: &RecordState, initiator: &str, cause: ResumeCause) -> Step 
         effects.push(Effect::RemoveFile);
         effects.push(audit(ResumeFact::Forget, cause, initiator, "saved", "gone"));
     }
-    if state.pending.is_some() {
+    if state.pending != disabled.pending {
         effects.push(Effect::Pending(None));
     }
     if state.row.is_some() {
@@ -557,13 +581,7 @@ fn resume_on(state: &RecordState) -> Step {
 }
 
 fn reconnect(state: &RecordState, bring_back: bool) -> Step {
-    if matches!(
-        &state.pending,
-        Some(ResumePending::Forget {
-            cause: ResumeCause::Person,
-            ..
-        })
-    ) {
+    if matches!(state.pending, Some(ResumePending::Forget { .. })) {
         return same(state);
     }
     if !bring_back || !state.retention.retained || state.file.is_none() {
@@ -606,6 +624,9 @@ fn forget_saved(state: &RecordState, initiator: &str) -> Step {
     let Some(file) = &state.file else {
         return same(state);
     };
+    if matches!(state.pending, Some(ResumePending::Forget { .. })) {
+        return drop_file_keep_pending(state, ResumeCause::Person, initiator, true);
+    }
     forget_at(state, file.generation, ResumeCause::Person, initiator, true)
 }
 
@@ -620,7 +641,10 @@ fn reconcile(state: &RecordState) -> Step {
             if running {
                 return next(state.clone(), vec![Effect::RetryClose]);
             }
-            forget_at(state, *generation, *cause, initiator, false)
+            if *cause == ResumeCause::Person {
+                return discharge(state);
+            }
+            forget_at(state, *generation, *cause, initiator, true)
         }
         Some(ResumePending::Title { generation }) => match &state.file {
             Some(file) if file.generation == *generation => {
@@ -1048,7 +1072,7 @@ mod tests {
                 retry_close: true,
             },
             Golden {
-                name: "resume off removes the file and the intent",
+                name: "resume off removes the file and retains a pending close",
                 state: with_pending(running_saved(), person_close(1)),
                 event: RecordEvent::ResumeOff {
                     initiator: "org:ana".into(),
@@ -1057,9 +1081,29 @@ mod tests {
                 closing: false,
                 title: Some("old"),
                 file: Some(None),
-                pending_kind: Some(PendingKind::None),
+                pending_kind: Some(PendingKind::Person),
                 ask: None,
                 person_audit: true,
+                retry_close: false,
+            },
+            Golden {
+                name: "a late save after exit cannot recreate the record",
+                state: RecordState {
+                    row: Some(RowState {
+                        ended: true,
+                        ..row("old")
+                    }),
+                    file: None,
+                    pending: None,
+                    retention: retention_on(),
+                },
+                event: RecordEvent::SaveReport,
+                closing: false,
+                title: Some("old"),
+                file: Some(None),
+                pending_kind: Some(PendingKind::None),
+                ask: None,
+                person_audit: false,
                 retry_close: false,
             },
             Golden {
@@ -1337,7 +1381,6 @@ mod tests {
                 }) => held == initiator,
                 _ => false,
             },
-            RecordEvent::ResumeOff { .. } | RecordEvent::ForgetSaved { .. } => true,
             RecordEvent::Reconcile => before.row.as_ref().is_none_or(|row| row.ended),
             _ => false,
         }

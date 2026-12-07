@@ -786,6 +786,18 @@ export const probes = [
         '/\\ file\' = "absent"\n  /\\ pending\' = "none"\n  /\\ UNCHANGED <<step, bound, life, audit, noted, title, person, stop, shown, asked, accepted>>',
       ),
   },
+  ...["ResumeOff", "ForgetSaved"].map((action) => ({
+    document: "desktop-terminal-record",
+    name: action + " discharges a pending close",
+    expectedRules: ["CloseDischargedOnlyByTermination"],
+    mutate: (spec) =>
+      spec.replace(
+        new RegExp(
+          `(${action} ==[\\s\\S]*?pending' = )IF pending = "person" THEN "person" ELSE "none"`,
+        ),
+        '$1"none"',
+      ),
+  })),
   {
     document: "desktop-terminal-record",
     name: "Owe a title without the person's audit",

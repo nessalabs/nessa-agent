@@ -60,7 +60,7 @@ struct OpenWait {
 
 struct ControlWait {
     token: u64,
-    wait: Arc<OpenWait>,
+    wait: Option<Arc<OpenWait>>,
 }
 
 impl OpenWait {
@@ -574,21 +574,28 @@ impl TerminalEngine for SupervisedEngine {
     }
 
     fn retry_close(&self, id: &str) {
-        let queued = {
-            let state = self.supervisor.lock();
-            let Some(writer) = state.writer.clone() else {
-                return;
-            };
-            let token = self.supervisor.allocate_token();
-            writer.push_control(stamp(
-                HelperMessage::Close {
-                    id: id.to_owned(),
-                    token: 0,
-                },
-                token,
-            ))
+        let mut state = self.supervisor.lock();
+        let Some(writer) = state.writer.clone() else {
+            return;
         };
-        let _ = queued;
+        if state
+            .closing
+            .get(id)
+            .is_some_and(|pending| pending.iter().any(|entry| entry.wait.is_none()))
+        {
+            return;
+        }
+        let token = self.supervisor.allocate_token();
+        if writer.push_control(HelperMessage::Close {
+            id: id.to_owned(),
+            token,
+        }) {
+            state
+                .closing
+                .entry(id.to_owned())
+                .or_default()
+                .push(ControlWait { token, wait: None });
+        }
     }
 
     fn note_inventory_applied(&self) {
@@ -812,6 +819,26 @@ enum WaitOn {
 }
 
 impl State {
+    fn replace_link(&mut self) {
+        self.link = self.link.wrapping_add(1);
+        self.closing.retain(|_, queued| {
+            queued.retain(|entry| entry.wait.is_some());
+            !queued.is_empty()
+        });
+    }
+
+    fn end_session(&mut self, id: &str) -> Option<Arc<dyn EngineEvents>> {
+        if let Some(queued) = self.closing.get_mut(id) {
+            queued.retain(|entry| entry.wait.is_some());
+            if queued.is_empty() {
+                self.closing.remove(id);
+            }
+        }
+        self.inventory.retain(|session| session.id != id);
+        self.omitted.retain(|held| held != id);
+        self.sessions.remove(id).map(|session| session.events)
+    }
+
     fn waits(&mut self, wait: WaitOn) -> &mut HashMap<String, Vec<ControlWait>> {
         match wait {
             WaitOn::Close => &mut self.closing,
@@ -877,7 +904,7 @@ impl Supervisor {
                 .or_default()
                 .push(ControlWait {
                     token,
-                    wait: Arc::clone(&pending),
+                    wait: Some(Arc::clone(&pending)),
                 });
             (token, writer.push_control(stamp(message, token)))
         };
@@ -981,13 +1008,13 @@ impl Supervisor {
     fn settle_closing(&self, sessions: &[InventorySession], omitted: &[String]) {
         let gone = {
             let mut state = self.lock();
+            let gone = |id: &String| {
+                !omitted.contains(id) && !sessions.iter().any(|session| &session.id == id)
+            };
             let ids: Vec<String> = state
                 .closing
                 .keys()
-                .filter(|id| {
-                    !omitted.iter().any(|held| held == *id)
-                        && !sessions.iter().any(|session| &session.id == *id)
-                })
+                .filter(|id| gone(id))
                 .cloned()
                 .collect();
             ids.into_iter()
@@ -995,7 +1022,9 @@ impl Supervisor {
                 .collect::<Vec<_>>()
         };
         for waiter in gone.into_iter().flatten() {
-            waiter.wait.finish(Ok(()));
+            if let Some(wait) = waiter.wait {
+                wait.finish(Ok(()));
+            }
         }
     }
 
@@ -1016,7 +1045,9 @@ impl Supervisor {
             .chain(renaming.into_values().flatten())
             .chain(retaining)
         {
-            waiter.wait.finish(Err(ControlFailure::Stopped));
+            if let Some(wait) = waiter.wait {
+                wait.finish(Err(ControlFailure::Stopped));
+            }
         }
     }
 
@@ -1028,7 +1059,7 @@ impl Supervisor {
             let generation = {
                 let mut state = self.lock();
                 state.generation = state.generation.wrapping_add(1);
-                state.link = state.link.wrapping_add(1);
+                state.replace_link();
                 state.phase = Phase::Starting;
                 state.reached_ready = false;
                 state.link_dead = false;
@@ -1210,7 +1241,7 @@ impl Supervisor {
         }
         let link = {
             let mut state = self.lock();
-            state.link = state.link.wrapping_add(1);
+            state.replace_link();
             state.link_dead = false;
             state.pinned = false;
             state.phase = Phase::Starting;
@@ -1658,16 +1689,37 @@ impl Supervisor {
                 }
             }
             HelperMessage::Closed { id, token } => {
-                let waiter = take_session(&mut self.lock().closing, &id, token);
-                if let Some(waiter) = waiter {
-                    waiter.wait.finish(Ok(()));
+                let (wait, events) = {
+                    let mut state = self.lock();
+                    if state.link != link {
+                        return;
+                    }
+                    match take_session(&mut state.closing, &id, token) {
+                        Some(ControlWait {
+                            wait: Some(wait), ..
+                        }) => (Some(wait), None),
+                        Some(ControlWait { wait: None, .. }) => (None, state.end_session(&id)),
+                        None => (None, None),
+                    }
+                };
+                if let Some(wait) = wait {
+                    wait.finish(Ok(()));
+                }
+                if let Some(events) = events {
+                    events.thread_ended(&id);
                 }
             }
             HelperMessage::Renamed { id, token, title } => {
-                let waiter = take_session(&mut self.lock().renaming, &id, token);
-                if let Some(waiter) = waiter {
-                    waiter.wait.note_title(title);
-                    waiter.wait.finish(Ok(()));
+                let waiter = {
+                    let mut state = self.lock();
+                    if state.link != link {
+                        return;
+                    }
+                    take_session(&mut state.renaming, &id, token)
+                };
+                if let Some(wait) = waiter.and_then(|waiter| waiter.wait) {
+                    wait.note_title(title);
+                    wait.finish(Ok(()));
                 }
             }
             HelperMessage::Fail { id } => {
@@ -1676,9 +1728,10 @@ impl Supervisor {
             HelperMessage::ThreadEnded { id } => {
                 let events = {
                     let mut state = self.lock();
-                    state.inventory.retain(|session| session.id != id);
-                    state.omitted.retain(|held| held != &id);
-                    state.sessions.remove(&id).map(|session| session.events)
+                    if state.link != link {
+                        return;
+                    }
+                    state.end_session(&id)
                 };
                 if let Some(events) = events {
                     events.thread_ended(&id);
@@ -2014,6 +2067,69 @@ mod delivery {
             );
         }
         (engine, mailbox)
+    }
+
+    #[test]
+    fn a_retried_close_uses_one_token_and_confirms_only_on_its_link() {
+        let (engine, mailbox) = ready_session();
+        engine.retry_close("t");
+        engine.retry_close("t");
+        let HelperMessage::Close { id, token } = mailbox.recv().unwrap() else {
+            panic!("expected close");
+        };
+        let outstanding = engine.supervisor.lock().closing.get(&id).map(Vec::len);
+        assert_eq!(outstanding, Some(1));
+        engine.supervisor.on_message(
+            1,
+            HelperMessage::Closed {
+                id: id.clone(),
+                token,
+            },
+        );
+        assert!(engine.supervisor.lock().sessions.contains_key(&id));
+        engine.supervisor.on_message(
+            0,
+            HelperMessage::Closed {
+                id: id.clone(),
+                token,
+            },
+        );
+        assert!(!engine.supervisor.lock().sessions.contains_key(&id));
+        assert!(!engine.supervisor.lock().closing.contains_key(&id));
+    }
+
+    #[test]
+    fn a_retry_left_on_the_old_link_does_not_block_the_replacement() {
+        let (engine, previous) = ready_session();
+        engine.retry_close("t");
+        let HelperMessage::Close { token: old, .. } = previous.recv().unwrap() else {
+            panic!("expected close");
+        };
+        let replacement = Arc::new(Mailbox::new());
+        {
+            let mut state = engine.supervisor.lock();
+            state.replace_link();
+            state.writer = Some(replacement.clone());
+        }
+        engine.retry_close("t");
+        let new = engine.supervisor.lock().closing.get("t").unwrap()[0].token;
+        assert_ne!(old, new);
+        engine.supervisor.on_message(
+            0,
+            HelperMessage::Closed {
+                id: "t".into(),
+                token: old,
+            },
+        );
+        assert!(engine.supervisor.lock().sessions.contains_key("t"));
+        engine.supervisor.on_message(
+            1,
+            HelperMessage::Closed {
+                id: "t".into(),
+                token: new,
+            },
+        );
+        assert!(!engine.supervisor.lock().sessions.contains_key("t"));
     }
 
     #[test]

@@ -210,14 +210,6 @@ impl Resume {
         self.body().frozen = frozen;
     }
 
-    fn file_generation(&self, id: &str) -> Option<u64> {
-        self.store
-            .saved()
-            .into_iter()
-            .find(|saved| saved.id == id)
-            .map(|saved| saved.generation)
-    }
-
     fn pending_map(&self) -> HashMap<String, ResumePending> {
         self.body().pending.clone()
     }
@@ -1153,42 +1145,27 @@ impl TerminalHub {
             return false;
         };
         let omitted = facts.omitted();
-        self.adopt(sessions, omitted, false);
-        self.snapshot_applied.store(true, Ordering::Release);
+        self.finish_inventory(sessions, omitted);
         true
     }
 
-    fn adopt(&self, sessions: Vec<ipc::InventorySession>, omitted: Vec<String>, reconcile: bool) {
-        self.adopt_sessions(sessions, omitted, reconcile, true);
-    }
-
-    /// Register inventory rows without applying their resume records. The
-    /// reader does this before it handles a later exit. Resume applies after
-    /// retention, and does not mark a row running again once an exit landed.
-    fn bind_inventory_rows(&self, sessions: &[ipc::InventorySession], omitted: &[String]) {
-        self.adopt_sessions(sessions.to_vec(), omitted.to_vec(), true, false);
-    }
-
-    fn adopt_sessions(
-        &self,
-        sessions: Vec<ipc::InventorySession>,
-        omitted: Vec<String>,
-        reconcile: bool,
-        apply_resume: bool,
-    ) {
+    fn bind_inventory_rows(&self, sessions: &[ipc::InventorySession], omitted: Vec<String>) {
         let _adopt = self
             .adopt_tx
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         {
             let mut hub = self.lock();
-            hub.omitted = omitted.into_iter().collect();
+            hub.omitted = omitted
+                .into_iter()
+                .chain(sessions.iter().map(|session| session.id.clone()))
+                .collect();
         }
         let Some(facts) = self.facts.clone() else {
             return;
         };
         let events: Arc<dyn EngineEvents> = Arc::new(HubEvents(self.me.clone()));
-        for session in &sessions {
+        for session in sessions {
             let Some(identity) = session.spec.identity.clone() else {
                 continue;
             };
@@ -1198,9 +1175,6 @@ impl TerminalHub {
                 .iter()
                 .any(|live| live.entry.id == session.id)
             {
-                if reconcile && apply_resume {
-                    self.reconcile_session(session);
-                }
                 continue;
             }
             let Ok(running) = facts.bind(&session.id, Arc::clone(&events)) else {
@@ -1227,13 +1201,18 @@ impl TerminalHub {
                 principal: identity.principal.clone(),
             };
             let id = session.id.clone();
-            let kept = self.resume.as_ref().and_then(|resume| {
-                resume
-                    .store
-                    .saved()
-                    .into_iter()
-                    .find(|saved| saved.id == session.id)
-            });
+            let _retention = self.resume.as_ref().map(|resume| resume.hold());
+            let kept = self
+                .resume
+                .as_ref()
+                .filter(|resume| resume.settings().enabled)
+                .and_then(|resume| {
+                    resume
+                        .store
+                        .saved()
+                        .into_iter()
+                        .find(|saved| saved.id == session.id)
+                });
             let title = kept
                 .as_ref()
                 .map(|saved| saved.title.clone())
@@ -1279,12 +1258,14 @@ impl TerminalHub {
                     helper_title: identity.title.clone(),
                 },
             );
-            if apply_resume {
-                self.apply_resume(&id, session);
-            }
         }
-        if !reconcile {
-            return;
+        {
+            let mut hub = self.lock();
+            for session in sessions {
+                if hub.terminals.iter().any(|live| live.entry.id == session.id) {
+                    hub.omitted.remove(&session.id);
+                }
+            }
         }
         let stale: Vec<String> = {
             let hub = self.lock();
@@ -1299,9 +1280,8 @@ impl TerminalHub {
                 .collect()
         };
         for id in stale {
-            if self.take_running(&id, None).is_some() {
-                let _ = self.apply_record(&id, super::record::RecordEvent::InventoryDropped);
-            }
+            self.settle_termination(&id, super::record::RecordEvent::InventoryDropped);
+            self.take_running(&id, None);
         }
     }
 
@@ -1356,7 +1336,7 @@ impl TerminalHub {
 
     fn apply_resume(&self, id: &str, session: &ipc::InventorySession) {
         if matches!(session.life, ipc::SessionLife::Exited { .. }) {
-            let _ = self.apply_record(id, super::record::RecordEvent::InventoryExited);
+            self.settle_termination(id, super::record::RecordEvent::InventoryExited);
         }
     }
 
@@ -1418,7 +1398,7 @@ impl TerminalHub {
             self.announce(&mut hub, &owner);
         }
         drop(hub);
-        let _ = self.apply_record(terminal, super::record::RecordEvent::Exited);
+        self.settle_termination(terminal, super::record::RecordEvent::Exited);
     }
 
     fn program_status_changed(&self, terminal: &str, status: Option<ProgramStatus>) {
@@ -1664,7 +1644,7 @@ impl TerminalHub {
 
     /// The close intent, before the shell is killed. The file stays until
     /// termination.
-    fn arm_close(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
+    fn arm_close(&self, owner: &TerminalOwner, id: &str) -> Result<bool, TerminalError> {
         let owned = self
             .lock()
             .terminals
@@ -1673,13 +1653,13 @@ impl TerminalHub {
         if !owned {
             return Err(TerminalError::NotFound);
         }
-        self.apply_record(
+        let outcome = self.apply_record(
             id,
             super::record::RecordEvent::CloseRequest {
                 initiator: resume::actor(owner),
             },
         )?;
-        Ok(())
+        Ok(outcome.wrote_pending)
     }
 
     fn finish_close(
@@ -1687,13 +1667,14 @@ impl TerminalHub {
         owner: &TerminalOwner,
         id: &str,
         outcome: Result<super::SessionClose, TerminalError>,
+        armed: bool,
     ) -> Result<(), TerminalError> {
         let initiator = resume::actor(owner);
         let confirmed = match outcome {
             Ok(close) => matches!(close, super::SessionClose::Confirmed),
             Err(error) => {
                 let outcome = match error {
-                    TerminalError::Refused => Some(super::record::Ack::Refused),
+                    TerminalError::Refused if armed => Some(super::record::Ack::Refused),
                     TerminalError::Unknown => Some(super::record::Ack::Unknown),
                     _ => None,
                 };
@@ -1736,14 +1717,14 @@ impl TerminalHub {
     /// helper to end the session, then remove the row on the lane. The
     /// helper call is not a lane job: its acknowledgement is a lane input.
     fn close_in(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
-        self.arm_close(owner, id)?;
+        let armed = self.arm_close(owner, id)?;
         let outcome = match &self.engine {
             Some(engine) => engine.close_session(id),
             None => Ok(super::SessionClose::Local),
         };
         let owner = owner.clone();
         let id = id.to_owned();
-        self.on_lane(move |hub| hub.finish_close(&owner, &id, outcome))
+        self.on_lane(move |hub| hub.finish_close(&owner, &id, outcome, armed))
     }
 
     fn drop_saved_memory(&self, id: &str) {
@@ -1758,11 +1739,20 @@ impl TerminalHub {
         }
     }
 
-    fn thread_ended(&self, id: &str) {
-        if self.take_running(id, None).is_none() {
-            return;
+    fn settle_termination(&self, id: &str, event: super::record::RecordEvent) {
+        let _hold = self.resume.as_ref().map(|resume| resume.hold());
+        if let Err(error) = self.apply_record(id, event) {
+            let deferred = self.apply_record(id, super::record::RecordEvent::DeferTermination);
+            tracing::warn!(target: "nessa::terminal", terminal = id, ?error,
+                recovery_error = ?deferred.err(), "terminal termination commit failed");
         }
-        let _ = self.apply_record(id, super::record::RecordEvent::ThreadEnded);
+    }
+
+    fn thread_ended(&self, id: &str) {
+        if self.lock().terminals.iter().any(|live| live.entry.id == id) {
+            self.settle_termination(id, super::record::RecordEvent::ThreadEnded);
+            self.take_running(id, None);
+        }
     }
 
     fn take_running(&self, id: &str, owner: Option<&TerminalOwner>) -> Option<Process> {

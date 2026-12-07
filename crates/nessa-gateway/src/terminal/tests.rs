@@ -2836,10 +2836,293 @@ fn a_resume_clear_after_an_unknown_close_keeps_that_close() {
     let forget = store
         .audits()
         .into_iter()
-        .find(|audit| audit.fact == ResumeFact::Forget && audit.cause == ResumeCause::Person)
+        .find(|audit| audit.fact == ResumeFact::Close && audit.cause == ResumeCause::Person)
         .expect("person");
     assert_eq!(forget.initiator, "org:ana");
     assert_eq!(forget.target, "t_kept");
+}
+
+#[test]
+fn forgetting_a_saved_command_keeps_the_close_and_its_attribution() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(FileResumeStore::new(dir.path().to_owned()));
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    engine
+        .unknown_close
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        hub.close(&owner("ana"), "t_kept"),
+        Err(TerminalError::Unknown)
+    );
+    hub.forget_saved(&owner("ana"), "t_kept").unwrap();
+    assert!(store.saved().is_empty());
+    assert_eq!(store.record().pending.len(), 1);
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(Vec::new(), vec!["t_kept".into()]);
+    assert_eq!(store.record().pending.len(), 1);
+    hook(Vec::new(), Vec::new());
+    assert!(store.record().pending.is_empty());
+    let rows: Vec<ResumeAudit> = std::fs::read_to_string(dir.path().join("audit.jsonl"))
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let changes: Vec<_> = rows
+        .iter()
+        .filter(|audit| {
+            audit.target == "t_kept" && matches!(audit.fact, ResumeFact::Forget | ResumeFact::Close)
+        })
+        .collect();
+    assert_eq!(changes.len(), 2);
+    assert_eq!(changes[0].fact, ResumeFact::Forget);
+    assert_eq!(changes[1].fact, ResumeFact::Close);
+    assert_eq!(changes[1].cause, ResumeCause::Person);
+    assert_eq!(changes[1].initiator, "org:ana");
+}
+
+#[test]
+fn disabling_resume_preserves_an_unknown_close_in_the_file_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(FileResumeStore::new(dir.path().to_owned()));
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    engine
+        .unknown_close
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        hub.close(&owner("ana"), "t_kept"),
+        Err(TerminalError::Unknown)
+    );
+    let pending = store.record().pending;
+    hub.set_resume_settings(&owner("ana"), ResumeSettings::default())
+        .unwrap();
+    let reopened = FileResumeStore::new(dir.path().to_owned());
+    assert!(!reopened.settings().enabled);
+    assert!(reopened.saved().is_empty());
+    assert_eq!(reopened.record().pending, pending);
+    assert_eq!(reopened.record().pending.len(), 1);
+}
+
+#[test]
+fn refusing_a_later_attempt_does_not_discharge_an_unknown_close() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = unknown_person_close(store.clone());
+    engine
+        .unknown_close
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    engine
+        .refuse_close
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        hub.close(&owner("ana"), "t_kept"),
+        Err(TerminalError::Refused)
+    );
+    let inventory = engine.hook.lock().unwrap().clone().unwrap();
+    inventory(
+        vec![described("t_kept", ipc::SessionLife::Running)],
+        Vec::new(),
+    );
+    assert_eq!(engine.retried.lock().unwrap().as_slice(), ["t_kept"]);
+    engine
+        .events
+        .lock()
+        .unwrap()
+        .clone()
+        .unwrap()
+        .thread_ended("t_kept");
+    assert_eq!(person_forget(&store).initiator, "org:ana");
+    assert!(store.record().pending.is_empty());
+}
+
+#[test]
+fn restart_retries_a_natural_end_whose_audit_failed() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(FileResumeStore::new(dir.path().to_owned()));
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let audit = dir.path().join("audit.jsonl");
+    let original = dir.path().join("audit-original.jsonl");
+    std::fs::rename(&audit, &original).unwrap();
+    std::fs::create_dir(&audit).unwrap();
+    engine
+        .events
+        .lock()
+        .unwrap()
+        .clone()
+        .unwrap()
+        .thread_ended("t_kept");
+    assert!(hub.list(&owner("ana")).is_empty());
+    assert_eq!(store.saved().len(), 1);
+    assert!(matches!(
+        store.record().pending.as_slice(),
+        [PendingEntry {
+            pending: ResumePending::Forget {
+                cause: ResumeCause::Helper,
+                ..
+            },
+            ..
+        }]
+    ));
+    drop(hub);
+    drop(engine);
+
+    std::fs::remove_dir(&audit).unwrap();
+    std::fs::rename(original, &audit).unwrap();
+    let reopened = Arc::new(FileResumeStore::new(dir.path().to_owned()));
+    let next = Arc::new(FakeEngine::default());
+    let hub = TerminalHub::with_resume(
+        Some(next.clone()),
+        Arc::new(Fixed),
+        Some(ResumeParts {
+            store: reopened.clone(),
+            processes: Arc::new(OneAccount),
+        }),
+    );
+    next.hook.lock().unwrap().clone().unwrap()(Vec::new(), Vec::new());
+    assert!(reopened.record().pending.is_empty());
+    assert!(reopened.saved().is_empty());
+    assert_eq!(hub.resume_saved(&Here), 0);
+    let log = std::fs::read_to_string(audit).unwrap();
+    let forgets: Vec<ResumeAudit> = log
+        .lines()
+        .map(|line| serde_json::from_str::<ResumeAudit>(line).unwrap())
+        .filter(|row| row.fact == ResumeFact::Forget)
+        .collect();
+    assert_eq!(forgets.len(), 1);
+    assert_eq!(forgets[0].target, "t_kept");
+    assert_eq!(forgets[0].cause, ResumeCause::Helper);
+    assert_eq!(forgets[0].initiator, "gateway");
+}
+
+#[test]
+fn a_live_inventory_row_without_a_binding_blocks_saved_restore() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(FileResumeStore::new(dir.path().to_owned()));
+    store
+        .save_settings(&ResumeSettings {
+            enabled: true,
+            rules: Vec::new(),
+        })
+        .unwrap();
+    let saved = kept_nvim();
+    store.save(&saved).unwrap();
+    let mut row = described("t_kept", ipc::SessionLife::Running);
+    row.spec.identity = None;
+    let engine = Arc::new(SnapshotEngine {
+        sessions: Mutex::new(vec![row]),
+        omitted: Mutex::new(Vec::new()),
+        starts: std::sync::atomic::AtomicUsize::new(0),
+        hook: Mutex::new(None),
+        bound: Mutex::new(Vec::new()),
+        refuse_rename: std::sync::atomic::AtomicBool::new(false),
+        retain: std::sync::atomic::AtomicBool::new(true),
+    });
+    let hub = TerminalHub::with_resume(
+        Some(engine.clone()),
+        Arc::new(Fixed),
+        Some(ResumeParts {
+            store: store.clone(),
+            processes: Arc::new(OneAccount),
+        }),
+    );
+    assert!(hub.restore());
+    assert_eq!(hub.resume_saved(&Here), 0);
+    assert_eq!(engine.starts.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(store.saved(), vec![saved]);
+}
+
+#[test]
+fn an_absent_shell_settles_its_close_even_if_the_saved_generation_advanced() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(FileResumeStore::new(dir.path().to_owned()));
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    engine
+        .unknown_close
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        hub.close(&owner("ana"), "t_kept"),
+        Err(TerminalError::Unknown)
+    );
+    let events = engine.events.lock().unwrap().clone().unwrap();
+    events.resume(
+        "t_kept",
+        ResumeChange::Saved(AcceptedRecord {
+            pid: 9,
+            started: None,
+            uid: 501,
+            argv: vec!["vim".into()],
+            cwd: None,
+            owner_cwd: None,
+            time: 2,
+        }),
+        0,
+    );
+    assert!(store.saved()[0].generation > 0);
+    drop(hub);
+    drop(engine);
+
+    let reopened = Arc::new(FileResumeStore::new(dir.path().to_owned()));
+    let next = Arc::new(FakeEngine::default());
+    let hub = TerminalHub::with_resume(
+        Some(next.clone()),
+        Arc::new(Fixed),
+        Some(ResumeParts {
+            store: reopened.clone(),
+            processes: Arc::new(OneAccount),
+        }),
+    );
+    let hook = next.hook.lock().unwrap().clone().unwrap();
+    hook(Vec::new(), Vec::new());
+    assert!(reopened.record().pending.is_empty());
+    assert!(reopened.saved().is_empty());
+    assert_eq!(hub.resume_saved(&Here), 0);
+    let log = std::fs::read_to_string(dir.path().join("audit.jsonl")).unwrap();
+    let forgets: Vec<ResumeAudit> = log
+        .lines()
+        .map(|line| serde_json::from_str::<ResumeAudit>(line).unwrap())
+        .filter(|row| row.fact == ResumeFact::Forget)
+        .collect();
+    assert_eq!(forgets.len(), 1);
+    assert_eq!(forgets[0].target, "t_kept");
+    assert_eq!(forgets[0].cause, ResumeCause::Person);
+    assert_eq!(forgets[0].initiator, "org:ana");
+}
+
+#[test]
+fn a_title_retry_rechecks_the_file_after_getting_the_terminal_gate() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(FileResumeStore::new(dir.path().to_owned()));
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    engine
+        .unknown_rename
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        hub.rename(&owner("ana"), "t_kept", "logs".into()),
+        Err(TerminalError::Unknown)
+    );
+    engine
+        .unknown_rename
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let setting_hub = Arc::downgrade(&hub);
+    hub.arm_title_reconcile(Box::new(move || {
+        setting_hub
+            .upgrade()
+            .unwrap()
+            .set_resume_settings(&owner("ana"), ResumeSettings::default())
+            .unwrap();
+    }));
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(
+        vec![described("t_kept", ipc::SessionLife::Running)],
+        Vec::new(),
+    );
+    hub.finish_title_reconcile();
+    assert!(engine.renames.lock().unwrap().is_empty());
+    assert!(store.saved().is_empty());
+    assert!(store.record().pending.is_empty());
 }
 
 #[test]
@@ -2881,6 +3164,7 @@ fn a_failed_save_leaves_no_file_and_nothing_on_the_helper() {
     store
         .fail_commits
         .store(1, std::sync::atomic::Ordering::SeqCst);
+    let changes = hub.changes();
     let events = engine.events.lock().unwrap().clone().expect("started");
     events.resume(
         "t_kept",
@@ -2895,6 +3179,7 @@ fn a_failed_save_leaves_no_file_and_nothing_on_the_helper() {
         }),
         0,
     );
+    assert!(!changes.has_changed().unwrap());
     assert_eq!(store.saved()[0].record.argv, vec!["nvim".to_owned()]);
     assert!(store
         .audits()
