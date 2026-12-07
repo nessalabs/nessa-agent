@@ -9,11 +9,6 @@
 # pty-runtime's own bootstrap fetches its pinned Zig and Ghostty and checks
 # both by digest. Everything lands in .vendor/pty-runtime/<rev>, so a second
 # run with the same pin builds nothing. Prints the one line to export.
-#
-# `scripts/terminal/ghostty.sh --pin` prints only the pty-runtime rev, which
-# CI keys its .vendor/pty-runtime cache on: the build depends on that rev
-# alone, so a cache keyed on anything wider is thrown away by unrelated
-# edits and every miss fetches Ghostty's dependencies from their hosts.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
