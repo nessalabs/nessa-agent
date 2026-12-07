@@ -13,6 +13,7 @@ contract-tests = ["dep:axum"]
 async-trait = "0.1"
 axum = { version = "0.8", optional = true }
 base64 = "0.22"
+boat_client = { git = "https://github.com/nessalabs/workspace-sdk", rev = "f665dbf2972efed3d6f34518c8bd1d14554a4de4" }
 getrandom = "0.3"
 nessa-aws = { path = "../nessa-aws" }
 nessa-deployment = { path = "../nessa-deployment" }

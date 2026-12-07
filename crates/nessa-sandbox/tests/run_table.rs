@@ -1158,6 +1158,7 @@ fn a_launch_refused_on_a_healthy_link_is_sent_again_into_its_awake_instance_and_
     table.open("other", EntryKind::Task, key(1), EPOCH).unwrap();
     let mut effects = Vec::new();
     table.launch("other", launch(), 0, &mut effects).unwrap();
+    table.refreshed("other", "other", 1, &mut effects);
     table.open(RUN, EntryKind::Turn, key(1), EPOCH).unwrap();
     table.launch(RUN, launch(), 0, &mut effects).unwrap();
     table.not_sent(RUN, 10);
@@ -1179,6 +1180,57 @@ fn a_launch_refused_on_a_healthy_link_is_sent_again_into_its_awake_instance_and_
         Some(&Ended::Lost(Lost::NotSent))
     );
     assert!(table.entry("other").unwrap().ended().is_none());
+}
+
+#[test]
+fn a_task_is_launched_only_after_the_allow_set_of_its_connection_was_sent() {
+    let refreshes = |effects: &[Effect]| -> Vec<u64> {
+        effects
+            .iter()
+            .filter_map(|effect| match effect {
+                Effect::Refresh {
+                    run,
+                    execution,
+                    connection,
+                    ..
+                } if run == "task" && execution == "task" => Some(*connection),
+                _ => None,
+            })
+            .collect()
+    };
+    let mut table = adopted_table(1, &[]);
+    table.open("task", EntryKind::Task, key(1), EPOCH).unwrap();
+    let mut effects = Vec::new();
+    table.launch("task", launch(), 0, &mut effects).unwrap();
+    assert_eq!(refreshes(&effects), [1]);
+    assert!(sends(&effects).is_empty(), "the launch waits");
+    assert_eq!(table.entry("task").unwrap().phase(), &Phase::Queued);
+
+    effects.clear();
+    table.launch_queued(&key(1), &mut effects);
+    table.tick(1, &mut effects);
+    assert!(sends(&effects).is_empty());
+    assert!(refreshes(&effects).is_empty(), "asked once on a connection");
+
+    table.closed(1, 2);
+    table.hello(2, &key(1), &[], 2, &mut effects);
+    table.adopted(2, &[], &mut effects);
+    assert_eq!(refreshes(&effects), [2]);
+    assert!(sends(&effects).is_empty());
+
+    effects.clear();
+    table.refreshed("task", "task", 1, &mut effects);
+    assert!(
+        sends(&effects).is_empty(),
+        "the replaced connection's refresh launches nothing"
+    );
+    table.refresh_failed("task", "task", 2);
+    table.tick(3, &mut effects);
+    assert_eq!(refreshes(&effects), [2]);
+    effects.clear();
+    table.refreshed("task", "task", 2, &mut effects);
+    assert!(matches!(sends(&effects)[..], [(2, LeaderFrame::Launch(_))]));
+    assert_eq!(table.entry("task").unwrap().phase(), &Phase::Launching);
 }
 
 #[test]

@@ -3970,6 +3970,17 @@ impl ConversationService {
             .await
             .map_err(|_| ConversationError::Unavailable)?
     }
+    pub async fn read_granted_view(
+        &self,
+        admission: &super::GrantedConversationRead,
+    ) -> Result<(ConversationView, Option<CommittedCursor>), ConversationError> {
+        let _admission = self.admit().await?;
+        let record = admission.conversation();
+        let (mut view, cursor) = self.project_unopened(record).await?;
+        view.title = self.title(record.id()).await;
+        Ok((bound_view(view), cursor))
+    }
+
     /// A conversation nothing has open, as its committed records fold with
     /// no agent: read-only, lifecycle absent, nothing awaiting an answer.
     pub(super) async fn read_unopened(
@@ -3981,6 +3992,20 @@ impl ConversationService {
             .await?
             .ok_or(ConversationError::NotFound)?;
         self.access().admit_reader(&record, caller)?;
+        let read = self.project_unopened(&record).await?;
+        let (mut view, cursor) = self.read_only(read, &record, id, caller).await?;
+        view.capabilities.image_input = self
+            .inner
+            .attachments
+            .as_ref()
+            .is_some_and(|attachments| attachments.offers_images());
+        Ok((view, cursor))
+    }
+    async fn project_unopened(
+        &self,
+        record: &Conversation,
+    ) -> Result<(ConversationView, Option<CommittedCursor>), ConversationError> {
+        let id = record.id();
         // A view does not start an agent, but a deferred restored conversation
         // still has to be fetched before its history is read. A tombstone
         // already on the record is left alone: importing after a finished
@@ -3994,7 +4019,7 @@ impl ConversationService {
             approval_mode: record.approval_mode(),
         });
         if let Some(effect) = self
-            .confirmed_model_effect(&record, committed.snapshot())
+            .confirmed_model_effect(record, committed.snapshot())
             .await?
         {
             projection.model_selection(
@@ -4003,16 +4028,7 @@ impl ConversationService {
                 effect,
             );
         }
-        let read = (projection.read(), projection.committed_cursor());
-        let (mut view, cursor) = self.read_only(read, &record, id, caller).await?;
-        // A message opens it again, so images may be sent if this gateway
-        // takes them; an agent that does not is refused at submission.
-        view.capabilities.image_input = self
-            .inner
-            .attachments
-            .as_ref()
-            .is_some_and(|attachments| attachments.offers_images());
-        Ok((view, cursor))
+        Ok((projection.read(), projection.committed_cursor()))
     }
     /// What came before `before` in `id`'s committed history — after
     /// `after`, when given — for a reader scrolling back past what its view

@@ -92,6 +92,7 @@ import type {
  * ```
  */
 import { gatewayAgentInstallations } from "../onboarding/adapters/agent-installations"
+import { learnAgentsFrom } from "../onboarding/adapters/agents"
 import type { AgentInstallations } from "../onboarding/application/agent-installations"
 import type { AgentsApi, AttachmentApi, McpAppsApi, OrgApi } from "@nessa/client"
 import {
@@ -366,6 +367,7 @@ export function createDesktopDependencies(
     options.workspace === undefined && gateway
       ? gatewayWorkspace(gateway, { now, after }, widgets, apps, options.reviewNotices)
       : undefined
+  if (source) learnAgentsFrom((listener) => source.followClient(listener))
   const localChannels = source
     ? channelGateway({ connected: () => source.connected() })
     : undefined

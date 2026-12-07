@@ -26,6 +26,8 @@ model:
       attached to or taken off that profile."
     Bind: "A turn is bound to the run. The run table owes it a derivation and holds
       its input."
+    Skip: "The connection's policy came from what a derivation would read now:
+      nothing is derived or sent and the turn may send."
     Ask: "The gateway starts the owed derivation: it takes the connection's next
       revision and reads what the chat reaches now."
     Land: "The derivation lands: on its own connection and newer than its policy it
@@ -38,10 +40,10 @@ model:
       policy or with none; the bound turn's input waits for a refresh on it."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-06T19:25:59.863Z
+  date: 2026-12-06T20:43:00.804Z
   config: tla/services/gateway/SandboxEgressRefresh.cfg
-  modelDigest: c40d233833e789334664d4cb9b213e1b97abd2196b500fa993504d235cb21a97
-  states: 505
+  modelDigest: 53054956d424510d6d8acfa7ad29f1fd8eeae0c98329c51b21582f87f8d4b929
+  states: 690
   held:
     - TypeOK
     - InputAfterItsPolicy
@@ -101,9 +103,18 @@ Who owns each fact:
   connection can start with nothing allowed (its admission was overtaken by
   a newer derivation) and the hub repairs that on its own time.
 
-The hub derives only when the chat's hosts are not the ones the connection's
-policy was derived from. Every derivation records one decision per host, and
-most turns change nothing.
+The hub derives only when a derivation would read something else than the
+connection's policy was derived from. A reading is every candidate host with
+the policy's answer for it (allowed or forbidden, and by which policies), so
+it moves when the profile, a connector, the chat's owner or the policy
+itself moves. A reading records nothing and allows nothing; every derivation
+records one decision per host, and most turns change nothing.
+
+A background task has no turn bound to it. Its launch is what waits: the
+table keeps a task queued until the refresh for the connection it is
+adopted on was sent, so a task that clones from a connector's host starts
+behind a policy that names it. In the model a task is a turn whose input is
+its launch.
 
 Stand-in channels do not wait for the refresh, as they do not wait for a
 token to be revoked ([sandbox-mcp-channels](sandbox-mcp-channels.md)): they
@@ -124,7 +135,8 @@ Rules the model checks:
 
 - `crates/nessa-sandbox/tests/run_table.rs`: a bound turn's input waits for
   its refresh, a refresh for an earlier turn does not release a later one, a
-  failed refresh is asked again on the next tick, and a refresh answered
+  failed refresh is asked again on the next tick, a task is launched only
+  after its refresh, and a refresh answered
   for a replaced connection releases nothing while a new adoption makes even
   a released turn wait again.
 - `crates/nessa-gateway/tests/sandbox_runner/hub.rs`: a chat whose hosts
@@ -146,6 +158,7 @@ Rules the model checks:
 | Send a derivation whatever revision the connection holds | `PolicyNeverGoesBack` |
 | Send a derivation started for an earlier connection | `PolicyNeverGoesBack` |
 | Keep a turn released when its runner is adopted on a new connection | `InputAfterItsPolicy` |
+| Skip a refresh by comparing less than a derivation reads | `InputAfterItsPolicy` |
 | Witness: a second turn's input is sent | `Witness` |
 | Witness: a refresh is asked again after a dropped connection | `Witness` |
 
@@ -163,13 +176,13 @@ defence is in the model and that the control removes the defence.
 | `Bind`: a new turn is bound while an earlier turn's refresh is on its way | `ForItsTurn` | Let any landed refresh release the turn that waits | `InputAfterItsPolicy` |
 | `Land`: two derivations land out of order | `DropStale` | Send a derivation whatever revision the connection holds | `PolicyNeverGoesBack` |
 | `Drop`: a derivation lands after its connection was replaced | `OwnConnection` | Send a derivation started for an earlier connection | `PolicyNeverGoesBack` |
+| `Change`: the policy's answer changes while the hosts stay the same | `CompareAll` | Skip a refresh by comparing less than a derivation reads | `InputAfterItsPolicy` |
 | `Adopt`: a replacement connection starts with nothing allowed while the turn's input is sent again | `Rearm` | Keep a turn released when its runner is adopted on a new connection | `InputAfterItsPolicy` |
 
 ## What the model leaves out
 
 What the allow set holds and how each host is decided and recorded (Cedar
 `sandbox.egress`, contracts §11.2). The command epoch and the run's other
-holds ([sandbox-runs](sandbox-runs.md), turn tokens). A change of the
-`sandbox.egress` policy alone, with the same hosts: it reaches the runner at
-the next admission, as before. Tasks, which have no turn and start behind the
-policy on the connection.
+holds ([sandbox-runs](sandbox-runs.md), turn tokens). A task
+already running when its connection is replaced: its process is not held
+while the hub repairs the new connection's policy.

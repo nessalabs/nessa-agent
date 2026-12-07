@@ -89,11 +89,18 @@ pub enum TaskCause {
     Interrupted,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TaskPlace {
+    Local,
+    Sandbox,
+}
+
 /// Actual process evidence, separate from why the application stopped waiting.
 /// A nonzero exit is a command failure; missing cleanup is not confirmed release.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TaskOutcome {
     pub cause: TaskCause,
+    pub ran_in: TaskPlace,
     pub scope: Option<u64>,
     pub process: Option<u64>,
     pub os_pid: Option<u32>,
@@ -112,6 +119,7 @@ impl TaskOutcome {
     pub fn not_started() -> Self {
         TaskOutcome {
             cause: TaskCause::SpawnFailed,
+            ran_in: TaskPlace::Local,
             scope: None,
             process: None,
             os_pid: None,
@@ -139,6 +147,9 @@ impl TaskOutcome {
                 && !self.cleanup_verified
                 && !self.output_complete;
         }
+        if self.ran_in == TaskPlace::Sandbox {
+            return self.scope.is_none() && self.process.is_none() && self.os_pid.is_none();
+        }
         (self.process.is_none() || self.scope.is_some())
             && (self.os_pid.is_none() || self.process.is_some())
             && (self.cause != TaskCause::Exited || self.process.is_some())
@@ -154,7 +165,7 @@ impl TaskOutcome {
 
     pub fn interrupted() -> Self {
         Self {
-            cause: TaskCause::Interrupted, scope: None, process: None, os_pid: None,
+            cause: TaskCause::Interrupted, ran_in: TaskPlace::Local, scope: None, process: None, os_pid: None,
             exit_code: None, signal: None, cleanup_verified: false,
             stdout: String::new(), stderr: String::new(), omitted_bytes: 0,
             output_complete: false,

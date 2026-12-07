@@ -1,5 +1,6 @@
 //! What a terminal is to the hub: its owner, size, kind, list entry, end,
 //! errors, and the signals and commands that move between the hub and views.
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tokio::sync::mpsc;
 
@@ -19,7 +20,7 @@ pub struct TerminalOwner {
 }
 
 /// A grid size, in cells.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GridSize {
     pub cols: u16,
     pub rows: u16,
@@ -39,7 +40,7 @@ impl GridSize {
 }
 
 /// What a terminal was started for.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TerminalKind {
     /// A shell, from ⌘J.
     Shell,
@@ -47,8 +48,21 @@ pub enum TerminalKind {
     Run { command: String },
 }
 
+/// Who opened a session, so a later server can show the same row.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionIdentity {
+    pub organization: String,
+    pub principal: String,
+    pub request_id: String,
+    pub title: String,
+    pub channel_id: Option<String>,
+    pub conversation_id: Option<String>,
+    pub runs_on: String,
+    pub started_at_ms: u64,
+}
+
 /// What to start, once the place is resolved.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StartSpec {
     pub folder: PathBuf,
     pub shell: PathBuf,
@@ -59,10 +73,13 @@ pub struct StartSpec {
     pub resume_token: Option<String>,
     /// A program a restart brings back: the shell starts, then runs it.
     pub resume: Option<ResumeStart>,
+    /// Set when the hub opens the session. Absent on a spec built for a test frame.
+    #[serde(default)]
+    pub identity: Option<SessionIdentity>,
 }
 
 /// A saved command a restart runs again in its terminal.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResumeStart {
     /// The program, then its arguments, each passed as one argument.
     pub argv: Vec<String>,
@@ -173,6 +190,12 @@ pub enum TerminalError {
     Spawn(String),
     /// A kept program's file could not be changed.
     Storage(String),
+    /// The helper refused the change, or the wait ended while it was still there.
+    Refused,
+    /// A close is unresolved, so this change does not replace it.
+    Closing,
+    /// The helper went away after the change was sent. Whether it landed is unknown.
+    Unknown,
 }
 
 /// A message for one view, as pty-runtime's client protocol JSON text.

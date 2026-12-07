@@ -142,9 +142,11 @@ The page tests in `src/desktop/usage/ui/usage-ui.test.tsx` and
 the reread after a refusal and the member's view. Stress step `usageTab`
 sets and removes limits from the window against a real gateway.
 
-The chat line for a turn ended by a limit (`CostLimitLine`) is built and
-tested but not yet shown in a chat: `ConversationMessage.budgetExhausted` is
-still pending wire.
+A turn the gateway ended as `budgetExhausted` ends on one line in the chat
+("This team reached its cost limit.") in place of its Failed mark and its
+Send again, with Change limit only when the window may open Usage & limits.
+`turn-outcomes.mjs` checks it in the browser and stress step
+`budgetExhausted` checks it against a real gateway.
 
 ## Model coverage
 

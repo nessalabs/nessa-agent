@@ -1,3 +1,4 @@
+use super::named;
 use crate::agents::launch::{BundledAdapter, LaunchFacts, TerminalProgram};
 use crate::agents::{AccountKind, AgentCredentialKind, AgentDescriptor, Credential};
 
@@ -6,48 +7,48 @@ use crate::agents::{AccountKind, AgentCredentialKind, AgentDescriptor, Credentia
 /// values (design/features/agents/agent-descriptors.md, AGENT-002). Its
 /// program is the scripted ACP agent.
 pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
-    name: "quokka",
-    display_name: "Quokka",
-    provider_name: "quokka-acp",
+    name: named("quokka"),
+    display_name: named("Quokka"),
+    provider_name: named("quokka-acp"),
     needs_sign_in: true,
     account_kinds: &[AccountKind::Default, AccountKind::Folder],
     credential: Credential::Kept {
-        environment: &[("QUOKKA_TOKEN", AgentCredentialKind::OAuthToken)],
+        environment: &[(named("QUOKKA_TOKEN"), AgentCredentialKind::OAuthToken)],
     },
-    mock_command: Some("mock-quokka"),
+    mock_command: Some(named("mock-quokka")),
     native_hooks: false,
     asks_before_every_tool: true,
     asks_before_every_command: true,
-    terminal_sign_in: "quokka sign-in",
-    catalog_provider: "quokka-models",
+    terminal_sign_in: named("quokka sign-in"),
+    catalog_provider: named("quokka-models"),
     reports_usage_limits: false,
     offered_at_setup: true,
     launch: LaunchFacts {
-        inherited_environment: &["QUOKKA_HOME"],
-        ambient_credential: &["QUOKKA_KEY"],
+        inherited_environment: &[named("QUOKKA_HOME")],
+        ambient_credential: &[named("QUOKKA_KEY")],
         bundled: Some(BundledAdapter {
-            command: "node",
-            entry: "quokka-acp/scripted-agent.mjs",
-            executable_variable: "QUOKKA_EXECUTABLE",
-            default_model: "quokka-one",
+            command: named("node"),
+            entry: named("quokka-acp/scripted-agent.mjs"),
+            executable_variable: named("QUOKKA_EXECUTABLE"),
+            default_model: named("quokka-one"),
         }),
-        installed_arguments: &["serve-acp"],
+        installed_arguments: &[named("serve-acp")],
         api_key: None,
         remembers_rules: false,
-        lease_login_variables: &["QUOKKA_TOKEN"],
+        lease_login_variables: &[named("QUOKKA_TOKEN")],
         api_key_prefix: None,
         sandbox_egress: None,
         terminal_program: Some(TerminalProgram {
-            app: "quokka",
-            titles: &["quokka", "quokka cli"],
-            name: "quokka cli",
+            app: named("quokka"),
+            titles: &[named("quokka"), named("quokka cli")],
+            name: named("quokka cli"),
         }),
     },
-    mark: "quokka",
+    mark: named("quokka"),
     figure: None,
-    sign_in_art: "quokka",
+    sign_in_art: named("quokka"),
     key_hint: None,
-    terminal_apps: &["quokka"],
+    terminal_apps: &[named("quokka")],
     composer_default_model: None,
 };
 

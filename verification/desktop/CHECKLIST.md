@@ -97,6 +97,15 @@ Opt-in. Not part of `run-all`. The contract is
   _Check:_ `lib/stress-followers.test.mjs` includes late, missing, empty, terminal,
   shared-deadline and late-open controls; `conversation-stress.mjs` uses it.
 
+- [ ] **New user transcript text is visible on its first arrival frame.**
+  The new user row starts opaque and rises by 8 px. A new agent row keeps the
+  existing fade. In reduced motion both rows render at rest without an arrival
+  animation.
+  Run `NESSA_CHAT_PAINT_BROWSER=bundled node --test verification/desktop/scripts/lib/chat-paint.test.mjs`
+  after installing Chromium and WebKit with `pnpm exec playwright install chromium webkit`.
+  The test pauses each engine's animation at its first keyframe and reads the
+  production transcript styles.
+
 - [ ] **An open peer transcript shows a follow-up.** Open the granted chat
   after the first copy. Append one marked message on the grantor and confirm
   the retained cache stores it once. The follower's open transcript shows
@@ -1097,11 +1106,14 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   _Check:_ `responsive.mjs --only model-picker` (`--shots <dir>` saves it
   opened and on Starred) and the stress `picker` step; its look by eye in each
   theme, with Claude's colour on its tile and lit bars.
-- [ ] **Jump to Top and Jump to Latest hand scrolling back after an idle
-  jump.** In reduced motion the jump lands within 2 px of its edge, and a
-  fresh wheel gesture moves more than 24 px away. Jump to Latest also holds
-  its landing while a wheel stream that began before the jump continues.
-  _Check:_ `conversation-stress.mjs --only longChat`
+- [ ] **A long chat opens on its newest turns and pages older ones in
+  above the reader.** No stand-ins and no heading until the first turn;
+  older turns join above the first turn shown without moving what the reader
+  is on. Jump to Latest hands scrolling back after an idle jump: in reduced
+  motion it lands within 2 px of the end, a fresh wheel gesture moves more
+  than 24 px away, and it holds its landing while a wheel stream that began
+  before the jump continues.
+  _Check:_ `conversation-stress.mjs --only longChat` and `--only launch,long`
   ([paging and jump rules](../../docs/state/services/desktop/workspace/transcript-paging.md)).
 - [ ] **Send from a new session arrives in its transcript.** _Check:_ `smoke.mjs` (`send`).
 - [ ] **Attachment-only Send clears the selected whitespace draft.** Three spaces

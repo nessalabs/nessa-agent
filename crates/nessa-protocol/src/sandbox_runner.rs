@@ -105,6 +105,15 @@ pub struct Hello {
     #[serde(deserialize_with = "present")]
     pub adopted: Option<u64>,
     pub runs: Vec<HelloRun>,
+    pub timings: HelloTimings,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HelloTimings {
+    pub setup_ms: u64,
+    pub restore_ms: u64,
+    pub dial_ms: u64,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

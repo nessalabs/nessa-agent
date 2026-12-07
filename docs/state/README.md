@@ -29,6 +29,7 @@ diagramLinks:
   Peers: "gateway-peer-gateways"
   Sync: "sync"
   Cells: "cells"
+  Enterprise: "enterprise"
 ---
 
 # Nessa system
@@ -64,6 +65,7 @@ flowchart TB
     Peers[Paired peer gateways]
     Sync[Sync engine and followers]
     Cells[Hosted cells and routing]
+    Enterprise[Enterprises above organizations]
     Host -->|mounts surfaces| Desktop
     Host -->|manages release gateway| Gateway
     Desktop -->|product commands| Client

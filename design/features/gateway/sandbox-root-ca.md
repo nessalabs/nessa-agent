@@ -21,7 +21,7 @@ secrets store's (`docs/state/services/gateway/deployment-secrets.md`).
   Required scenarios: an-imported-root-signs-the-next-workload-certificate, importing-again-replaces-the-root-and-names-the-one-replaced
 - **SRCA-002**: A root that could not sign sandbox certificates is refused and nothing is written: a file that is not exactly one PEM certificate, a certificate that is not a certificate authority or whose key usage leaves out signing certificates, one not signed by its own key, a key file that is not exactly one PKCS#8 PEM key, a key that is not the certificate's, or a certificate not in force now.
   Required scenarios: a-root-that-could-not-sign-is-refused-and-nothing-is-written
-- **SRCA-003**: The command takes the deployment's lease, so it is refused while a gateway of the deployment leads. Each import writes a `deployment.sandbox_ca_imported` audit record with the operator who ran it, the deployment, the epoch, the root's SHA-256 fingerprint, when it runs out, and the fingerprint it replaced. Neither the record nor the command's output holds the key. With no operator to name, or a file that cannot be read, nothing is written. The two files are read through a port the composition fills (`RootFiles`), so a file that is absent or unreadable is a checked case. When the audit record cannot be written, the command fails and says the import happened.
+- **SRCA-003**: The command takes the deployment's lease, so it is refused while a gateway of the deployment leads. Each import writes a `deployment.sandbox_ca_imported` audit record with the operator who ran it, the deployment, the epoch, the root's SHA-256 fingerprint, when it runs out, and the fingerprint it replaced. Neither the record nor the command's output holds the key. With no operator to name, or a file that cannot be read, nothing is written. The two files are read through a port the composition fills (`SecretFiles`), so a file that is absent or unreadable is a checked case. When the audit record cannot be written, the command fails and says the import happened.
   Required scenarios: an-import-records-who-ran-it-which-root-and-which-it-replaced, an-import-with-no-one-to-name-an-unread-file-or-a-bad-root-writes-nothing, an-audit-that-fails-or-stalls-fails-the-command-and-says-the-import-happened
 - **SRCA-004**: A shared deployment outside the `ci` stage never makes up a root. With a sandbox provider set and no imported root, its gateway refuses to start and names the command. A laptop gateway, which has no shared deployment, and the `ci` stage keep making their own root when none is stored. A stored root is never overwritten by a start.
   Required scenarios: a-shared-deployment-outside-ci-starts-only-with-an-imported-root
@@ -70,7 +70,7 @@ plan: `stack`.
 
 Codex round 1. One finding: the command read the two files straight from
 disk, against "Seams at the process boundary", so no check could make a read
-fail. The read is now the `RootFiles` port, filled by the composition, and
+fail. The read is now the `SecretFiles` port, filled by the composition, and
 the command's core takes the two paths; an absent file and an unreadable one
 are cases of the "writes nothing" check. The structural cause is the same one
 the standard names: the driver did the outside read and handed the pure core

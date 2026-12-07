@@ -3,11 +3,31 @@
 //! first refusal is kept as the connection's typed cause.
 use crate::read_only_sync::application::{Cancellation, GatewayError, GatewayStream};
 use nessa_protocol::clock::Clock;
-use std::cell::Cell;
 use std::io::{Error, ErrorKind, Read, Result as IoResult, Write};
-use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
+
+#[derive(Default)]
+pub(crate) struct StreamFailure(Mutex<Option<GatewayError>>);
+
+impl StreamFailure {
+    pub(crate) fn get(&self) -> Option<GatewayError> {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn take(&self) -> Option<GatewayError> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+
+    fn record(&self, error: GatewayError) -> bool {
+        let mut slot = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if slot.is_some() {
+            return false;
+        }
+        *slot = Some(error);
+        true
+    }
+}
 
 /// Longest one blocking wait before cancellation is asked again.
 ///
@@ -22,7 +42,7 @@ pub(crate) struct DeadlineStream {
     clock: Arc<dyn Clock>,
     cancellation: Arc<dyn Cancellation>,
     deadline: u64,
-    failure: Rc<Cell<Option<GatewayError>>>,
+    failure: Arc<StreamFailure>,
     poll: Option<(u64, u64)>,
     partial_deadline: Option<u64>,
 }
@@ -38,7 +58,7 @@ impl DeadlineStream {
             clock,
             cancellation,
             deadline,
-            failure: Rc::new(Cell::new(None)),
+            failure: Arc::new(StreamFailure::default()),
             poll: None,
             partial_deadline: None,
         }
@@ -110,12 +130,11 @@ impl DeadlineStream {
     pub(crate) fn take_failure(&mut self) -> Option<GatewayError> {
         self.failure.take()
     }
-    pub(crate) fn failure_owner(&self) -> Rc<Cell<Option<GatewayError>>> {
+    pub(crate) fn failure_owner(&self) -> Arc<StreamFailure> {
         self.failure.clone()
     }
     pub(crate) fn record_failure(&self, error: GatewayError) {
-        if self.failure.get().is_none() {
-            self.failure.set(Some(error));
+        if self.failure.record(error) {
             self.cancellation.record_failure(error);
         }
     }

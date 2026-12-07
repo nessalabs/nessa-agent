@@ -34,15 +34,17 @@ export function tokens(text) {
 
 export function descriptors(root = ROOT) {
   const folder = join(root, DESCRIPTORS)
-  return readdirSync(folder)
+  const found = readdirSync(folder)
     .filter((file) => file.endsWith(".rs") && file !== "mod.rs")
     .map((file) => {
       const source = readFileSync(join(folder, file), "utf8")
-      const name = /\bname:\s*"([^"]+)"/.exec(source)?.[1]
+      const name = /\bname:\s*(?:named\()?"([^"]+)"/.exec(source)?.[1]
       const values = [...source.matchAll(/"([^"\\]+)"/g)].map((match) => match[1])
       return { name, values }
     })
     .filter((descriptor) => descriptor.name)
+  if (found.length === 0) throw new Error(`no descriptor found under ${DESCRIPTORS}`)
+  return found
 }
 
 export function forbiddenRuns(list) {

@@ -161,14 +161,27 @@ export const TENANT_GLOBALS = {
       "a constant of the macOS Security framework",
     ),
   },
-  "crates/nessa-gateway/src/terminal/runtime.rs": {
-    PREPARED: capacity(
-      "std::sync::OnceLock<Arc<pty_runtime::Runtime>>",
-      "the process's one pty runtime, staged before any thread starts; terminals of every deployment would run on it",
+  "crates/nessa-gateway/src/bin/terminal-helper-stub.rs": {
+    ONCE: fixed(
+      "std::sync::atomic::AtomicBool",
+      "the helper stub drops one socket once per process; the stub is a test double and holds no deployment",
     ),
+  },
+  "crates/nessa-gateway/src/terminal/lane.rs": {
+    ON_LANE: fixed(
+      "Cell<bool>",
+      "per thread, whether this thread is the one terminal lane",
+    ),
+    READER: fixed("Cell<bool>", "per thread, whether this thread is the helper reader"),
+    DEFER: fixed(
+      "RefCell<VecDeque<Job>>",
+      "per thread, jobs the lane deferred while it was already running an input; emptied before that input ends",
+    ),
+  },
+  "crates/nessa-gateway/src/terminal/runtime.rs": {
     UNPREPARED: fixed(
       "std::sync::OnceLock<String>",
-      "why this process has no pty runtime, said once at start",
+      "why this process has no terminal helper, said once at start",
     ),
   },
   "crates/nessa-placement/src/infrastructure/schema.rs": {

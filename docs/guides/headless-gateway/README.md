@@ -10,6 +10,7 @@ Build the pinned `libghostty-vt` library and compile the `nessa` binary:
 
 ```bash
 eval "$(scripts/terminal/ghostty.sh)"
+cargo build --release --locked -p nessa-terminal-helper --features engine
 cargo build --release --locked -p nessa-server --bin nessa --features nessa-server/terminals
 ```
 

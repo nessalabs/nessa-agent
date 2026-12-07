@@ -1,7 +1,25 @@
-import { agentsDescribe } from "@nessa/client"
+import { agentsDescribe, type AgentsDescribeResult } from "@nessa/client"
 import { agentChoice, agentChoices, learnAgents } from "../model/onboarding"
 import type { AgentId, AgentReadiness, AgentReadinessReport } from "../model/onboarding"
 import type { AgentReadinessAnswer, AgentReadinessSource } from "../application/ports"
+
+/**
+ * Learn every agent a connected gateway describes, each time a client is
+ * adopted. Every composition root feeds the registry through this one call,
+ * so a window that never opens setup still knows its agents.
+ */
+export function learnAgentsFrom(
+  follow: (
+    listener: (client: { agents: { describe(): Promise<AgentsDescribeResult> } }) => void,
+  ) => () => void,
+): () => void {
+  return follow((client) => {
+    void Promise.resolve()
+      .then(() => client.agents.describe())
+      .then(learnAgents)
+      .catch(() => undefined)
+  })
+}
 
 /** The gateway's pre-authentication surface, relative to wherever it answers. */
 const AGENTS_PATH = "/onboarding/agents"

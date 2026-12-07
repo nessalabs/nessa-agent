@@ -5,13 +5,15 @@ kind: guide
 status: mixed
 summary: Which sync failures keep the copy, which drop the connection, and who is allowed to try again.
 parent: sync
-sourceRevision: "f2d721112a96beeb4b335314d56a90083acde9e9"
+sourceRevision: "a64fc5330b4a674f98bb688fb546f9c6298b3a2b"
 sources:
   - crates/nessa-client-core/src/read_only_sync/application/driver.rs
   - crates/nessa-client-core/src/read_only_sync/application/follow.rs
   - crates/nessa-client-core/src/read_only_sync/application/device.rs
   - crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/session.rs
   - crates/nessa-client-core/src/retained.rs
+  - crates/nessa-client-core/src/retained/carrier/grant_backfill.rs
+  - crates/nessa-client-core/src/read_only_sync/infrastructure/cache/grants.rs
   - crates/nessa-peer-gateways/src/infrastructure/poller.rs
   - crates/nessa-client-core/src/read_only_sync/infrastructure/measure.rs
 diagramLinks: {}
@@ -67,6 +69,58 @@ Each `GatewayConnection::run` arms one absolute deadline from the moment that op
 `ResetRequired` from the retained reader means the scope or the head is incompatible with the replica. The peer poller, on `ResetRequired` or `CacheDamaged`, empties that peer's cache and reads once more in the same turn. `CacheUncertain` does not take that branch. It is reported as an unread failure and waits for a later cadence. That later read calls `run_records` again, which starts at `begin_pass` and loads the durable checkpoint.
 
 `CacheError::Uncertain` is how the cache reports a SQLite commit whose outcome it will not claim. The matching library error is `StoreError::Uncertain`. Retrying `step` on the same `Pass` after that error is outside the contract. The driver returns instead.
+
+## Reconnect a focused peer
+
+When the connection drops after a focused shared conversation has synced, the
+peer poller marks the peer unreachable and can try once after 200–300 ms. It
+keeps the original retry due 3–4.5 s after the drop under the default cadence.
+If the early attempt loses the transport, the original retry uses the same due
+time and failure count. A connection that goes quiet during setup is stopped
+when that retry is due. A read slot and the current peer's turn still govern
+when the next attempt can start.
+
+Both attempts check the peer's pinned status before opening a retained read.
+The early attempt applies only to the enrollment that lost its connection and
+requires a focused chat when it takes the turn. A completed snapshot lets the
+follow stay active. An authenticated refusal or terminal enrollment still takes
+the regular refusal or enrollment path.
+
+When the returning peer has a focused transcript with a saved checkpoint and
+grant, it checks the catalogue's scope and head, then asks for up to four
+transcript pages on that authenticated connection. Each fetch asks for
+current record access. Before saving, the retained writer checks the same
+grant and checkpoint under the current read and view lifetimes. A
+conversation-specific refusal that leaves the connection up ends this early
+copy and lets the catalogue refresh finish on that connection. The normal
+walk resumes at durable record positions, and grant replay advances its own
+cursor. If a focused write fails for lack of space or another storage error,
+a later catalogue disconnect or read deadline preserves that failure and any
+pages already saved.
+
+The source checkpoint covers peer retry admission, pinned status, the
+bounded transcript recovery, and the handoff to the catalogue and grant
+follow. [Peer read cadence](../../../design/auth/peer-gateways.md#reading-a-peer)
+
+## A peer is interrupted while copying a newly shared conversation
+
+An enrolled peer that has already synced can keep following grant updates and
+the selected conversation while the Product worker fetches the new history. The
+worker fetches one page at a time. The retained writer checks the grant and the
+exact saved transcript checkpoint before a page can reach SQLite.
+
+A stopped or disconnected follower reconnects from its last committed grant
+cursor. It can reuse committed record pages for the replayed grant. A newer
+frame can continue a copy for the same grant revision in the same incarnation.
+A frame that revokes the grant also removes any saved transcript prefix, even
+while its grant row is still waiting to be committed. The retained writer
+ignores a reply for work replaced by a different grant. Once the current frame's
+copies reach their record heads, the writer saves the grant rows with their
+cursor. [Retained follow scheduling](../../../../design/features/gateway/retained-follow-scheduling.md)
+
+This source checkpoint covers the retained grant control, record receipt, stop,
+withdrawal, and replay paths. The existing driver diagram still describes one
+record pass. It does not depict grant subscription or worker scheduling.
 
 ## What does not retry
 

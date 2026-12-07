@@ -61,6 +61,11 @@ pub async fn dispatch(
         _ => return Err(RecordReadErrorCode::InvalidRequest),
     };
     let (conversation_id, receiver_id, epoch, operation) = params;
+    tracing::debug!(
+        method = %frame.method,
+        conversation = %conversation_id,
+        "Product record request"
+    );
     let expected_page = match &operation {
         RecordReadOperation::Head => None,
         RecordReadOperation::Page(request) => Some(request.clone()),

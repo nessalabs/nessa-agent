@@ -51,14 +51,14 @@ function jsonLines(child) {
   }
 }
 
-export async function startEc2SandboxHost(options = {}) {
+export async function startFakeCloudHost(fake, options = {}) {
   const { host } = sandboxBinaries(options.environment)
   if (!existsSync(host))
     throw new Error(
       "nessa-local-sandbox-host is not built: cargo build -p nessa-sandbox --features contract-tests --bins",
     )
-  const root = mkdtempSync(join(tmpdir(), "nessa-ec2-host-"))
-  const child = spawn(host, ["--root", root, "--ec2-fake"], {
+  const root = mkdtempSync(join(tmpdir(), `nessa-${fake}-host-`))
+  const child = spawn(host, ["--root", root, "--fake", fake], {
     env: { PATH: process.env.PATH, NESSA_DEPLOYMENT__SANDBOX_2DBOOTSTRAP: BOOTSTRAP },
     stdio: ["pipe", "pipe", "inherit"],
   })

@@ -232,7 +232,7 @@ test("[AWSDEP-006|test|boots-the-named-release] the gateway's boot script fits i
   assert.ok(literal.includes("sha256sum --check"))
 })
 
-function sandboxSettings(image: string): string[] {
+function sandboxSettings(image: string, compute = "ec2"): string[] {
   const script = readFileSync(
     new URL("../lib/boot/gateway-boot.sh", import.meta.url),
     "utf8",
@@ -251,6 +251,7 @@ function sandboxSettings(image: string): string[] {
         NESSA_SANDBOX_LAUNCH_TEMPLATE_VERSION: "3",
         NESSA_SANDBOX_SUBNETS: "subnet-a,subnet-b",
         NESSA_SANDBOX_INSTANCE_TYPES: "t4g.small",
+        NESSA_SANDBOX_COMPUTE: compute,
       },
       encoding: "utf8",
     },
@@ -271,11 +272,17 @@ test("[AWSDEP-006|test|no-sandboxes-without-an-image] the gateway is told to run
     "NESSA_EC2_INSTANCE_TYPES=t4g.small",
     `NESSA_SANDBOX_IMAGE=${image}`,
   ])
+  assert.deepEqual(sandboxSettings(image, "boat"), [
+    "NESSA_SANDBOX_PROVIDER=boat",
+    `NESSA_SANDBOX_IMAGE=${image}`,
+  ])
+  assert.deepEqual(sandboxSettings("", "boat"), [])
   const script = readFileSync(
     new URL("../lib/boot/gateway-boot.sh", import.meta.url),
     "utf8",
   )
   assert.equal(script.match(/NESSA_SANDBOX_PROVIDER=/g)?.length, 1)
+  assert.ok(/^NESSA_BLOB_REGION=\$NESSA_AWS_REGION$/m.test(script))
   assert.ok(script.includes("\nsandbox_settings >> /etc/nessa/gateway.env\n"))
   assert.ok(/^NESSA_BLOB_PREFIX=d_\$NESSA_DEPLOYMENT_ID\/$/m.test(script))
 })

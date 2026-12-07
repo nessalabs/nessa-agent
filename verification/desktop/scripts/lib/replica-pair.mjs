@@ -30,6 +30,7 @@ export async function startReplicaPair({
   instance = "two-replica",
   ttlMs = 1500,
   environment = {},
+  beforeListen,
 }) {
   if (!postgres) throw new Error("the two-replica check needs a Postgres URL")
   const deployment = `stress-${randomBytes(6).toString("hex")}`
@@ -57,6 +58,7 @@ export async function startReplicaPair({
     mcpServers: [{ name: SERVER, ...launch.mcp }],
     signedOut: launch.signedOut,
     environment: { ...shared, NESSA_REPLICA_SLOT: "a" },
+    beforeListen,
   })
   const replicas = []
   const pair = {

@@ -164,6 +164,10 @@ impl Gateway {
         )
     }
 
+    pub(super) fn start_peer_view(root: &Path) -> Self {
+        Self::spawn(root, "granted-peer-view", Stdio::piped(), None)
+    }
+
     pub(super) fn start_direct_issued_owner_pilot(root: &Path) -> Self {
         Self::spawn(root, "record-head-owner-pilot", Stdio::piped(), None)
     }
@@ -224,7 +228,10 @@ impl Gateway {
         let control = child.stdin.take();
         let mut stderr = StderrTail::spawn(child.stderr.take().unwrap());
         let stdout = child.stdout.take().unwrap();
-        if matches!(mode, "record-head-native-pilot" | "record-head-owner-pilot") {
+        if matches!(
+            mode,
+            "record-head-native-pilot" | "record-head-owner-pilot" | "granted-peer-view"
+        ) {
             let output = RecordPilotOutput::spawn(stdout);
             let gateway = Self {
                 child,

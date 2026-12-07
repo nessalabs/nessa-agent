@@ -9,6 +9,7 @@ description = "Names and bounds the SDK, the protocol and the gateway all use: n
 [features]
 # A test-only agent with a descriptor of its own (design/features/agents/agent-descriptors.md, AGENT-002).
 fixture-agent = []
+agent-rename-check = []
 
 [dependencies]
 

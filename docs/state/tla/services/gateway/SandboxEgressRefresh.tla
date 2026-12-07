@@ -15,6 +15,7 @@ ForItsTurn == TRUE
 DropStale == TRUE
 OwnConnection == TRUE
 Rearm == TRUE
+CompareAll == TRUE
 
 ControlScope == TRUE
 
@@ -77,8 +78,8 @@ Init ==
   /\ early = FALSE
   /\ back = FALSE
 
-\* The chat's profile is bound or changed, or a connector is attached to or
-\* taken off that profile.
+\* The chat's profile is bound or changed, a connector is attached to or
+\* taken off that profile, or the policy's answer for a host changes.
 Change ==
   /\ source < MaxSource
   /\ source' = source + 1
@@ -108,6 +109,17 @@ Ask ==
   /\ asked' = TRUE
   /\ UNCHANGED <<source, link, conn, policy, published, turn, boundAt, owed,
                  sent, early, back>>
+
+\* The gateway finds the connection's policy was derived from what a
+\* derivation would read now (the candidate hosts and the policy's answer
+\* for each): nothing is derived or sent and the turn may send.
+Skip ==
+  /\ owed /\ ~asked
+  /\ link = "up"
+  /\ CompareAll => policy = source
+  /\ owed' = FALSE
+  /\ UNCHANGED <<source, link, conn, policy, published, revision, flights,
+                 turn, boundAt, asked, sent, early, back>>
 
 Reaches(f) == link = "up" /\ (OwnConnection => f.conn = conn)
 Newer(f) == DropStale => f.rev > published
@@ -168,7 +180,7 @@ Adopt ==
   /\ UNCHANGED <<source, flights, turn, boundAt, early, back>>
 
 Next ==
-  \/ Change \/ Bind \/ Ask \/ SendInput \/ Drop \/ Adopt
+  \/ Change \/ Bind \/ Ask \/ Skip \/ SendInput \/ Drop \/ Adopt
   \/ \E f \in flights : Land(f)
 
 Spec == Init /\ [][Next]_vars

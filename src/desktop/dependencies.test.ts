@@ -18,6 +18,9 @@ import type {
   PairingApi,
 } from "@nessa/client"
 import { describe, expect, it, vi } from "vitest"
+import type { AgentsDescribeResult } from "@nessa/client"
+import described from "../../protocol/defaults/agents-described.json"
+import { agentChoices, learnAgents } from "../onboarding/model/onboarding"
 import { sampleWorkspace } from "./sample-workspace"
 import { createDesktopDependencies } from "./dependencies"
 import { subagentsPluginId } from "./subagents"
@@ -541,6 +544,26 @@ describe("the window's workspace", () => {
     await workspace.index()
     expect(connects).toBe(1)
     expect(gateway.count("subscribeList")).toBe(1)
+  })
+
+  it("learns the gateway's agents from the client it connected, without setup asking", async () => {
+    const gateway = fakeGateway()
+    const answer = { agents: [{ ...described.agents[0], displayName: "Described here" }] }
+    learnAgents({ agents: [] } as unknown as AgentsDescribeResult)
+    const { workspace } = createDesktopDependencies({
+      gateway: () =>
+        Promise.resolve({
+          ...gateway.client,
+          mcpApps: {} as McpAppsApi,
+          ...settingsParts,
+          agents: { describe: () => Promise.resolve(answer) } as unknown as AgentsApi,
+        }),
+    })
+    expect(agentChoices()).toEqual([])
+    await workspace.index()
+    await vi.waitFor(() =>
+      expect(agentChoices().map((choice) => choice.name)).toEqual(["Described here"]),
+    )
   })
 
   it("gives Settings the gateway source's own client for its MCP servers, and none without one", async () => {

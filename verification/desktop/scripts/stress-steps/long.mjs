@@ -182,101 +182,83 @@ async function readBackToStart(run, phrase, step, failures, conversationId) {
   const scroller = run.page.locator("[data-stress-long]")
   const turns = () =>
     scroller.evaluate(
-      (element, { phrase, unread }) => {
+      (element, { phrase }) => {
         const said = [...element.querySelectorAll('.workspace-message[data-role="user"]')]
           .map((message) => message.textContent ?? "")
           .filter((text) => text.includes(phrase))
           .map((text) => Number(/ t(\d+) /.exec(`${text} `)?.[1] ?? -1))
         return {
           said,
-          loading: Boolean(element.querySelector(unread)),
           omitted: Boolean(element.querySelector('[data-history-extent="omitted"]')),
         }
       },
-      { phrase, unread: css.unreadTurn },
+      { phrase },
     )
-  const findStandIn = () =>
-    scroller.evaluate(async (element, unread) => {
+  const atFirstTurn = () =>
+    scroller.evaluate((element, heading) => {
+      const title = element.querySelector(heading)
+      return !!title && title.getClientRects().length > 0
+    }, css.conversationTitle)
+  const olderUnread = () =>
+    scroller.evaluate((element) => element.getAttribute("data-older-unread"))
+  const toFirstShown = () =>
+    scroller.evaluate(async (element) => {
       const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
-      const onScreen = () => {
-        const box = element.getBoundingClientRect()
-        const row = [...element.querySelectorAll(unread)].find((each) => {
-          const at = each.getBoundingClientRect()
-          return at.bottom > box.top && at.top < box.bottom
-        })
-        if (!row) return null
-        const key = row.closest("[data-virtual-row]")?.getAttribute("data-key") ?? ""
-        const below = [...element.querySelectorAll(".workspace-message")].find((each) => {
-          const at = each.getBoundingClientRect()
-          return at.top >= row.getBoundingClientRect().bottom && at.top < box.bottom
-        })
-        below?.setAttribute("data-stress-anchor", "")
-        return { key, anchor: below ? below.getBoundingClientRect().top : null }
+      element.scrollTop = 0
+      await frame()
+      await frame()
+      for (const each of element.querySelectorAll("[data-stress-anchor]"))
+        each.removeAttribute("data-stress-anchor")
+      const box = element.getBoundingClientRect()
+      const row = [...element.querySelectorAll(".workspace-message")].find(
+        (each) => each.getBoundingClientRect().top >= box.top,
+      )
+      row?.setAttribute("data-stress-anchor", "")
+      return {
+        edge: element.getAttribute("data-older-unread"),
+        anchor: row ? row.getBoundingClientRect().bottom : null,
       }
-      let drawn = null
-      const drawing = new MutationObserver(() => {
-        drawn ??= onScreen()
-      })
-      drawing.observe(element, { childList: true, subtree: true })
-      try {
-        for (let top = 0; ; top += element.clientHeight / 2) {
-          element.scrollTop = top
-          drawn ??= onScreen()
-          for (let waited = 0; waited < 2 && !drawn; waited += 1) {
-            await frame()
-            drawn ??= onScreen()
-          }
-          if (drawn) return drawn
-          if (element.scrollTop + element.clientHeight >= element.scrollHeight - 1)
-            return null
-        }
-      } finally {
-        drawing.disconnect()
-      }
-    }, css.unreadTurn)
+    })
   const anchored = () =>
     scroller.evaluate(
       (element) =>
-        element.querySelector("[data-stress-anchor]")?.getBoundingClientRect().top ??
+        element.querySelector("[data-stress-anchor]")?.getBoundingClientRect().bottom ??
         null,
     )
-  const gone = (key) =>
-    scroller.evaluate(
-      (element, key) =>
-        ![...element.querySelectorAll("[data-virtual-row]")].some(
-          (row) => row.getAttribute("data-key") === key,
-        ),
-      key,
-    )
-  let found = await waitFor(findStandIn, 30_000)
-  if (!found) {
-    failures.push(
-      `the long conversation never showed a turn not read yet; ${await describeScroller(run, scroller, phrase, conversationId)}`,
-    )
-    return ""
-  }
-  const end = Date.now() + 60_000
+  const end = Date.now() + 90_000
   let pages = 0
-  while (found && Date.now() < end) {
-    const { key, anchor } = found
-    if (!(await waitFor(() => gone(key), 15_000))) {
-      failures.push(`a turn not read yet was never read after ${pages} pages`)
+  let top = !(await waitFor(async () => !(await atFirstTurn()), 5_000))
+  if (top)
+    failures.push(
+      `the long conversation opened with its first turn shown, so no older turn was left to read; ${await describeScroller(run, scroller, phrase, conversationId)}`,
+    )
+  while (!top && Date.now() < end) {
+    const before = await olderUnread()
+    const marked = await toFirstShown()
+    const grew = await waitFor(
+      async () => (await olderUnread()) !== before || (await atFirstTurn()),
+      15_000,
+    )
+    if (!grew) {
+      failures.push(
+        `older turns stopped joining above the first turn shown after ${pages} pages; ${await describeScroller(run, scroller, phrase, conversationId)}`,
+      )
       return ""
     }
     pages += 1
     const after = await anchored()
-    if (anchor !== null && after !== null && Math.abs(after - anchor) > 2)
-      failures.push(
-        `a page of earlier turns moved what was being read by ${Math.round(after - anchor)}px`,
-      )
-    await scroller.evaluate((element) =>
-      element
-        .querySelector("[data-stress-anchor]")
-        ?.removeAttribute("data-stress-anchor"),
+    if (
+      marked.edge === before &&
+      marked.anchor !== null &&
+      after !== null &&
+      Math.abs(after - marked.anchor) > 2
     )
-    found = await findStandIn()
+      failures.push(
+        `a page of earlier turns moved what was being read by ${Math.round(after - marked.anchor)}px`,
+      )
+    top = await atFirstTurn()
   }
-  const shown = { loading: found !== null, omitted: (await turns()).omitted }
+  const shown = { loading: !top, omitted: (await turns()).omitted }
   const { said, oversized } = await readDown(run, scroller, phrase)
   const expected = Array.from({ length: step.turns }, (_, turn) => turn)
   if (shown.loading || JSON.stringify(said) !== JSON.stringify(expected))
@@ -368,6 +350,8 @@ async function describeScroller(run, scroller, phrase, conversationId) {
   }
   const notes = await scroller.evaluate((element) => ({
     spaces: element.querySelectorAll("[data-virtual-space]").length,
+    olderUnread: element.getAttribute("data-older-unread"),
+    top: element.scrollTop,
     history: [...element.querySelectorAll("[data-history-extent]")].map((note) =>
       note.getAttribute("data-history-extent"),
     ),
