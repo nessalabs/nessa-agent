@@ -2074,3 +2074,30 @@ fn a_managed_agent_started_on_its_mock_never_asks_the_real_install_or_account() 
     assert_eq!(store.reads.load(Ordering::SeqCst), 0);
     assert_eq!(credentials.reads.load(Ordering::SeqCst), 0);
 }
+
+#[test]
+fn a_fixed_agent_started_on_its_mock_is_ready_without_the_real_install_or_account() {
+    let root = tempfile::tempdir().unwrap();
+    let credentials = Arc::new(Credentials::new(CredentialAnswer::Missing));
+    let started = super::super::agent::StartedSources::from(HashMap::from([(
+        AgentId::CLAUDE,
+        crate::agents::application::StartedSource::Mock,
+    )]));
+    let resolver = resolver_started(
+        root.path(),
+        ResolverTestInput {
+            config: config(root.path(), AgentId::CLAUDE),
+            packaged: false,
+            host: host_platform(),
+            captured_environment: None,
+            store: Arc::new(Store::new(StoreAnswer::Missing)),
+            credentials: credentials.clone(),
+            fixed: HashMap::from([(AgentId::CLAUDE, fixed_agent())]),
+        },
+        Arc::new(started),
+    );
+    let evidence = resolver.evidence(AgentId::CLAUDE).expect("configured");
+    assert_eq!(evidence.installed, Ok(true));
+    assert_eq!(evidence.authenticated, None);
+    assert_eq!(credentials.reads.load(Ordering::SeqCst), 0);
+}

@@ -266,6 +266,22 @@ impl CurrentAgentResolver {
         })
     }
 
+    /// Readiness of an agent started on its mock, from the started source
+    /// alone: the real install and account are never asked. A keyed agent's
+    /// mock is its runtime, which its own probe already reads.
+    fn mock_evidence(&self, agent: AgentId) -> Option<AgentProbeEvidence> {
+        use crate::agents::application::StartedSource;
+        let installed = match self.provider.started_sources.get(agent) {
+            StartedSource::Default => return None,
+            StartedSource::Mock => true,
+            StartedSource::MockMissing => false,
+        };
+        Some(AgentProbeEvidence {
+            installed: Ok(installed),
+            authenticated: None,
+        })
+    }
+
     fn managed_evidence(&self, agent: AgentId) -> AgentProbeEvidence {
         self.managed_evidence_with(agent, |probe| probe.evidence(agent))
     }
@@ -279,20 +295,8 @@ impl CurrentAgentResolver {
             installed: Err(ProbeFailure::Unanswered),
             authenticated: Some(Err(ProbeFailure::Unanswered)),
         };
-        match self.provider.started_sources.get(agent) {
-            crate::agents::application::StartedSource::Default => {}
-            crate::agents::application::StartedSource::Mock => {
-                return AgentProbeEvidence {
-                    installed: Ok(true),
-                    authenticated: None,
-                }
-            }
-            crate::agents::application::StartedSource::MockMissing => {
-                return AgentProbeEvidence {
-                    installed: Ok(false),
-                    authenticated: None,
-                }
-            }
+        if let Some(mocked) = self.mock_evidence(agent) {
+            return mocked;
         }
         let Ok(mut pending) = self.probe_cleanup.lock() else {
             return unavailable();
@@ -679,6 +683,11 @@ impl CurrentAgentResolver {
 
 impl AgentProbe for CurrentAgentResolver {
     fn evidence(&self, agent: AgentId) -> Option<AgentProbeEvidence> {
+        if !is_keyed(agent) && self.configured().contains(&agent) {
+            if let Some(mocked) = self.mock_evidence(agent) {
+                return Some(mocked);
+            }
+        }
         if self.managed_adapters.contains(&agent) {
             match supports_installed_launch(agent, &self.host) {
                 Ok(false) => return None,
