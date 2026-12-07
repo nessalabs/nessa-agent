@@ -131,12 +131,16 @@ try {
   const title = "Viewer fanout hot chat"
   await seed(stack.client, id, title)
   await seed(stack.client, other, "Viewer fanout idle chat")
-  const owner = await connectClient(stack.gateway, "viewer-load-author", "owner")
-  cleanups.push(() => owner.close())
   for (let index = 0; index < history; index++) {
-    await owner.sendMessage(id, ("history " + index + " ").padEnd(2_048, "."), {
-      mode: "passive",
-    })
+    const text = ("history " + index + " ").padEnd(2048, ".")
+    await stack.client.conversation.submit(stack.client.conversation.prepare(id, text))
+    const ready = await waitFor(async () => {
+      const view = await stack.client.conversation.read(id)
+      return view.messages?.some(
+        (message) => message.userText === text && message.status === "completed",
+      )
+    }, 30_000)
+    if (!ready) throw new Error("A history seed turn did not complete")
   }
 
   report.binarySha256 = createHash("sha256")
