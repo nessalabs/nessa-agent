@@ -13,4 +13,7 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     asks_before_every_tool: true,
     asks_before_every_command: false,
     terminal_sign_in: "codex login",
+    catalog_provider: "openai",
+    reports_usage_limits: true,
+    offered_at_setup: true,
 };

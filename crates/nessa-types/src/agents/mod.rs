@@ -49,6 +49,12 @@ pub struct AgentDescriptor {
     pub asks_before_every_command: bool,
     /// The command a person types in a terminal to sign the agent in.
     pub terminal_sign_in: &'static str,
+    /// The model catalog provider its models are listed under.
+    pub catalog_provider: &'static str,
+    /// Whether it reports provider usage limits Nessa reads and shows.
+    pub reports_usage_limits: bool,
+    /// Whether first-run setup offers it.
+    pub offered_at_setup: bool,
 }
 
 /// Who keeps the credential an agent runs with.

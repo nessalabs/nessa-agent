@@ -13,4 +13,7 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     asks_before_every_tool: false,
     asks_before_every_command: false,
     terminal_sign_in: "kiro-cli login",
+    catalog_provider: "kiro",
+    reports_usage_limits: false,
+    offered_at_setup: false,
 };
