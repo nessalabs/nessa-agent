@@ -28,7 +28,11 @@ import type { GatewayStartupStatus } from "../../startup/application/gateway-sta
 import { COULD_NOT_START } from "../../startup/application/copy"
 import type { ShortcutPlatform } from "../model/shortcut-display"
 import { AgentBackdrop } from "@nessa-ui/react/agent-card"
-import { AgentFigure, agentFigureKinds } from "@nessa-ui/react/agent-figure/agent-figure"
+import {
+  AgentFigure,
+  agentFigureKinds,
+  type AgentFigureKind as FigureId,
+} from "@nessa-ui/react/agent-figure/agent-figure"
 import { Button } from "@nessa-ui/react/button"
 import { StepDots } from "@nessa-ui/react/step-dots"
 import {
@@ -41,7 +45,6 @@ import {
   type AgentReadinessFailure,
   type OnboardingState,
 } from "../model/onboarding"
-import type { FigureId } from "../model/opening"
 import type { LingerShown, LingerView } from "../model/linger"
 
 /** The id the setup window's `aria-labelledby` points at. Every step titles the
