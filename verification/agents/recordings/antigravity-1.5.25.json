@@ -1,5 +1,5 @@
 {
-  "recorded": "agy 1.5.25, Google AI Pro, 2026-12-07; ids and paths redacted",
+  "recorded": "agy 1.5.25, Google AI Pro, 2026-12-07; ids and paths redacted. mcpCall*: one turn on gemini-4-carbon calling a test server mcptest's report_rows, its permission answered allow",
   "frames": {
     "initialize": {
       "protocolVersion": 1,
@@ -307,6 +307,96 @@
     "signedOut": {
       "code": -32000,
       "message": "Authentication required"
+    },
+    "mcpCallStarted": {
+      "sessionId": "<session-1>",
+      "update": {
+        "sessionUpdate": "tool_call",
+        "toolCallId": "call_1155965221763702175",
+        "name": "mcp_mcptest_report_rows",
+        "args": {
+          "table": "stress",
+          "toolSummary": "Report rows of stress table"
+        },
+        "status": "in_progress",
+        "kind": "other",
+        "title": "Run mcp_mcptest_report_rows",
+        "rawInput": {
+          "table": "stress",
+          "toolSummary": "Report rows of stress table"
+        }
+      }
+    },
+    "mcpCallPermission": {
+      "sessionId": "<session-1>",
+      "toolCall": {
+        "sessionUpdate": "tool_call",
+        "toolCallId": "call_1155965221763702175",
+        "name": "mcp_mcptest_report_rows",
+        "args": {
+          "table": "stress",
+          "toolSummary": "Report rows of stress table"
+        },
+        "status": "pending",
+        "kind": "other",
+        "title": "Run mcp_mcptest_report_rows",
+        "rawInput": {
+          "table": "stress",
+          "toolSummary": "Report rows of stress table"
+        }
+      },
+      "options": [
+        {
+          "optionId": "allow",
+          "name": "Allow",
+          "kind": "allow_once"
+        },
+        {
+          "optionId": "deny",
+          "name": "Deny",
+          "kind": "reject_once"
+        }
+      ]
+    },
+    "mcpCallCompleted": {
+      "sessionId": "<session-1>",
+      "update": {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call_1155965221763702175",
+        "name": "mcp_mcptest_report_rows",
+        "args": {
+          "table": "stress",
+          "toolSummary": "Report rows of stress table"
+        },
+        "status": "completed",
+        "kind": "other",
+        "title": "Run mcp_mcptest_report_rows",
+        "rawInput": {
+          "table": "stress",
+          "toolSummary": "Report rows of stress table"
+        },
+        "rawOutput": "Two rows: alpha (10), beta (20).",
+        "content": [
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "Two rows: alpha (10), beta (20)."
+            }
+          }
+        ]
+      }
+    },
+    "mcpCallPromptResult": {
+      "stopReason": "end_turn",
+      "usage": {
+        "inputTokens": 15364,
+        "outputTokens": 43,
+        "cachedReadTokens": 11193,
+        "cachedWriteTokens": 0,
+        "thoughtTokens": 0,
+        "totalTokens": 26600
+      }
     }
   }
 }

@@ -156,13 +156,15 @@ ${Object.entries(KNOBS)
   .join("\n")}
 
 Options:
-  --agent claude|codex|opencode|kiro
+  --agent claude|codex|opencode|kiro|antigravity
                         the harness protocol (default: claude); OpenCode and
-                        Kiro run only providerConversation with Ask-only access
+                        Kiro run only providerConversation with Ask-only access,
+                        Antigravity with ask-auto
   --model <id>          explicit scripted model; defaults to the shared agent fixture
-  --accessScenario full|ask-only
+  --accessScenario full|ask-only|ask-auto
                         full requires advertised Ask/Auto/Full; ask-only requires
-                        only Ask and verifies Full refusal, never Full success.
+                        only Ask and verifies Full refusal, never Full success;
+                        ask-auto requires exactly Ask and Auto.
                         Codex examples: --model gpt-6-astra for full;
                         --model gpt-5.6-terra --accessScenario ask-only on Linux.
   --evidence <dir>      write the plan, acp.jsonl, mcp.jsonl, gateway.log and views/
@@ -350,14 +352,17 @@ async function startStack(options) {
     profile.agent,
     options.shard,
   )
+  const ownScenario = { opencode: "ask-only", kiro: "ask-only", antigravity: "ask-auto" }[
+    profile.agent
+  ]
   if (
-    ["opencode", "kiro"].includes(profile.agent) &&
-    (profile.scenario !== "ask-only" ||
+    ownScenario &&
+    (profile.scenario !== ownScenario ||
       selected.some((step) => step.kind !== "providerConversation") ||
       knobs.parallel > 0)
   )
     throw new CannotRun(
-      `${profile.agent} requires --only providerConversation --accessScenario ask-only --parallel 0`,
+      `${profile.agent} requires --only providerConversation --accessScenario ${ownScenario} --parallel 0`,
     )
   if (selected.some((step) => step.kind === "inputFiles")) phoneFilesVerifier()
   if (selected.some((step) => step.kind === "pairedCatalogue"))

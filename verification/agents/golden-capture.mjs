@@ -43,7 +43,7 @@ import { freePort } from "../desktop/scripts/lib/server.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const goldenDirectory = join(here, "golden")
-const AGENTS = ["claude", "codex", "opencode", "kiro"]
+const AGENTS = ["claude", "codex", "opencode", "kiro", "antigravity"]
 const INSTANCE = "golden"
 /** The key a keyed agent is started with, a placeholder the scripted agent never uses. */
 const KEYED = { opencode: "OPENCODE_API_KEY", kiro: "KIRO_API_KEY" }

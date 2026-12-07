@@ -106,7 +106,7 @@ const MODES = ["ask", "auto", "full"]
  * that keep their original model. Handoffs are rank 2, last of all.
  */
 export function plan(knobs, accessScenario = "full", agent = "claude") {
-  if (!["full", "ask-only"].includes(accessScenario))
+  if (!["full", "ask-only", "ask-auto"].includes(accessScenario))
     throw new Error(`unknown stress access scenario: ${accessScenario}`)
   const next = random(knobs.seed)
   const pick = (list) => list[Math.floor(next() * list.length)]
@@ -135,7 +135,10 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
     if (step.kind === "switch") {
       const to = pick(MODES.filter((each) => each !== mode))
       const during = next() < 0.5
-      if (accessScenario === "ask-only")
+      if (
+        accessScenario === "ask-only" ||
+        (accessScenario === "ask-auto" && to === "full")
+      )
         out.push({ kind: "refused-access", from: mode, to: "full", during })
       else {
         out.push({ kind: "switch", from: mode, to, during })
@@ -154,7 +157,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
       out.push({ ...step, answer: next() < 0.7 ? "allow" : "deny", mode })
     } else if (step.kind === "raise") {
       // Where the model offers no Full there is nothing to raise to.
-      if (accessScenario === "ask-only") continue
+      if (accessScenario !== "full") continue
       // Raised from Ask, where the agent asks; Full afterwards.
       if (mode !== "ask") {
         out.push({ kind: "switch", from: mode, to: "ask", during: false })

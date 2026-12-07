@@ -31,6 +31,7 @@ fn profile(mode: ApprovalMode, effort: Option<&str>) -> AntigravityProfile {
         model: "gemini-4-neon".into(),
         approval_mode: mode,
         effort_level: effort.map(|level| EffortLevel::new(level.into()).unwrap()),
+        servers: ["mcptest".to_owned(), "mcp".to_owned()].into(),
     }
 }
 
@@ -104,4 +105,47 @@ fn only_gemini_catalog_models_bind() {
     assert!(Antigravity::capabilities(&other, other.limits(), true, true).is_err());
     let gemini = catalog_model("gemini-4-carbon");
     assert!(Antigravity::capabilities(&gemini, gemini.limits(), false, true).is_err());
+}
+
+#[test]
+fn spec_agent_020_antigravity_mcp_tool_names_the_server_and_tool_it_called() {
+    let frames = recorded()["frames"].clone();
+    let mut profile = profile(ApprovalMode::Ask, None);
+    for frame in ["mcpCallStarted", "mcpCallCompleted"] {
+        let update = profile.tool_call(&frames[frame]["update"]).unwrap();
+        let mcp = update.mcp_tool().unwrap();
+        assert_eq!((mcp.server(), mcp.tool()), ("mcptest", "report_rows"));
+    }
+    let review = profile
+        .permission_input(&frames["mcpCallPermission"])
+        .unwrap();
+    assert_eq!(review.name, "mcptest/report_rows");
+    assert_eq!(
+        serde_json::from_str::<Value>(&review.arguments_json).unwrap()["table"],
+        "stress"
+    );
+}
+
+#[test]
+fn spec_agent_020_antigravity_mcp_tool_a_name_no_opened_server_fits_is_a_plain_tool() {
+    let frames = recorded()["frames"].clone();
+    let mut profile = profile(ApprovalMode::Ask, None);
+    profile.servers = ["other".to_owned()].into();
+    let update = profile
+        .tool_call(&frames["mcpCallStarted"]["update"])
+        .unwrap();
+    assert!(update.mcp_tool().is_none());
+    let review = profile
+        .permission_input(&frames["mcpCallPermission"])
+        .unwrap();
+    assert_eq!(review.name, "mcp_mcptest_report_rows");
+}
+
+#[test]
+fn spec_agent_020_antigravity_mcp_tool_the_longest_opened_server_wins() {
+    let servers = ["a".to_owned(), "a_b".to_owned()];
+    let mcp = tools::mcp_tool("mcp_a_b_c", &servers).unwrap();
+    assert_eq!((mcp.server(), mcp.tool()), ("a_b", "c"));
+    assert!(tools::mcp_tool("mcp_a_", &servers).is_none());
+    assert!(tools::mcp_tool("report_rows", &servers).is_none());
 }

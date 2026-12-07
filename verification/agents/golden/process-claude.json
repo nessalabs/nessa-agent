@@ -117,6 +117,10 @@
         {
           "id": "kiro",
           "readiness": "not-configured"
+        },
+        {
+          "id": "antigravity",
+          "readiness": "not-configured"
         }
       ]
     }

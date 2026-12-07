@@ -31,16 +31,17 @@ use crate::domain::model_metadata::value_objects::{
 };
 use crate::infrastructure::acp::binding::{AcpBinding, LaunchHooks, VendorWire};
 use crate::infrastructure::acp::executions::usage_limit::UsageLimitFrame;
-use crate::infrastructure::acp::fields::{identifier, string};
+use crate::infrastructure::acp::fields::string;
 use crate::infrastructure::acp::profile::AcpProfile;
 use crate::infrastructure::acp::sessions::{configuration, identity, thought_level, AcpConfig};
-use crate::infrastructure::acp::tools::wire::tool_call;
 use crate::infrastructure::acp::wire::{ErrorReading, StandardAcp};
 use crate::infrastructure::json_rpc::protocol;
 use nessa_types::agents::AgentDescriptor;
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, ffi::OsString, path::Path, sync::Arc};
 use tokio::process::Command;
+
+mod tools;
 
 /// The harness name and version this profile was written against, checked
 /// at `initialize`; the pinned release is the same version.
@@ -143,6 +144,7 @@ impl VendorWire for Antigravity {
             model: binding.effective().model().model_id().to_owned(),
             approval_mode: binding.preset(),
             effort_level: binding.effort(),
+            servers: Arc::new([]),
         }
     }
 
@@ -185,11 +187,24 @@ pub(crate) struct AntigravityProfile {
     model: String,
     approval_mode: ApprovalMode,
     effort_level: Option<EffortLevel>,
+    /// The MCP servers this session was opened with, which decide how a flat
+    /// tool name splits into server and tool ([`tools`]).
+    servers: Arc<[String]>,
 }
 
 impl AcpProfile for AntigravityProfile {
     fn errors(&self) -> &'static dyn ErrorReading {
         &Antigravity
+    }
+
+    fn for_open(mut self, config: &AcpConfig) -> Self {
+        self.servers = config
+            .mcp_servers
+            .current()
+            .iter()
+            .map(|server| server.name.clone())
+            .collect();
+        self
     }
 
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
@@ -300,27 +315,11 @@ impl AcpProfile for AntigravityProfile {
     fn begin_execution(&mut self) {}
 
     fn tool_call(&mut self, value: &Value) -> Result<ToolCallUpdate, AgentError> {
-        tool_call(value)
+        tools::tool_call(value, &self.servers)
     }
 
     fn permission_input(&self, request: &Value) -> Result<ToolReviewInput, AgentError> {
-        let tool = request
-            .get("toolCall")
-            .ok_or_else(|| protocol("missing permission tool"))?;
-        identifier(tool, "toolCallId")?;
-        let name = tool
-            .get("title")
-            .and_then(Value::as_str)
-            .filter(|title| !title.is_empty())
-            .ok_or_else(|| protocol("permission request names no tool"))?;
-        let arguments = tool
-            .get("rawInput")
-            .filter(|arguments| arguments.is_object())
-            .ok_or_else(|| protocol("permission request carries no reviewable input"))?;
-        Ok(ToolReviewInput {
-            name: name.to_owned(),
-            arguments_json: arguments.to_string(),
-        })
+        tools::permission_input(request, &self.servers)
     }
 }
 

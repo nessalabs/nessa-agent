@@ -30,6 +30,13 @@ account; redacted copies are in the project files
   `plan`); the plan in `_meta.antigravity.tier` (`name`, `id`,
   `upgradeUri`). Signed out: `session/new` fails `-32000`
   `Authentication required`.
+- An MCP call (recorded the same day, one turn calling a test server's
+  `report_rows`): `tool_call` and every `tool_call_update` carry a flat
+  `name` `mcp_<server>_<tool>` and `args` beside `rawInput`, which also holds
+  `agy`'s own `toolSummary`; the permission request's `toolCall` is the same
+  shape, with options `allow` (`allow_once`) and `deny` (`reject_once`) and a
+  string request id. The thinking levels offered follow the model: Carbon
+  offers `low`, `medium`, `high`.
 - Prompt result `usage` carries input, output, cached read and write, and
   thought tokens; `usage_update` carries `used` and `size` (1,048,576).
 - Quota is read only through `agy -p "/usage" --output-format json` (no model
@@ -47,20 +54,24 @@ account; redacted copies are in the project files
   (standard ACP with config options for model, thinking and mode), recorded
   wire fixtures from agy 1.5.25 and a pinned managed install, with no shared
   code naming it.
+  An MCP call is attributed to its server and tool by splitting the flat
+  name against the servers the session was opened with (the longest that
+  fits); a name no opened server fits is a plain tool. Sign-in readiness asks
+  only whether the keychain item is there (macOS), never its contents; on
+  other hosts readiness is unknown and the first turn's sign-in error decides.
   Required scenarios: antigravity-conversation, antigravity-signed-out,
-  antigravity-model-and-thinking
+  antigravity-model-and-thinking, antigravity-mcp-tool
 - **AGENT-021** [model]: Usage limits per agent account (see
   [agent-descriptors.md](agent-descriptors.md) for the open questions this
   settles), with its state page and TLA+ model. Built after AGENT-020.
 
 ## Seams
 
-Built on `claude/antigravity-agent` (from the fixture-agent branch). The
-descriptor, schema enum and pins of the described list are on the branch in
-the first commit; seams push their own branches, the lead merges.
+Built in one pull request on `main` after the agent core refactor and the
+fixture agent landed.
 
 | Seam | Owns | Delivers |
 | --- | --- | --- |
 | Wire (lead) | `nessa-sdk` `acp/vendors/antigravity/`, `data/models.json` | `VendorWire` for Antigravity: initialize check, config options for model, thinking level and mode, approval modes, errors (`-32000` signed out, `429` limit), tier read from `session/new`; catalog models under provider `gemini` |
-| Launch | `nessa-agent-install` pins, `scripts/agents/*`, composition, gateway sign-in, scripted agent, stress and golden capture | agy 1.5.25 pinned per platform (archive holds `antigravity`), installed launch `agy acp`, terminal sign-in `agy acp --login`, mock launch with `mock-agy`, scripted agent `antigravity` from the recorded frames, `mcp-clients.json` entry, stress `providerConversation` for Antigravity, golden capture |
-| Desktop | `src/`, `protocol/defaults/agents-described*.json` | Antigravity in setup, model picker (provider `gemini`), Settings; generic mark unless a published one may be used; plan name and upgrade link where agent settings show the account; screenshots |
+| Launch | `nessa-agent-install` pins, `scripts/agents/*`, composition, gateway sign-in, scripted agent, stress and golden capture | agy 1.5.25 pinned per platform (archive holds `antigravity`), installed launch `agy acp`, terminal sign-in `agy acp --login`, mock launch with `mock-agy`, scripted agent `antigravity` from the recorded frames, `mcp-clients.json` entry, stress `providerConversation` for Antigravity (access scenario `ask-auto`: it offers Ask and Auto only), golden capture |
+| Desktop | `src/`, `protocol/defaults/agents-described*.json` | Antigravity in setup, model picker (provider `gemini`), Settings; the published one-colour mark; plan name and upgrade link move to AGENT-021, where the limit row shows them |

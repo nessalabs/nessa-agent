@@ -3,10 +3,17 @@ import { acpRecords } from "./acp-recording.mjs"
 import catalog from "../../../../crates/nessa-sdk/data/models.json" with { type: "json" }
 import { MODELS } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 
+/** The approval modes each access scenario needs a model to advertise, exactly. */
+export const REQUIRED_MODES = {
+  full: ["ask", "auto", "full"],
+  "ask-only": ["ask"],
+  "ask-auto": ["ask", "auto"],
+}
+
 /** Explicit workload requirements, not a copy of provider availability policy. */
 export function stressProfile(options) {
   const scenario = options.accessScenario ?? "full"
-  if (!["full", "ask-only"].includes(scenario))
+  if (!Object.hasOwn(REQUIRED_MODES, scenario))
     throw new Error(`unknown stress access scenario: ${scenario}`)
   const model = options.model ?? MODELS[options.agent]
   const provider = {
@@ -14,6 +21,7 @@ export function stressProfile(options) {
     codex: "openai",
     opencode: "opencode",
     kiro: "kiro",
+    antigravity: "gemini",
   }[options.agent]
   if (
     !provider ||
@@ -32,7 +40,7 @@ export function requireStressCapabilities(profile, model) {
       `stress fixture model differs from requested ${profile.model}`,
     )
   const offered = model.approvalModes?.map((choice) => choice.id)
-  const required = profile.scenario === "full" ? ["ask", "auto", "full"] : ["ask"]
+  const required = REQUIRED_MODES[profile.scenario]
   if (
     !offered ||
     offered.length !== required.length ||
