@@ -7,11 +7,12 @@ use super::{
 };
 use crate::conversation::application::{
     binding_of, error_code, rule_principal, CatalogueHead, CommandStanding, ConversationCaller,
-    ConversationError, ConversationService, FailureRetry, ListedPermissionRule, ObservationPage,
-    PermissionRuleCatalog, PreferenceUpdate, QuestionChoiceInput, ReadOpening, Reader,
-    RequestedAgent, RequestedConversation, RuleCatalogError, RuleChange, RulePrincipal, SentFrom,
-    SubmissionMode, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload,
-    UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,
+    ConversationError, ConversationService, FailureRetry, GrantedConversationRead,
+    ListedPermissionRule, ObservationPage, PermissionRuleCatalog, PreferenceUpdate,
+    QuestionChoiceInput, ReadOpening, Reader, RequestedAgent, RequestedConversation,
+    RuleCatalogError, RuleChange, RulePrincipal, SentFrom, SubmissionMode, SubmittedFile,
+    SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
+    UsageLimitPreferenceGrant,
 };
 use base64::Engine as _;
 use nessa_auth::application::ports::{AccessError, AccessSnapshot};
@@ -337,8 +338,16 @@ async fn answer(
                 }
                 // Deferred history is fetched inside the service, after this
                 // caller is admitted. The route grant is not that check.
-                let read =
-                    read_view(state, service, session, &id, &frame.id, ReadOpening::Open).await?;
+                let read = read_view(
+                    state,
+                    service,
+                    session,
+                    &id,
+                    &frame.id,
+                    ReadOpening::Open,
+                    None,
+                )
+                .await?;
                 let view = read.view;
                 Ok(success(&frame.id, &view))
             }
@@ -1429,8 +1438,13 @@ pub(super) async fn read_view(
     id: &ConversationId,
     request_id: &str,
     opening: ReadOpening,
+    granted: Option<&GrantedConversationRead>,
 ) -> Result<ReadView, ConversationError> {
-    if let Some(opened) = super::shared_chat::open_replica(state, session, id).await? {
+    let replica = match granted {
+        Some(_) => None,
+        None => super::shared_chat::open_replica(state, session, id).await?,
+    };
+    if let Some(opened) = replica {
         state
             .local_timings
             .observe(&opened.view, state.clock.unix_milliseconds());
@@ -1457,9 +1471,14 @@ pub(super) async fn read_view(
             live_route: opened.live_route,
         });
     }
-    let read = service
-        .read_at(id.clone(), caller(session, request_id.to_owned()), opening)
-        .await;
+    let read = match granted {
+        Some(admission) => service.read_granted_view(admission).await,
+        None => {
+            service
+                .read_at(id.clone(), caller(session, request_id.to_owned()), opening)
+                .await
+        }
+    };
     // After the service answers, so a refusal keeps the error it returned.
     // The subscriber is the gateway log; nothing here changes the frame the
     // caller is sent.
@@ -1468,7 +1487,13 @@ pub(super) async fn read_view(
     state
         .local_timings
         .observe(&view, state.clock.unix_milliseconds());
-    let mut view = wire_view(state, view).await?;
+    let mut view = if granted.is_some() {
+        let mut fields = passive_view_fields(state, view)?;
+        publish_retry(&mut fields, None);
+        serde_json::from_value(Value::Object(fields)).map_err(|_| ConversationError::Unavailable)?
+    } else {
+        wire_view(state, view).await?
+    };
     name_note_authors(state, session, &mut view).await;
     Ok(ReadView {
         view,
@@ -2144,15 +2169,33 @@ async fn passive_shared_view(
     state: &ProductRouteState,
     view: ApplicationConversationView,
 ) -> Result<WireConversationView, ConversationError> {
+    let conversation_id = view.conversation_id.clone();
+    let mut fields = passive_view_fields(state, view)?;
+    if let Some(service) = state.conversation.service.as_ref() {
+        let id =
+            ConversationId::new(&conversation_id).map_err(|_| ConversationError::InvalidInput)?;
+        let snapshot = service.usage_limit_snapshot(&id).await?;
+        fields.insert("usageLimitAutoContinue".into(), json!(snapshot.enabled));
+        publish_retry(&mut fields, service.failure_retry(&id));
+    } else {
+        publish_retry(&mut fields, None);
+    }
+    serde_json::from_value(Value::Object(fields)).map_err(|_| ConversationError::Unavailable)
+}
+
+fn passive_view_fields(
+    state: &ProductRouteState,
+    view: ApplicationConversationView,
+) -> Result<serde_json::Map<String, Value>, ConversationError> {
     let selection = view
         .selection
         .clone()
         .ok_or(ConversationError::Unavailable)?;
-    let conversation_id = view.conversation_id.clone();
-    let mut value = serde_json::to_value(view).map_err(|_| ConversationError::Unavailable)?;
-    let fields = value
-        .as_object_mut()
-        .ok_or(ConversationError::Unavailable)?;
+    let Value::Object(mut fields) =
+        serde_json::to_value(view).map_err(|_| ConversationError::Unavailable)?
+    else {
+        return Err(ConversationError::Unavailable);
+    };
     fields.insert(
         "serverNowMs".into(),
         json!(state.view_clock.unix_milliseconds()),
@@ -2165,16 +2208,7 @@ async fn passive_shared_view(
     fields.insert("approvalModes".into(), passive_approval_modes()?);
     // The catalog's context window and display name are not known here.
     fields.remove("runtime");
-    if let Some(service) = state.conversation.service.as_ref() {
-        let id =
-            ConversationId::new(&conversation_id).map_err(|_| ConversationError::InvalidInput)?;
-        let snapshot = service.usage_limit_snapshot(&id).await?;
-        fields.insert("usageLimitAutoContinue".into(), json!(snapshot.enabled));
-        publish_retry(fields, service.failure_retry(&id));
-    } else {
-        publish_retry(fields, None);
-    }
-    serde_json::from_value(value).map_err(|_| ConversationError::Unavailable)
+    Ok(fields)
 }
 
 /// Every persisted approval mode, so a saved selection stays a choice the

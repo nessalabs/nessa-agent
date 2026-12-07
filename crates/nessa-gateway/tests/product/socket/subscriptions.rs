@@ -6176,6 +6176,7 @@ async fn first_text_seen_before_send_returns_uses_the_admission_clock() {
             &fixture.id,
             "observe-early-text",
             crate::conversation::application::ReadOpening::LiveOnly,
+            None,
         ),
     )
     .await
@@ -6225,6 +6226,7 @@ async fn first_text_seen_before_send_returns_uses_the_admission_clock() {
         &fixture.id,
         "observe-retry",
         crate::conversation::application::ReadOpening::LiveOnly,
+        None,
     )
     .await
     .expect("the retry view");

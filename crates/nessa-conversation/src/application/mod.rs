@@ -236,8 +236,8 @@ pub use crate::domain::ReceiverBinding;
 pub use access_policy::{
     setting_change, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, AskedOf, ConnectorFact, ConversationAccessPolicyEvaluator, EgressAsk,
-    OwnerAccess, PairedAccess, PairedParty, PairedRefusal, ProfileFact, RequestShape,
-    SandboxEgressPolicyEvaluator, ShareTarget,
+    GrantedConversationRead, OwnerAccess, PairedAccess, PairedParty, PairedRefusal, ProfileFact,
+    RequestShape, SandboxEgressPolicyEvaluator, ShareTarget,
 };
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,
