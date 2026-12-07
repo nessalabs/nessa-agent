@@ -3163,6 +3163,16 @@ export interface AgentsSetLaunchSourceResult {
   /** False when the agent already had that source stored. */
   applied: boolean
 }
+/** Restart the gateway so each configured agent starts from its stored launch source, when one started from another. The gateway answers first and then drains and starts itself again as one process, so running turns end the way a restart ends them. A retry after the restart finds nothing owed and answers restarting false. Refused temporarily_unavailable while a restart is already held or the gateway is stopping, and unsupported where the gateway cannot start itself again. */
+export interface AgentsApplyLaunchSourcesParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+}
+/** Whether the gateway is starting again. */
+export interface AgentsApplyLaunchSourcesResult {
+  /** True when a configured agent's started source differs from its stored one and the restart was scheduled; false when nothing was owed. */
+  restarting: boolean
+}
 /** Turn this gateway's usage-limit continuation preference on or off. The preference is shared by every conversation on this gateway. Turning it on schedules a continuation for each currently blocked eligible turn. Turning it off cancels open schedules. */
 export interface ConversationSetUsageLimitAutoContinueParams {
   /** Stable action identifier retained for retries of one logical command. */
@@ -7774,7 +7784,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 276,
+  maxReadyMethods: 277,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -8064,6 +8074,7 @@ export const ProductMethod = {
   AttachmentWrite: "attachment.write",
   AgentsList: "agents.list",
   AgentsDescribe: "agents.describe",
+  AgentsApplyLaunchSources: "agents.applyLaunchSources",
   AgentsSetLaunchSource: "agents.setLaunchSource",
   AgentsSetNativeHooks: "agents.setNativeHooks",
   AgentsSubscribe: "agents.subscribe",
@@ -8363,6 +8374,7 @@ export const productReadyMethods = [
   "attachment.write",
   "agents.list",
   "agents.describe",
+  "agents.applyLaunchSources",
   "agents.setLaunchSource",
   "agents.setNativeHooks",
   "agents.subscribe",
@@ -8643,6 +8655,7 @@ export const productMethodGrants = {
   "attachment.write": "conversation.write",
   "agents.list": "server.read",
   "agents.describe": "server.read",
+  "agents.applyLaunchSources": "credential.manage",
   "agents.setLaunchSource": "credential.manage",
   "agents.setNativeHooks": "credential.manage",
   "agents.subscribe": "server.read",

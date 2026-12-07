@@ -11,6 +11,7 @@ import type {
   AgentInstallResult,
   AgentsDescribeResult,
   AgentsListResult,
+  AgentsApplyLaunchSourcesResult,
   AgentsSetLaunchSourceResult,
   AgentsSetNativeHooksResult,
   ApprovalModeChoice,
@@ -115,6 +116,13 @@ function launchSourceChoices(value: unknown): void {
 }
 
 /** Validate a launch source answer. */
+export function agentsApplyLaunchSources(value: unknown): AgentsApplyLaunchSourcesResult {
+  const result = object(value)
+  if (typeof result.restarting !== "boolean")
+    throw new Error("Invalid launch sources restart result")
+  return value as AgentsApplyLaunchSourcesResult
+}
+
 export function agentsSetLaunchSource(value: unknown): AgentsSetLaunchSourceResult {
   const result = object(value)
   if (typeof result.applied !== "boolean") throw new Error("Invalid launch source result")

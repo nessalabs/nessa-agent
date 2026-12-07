@@ -1,6 +1,5 @@
 import { useContext, useEffect, useRef, useState } from "react"
 import { AgentLaunchSource, AgentStartedSource } from "@nessa/client"
-import { hasNativeHost, restartNessa } from "../../../host"
 import { waitsForRestart, type LaunchSourceRow } from "../adapters/launch-sources-gateway"
 import { Group, ItemRow, RowAction, Toggle } from "./settings-controls"
 import { LaunchSourcesContext } from "./settings-wiring"
@@ -9,7 +8,7 @@ import { LaunchSourcesContext } from "./settings-wiring"
  * Settings › Advanced › Mock agents: one switch per agent that, on, starts the
  * agent's mock instead of its own program the next time Nessa starts. The
  * gateway reads the choice once at start, so a row whose choice differs from
- * what this run started says so, and Restart Nessa applies it. Another client
+ * what this run started says so, and Restart asks the gateway to start again. Another client
  * can change the choice, so the rows read it again when the window regains
  * focus or becomes visible.
  */
@@ -28,12 +27,26 @@ type Phase =
       readonly failed?: string
     }
 
+/** How often, and how many times, the rows read the gateway again while it
+ * restarts, before they say it could not. */
+const RESTART_READ_EVERY_MS = 1_000
+const RESTART_READS = 30
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
 type Request = { readonly kind: "read" } | { readonly kind: "save" }
 
 export function LaunchSourceRows() {
   const gateway = useContext(LaunchSourcesContext)
   const [phase, setPhase] = useState<Phase>({ kind: "absent" })
-  const [restarting, setRestarting] = useState(false)
+  const [restart, setRestart] = useState<"idle" | "restarting" | "failed">("idle")
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const latest = useRef<Request>({ kind: "read" })
   useEffect(() => {
     if (!gateway) return
@@ -86,7 +99,38 @@ export function LaunchSourceRows() {
           rows: again.rows,
           failed: outcome.ok ? undefined : agent,
         })
-      else setPhase(outcome.ok ? { kind: "ready", rows: previous } : { kind: "unread" })
+      else if (outcome.ok)
+        setPhase({
+          kind: "ready",
+          rows: previous.map((row) =>
+            row.agent === agent ? { ...row, stored: source } : row,
+          ),
+        })
+      else setPhase({ kind: "unread" })
+    })
+  }
+  const apply = () => {
+    if (!gateway || restart === "restarting") return
+    setRestart("restarting")
+    void gateway.apply(crypto.randomUUID()).then(async (outcome) => {
+      if (!outcome.ok) {
+        if (mounted.current) setRestart("failed")
+        return
+      }
+      for (let attempt = 0; attempt < RESTART_READS; attempt += 1) {
+        if (outcome.restarting) await wait(RESTART_READ_EVERY_MS)
+        if (!mounted.current) return
+        const again = await gateway.read()
+        if (!mounted.current) return
+        if (again.ok && !again.rows.some(waitsForRestart)) {
+          if (latest.current.kind !== "save")
+            setPhase({ kind: "ready", rows: again.rows })
+          setRestart("idle")
+          return
+        }
+        if (!outcome.restarting) break
+      }
+      setRestart("failed")
     })
   }
   const live = gateway ? phase : ({ kind: "absent" } as const)
@@ -128,20 +172,23 @@ export function LaunchSourceRows() {
           />
         ))}
       </Group>
-      {pending && hasNativeHost() ? (
+      {pending || restart !== "idle" ? (
         <Group>
           <ItemRow
             data-setting="launch-source-restart"
-            label="Restart Nessa"
-            detail="Starts each agent from its chosen program."
+            label="Restart the gateway"
+            detail={
+              restart === "restarting"
+                ? "Restarting"
+                : restart === "failed"
+                  ? "Couldn’t restart. Try again."
+                  : "Starts each agent from its chosen program. Running turns stop."
+            }
             control={
               <RowAction
-                disabled={restarting}
-                data-action="restart-nessa"
-                onClick={() => {
-                  setRestarting(true)
-                  void restartNessa().finally(() => setRestarting(false))
-                }}
+                disabled={restart === "restarting"}
+                data-action="apply-launch-sources"
+                onClick={apply}
               >
                 Restart
               </RowAction>

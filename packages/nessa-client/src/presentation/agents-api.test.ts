@@ -241,3 +241,14 @@ it("rejects a catalog with an unknown started source or a repeated stored choice
     launchSources: [{ agent: "claude", source: "mock" }],
   })
 })
+
+it("asks the gateway to restart onto its stored launch sources and reads whether it will", async () => {
+  const request = vi.fn().mockResolvedValue({ restarting: true })
+  const api = createAgentsApi({ request })
+  expect(await api.applyLaunchSources("attempt")).toEqual({ restarting: true })
+  expect(request).toHaveBeenCalledWith("agents.applyLaunchSources", {
+    requestId: "attempt",
+  })
+  request.mockResolvedValue({})
+  await expect(api.applyLaunchSources("attempt")).rejects.toThrow()
+})

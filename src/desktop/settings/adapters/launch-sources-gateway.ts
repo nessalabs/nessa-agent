@@ -9,7 +9,7 @@ import { agentChoices, type AgentId } from "../../../onboarding/model/onboarding
 
 /** What Settings asks of the window's gateway client. */
 export interface LaunchSourcesClient {
-  readonly agents: Pick<AgentsApi, "list" | "setLaunchSource">
+  readonly agents: Pick<AgentsApi, "list" | "setLaunchSource" | "applyLaunchSources">
 }
 
 /** One agent's stored choice beside what this run started from. `started`
@@ -28,6 +28,9 @@ export type LaunchSourcesRead =
 export type LaunchSourceWrite =
   { readonly ok: true; readonly applied: boolean } | { readonly ok: false }
 
+export type LaunchSourcesApply =
+  { readonly ok: true; readonly restarting: boolean } | { readonly ok: false }
+
 export interface LaunchSourcesGateway {
   read(): Promise<LaunchSourcesRead>
   /** Store one agent's choice. `requestId` names this attempt; a retry of
@@ -37,6 +40,8 @@ export interface LaunchSourcesGateway {
     source: AgentLaunchSource,
     requestId: string,
   ): Promise<LaunchSourceWrite>
+  /** Restart the gateway onto the stored choices, when one is owed. */
+  apply(requestId: string): Promise<LaunchSourcesApply>
 }
 
 /** Whether this agent's processes run the mock on this run. */
@@ -85,6 +90,14 @@ export function launchSourcesGateway(options: {
           api.setLaunchSource(agent, source, requestId),
         )
         return { ok: true, applied: result.applied }
+      } catch {
+        return { ok: false }
+      }
+    },
+    apply: async (requestId) => {
+      try {
+        const result = await agents().then((api) => api.applyLaunchSources(requestId))
+        return { ok: true, restarting: result.restarting }
       } catch {
         return { ok: false }
       }

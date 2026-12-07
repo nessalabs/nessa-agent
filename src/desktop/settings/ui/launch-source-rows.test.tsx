@@ -13,12 +13,6 @@ import type {
 import { LaunchSourceRows } from "./launch-source-rows"
 import { LaunchSourcesProvider } from "./settings-wiring"
 
-vi.mock("../../../host", async (original) => ({
-  ...(await original<typeof import("../../../host")>()),
-  hasNativeHost: () => true,
-  restartNessa: vi.fn(() => Promise.resolve()),
-}))
-
 let root: Root
 let host: HTMLDivElement
 
@@ -70,6 +64,7 @@ it("stores a choice, says it waits for a restart and offers Restart Nessa", asyn
       )
       return Promise.resolve({ ok: true, applied: true })
     },
+    apply: () => Promise.resolve({ ok: true, restarting: false }),
   }
   await render(gateway)
   await act(async () => {})
@@ -95,6 +90,7 @@ it("shows what the gateway stored when a change is refused", async () => {
         ],
       }),
     set: () => Promise.resolve({ ok: false }),
+    apply: () => Promise.resolve({ ok: false }),
   }
   await render(gateway)
   await act(async () => {})
@@ -102,4 +98,62 @@ it("shows what the gateway stored when a change is refused", async () => {
   await act(async () => {})
   expect(toggle("claude-launch-source")?.getAttribute("aria-checked")).toBe("false")
   expect(row("claude-launch-source")?.textContent).toContain("Couldn’t change this")
+})
+
+it("keeps a confirmed change when the read after it fails", async () => {
+  let reads = 0
+  const gateway: LaunchSourcesGateway = {
+    read: () =>
+      ++reads === 1
+        ? Promise.resolve({
+            ok: true,
+            rows: [
+              { agent: "claude", name: "Claude", stored: "default", started: "default" },
+            ],
+          })
+        : Promise.resolve({ ok: false }),
+    set: () => Promise.resolve({ ok: true, applied: true }),
+    apply: () => Promise.resolve({ ok: false }),
+  }
+  await render(gateway)
+  await act(async () => {})
+  await act(async () => toggle("claude-launch-source")?.click())
+  await act(async () => {})
+  expect(toggle("claude-launch-source")?.getAttribute("aria-checked")).toBe("true")
+  expect(row("claude-launch-source")?.textContent).toContain("Mock after restart")
+  expect(row("launch-source-restart")).not.toBeNull()
+})
+
+it("asks the gateway to restart and reads it again until the agent runs its choice", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] })
+  try {
+    let started: "default" | "mock" = "default"
+    const applied: string[] = []
+    const gateway: LaunchSourcesGateway = {
+      read: () =>
+        Promise.resolve({
+          ok: true,
+          rows: [{ agent: "claude", name: "Claude", stored: "mock", started }],
+        }),
+      set: () => Promise.resolve({ ok: true, applied: true }),
+      apply: (requestId) => {
+        applied.push(requestId)
+        return Promise.resolve({ ok: true, restarting: true })
+      },
+    }
+    await render(gateway)
+    await act(async () => {})
+    const button = () =>
+      host.querySelector<HTMLButtonElement>('[data-action="apply-launch-sources"]')
+    await act(async () => button()?.click())
+    expect(applied).toHaveLength(1)
+    expect(row("launch-source-restart")?.textContent).toContain("Restarting")
+    expect(button()?.disabled).toBe(true)
+    started = "mock"
+    await act(async () => vi.advanceTimersByTimeAsync(1_000))
+    expect(row("claude-launch-source")?.textContent).toContain("Running the mock")
+    expect(row("launch-source-restart")).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
 })

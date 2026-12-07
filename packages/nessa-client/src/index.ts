@@ -413,6 +413,7 @@ export type {
   AgentsSetNativeHooksResult,
   AgentLaunchSourceChoice,
   AgentsSetLaunchSourceResult,
+  AgentsApplyLaunchSourcesResult,
   InstallableAgent,
   AgentInstallOffer,
   AgentInstallOptionsResult,

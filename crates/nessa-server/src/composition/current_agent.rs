@@ -167,18 +167,11 @@ impl CurrentAgentResolver {
         configured
     }
 
-    /// Agents started on a mock that was not found. They stay configured so
-    /// a selected one still lets the gateway start and serve the switch back;
-    /// they have no provider, so each launch on one is refused.
+    /// Agents started on a mock that was not found ([`super::agent::StartedSources::mock_missing`]).
     fn mock_missing(&self) -> impl Iterator<Item = AgentId> + '_ {
-        self.config
-            .agents()
-            .into_iter()
-            .map(|(agent, _)| agent)
-            .filter(|agent| {
-                self.provider.started_sources.get(*agent)
-                    == crate::agents::application::StartedSource::MockMissing
-            })
+        self.provider
+            .started_sources
+            .mock_missing(self.config.agents().into_iter().map(|(agent, _)| agent))
     }
 
     /// The keyed agents configured here.

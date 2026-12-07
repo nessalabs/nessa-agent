@@ -1110,6 +1110,20 @@ impl StartedSources {
         )
     }
 
+    /// The agents among `agents` started on a mock that was not found. They
+    /// stay configured, with no provider, so a selected one still lets the
+    /// gateway start and serve the switch back; each launch on one is refused.
+    pub(super) fn mock_missing(
+        &self,
+        agents: impl IntoIterator<Item = AgentId>,
+    ) -> impl Iterator<Item = AgentId> + '_ {
+        agents
+            .into_iter()
+            .filter(|agent| self.get(*agent) == StartedSource::MockMissing)
+            .collect::<Vec<_>>()
+            .into_iter()
+    }
+
     pub(super) fn get(&self, agent: AgentId) -> StartedSource {
         self.0
             .get(&agent)

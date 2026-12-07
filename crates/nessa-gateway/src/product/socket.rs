@@ -2510,6 +2510,58 @@ async fn set_launch_source(
     }
 }
 
+/// How long the answer has to reach the caller before the restart closes
+/// its connection.
+const RESTART_ANSWER_GRACE: std::time::Duration = std::time::Duration::from_millis(250);
+
+async fn apply_launch_sources(state: &ProductRouteState, frame: RequestFrame) -> OutgoingMessage {
+    use crate::agents::application::StartedSource;
+    use nessa_protocol::product::generated::{
+        AgentStartedSource, AgentsApplyLaunchSourcesParams, AgentsApplyLaunchSourcesResult,
+    };
+    let (Some(sources), Some(catalog)) = (
+        state.agents.launch_sources.as_ref(),
+        state.agents.catalog.as_ref(),
+    ) else {
+        return failure(&frame.id, "conversations_not_configured");
+    };
+    if serde_json::from_value::<AgentsApplyLaunchSourcesParams>(frame.params).is_err() {
+        return failure(&frame.id, "invalid_request");
+    }
+    let started = catalog.agents.iter().filter_map(|row| {
+        let agent = nessa_types::agents::AgentId::parse(&row.agent)?;
+        let source = match row.launch_source {
+            AgentStartedSource::Default => StartedSource::Default,
+            AgentStartedSource::Mock => StartedSource::Mock,
+            AgentStartedSource::MockMissing => StartedSource::MockMissing,
+        };
+        Some((agent, source))
+    });
+    if !sources.selection().owes_restart(started) {
+        return success(
+            &frame.id,
+            &AgentsApplyLaunchSourcesResult { restarting: false },
+        );
+    }
+    let Some(restart) = state.agents.restart.clone() else {
+        return failure(&frame.id, "unsupported");
+    };
+    let report: crate::core::self_restart::RestartReport = Box::new(|end| {
+        tracing::info!(?end, "the launch sources restart ended");
+    });
+    if !restart.schedule(report) {
+        return failure(&frame.id, "temporarily_unavailable");
+    }
+    tokio::spawn(async move {
+        nessa_timer::clock::sleep(RESTART_ANSWER_GRACE).await;
+        restart.request();
+    });
+    success(
+        &frame.id,
+        &AgentsApplyLaunchSourcesResult { restarting: true },
+    )
+}
+
 async fn set_native_hooks(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -2736,6 +2788,7 @@ async fn dispatch_authorized(
             success(&frame.id, &super::agents_describe::describe())
         }
         ProductMethod::AgentsSetNativeHooks => set_native_hooks(state, session, frame).await,
+        ProductMethod::AgentsApplyLaunchSources => apply_launch_sources(state, frame).await,
         ProductMethod::AgentsSetLaunchSource => set_launch_source(state, session, frame).await,
         ProductMethod::AgentsInstallOptions | ProductMethod::AgentsInstall => {
             super::agent_install::dispatch(state, session, frame).await

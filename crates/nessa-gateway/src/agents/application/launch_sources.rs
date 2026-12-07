@@ -79,6 +79,17 @@ impl LaunchSourceSelection {
         Some(next)
     }
 
+    /// Whether some agent this run started from another source than the
+    /// one stored now: the next start would build it differently.
+    pub fn owes_restart(
+        &self,
+        started: impl IntoIterator<Item = (AgentId, StartedSource)>,
+    ) -> bool {
+        started
+            .into_iter()
+            .any(|(agent, source)| !source.agrees_with(self.get(agent)))
+    }
+
     /// Every agent and its choice, in listing order.
     pub fn choices(&self) -> impl Iterator<Item = (AgentId, LaunchSourceChoice)> + '_ {
         AgentId::ALL.iter().map(|agent| (*agent, self.get(*agent)))
@@ -104,6 +115,12 @@ impl StartedSource {
             Self::Mock => "mock",
             Self::MockMissing => "mockMissing",
         }
+    }
+
+    /// Whether a start could have made this of `choice`: a missing mock was
+    /// still started from the mock choice, so it owes no restart.
+    pub fn agrees_with(self, choice: LaunchSourceChoice) -> bool {
+        self == Self::at_start(choice, self == Self::Mock)
     }
 
     /// What a start makes of a stored `choice`, given whether the mock's
@@ -218,6 +235,50 @@ mod tests {
 
     const CHOICES: [LaunchSourceChoice; 2] =
         [LaunchSourceChoice::Default, LaunchSourceChoice::Mock];
+
+    const STARTED: [StartedSource; 3] = [
+        StartedSource::Default,
+        StartedSource::Mock,
+        StartedSource::MockMissing,
+    ];
+
+    #[test]
+    fn a_started_source_agrees_with_exactly_the_choice_a_start_makes_it_from() {
+        for started in STARTED {
+            for choice in CHOICES {
+                let made = [true, false]
+                    .into_iter()
+                    .any(|found| StartedSource::at_start(choice, found) == started);
+                assert_eq!(started.agrees_with(choice), made, "{started:?} {choice:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_restart_is_owed_only_when_one_started_agent_disagrees_with_its_choice() {
+        let agents: Vec<AgentId> = AgentId::ALL
+            .iter()
+            .copied()
+            .filter(|agent| LaunchSourceChoice::Mock.offered_for(*agent))
+            .take(2)
+            .collect();
+        for first in CHOICES {
+            for second in CHOICES {
+                let selection = LaunchSourceSelection::default()
+                    .with(agents[0], first)
+                    .and_then(|selection| selection.with(agents[1], second))
+                    .expect("both agents offer a mock");
+                for one in STARTED {
+                    for two in STARTED {
+                        let started = [(agents[0], one), (agents[1], two)];
+                        let owed = !one.agrees_with(first) || !two.agrees_with(second);
+                        assert_eq!(selection.owes_restart(started), owed);
+                        assert!(!selection.owes_restart([]));
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn every_agent_has_its_own_program_and_only_agents_with_a_mock_have_a_mock() {

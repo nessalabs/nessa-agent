@@ -7,7 +7,7 @@ import {
 } from "./launch-sources-gateway"
 
 function client(
-  agents: Pick<AgentsApi, "list" | "setLaunchSource">,
+  agents: Pick<AgentsApi, "list" | "setLaunchSource" | "applyLaunchSources">,
 ): LaunchSourcesClient {
   return { agents }
 }
@@ -33,6 +33,7 @@ describe("launchSourcesGateway", () => {
           client({
             list: () => Promise.resolve(catalog),
             setLaunchSource: () => Promise.reject(new Error("unused")),
+            applyLaunchSources: () => Promise.reject(new Error("unused")),
           }),
         ),
     })
@@ -82,6 +83,10 @@ describe("launchSourcesGateway", () => {
                 ? Promise.reject(new Error("invalid_request"))
                 : Promise.resolve({ applied: true })
             },
+            applyLaunchSources: (requestId) =>
+              requestId === "down"
+                ? Promise.reject(new Error("unsupported"))
+                : Promise.resolve({ restarting: true }),
           }),
         ),
     })
@@ -92,6 +97,11 @@ describe("launchSourcesGateway", () => {
     })
     refuse = true
     await expect(gateway.set("codex", "default", "again")).resolves.toEqual({ ok: false })
+    await expect(gateway.apply("restart")).resolves.toEqual({
+      ok: true,
+      restarting: true,
+    })
+    await expect(gateway.apply("down")).resolves.toEqual({ ok: false })
     expect(sent).toEqual([
       { agent: "codex", source: "mock", requestId: "attempt" },
       { agent: "codex", source: "default", requestId: "again" },

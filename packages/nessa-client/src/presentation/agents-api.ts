@@ -4,6 +4,7 @@ import type {
   AgentsDescribeResult,
   AgentLaunchSource,
   AgentsListResult,
+  AgentsApplyLaunchSourcesResult,
   AgentsSetLaunchSourceResult,
   AgentsSetNativeHooksResult,
   InstallableAgent,
@@ -17,6 +18,7 @@ import {
   agentInstallRequestId,
   agentsDescribe,
   agentsList,
+  agentsApplyLaunchSources,
   agentsSetLaunchSource,
   agentsSetNativeHooks,
   launchSourceRequestId,
@@ -66,6 +68,11 @@ export type AgentsApi = {
     source: AgentLaunchSource,
     requestId: string,
   ): Promise<AgentsSetLaunchSourceResult>
+  /**
+   * Restart the gateway so each agent starts from its stored launch source,
+   * when one started from another. `restarting` false: nothing was owed.
+   */
+  applyLaunchSources(requestId: string): Promise<AgentsApplyLaunchSourcesResult>
 }
 
 export function createAgentsApi(port: RpcRequester): AgentsApi {
@@ -98,6 +105,12 @@ export function createAgentsApi(port: RpcRequester): AgentsApi {
         await session.request(ProductMethod.AgentsSetLaunchSource, {
           agent,
           source,
+          requestId: launchSourceRequestId(requestId),
+        }),
+      ),
+    applyLaunchSources: async (requestId) =>
+      agentsApplyLaunchSources(
+        await session.request(ProductMethod.AgentsApplyLaunchSources, {
           requestId: launchSourceRequestId(requestId),
         }),
       ),
