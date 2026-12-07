@@ -52,7 +52,22 @@ account; redacted copies are in the project files
 
 - **AGENT-020**: Antigravity runs through its descriptor, its `VendorWire` (standard ACP with config options for model, thinking and mode), recorded wire fixtures from agy 1.5.25 and a pinned managed install, with no shared code naming it. An MCP call is attributed to its server and tool by splitting the flat name against the servers the session was opened with (the longest that fits); a name no opened server fits is a plain tool. Sign-in readiness asks only whether the keychain item is there (macOS), never its contents; on other hosts readiness is unknown and the first turn's sign-in error decides.
   Required scenarios: antigravity-conversation, antigravity-signed-out, antigravity-model-and-thinking, antigravity-mcp-tool
-- **AGENT-021** [model]: Usage limits per agent account (see [agent-descriptors.md](agent-descriptors.md) for the open questions this settles), with its state page and TLA+ model. Built after AGENT-020.
+- **AGENT-021** [model]: An Antigravity turn that fails is read as a usage limit from one `agy usage --output-format json` read made after the failure, under the chat's own `HOME`, never on a timer: a Gemini bucket at `remaining_fraction` 0 makes it a limit whose reset is the latest reset among the Gemini buckets at 0, and any of them without a reported reset (1970) makes it Unknown; with no bucket at 0 only agy 1.5.25's own limit texts make it a limit, Unknown; the `3p-*` buckets never count; the limit carries the session's plan name and its `https` upgrade link from `_meta.antigravity.tier`, which the limit row shows. State page [antigravity-usage-limits](../../../docs/state/services/sdk/runtime/antigravity-usage-limits.md), model `AntigravityLimit.tla`.
+  Required scenarios: antigravity-limit-timed, antigravity-limit-unknown-reset, antigravity-limit-text-only, antigravity-limit-plain-failure, antigravity-limit-read-fails, antigravity-limit-plan-row
+
+### AGENT-021 settles the open questions
+
+The questions [agent-descriptors.md](agent-descriptors.md) left open, for this agent:
+
+- **Which window a turn uses.** Nessa binds only Gemini models in Antigravity, and Google puts them all in one group, so a turn uses `gemini-5h` and `gemini-weekly`. An error that names none is keyed by the read: the Gemini buckets at 0 are the windows that stopped it.
+- **Newest or unknown.** One failed turn makes one read, and its answer belongs to that turn, so there is no second error to merge. Within the read, Unknown wins: a known reset on one window does not stand in for an unreported one.
+- **Ties between snapshots.** Both Gemini windows at 0 means both must refresh, so the later reset wins.
+- **The reset passing.** Google refreshes the window at its reset; the scheduled continuation is delivered only after that instant, on the gateway clock, exactly as for Claude and Codex. An Unknown limit schedules nothing and the next send tries again.
+- **One owner for the reset.** `UsageLimit` keeps the instant; the scheduler reads it. The read only hands back buckets.
+- **One sequence orders sends.** The read runs inside the failed turn, before its result is saved, so it cannot land on a later turn.
+- **Per account.** The read runs under the chat's `HOME`, which is the account; one account per agent today, so the limit row names the plan and not yet an account (agent accounts phase 3 adds the name).
+
+What the binary shows and what it does not: agy 1.5.25 answers a limit as a JSON-RPC error whose message is the upstream text, most likely `-32603`, with no bucket or reset in `data` (read from the binary, not yet from a live limit). The reader therefore never depends on the code: any failed prompt that is not a sign-in or a cancel makes the one read.
 
 ## Seams
 
