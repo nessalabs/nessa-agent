@@ -6,6 +6,10 @@ rust-version = "1.85"
 publish = false
 description = "Names and bounds the SDK, the protocol and the gateway all use: no IO, no runtime, no dependencies"
 
+[features]
+# A test-only agent with a descriptor of its own (design/features/agents/agent-descriptors.md, AGENT-002).
+fixture-agent = []
+
 [dependencies]
 
 [dev-dependencies]
