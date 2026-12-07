@@ -1,6 +1,12 @@
 #![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 
-use std::{collections::BTreeMap, path::PathBuf, process::ExitCode, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+    process::ExitCode,
+    sync::Arc,
+    time::Duration,
+};
 
 use async_trait::async_trait;
 use nessa_deployment::{CellId, DeploymentId, StoreIncarnation};
@@ -9,6 +15,7 @@ use nessa_sandbox::{
         InstanceState, SandboxError, SandboxProvider, SecretSource, SecretValue, SnapshotRequest,
     },
     infrastructure::{
+        boat::fake::FakeBoat,
         ec2::fake::FakeEc2,
         labels::{hex, unhex32},
         local_process::{ChildRunners, LocalProcessConfig, LocalProcessProvider, RunnerProcesses},
@@ -144,24 +151,34 @@ fn error(error: SandboxError) -> String {
 const MACHINE_TICK: Duration = Duration::from_millis(50);
 const MACHINE_TRUST: &str = "SSL_CERT_FILE";
 
-async fn machines(ec2: FakeEc2, runners: ChildRunners, root: PathBuf) {
+async fn machines(cloud: Arc<dyn FakeCloud>, runners: ChildRunners, root: PathBuf) {
     let trust = std::env::var(MACHINE_TRUST).ok();
+    let mut known = BTreeSet::new();
     loop {
-        let seen: Vec<_> = ec2
-            .lock()
-            .instances
-            .iter()
-            .filter_map(|instance| {
-                Some((
-                    instance.tags.get("nessa_key")?.clone(),
-                    instance.state.clone(),
-                    instance.environment.clone(),
-                ))
-            })
+        let seen = cloud.machines();
+        let listed: BTreeSet<String> = seen.iter().map(|machine| machine.name.clone()).collect();
+        let vanished = known
+            .difference(&listed)
+            .cloned()
+            .map(|name| clouds::Machine {
+                name,
+                powered: false,
+                ended: true,
+                environment: BTreeMap::new(),
+            });
+        let every: Vec<clouds::Machine> = seen
+            .into_iter()
+            .chain(vanished.collect::<Vec<_>>())
             .collect();
-        for (name, state, mut environment) in seen {
+        known = listed;
+        for machine in every {
+            let clouds::Machine {
+                name,
+                powered,
+                ended,
+                mut environment,
+            } = machine;
             let folder = root.join(&name);
-            let powered = matches!(state.as_str(), "pending" | "running");
             let alive = runners.alive(&name, &folder).await;
             if powered && !alive {
                 if let Some(trust) = &trust {
@@ -180,7 +197,7 @@ async fn machines(ec2: FakeEc2, runners: ChildRunners, root: PathBuf) {
                     eprintln!("nessa-local-sandbox-host: {name}: {error:?}");
                 }
             }
-            if matches!(state.as_str(), "shutting-down" | "terminated") && !alive {
+            if ended && !alive {
                 let _ = tokio::fs::remove_dir_all(&folder).await;
             }
         }
@@ -188,16 +205,24 @@ async fn machines(ec2: FakeEc2, runners: ChildRunners, root: PathBuf) {
     }
 }
 
-async fn ec2_cell(root: PathBuf, runner: PathBuf, image: &str) -> Result<FakeEc2, String> {
-    let image = ImageRef::parse(image).ok_or("--ec2-cell takes repository@sha256:<64 hex>")?;
-    let ec2 = FakeEc2::serve().await.map_err(|error| error.to_string())?;
-    ec2.admit_image(&nessa_sandbox::infrastructure::ec2::image_tag(&image));
+async fn cell(
+    kind: &str,
+    root: PathBuf,
+    runner: PathBuf,
+    image: &str,
+) -> Result<Arc<dyn FakeCloud>, String> {
+    let image = ImageRef::parse(image).ok_or("--image takes repository@sha256:<64 hex>")?;
+    let cloud: Arc<dyn FakeCloud> = match kind {
+        "boat" => Arc::new(FakeBoat::serve().await.map_err(|error| error.to_string())?),
+        _ => Arc::new(FakeEc2::serve().await.map_err(|error| error.to_string())?),
+    };
+    cloud.admit(&image);
     tokio::spawn(machines(
-        ec2.clone(),
+        cloud.clone(),
         ChildRunners::new(runner),
         root.join("instances"),
     ));
-    Ok(ec2)
+    Ok(cloud)
 }
 
 struct CloudSide {
@@ -343,7 +368,7 @@ async fn answer(provider: &Arc<dyn SandboxProvider>, request: &Value) -> Result<
 
 enum Fake {
     Side(Box<CloudSide>),
-    Cell(FakeEc2),
+    Cell(Arc<dyn FakeCloud>),
 }
 
 type Hosted = (Option<Arc<dyn SandboxProvider>>, Option<Fake>);
@@ -352,7 +377,8 @@ fn main() -> ExitCode {
     let mut root = None;
     let mut runner = None;
     let mut fake = None;
-    let mut ec2_cell_image = None;
+    let mut cell_kind = None;
+    let mut cell_image = None;
     let mut snapshot_max_bytes = 256 * 1024 * 1024;
     let mut words = std::env::args().skip(1);
     while let Some(word) = words.next() {
@@ -360,7 +386,8 @@ fn main() -> ExitCode {
             "--root" => root = words.next().map(PathBuf::from),
             "--runner" => runner = words.next().map(PathBuf::from),
             "--fake" => fake = words.next(),
-            "--ec2-cell" => ec2_cell_image = words.next(),
+            "--cell" => cell_kind = words.next(),
+            "--image" => cell_image = words.next(),
             "--snapshot-max-bytes" => {
                 snapshot_max_bytes = words.next().and_then(|n| n.parse().ok()).unwrap_or(0)
             }
@@ -373,11 +400,13 @@ fn main() -> ExitCode {
     let (Some(root), true) = (
         root,
         runner.is_some() != fake.is_some()
-            && !(fake.is_some() && ec2_cell_image.is_some())
-            && matches!(fake.as_deref(), None | Some("ec2" | "boat")),
+            && !(fake.is_some() && cell_kind.is_some())
+            && cell_kind.is_some() == cell_image.is_some()
+            && matches!(fake.as_deref(), None | Some("ec2" | "boat"))
+            && matches!(cell_kind.as_deref(), None | Some("ec2" | "boat")),
     ) else {
         eprintln!(
-            "usage: nessa-local-sandbox-host --root DIR (--runner PATH [--ec2-cell IMAGE] | --fake ec2|boat) [--snapshot-max-bytes N]"
+            "usage: nessa-local-sandbox-host --root DIR (--runner PATH [--cell ec2|boat --image IMAGE] | --fake ec2|boat) [--snapshot-max-bytes N]"
         );
         return ExitCode::from(2);
     };
@@ -395,10 +424,10 @@ fn main() -> ExitCode {
                 return ExitCode::from(2);
             }
         };
-        let built: Result<Hosted, String> = match (runner, ec2_cell_image) {
-            (Some(runner), Some(image)) => ec2_cell(root.clone(), runner, &image)
+        let built: Result<Hosted, String> = match (runner, cell_kind.zip(cell_image)) {
+            (Some(runner), Some((kind, image))) => cell(&kind, root.clone(), runner, &image)
                 .await
-                .map(|ec2| (None, Some(Fake::Cell(ec2)))),
+                .map(|cloud| (None, Some(Fake::Cell(cloud)))),
             (Some(runner), None) => LocalProcessProvider::new(
                 LocalProcessConfig {
                     root: root.join("sandboxes"),
@@ -437,13 +466,15 @@ fn main() -> ExitCode {
                 Ok(request) => {
                     let sided = match fake.as_mut() {
                         Some(Fake::Side(side)) => side.answer(&request).await,
-                        Some(Fake::Cell(ec2)) => clouds::answer(ec2, &request),
+                        Some(Fake::Cell(cloud)) => clouds::answer(cloud.as_ref(), &request),
                         None => None,
                     };
                     let answered = match (sided, &provider) {
                         (Some(answered), _) => answered,
                         (None, Some(provider)) => answer(provider, &request).await,
-                        (None, None) => Err("the cell answers only the EC2 fake's ops".to_owned()),
+                        (None, None) => {
+                            Err("the cell answers only its fake cloud's ops".to_owned())
+                        }
                     };
                     match answered {
                         Ok(ok) => json!({ "id": request["id"], "ok": ok }),

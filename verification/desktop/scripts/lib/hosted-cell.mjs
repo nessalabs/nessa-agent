@@ -226,7 +226,7 @@ function startBucket(authority) {
   })
 }
 
-export async function startHostedCell({ scratch, runner }) {
+export async function startHostedCell({ scratch, runner, cloud = "ec2" }) {
   const host = join(repoRoot, "target/debug/nessa-local-sandbox-host")
   if (!existsSync(host))
     throw new CannotRun(
@@ -250,7 +250,7 @@ export async function startHostedCell({ scratch, runner }) {
   mkdirSync(root)
   const child = spawn(
     host,
-    ["--root", root, "--runner", runner, "--ec2-cell", CELL.image],
+    ["--root", root, "--runner", runner, "--cell", cloud, "--image", CELL.image],
     {
       env: { PATH: process.env.PATH, SSL_CERT_FILE: trust },
       stdio: ["pipe", "pipe", "pipe"],
@@ -279,19 +279,24 @@ export async function startHostedCell({ scratch, runner }) {
   const endpoint = await call("endpoint")
   if (!endpoint.ok) {
     await bucket.close()
-    throw new Error(`the fake EC2 did not start: ${endpoint.error}`)
+    throw new Error(`the fake ${cloud} did not start: ${endpoint.error}`)
   }
   return {
     bucket,
     instances: async () => (await call("instances")).ok ?? [],
     machine: (name) => join(root, "instances", name),
     said: () => said,
+    fault: (fields) => call("fault", fields),
     environment: {
-      NESSA_SANDBOX_PROVIDER: "ec2",
-      NESSA_EC2_REGION: CELL.region,
-      NESSA_EC2_ENDPOINT: endpoint.ok,
-      NESSA_EC2_LAUNCH_TEMPLATE: CELL.launchTemplate,
-      NESSA_EC2_SUBNETS: "subnet-0stress",
+      ...(cloud === "boat"
+        ? { NESSA_SANDBOX_PROVIDER: "boat", NESSA_BOAT_ENDPOINT: endpoint.ok }
+        : {
+            NESSA_SANDBOX_PROVIDER: "ec2",
+            NESSA_EC2_REGION: CELL.region,
+            NESSA_EC2_ENDPOINT: endpoint.ok,
+            NESSA_EC2_LAUNCH_TEMPLATE: CELL.launchTemplate,
+            NESSA_EC2_SUBNETS: "subnet-0stress",
+          }),
       NESSA_SANDBOX_IMAGE: CELL.image,
       NESSA_BLOB_REGION: CELL.region,
       NESSA_BLOB_BUCKET: CELL.bucket,

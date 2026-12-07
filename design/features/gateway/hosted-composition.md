@@ -27,7 +27,7 @@ runner reported, which is read by the upload's id and replaced by the next.
   Required scenarios: an-object-is-unnamed-once-no-record-names-it-and-no-address-can-write-it, the-folder-is-listed-at-most-every-fifteen-minutes, the-sweep-ends-each-upload-no-record-names-and-audits-it, an-upload-confirmed-after-its-address-ran-out-is-refused, a-listing-reads-as-objects-and-whether-more-follow
 
 The stress step `sandboxHosted` holds the four together end to end: a gateway
-on the EC2 provider, a fake EC2 (`nessa-local-sandbox-host --ec2-cell`) that
+on the EC2 provider, a fake EC2 (`nessa-local-sandbox-host --cell ec2`) that
 starts the real runner from each instance's user data, and a fake bucket that
 verifies every signature itself and refuses what the cell's role may not do (a key outside the prefix, a read of a missing object, an address that lasts over seven days). A team chat answers, sleeps into the bucket
 through the runner's upload, and the next generation wakes from the bucket
