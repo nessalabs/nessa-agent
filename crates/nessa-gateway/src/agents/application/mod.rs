@@ -27,7 +27,8 @@ pub use accounts::{
 mod launch_sources;
 pub use launch_sources::{
     LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange, LaunchSourceChoice,
-    LaunchSourceEvidence, LaunchSourcePhase, LaunchSourceSelection, StartedSource,
+    LaunchSourceEvidence, LaunchSourcePhase, LaunchSourceRestart, LaunchSourceRestartPhase,
+    LaunchSourceSelection, StartedSource,
 };
 mod native_hooks;
 mod ports;

@@ -8,6 +8,7 @@ import type { GithubGateway } from "../adapters/github-gateway"
 import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
 import type { McpServersGateway } from "../adapters/mcp-servers-gateway"
 import type { NativeHooksGateway } from "../adapters/native-hooks-gateway"
+import type { LaunchSourcesGateway } from "../adapters/launch-sources-gateway"
 import type { PermissionRulesGateway } from "../adapters/permission-rules-gateway"
 import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
 import { autoPickWords } from "../model/decision-wait"
@@ -132,6 +133,24 @@ export function NativeHooksProvider({
 }) {
   return (
     <NativeHooksContext.Provider value={gateway}>{children}</NativeHooksContext.Provider>
+  )
+}
+
+export const LaunchSourcesContext = createContext<LaunchSourcesGateway | undefined>(
+  undefined,
+)
+
+export function LaunchSourcesProvider({
+  gateway,
+  children,
+}: {
+  gateway: LaunchSourcesGateway | undefined
+  children: ReactNode
+}) {
+  return (
+    <LaunchSourcesContext.Provider value={gateway}>
+      {children}
+    </LaunchSourcesContext.Provider>
   )
 }
 

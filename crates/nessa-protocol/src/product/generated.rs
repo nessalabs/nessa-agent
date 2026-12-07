@@ -3335,6 +3335,16 @@ pub struct AgentsSetLaunchSourceResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentsApplyLaunchSourcesParams {
+    pub request_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentsApplyLaunchSourcesResult {
+    pub restarting: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationSetUsageLimitAutoContinueParams {
     pub request_id: String,
     pub enabled: bool,
@@ -8701,6 +8711,10 @@ pub const MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS: usize = 1;
 /// Published bound from the product schema.
 pub const MAX_NATIVE_HOOKS_REQUEST_ID_BYTES: usize = 256;
 /// Published bound from the product schema.
+pub const MIN_LAUNCH_SOURCE_REQUEST_ID_CHARACTERS: usize = 1;
+/// Published bound from the product schema.
+pub const MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES: usize = 256;
+/// Published bound from the product schema.
 pub const MAX_PHYSICAL_RECORD_PAYLOAD_BYTES: usize = 65546;
 /// Published bound from the product schema.
 pub const MAX_RECORD_PAGE_RECORDS: usize = 16;
@@ -8815,6 +8829,7 @@ pub mod product_method {
     pub const AGENT_ACCOUNT_SET_DEFAULT: &str = "agentAccount.setDefault";
     pub const AGENTS_LIST: &str = "agents.list";
     pub const AGENTS_DESCRIBE: &str = "agents.describe";
+    pub const AGENTS_APPLY_LAUNCH_SOURCES: &str = "agents.applyLaunchSources";
     pub const AGENTS_SET_LAUNCH_SOURCE: &str = "agents.setLaunchSource";
     pub const AGENTS_SET_NATIVE_HOOKS: &str = "agents.setNativeHooks";
     pub const AGENTS_SUBSCRIBE: &str = "agents.subscribe";
@@ -9239,7 +9254,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 280
+                items.len() <= 281
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -9331,6 +9346,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "agentAccount.setDefault",
     "agents.list",
     "agents.describe",
+    "agents.applyLaunchSources",
     "agents.setLaunchSource",
     "agents.setNativeHooks",
     "agents.subscribe",
@@ -9745,6 +9761,8 @@ pub enum ProductMethod {
     AgentsList,
     /// `agents.describe`
     AgentsDescribe,
+    /// `agents.applyLaunchSources`
+    AgentsApplyLaunchSources,
     /// `agents.setLaunchSource`
     AgentsSetLaunchSource,
     /// `agents.setNativeHooks`
@@ -10246,6 +10264,7 @@ impl ProductMethod {
         ProductMethod::AgentAccountSetDefault,
         ProductMethod::AgentsList,
         ProductMethod::AgentsDescribe,
+        ProductMethod::AgentsApplyLaunchSources,
         ProductMethod::AgentsSetLaunchSource,
         ProductMethod::AgentsSetNativeHooks,
         ProductMethod::AgentsSubscribe,
@@ -10535,6 +10554,7 @@ impl ProductMethod {
             "agentAccount.setDefault" => Some(ProductMethod::AgentAccountSetDefault),
             "agents.list" => Some(ProductMethod::AgentsList),
             "agents.describe" => Some(ProductMethod::AgentsDescribe),
+            "agents.applyLaunchSources" => Some(ProductMethod::AgentsApplyLaunchSources),
             "agents.setLaunchSource" => Some(ProductMethod::AgentsSetLaunchSource),
             "agents.setNativeHooks" => Some(ProductMethod::AgentsSetNativeHooks),
             "agents.subscribe" => Some(ProductMethod::AgentsSubscribe),
@@ -10827,6 +10847,7 @@ impl ProductMethod {
             ProductMethod::AgentAccountSetDefault => "agentAccount.setDefault",
             ProductMethod::AgentsList => "agents.list",
             ProductMethod::AgentsDescribe => "agents.describe",
+            ProductMethod::AgentsApplyLaunchSources => "agents.applyLaunchSources",
             ProductMethod::AgentsSetLaunchSource => "agents.setLaunchSource",
             ProductMethod::AgentsSetNativeHooks => "agents.setNativeHooks",
             ProductMethod::AgentsSubscribe => "agents.subscribe",
@@ -11117,6 +11138,7 @@ impl ProductMethod {
             ProductMethod::AgentAccountSetDefault => Some("conversation.write"),
             ProductMethod::AgentsList => Some("server.read"),
             ProductMethod::AgentsDescribe => Some("server.read"),
+            ProductMethod::AgentsApplyLaunchSources => Some("credential.manage"),
             ProductMethod::AgentsSetLaunchSource => Some("credential.manage"),
             ProductMethod::AgentsSetNativeHooks => Some("credential.manage"),
             ProductMethod::AgentsSubscribe => Some("server.read"),
@@ -11406,6 +11428,7 @@ impl ProductMethod {
             ProductMethod::AgentAccountSetDefault => false,
             ProductMethod::AgentsList => false,
             ProductMethod::AgentsDescribe => false,
+            ProductMethod::AgentsApplyLaunchSources => false,
             ProductMethod::AgentsSetLaunchSource => false,
             ProductMethod::AgentsSetNativeHooks => false,
             ProductMethod::AgentsSubscribe => false,
@@ -11693,6 +11716,7 @@ impl ProductMethod {
             ProductMethod::AgentAccountSetDefault => ProductLane::Requests,
             ProductMethod::AgentsList => ProductLane::Requests,
             ProductMethod::AgentsDescribe => ProductLane::Requests,
+            ProductMethod::AgentsApplyLaunchSources => ProductLane::Requests,
             ProductMethod::AgentsSetLaunchSource => ProductLane::Requests,
             ProductMethod::AgentsSetNativeHooks => ProductLane::Requests,
             ProductMethod::AgentsSubscribe => ProductLane::Requests,
@@ -11987,6 +12011,7 @@ impl ProductMethod {
             ProductMethod::AgentAccountSetDefault => Some(&["EmptyResult"]),
             ProductMethod::AgentsList => Some(&["AgentsListResult"]),
             ProductMethod::AgentsDescribe => Some(&["AgentsDescribeResult"]),
+            ProductMethod::AgentsApplyLaunchSources => Some(&["AgentsApplyLaunchSourcesResult"]),
             ProductMethod::AgentsSetLaunchSource => Some(&["AgentsSetLaunchSourceResult"]),
             ProductMethod::AgentsSetNativeHooks => Some(&["AgentsSetNativeHooksResult"]),
             ProductMethod::AgentsSubscribe => Some(&["ConversationSubscribeResult"]),
@@ -12437,6 +12462,9 @@ impl ProductMethod {
                 Value::Object(fields) if fields.is_empty() => ProductParams::AgentsDescribe,
                 _ => return Err(ParamsRefused),
             },
+            ProductMethod::AgentsApplyLaunchSources => ProductParams::AgentsApplyLaunchSources(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::AgentsSetLaunchSource => ProductParams::AgentsSetLaunchSource(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -13209,6 +13237,7 @@ pub enum ProductParams {
     AgentAccountSetDefault(AgentAccountSetDefaultParams),
     AgentsList,
     AgentsDescribe,
+    AgentsApplyLaunchSources(AgentsApplyLaunchSourcesParams),
     AgentsSetLaunchSource(AgentsSetLaunchSourceParams),
     AgentsSetNativeHooks(AgentsSetNativeHooksParams),
     AgentsSubscribe,
@@ -13506,6 +13535,7 @@ impl ProductParams {
             ProductParams::AgentAccountSetDefault(_) => ProductMethod::AgentAccountSetDefault,
             ProductParams::AgentsList => ProductMethod::AgentsList,
             ProductParams::AgentsDescribe => ProductMethod::AgentsDescribe,
+            ProductParams::AgentsApplyLaunchSources(_) => ProductMethod::AgentsApplyLaunchSources,
             ProductParams::AgentsSetLaunchSource(_) => ProductMethod::AgentsSetLaunchSource,
             ProductParams::AgentsSetNativeHooks(_) => ProductMethod::AgentsSetNativeHooks,
             ProductParams::AgentsSubscribe => ProductMethod::AgentsSubscribe,

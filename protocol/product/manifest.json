@@ -412,6 +412,12 @@
       "lane": "requests",
       "result": "AgentsDescribeResult"
     },
+    "agents.applyLaunchSources": {
+      "params": "AgentsApplyLaunchSourcesParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AgentsApplyLaunchSourcesResult"
+    },
     "agents.setLaunchSource": {
       "params": "AgentsSetLaunchSourceParams",
       "grant": "credential.manage",

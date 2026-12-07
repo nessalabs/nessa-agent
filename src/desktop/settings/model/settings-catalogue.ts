@@ -123,6 +123,11 @@ export const settingsCategories = [
         keywords: "labs preview previews experiments features try",
       },
       {
+        id: "mock-agents",
+        label: "Mock agents",
+        keywords: "mock mocks fake test scripted launch source program restart",
+      },
+      {
         id: "setup",
         label: "Setup",
         keywords: "onboarding first run welcome intro tour",

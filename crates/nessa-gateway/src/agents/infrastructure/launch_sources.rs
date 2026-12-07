@@ -13,7 +13,8 @@
 
 use crate::agents::application::{
     LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange, LaunchSourceChoice,
-    LaunchSourceEvidence, LaunchSourcePhase, LaunchSourceSelection,
+    LaunchSourceEvidence, LaunchSourcePhase, LaunchSourceRestart, LaunchSourceRestartPhase,
+    LaunchSourceSelection,
 };
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
@@ -125,6 +126,18 @@ impl LaunchSourcePreferences {
             audit,
             sync,
         }))
+    }
+
+    /// Record a restart onto the stored choices, through the same audit as
+    /// a change.
+    pub fn record_restart(
+        &self,
+        restart: &LaunchSourceRestart,
+        phase: LaunchSourceRestartPhase,
+    ) -> Result<(), LaunchSourceError> {
+        self.audit
+            .record_restart(restart, phase)
+            .map_err(|_| LaunchSourceError::Audit)
     }
 
     /// The choice stored now.
@@ -408,10 +421,55 @@ impl LaunchSourceAudit for DurableLaunchSourceAudit {
             "revision": evidence.revision,
             "observedAtMs": self.clock.unix_milliseconds(),
         });
+        self.write(&destination, record)
+    }
+
+    fn record_restart(
+        &self,
+        restart: &LaunchSourceRestart,
+        phase: LaunchSourceRestartPhase,
+    ) -> Result<(), LaunchSourceAuditFailed> {
+        let correlation =
+            json!([restart.principal_id, restart.request_id, phase.name()]).to_string();
+        let name = format!(
+            "launch-source-restart-{:x}",
+            Sha256::digest(correlation.as_bytes())
+        );
+        let destination = self.directory.join(format!("{name}.json"));
+        let owed: Vec<Value> = restart
+            .owed
+            .iter()
+            .map(|(agent, started, stored)| {
+                json!({ "agent": agent.name(), "started": started.name(), "stored": stored.name() })
+            })
+            .collect();
+        let record = json!({
+            "recordId": name,
+            "kind": "launch_source_restart",
+            "target": { "owed": owed },
+            "transition": { "phase": phase.name() },
+            "cause": "caller_requested",
+            "initiator": {
+                "kind": restart.caller_kind,
+                "principalId": restart.principal_id,
+                "surfaceId": restart.surface_id,
+                "organizationId": restart.organization_id,
+            },
+            "correlationId": restart.request_id,
+            "observedAtMs": self.clock.unix_milliseconds(),
+        });
+        self.write(&destination, record)
+    }
+}
+
+impl DurableLaunchSourceAudit {
+    /// Publish `record` at `destination` once. A record already there must
+    /// agree with it, apart from its observation time.
+    fn write(&self, destination: &Path, record: Value) -> Result<(), LaunchSourceAuditFailed> {
         let agrees = |stored: Option<Value>| {
             stored.is_some_and(|stored| without_time(stored) == without_time(record.clone()))
         };
-        if let Some(stored) = Self::stored(&destination)? {
+        if let Some(stored) = Self::stored(destination)? {
             return if agrees(Some(stored)) {
                 sync_directory(&self.directory).map_err(|_| LaunchSourceAuditFailed)
             } else {
@@ -425,11 +483,11 @@ impl LaunchSourceAudit for DurableLaunchSourceAudit {
             .write_all(b"\n")
             .and_then(|_| file.as_file().sync_all())
             .map_err(|_| LaunchSourceAuditFailed)?;
-        match file.publish(&destination) {
+        match file.publish(destination) {
             Ok(()) => {}
             Err(error)
                 if error.kind() == ErrorKind::AlreadyExists
-                    && agrees(Self::stored(&destination)?) => {}
+                    && agrees(Self::stored(destination)?) => {}
             Err(_) => return Err(LaunchSourceAuditFailed),
         }
         sync_directory(&self.directory).map_err(|_| LaunchSourceAuditFailed)
@@ -454,6 +512,14 @@ mod tests {
     }
 
     impl LaunchSourceAudit for Recorded {
+        fn record_restart(
+            &self,
+            _restart: &LaunchSourceRestart,
+            _phase: LaunchSourceRestartPhase,
+        ) -> Result<(), LaunchSourceAuditFailed> {
+            Ok(())
+        }
+
         fn requested(
             &self,
             change: &LaunchSourceChange,
@@ -817,6 +883,73 @@ mod tests {
         assert_eq!(record["transition"]["before"], "default");
         assert_eq!(record["transition"]["requested"], "mock");
         assert_eq!(record["correlationId"], "request-1");
+    }
+
+    #[test]
+    fn a_restart_record_names_the_caller_and_the_owed_agents_once_per_phase() {
+        use crate::agents::application::StartedSource;
+        struct Fixed;
+        impl Clock for Fixed {
+            fn unix_milliseconds(&self) -> u64 {
+                7
+            }
+        }
+        let directory = private();
+        let audit =
+            DurableLaunchSourceAudit::new(directory.path(), Arc::new(Fixed)).expect("audit");
+        let restart = LaunchSourceRestart {
+            request_id: "restart-1".to_owned(),
+            organization_id: "org".to_owned(),
+            principal_id: "person".to_owned(),
+            surface_id: "window".to_owned(),
+            caller_kind: "person".to_owned(),
+            owed: vec![(
+                AgentId::CODEX,
+                StartedSource::Default,
+                LaunchSourceChoice::Mock,
+            )],
+        };
+        audit
+            .record_restart(&restart, LaunchSourceRestartPhase::Requested)
+            .expect("requested");
+        audit
+            .record_restart(&restart, LaunchSourceRestartPhase::Requested)
+            .expect("retry");
+        audit
+            .record_restart(&restart, LaunchSourceRestartPhase::Cancelled)
+            .expect("cancelled");
+        let mut records: Vec<Value> =
+            std::fs::read_dir(directory.path().join("audit").join("launch-sources"))
+                .expect("records")
+                .map(|entry| {
+                    serde_json::from_str(
+                        &std::fs::read_to_string(entry.expect("entry").path()).expect("read"),
+                    )
+                    .expect("json")
+                })
+                .collect();
+        records.sort_by_key(|record| record["transition"]["phase"].to_string());
+        assert_eq!(records.len(), 2);
+        assert_eq!(records[0]["transition"]["phase"], "cancelled");
+        assert_eq!(records[1]["transition"]["phase"], "requested");
+        for record in &records {
+            assert_eq!(record["kind"], "launch_source_restart");
+            assert_eq!(record["initiator"]["principalId"], "person");
+            assert_eq!(record["initiator"]["surfaceId"], "window");
+            assert_eq!(record["correlationId"], "restart-1");
+            assert_eq!(
+                record["target"]["owed"],
+                json!([{ "agent": "codex", "started": "default", "stored": "mock" }])
+            );
+        }
+        let other = LaunchSourceRestart {
+            owed: Vec::new(),
+            ..restart
+        };
+        assert_eq!(
+            audit.record_restart(&other, LaunchSourceRestartPhase::Requested),
+            Err(LaunchSourceAuditFailed)
+        );
     }
 
     #[test]

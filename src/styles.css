@@ -985,6 +985,19 @@ body {
   max-height: min(20rem, calc(var(--nessa-window-height, 100vh) - 12rem));
 }
 
+.nessa-model-hint[data-mock]::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--primary);
+  box-shadow: 0 0 0 2px var(--background);
+  pointer-events: none;
+}
+
 /* The model's name above its mark, after resting on it (hover or keyboard
    focus), and not while the picker it opens is showing or once it was pressed. */
 .nessa-model-hint-label {

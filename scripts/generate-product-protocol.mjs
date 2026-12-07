@@ -747,6 +747,14 @@ const bounds = {
     schema.$defs.AgentsSetNativeHooksParams.properties.requestId["x-utf8MaxBytes"],
     schema.$defs.AgentsSetNativeHooksResult.properties.requestId["x-utf8MaxBytes"],
   ]),
+  minLaunchSourceRequestIdCharacters: agreeing("launch source request id length", [
+    schema.$defs.AgentsSetLaunchSourceParams.properties.requestId.minLength,
+    schema.$defs.AgentsApplyLaunchSourcesParams.properties.requestId.minLength,
+  ]),
+  maxLaunchSourceRequestIdBytes: agreeing("launch source request id bytes", [
+    schema.$defs.AgentsSetLaunchSourceParams.properties.requestId["x-utf8MaxBytes"],
+    schema.$defs.AgentsApplyLaunchSourcesParams.properties.requestId["x-utf8MaxBytes"],
+  ]),
   maxSavedTerminalPrograms: schema.$defs.TerminalResumeState.properties.saved.maxItems,
   maxListedCredentials: schema.$defs.CredentialListResult.properties.credentials.maxItems,
   maxListedDirectoryGrants: schema.$defs.DirectoryGrantsResult.properties.grants.maxItems,
@@ -941,6 +949,8 @@ for (const name of [
   "maxAgentInstallRequestIdBytes",
   "minNativeHooksRequestIdCharacters",
   "maxNativeHooksRequestIdBytes",
+  "minLaunchSourceRequestIdCharacters",
+  "maxLaunchSourceRequestIdBytes",
   "maxPhysicalRecordPayloadBytes",
   "maxRecordPageRecords",
   "maxRecordPagePayloadBytes",

@@ -199,3 +199,56 @@ it("rejects a hooks result that answers another request or harness", async () =>
     "Native hooks result answers a different command",
   )
 })
+
+it("sends a launch source choice and reads whether it moved", async () => {
+  const request = vi.fn().mockResolvedValue({ applied: true })
+  const api = createAgentsApi({ request })
+  expect(await api.setLaunchSource("claude", "mock", "attempt")).toEqual({
+    applied: true,
+  })
+  expect(request).toHaveBeenCalledWith("agents.setLaunchSource", {
+    agent: "claude",
+    source: "mock",
+    requestId: "attempt",
+  })
+  request.mockResolvedValue({ applied: "yes" })
+  await expect(api.setLaunchSource("claude", "mock", "attempt")).rejects.toThrow()
+  await expect(api.setLaunchSource("claude", "mock", "")).rejects.toThrow()
+})
+
+it("rejects a catalog with an unknown started source or a repeated stored choice", async () => {
+  const request = vi.fn()
+  const api = createAgentsApi({ request })
+  request.mockResolvedValue({
+    ...offered,
+    agents: [{ ...offered.agents[0], launchSource: "elsewhere" }],
+  })
+  await expect(api.list()).rejects.toThrow()
+  request.mockResolvedValue({
+    ...offered,
+    launchSources: [
+      { agent: "claude", source: "mock" },
+      { agent: "claude", source: "default" },
+    ],
+  })
+  await expect(api.list()).rejects.toThrow()
+  request.mockResolvedValue({
+    ...offered,
+    agents: [{ ...offered.agents[0], launchSource: "mockMissing" }],
+    launchSources: [{ agent: "claude", source: "mock" }],
+  })
+  await expect(api.list()).resolves.toMatchObject({
+    launchSources: [{ agent: "claude", source: "mock" }],
+  })
+})
+
+it("asks the gateway to restart onto its stored launch sources and reads whether it will", async () => {
+  const request = vi.fn().mockResolvedValue({ restarting: true })
+  const api = createAgentsApi({ request })
+  expect(await api.applyLaunchSources("attempt")).toEqual({ restarting: true })
+  expect(request).toHaveBeenCalledWith("agents.applyLaunchSources", {
+    requestId: "attempt",
+  })
+  request.mockResolvedValue({})
+  await expect(api.applyLaunchSources("attempt")).rejects.toThrow()
+})
