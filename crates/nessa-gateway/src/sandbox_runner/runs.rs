@@ -1498,6 +1498,16 @@ impl OrgSandboxes for OrgSandboxService {
                     return outcome;
                 }
             };
+            let side = opened.side.clone();
+            let guard = TaskGuard {
+                runs: self,
+                side: side.clone(),
+                run: run.clone(),
+            };
+            if stop.borrow().is_some() {
+                outcome.cause = TaskCause::Cancelled;
+                return outcome;
+            }
             let timeout_ms = command.timeout_seconds().saturating_mul(1_000);
             let frame = LeaderFrame::StartTask(StartTask {
                 run: run.clone(),
@@ -1512,12 +1522,6 @@ impl OrgSandboxes for OrgSandboxService {
                 cwd: WORKSPACE.to_owned(),
                 timeout_ms,
             });
-            let side = opened.side.clone();
-            let guard = TaskGuard {
-                runs: self,
-                side: side.clone(),
-                run: run.clone(),
-            };
             let now = self.now_ms();
             let launched = self.with_side(&side, |state, effects| {
                 state.table.launch(&run, frame, now, effects)

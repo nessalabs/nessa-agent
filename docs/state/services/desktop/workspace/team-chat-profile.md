@@ -3,15 +3,15 @@ id: desktop-workspace-team-chat-profile
 title: Send in a team chat on a profile
 kind: statechart
 status: implemented
-sourceRevision: "fd7f3ac88b33fad72179e7939d701aafdecbab8e"
+sourceRevision: "8b36856ae81e21a277f16135f792876a20c97b17"
 parent: desktop-workspace
 summary: A team chat runs only on a profile its team may use. The composer shows
   the profile the next message goes with (the person's pick, else the one the
   chat is bound to, else the team's only usable profile when the chat is bound
   to none). Send binds it with conversation.setProfile first only when the
-  person picked it or the chat is bound to none, so a send never silently puts
-  back a profile a teammate chose. A bind the gateway took is the chat's binding
-  from then on. With profiles read and nothing to show, Send opens the profile
+  person picked it or the last read showed the chat unbound. The gateway
+  applies an implicit default only while the chat is still unbound. If a
+  teammate bound it first, the turn proceeds and the window refreshes the binding. With profiles read and nothing to show, Send opens the profile
   picker and keeps the draft; a pick finishes the send. A started chat whose
   read failed or has not answered sends as it is and the gateway decides; a new
   chat never starts without a profile to start on. A refused bind or turn reopens the picker with the
@@ -77,17 +77,26 @@ stateDiagram-v2
     Idle --> Picking: Send, no profile to show
     Idle --> Binding: Send, a pick or no binding / setProfile(shown)
     Idle --> Submitting: Send, no pick, bound as the last read shows
-    Binding --> Idle: answer lost / pick kept, draft kept
+    Binding --> Idle: answer lost / pick and request ID kept, draft kept
     Picking --> Binding: pick / setProfile(picked)
     Picking --> Idle: dismiss, draft kept
-    Binding --> Submitting: bound / the chat's binding is now this one
+    Binding --> Submitting: binding reply / read the chat's current profile
     Binding --> Picking: refused / read again, draft kept
     Submitting --> Idle: taken
     Submitting --> Picking: profile_required or profile_not_usable / read again, draft kept
 ```
 
+The existing rule model abstracts the gateway write. The service, gateway
+adapter and store regressions cover the concurrent binding and the refresh
+after a skipped default or a replayed choice.
+
 Send binds only when the person picked a profile or the last read shows the
-chat bound to none. A pick is always bound, even one the last read shows the
+chat bound to none. The implicit request carries `ifUnbound`. If a teammate
+has since picked a profile, the gateway keeps that binding. The window sends
+the turn and rereads the conversation's profile list to show the new binding.
+Retry and Send both reuse a held pick's request ID. The window reads the
+current binding after each reply because the reply may describe a choice a
+teammate has since replaced. A new pick has its own request ID, even for the same profile. A pick is always bound, even one the last read shows the
 chat bound to: that read may be stale, and a bind whose answer was lost may
 have changed the binding without the window learning it. A pick is bound whether or not
 a read is at hand, and a read that fails keeps the last good one in place, so a
@@ -98,12 +107,12 @@ delivers reads late and loses bind answers, and the controls below break
 `RunsOnShown` when a pick is let go early). A chat the read shows bound is sent as it is: binding it
 again on every send would silently put back the read's profile over one a
 teammate chose since (found in review; the model now checks it as
-`NoSilentRevert`). A bind the gateway took becomes the chat's binding in the
-window at once, even when the turn after it fails, and a read already in flight
-is dropped. Without that, a person who picks p2, sends, then picks back the p1
-an older read still shows would send with no bind and run on p2
-(`RunsOnShown`). A read of a chat the gateway has not yet spoken of goes by its
-channel and names no binding, so it keeps the binding the window holds.
+`NoSilentRevert`). Each binding reply clears the prior read and starts a
+conversation read even if the turn fails. If that read fails, the window
+leaves the binding unconfirmed. After a binding reply, even an unpublished
+chat is read by conversation. A channel list preserves the binding already
+read for the chat and cannot supersede a pending conversation read. The
+model abstracts the post-bind conversation read as immediate.
 
 The profile, not the composer, owns a team chat's agent, model and access. A
 new team chat starts on the agent, model and access of the profile it shows,

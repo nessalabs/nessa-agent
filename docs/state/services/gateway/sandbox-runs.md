@@ -98,6 +98,17 @@ old one's frames are in flight. A run of the same name may come back at
 another epoch after a leader change. And the runner replays what it sent
 since the last ack, and the end it owes, every time it is adopted.
 
+## Stopping a task during startup
+
+A task can receive Stop while the gateway is waiting for the runner to
+adopt. After opening the run, the gateway checks for Stop again before
+launching. If Stop is pending, the gateway lets go of the unlaunched run
+and returns a cancelled outcome. The runner receives no `StartTask`.
+The gateway test
+[`stop_during_runner_startup_releases_the_task_without_sending_start_task`](../../../../crates/nessa-gateway/tests/sandbox_runner/runs.rs)
+holds the adoption acknowledgment until Stop is recorded, then checks the
+outcome, the runner's frames, and that the sandbox can reset.
+
 ## One run
 
 ```mermaid

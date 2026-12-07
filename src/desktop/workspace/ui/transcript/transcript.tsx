@@ -257,6 +257,7 @@ export const Transcript = memo(function Transcript({
   const [farUp, setFarUp] = useState(false)
   const jump = useRef<HTMLButtonElement>(null)
   const jumpUp = useRef<HTMLButtonElement>(null)
+  const lastWheel = useRef<number | null>(null)
   const report = useRef(onHeadingVisible)
   report.current = onHeadingVisible
 
@@ -335,6 +336,10 @@ export const Transcript = memo(function Transcript({
     follow()
     const arrivals = new MutationObserver(follow)
     if (inner) arrivals.observe(inner, { childList: true })
+    const noteWheel = (event: WheelEvent) => {
+      lastWheel.current = Math.max(lastWheel.current ?? event.timeStamp, event.timeStamp)
+    }
+    scroller.addEventListener("wheel", noteWheel, { capture: true, passive: true })
     scroller.addEventListener("scroll", measure, { passive: true })
     return () => {
       active = false
@@ -343,6 +348,8 @@ export const Transcript = memo(function Transcript({
       stopWatchingDisclosure()
       arrivals.disconnect()
       observer.disconnect()
+      scroller.removeEventListener("wheel", noteWheel, true)
+      lastWheel.current = null
       scroller.removeEventListener("scroll", measure)
     }
   }, [scrollRef])
@@ -376,9 +383,12 @@ export const Transcript = memo(function Transcript({
       let frame = 0
       let quiet = 0
       let landed = false
-      let previousWheel = view.performance.now()
-      let streaming = true
-      let streamed = false
+      const wheelBeforeJump = lastWheel.current
+      let previousWheel =
+        wheelBeforeJump !== null && view.performance.now() - wheelBeforeJump < streamPause
+          ? wheelBeforeJump
+          : null
+      let holding = false
       const finish = () => {
         view.cancelAnimationFrame(frame)
         view.clearTimeout(quiet)
@@ -388,22 +398,21 @@ export const Transcript = memo(function Transcript({
         if (returning.current === finish) returning.current = null
       }
       const quieted = () => {
-        streaming = false
-        if (landed) finish()
+        holding = false
       }
       const onWheel = (event: WheelEvent) => {
-        if (event.timeStamp - previousWheel >= streamPause) {
+        if (previousWheel === null || event.timeStamp - previousWheel >= streamPause) {
           finish()
           return
         }
         previousWheel = Math.max(previousWheel, event.timeStamp)
-        streamed = true
+        holding = true
         if (event.cancelable) event.preventDefault()
         view.clearTimeout(quiet)
         quiet = view.setTimeout(quieted, streamPause)
       }
       const hold = () => {
-        if (!landed || !streamed) return
+        if (!landed || !holding) return
         const to = target()
         if (Math.abs(scroller.scrollTop - to) > 1) scroller.scrollTop = to
       }
@@ -411,9 +420,8 @@ export const Transcript = memo(function Transcript({
         landed = true
         view.cancelAnimationFrame(frame)
         if (edge === "end") stack.current?.follow()
-        if (!streaming) finish()
+        if (previousWheel === null) finish()
       }
-      quiet = view.setTimeout(quieted, streamPause)
       for (const type of interrupts)
         scroller.addEventListener(type, finish, { passive: true })
       scroller.addEventListener("wheel", onWheel, { passive: false })

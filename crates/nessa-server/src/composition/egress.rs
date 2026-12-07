@@ -18,7 +18,9 @@ use nessa_model_egress::application::{
     ProviderDays, ProviderUsageReport, Reconciler, RowPage, RowQuery, UsageGrouping, UsageQuery,
     UsageRead, UsageTotals, UsageWindow,
 };
-use nessa_model_egress::application::{BudgetRefusal, TurnRevocations};
+use nessa_model_egress::application::{
+    BudgetRefusal, BudgetRefusalWatch, NoRefusalWatch, TurnRevocations,
+};
 use nessa_model_egress::application::{
     Egress, EgressParts, EgressStore, EpochView, Held, ModelGateway, ModelKeys, TokenVerifier,
 };
@@ -90,6 +92,7 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
         place: &place,
         listener,
         workloads,
+        refusals: Arc::new(NoRefusalWatch),
     };
     serve_holding(held, prices, store, check, keys, renewing, stopped()).await
 }
@@ -98,6 +101,7 @@ struct Serving<'a> {
     place: &'a Place,
     listener: TcpListener,
     workloads: Option<(WorkloadListener, String)>,
+    refusals: Arc<dyn BudgetRefusalWatch>,
 }
 
 pub(super) struct LocalEgress {
@@ -107,6 +111,7 @@ pub(super) struct LocalEgress {
 pub(super) fn serve_local(
     config: &Environment,
     scheduler: &dyn Scheduler,
+    refusals: Arc<dyn BudgetRefusalWatch>,
 ) -> Result<Option<LocalEgress>, RunError> {
     if config.shared_deployment().is_some() {
         return Ok(None);
@@ -118,7 +123,7 @@ pub(super) fn serve_local(
     scheduler.spawn(
         "serve_local_egress",
         Box::pin(async move {
-            if let Err(error) = serve_in_process(config, place, listener).await {
+            if let Err(error) = serve_in_process(config, place, listener, refusals).await {
                 tracing::error!(%error, "the local model egress stopped; team chats cannot reach their models until the gateway restarts");
             }
         }),
@@ -132,6 +137,7 @@ async fn serve_in_process(
     config: Environment,
     place: Place,
     listener: std::net::TcpListener,
+    refusals: Arc<dyn BudgetRefusalWatch>,
 ) -> Result<(), RunError> {
     let prices = Arc::new(prices()?);
     let ledger = place.ledger().await?;
@@ -144,6 +150,7 @@ async fn serve_in_process(
         place: &place,
         listener: TcpListener::from_std(listener)?,
         workloads: None,
+        refusals,
     };
     serve_holding(
         held,
@@ -202,6 +209,7 @@ async fn serve_holding(
         place,
         listener,
         workloads,
+        refusals,
     } = held;
     let term = place.term();
     let gateways = upstreams();
@@ -215,6 +223,7 @@ async fn serve_holding(
         keys,
         gateways,
         prices,
+        refusals,
     }));
     let work = egress.work();
     let address = listener.local_addr()?;

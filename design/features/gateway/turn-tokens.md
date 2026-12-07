@@ -40,6 +40,8 @@ up to its depth). The contract is
   Required scenarios: a-host-here-keeps-each-sessions-own-servers-and-folder-and-leaves-the-credentials-behind, the-token-helper-runs-this-executable-with-its-provider
 - **TTOKEN-011**: Deleting a chat deletes its agent's native session from the home it ran in: the team home local team turns use and the agent's own are asked at once, so the deletion stays within the one exchange budget clients wait for.
   Required scenarios: a-team-chats-session-is-deleted-from-the-team-home, a-persons-session-not-in-the-team-home-is-deleted-from-its-own, a-session-in-neither-home-is-not-listed, both-homes-are-asked-at-once-within-one-exchanges-budget, a-deletion-in-a-context-launches-the-agent-in-that-home
+- **TTOKEN-012**: A team turn the egress refuses for budget ends showing `budgetExhausted` (scope, period, period end), whatever failure the agent gave up with, and no other turn shows it. The egress's refusal row is the fact; before it answers the agent 403 it tells the leader, which records the refusal on that turn's session record (once, the first outcome stays) and stops the turn. Model `gateway-budget-exhausted` (`RecordBeforeAnswer`, `KeyByTurn`).
+  Required scenarios: the-leader-is-told-before-the-agent-is-answered, a-turn-keeps-its-first-outcome-saved-once, an-outcome-for-an-unknown-turn-records-nothing, a-refused-turn-shows-budget-exhausted-in-place-of-its-own-failure, a-typed-turn-over-its-teams-limit-shows-the-budget-line, a-turn-refused-before-a-restart-is-not-resumed
 
 ## Plan
 
@@ -49,7 +51,8 @@ up to its depth). The contract is
 - [x] `listener` `NESSA_EGRESS_WORKLOAD_LISTEN` mTLS listener; `NESSA_MODEL_EGRESS_URL` gives the runner its egress.
 - [x] `stress` `sandboxEgress` runs a real sandboxed team turn through the egress, then shows the turn's token refused without a certificate and on the loopback listener.
 - [x] `local` Local team turns through the in-process egress, token helper socket, `TurnGate` (P2-5a PR 2c-2b).
-- [ ] `budget` `budgetExhausted`, `egressTokenRefused`, `egressLedger`, `egressFailover` (P2-5a PR 2c-2c).
+- [x] `budget` `budgetExhausted` on the turn the egress refused (P2-5a PR 2c-2c); local team turns tell the leader in process, a hosted egress tells nobody yet.
+- [ ] `egress-steps` `egressTokenRefused`, `egressLedger`, `egressFailover` stress steps.
 
 ## Adversarial review
 
@@ -60,6 +63,12 @@ Round 1 (Codex, head a4174c6). Two findings, one cause: the local team route was
 Round 2 (Codex, head 42fd61a). Two findings, one cause again: the local team host was given facts the binding already owned and got them from somewhere else. It ran the agent in the gateway's default folder instead of the chat's resolved one, and a chat's deletion asked only the agent's own home, not the team home its session was kept in. Fixed where each fact is owned: the here-launch carries the binding's resolved workspace, and the deletion registry asks the team context too (`BothContexts`), the binding launching its deletion in that home.
 
 Round 3 (Codex, head 87c3d2e). One finding: asking the team home and then the agent's own one after the other doubled the deletion's worst case past the budget the client waits for (`conversationDeleteTimeoutMs`). The cause: the composed operation took a second budget nobody published. Fixed by asking both homes at once, so the published one-exchange budget still bounds it.
+
+TTOKEN-012 round 1 (Codex, head 9e86c53). One finding: a retry of the same outcome after a failed save answered saved from memory without writing it. The cause: the idempotent answer looked at the retained record, not at what storage holds. Fixed in the manager: the same-outcome path flushes retained evidence before it answers (`spec_ttoken_012_a_retry_after_a_failed_save_saves_the_kept_outcome`).
+
+TTOKEN-012 round 2 (Codex, head 8f0fe40). One finding: a page of earlier turns (`conversation.readEarlier`) projected each turn without the saved outcomes, so a refused turn read back showed the agent's sign-in failure. The cause: the outcome is kept beside the turn's record, not on it, so every path that projects a turn on its own has to bring it; `earlier_turns` was the one other such path (the live view rebuilds from the snapshot). Fixed there, and the projection test reads the same refused turn through both paths.
+
+TTOKEN-012 round 3 (Codex, head 6e67c07). One finding: a restart between the saved refusal and the stop's settlement resumed the refused turn, because the owed-turn decision did not read the outcome. Structural review after three rounds: every finding was a reader of how a turn ends (the save answer, a second projection path, recovery) that did not consult the new fact. The places that decide a turn's ending are the projection's per-turn record and `resume_decision`, which both restart recovery and failure retries pass through; both now read `turn_outcomes`, and a turn with a host outcome is declined (settled, never asked again) there. `spec_ttoken_012_a_turn_refused_for_budget_before_a_restart_is_not_resumed` fails without the check.
 
 ## Verification
 

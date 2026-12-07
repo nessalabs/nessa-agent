@@ -44,6 +44,7 @@ export function SharedWithYouPage() {
         issueId={open.id}
         gatewayId={open.gatewayId}
         share={share}
+        onOpenChat={openSessionId}
         onClose={close}
       />
     )
@@ -118,9 +119,7 @@ function SharedList({ onOpen }: { onOpen: (target: OpenTarget) => void }) {
           <li key={`${each.gatewayKey}:${each.share.work.kind}:${each.share.work.id}`}>
             <SharedRow
               share={
-                each.from === undefined
-                  ? each.share
-                  : { ...each.share, owner: { kind: "person", id: each.from } }
+                each.from === undefined ? each.share : { ...each.share, owner: each.from }
               }
               ownerName={offeredBy(each.from, known)}
               place={{
@@ -162,10 +161,10 @@ const untitled = {
 
 /** Who offered a reached gateway, by the organization's people the window knows. */
 function offeredBy(
-  from: string | undefined,
+  from: Parameters<typeof subjectName>[0] | undefined,
   known: Parameters<typeof subjectName>[1],
 ): string {
-  return known?.people.find((person) => person.id === from)?.name ?? "Someone"
+  return from === undefined ? "Someone" : subjectName(from, known)
 }
 
 function ownerName(share: Share, known: Parameters<typeof subjectName>[1]): string {

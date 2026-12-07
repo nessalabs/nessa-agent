@@ -47,6 +47,8 @@ mod terminals;
 mod thread_report_admission;
 mod thread_reports;
 mod turn_origins;
+mod turn_outcomes;
+pub use turn_outcomes::TurnOutcomeWrite;
 mod workspace_windows;
 use self::mutation::SubmissionPermit;
 use super::background_tasks::BackgroundTarget;
@@ -7396,7 +7398,7 @@ impl ConversationService {
             if let Err(error) = self.inner.environment.erase(&id).await {
                 failures.summary.get_or_insert(error);
             }
-            if let Err(error) = self.forget_profile(&id).await {
+            if let Err(error) = self.forget_profile(&id, record.organization()).await {
                 failures.summary.get_or_insert(error);
             }
             if let Some(store) = self.inner.scheduled_messages.get() {

@@ -67,6 +67,14 @@ Opt-in. Not part of `run-all`. The contract is
 
 ## Alpha startup and stress
 
+- [ ] **Send preserves a team profile chosen after the composer read the sole default.**
+  The composer still shows the cached default when Send is pressed. There is one
+  completed turn, the gateway keeps the other client's profile, and the composer
+  displays that profile after refreshing. An explicit picker choice still binds
+  the selected profile.
+  _Check:_ the `teamChatProfile` step of [conversation stress](scripts/conversation-stress.mjs).
+  Contract: [Send in a team chat on a profile](../../docs/state/services/desktop/workspace/team-chat-profile.md).
+
 - [ ] **An agent-authored thread report names its agent and keeps that origin.**
   The saved report source matches the child conversation and watched turn, and
   the window shows “Agent report from” with the child's chat pill. An ordinary
@@ -1089,6 +1097,12 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   _Check:_ `responsive.mjs --only model-picker` (`--shots <dir>` saves it
   opened and on Starred) and the stress `picker` step; its look by eye in each
   theme, with Claude's colour on its tile and lit bars.
+- [ ] **Jump to Top and Jump to Latest hand scrolling back after an idle
+  jump.** In reduced motion the jump lands within 2 px of its edge, and a
+  fresh wheel gesture moves more than 24 px away. Jump to Latest also holds
+  its landing while a wheel stream that began before the jump continues.
+  _Check:_ `conversation-stress.mjs --only longChat`
+  ([paging and jump rules](../../docs/state/services/desktop/workspace/transcript-paging.md)).
 - [ ] **Send from a new session arrives in its transcript.** _Check:_ `smoke.mjs` (`send`).
 - [ ] **Attachment-only Send clears the selected whitespace draft.** Three spaces
   alone leave Send disabled. After attaching one file and sending, the field
@@ -1246,6 +1260,17 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   "You decided X" at the answer's time. _Check:_ `issue-decisions.mjs`
   `activity`, `decided`. Rule:
   [issue-decision-answer](../../docs/state/services/desktop/workspace/issue-decision-answer.md).
+
+## Shared work
+
+- [ ] A directly shared issue keeps its unsent comment through a gateway
+  disconnect and reconnect. The comment can be posted once the gateway is back.
+- [ ] A chat link in that issue opens the chat on the gateway that shared it.
+- [ ] Linked organization members are named even when local IDs collide.
+- [ ] Updating a different gateway's share snapshot leaves the open project's
+  task feed at one subscription.
+
+_Check:_ `shared-work.mjs` drives all four in Chromium and WebKit.
 
 ## Issues: project tabs
 

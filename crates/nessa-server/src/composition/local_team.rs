@@ -10,6 +10,9 @@ use nessa_agent_launch::protocol::TurnFactsRecord;
 use nessa_gateway::sandbox_runner::{RunningTurnFacts, SandboxConversation, SandboxConversations};
 use nessa_sandbox::application::EgressError;
 
+use nessa_agent_launch::protocol::{
+    BudgetExhaustedOutcome, BudgetPeriodKind, BudgetScopeKind, TurnOutcomeRecord,
+};
 use nessa_conversation::{
     application::{ConversationService, Environments},
     infrastructure::LocalTeamEnvironments,
@@ -20,7 +23,11 @@ use nessa_gateway::{
     env::{read_local_term, Environment},
     local_team::{LocalTeamHosts, LocalTeamParts, LocalTerm, TOKEN_HELPER_SUBCOMMAND},
 };
-use nessa_model_egress::application::{TokenMint, TurnRevocations};
+use nessa_model_egress::application::{
+    BudgetRefusal, BudgetRefusalWatch, TokenMint, TurnRevocations,
+};
+use nessa_model_egress::domain::{BudgetScope, LimitPeriod};
+use nessa_sdk::application::agent_execution::sessions::HostTurnOutcome;
 use sha2::{Digest, Sha256};
 
 use super::stores::secrets::DeploymentSecrets;
@@ -69,6 +76,47 @@ impl RunningTurnFacts for TeamChats {
     }
 }
 
+#[async_trait]
+impl BudgetRefusalWatch for TeamChats {
+    async fn refused(&self, conversation: &str, turn: &str, refusal: &BudgetRefusal) {
+        let Some(service) = self.0.get() else {
+            return;
+        };
+        let Some(outcome) = budget_outcome(refusal) else {
+            return;
+        };
+        let written = service
+            .record_turn_outcome(conversation, turn, outcome)
+            .await;
+        if written != nessa_conversation::application::TurnOutcomeWrite::Recorded {
+            tracing::warn!(
+                conversation,
+                turn,
+                ?written,
+                "a budget refusal was not saved on its turn"
+            );
+        }
+    }
+}
+
+fn budget_outcome(refusal: &BudgetRefusal) -> Option<HostTurnOutcome> {
+    let scope = match refusal.scope {
+        BudgetScope::Organization => BudgetScopeKind::Organization,
+        BudgetScope::Team(_) => BudgetScopeKind::Team,
+        BudgetScope::Person(_) => BudgetScopeKind::Person,
+    };
+    let period = match refusal.period {
+        LimitPeriod::Day => BudgetPeriodKind::Day,
+        LimitPeriod::Month => BudgetPeriodKind::Month,
+    };
+    let record = TurnOutcomeRecord::budget_exhausted(BudgetExhaustedOutcome {
+        scope,
+        period,
+        period_end_ms: refusal.period_end_ms,
+    });
+    HostTurnOutcome::new(record.encode()?)
+}
+
 struct NamespaceTerm(PathBuf);
 
 impl LocalTerm for NamespaceTerm {
@@ -102,7 +150,9 @@ impl LocalTeamTurns {
         let (Some(secrets), Some(revocations)) = (deployment_secrets, revocations) else {
             return Ok(None);
         };
-        let Some(egress) = super::egress::serve_local(config, scheduler)? else {
+        let conversations = Arc::new(TeamChats::default());
+        let Some(egress) = super::egress::serve_local(config, scheduler, conversations.clone())?
+        else {
             return Ok(None);
         };
         let agents = namespace.join("agents");
@@ -113,7 +163,6 @@ impl LocalTeamTurns {
         )
         .map_err(failed("token helper"))?;
         let team_homes = agents.join("team");
-        let conversations = Arc::new(TeamChats::default());
         let hosts = Arc::new(LocalTeamHosts::new(LocalTeamParts {
             conversations: conversations.clone(),
             facts: conversations.clone(),

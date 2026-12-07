@@ -679,6 +679,7 @@ async fn restored_scheduling_from_a_custom_store_is_validated_before_provider_op
         artifacts: Vec::new(),
         handoffs: Vec::new(),
         plan: None,
+        turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
         notes: Vec::new(),
     });

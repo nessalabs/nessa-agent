@@ -1399,6 +1399,8 @@ pub struct ConversationMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage_limit: Option<ConversationUsageLimit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget_exhausted: Option<ConversationBudgetExhausted>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn_facts: Option<ConversationTurnFacts>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steering_target: Option<String>,
@@ -8084,6 +8086,8 @@ pub struct ConversationSetProfileParams {
     pub conversation_id: String,
     pub request_id: String,
     pub profile_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub if_unbound: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

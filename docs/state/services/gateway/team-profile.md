@@ -3,6 +3,7 @@ id: gateway-team-profile
 title: "Edit a team's agent profile while its chats run"
 kind: statechart
 status: mixed
+sourceRevision: "b2b59840610d741f20910e841326f72bcc3c9272"
 parent: gateway
 summary: "A team chat's turn fixes its owning team, model and payer at turn
   start; a connector call is decided against the profile's attachments at the
@@ -65,6 +66,18 @@ model and the connectors attached. A team chat is bound to one profile its
 owning team may use (owned by that team or by the org). Who pays is not on
 the profile: it is the owning team's `model_use` (ModelEgress).
 
+## Which profile a binding request leaves behind
+
+An explicit pick can replace the current binding. The composer's implicit
+default is accepted only while the chat is unbound. The binding store records
+the request outcome in the same transaction as the binding change. If the
+reply is lost, a retry from the same caller returns the recorded outcome and
+keeps the current binding, including a teammate's later choice. Erasing a chat
+also erases its profile binding receipts.
+
+The binding service regression exercises these orderings. The existing rule
+model covers the running turn and connector behavior below.
+
 ## What a running turn keeps and what it does not
 
 | Fact | When it is read | Authority |
@@ -79,7 +92,11 @@ seen from the next provider open; a model change applies from the next turn.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Bound: conversation.setProfile (owner may use profile)
+    [*] --> Unbound
+    Unbound --> Bound: eligible explicit pick or implicit default / record binding and outcome
+    Bound --> Bound: explicit pick / apply and record outcome
+    Bound --> Bound: implicit default / keep binding and record no-op
+    Bound --> Bound: retry / return recorded outcome
     Bound --> Running: StartTurn / record team, payer, model
     Running --> Running: Call c / c attached now
     Running --> Running: Call c / refused, c detached

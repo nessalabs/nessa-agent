@@ -97,6 +97,7 @@ async fn world() -> World {
     let read: TermRead = Arc::new(|| Box::pin(async { Ok(Some(cached(1, 2))) }));
     let anthropic = Arc::new(FakeGateway::new(EgressProvider::Anthropic));
     let egress = Arc::new(Egress::new(EgressParts {
+        refusals: Arc::new(nessa_model_egress::application::NoRefusalWatch),
         deployment: DEPLOYMENT.into(),
         term: Arc::new(CachedTerm::new(read, Duration::ZERO, None)),
         verifier: Arc::new(TokenVerifier::new(Arc::new(signer.check()), DEPLOYMENT)),

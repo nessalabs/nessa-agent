@@ -4829,6 +4829,68 @@ describe("earlier turns", () => {
     }
   })
 
+  it.each([true, false])(
+    "reads the replacement history when it arrives before the old refusal: %s",
+    async (replacementFirst) => {
+      const { gateway, source, updates, follow } = started()
+      gateway.views.set(
+        conversationA,
+        view(conversationA, {
+          earlier: true,
+          messages: [done("t10", "old latest")],
+        }),
+      )
+      const stop = follow()
+      try {
+        await source.transcript(conversationA)
+        await flush()
+        const requested = deferred<void>()
+        const refuse = deferred<void>()
+        gateway.once("readEarlier", async () => {
+          requested.resolve()
+          await refuse.promise
+          throw rpcCode("invalid_request")
+        })
+        const reading = source.loadEarlier?.(conversationA, [3])
+        await requested.promise
+
+        const replace = async () => {
+          gateway.incarnation = "history-2"
+          gateway.earlier.set(
+            conversationA,
+            ["one", "two", "three", "four"].map((text, at) => done(`t${at + 1}`, text)),
+          )
+          gateway.views.set(
+            conversationA,
+            view(conversationA, {
+              earlier: true,
+              messages: [done("t5", "replacement latest")],
+            }),
+          )
+          gateway.publish(conversationA)
+          await flush()
+          expect(ids(updates)).toEqual(["replacement latest"])
+        }
+
+        if (replacementFirst) await replace()
+        refuse.resolve()
+        await reading
+        if (!replacementFirst) {
+          expect(latest(updates)?.history).toMatchObject({ omitted: true })
+          expect(latest(updates)?.unread).toBeUndefined()
+          await replace()
+        }
+        expect(latest(updates)?.unread).toEqual({ runs: [{ from: 0, to: 4 }], heads: [] })
+        const asked = readCount(gateway)
+        expect(await source.loadEarlier?.(conversationA, [3])).toBe(true)
+        expect(readCount(gateway)).toBe(asked + 1)
+        expect(ids(updates)).toContain("four")
+      } finally {
+        stop()
+      }
+    },
+  )
+
   it("keeps the head of a streaming turn the view now starts partway through", async () => {
     const { gateway, source, updates, follow } = started()
     gateway.earlier.set(conversationA, [done("t1", "one")])
