@@ -654,25 +654,6 @@ mod tests {
         );
         assert!(asked.elapsed() < Duration::from_secs(5));
 
-        // A host startup that failed before any reconciliation ran is a
-        // failed startup too, not one still starting.
-        let (unclassified, host) = recording_gateway(Ok(reconciled_registration()));
-        host.classify_panics
-            .store(true, std::sync::atomic::Ordering::SeqCst);
-        assert!(tauri::async_runtime::block_on(unclassified.start()).is_err());
-        let asked = std::time::Instant::now();
-        assert_eq!(
-            load_waiting(
-                DESKTOP_WINDOW,
-                Some(&unclassified),
-                &credential,
-                Duration::from_secs(30)
-            )
-            .err(),
-            Some(SurfaceCommandError::not_ready())
-        );
-        assert!(asked.elapsed() < Duration::from_secs(5));
-
         // Never started: still starting when the whole wait has passed, on
         // the gateway's clock, which here moves only as the read pauses.
         let clock = Arc::new(VirtualClock::default());
@@ -718,22 +699,6 @@ mod tests {
             *self.paused.lock().unwrap() += duration;
             Box::pin(std::future::ready(()))
         }
-    }
-
-    /// The host's own start failing after a surface's reconciliation already
-    /// brought the gateway up leaves it up: that reconciliation owns the phase.
-    #[test]
-    fn a_host_start_that_fails_after_a_surface_brought_the_gateway_up_leaves_it_ready() {
-        let credential = FakeCredentials::holding("fixture-only");
-        let (gateway, host) = recording_gateway(Ok(reconciled_registration()));
-        load(panel::MAIN_WINDOW, Some(&gateway), &credential).unwrap();
-        host.classify_panics
-            .store(true, std::sync::atomic::Ordering::SeqCst);
-        assert!(tauri::async_runtime::block_on(gateway.start()).is_err());
-        assert_eq!(
-            load(DESKTOP_WINDOW, Some(&gateway), &credential).unwrap(),
-            "fixture-only"
-        );
     }
 
     /// A build without a managed gateway does not wait for one, for the

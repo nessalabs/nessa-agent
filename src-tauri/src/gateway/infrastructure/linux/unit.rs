@@ -1,4 +1,6 @@
-use crate::gateway::domain::value_objects::{SearchPath, ServiceConfiguration, SystemdUnitName};
+use crate::gateway::domain::value_objects::{
+    agent_directory_variable, AgentDirectories, SearchPath, ServiceConfiguration, SystemdUnitName,
+};
 use std::path::{Path, PathBuf};
 
 pub(super) fn unit_name(stage: &str, instance: Option<&str>) -> Result<SystemdUnitName, String> {
@@ -51,8 +53,8 @@ pub(super) fn render(input: UnitDefinition<'_>) -> Result<RenderedUnit, String> 
     if let Some(instance) = configuration.instance() {
         environment.push(("NESSA_INSTANCE", instance.to_owned()));
     }
-    if let Some(directory) = configuration.claude_config_directory() {
-        environment.push(("CLAUDE_CONFIG_DIR", path(directory)?));
+    for (variable, directory) in configuration.agent_directories() {
+        environment.push((*variable, path(directory)?));
     }
     let mut arguments = vec!["/usr/bin/env".to_owned(), "-i".to_owned()];
     arguments.extend(
@@ -100,7 +102,7 @@ pub(super) struct RenderedDeclaration {
     pub agent_path: SearchPath,
     pub fingerprint: String,
     pub generation: String,
-    pub claude_config_directory: Option<PathBuf>,
+    pub agent_directories: AgentDirectories,
 }
 
 pub(super) fn rendered_declaration(bytes: &[u8]) -> Result<RenderedDeclaration, String> {
@@ -134,21 +136,26 @@ pub(super) fn rendered_declaration(bytes: &[u8]) -> Result<RenderedDeclaration, 
             )),
         }
     };
-    let directories = arguments
-        .iter()
-        .filter_map(|argument| argument.strip_prefix("CLAUDE_CONFIG_DIR="))
-        .collect::<Vec<_>>();
-    let claude_config_directory = match directories.as_slice() {
-        [] => None,
-        [directory] => Some(PathBuf::from(*directory)),
-        _ => return Err("The systemd gateway definition has multiple Claude directories".into()),
-    };
+    let mut agent_directories = AgentDirectories::new();
+    for (variable, directory) in arguments.iter().filter_map(|argument| {
+        let (name, value) = argument.split_once('=')?;
+        Some((agent_directory_variable(name)?, value))
+    }) {
+        if agent_directories
+            .insert(variable, PathBuf::from(directory))
+            .is_some()
+        {
+            return Err(format!(
+                "The systemd gateway definition has multiple {variable} entries"
+            ));
+        }
+    }
     Ok(RenderedDeclaration {
         agent_path: SearchPath::parse(&unique("NESSA_AGENT_PATH")?)
             .map_err(|error| error.to_string())?,
         fingerprint: unique("NESSA_RUNTIME_FINGERPRINT")?,
         generation: unique("NESSA_SERVICE_GENERATION")?,
-        claude_config_directory,
+        agent_directories,
     })
 }
 
@@ -237,17 +244,6 @@ fn path_directive(value: &str) -> Result<String, String> {
     Ok(escaped)
 }
 
-/// The Claude configuration directory published in a rendered unit.
-///
-/// `Ok(None)` is a unit whose command has no `CLAUDE_CONFIG_DIR`. `Err` is
-/// bytes this parser cannot treat as that command, which startup classification
-/// leaves as an ordinary startup rather than a provider-directory change.
-pub(super) fn installed_claude_config_directory(bytes: &[u8]) -> Result<Option<PathBuf>, ()> {
-    rendered_declaration(bytes)
-        .map(|declaration| declaration.claude_config_directory)
-        .map_err(|_| ())
-}
-
 fn quote(value: &str) -> Result<String, String> {
     if value.contains('\0') {
         return Err("A systemd unit value contains NUL".into());
@@ -276,8 +272,19 @@ fn quote(value: &str) -> Result<String, String> {
 mod tests {
     use super::*;
 
+    fn installed_directories(bytes: &[u8]) -> Result<AgentDirectories, String> {
+        rendered_declaration(bytes).map(|declaration| declaration.agent_directories)
+    }
+
     fn configuration() -> ServiceConfiguration {
-        ServiceConfiguration::new("prod".into(), PathBuf::from("/data"), None, 7420, None).unwrap()
+        ServiceConfiguration::new(
+            "prod".into(),
+            PathBuf::from("/data"),
+            None,
+            7420,
+            AgentDirectories::new(),
+        )
+        .unwrap()
     }
 
     #[test]
@@ -328,15 +335,18 @@ mod tests {
     }
 
     #[test]
-    fn the_claude_directory_round_trips_and_shell_variables_do_not() {
+    fn agent_directories_round_trip_and_shell_variables_do_not() {
         let unit = unit_name("prod", None).unwrap();
-        let directory = PathBuf::from("/work/claude%dir");
+        let directories = AgentDirectories::from([
+            ("CLAUDE_CONFIG_DIR", PathBuf::from("/work/claude%dir")),
+            ("CODEX_HOME", PathBuf::from("/work/codex home")),
+        ]);
         let with_directory = ServiceConfiguration::new(
             "prod".into(),
             PathBuf::from("/data"),
             None,
             7420,
-            Some(directory.clone()),
+            directories.clone(),
         )
         .unwrap();
         let rendered = render(UnitDefinition {
@@ -350,10 +360,7 @@ mod tests {
             generation: &"b".repeat(64),
         })
         .unwrap();
-        assert_eq!(
-            installed_claude_config_directory(&rendered.bytes),
-            Ok(Some(directory))
-        );
+        assert_eq!(installed_directories(&rendered.bytes), Ok(directories));
         assert!(!String::from_utf8(rendered.bytes.clone())
             .unwrap()
             .contains("ANTHROPIC_API_KEY"));
@@ -368,16 +375,21 @@ mod tests {
             generation: &"b".repeat(64),
         })
         .unwrap();
-        assert_eq!(installed_claude_config_directory(&without.bytes), Ok(None));
-        assert!(installed_claude_config_directory(b"not a unit").is_err());
+        assert_eq!(
+            installed_directories(&without.bytes),
+            Ok(AgentDirectories::new())
+        );
+        assert!(installed_directories(b"not a unit").is_err());
     }
 
     #[test]
-    fn installed_claude_directory_comes_from_a_unique_environment_argument() {
+    fn installed_agent_directories_come_from_unique_environment_arguments() {
         let unit = unit_name("prod", None).unwrap();
         let configuration = configuration()
-            .replacing_claude_config_directory(Some(PathBuf::from("/work/actual")))
-            .unwrap()
+            .with_agent_directories(AgentDirectories::from([(
+                "CLAUDE_CONFIG_DIR",
+                PathBuf::from("/work/actual"),
+            )]))
             .unwrap();
         let rendered = render(UnitDefinition {
             unit: &unit,
@@ -391,14 +403,17 @@ mod tests {
         })
         .unwrap();
         assert_eq!(
-            installed_claude_config_directory(&rendered.bytes),
-            Ok(Some(PathBuf::from("/work/actual")))
+            installed_directories(&rendered.bytes),
+            Ok(AgentDirectories::from([(
+                "CLAUDE_CONFIG_DIR",
+                PathBuf::from("/work/actual")
+            )]))
         );
         let duplicate = String::from_utf8(rendered.bytes).unwrap().replace(
             "\"CLAUDE_CONFIG_DIR=/work/actual\"",
             "\"CLAUDE_CONFIG_DIR=/work/actual\" \"CLAUDE_CONFIG_DIR=/other\"",
         );
-        assert!(installed_claude_config_directory(duplicate.as_bytes()).is_err());
+        assert!(installed_directories(duplicate.as_bytes()).is_err());
     }
 
     #[test]
@@ -435,7 +450,7 @@ mod tests {
                 agent_path: expected,
                 fingerprint: "a".repeat(64),
                 generation: "b".repeat(64),
-                claude_config_directory: None,
+                agent_directories: AgentDirectories::new(),
             }
         );
 
@@ -451,7 +466,7 @@ mod tests {
             PathBuf::from("/data"),
             Some("second".into()),
             7420,
-            None,
+            AgentDirectories::new(),
         )
         .unwrap();
         let unit = unit_name("dev", Some("second")).unwrap();
@@ -594,7 +609,7 @@ mod tests {
                 data.clone(),
                 None,
                 7420,
-                None,
+                AgentDirectories::new(),
             )
             .unwrap(),
             working_directory: &data,

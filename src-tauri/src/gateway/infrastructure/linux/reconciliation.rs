@@ -16,27 +16,24 @@ use super::{
         staging_runtime_present, validate_runtime, wants_link_matches,
         wants_link_temporary_present,
     },
-    unit::{
-        installed_claude_config_directory, render, rendered_declaration, unit_name, RenderedUnit,
-        UnitDefinition,
-    },
+    unit::{render, rendered_declaration, unit_name, RenderedUnit, UnitDefinition},
     user_manager::{JobTerminal, UnitSnapshot, UserManager},
 };
 use crate::gateway::{
     application::{
-        ClaudeDirectoryReplacement, GatewayError, GatewayHost, GatewayLifecycleRecovery,
-        GatewayPhysicalResult, GatewayReconciliationAttempt, GatewayReconciliationIntent,
+        GatewayError, GatewayHost, GatewayLifecycleRecovery, GatewayPhysicalResult,
+        GatewayReconciliationAttempt, GatewayReconciliationIntent,
         GatewayReconciliationJournalSession, GatewayReconciliationProgress, GatewayStopSession,
         MonotonicClock, ReconciledGateway, ReconciliationHistoryFact, StartupStep,
     },
     domain::value_objects::{
         AuditDeliveryReceipt, LifecycleCommandResult, LifecycleEffect, LifecycleEffectPredicate,
         LifecycleFailedPhase, LifecycleObservation, LifecycleObservationSource,
-        LifecyclePhysicalOutcome, LifecyclePlanStep, ReconciliationCause,
-        ReconciliationCleanupDecision, ReconciliationIncarnation, ReconciliationTarget,
-        RetirementRefusal, SearchPath, ServiceConfiguration, SystemdJobAttempt,
-        SystemdJobConclusion, SystemdJobMode, SystemdJobOperation, SystemdJobTerminal,
-        SystemdManagerIdentity, SystemdRuntimeObservation, SystemdUnitName, SystemdUnitState,
+        LifecyclePhysicalOutcome, LifecyclePlanStep, ReconciliationCleanupDecision,
+        ReconciliationIncarnation, ReconciliationTarget, RetirementRefusal, SearchPath,
+        ServiceConfiguration, SystemdJobAttempt, SystemdJobConclusion, SystemdJobMode,
+        SystemdJobOperation, SystemdJobTerminal, SystemdManagerIdentity, SystemdRuntimeObservation,
+        SystemdUnitName, SystemdUnitState,
     },
     infrastructure::retirement::{refusal_read, stop_allowed_after, RetirementFailure},
 };
@@ -324,50 +321,6 @@ impl SystemdGateway {
             .clone()
     }
 
-    fn replace_claude_config_directory(
-        &self,
-        directory: Option<PathBuf>,
-    ) -> Result<ClaudeDirectoryReplacement, GatewayError> {
-        let mut configuration = self
-            .configuration
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        match configuration
-            .replacing_claude_config_directory(directory)
-            .map_err(|error| GatewayError::Registration(error.to_string()))?
-        {
-            Some(updated) => {
-                let previous = configuration
-                    .claude_config_directory()
-                    .map(Path::to_path_buf);
-                *configuration = updated;
-                Ok(ClaudeDirectoryReplacement::Changed { previous })
-            }
-            None => Ok(ClaudeDirectoryReplacement::Unchanged),
-        }
-    }
-
-    fn restore_claude_config_directory(
-        &self,
-        expected: &Option<PathBuf>,
-        previous: Option<PathBuf>,
-    ) -> Result<bool, GatewayError> {
-        let mut configuration = self
-            .configuration
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        match configuration
-            .restoring_claude_config_directory(expected, previous)
-            .map_err(|error| GatewayError::Registration(error.to_string()))?
-        {
-            Some(updated) => {
-                *configuration = updated;
-                Ok(true)
-            }
-            None => Ok(false),
-        }
-    }
-
     fn paths(&self, unit: &SystemdUnitName) -> Result<LinuxGatewayPaths, GatewayError> {
         let (config_home, data_home, state_home) = self.runtime_context.xdg_paths();
         LinuxGatewayPaths::new(&self.home, config_home, data_home, state_home, unit)
@@ -430,42 +383,6 @@ impl SystemdGateway {
 }
 
 impl GatewayHost for SystemdGateway {
-    fn startup_cause(&self) -> ReconciliationCause {
-        let configuration = self.service_configuration();
-        let Ok(unit) = unit_name(configuration.stage(), configuration.instance()) else {
-            return ReconciliationCause::Startup;
-        };
-        let Ok(paths) = self.paths(&unit) else {
-            return ReconciliationCause::Startup;
-        };
-        let Ok(Some(bytes)) = owned_file_bytes(&paths.unit_file) else {
-            return ReconciliationCause::Startup;
-        };
-        let Ok(installed) = installed_claude_config_directory(&bytes) else {
-            return ReconciliationCause::Startup;
-        };
-        if installed.as_deref() != configuration.claude_config_directory() {
-            ReconciliationCause::ClaudeConfigurationChanged
-        } else {
-            ReconciliationCause::Startup
-        }
-    }
-
-    fn replace_claude_config_directory(
-        &self,
-        directory: Option<PathBuf>,
-    ) -> Result<ClaudeDirectoryReplacement, GatewayError> {
-        SystemdGateway::replace_claude_config_directory(self, directory)
-    }
-
-    fn restore_claude_config_directory(
-        &self,
-        expected: &Option<PathBuf>,
-        previous: Option<PathBuf>,
-    ) -> Result<bool, GatewayError> {
-        SystemdGateway::restore_claude_config_directory(self, expected, previous)
-    }
-
     fn register(
         &self,
         runtime: &Path,
@@ -1976,12 +1893,11 @@ fn owned_render(
         declaration.generation,
     )
     .map_err(|error| error.to_string())?;
-    let installed_directory = declaration.claude_config_directory;
     let configuration = authority
         .configuration
-        .replacing_claude_config_directory(installed_directory)
-        .map_err(|error| error.to_string())?
-        .unwrap_or_else(|| authority.configuration.clone());
+        .clone()
+        .with_agent_directories(declaration.agent_directories)
+        .map_err(|error| error.to_string())?;
     let rendered = render(UnitDefinition {
         unit,
         runtime: &paths.runtime_root.join(target.runtime_fingerprint()),
@@ -3342,8 +3258,9 @@ mod tests {
             SystemMonotonicClock,
         },
         domain::value_objects::{
-            LifecycleRecordKind, ReconciliationCorrelation, ReconciliationEvidence,
-            ReconciliationInitiator, SystemdInvocationId, SystemdManagerIdentity,
+            AgentDirectories, LifecycleRecordKind, ReconciliationCause, ReconciliationCorrelation,
+            ReconciliationEvidence, ReconciliationInitiator, SystemdInvocationId,
+            SystemdManagerIdentity,
         },
     };
     use nessa_gateway_endpoint::domain::{
@@ -4310,8 +4227,14 @@ mod tests {
         let effective_uid = unsafe { libc::geteuid() };
         let gateway = SystemdGateway {
             configuration: Mutex::new(
-                ServiceConfiguration::new("prod".into(), data.join("nessa"), None, 7420, None)
-                    .unwrap(),
+                ServiceConfiguration::new(
+                    "prod".into(),
+                    data.join("nessa"),
+                    None,
+                    7420,
+                    AgentDirectories::new(),
+                )
+                .unwrap(),
             ),
             home,
             clock: Arc::new(SystemMonotonicClock),
@@ -4343,105 +4266,6 @@ mod tests {
     }
 
     #[test]
-    fn a_provider_directory_change_names_startup_and_shell_variables_do_not() {
-        let temporary = tempfile::tempdir().unwrap();
-        let root = temporary.path().canonicalize().unwrap();
-        let home = root.join("home");
-        let config = root.join("desktop-config");
-        let data = root.join("desktop-data");
-        fs::create_dir_all(&home).unwrap();
-        let unit = unit_name("prod", None).unwrap();
-        let paths = LinuxGatewayPaths::new(
-            &home,
-            Some(config.clone().into_os_string()),
-            Some(data.clone().into_os_string()),
-            Some(root.join("state").into_os_string()),
-            &unit,
-        )
-        .unwrap();
-        fs::create_dir_all(paths.unit_file.parent().unwrap()).unwrap();
-        let installed = ServiceConfiguration::new(
-            "prod".into(),
-            data.join("nessa"),
-            None,
-            7420,
-            Some(PathBuf::from("/work/claude-a")),
-        )
-        .unwrap();
-        let rendered = render(UnitDefinition {
-            unit: &unit,
-            runtime: Path::new("/runtime"),
-            configuration: &installed,
-            working_directory: &data.join("nessa"),
-            home: &home,
-            agent_path: &SearchPath::parse("/usr/bin:/bin").unwrap(),
-            fingerprint: &"a".repeat(64),
-            generation: &"b".repeat(64),
-        })
-        .unwrap();
-        fs::write(&paths.unit_file, &rendered.bytes).unwrap();
-        fs::set_permissions(&paths.unit_file, fs::Permissions::from_mode(0o600)).unwrap();
-        let text = String::from_utf8(rendered.bytes).unwrap();
-        assert!(!text.contains("ANTHROPIC_API_KEY"));
-        assert!(!text.contains("USER="));
-
-        let (_, _, snapshot) = fixture();
-        let effective_uid = unsafe { libc::geteuid() };
-        let gateway = SystemdGateway {
-            configuration: Mutex::new(
-                ServiceConfiguration::new("prod".into(), data.join("nessa"), None, 7420, None)
-                    .unwrap(),
-            ),
-            home: home.clone(),
-            clock: Arc::new(SystemMonotonicClock),
-            manager_factory: Arc::new(FixedManagerFactory {
-                identity: snapshot.manager,
-                unit_path: vec![],
-                snapshot: None,
-                error: None,
-            }),
-            runtime_context: Arc::new(FixedRuntimeContext {
-                effective_uid,
-                real_uid: effective_uid,
-                config_home: Some(config.into_os_string()),
-                data_home: Some(data.into_os_string()),
-                state_home: Some(root.join("state").into_os_string()),
-                advertisement: None,
-                endpoint_error: None,
-            }),
-            process_factory: Arc::new(NativeLinuxProcessFactory),
-        };
-
-        assert_eq!(
-            gateway.startup_cause(),
-            ReconciliationCause::ClaudeConfigurationChanged
-        );
-        assert!(matches!(
-            gateway
-                .replace_claude_config_directory(Some(PathBuf::from("/work/claude-a")))
-                .unwrap(),
-            ClaudeDirectoryReplacement::Changed { previous: None }
-        ));
-        assert_eq!(gateway.startup_cause(), ReconciliationCause::Startup);
-        assert!(matches!(
-            gateway
-                .replace_claude_config_directory(Some(PathBuf::from("/work/claude-b")))
-                .unwrap(),
-            ClaudeDirectoryReplacement::Changed { .. }
-        ));
-        assert_eq!(
-            gateway.startup_cause(),
-            ReconciliationCause::ClaudeConfigurationChanged
-        );
-        assert_eq!(
-            gateway
-                .replace_claude_config_directory(Some(PathBuf::from("/work/claude-b")))
-                .unwrap(),
-            ClaudeDirectoryReplacement::Unchanged
-        );
-    }
-
-    #[test]
     fn pre_admission_refusal_states_that_no_service_change_occurred() {
         let temporary = tempfile::tempdir().unwrap();
         let configuration = ServiceConfiguration::new(
@@ -4449,7 +4273,7 @@ mod tests {
             temporary.path().join("data"),
             None,
             7420,
-            None,
+            AgentDirectories::new(),
         )
         .unwrap();
         let (unit, _, snapshot) = fixture();
@@ -4510,8 +4334,14 @@ mod tests {
         fs::create_dir(&home).unwrap();
         let config = root.join("config");
         let data = root.join("data");
-        let configuration =
-            ServiceConfiguration::new("prod".into(), data.join("nessa"), None, 7420, None).unwrap();
+        let configuration = ServiceConfiguration::new(
+            "prod".into(),
+            data.join("nessa"),
+            None,
+            7420,
+            AgentDirectories::new(),
+        )
+        .unwrap();
         let (unit, target, active) = fixture();
         let unit_path = vec![config.join("systemd/user").to_string_lossy().into_owned()];
         let correlation = |serial| {
@@ -4906,9 +4736,14 @@ mod tests {
                 &unit,
             )
             .unwrap();
-            let configuration =
-                ServiceConfiguration::new("prod".into(), root.join("nessa"), None, 7420, None)
-                    .unwrap();
+            let configuration = ServiceConfiguration::new(
+                "prod".into(),
+                root.join("nessa"),
+                None,
+                7420,
+                AgentDirectories::new(),
+            )
+            .unwrap();
             let data = data_directory_path(configuration.data_root(), "prod", None);
             let rendered = render(UnitDefinition {
                 unit: &unit,
@@ -5357,6 +5192,19 @@ mod tests {
         }
     }
 
+    fn with_claude_directory(
+        configuration: &ServiceConfiguration,
+        directory: &str,
+    ) -> ServiceConfiguration {
+        configuration
+            .clone()
+            .with_agent_directories(AgentDirectories::from([(
+                "CLAUDE_CONFIG_DIR",
+                PathBuf::from(directory),
+            )]))
+            .unwrap()
+    }
+
     #[test]
     fn a_running_owned_unit_admits_path_and_directory_replacements_as_new_targets_before_effects() {
         for directory_change in [false, true] {
@@ -5368,9 +5216,8 @@ mod tests {
                 Arc::new(installed.context(Some(installed.advertisement()))),
             );
             if directory_change {
-                gateway
-                    .replace_claude_config_directory(Some(PathBuf::from("/work/claude-new")))
-                    .unwrap();
+                let mut configuration = gateway.configuration.lock().unwrap();
+                *configuration = with_claude_directory(&configuration, "/work/claude-new");
             }
             let path = SearchPath::parse(if directory_change {
                 "/usr/bin"
@@ -5427,13 +5274,12 @@ mod tests {
         );
         for (path, directory) in [
             ("/usr/bin:/opt/new-tools", None),
-            ("/usr/bin", Some(PathBuf::from("/work/new-claude"))),
+            ("/usr/bin", Some("/work/new-claude")),
         ] {
-            let configuration = installed
-                .configuration
-                .replacing_claude_config_directory(directory)
-                .unwrap()
-                .unwrap_or_else(|| installed.configuration.clone());
+            let configuration = directory.map_or_else(
+                || installed.configuration.clone(),
+                |directory| with_claude_directory(&installed.configuration, directory),
+            );
             let desired = render(UnitDefinition {
                 unit: &installed.unit,
                 runtime: &installed
@@ -5458,11 +5304,7 @@ mod tests {
     #[test]
     fn prior_directory_is_validated_from_installed_bytes_for_inactive_and_recovery_paths() {
         let installed = Installed::new();
-        let desired = installed
-            .configuration
-            .replacing_claude_config_directory(Some(PathBuf::from("/work/new-claude")))
-            .unwrap()
-            .unwrap();
+        let desired = with_claude_directory(&installed.configuration, "/work/new-claude");
         let authority = DefinitionAuthority {
             configuration: &desired,
             data: &installed.data,
@@ -5498,11 +5340,7 @@ mod tests {
             authority
         )
         .is_err());
-        let original = installed
-            .configuration
-            .replacing_claude_config_directory(Some(PathBuf::from("/work/old-claude")))
-            .unwrap()
-            .unwrap();
+        let original = with_claude_directory(&installed.configuration, "/work/old-claude");
         let bytes = render(UnitDefinition {
             unit: &installed.unit,
             runtime: &installed
