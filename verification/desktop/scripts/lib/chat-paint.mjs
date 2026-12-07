@@ -25,16 +25,22 @@ export function armPaint({ marker, selector, slot = "user" }) {
         const range = document.createRange()
         range.setStart(node, Math.max(0, start - offset))
         range.setEnd(node, Math.min(node.length, end - offset))
-        const visible = [...range.getClientRects()].some((rect) => {
-          const left = Math.max(0, rect.left)
-          const right = Math.min(innerWidth, rect.right)
-          const top = Math.max(0, rect.top)
-          const bottom = Math.min(innerHeight, rect.bottom)
-          if (left >= right || top >= bottom) return false
-          return row.contains(
-            document.elementFromPoint((left + right) / 2, (top + bottom) / 2),
-          )
-        })
+        const parent = node.parentElement
+        if (!parent.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+          return false
+        const rects = [...range.getClientRects()]
+        const visible =
+          rects.length > 0 &&
+          rects.every((rect) => {
+            const left = Math.max(0, rect.left)
+            const right = Math.min(innerWidth, rect.right)
+            const top = Math.max(0, rect.top)
+            const bottom = Math.min(innerHeight, rect.bottom)
+            if (left >= right || top >= bottom) return false
+            return (
+              document.elementFromPoint((left + right) / 2, (top + bottom) / 2) === parent
+            )
+          })
         if (!visible) return false
         if (next >= end) return true
       }
