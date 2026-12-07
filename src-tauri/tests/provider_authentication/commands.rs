@@ -24,7 +24,7 @@ fn a_host_without_login_reports_unavailable() {
     assert_eq!(
         tauri::async_runtime::block_on(launch(
             Arc::new(Refused),
-            Provider(nessa_types::agents::AgentId::Claude)
+            Provider(nessa_types::agents::AgentId::CLAUDE)
         )),
         Err(LoginFailure::Unavailable)
     );

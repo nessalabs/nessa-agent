@@ -4088,7 +4088,7 @@ mod tests {
                 1,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("model").unwrap(),
             ConversationApprovalMode::Ask,
         )
@@ -5456,7 +5456,7 @@ mod tests {
                     1,
                 )
                 .unwrap(),
-                AgentId::Claude,
+                AgentId::CLAUDE,
                 ConversationModelId::new("model").unwrap(),
                 ConversationApprovalMode::Ask,
             ))
@@ -7181,7 +7181,7 @@ mod tests {
                         1,
                     )
                     .unwrap(),
-                    AgentId::Claude,
+                    AgentId::CLAUDE,
                     ConversationModelId::new("model").unwrap(),
                     ConversationApprovalMode::Ask,
                 ),

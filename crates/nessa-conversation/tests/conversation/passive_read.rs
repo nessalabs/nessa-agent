@@ -102,7 +102,7 @@ async fn record_use_case_admits_before_metadata_and_rechecks_each_request() {
                 1,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("model").unwrap(),
             ConversationApprovalMode::Ask,
         ))
@@ -508,7 +508,7 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
                 1,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("model").unwrap(),
             ConversationApprovalMode::Ask,
         ))
@@ -670,7 +670,7 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
                 1,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("model").unwrap(),
             ConversationApprovalMode::Ask,
         ))
@@ -1317,7 +1317,7 @@ impl GrantFixture {
                     1,
                 )
                 .unwrap(),
-                AgentId::Claude,
+                AgentId::CLAUDE,
                 ConversationModelId::new("model").unwrap(),
                 ConversationApprovalMode::Ask,
             ))
@@ -1586,7 +1586,7 @@ async fn metadata_query_target_fences_passive_admission_and_shares() {
                 1,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("foreign-model").unwrap(),
             ConversationApprovalMode::Auto,
         )

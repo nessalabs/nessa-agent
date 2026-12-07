@@ -119,7 +119,7 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
         action_id: "make".into(),
         person: None,
     };
-    let agent = nessa_protocol::agents::AgentId::Claude;
+    let agent = nessa_protocol::agents::AgentId::CLAUDE;
     let channel = |mode| ChannelRequest {
         name: ChannelName::new("design-review").unwrap(),
         folder: None,

@@ -315,7 +315,7 @@ impl Peer {
     }
     /// A conversation of the owner's, with an opened, empty transcript.
     async fn conversation(&self) -> ConversationId {
-        self.conversation_for(AgentId::Claude).await
+        self.conversation_for(AgentId::CLAUDE).await
     }
     /// A conversation run by `agent`, with an opened, empty transcript.
     async fn conversation_for(&self, agent: AgentId) -> ConversationId {
@@ -2937,8 +2937,8 @@ async fn a_granted_chat_opens_from_the_peer_cache() {
     let relay = Relay::start(a.native).await;
     let (key, reader) = enroll(&a, &b, &relay, true).await;
     let reader = reader.unwrap();
-    let claude = a.conversation_for(AgentId::Claude).await;
-    let codex = a.conversation_for(AgentId::Codex).await;
+    let claude = a.conversation_for(AgentId::CLAUDE).await;
+    let codex = a.conversation_for(AgentId::CODEX).await;
     a.grant(
         ShareGrantTransition::Grant(ShareAccess::read()),
         &claude,
@@ -2978,7 +2978,7 @@ async fn a_granted_chat_opens_from_the_peer_cache() {
             .selection
             .as_ref()
             .map(|selection| selection.agent),
-        Some(AgentId::Claude)
+        Some(AgentId::CLAUDE)
     );
     let codex_view = chats.open(&codex).await.unwrap().unwrap();
     assert_eq!(
@@ -2987,7 +2987,7 @@ async fn a_granted_chat_opens_from_the_peer_cache() {
             .selection
             .as_ref()
             .map(|selection| selection.agent),
-        Some(AgentId::Codex)
+        Some(AgentId::CODEX)
     );
     let missing = ConversationId::new(&uuid()).unwrap();
     assert!(chats.open(&missing).await.unwrap().is_none());

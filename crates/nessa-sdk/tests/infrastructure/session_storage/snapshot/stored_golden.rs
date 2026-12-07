@@ -12,11 +12,11 @@ fn spec_agent_003_golden_unchanged_saved_usage_limit_provider() {
     for (agent, provider) in [
         (
             "claude",
-            UsageLimitProvider::of(nessa_types::agents::AgentId::Claude),
+            UsageLimitProvider::of(nessa_types::agents::AgentId::CLAUDE),
         ),
         (
             "codex",
-            UsageLimitProvider::of(nessa_types::agents::AgentId::Codex),
+            UsageLimitProvider::of(nessa_types::agents::AgentId::CODEX),
         ),
     ] {
         let saved = serde_json::to_value(SavedUsageLimitProvider::from(provider)).unwrap();

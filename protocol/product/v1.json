@@ -8275,7 +8275,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AgentOption" },
           "maxItems": 4,
-          "x-whole": "crates/nessa-types/src/agents/agent_id.rs#AgentId",
+          "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
           "description": "Configured agents."
         },
         "nativeHooks": {
@@ -8310,7 +8310,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AgentDescription" },
           "maxItems": 64,
-          "x-whole": "crates/nessa-types/src/agents/agent_id.rs#AgentId",
+          "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
           "description": "Every agent, in listing order."
         }
       },
@@ -8610,7 +8610,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AgentInstallOffer" },
           "maxItems": 4,
-          "x-whole": "crates/nessa-types/src/agents/agent_id.rs#AgentId",
+          "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
           "description": "Supported native downloads; unsupported agents are absent."
         }
       },

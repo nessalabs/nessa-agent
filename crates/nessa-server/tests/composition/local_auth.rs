@@ -26,7 +26,7 @@ use std::{
 /// Nothing here needs to exist: these are the paths the probe would stat, and
 /// this is the code that decides which agents it gets to stat at all.
 fn both_agents() -> AgentsConfig {
-    let runtimes: serde_json::Map<String, serde_json::Value> = [AgentId::Claude, AgentId::Opencode]
+    let runtimes: serde_json::Map<String, serde_json::Value> = [AgentId::CLAUDE, AgentId::OPENCODE]
         .into_iter()
         .map(|agent| {
             (
@@ -66,15 +66,15 @@ fn an_agent_this_run_cannot_start_is_not_one_readiness_answers_for() {
     let all = launch_files(Some(&config), &HashSet::new());
     assert_eq!(all.len(), 2);
     assert_eq!(
-        all[&AgentId::Opencode].command,
+        all[&AgentId::OPENCODE].command,
         Path::new("/opencode"),
         "an agent nobody has installed is still the probe's to answer for"
     );
 
-    let narrowed = launch_files(Some(&config), &HashSet::from([AgentId::Opencode]));
-    assert!(!narrowed.contains_key(&AgentId::Opencode));
+    let narrowed = launch_files(Some(&config), &HashSet::from([AgentId::OPENCODE]));
+    assert!(!narrowed.contains_key(&AgentId::OPENCODE));
     assert!(
-        narrowed.contains_key(&AgentId::Claude),
+        narrowed.contains_key(&AgentId::CLAUDE),
         "and the agents that did build are untouched"
     );
 }
@@ -102,7 +102,7 @@ fn agent_catalog_uses_binding_choices_for_each_catalog_model() {
     .unwrap();
     let offered = agent_catalog(
         &config,
-        &HashSet::from([AgentId::Claude, AgentId::Codex]),
+        &HashSet::from([AgentId::CLAUDE, AgentId::CODEX]),
         &[],
         true,
     )
@@ -858,7 +858,7 @@ fn agent_catalog_intersects_model_images_with_the_shared_upload_offer() {
         let normalizer = ModelImageNormalizer::new(limits.as_ref(), None).unwrap();
         let offered = agent_catalog(
             &config,
-            &HashSet::from([AgentId::Codex]),
+            &HashSet::from([AgentId::CODEX]),
             &[],
             normalizer.offers_images(),
         )
@@ -917,24 +917,24 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
     let chat = ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap();
     let billing = |agent| billings.billing(Some(&chat), agent).unwrap();
     // Before any start: what the next start would read.
-    assert_eq!(billing(AgentId::Claude), AgentBilling::ApiKey);
+    assert_eq!(billing(AgentId::CLAUDE), AgentBilling::ApiKey);
     let first = launched.launched(&chat.to_string(), Some(AgentCredentialKind::ApiKey));
     *stored.0.lock().unwrap() = Some(AgentCredentialKind::OAuthToken);
     // Running on the key it started with.
-    assert_eq!(billing(AgentId::Claude), AgentBilling::ApiKey);
+    assert_eq!(billing(AgentId::CLAUDE), AgentBilling::ApiKey);
     // Parked, then started again: the start reads the subscription and
     // records it.
     drop(first);
-    assert_eq!(billing(AgentId::Claude), AgentBilling::Subscription);
+    assert_eq!(billing(AgentId::CLAUDE), AgentBilling::Subscription);
     let second = launched.launched(&chat.to_string(), Some(AgentCredentialKind::OAuthToken));
-    assert_eq!(billing(AgentId::Claude), AgentBilling::Subscription);
+    assert_eq!(billing(AgentId::CLAUDE), AgentBilling::Subscription);
     // Switched back to a key while that process runs: still the subscription.
     *stored.0.lock().unwrap() = Some(AgentCredentialKind::ApiKey);
-    assert_eq!(billing(AgentId::Claude), AgentBilling::Subscription);
+    assert_eq!(billing(AgentId::CLAUDE), AgentBilling::Subscription);
     // Once it is parked, what the next start would read: the key.
     drop(second);
-    assert_eq!(billing(AgentId::Claude), AgentBilling::ApiKey);
+    assert_eq!(billing(AgentId::CLAUDE), AgentBilling::ApiKey);
     // Codex never has a credential of Nessa's.
     *stored.0.lock().unwrap() = None;
-    assert_eq!(billing(AgentId::Codex), AgentBilling::Subscription);
+    assert_eq!(billing(AgentId::CODEX), AgentBilling::Subscription);
 }

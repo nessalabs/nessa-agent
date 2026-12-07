@@ -32,6 +32,21 @@ impl ToolSource {
             .then_some(Self::Agent(agent))
     }
 
+    /// The source `name` names, when it is an agent whose every tool call a
+    /// policy sees.
+    pub fn named(name: &str) -> Option<Self> {
+        Self::of(nessa_types::agents::AgentId::parse(name)?)
+    }
+
+    /// The first agent source in listing order, for a question about rules
+    /// that does not depend on which agent asked.
+    pub fn any_agent() -> Option<Self> {
+        nessa_types::agents::AgentId::ALL
+            .iter()
+            .copied()
+            .find_map(Self::of)
+    }
+
     /// The name `tools.cedar` compares.
     pub fn name(self) -> &'static str {
         match self {

@@ -630,7 +630,7 @@ async fn gateway_child() {
                         SystemClock.unix_milliseconds(),
                     )
                     .unwrap(),
-                    AgentId::Claude,
+                    AgentId::CLAUDE,
                     ConversationModelId::new("model").unwrap(),
                     ConversationApprovalMode::Ask,
                 ))

@@ -43,13 +43,19 @@ pub struct Service {
     pub data_root: Option<PathBuf>,
     pub instance: Option<String>,
     pub port: Option<u16>,
-    pub claude: ClaudeService,
+    #[serde(rename = "claude")]
+    pub folder_agent: FolderAgentService,
 }
 
-/// Durable Claude settings shared by readiness and process launch.
+/// The agent whose sign-in folder `service` keeps, by the key settings files
+/// already store it under.
+pub const FOLDER_AGENT: &str = "claude";
+
+/// Durable folder settings of [`FOLDER_AGENT`], shared by readiness and process
+/// launch.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-pub struct ClaudeService {
+pub struct FolderAgentService {
     pub configuration_directory: Option<PathBuf>,
 }
 

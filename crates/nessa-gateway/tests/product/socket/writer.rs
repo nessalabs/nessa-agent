@@ -508,7 +508,7 @@ async fn successful_read_during_held_authority(input: HeldAuthorityInput, stalle
     repository.records.lock().unwrap().insert(
         id.clone(),
         Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), "create".into(), 1)
-.unwrap(), AgentId::Claude, ConversationModelId::new("model").unwrap(), ConversationApprovalMode::Ask),
+.unwrap(), AgentId::CLAUDE, ConversationModelId::new("model").unwrap(), ConversationApprovalMode::Ask),
     );
     let effects = Arc::new(HealthEffects(AtomicUsize::new(0)));
     let mut state = state
@@ -980,7 +980,7 @@ async fn held_physical_session() -> (
     repository.records.lock().unwrap().insert(
         id.clone(),
         Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), "create".into(), 1)
-.unwrap(), AgentId::Claude, ConversationModelId::new("model").unwrap(), ConversationApprovalMode::Ask),
+.unwrap(), AgentId::CLAUDE, ConversationModelId::new("model").unwrap(), ConversationApprovalMode::Ask),
     );
     let source = Arc::new(HeldPhysicalRead {
         calls: AtomicUsize::new(0),

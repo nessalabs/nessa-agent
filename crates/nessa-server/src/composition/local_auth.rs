@@ -110,8 +110,8 @@ use nessa_protocol::conversation::fence_capture::FenceCapture;
 use nessa_protocol::product::generated::AgentsListResult;
 #[cfg(unix)]
 use nessa_protocol::product::generated::{
-    AgentModelOption, AgentOption, AgentsNativeHooks, ApprovalMode as WireApprovalMode,
-    ApprovalModeChoice as WireApprovalModeChoice, NativeHooksChoice,
+    AgentModelOption, AgentOption, ApprovalMode as WireApprovalMode,
+    ApprovalModeChoice as WireApprovalModeChoice,
 };
 #[cfg(unix)]
 use nessa_sdk::application::agent_execution::subagents::{
@@ -2366,10 +2366,13 @@ fn agent_catalog(
         .collect::<Result<Vec<_>, RunError>>()?;
     Ok(AgentsListResult {
         agents,
-        native_hooks: AgentsNativeHooks {
-            claude: NativeHooksChoice::Off,
-            codex: NativeHooksChoice::Off,
-        },
+        native_hooks: serde_json::from_value(
+            crate::agents::application::NativeHooksAgent::all()
+                .map(|agent| (agent.name().to_owned(), serde_json::json!("off")))
+                .collect::<serde_json::Map<_, _>>()
+                .into(),
+        )
+        .map_err(|error| RunError::Agent(error.to_string()))?,
     })
 }
 

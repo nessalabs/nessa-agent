@@ -45,7 +45,7 @@ fn sqlite(path: &Path, epoch: u64) -> TeamProfileStore {
 async fn suite(open: impl Fn(u64) -> TeamProfileStore) {
     let store = open(1);
     let org = organization();
-    let red = profile(1, AgentId::Claude);
+    let red = profile(1, AgentId::CLAUDE);
     let first = AgentProfiles::apply(
         &store,
         &org,
@@ -89,7 +89,7 @@ async fn suite(open: impl Fn(u64) -> TeamProfileStore) {
             &org,
             Revision::new(0),
             "save-2",
-            ProfileChange::Save(profile(2, AgentId::Claude))
+            ProfileChange::Save(profile(2, AgentId::CLAUDE))
         )
         .await
         .unwrap(),
@@ -101,7 +101,7 @@ async fn suite(open: impl Fn(u64) -> TeamProfileStore) {
             &org,
             Revision::new(1),
             "save-3",
-            ProfileChange::Save(profile(3, AgentId::Opencode))
+            ProfileChange::Save(profile(3, AgentId::OPENCODE))
         )
         .await
         .unwrap(),
@@ -183,7 +183,7 @@ async fn suite(open: impl Fn(u64) -> TeamProfileStore) {
             &store,
             &org,
             &conversation(2),
-            &profile(7, AgentId::Codex).id,
+            &profile(7, AgentId::CODEX).id,
             &team(),
             None,
         )
@@ -329,7 +329,7 @@ fn spec_tprof_005_profile_set_rules() {
         bound: &never,
         connector_exists: &any,
     };
-    let red = profile(1, AgentId::Claude);
+    let red = profile(1, AgentId::CLAUDE);
     let saved = set
         .apply(&ProfileChange::Save(red.clone()), &facts)
         .unwrap();
@@ -343,7 +343,7 @@ fn spec_tprof_005_profile_set_rules() {
     );
     let mut full = saved.clone();
     for seed in 0..=255u8 {
-        let next = profile(seed, AgentId::Codex);
+        let next = profile(seed, AgentId::CODEX);
         full = match full.apply(&ProfileChange::Save(next), &facts) {
             Ok(next) => next,
             Err(refusal) => {
@@ -387,7 +387,7 @@ async fn concurrent_saves_commit_once(store: TeamProfileStore) {
         &org,
         Revision::new(0),
         "race-first",
-        ProfileChange::Save(profile(39, AgentId::Claude)),
+        ProfileChange::Save(profile(39, AgentId::CLAUDE)),
     )
     .await
     .unwrap();
@@ -400,7 +400,7 @@ async fn concurrent_saves_commit_once(store: TeamProfileStore) {
                 &org,
                 Revision::new(1),
                 &format!("race-{seed}"),
-                ProfileChange::Save(profile(seed + 40, AgentId::Claude)),
+                ProfileChange::Save(profile(seed + 40, AgentId::CLAUDE)),
             )
             .await
             .unwrap()

@@ -525,7 +525,7 @@ impl Fixture {
                 access_policy: crate::conversation_test_support::access_policy(),
                 agents: ConversationAgents::new(
                     HashMap::from([(
-                        AgentId::Claude,
+                        AgentId::CLAUDE,
                         ConversationAgent {
                 workspace: None,
                             provider: Arc::new(Provider::new(provider.clone())),
@@ -535,7 +535,7 @@ impl Fixture {
                             sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
                         },
                     )]),
-                    AgentId::Claude,
+                    AgentId::CLAUDE,
                 )
                 .unwrap(),
                 storage: Arc::new(Refusing {

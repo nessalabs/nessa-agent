@@ -45,3 +45,8 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     terminal_apps: &["codex", "openai-codex"],
     composer_default_model: None,
 };
+
+impl crate::agents::AgentId {
+    /// This agent's handle.
+    pub const CODEX: Self = Self::of(&DESCRIPTOR);
+}

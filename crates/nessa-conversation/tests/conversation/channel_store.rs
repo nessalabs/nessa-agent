@@ -37,7 +37,7 @@ fn made(request_id: &str, name: &str, at: u64) -> Channel {
                 made: false,
             },
             defaults: ChannelDefaults {
-                agent: AgentId::Codex,
+                agent: AgentId::CODEX,
                 model: ConversationModelId::new("gpt-5.6-terra").unwrap(),
                 mode: ConversationApprovalMode::Full,
             },

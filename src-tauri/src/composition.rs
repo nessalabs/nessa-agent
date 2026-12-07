@@ -222,11 +222,14 @@ impl HostDependencies {
                     stage: stage.clone(),
                 })?,
             durable
-                .claude
+                .folder_agent
                 .configuration_directory
                 .into_iter()
-                .flat_map(|directory| {
-                    nessa_types::agents::AgentId::Claude
+                .zip(nessa_types::agents::AgentId::parse(
+                    crate::settings::FOLDER_AGENT,
+                ))
+                .flat_map(|(directory, agent)| {
+                    agent
                         .descriptor()
                         .launch
                         .inherited_environment

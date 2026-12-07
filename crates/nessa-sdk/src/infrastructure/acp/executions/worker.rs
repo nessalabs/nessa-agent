@@ -3383,8 +3383,11 @@ impl<P: AcpProfile> Worker<P> {
                 )
                 .await;
         }
-        let decline =
-            ReviewDecline::new(declared_tool_name(params), reason, RefusalOutcome::Continue);
+        let decline = ReviewDecline::new(
+            self.profile.errors().declared_tool_name(params),
+            reason,
+            RefusalOutcome::Continue,
+        );
         let session_id = execution.id().clone();
         let Some(execution_id) = self
             .active
@@ -3525,7 +3528,11 @@ impl<P: AcpProfile> Worker<P> {
         response_deadline: Option<ClockInstant>,
     ) -> Result<(), WorkerFailure> {
         let (kind, rule) = stop;
-        let decline = ReviewDecline::new(declared_tool_name(params), reason, refusal_outcome(kind));
+        let decline = ReviewDecline::new(
+            self.profile.errors().declared_tool_name(params),
+            reason,
+            refusal_outcome(kind),
+        );
         let session_id = execution.id().clone();
         let Some(active) = self.active.as_ref() else {
             return self
@@ -4674,20 +4681,6 @@ fn decline_reason(error: &AgentError) -> ReviewDeclineReason {
         AgentError::Unsupported(_) => ReviewDeclineReason::ToolNotReviewable,
         _ => ReviewDeclineReason::UnreadableRequest,
     }
-}
-
-/// The provider's own name for the tool under review, as its frame gives it.
-///
-/// Either place the provider names it counts. A permission request carries the
-/// name on its `toolCall`; the profile metadata that a tool-call update uses
-/// may carry it instead, and a refusal should not go unnamed over which field
-/// a provider chose. Whether the name is worth retaining is
-/// [`ReviewDecline`]'s decision, not this one's.
-fn declared_tool_name(params: &Value) -> Option<&str> {
-    params
-        .pointer("/toolCall/name")
-        .or_else(|| params.pointer("/toolCall/_meta/claudeCode/toolName"))
-        .and_then(Value::as_str)
 }
 
 /// A rejection the provider offered, if it offered one this host allows.

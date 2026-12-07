@@ -54,3 +54,8 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     terminal_apps: &["claude", "claude-code"],
     composer_default_model: Some("claude-opus-5"),
 };
+
+impl crate::agents::AgentId {
+    /// This agent's handle.
+    pub const CLAUDE: Self = Self::of(&DESCRIPTOR);
+}

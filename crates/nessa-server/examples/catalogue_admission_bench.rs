@@ -265,7 +265,7 @@ async fn seed(store: &Arc<LocalConversationStore>, size: usize) -> Result<String
                 at,
             )
             .map_err(|error| format!("{error:?}"))?,
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("bench-model")?,
             ConversationApprovalMode::Ask,
         );

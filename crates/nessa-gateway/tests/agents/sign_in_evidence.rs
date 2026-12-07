@@ -6,7 +6,7 @@ use super::*;
 use crate::agents::application::ReadAgentReadiness;
 use crate::agents::domain::Readiness;
 
-const AGENT: AgentId = AgentId::Claude;
+const AGENT: AgentId = AgentId::CLAUDE;
 const DEPTH: usize = 6;
 
 struct Credential {

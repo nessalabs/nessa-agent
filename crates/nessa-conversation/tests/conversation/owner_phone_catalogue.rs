@@ -86,7 +86,7 @@ async fn create(store: &LocalConversationStore, owner: &str, org: &str) -> Conve
                 110_001,
             )
             .unwrap(),
-            AgentId::Claude,
+            AgentId::CLAUDE,
             ConversationModelId::new("model").unwrap(),
             ConversationApprovalMode::Ask,
         ))

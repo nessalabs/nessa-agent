@@ -50,3 +50,8 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     terminal_apps: &[],
     composer_default_model: None,
 };
+
+impl crate::agents::AgentId {
+    /// This agent's handle.
+    pub const OPENCODE: Self = Self::of(&DESCRIPTOR);
+}

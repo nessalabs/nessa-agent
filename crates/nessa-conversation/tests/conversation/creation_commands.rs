@@ -356,8 +356,8 @@ async fn competing_attachment_waiters_share_original_completion_and_fault() {
         });
         let original = only(Arc::new(Provider::new(provider.clone())));
         let agents = ConversationAgents::from_source(
-            HashSet::from([AgentId::Claude]),
-            AgentId::Claude,
+            HashSet::from([AgentId::CLAUDE]),
+            AgentId::CLAUDE,
             Arc::new(CreationReadinessSource {
                 original,
                 readiness: readiness.clone(),
@@ -828,7 +828,7 @@ async fn deletion_refuses_each_creation_state_and_read_only_lookup() {
                     1,
                 )
                 .unwrap(),
-                AgentId::Claude,
+                AgentId::CLAUDE,
                 ConversationModelId::new("test").unwrap(),
                 ConversationApprovalMode::Ask,
             ))
@@ -1983,8 +1983,8 @@ async fn close_before_attachment_keeps_creation_attempted_after_original_task_co
         panics: false,
     });
     let agents = ConversationAgents::from_source(
-        HashSet::from([AgentId::Claude]),
-        AgentId::Claude,
+        HashSet::from([AgentId::CLAUDE]),
+        AgentId::CLAUDE,
         Arc::new(CreationReadinessSource {
             original: only(Arc::new(Provider::new(provider.clone()))),
             readiness: readiness.clone(),
