@@ -66,6 +66,10 @@
   user-select: none;
 }
 
+.workspace-heading[hidden] {
+  display: none;
+}
+
 .workspace-heading h2 {
   max-width: 100%;
   margin: 0;

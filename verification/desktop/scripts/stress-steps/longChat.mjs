@@ -281,11 +281,14 @@ export default async function longChatStep(run, step, failures) {
       return {
         standIns: element.querySelectorAll(unread).length,
         titleShown: !!title && title.getClientRects().length > 0,
+        hiddenTitleDrawn: [...element.querySelectorAll(heading)].some(
+          (each) => each.closest("[hidden]") !== null && each.getClientRects().length > 0,
+        ),
       }
     },
     { unread: css.unreadTurn, heading: css.conversationTitle },
   )
-  if (onOpen.standIns > 0 || onOpen.titleShown)
+  if (onOpen.standIns > 0 || onOpen.titleShown || onOpen.hiddenTitleDrawn)
     failures.push(
       `the long chat did not open on its newest turns alone: ${JSON.stringify(onOpen)}`,
     )
