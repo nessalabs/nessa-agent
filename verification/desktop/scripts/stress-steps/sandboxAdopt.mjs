@@ -42,7 +42,7 @@ export default async function sandboxAdoptStep(outer, step, failures) {
   let client
   let successor
   try {
-    const { wrapper } = runnerWrapper(scratch, "sandboxAdopt", scenario)
+    const { wrapper, standIn } = runnerWrapper(scratch, "sandboxAdopt", scenario)
     front = await leaderFront(() => replicas)
     own = await startReplicaPair({
       postgres: outer.postgres,
@@ -53,6 +53,7 @@ export default async function sandboxAdoptStep(outer, step, failures) {
       environment: {
         NESSA_SANDBOX_PROVIDER: "local-process",
         NESSA_SANDBOX_RUNNER: wrapper,
+        NESSA_SANDBOX_MCP_STAND_IN: standIn,
         NESSA_SANDBOX_RUNNER_URL: front.url,
         NESSA_SANDBOX_LOST_RUNNER_MS: "60000",
       },
