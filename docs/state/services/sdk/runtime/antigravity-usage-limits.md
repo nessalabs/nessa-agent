@@ -99,9 +99,14 @@ stateDiagram-v2
 | Owner | Decides | Does not decide |
 | --- | --- | --- |
 | Antigravity's error reader (`ErrorReading`, pure) | Whether a failure is a limit (agy's pinned texts), and the limit from the buckets it is handed | Anything that needs a process or a clock other than the one it is given |
-| The worker | Whether to await a usage read for this failure (the reader says it wants one), with a 10 s bound, cancellable with the turn, off the worker's message loop | The limit |
-| The usage port (the Antigravity process adapter) | Nothing: runs `agy usage --output-format json` with the agent's own launch environment, one in flight per account, nothing kept after it, and hands back the parsed buckets or a failure | |
-| `UsageLimit` | The one place the reset instant and the plan live, saved with the turn's result | |
+| The worker | Whether to await a usage read: only when the reader's first answer is a limit and the profile has a usage port. It awaits with a 10 s bound, cancellable with the turn, off the worker's message loop, then asks the reader again with the buckets and the clock | The limit |
+| The usage port (the Antigravity process adapter, `AcpProfile::usage_port`) | Nothing: runs `agy usage --output-format json` with the agent's own launch environment, one in flight per account, nothing kept after it, and hands back the parsed buckets or a failure | |
+| The profile | The plan from `session/new`, which it attaches to the limit (`UsageLimit::with_plan`) | |
+| `UsageLimit` | The one place the reset instant and the plan live, saved with the turn's result (`snapshot/errors.rs`), projected to `ConversationUsageLimit` by `nessa-projection` | |
+
+The reader stays pure: `UsageLimitFrame` gains `usage` (the parsed Gemini
+buckets, absent on the first call) and `now_ms`. Every other agent ignores
+both, so their answers and the AGENT-003 goldens do not change.
 | Scheduled-message store | When the continuation is delivered ([usage-limit-continuation.md](usage-limit-continuation.md)) | |
 
 ## Rules
@@ -109,22 +114,34 @@ stateDiagram-v2
 - **Only agy's limit text makes a limit.** The worker's rule is that the code
   decides, and text is diagnostic. agy gives no structured field, so for this
   agent its own limit texts, pinned with the version in the recording, are
-  the decision fact, as Claude's SDK prefix list is. Any other failure is
-  ordinary: no read, ordinary retry, the real error shown.
+  the decision fact, as Claude's SDK prefix list is (the comment on
+  `provider_failure` in `worker.rs` changes to say so). A message that starts
+  with "You have exhausted your quota on this model." or "5-hour usage limit
+  reached" is a Gemini limit and makes the read; "5-hour third-party usage
+  limit reached" names the other group, which Nessa never binds, so it is an
+  Unknown limit with no read. Matching is by prefix on the message, case and
+  all. Any other failure is ordinary: no read, ordinary retry, the real error
+  shown. A text agy adds later falls into ordinary retry until it is recorded.
 - **One read, and only after a limit.** At most one read per limit; turns of
-  the account failing together share it. Never on a timer or at start.
+  the account failing together share it, and stopping one turn detaches it
+  without killing the read for the others
+  ([one agy usage read per account](antigravity-usage-read.md)). Never on a
+  timer or at start.
 - **Only the Gemini group counts.** The `3p-*` buckets never stop a Nessa turn,
   and their 1970 resets never make a Gemini limit Unknown.
 - **The latest reset wins.** Both Gemini windows at 0 means both must refresh.
   Kind: `FiveHour`, `SevenDay`, or the later one's when both; `Unspecified`
   when Unknown.
 - **Unknown stays Unknown.** A Gemini window at 0 with no reported reset, a
-  reset not after the gateway clock (Google late, clocks apart), no Gemini
-  window at 0 (already refreshed, or refused just above 0), or a failed read
-  makes the limit Unknown and schedules nothing. The row never shows a time
-  that has passed.
-- **A stopped turn records nothing.** Cancel during the read kills the read
-  and saves the turn as cancelled.
+  reset not after the clock the worker reads (`nessa_timer::clock`, the
+  gateway's own on a local turn; the runner's in a sandbox), no Gemini window
+  at 0 (already refreshed, or refused just above 0), or a failed read makes
+  the limit Unknown. The scheduler stays the authority on scheduling: it
+  still requires the instant to be after the gateway clock, so an instant that
+  passes between the read and the plan is timed, unscheduled and shown as
+  "Resets ..." the same way as a Claude limit whose reset passed.
+- **A stopped turn records nothing.** Cancel during the read detaches the turn
+  and saves it as cancelled.
 - **The instant is checked as for every agent.** It is kept only inside
   2024-01-01 through 2100-01-01 UTC.
 - **The plan rides with the limit.** `session/new` (and `session/load`)
@@ -143,9 +160,8 @@ stateDiagram-v2
 windows and the other group's (held at zero with no reported reset) over a
 short clock. Google refreshes a window at its reset, the weekly one perhaps
 late; other work can spend the five-hour one at any moment, including during
-the read. The page's configuration (one turn, 1,408 states) stays inside the
-checker's bound; a two-turn configuration with both windows late and
-spendable (76,190 states, run by hand with TLC 2.19) also holds every rule.
+the read. Sharing one read between turns is its own model,
+[one agy usage read per account](antigravity-usage-read.md).
 
 | Rule | Meaning |
 | --- | --- |

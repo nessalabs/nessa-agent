@@ -52,4 +52,28 @@ export const probes = [
     expectedRules: ["Witness"],
     mutate: witness('\\A t \\in Turns : turn[t] # "due"'),
   },
+  {
+    document: "sdk-runtime-antigravity-usage-read",
+    name: "A second read started beside the one in flight",
+    expectedRules: ["OneReadInFlight"],
+    mutate: off("JoinRunningRead"),
+  },
+  {
+    document: "sdk-runtime-antigravity-usage-read",
+    name: "A stopped turn left on the read",
+    expectedRules: ["AnsweredWereWaiting"],
+    mutate: off("CancelDetaches"),
+  },
+  {
+    document: "sdk-runtime-antigravity-usage-read",
+    name: "A stop that kills the read for every turn on it",
+    expectedRules: ["NoCollateral"],
+    mutate: off("KillOnlyWhenLast"),
+  },
+  {
+    document: "sdk-runtime-antigravity-usage-read",
+    name: "Two turns share a read",
+    expectedRules: ["Witness"],
+    mutate: witness('~(\\E t, u \\in Turns : t # u /\\ read[t] /\\ read[u])'),
+  },
 ]
