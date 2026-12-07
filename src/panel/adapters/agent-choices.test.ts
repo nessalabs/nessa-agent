@@ -39,6 +39,7 @@ function retries() {
 const catalog = (claude: "on" | "off"): AgentsListResult => ({
   agents: [],
   nativeHooks: { claude, codex: "off" },
+  launchSources: [],
 })
 
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))

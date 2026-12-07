@@ -129,6 +129,7 @@ function panel(choices?: ConversationChoices) {
               catalog: choices?.catalog ?? {
                 agents: [],
                 nativeHooks: { claude: "off", codex: "off" },
+                launchSources: [],
               },
               chosenAgent: choices?.chosenAgent,
             })
@@ -148,9 +149,11 @@ it("shows the catalog model beside the voice control on a new draft", async () =
     chosenAgent: "claude",
     catalog: {
       nativeHooks: { claude: "off", codex: "off" },
+      launchSources: [],
       agents: [
         {
           agent: "claude",
+          launchSource: "default",
           defaultModel: "claude-sonnet-5",
           models: [
             {
@@ -216,9 +219,11 @@ it("binds the displayed catalog fallback when the host choice is stale", async (
     chosenAgent: "removed-agent",
     catalog: {
       nativeHooks: { claude: "off", codex: "off" },
+      launchSources: [],
       agents: [
         {
           agent: "codex",
+          launchSource: "default",
           defaultModel: "astra",
           models: [
             {

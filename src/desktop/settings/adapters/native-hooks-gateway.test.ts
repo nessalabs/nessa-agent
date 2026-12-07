@@ -19,6 +19,7 @@ describe("nativeHooksGateway", () => {
             list: () =>
               listed({
                 nativeHooks: { claude: "on", codex: "off" },
+                launchSources: [],
                 agents: [],
               }),
             setNativeHooks: () => Promise.reject(new Error("unused")),
