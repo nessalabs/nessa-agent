@@ -1,3 +1,8 @@
+import {
+  agentChoice,
+  agentChoices,
+  type AgentId,
+} from "../../../onboarding/model/onboarding"
 /** Active OSC 7501 program state reported by a terminal program. */
 export type TerminalProgramState = "idle" | "working" | "done" | "blocked" | "error"
 
@@ -15,8 +20,8 @@ export interface TerminalProgramStatus {
   readonly updatedAtMs: number
 }
 
-/** Supported AI coding agents recognized inside a terminal. */
-export type TerminalAgent = "claude" | "codex"
+/** A described agent recognized inside a terminal by a name its program reports. */
+export type TerminalAgent = AgentId
 
 /**
  * One of the person's terminals as the window lists it: a chat in its
@@ -61,30 +66,21 @@ export function terminalRunsOnLabel(runsOn: string): string {
   return Object.hasOwn(runsOnLabels, runsOn) ? runsOnLabels[runsOn] : runsOn
 }
 
-const agentByApp: Readonly<Record<string, TerminalAgent>> = {
-  claude: "claude",
-  "claude-code": "claude",
-  codex: "codex",
-  "openai-codex": "codex",
-}
-
-/** Recognize Claude or Codex from a terminal's OSC 7501 `app` (or fallback title app). */
+/** Recognize a described agent from a terminal's OSC 7501 `app` (or fallback title app). */
 export function terminalAgentOf(
   terminal: Pick<TerminalEntry, "programStatus"> | undefined,
 ): TerminalAgent | null {
   const app = terminal?.programStatus?.app?.toLowerCase()
-  if (!app || !Object.hasOwn(agentByApp, app)) return null
-  return agentByApp[app]
-}
-
-const agentNames: Readonly<Record<TerminalAgent, string>> = {
-  claude: "Claude",
-  codex: "Codex",
+  if (!app) return null
+  return (
+    agentChoices().find((choice) => choice.description.terminalApps.includes(app))?.id ??
+    null
+  )
 }
 
 /** Display name for a recognized terminal agent. */
 export function terminalAgentName(agent: TerminalAgent): string {
-  return agentNames[agent]
+  return agentChoice(agent)?.name ?? agent
 }
 
 const blockedKindCopy: Readonly<Record<TerminalBlockedKind, string>> = {

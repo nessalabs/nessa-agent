@@ -101,7 +101,11 @@ export const settingsCategories = [
         label: "Access",
         keywords: "permissions approval ask shield",
       },
-      { id: "native-hooks", label: "Native hooks", keywords: "claude codex startup" },
+      {
+        id: "native-hooks",
+        label: "Native hooks",
+        keywords: "hooks approve deny change tool call startup trust",
+      },
     ],
   },
   {
@@ -393,19 +397,6 @@ export const settingsEntries = [
     detail:
       "Allow notifications to hear about a review while you are away from this window.",
     keywords: "notify notification desktop phone permission review waiting",
-  },
-  {
-    id: "claude-native-hooks",
-    tab: "native-hooks",
-    label: "Claude Code hooks",
-    keywords:
-      "native hooks claude approve deny change tool call startup .claude settings allow rules trust",
-  },
-  {
-    id: "codex-native-hooks",
-    tab: "native-hooks",
-    label: "Codex hooks",
-    keywords: "native hooks codex approve deny change tool call startup trust",
   },
   {
     id: "advanced-mode",

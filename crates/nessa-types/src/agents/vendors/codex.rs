@@ -30,4 +30,9 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
         api_key: None,
         remembers_rules: true,
     },
+    mark: "codex",
+    figure: Some("codex"),
+    sign_in_art: "codex",
+    key_hint: None,
+    terminal_apps: &["codex", "openai-codex"],
 };

@@ -57,6 +57,18 @@ pub struct AgentDescriptor {
     pub offered_at_setup: bool,
     /// How Nessa starts it on this machine.
     pub launch: launch::LaunchFacts,
+    /// The id of the logo a client draws for it, a key of the client's own
+    /// table of published marks.
+    pub mark: &'static str,
+    /// The 3D figure first-run setup stands it on, when it has one.
+    pub figure: Option<&'static str>,
+    /// The id of the light its sign-in card glows with.
+    pub sign_in_art: &'static str,
+    /// What a person is told beside the key field when it signs in with a key
+    /// Nessa keeps, when there is more to say than its name.
+    pub key_hint: Option<&'static str>,
+    /// The names its program reports itself by inside a terminal.
+    pub terminal_apps: &'static [&'static str],
 }
 
 /// Who keeps the credential an agent runs with.

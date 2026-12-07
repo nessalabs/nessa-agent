@@ -12,7 +12,14 @@
       "usageLimits": true,
       "offeredAtSetup": true,
       "catalogProvider": "anthropic",
-      "asksBeforeEveryTool": true
+      "asksBeforeEveryTool": true,
+      "mark": "claude",
+      "figure": "clawd",
+      "signInArt": "claude",
+      "terminalApps": ["claude", "claude-code"],
+      "bundledEntry": "claude-acp/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
+      "bundledModel": "claude-sonnet-5",
+      "folderVariable": "CLAUDE_CONFIG_DIR"
     },
     {
       "name": "codex",
@@ -26,7 +33,14 @@
       "usageLimits": true,
       "offeredAtSetup": true,
       "catalogProvider": "openai",
-      "asksBeforeEveryTool": true
+      "asksBeforeEveryTool": true,
+      "mark": "codex",
+      "figure": "codex",
+      "signInArt": "codex",
+      "terminalApps": ["codex", "openai-codex"],
+      "bundledEntry": "codex-acp/node_modules/@agentclientprotocol/codex-acp/dist/index.js",
+      "bundledModel": "gpt-5.6-terra",
+      "folderVariable": "CODEX_HOME"
     },
     {
       "name": "opencode",
@@ -40,7 +54,11 @@
       "usageLimits": false,
       "offeredAtSetup": false,
       "catalogProvider": "opencode",
-      "asksBeforeEveryTool": false
+      "asksBeforeEveryTool": false,
+      "mark": "opencode",
+      "signInArt": "opencode",
+      "keyHint": "OpenCode connects through Zen using your API key. Depending on the configured model, messages may be metered.",
+      "terminalApps": []
     },
     {
       "name": "kiro",
@@ -54,7 +72,11 @@
       "usageLimits": false,
       "offeredAtSetup": false,
       "catalogProvider": "kiro",
-      "asksBeforeEveryTool": false
+      "asksBeforeEveryTool": false,
+      "mark": "kiro",
+      "signInArt": "kiro",
+      "keyHint": "Kiro signs in with an API key from your Kiro account.",
+      "terminalApps": []
     }
   ]
 }

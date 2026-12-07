@@ -15,6 +15,11 @@ export function signInProvider(agent: string | undefined): SignInAgent | undefin
     : undefined
 }
 
+/** The id of the light the card glows with for `agent`. */
+export function signInArt(agent: SignInAgent): string | undefined {
+  return agentChoice(agent)?.description.signInArt
+}
+
 /** The name the card shows for `agent`. */
 export function signInName(agent: SignInAgent): string {
   return agentChoice(agent)?.name ?? agent

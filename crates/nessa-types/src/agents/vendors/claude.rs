@@ -39,4 +39,9 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
         api_key: None,
         remembers_rules: true,
     },
+    mark: "claude",
+    figure: Some("clawd"),
+    sign_in_art: "claude",
+    key_hint: None,
+    terminal_apps: &["claude", "claude-code"],
 };

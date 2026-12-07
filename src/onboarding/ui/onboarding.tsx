@@ -28,10 +28,11 @@ import type { GatewayStartupStatus } from "../../startup/application/gateway-sta
 import { COULD_NOT_START } from "../../startup/application/copy"
 import type { ShortcutPlatform } from "../model/shortcut-display"
 import { AgentBackdrop } from "@nessa-ui/react/agent-card"
-import { AgentFigure } from "@nessa-ui/react/agent-figure/agent-figure"
+import { AgentFigure, agentFigureKinds } from "@nessa-ui/react/agent-figure/agent-figure"
 import { Button } from "@nessa-ui/react/button"
 import { StepDots } from "@nessa-ui/react/step-dots"
 import {
+  agentChoice,
   setupAgents,
   agentReadiness,
   isChoosable,
@@ -399,14 +400,20 @@ export function showsPicker(
   )
 }
 
-/** The figure that stands for each agent: Claude's is Claude Code's mascot. */
-const FIGURE_OF = Object.freeze({
-  claude: "clawd",
-  codex: "codex",
-  local: "local",
-} as const satisfies Record<FigureId, string>)
+/** The Local AI's figure, which stands beside the described agents' own. */
+const LOCAL_FIGURE: FigureId = "local"
 
-const SHOWCASE: readonly FigureId[] = Object.freeze(["claude", "codex", "local"])
+/** The figure a described agent names, when the design system draws it. */
+function figureOf(agent: AgentId | undefined): FigureId | undefined {
+  const figure = agent === undefined ? undefined : agentChoice(agent)?.description.figure
+  return agentFigureKinds.find((kind) => kind === figure)
+}
+
+/** The figures the picture shows: each setup agent's, then the Local AI's. */
+function showcase(): readonly FigureId[] {
+  const figures = setupAgents().flatMap((choice) => figureOf(choice.id) ?? [])
+  return [...new Set([...figures, LOCAL_FIGURE])]
+}
 
 /** How long a figure plays once its agent is chosen, before it rests again. */
 const CHOSEN_PLAY_MS = 2_400
@@ -422,21 +429,22 @@ const CHOSEN_PLAY_MS = 2_400
  * fresh. Decorative: the rows say all of it, so nothing here is named.
  */
 export function AgentShowcase({ chosen }: { chosen: AgentId | undefined }) {
-  const shown: FigureId = chosen === "codex" ? "codex" : "claude"
+  const figures = showcase()
+  const shown: FigureId = figureOf(chosen) ?? figures[0]
   const lively = usePlayOnChange(shown)
   return (
     <>
-      {SHOWCASE.map((id) => (
+      {figures.map((id) => (
         <AgentBackdrop
           key={id}
-          agent={FIGURE_OF[id]}
+          agent={id}
           className="nessa-setup-backdrop"
           data-shown={id === shown ? "" : undefined}
         />
       ))}
       <AgentFigure
         key={shown}
-        agent={FIGURE_OF[shown]}
+        agent={shown}
         lively={lively}
         className="nessa-setup-figure"
       />

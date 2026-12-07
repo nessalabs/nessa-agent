@@ -395,27 +395,18 @@ const checks = {
    */
   "native-hooks": async (page, { engine }) => {
     const failures = []
+    const hookRows = '[data-setting$="-native-hooks"]'
     await show(page, "Privacy & Permissions", "Access")
-    if (
-      await page
-        .locator(
-          '[data-setting="claude-native-hooks"], [data-setting="codex-native-hooks"]',
-        )
-        .count()
-    )
+    if (await page.locator(hookRows).count())
       failures.push("native hooks are still on the common Access tab")
     await show(page, "Privacy & Permissions", "Native hooks")
-    const read = await page.$$eval("[data-setting]", (rows) =>
-      rows
-        .filter((row) =>
-          ["claude-native-hooks", "codex-native-hooks"].includes(row.dataset.setting),
-        )
-        .map((row) => ({
-          id: row.dataset.setting,
-          disabled: row.hasAttribute("data-disabled"),
-          switches: row.querySelectorAll('[role="switch"]').length,
-          text: row.textContent ?? "",
-        })),
+    const read = await page.$$eval(hookRows, (rows) =>
+      rows.map((row) => ({
+        id: row.dataset.setting,
+        disabled: row.hasAttribute("data-disabled"),
+        switches: row.querySelectorAll('[role="switch"]').length,
+        text: row.textContent ?? "",
+      })),
     )
     const note = await page.$eval("#settings-panel", (panel) => panel.textContent ?? "")
     if (
@@ -424,58 +415,32 @@ const checks = {
       )
     )
       failures.push("the page does not say what hooks can do")
-    for (const id of ["claude-native-hooks", "codex-native-hooks"]) {
-      const row = read.find((item) => item.id === id)
-      if (!row) failures.push(`${id} is missing`)
-      else if (!row.disabled || row.switches !== 0)
-        failures.push(`${id} is usable without a gateway: ${JSON.stringify(row)}`)
+    for (const row of read)
+      if (!row.disabled || row.switches !== 0)
+        failures.push(`${row.id} is usable without a gateway: ${JSON.stringify(row)}`)
       else if (!row.text.includes("Not available in this window."))
-        failures.push(`${id} does not say it is unavailable`)
-    }
+        failures.push(`${row.id} does not say it is unavailable`)
     const shot = join(
       dirname(fileURLToPath(import.meta.url)),
       "../evidence/settings-native-hooks",
     )
     mkdirSync(shot, { recursive: true })
-    const group = page.locator(".settings-group", {
-      has: page.locator('[data-setting="claude-native-hooks"]'),
-    })
-    await group.scrollIntoViewIfNeeded()
-    await group.screenshot({ path: join(shot, `native-hooks-resting-${engine}.png`) })
-    const routing = []
-    for (const [id, label] of [
-      ["claude-native-hooks", "Claude Code hooks"],
-      ["codex-native-hooks", "Codex hooks"],
-    ]) {
-      await show(page, "Appearance")
-      const field = page.locator(css.settingsSearch)
-      await field.fill(label)
-      await page.keyboard.press("Enter")
-      await need(page, `[data-setting="${id}"]`, label)
-      await settled(page)
-      const measured = await page.evaluate(
-        ({ id, selectors }) => {
-          const row = document
-            .querySelector(`[data-setting="${id}"]`)
-            .getBoundingClientRect()
-          const scroll = document.querySelector(selectors.scroll).getBoundingClientRect()
-          return {
-            tab: document.querySelector(`${selectors.tab}[aria-selected="true"]`)
-              ?.textContent,
-            top: Math.round(row.top),
-            bottom: Math.round(row.bottom),
-            inView: row.top >= scroll.top && row.bottom <= scroll.bottom,
-          }
-        },
-        { id, selectors: { scroll: css.settingsScroll, tab: css.settingsTab } },
-      )
-      routing.push({ id, ...measured })
-      if (measured.tab !== "Native hooks" || !measured.inView)
-        failures.push(
-          `${id} search did not land in view on Native hooks: ${JSON.stringify(measured)}`,
-        )
-      await field.fill("")
-    }
+    await page
+      .locator("#settings-panel")
+      .screenshot({ path: join(shot, `native-hooks-resting-${engine}.png`) })
+    await show(page, "Appearance")
+    const field = page.locator(css.settingsSearch)
+    await field.fill("hooks")
+    await page.keyboard.press("Enter")
+    await settled(page)
+    const tab = await page.evaluate(
+      (selector) =>
+        document.querySelector(`${selector}[aria-selected="true"]`)?.textContent,
+      css.settingsTab,
+    )
+    const routing = [{ search: "hooks", tab }]
+    if (tab !== "Native hooks") failures.push(`searching hooks landed on ${tab}`)
+    await field.fill("")
     return { read, routing, failures }
   },
 

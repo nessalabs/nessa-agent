@@ -3339,6 +3339,19 @@ pub struct AgentDescription {
     pub offered_at_setup: bool,
     pub catalog_provider: String,
     pub asks_before_every_tool: bool,
+    pub mark: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub figure: Option<String>,
+    pub sign_in_art: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_hint: Option<String>,
+    pub terminal_apps: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bundled_entry: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bundled_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder_variable: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AgentAccountKind {

@@ -1,3 +1,4 @@
+import type { AgentFigureKind } from "@nessa-ui/react/agent-figure/agent-figure"
 /**
  * The opening of the setup window, as beats on one clock.
  *
@@ -87,9 +88,9 @@ export const FIELD_COLORS = [
   "#55555b",
 ] as const
 
-/** The agents the picker can show on its card: the two it offers, and the
- * Local AI that is listed but cannot be chosen yet. */
-export type FigureId = "claude" | "codex" | "local"
+/** A figure the picker can show on its card: one a described agent names,
+ * or the Local AI that is listed but cannot be chosen yet. */
+export type FigureId = AgentFigureKind
 
 /**
  * What the light does for where setup is.

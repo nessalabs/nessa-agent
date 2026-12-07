@@ -39,6 +39,31 @@ fn description(agent: &AgentDescriptor) -> AgentDescription {
         offered_at_setup: agent.offered_at_setup,
         catalog_provider: agent.catalog_provider.into(),
         asks_before_every_tool: agent.asks_before_every_tool,
+        mark: agent.mark.into(),
+        figure: agent.figure.map(Into::into),
+        sign_in_art: agent.sign_in_art.into(),
+        key_hint: agent.key_hint.map(Into::into),
+        terminal_apps: agent
+            .terminal_apps
+            .iter()
+            .map(|app| (*app).into())
+            .collect(),
+        bundled_entry: agent
+            .launch
+            .bundled
+            .as_ref()
+            .map(|bundled| bundled.entry.into()),
+        folder_variable: agent
+            .account_kinds
+            .contains(&AccountKind::Folder)
+            .then(|| agent.launch.inherited_environment.first())
+            .flatten()
+            .map(|variable| (*variable).into()),
+        bundled_model: agent
+            .launch
+            .bundled
+            .as_ref()
+            .map(|bundled| bundled.default_model.into()),
     }
 }
 
@@ -54,9 +79,10 @@ fn account_kind(kind: AccountKind) -> AgentAccountKind {
 mod tests {
     #[test]
     fn spec_agent_001_registries_match_descriptors_client_fixture() {
-        let fixture: serde_json::Value =
-            serde_json::from_str(include_str!("../../../../src/test/agents-described.json"))
-                .unwrap();
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../protocol/defaults/agents-described.json"
+        ))
+        .unwrap();
         assert_eq!(serde_json::to_value(super::describe()).unwrap(), fixture);
     }
 }
