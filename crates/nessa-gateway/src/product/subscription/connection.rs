@@ -6,7 +6,7 @@ use super::{
     delivery::{Owed, SubscriptionDeliveries},
     target::{run, Cursor, Run, Target},
 };
-use crate::conversation::application::workspace_windows::WindowFocus;
+use crate::conversation::application::WindowFocus;
 use crate::product::{
     conversation::conversation_id,
     event_sequence::EventSequence,

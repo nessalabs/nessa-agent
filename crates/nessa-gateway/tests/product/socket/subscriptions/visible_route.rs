@@ -1,5 +1,5 @@
 use super::*;
-use crate::conversation::application::workspace_windows::WorkspaceWindows;
+use crate::conversation::application::WorkspaceWindows;
 use crate::conversation::domain::{
     PaneContent, WindowArrangement, WindowColumn, WindowPane, WindowPanel, WindowShowing,
     WorkspaceWindow,

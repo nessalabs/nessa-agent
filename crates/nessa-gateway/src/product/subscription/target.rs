@@ -17,7 +17,7 @@
 use super::delivery::{Deadline, Outgoing, SubscriptionDeliveries};
 use super::list_feed::ListFeed;
 use super::visible_route::follow_visible_route;
-use crate::conversation::application::workspace_windows::WindowFocus;
+use crate::conversation::application::WindowFocus;
 use crate::conversation::application::{
     error_code, CatalogueChangeWatch, CatalogueWatchState, ConversationError, ConversationService,
     ReadOpening,

@@ -1,5 +1,5 @@
 //! Derives live-route demand from the existing view and window owners.
-use crate::conversation::application::workspace_windows::WindowFocus;
+use crate::conversation::application::WindowFocus;
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_protocol::conversation::domain::ConversationId;
 use tokio::sync::watch;
@@ -29,10 +29,13 @@ pub(super) async fn follow_visible_route<Lease>(
                 .and_then(|selection| hold(selection.clone()));
         }
 
-        tokio::select! {
-            result = routes.changed() => if result.is_err() { return },
-            result = slot.changed() => if result.is_err() { return },
-            _ = focus.changed(&focused) => {}
+        let changed: Result<(), watch::error::RecvError> = tokio::select! {
+            result = routes.changed() => result,
+            result = slot.changed() => result,
+            _ = focus.changed(&focused) => Ok(()),
+        };
+        if changed.is_err() {
+            return;
         }
     }
 }
