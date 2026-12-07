@@ -1187,8 +1187,6 @@ impl Shared {
                 Some(setup) = setup, if !synced => {
                     match setup {
                         FollowSetup::Synced => {
-                            // The snapshot is stored. Give back this wave's place
-                            // while the subscription stays up on the peer's turn.
                             synced = true;
                             if !self
                                 .release_place(changes, &mut permit, &mut stopped, cycle)
@@ -1704,8 +1702,6 @@ impl Unread {
         match self {
             Self::Away
             | Self::Read(ReadFailure::Unreachable | ReadFailure::Away)
-            // Native TLS also gives this proof error for an EOF before the
-            // handshake completes. The original attempt checks the pin again.
             | Self::Status(NativeClientError::Handshake(PairingCryptoError::InvalidProof))
             | Self::Status(NativeClientError::Io(
                 ErrorKind::ConnectionRefused
