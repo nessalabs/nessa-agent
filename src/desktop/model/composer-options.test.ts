@@ -64,8 +64,8 @@ describe("agentForProvider", () => {
 })
 
 describe("defaultComposerModel", () => {
-  it("opens on the bundled model of the first agent setup offers", () => {
-    expect(defaultComposerModel(composerModels)?.modelId).toBe("claude-sonnet-5")
+  it("opens on the composer default of the first agent setup offers", () => {
+    expect(defaultComposerModel(composerModels)?.modelId).toBe("claude-opus-5")
   })
 
   it("falls back to the first model when that one is absent, and to none when empty", () => {

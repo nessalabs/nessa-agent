@@ -43,4 +43,5 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     sign_in_art: "codex",
     key_hint: None,
     terminal_apps: &["codex", "openai-codex"],
+    composer_default_model: None,
 };

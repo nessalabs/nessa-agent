@@ -83,7 +83,7 @@ export function defaultComposerModel(
     models.find(
       (model) =>
         model.provider === offered?.catalogProvider &&
-        model.modelId === offered.bundledModel,
+        model.modelId === offered.composerDefaultModel,
     ) ?? models[0]
   )
 }

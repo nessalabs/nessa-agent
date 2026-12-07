@@ -46,4 +46,5 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     sign_in_art: "kiro",
     key_hint: Some("Kiro signs in with an API key from your Kiro account."),
     terminal_apps: &[],
+    composer_default_model: None,
 };
