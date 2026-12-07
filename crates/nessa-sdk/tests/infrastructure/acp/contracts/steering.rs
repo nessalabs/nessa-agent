@@ -387,6 +387,67 @@ async fn a_steer_the_agent_took_outside_its_turn_is_unconfirmed_and_owes_a_resta
     }
 }
 
+/// A `startedNewTurn` that comes after its steer was given up on still
+/// marks the agent's own turn: its output is shown in no turn (MIDTURN-004).
+#[tokio::test]
+async fn a_late_started_new_turn_after_a_timeout_shows_nothing_in_the_held_turn() {
+    let _slot = process_test_slot().await;
+    let (root, mut config, model) = test_acp_configuration("steering-late-detached", 16);
+    config.execution_timeout = None;
+    let clock = manual_clock(&mut config);
+    let binding = AcpBinding::<Claude>::new(
+        config,
+        &model,
+        TokenLimits::new(900, 100).unwrap(),
+        Arc::new(RecordingAudit::default()),
+    )
+    .unwrap();
+    let mut opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    let active = start(&opened, "first").await;
+    next(&mut opened).await;
+    let session = opened.session.clone();
+    let steering = tokio::spawn(async move {
+        session
+            .steer(
+                ExecutionId::new("first").unwrap(),
+                prompt("late"),
+                &session.capabilities(),
+                &|| {},
+            )
+            .await
+            .map_err(|failure| failure.into_error())
+    });
+    wait_for_file(&root, "steering-observed").await;
+    clock.advance(Duration::from_secs(6));
+    assert_eq!(
+        timeout(Duration::from_secs(5), steering)
+            .await
+            .unwrap()
+            .unwrap(),
+        Err(AgentError::SteeringUnconfirmed)
+    );
+    std::fs::write(root.path().join("release-steer"), "yes").unwrap();
+    let detached = ExecutionUpdate::Message(MessageChunk::text("detached:late"));
+    while let Ok(Ok(Some(event))) = timeout(Duration::from_millis(500), opened.events.next()).await
+    {
+        assert_ne!(
+            event.into_update(),
+            detached,
+            "the detached turn's output was shown"
+        );
+    }
+    opened
+        .session
+        .shutdown(SessionCloseRequest::Explicit(close_action()))
+        .await
+        .into_result()
+        .unwrap();
+    assert_eq!(active.await.unwrap(), Ok(ExecutionOutcome::Cancelled));
+}
+
 /// Stop after a steer went unanswered closes the agent even where a cancel
 /// would end a steered turn: the agent may take the late steer after the
 /// cancel and start a turn of its own (MIDTURN-005).

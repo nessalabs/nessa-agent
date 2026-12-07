@@ -2794,6 +2794,13 @@ impl<P: AcpProfile> Worker<P> {
             .position(|id| message.id == Some(RpcId::Number(*id)))
         {
             self.abandoned_steering.remove(index);
+            self.detached_turn |= self.active.is_some()
+                && message
+                    .result
+                    .as_ref()
+                    .and_then(|result| result.get("outcome"))
+                    .and_then(Value::as_str)
+                    == Some("startedNewTurn");
             return Ok(());
         }
         if let Some(index) = self

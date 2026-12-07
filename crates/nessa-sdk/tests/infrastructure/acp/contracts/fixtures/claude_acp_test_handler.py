@@ -889,6 +889,11 @@ while True:
             send({"id": msg["id"], "error": {"code": -32001, "message": "ambiguous"}})
         elif mode in ("steering-stall", "steering-image-stall"):
             pass
+        elif mode == "steering-late-detached":
+            # codex-acp answering after the steer's deadline: a turn of its own.
+            wait_for_release("release-steer")
+            result(msg["id"], {"outcome": "startedNewTurn"})
+            text("detached:" + prompt_text(msg["params"]["prompt"]))
         elif mode == "steering-required":
             result(pending, {"stopReason": "end_turn"})
             pending = None
