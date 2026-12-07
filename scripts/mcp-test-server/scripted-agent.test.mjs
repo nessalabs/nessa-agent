@@ -315,6 +315,38 @@ test("scenario templates expose the ACP session identity and opening method acro
   }
 })
 
+test("scenario templates say back the sign-in variables the harness was handed", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "scripted-sign-ins-"))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const scenario = join(root, "scenario.json")
+  writeFileSync(
+    scenario,
+    JSON.stringify({
+      turns: [{ steps: [{ do: "text", chunks: ["${session.signIns}"] }] }],
+    }),
+  )
+  const agent = start(
+    "claude",
+    { SOME_TOKEN: "t", OTHER_KEY: "k", EMPTY_KEY: "", NOT_A_SECRET: "x" },
+    "--scenario",
+    [scenario],
+  )
+  const { result: opened } = await agent.request("session/new", {
+    cwd: root,
+    mcpServers: [],
+    _meta: { claudeCode: { options: { model: "claude-test" } } },
+  })
+  const { notes } = await agent.request("session/prompt", {
+    sessionId: opened.sessionId,
+    prompt: [],
+  })
+  const said = notes.at(-1).params.update.content.text.split(",")
+  assert.ok(said.includes("SOME_TOKEN") && said.includes("OTHER_KEY"), said.join(","))
+  assert.ok(!said.includes("EMPTY_KEY") && !said.includes("NOT_A_SECRET"), said.join(","))
+  agent.child.stdin.end()
+  assert.equal(await exited(agent.child, 5000), true)
+})
+
 test("scenario templates say back the account folder the harness was launched with", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "scripted-account-"))
   t.after(() => rmSync(root, { recursive: true, force: true }))

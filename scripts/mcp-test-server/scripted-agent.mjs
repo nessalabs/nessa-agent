@@ -505,6 +505,7 @@ async function openSession(params, sessionId, opening) {
       systemPrompt:
         typeof params._meta?.systemPrompt === "string" ? params._meta.systemPrompt : "",
       accountFolder: accountFolder(agent, process.env),
+      signIns: signIns(process.env),
     },
   })
   if (agent === "kiro") return { sessionId, ...kiroSession(values) }
@@ -529,6 +530,18 @@ function accountFolder(agentName, env) {
     quokka: "QUOKKA_HOME",
   }[agentName]
   return (variable && env[variable]) || "default"
+}
+
+/**
+ * The variables this process was handed that look like a sign-in (a name
+ * ending in `_KEY` or `_TOKEN`), sorted and joined by commas, or `none`, so a
+ * check can say no sign-in of the gateway's reached a launch on an account.
+ */
+function signIns(env) {
+  const names = Object.keys(env)
+    .filter((name) => /_(KEY|TOKEN)$/.test(name) && env[name])
+    .sort()
+  return names.length ? names.join(",") : "none"
 }
 
 function sessionModel(params) {

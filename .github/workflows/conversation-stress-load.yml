@@ -153,6 +153,8 @@ jobs:
       - run: cargo build -p nessa-app-package --example app_server
       # The hostedSignIn step signs the phone's Rust path in through this example.
       - run: cargo build -p nessa-device-client --example hosted_phone
+      # The accountLaunch step runs the fixture agent's launch on an account.
+      - run: cargo test -p nessa-server --features fixture-agent --lib --no-run
       - name: Pick the seed
         env:
           SEED: ${{ inputs.seed }}

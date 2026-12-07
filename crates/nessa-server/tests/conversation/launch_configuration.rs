@@ -805,8 +805,30 @@ async fn spec_agent_002_fixture_agent_runs() {
     fixture_turn(&scripts.join("scenarios/text-reply.json"), |_| None).await;
 }
 
+/// The environment a launch of `agent` starts from with a sign-in of the
+/// gateway's own in it: an ambient login variable in the process, and a
+/// kept credential in the sign-in it is handed.
+#[cfg(feature = "fixture-agent")]
+fn handed(agent: AgentId) -> super::build::LaunchEnvironment {
+    let facts = &agent.descriptor().launch;
+    let mut environment = super::build::environment(
+        agent,
+        BTreeMap::from([(
+            OsString::from(agent.descriptor().kept_environment()[0].0),
+            OsString::from("gateway-token"),
+        )]),
+    );
+    environment.process.insert(
+        OsString::from(*facts.login_variables.last().unwrap()),
+        OsString::from("gateway-key"),
+    );
+    environment
+}
+
 /// A chat on a folder account starts the agent with its home pointed at
-/// that account's folder, and hands it none of the gateway's own sign-ins.
+/// that account's folder, and hands it none of the gateway's own sign-ins,
+/// which a launch on `default` is handed. The stress step `accountLaunch`
+/// runs this test and reads the evidence line it prints.
 #[cfg(feature = "fixture-agent")]
 #[tokio::test]
 async fn a_launch_on_a_folder_account_runs_in_that_accounts_folder() {
@@ -814,12 +836,12 @@ async fn a_launch_on_a_folder_account_runs_in_that_accounts_folder() {
     let scenario = root.path().join("account.json");
     std::fs::write(
         &scenario,
-        r#"{"turns":[{"steps":[{"do":"text","chunks":["home=${session.accountFolder}"]},{"do":"end"}]}]}"#,
+        r#"{"turns":[{"steps":[{"do":"text","chunks":["home=${session.accountFolder};signIns=${session.signIns};"]},{"do":"end"}]}]}"#,
     )
     .unwrap();
     let home = root.path().join("accounts").join("acct_abcdefghij");
     let launched = home.clone();
-    let events = fixture_turn(&scenario, move |agent| {
+    let on_account = fixture_turn(&scenario, move |agent| {
         Some(crate::agents::application::AccountLaunch {
             agent,
             id: nessa_types::agents::accounts::AgentAccountId::parse("acct_abcdefghij").unwrap(),
@@ -828,10 +850,33 @@ async fn a_launch_on_a_folder_account_runs_in_that_accounts_folder() {
         })
     })
     .await;
-    assert!(
-        events.contains(&format!("home={}", home.display())),
-        "{events}"
+    let on_default = fixture_turn(&scenario, |_| None).await;
+    let said = |events: &str, field: &str| {
+        let start = events.find(&format!("{field}=")).expect(field) + field.len() + 1;
+        events[start..start + events[start..].find(';').unwrap()].to_owned()
+    };
+    let logins = AgentId::FIXTURE.descriptor().launch.login_variables;
+    let leaked = |events: &str| {
+        said(events, "signIns")
+            .split(',')
+            .filter(|name| logins.contains(name))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    println!(
+        "account-launch {}",
+        serde_json::json!({
+            "folder": home.display().to_string(),
+            "home": said(&on_account, "home"),
+            "leaked": leaked(&on_account),
+            "defaultHome": said(&on_default, "home"),
+            "defaultSignIns": leaked(&on_default),
+        })
     );
+    assert_eq!(said(&on_account, "home"), home.display().to_string());
+    assert_eq!(leaked(&on_account), Vec::<String>::new(), "{on_account}");
+    assert_eq!(said(&on_default, "home"), "default");
+    assert!(!leaked(&on_default).is_empty(), "the control: {on_default}");
 }
 
 /// Run one turn of the fixture agent on `scenario`, launched on the account
@@ -911,7 +956,7 @@ async fn fixture_turn(
         &runtime,
         ApprovalMode::Ask,
         &dependencies,
-        super::build::environment(agent, BTreeMap::new()),
+        handed(agent),
         None,
     )
     .unwrap_or_else(|error| panic!("fixture provider: {error}"))

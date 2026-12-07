@@ -477,8 +477,11 @@ Phase 1, third part (launch on an account), as built:
   process. Phase 2's `account_for` fills it in; until then every chat is on
   `default`. An API key account's key is read at each start once
   `agentAccount.setKey` lands.
-- Checked by a fixture agent turn on a folder account that answers with the
-  home it was launched with, a resolver test (an unknown account is refused
+- Checked by the stress step `accountLaunch`: the fixture agent, composed as
+  a chat's agent is, runs a turn on a seeded folder account and answers with
+  the home it was launched with and the sign-in variables it was handed
+  (none), against the same launch on `default` (its own home, the gateway's
+  sign-ins). Also a resolver test (an unknown account is refused
   before anything is built), registry tests, and exhaustive tests of
   `account_environment` over every agent and account kind.
 
