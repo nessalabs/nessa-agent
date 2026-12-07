@@ -97,6 +97,25 @@ pub async fn handle_http_agents(
     response
 }
 
+/// Every agent this build knows, as `agents.describe` answers it, for setup
+/// before any session exists: build facts only, never an account or a path.
+pub async fn handle_http_described(
+    State(served): State<ServedOrigin>,
+    headers: HeaderMap,
+) -> Response {
+    let allowed = match served.bearer(&headers) {
+        BearerOrigin::Refused => return StatusCode::FORBIDDEN.into_response(),
+        allowed => allowed,
+    };
+    let mut response = Json(crate::product::agents_describe::describe()).into_response();
+    if let BearerOrigin::Cross(origin) = allowed {
+        response
+            .headers_mut()
+            .insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+    }
+    response
+}
+
 /// This server was asked and would not say.
 ///
 /// A 503 rather than a 200 carrying some readiness, because there is no honest

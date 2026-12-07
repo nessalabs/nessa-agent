@@ -1,0 +1,60 @@
+{
+  "agents": [
+    {
+      "name": "claude",
+      "displayName": "Claude",
+      "needsSignIn": true,
+      "accountKinds": ["default", "folder", "apiKey"],
+      "credential": "kept",
+      "nativeHooks": true,
+      "hasMock": true,
+      "terminalSignIn": "claude auth login",
+      "usageLimits": true,
+      "offeredAtSetup": true,
+      "catalogProvider": "anthropic",
+      "asksBeforeEveryTool": true
+    },
+    {
+      "name": "codex",
+      "displayName": "Codex",
+      "needsSignIn": true,
+      "accountKinds": ["default", "folder"],
+      "credential": "native",
+      "nativeHooks": true,
+      "hasMock": true,
+      "terminalSignIn": "codex login",
+      "usageLimits": true,
+      "offeredAtSetup": true,
+      "catalogProvider": "openai",
+      "asksBeforeEveryTool": true
+    },
+    {
+      "name": "opencode",
+      "displayName": "OpenCode",
+      "needsSignIn": true,
+      "accountKinds": ["default"],
+      "credential": "kept",
+      "nativeHooks": false,
+      "hasMock": true,
+      "terminalSignIn": "opencode auth login",
+      "usageLimits": false,
+      "offeredAtSetup": false,
+      "catalogProvider": "opencode",
+      "asksBeforeEveryTool": false
+    },
+    {
+      "name": "kiro",
+      "displayName": "Kiro",
+      "needsSignIn": true,
+      "accountKinds": ["default"],
+      "credential": "kept",
+      "nativeHooks": false,
+      "hasMock": true,
+      "terminalSignIn": "kiro-cli login",
+      "usageLimits": false,
+      "offeredAtSetup": false,
+      "catalogProvider": "kiro",
+      "asksBeforeEveryTool": false
+    }
+  ]
+}

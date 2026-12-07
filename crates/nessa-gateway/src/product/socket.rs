@@ -2675,6 +2675,12 @@ async fn dispatch_authorized(
                 None => failure(&frame.id, "conversations_not_configured"),
             }
         }
+        ProductMethod::AgentsDescribe => {
+            if frame.params != json!({}) {
+                return failure(&frame.id, "invalid_request");
+            }
+            success(&frame.id, &super::agents_describe::describe())
+        }
         ProductMethod::AgentsSetNativeHooks => set_native_hooks(state, session, frame).await,
         ProductMethod::AgentsInstallOptions | ProductMethod::AgentsInstall => {
             super::agent_install::dispatch(state, session, frame).await

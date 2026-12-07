@@ -1,9 +1,13 @@
-import { AGENT_CHOICES } from "../model/onboarding"
+import { agentsDescribe } from "@nessa/client"
+import { agentChoice, agentChoices, learnAgents } from "../model/onboarding"
 import type { AgentId, AgentReadiness, AgentReadinessReport } from "../model/onboarding"
 import type { AgentReadinessAnswer, AgentReadinessSource } from "../application/ports"
 
 /** The gateway's pre-authentication surface, relative to wherever it answers. */
 const AGENTS_PATH = "/onboarding/agents"
+
+/** Where the same gateway describes every agent its build knows. */
+const DESCRIBED_PATH = "/onboarding/described"
 
 /** What the gateway says about one agent. Unknown states are not trusted.
  *
@@ -17,16 +21,16 @@ function known(value: unknown): AgentReadiness | undefined {
     : undefined
 }
 
-/** Which agent the gateway is talking about, if it is one Nessa lists.
+/** Which agent the gateway is talking about, if it is one the gateway described.
  *
- * Read off the listing rather than written out again, so adding an agent there
- * is what adds it here. The report is keyed by agent, and a key is a name only
+ * Read off the description rather than written out again, so adding an agent
+ * there is what adds it here. The report is keyed by agent, and a key is a name only
  * if it is one of ours: left as any string the gateway sent, `id: "constructor"`
  * wrote a property onto the report that shadowed the one every object already
  * has, and `id: "__proto__"` was swallowed by the prototype setter instead of
  * being stored — so the report neither held what arrived nor said it had not. */
 function listed(value: unknown): AgentId | undefined {
-  return AGENT_CHOICES.find((choice) => choice.id === value)?.id
+  return typeof value === "string" ? agentChoice(value)?.id : undefined
 }
 
 function readReport(body: unknown): AgentReadinessReport | undefined {
@@ -96,10 +100,20 @@ export function httpAgentReadiness({
         try {
           const origin = typeof baseUrl === "string" ? baseUrl : await baseUrl()
           if (controller.signal.aborted) return { ok: false, reason: "unreachable" }
-          response = await fetch(`${origin}${AGENTS_PATH}`, {
-            headers: { accept: "application/json" },
-            signal: controller.signal,
-          })
+          const ask = (path: string) =>
+            fetch(`${origin}${path}`, {
+              headers: { accept: "application/json" },
+              signal: controller.signal,
+            })
+          const readiness = ask(AGENTS_PATH)
+          readiness.catch(() => undefined)
+          if (agentChoices().length === 0)
+            await ask(DESCRIBED_PATH)
+              .then(async (answer) =>
+                answer.ok ? learnAgents(agentsDescribe(await answer.json())) : undefined,
+              )
+              .catch(() => undefined)
+          response = await readiness
         } catch {
           return { ok: false, reason: "unreachable" }
         }

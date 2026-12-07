@@ -5,12 +5,13 @@ import {
   type ComposerModel,
 } from "../../model/composer-options"
 
+import { toolAskingAgents } from "../../../onboarding/model/onboarding"
 import type { ProfileAgent } from "../../workspace/model/team-chat-profile"
 
 export type { ProfileAgent }
 export type ProfileAccess = "ask" | "auto" | "full"
 
-export const profileAgents: readonly ProfileAgent[] = ["claude", "codex"]
+export const profileAgents = (): readonly ProfileAgent[] => toolAskingAgents()
 export const profileAccesses: readonly ProfileAccess[] = ["ask", "auto", "full"]
 
 export interface TeamProfile {
@@ -87,13 +88,16 @@ export function withModel(
   model: { readonly provider: string; readonly modelId: string },
 ): ProfileDraft {
   const agent = agentForProvider(model.provider)
-  return agent === "claude" || agent === "codex"
+  return agent !== undefined && profileAgents().includes(agent)
     ? { ...draft, agent, model: model.modelId }
     : draft
 }
 
 export function newDraft(): ProfileDraft {
-  return withAgent({ name: "", agent: "codex", model: "", access: "ask" }, "claude")
+  return withAgent(
+    { name: "", agent: "", model: "", access: "ask" },
+    profileAgents()[0] ?? "",
+  )
 }
 
 export function draftOf(profile: TeamProfile): ProfileDraft {

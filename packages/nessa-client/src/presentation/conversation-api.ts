@@ -805,7 +805,7 @@ function rememberedRules(
         typeof field(row, "id") !== "string" ||
         typeof field(row, "revision") !== "string" ||
         typeof field(row, "workspace") !== "string" ||
-        (source !== "claude" && source !== "codex") ||
+        typeof source !== "string" ||
         typeof field(row, "tool") !== "string" ||
         (effect !== "allow" && effect !== "deny")
       )
@@ -814,7 +814,7 @@ function rememberedRules(
         id: field(row, "id") as string,
         revision: field(row, "revision") as string,
         workspace: field(row, "workspace") as string,
-        source,
+        source: source as PermissionRule["source"],
         tool: field(row, "tool") as string,
         effect,
       }

@@ -32,7 +32,7 @@ import { AgentFigure } from "@nessa-ui/react/agent-figure/agent-figure"
 import { Button } from "@nessa-ui/react/button"
 import { StepDots } from "@nessa-ui/react/step-dots"
 import {
-  SETUP_AGENTS,
+  setupAgents,
   agentReadiness,
   isChoosable,
   type AgentId,
@@ -912,7 +912,7 @@ export function Onboarding({
   // stuck: every agent's mark says so, and the list fills in once it is up.
   const stuck =
     gatewayStartup.state !== "starting" &&
-    !SETUP_AGENTS.some((choice) => isChoosable(state, choice.id))
+    !setupAgents().some((choice) => isChoosable(state, choice.id))
   return (
     <SetupPane ref={step} step={state.step}>
       <h1 id={SETUP_HEADING_ID} className={PANE_HEADING}>
@@ -923,7 +923,7 @@ export function Onboarding({
         {(downloads) => (
           <>
             <div role="group" aria-label="Agent" className="flex flex-col gap-2">
-              {SETUP_AGENTS.map((choice) => {
+              {setupAgents().map((choice) => {
                 const readiness = agentReadiness(state, choice.id)
                 const card = cardState(choice.id, readiness, downloads)
                 if (card && downloads)
@@ -937,7 +937,8 @@ export function Onboarding({
                       onFocusChange={setFocusedCard}
                     />
                   )
-                const keyAgent = choice.id === "claude" ? choice.id : undefined
+                const keyAgent =
+                  choice.description.credential === "kept" ? choice.id : undefined
                 const canSaveApiKey =
                   keyAgent !== undefined &&
                   readiness === "needs-authentication" &&

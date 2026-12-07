@@ -12,6 +12,7 @@ it.each([
   ["agent_install_not_confirmed", "not-confirmed"],
 ])("maps %s from its typed code", async (code, reason) => {
   const api: AgentsApi = {
+    describe: vi.fn(),
     list: vi.fn(),
     installOptions: vi.fn(),
     install: vi.fn().mockRejectedValue(new NessaRpcError(code, "same diagnostic")),
@@ -28,6 +29,7 @@ it.each([
 
 it("does not mistake a transport failure or another agent's answer for confirmed installation", async () => {
   const api: AgentsApi = {
+    describe: vi.fn(),
     list: vi.fn(),
     installOptions: vi.fn(),
     install: vi.fn().mockRejectedValue(new Error("lost connection")),
@@ -56,6 +58,7 @@ it("does not mistake a transport failure or another agent's answer for confirmed
 
 it("waits for the composed gateway before making the captured installation request", async () => {
   const api: AgentsApi = {
+    describe: vi.fn(),
     list: vi.fn(),
     installOptions: vi.fn(),
     setNativeHooks: vi.fn(),

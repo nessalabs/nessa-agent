@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react"
 import { AgentMark } from "../../onboarding/ui/agent-mark"
-import { SIGN_IN_AGENTS, type SignInAgent } from "../model/recovery"
+import { signInName, type SignInAgent } from "../model/recovery"
 import { AgentActionButton } from "./agent-action-card"
 import { SignInLight } from "./sign-in-light"
 import "./provider-sign-in.css"
@@ -55,7 +55,7 @@ export function ProviderSignInCard({
   const [failed, setFailed] = useState(false)
   const retrying = useRef(false)
   const [retryPending, setRetryPending] = useState(false)
-  const { name } = SIGN_IN_AGENTS[provider]
+  const name = signInName(provider)
   const signIn = async () => {
     if (!available || inFlight.current) return
     inFlight.current = true
@@ -82,7 +82,9 @@ export function ProviderSignInCard({
       setRetryPending(false)
     }
   }
-  const light = SIGN_IN_LIGHT[provider]
+  const light = Object.hasOwn(SIGN_IN_LIGHT, provider)
+    ? SIGN_IN_LIGHT[provider]
+    : PLAIN_LIGHT
   return (
     <div
       className="provider-sign-in"
@@ -127,9 +129,16 @@ export function ProviderSignInCard({
 type Rgb = readonly [number, number, number]
 
 /** Each agent's light: the two shades it drifts between, and its tile's halo. */
-const SIGN_IN_LIGHT: Readonly<
-  Record<SignInAgent, { readonly tint: Rgb; readonly tint2: Rgb; readonly halo: string }>
-> = {
+type Light = { readonly tint: Rgb; readonly tint2: Rgb; readonly halo: string }
+
+/** The light of an agent that has none of its own. */
+const PLAIN_LIGHT: Light = {
+  tint: [0.86, 0.87, 0.9],
+  tint2: [0.52, 0.56, 0.66],
+  halo: "#DCDEE614",
+}
+
+const SIGN_IN_LIGHT: Readonly<Record<string, Light>> = {
   claude: { tint: [0.851, 0.467, 0.341], tint2: [0.91, 0.64, 0.42], halo: "#D9775714" },
   codex: { tint: [0.478, 0.616, 1], tint2: [0.694, 0.655, 1], halo: "#7A9DFF14" },
   opencode: { tint: [0.86, 0.87, 0.9], tint2: [0.52, 0.56, 0.66], halo: "#DCDEE614" },
