@@ -149,3 +149,41 @@ fn spec_agent_020_antigravity_mcp_tool_the_longest_opened_server_wins() {
     assert!(tools::mcp_tool("mcp_a_", &servers).is_none());
     assert!(tools::mcp_tool("report_rows", &servers).is_none());
 }
+
+#[test]
+fn spec_agent_020_antigravity_model_and_thinking_model_change_is_confirmed() {
+    let reply = recorded()["frames"]["modelChangedToCarbon"].clone();
+    let carbon = capabilities("gemini-4-carbon");
+    let mut profile = profile(ApprovalMode::Ask, Some("high"));
+    let request = profile.change_model("<session-1>", &carbon).unwrap();
+    assert_eq!(request["configId"], "model");
+    assert_eq!(request["value"], "gemini-4-carbon");
+    let (mode, effort, timing) = profile.confirm_model(&reply, &carbon).unwrap();
+    assert_eq!(mode, ApprovalMode::Ask);
+    assert_eq!(effort.as_ref().map(|level| level.as_str()), Some("high"));
+    assert_eq!(timing, ModelChangeTiming::NextTurn);
+    profile.verify_session(&reply, &carbon, true).unwrap();
+}
+
+#[test]
+fn spec_agent_020_antigravity_model_and_thinking_model_change_reads_auto_back() {
+    let mut reply = recorded()["frames"]["modelChangedToCarbon"].clone();
+    reply["configOptions"][2]["currentValue"] = "auto".into();
+    let carbon = capabilities("gemini-4-carbon");
+    let mut profile = profile(ApprovalMode::Auto, None);
+    profile.change_model("<session-1>", &carbon).unwrap();
+    let (mode, _, _) = profile.confirm_model(&reply, &carbon).unwrap();
+    assert_eq!(mode, ApprovalMode::Auto);
+}
+
+#[test]
+fn spec_agent_020_antigravity_model_and_thinking_model_change_refuses_other_modes() {
+    let carbon = capabilities("gemini-4-carbon");
+    for mode in ["plan", "accept-edits"] {
+        let mut reply = recorded()["frames"]["modelChangedToCarbon"].clone();
+        reply["configOptions"][2]["currentValue"] = mode.into();
+        let mut profile = profile(ApprovalMode::Ask, None);
+        profile.change_model("<session-1>", &carbon).unwrap();
+        assert!(profile.confirm_model(&reply, &carbon).is_err(), "{mode}");
+    }
+}

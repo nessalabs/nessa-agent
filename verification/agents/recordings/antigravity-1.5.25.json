@@ -1,5 +1,5 @@
 {
-  "recorded": "agy 1.5.25, Google AI Pro, 2026-12-07; ids and paths redacted. mcpCall*: one turn on gemini-4-carbon calling a test server mcptest's report_rows, its permission answered allow",
+  "recorded": "agy 1.5.25, Google AI Pro, 2026-12-07; ids and paths redacted. mcpCall*: one turn on gemini-4-carbon calling a test server mcptest's report_rows, its permission answered allow. modelChangedToCarbon: the set_config_option reply moving that session from gemini-4-neon to gemini-4-carbon",
   "frames": {
     "initialize": {
       "protocolVersion": 1,
@@ -397,6 +397,101 @@
         "thoughtTokens": 0,
         "totalTokens": 26600
       }
+    },
+    "modelChangedToCarbon": {
+      "configOptions": [
+        {
+          "id": "model",
+          "name": "Model",
+          "category": "model",
+          "type": "select",
+          "currentValue": "gemini-4-carbon",
+          "options": [
+            {
+              "value": "gemini-4-neon",
+              "name": "Gemini 4 Neon"
+            },
+            {
+              "value": "gemini-4-carbon",
+              "name": "Gemini 4 Carbon"
+            },
+            {
+              "value": "gemini-4-hydrogen",
+              "name": "Gemini 4 Hydrogen"
+            },
+            {
+              "value": "gemini-pro-orchestrator-neon",
+              "name": "Orchestrator (Neon)"
+            },
+            {
+              "value": "gemini-pro-orchestrator",
+              "name": "Orchestrator (Carbon)"
+            },
+            {
+              "value": "gemini-pro-orchestrator-argon",
+              "name": "Orchestrator (Argon)"
+            },
+            {
+              "value": "claude-opus-5-5",
+              "name": "Claude Opus 5.5"
+            },
+            {
+              "value": "claude-sonnet-5-5",
+              "name": "Claude Sonnet 5.5"
+            }
+          ]
+        },
+        {
+          "id": "thought_level",
+          "name": "Thinking Level",
+          "category": "thought_level",
+          "type": "select",
+          "currentValue": "high",
+          "options": [
+            {
+              "value": "low",
+              "name": "Low"
+            },
+            {
+              "value": "medium",
+              "name": "Medium"
+            },
+            {
+              "value": "high",
+              "name": "High"
+            }
+          ]
+        },
+        {
+          "id": "mode",
+          "name": "Mode",
+          "category": "mode",
+          "type": "select",
+          "currentValue": "default",
+          "options": [
+            {
+              "value": "default",
+              "name": "Default",
+              "description": "Ask before edits and commands, per your permission settings."
+            },
+            {
+              "value": "accept-edits",
+              "name": "Accept edits",
+              "description": "Approve file edits in the workspace without asking."
+            },
+            {
+              "value": "auto",
+              "name": "Auto",
+              "description": "Approve edits and safe commands; ask before irreversible actions."
+            },
+            {
+              "value": "plan",
+              "name": "Plan",
+              "description": "Plan carefully before executing a task."
+            }
+          ]
+        }
+      ]
     }
   }
 }

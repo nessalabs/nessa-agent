@@ -254,24 +254,10 @@ impl AcpProfile for CodexProfile {
         result: &Value,
         capabilities: &EffectiveCapabilities,
     ) -> Result<(ApprovalMode, Option<EffortLevel>, ModelChangeTiming), AgentError> {
-        let options = result
-            .get("configOptions")
-            .and_then(Value::as_array)
-            .ok_or_else(|| protocol("missing model configuration"))?;
-        let mut modes = options
-            .iter()
-            .filter(|option| option.get("id").and_then(Value::as_str) == Some("mode"));
-        let mode = modes
-            .next()
-            .and_then(|option| option.get("currentValue"))
-            .and_then(Value::as_str);
-        if modes.next().is_some() {
-            return Err(protocol("duplicate mode config option"));
-        }
-        let mode = match mode {
-            Some("read-only") => ApprovalMode::Ask,
-            Some("agent") => ApprovalMode::Auto,
-            Some("agent-full-access") => ApprovalMode::Full,
+        let mode = match configuration::current_value(result, "mode")? {
+            "read-only" => ApprovalMode::Ask,
+            "agent" => ApprovalMode::Auto,
+            "agent-full-access" => ApprovalMode::Full,
             _ => return Err(protocol("unknown mode after model change")),
         };
         let effort = thought_level::selected(result, EFFORT)?;

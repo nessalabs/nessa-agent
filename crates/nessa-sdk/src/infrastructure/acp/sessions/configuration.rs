@@ -85,6 +85,25 @@ fn offers(option: &Value, model: &str) -> Result<(), AgentError> {
     }
 }
 
+/// The current value of the one config option named `id`, as a reply to a
+/// model change reports it. Missing options, a duplicate or a value that is
+/// not a string are protocol errors.
+pub(crate) fn current_value<'a>(result: &'a Value, id: &str) -> Result<&'a str, AgentError> {
+    let mut options = result
+        .get("configOptions")
+        .and_then(Value::as_array)
+        .ok_or_else(|| protocol("missing model configuration"))?
+        .iter()
+        .filter(|option| option.get("id").and_then(Value::as_str) == Some(id));
+    let option = options
+        .next()
+        .ok_or_else(|| protocol(&format!("missing {id} config option")))?;
+    if options.next().is_some() {
+        return Err(protocol(&format!("duplicate {id} config option")));
+    }
+    current(option).ok_or_else(|| protocol(&format!("{id} config option has no current value")))
+}
+
 fn current(option: &Value) -> Option<&str> {
     option.get("currentValue").and_then(Value::as_str)
 }

@@ -14,7 +14,8 @@
 use crate::application::agent_execution::agents::{AgentError, UsageLimit};
 use crate::application::agent_execution::executions::ExecutionRequest;
 use crate::application::agent_execution::providers::{
-    ApprovalMode, ApprovalModeChoice, HarnessHost, HarnessLaunch, ProviderSessionDeletion,
+    ApprovalMode, ApprovalModeChoice, HarnessHost, HarnessLaunch, ModelChangeTiming,
+    ProviderSessionDeletion,
 };
 use crate::application::agent_execution::tools::ToolReviewInput;
 use crate::domain::agent_execution::leases::SandboxProfiles;
@@ -148,6 +149,45 @@ impl AcpProfile for AntigravityProfile {
                 json!({"sessionId": session_id, "configId": "mode", "value": native_mode(self.approval_mode)}),
             ])
             .collect()
+    }
+
+    fn change_model(
+        &mut self,
+        session_id: &str,
+        capabilities: &EffectiveCapabilities,
+    ) -> Result<Value, AgentError> {
+        self.model = capabilities.model().model_id().to_owned();
+        Ok(json!({"sessionId": session_id, "configId": "model", "value": self.model}))
+    }
+
+    fn retain_model_configuration(
+        &mut self,
+        capabilities: &EffectiveCapabilities,
+        mode: ApprovalMode,
+        effort: Option<EffortLevel>,
+    ) -> Result<(), AgentError> {
+        self.model = capabilities.model().model_id().to_owned();
+        self.approval_mode = mode;
+        self.effort_level = effort;
+        Ok(())
+    }
+
+    /// The thinking level is read back rather than kept: each model offers its
+    /// own levels, so the one chosen before may not exist on the new model.
+    fn confirm_model(
+        &mut self,
+        result: &Value,
+        capabilities: &EffectiveCapabilities,
+    ) -> Result<(ApprovalMode, Option<EffortLevel>, ModelChangeTiming), AgentError> {
+        let mode = match configuration::current_value(result, "mode")? {
+            "auto" => ApprovalMode::Auto,
+            "default" => ApprovalMode::Ask,
+            _ => return Err(protocol("unknown mode after model change")),
+        };
+        let effort = thought_level::selected(result, EFFORT)?;
+        self.retain_model_configuration(capabilities, mode, effort.clone())?;
+        self.verify_session(result, capabilities, true)?;
+        Ok((mode, effort, ModelChangeTiming::NextTurn))
     }
 
     fn verified_approval_mode(&self, _: &EffectiveCapabilities, mode: ApprovalMode) -> bool {
