@@ -1,4 +1,4 @@
-use crate::agents::launch::{TerminalProgram, BundledAdapter, LaunchFacts};
+use crate::agents::launch::{BundledAdapter, LaunchFacts, TerminalProgram};
 use crate::agents::{AccountKind, AgentCredentialKind, AgentDescriptor, Credential};
 
 /// Claude's facts.

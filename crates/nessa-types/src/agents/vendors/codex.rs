@@ -1,4 +1,4 @@
-use crate::agents::launch::{TerminalProgram, BundledAdapter, LaunchFacts};
+use crate::agents::launch::{BundledAdapter, LaunchFacts, TerminalProgram};
 use crate::agents::{AccountKind, AgentDescriptor, Credential};
 
 /// Codex's facts.
