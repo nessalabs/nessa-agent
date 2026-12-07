@@ -334,7 +334,7 @@ fn resolver_from(root: &Path, input: ResolverTestInput) -> CurrentAgentResolver 
                 .unwrap(),
             )
         },
-        warm_up: CurrentOpenCodeWarmUp::new(
+        warm_up: CurrentKeyedWarmUp::new(
             Arc::new(FileWarmUpRecords::new(root.join("warm-up-records")).unwrap()),
             Arc::new(DurableWarmUpAudit::new(root.join("warm-up-audit")).unwrap()),
             Arc::new(SystemClock),

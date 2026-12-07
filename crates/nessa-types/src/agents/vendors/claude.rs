@@ -1,4 +1,4 @@
-use crate::agents::launch::{BundledAdapter, LaunchFacts};
+use crate::agents::launch::{TerminalProgram, BundledAdapter, LaunchFacts};
 use crate::agents::{AccountKind, AgentCredentialKind, AgentDescriptor, Credential};
 
 /// Claude's facts.
@@ -38,5 +38,13 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
         installed_arguments: &[],
         api_key: None,
         remembers_rules: true,
+        lease_login_variables: &["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"],
+        api_key_prefix: Some("sk-ant-api"),
+        sandbox_egress: Some("anthropic"),
+        terminal_program: Some(TerminalProgram {
+            app: "claude-code",
+            titles: &["claude", "claude code", "claude-code"],
+            name: "claude code",
+        }),
     },
 };

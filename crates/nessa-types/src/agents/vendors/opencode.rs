@@ -36,5 +36,9 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
             warm_up_at_start: true,
         }),
         remembers_rules: false,
+        lease_login_variables: &["OPENCODE_API_KEY"],
+        api_key_prefix: None,
+        sandbox_egress: None,
+        terminal_program: None,
     },
 };

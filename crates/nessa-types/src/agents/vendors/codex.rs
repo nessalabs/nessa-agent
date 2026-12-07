@@ -1,4 +1,4 @@
-use crate::agents::launch::{BundledAdapter, LaunchFacts};
+use crate::agents::launch::{TerminalProgram, BundledAdapter, LaunchFacts};
 use crate::agents::{AccountKind, AgentDescriptor, Credential};
 
 /// Codex's facts.
@@ -29,5 +29,13 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
         installed_arguments: &[],
         api_key: None,
         remembers_rules: true,
+        lease_login_variables: &["CODEX_API_KEY", "OPENAI_API_KEY"],
+        api_key_prefix: None,
+        sandbox_egress: Some("openai"),
+        terminal_program: Some(TerminalProgram {
+            app: "codex",
+            titles: &["codex", "openai-codex"],
+            name: "codex",
+        }),
     },
 };

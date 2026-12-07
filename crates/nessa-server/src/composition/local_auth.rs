@@ -27,7 +27,7 @@ use super::current_agent::{CurrentAgentResolver, CurrentAgentResolverInput};
 #[cfg(unix)]
 use super::keyed_profile::{is_keyed, keyed, EffectiveKeyedProfile, KeyedProfile};
 #[cfg(unix)]
-use super::warm_up::{CurrentOpenCodeWarmUp, PreparedRuntime};
+use super::warm_up::{CurrentKeyedWarmUp, PreparedRuntime};
 #[cfg(unix)]
 use crate::agents::application::{RefusedSignIns, SignInEvidenceStore, SignInObserver};
 use crate::conversation::application::{ChannelWorkStore, ChannelWorkStores};
@@ -1937,7 +1937,7 @@ async fn conversations(
         images: attachments.images.clone(),
         native_hooks: built.native_hooks.clone(),
         permission_memory: permission_memory.clone(),
-        warm_up: CurrentOpenCodeWarmUp::new(records.clone(), warm_up_audit.clone(), clock.clone()),
+        warm_up: CurrentKeyedWarmUp::new(records.clone(), warm_up_audit.clone(), clock.clone()),
         telemetry: telemetry.clone(),
         agent_clock,
         team_homes: local_team

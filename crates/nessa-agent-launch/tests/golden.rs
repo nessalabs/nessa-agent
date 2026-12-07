@@ -1,4 +1,4 @@
-use nessa_agent_launch::spec::{codex_config_file, launch_spec, LaunchAgent, Placeholder};
+use nessa_agent_launch::spec::{config_file, launch_spec, LaunchAgent, Placeholder};
 use serde_json::{json, Map, Value};
 
 #[path = "../../../verification/agents/golden.rs"]
@@ -18,7 +18,7 @@ fn spec_agent_003_golden_unchanged_sandbox_launch() {
             name.to_owned(),
             json!({
                 "spec": serde_json::to_value(&spec).unwrap(),
-                "configFile": codex_config_file(&spec, &slot),
+                "configFile": config_file(&spec, &slot).map(|(_, text)| text),
             }),
         );
     }

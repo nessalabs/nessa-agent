@@ -92,35 +92,7 @@ pub enum LaunchPart {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct LaunchValue(pub Vec<LaunchPart>);
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum CodexDelivery {
-    ConfigFile,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "agent", rename_all = "camelCase")]
-pub enum SessionSettings {
-    #[serde(rename_all = "camelCase")]
-    Claude { api_key_helper: LaunchValue },
-    #[serde(rename_all = "camelCase")]
-    Codex {
-        codex_delivery: CodexDelivery,
-        base_url: LaunchValue,
-        auth_command: LaunchValue,
-        auth_args: Vec<String>,
-        refresh_interval_ms: u64,
-    },
-}
-
-impl SessionSettings {
-    pub fn credential_helper(&self) -> Option<String> {
-        match self {
-            Self::Claude { api_key_helper } => fixed_text(api_key_helper),
-            Self::Codex { .. } => None,
-        }
-    }
-}
+pub use crate::vendors::{config_file, SessionSettings};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct NativeHome {
@@ -145,14 +117,8 @@ pub struct AgentLaunchSpec {
     pub fingerprint: String,
 }
 
-pub const CODEX_DELIVERY: CodexDelivery = CodexDelivery::ConfigFile;
-pub const CODEX_CONFIG_FILE: &str = "config.toml";
 pub const HELPER_TTL_MS: u64 = 5_000;
 pub const TOKEN_HELPER_VARIABLE: &str = "NESSA_TOKEN_HELPER";
-pub const CLAUDE_ACP_VERSION: &str = "0.76.0";
-pub const CODEX_ACP_VERSION: &str = "1.12.0";
-
-const PROVIDER_ID: &str = "nessa";
 
 pub(crate) fn literal(text: &str) -> LaunchPart {
     LaunchPart::Literal(text.to_owned())
@@ -210,31 +176,7 @@ pub fn fingerprint(spec: &AgentLaunchSpec) -> String {
         .collect()
 }
 
-pub fn codex_config_file(
-    spec: &AgentLaunchSpec,
-    at: &dyn Fn(Placeholder) -> String,
-) -> Option<String> {
-    let SessionSettings::Codex {
-        codex_delivery: CodexDelivery::ConfigFile,
-        base_url,
-        auth_command,
-        auth_args,
-        refresh_interval_ms,
-    } = &spec.session
-    else {
-        return None;
-    };
-    let args: Vec<String> = auth_args.iter().map(|arg| toml_string(arg)).collect();
-    Some(format!(
-        "model_provider = {provider}\nweb_search = \"disabled\"\n\n[model_providers.{PROVIDER_ID}]\nname = {provider}\nbase_url = {base_url}\nwire_api = \"responses\"\nrequires_openai_auth = false\n\n[model_providers.{PROVIDER_ID}.auth]\ncommand = {command}\nargs = [{args}]\nrefresh_interval_ms = {refresh_interval_ms}\n",
-        provider = toml_string(PROVIDER_ID),
-        base_url = toml_string(&resolve(base_url, at)),
-        command = toml_string(&resolve(auth_command, at)),
-        args = args.join(", "),
-    ))
-}
-
-fn toml_string(text: &str) -> String {
+pub(crate) fn toml_string(text: &str) -> String {
     let mut quoted = String::with_capacity(text.len() + 2);
     quoted.push('"');
     for character in text.chars() {

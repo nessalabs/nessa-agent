@@ -84,6 +84,7 @@ struct KeyedRuntimePolicy {
     tools_enabled: bool,
     context_tokens: u32,
     output_tokens: u32,
+    mock: bool,
 }
 
 pub(super) enum KeyedCredentialMode {
@@ -154,6 +155,7 @@ impl EffectiveKeyedProfile {
                 tools_enabled: true,
                 context_tokens: spec.launch.context_tokens,
                 output_tokens: spec.launch.output_tokens,
+                mock: false,
             },
         };
         Self::validated(
@@ -260,6 +262,19 @@ impl KeyedProfile {
         }
     }
 
+    /// The runtime of a profile that runs the agent's mock: it needs no
+    /// installation and no credential, and its command is the mock's, which
+    /// the provider builder finds on the agent's search path.
+    pub(super) fn mock_runtime(&self) -> Option<AgentRuntime> {
+        let mock = self.spec.agent.descriptor().mock_command?;
+        self.runtime.mock.then(|| {
+            self.runtime.runtime(
+                ExecutableUseSnapshot::unmanaged(PathBuf::from(mock)),
+                self.launch.arguments().to_vec(),
+            )
+        })
+    }
+
     pub(super) fn explicit_runtime(&self) -> Option<AgentRuntime> {
         match &self.launch {
             KeyedLaunchPolicy::Explicit { command, arguments } => {
@@ -286,7 +301,7 @@ impl KeyedRuntimePolicy {
             args,
             model: self.model.clone(),
             tools_enabled: self.tools_enabled,
-            mock: false,
+            mock: self.mock,
             context_tokens: self.context_tokens,
             output_tokens: self.output_tokens,
         }
@@ -300,6 +315,7 @@ impl From<&AgentRuntime> for KeyedRuntimePolicy {
             tools_enabled: runtime.tools_enabled,
             context_tokens: runtime.context_tokens,
             output_tokens: runtime.output_tokens,
+            mock: runtime.mock,
         }
     }
 }

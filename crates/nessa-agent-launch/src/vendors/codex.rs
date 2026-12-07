@@ -2,11 +2,13 @@ use std::collections::BTreeMap;
 
 use nessa_types::agents::AgentId;
 
+use super::{SessionSettings, CODEX_DELIVERY};
 use crate::spec::{
     literal, placeholder, plain, proxy_environment, value, AgentLaunchSpec, EgressProvider,
-    LaunchAgent, LaunchPart, NativeHome, Placeholder, SessionSettings, CODEX_ACP_VERSION,
-    CODEX_DELIVERY, HELPER_TTL_MS,
+    LaunchAgent, LaunchPart, NativeHome, Placeholder, HELPER_TTL_MS,
 };
+
+pub const VERSION: &str = "1.12.0";
 
 pub(crate) fn spec() -> AgentLaunchSpec {
     let native_home = NativeHome {
@@ -20,7 +22,7 @@ pub(crate) fn spec() -> AgentLaunchSpec {
     let auth_command = placeholder(Placeholder::TokenHelper);
     AgentLaunchSpec {
         agent: LaunchAgent::listed(&KIND),
-        version: CODEX_ACP_VERSION.to_owned(),
+        version: VERSION.to_owned(),
         executable: "/opt/nessa/agents/codex/codex-acp".to_owned(),
         arguments: Vec::new(),
         provider: EgressProvider::Openai,
