@@ -1,0 +1,68 @@
+# Enterprise membership and views
+
+## User intent
+
+Saurav (2026-12-06): "I do want to have a concept of an enterprise, and that
+has several organizations ... if most companies have one enterprise, one org,
+and several teams, then we can fit that easily. And if they have one company,
+three different orgs, which might have different isolation criteria within the
+orgs, we can handle that properly ... We do need that shim layer on top of
+organizations to say which organizations belong to which company." He chose
+the shape where the enterprise owns who a person is (Slack Enterprise Grid),
+and asked for a plan with contracts and parallel work streams before code.
+
+The goal: one enterprise above one or more organizations, without weakening
+the organization as the boundary of work, keys, budgets and audit. A solo
+organization must keep working exactly as today. The suggested approach ("a
+shim layer") holds: this feature is that layer, plus each organization's
+signed copy of it.
+
+This feature owns which organizations an enterprise holds, and how an
+organization keeps its copy of enterprise facts current. Contracts:
+`docs/design/enterprise-layer/contracts.md`. Decision record:
+`docs/adr/todo/1884-enterprise-above-organizations.md`. Tracking issue:
+nessa-agent#1884.
+
+## Requirements
+
+- **ENTORG-001** [model]: An organization is joined to exactly one enterprise at every moment; joining needs an enterprise admin's invite and the organization admin's acceptance of that same invite, an acceptance is never reused, and an organization whose leave finishes is at once an enterprise of one.
+  Model rules: enterprise-org-set#OneEnterprisePerOrg, enterprise-org-set#EveryOrgInOneEnterprise, enterprise-org-set#JoinNeedsBothSides, enterprise-org-set#AcceptanceNotReused, enterprise-org-set#InviteUsedOnce
+- **ENTORG-002** [model]: Every enterprise change commits only against the revision its writer read, and the revision never goes down.
+  Model rules: enterprise-org-set#NoLostUpdate, enterprise-org-set#RevisionNeverLowered
+- **ENTORG-003** [property]: The authority's one write rule, `decide`, answers by its stated order (conflict, not an admin, organization not free, invite spent or expired, acceptance stale, last enterprise admin, committed) from every reachable enterprise record and for every change over a small domain of orgs, invites and revisions.
+- **ENTORG-004** [model]: An organization applies only a view signed by its pinned enterprise key (or a key that key rotated in), and only a newer one: a higher revision, or the same revision signed later. Its held revision never goes down, and nothing a view it applied removed is ever treated as present again.
+  Model rules: enterprise-view#OnlyPinnedKeyAccepted, enterprise-view#ViewNeverGoesBack, enterprise-view#RemovalAppliedSticks, enterprise-view#QuietEnterpriseStaysFresh
+- **ENTORG-005** [model]: While the held view is past its maximum age, the organization admits no visitor, vouches for no one, grants no cross-organization share and ends every visitor session, and age alone never refuses its own members.
+  Model rules: enterprise-view#CrossOrgNeedsFreshView, enterprise-view#OldViewEndsVisitors, enterprise-view#OwnMembersNotCutByAge, enterprise-visitor-session#VouchNeedsFreshView, enterprise-cross-org-share#GrantNeedsFreshView
+- **ENTORG-006** [property]: `view_for(org)` over a small domain of orgs, people, policies and needs sends exactly the records, membership rows and team names the contract's filter allows, and nothing else.
+- **ENTORG-007**: Every adapter of `EnterpriseStore` (memory, SQLite, Postgres) answers as `decide` does, and commits exactly one of several changes racing on one revision.
+  Required scenarios: contract-memory, contract-sqlite, racing-changes-sqlite, contract-postgres, racing-changes-postgres
+- **ENTORG-008**: An organization joins an enterprise and leaves it again through the product methods, with the key proof checked, a second enterprise's join refused while the first holds it, and the organization working as an enterprise of one afterwards.
+  Required scenarios: join-two-orgs, join-refused-while-held, leave-becomes-solo, invite-expired, acceptance-for-old-invite-refused, join-refused-identity-mismatch
+- **ENTORG-009**: A solo organization behaves exactly as today: no new process, no new sign-in, the same people, shares and settings, and `enterprise.status` shows an enterprise of one.
+  Required scenarios: fresh-local-gateway, fresh-hosted-gateway, status-of-one
+- **ENTORG-010**: With the authority unreachable past the view's maximum age, an organization keeps serving its own members, refuses cross-organization work with `enterprise_view_too_old`, and recovers on the next signed view.
+  Required scenarios: authority-down, authority-back
+
+## Plan
+
+- [ ] `model` EnterpriseOrgSet and EnterpriseView with negative controls (E0).
+- [ ] `contracts` domain types, `decide`, `view_for` signatures, wire schemas and vectors (E0).
+- [ ] `authority` stores, signer and key rotation, `nessa enterprise serve`, embedded composition (E1).
+- [ ] `org-link` join and leave, the view cache with its maximum age, `enterprise.status` (E2).
+- [ ] `stress` steps `enterpriseOfOne`, `enterpriseJoin`, `authorityDown` (E8 harness, filled by E1 and E2).
+
+## Adversarial review
+
+See `docs/design/enterprise-layer/contracts.md` section "Review". Model
+findings folded in before review: an acceptance carried over to a later join
+(now void once refused, expired, withdrawn or used); a Left organization had
+no enterprise (now an enterprise of one in the same step); a quiet enterprise
+aged out (now re-signed at the same revision); live visitor sessions on an
+old view (now ended).
+
+## Verification
+
+Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
+`scripts/state-docs/probes/org-set.mjs` and `view.mjs`. Code checks come with
+E1 and E2.

@@ -1,0 +1,74 @@
+---
+id: enterprise
+title: Enterprises above organizations
+kind: service
+status: proposed
+summary: "An enterprise holds one or more organizations and owns who a person is.
+  Each organization keeps its own members' roles, teams, work and rules, and can
+  share with its sibling organizations' people and teams."
+parent: nessa
+sources:
+  - docs/design/enterprise-layer/contracts.md
+  - design/features/enterprise/enterprise-membership.md
+  - design/features/enterprise/enterprise-identity.md
+  - design/features/enterprise/enterprise-directory.md
+  - design/features/enterprise/visitor-sessions.md
+  - design/features/enterprise/cross-org-shares.md
+diagramLinks:
+  OrgSet: "enterprise-org-set"
+  View: "enterprise-view"
+  Publication: "enterprise-org-publication"
+  People: "enterprise-person-lifecycle"
+  Visitor: "enterprise-visitor-session"
+  Connection: "enterprise-visitor-connection"
+  Shares: "enterprise-cross-org-share"
+---
+
+# Enterprises above organizations
+
+An enterprise holds one or more organizations. Every organization is in
+exactly one; a solo organization is an enterprise of one. The enterprise owns
+who a person is: the id, sign-in bindings, verified email, display name and
+standing. Each organization owns what that person may do in it: membership,
+role, teams, work, shares, keys, budgets, audit, and its own rule for being
+listed and for sharing in and out. This is proposed (nessa-agent#1884); nothing
+here is built yet.
+
+An organization's gateway decides from its own signed copy of the enterprise
+facts, its view. The enterprise never decides access to an organization's
+work.
+
+## Owner map
+
+These boxes open related pages. They are parts of the system, rather than mutually exclusive runtime states.
+
+```mermaid
+flowchart TB
+    OrgSet["Say which organizations an enterprise holds"]
+    View["Keep an organization's copy of enterprise facts current"]
+    Publication["Publish an organization's people and rule to the enterprise"]
+    People["Own who a person is across the enterprise"]
+    Visitor["Admit a sibling organization's person as a visitor"]
+    Connection["Connect a visitor's window to a sibling organization"]
+    Shares["Share work with a sibling organization's people and teams"]
+    OrgSet --> View
+    Publication --> View
+    People --> View
+    View --> Visitor
+    Connection --> Visitor
+    Visitor --> Shares
+```
+
+## Browse this area
+
+- [Say which organizations an enterprise holds](org-set.md) (proposed)
+- [Keep an organization's copy of enterprise facts current](view.md) (proposed)
+- [Publish an organization's people and rule to the enterprise](org-publication.md) (proposed)
+- [Own who a person is across the enterprise](person-lifecycle.md) (proposed)
+- [Admit a sibling organization's person as a visitor](visitor-session.md) (proposed)
+- [Connect a visitor's window to a sibling organization](visitor-connection.md) (proposed)
+- [Share work with a sibling organization's people and teams](cross-org-share.md) (proposed)
+
+## Model coverage
+
+Component index. This page groups independent owners; its component arrows are not a lifecycle or a model proof. Open the feature pages for exact checked scope and exclusions.
