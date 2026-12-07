@@ -79,6 +79,20 @@ pub(in crate::product) fn serve(
         return selection.refuse();
     };
     let live = mode == RecordCarrierMode::LivePage;
+    let Some(mounted) = state.reads.mounted_record_carrier.as_ref() else {
+        return selection.refuse();
+    };
+    if !mounted.all_modes {
+        let admitted = live
+            && runtime
+                .block_on(async {
+                    tokio::time::timeout(AUTH_BUDGET, mounted.eligible_peer(&session)).await
+                })
+                .unwrap_or(false);
+        if !admitted {
+            return selection.refuse();
+        }
+    }
     let pair = mode == RecordCarrierMode::Page && pair;
     let remaining = Cell::new(if pair { 2 } else { 1 });
     let uncertain = Cell::new(false);

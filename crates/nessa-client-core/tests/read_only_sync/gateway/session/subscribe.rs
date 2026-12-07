@@ -1111,3 +1111,166 @@ fn a_wait_fails_on_close_stray_response_or_no_subscription() {
     drop(session);
     gateway.join().unwrap();
 }
+
+#[test]
+fn completed_grant_churn_does_not_starve_a_ready_product_chat() {
+    use crate::retained::{FollowRule, FOLLOW_KEEP_MAX};
+    use nessa_sdk::infrastructure::session_storage::physical_record_schema;
+    use std::sync::mpsc;
+
+    const CHAT: &str = "8e024fc9-0c9d-4952-8427-bcb2b3b07f8f";
+    const UNRELATED: &str = "907db945-cb5f-4217-b3ad-5dfe5881370f";
+    const HEADS_BEFORE_BURST: usize = 6;
+    let id = |value| Id::new(value).unwrap();
+    let scope = Scope::new(
+        id("receiver"),
+        id("gateway"),
+        id(CHAT),
+        id("record-incarnation"),
+        physical_record_schema(),
+        id("epoch-3"),
+    );
+    let gateway = NativeIdentity::generate(&mut OsEntropy).unwrap();
+    let device = NativeIdentity::generate(&mut OsEntropy).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = Endpoint {
+        address: listener.local_addr().unwrap(),
+        pin: gateway.public_spki(),
+        device,
+    };
+    let (send_ready_view, wait_for_view_request) = mpsc::channel();
+    let (view_queued, wait_for_queued_view) = mpsc::channel();
+    let (served, transcript_request) = mpsc::channel();
+
+    let peer = Peer::spawn(move || {
+        let accept = || {
+            let (stream, _) = bounded_accept(&listener);
+            stream.set_nodelay(true).unwrap();
+            let mut selector =
+                EnrollmentChannel::new(NativeTransport::accept(stream, &gateway).unwrap());
+            let first = selector.receive_envelope().unwrap();
+            assert!(matches!(
+                decode_request(&first).unwrap(),
+                NativePairingRequest::OpenProduct
+            ));
+            let mut socket = PeerSocket {
+                transport: selector.into_transport(),
+                frames: FrameReader::new(MAX_PROTECTED_REQUEST_BYTES),
+            };
+            authenticate_peer(&mut socket);
+            socket
+        };
+        let mut grants = accept();
+        thread::scope(|workers| {
+            workers.spawn(move || {
+                let mut chat = accept();
+                let opened = admit(&mut chat, "1");
+                assert_eq!(opened.params["conversationId"], CHAT);
+                send_view_of(&mut chat, "1", CHAT, "1", "seed");
+                wait_for_view_request.recv_timeout(TEST_IO_BUDGET).unwrap();
+                send_view_of(&mut chat, "1", CHAT, "2", "ready");
+                view_queued.send(()).unwrap();
+                while chat.read_text().is_some() {}
+            });
+
+            let opened = request(&mut grants);
+            assert_eq!(opened.method, product_method::GRANTS_SUBSCRIBE);
+            send(
+                &mut grants,
+                OutgoingMessage::Response(
+                    ResponseFrame::success(&opened.id, &json!({"subscriptionId": "1"})).unwrap(),
+                ),
+            );
+            let frame = |socket: &mut PeerSocket, position: usize, conversation, absent| {
+                send(
+                    socket,
+                    OutgoingMessage::Event(
+                        EventFrame::push(
+                            product_event::GRANTS_CHANGED,
+                            &json!({
+                                "subscriptionId": "1",
+                                "cursor": {"incarnation": "grant-incarnation", "position": position.to_string()},
+                                "complete": true,
+                                "replaces": position == 1,
+                                "snapshotId": "4",
+                                "grants": [{
+                                    "conversationId": conversation,
+                                    "absent": absent,
+                                    "capabilities": "read",
+                                    "policyRevision": position.to_string(),
+                                }]
+                            }),
+                            1,
+                            0,
+                        )
+                        .unwrap(),
+                    ),
+                );
+            };
+            frame(&mut grants, 1, CHAT, false);
+            let mut heads = 0;
+            while let Some(text) = grants.read_text() {
+                let read = RequestFrame::decode(&text).unwrap();
+                assert_eq!(read.method, product_method::CONVERSATION_RECORDS_HEAD);
+                assert_eq!(read.params["conversationId"], CHAT);
+                heads += 1;
+                if heads == HEADS_BEFORE_BURST {
+                    send_ready_view.send(()).unwrap();
+                    wait_for_queued_view.recv_timeout(TEST_IO_BUDGET).unwrap();
+                    for position in 2..=6 {
+                        frame(&mut grants, position, UNRELATED, true);
+                    }
+                }
+                if heads == HEADS_BEFORE_BURST + 1 {
+                    served.send(()).unwrap();
+                }
+                send(
+                    &mut grants,
+                    OutgoingMessage::Response(
+                        ResponseFrame::success(
+                            &read.id,
+                            &json!({"scope": wire_scope(&scope), "head": "0"}),
+                        )
+                        .unwrap(),
+                    ),
+                );
+            }
+        });
+    });
+    let root = tempfile::tempdir().unwrap();
+    let private = root.path().join("cache");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let mut cache = RetainedCache::open(
+        &private.join("cache.sqlite3"),
+        Arc::new(Wall),
+        Arc::new(Time(Instant::now())),
+    )
+    .unwrap();
+    let rule = FollowRule::new(vec![CHAT.to_owned()], FOLLOW_KEEP_MAX).unwrap();
+    let stop = ReadStop::new();
+    let mut frames = 0;
+    let mut ready_was_served = false;
+    let result = cache.follow_grants(
+        endpoint.reader_access(),
+        &rule,
+        &stop,
+        TEST_IO_BUDGET,
+        8,
+        &mut Vec::new(),
+        |_| {},
+        |_| {
+            frames += 1;
+            if frames == 6 {
+                ready_was_served = transcript_request.try_recv().is_ok();
+                stop.stop();
+            }
+        },
+    );
+    assert_eq!(result.0, Err(ReadFailure::Stopped));
+    assert_eq!(frames, 6);
+    assert!(
+        ready_was_served,
+        "a complete unrelated grant frame must still service one ready chat"
+    );
+    peer.join().unwrap();
+}

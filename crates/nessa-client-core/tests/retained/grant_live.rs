@@ -8,6 +8,7 @@ fn worker(accepted: bool) -> GrantLiveWorker {
         stop: ReadStop::new(),
         requests,
         replies,
+        parked_reply: None,
         armed: false,
         accepted,
     }
@@ -162,6 +163,16 @@ async fn retained_source_head_behind_reaches_the_grant_loop() {
         retry_at_ms: None,
         blocked: false,
     });
+    let running = schedule.as_mut().unwrap();
+    assert!(running.can_park(&selection));
+    let replaced = GrantLiveSelection {
+        scope: selection.scope.clone(),
+        lifetime: ReadStop::new(),
+    };
+    assert!(!running.can_park(&replaced));
+    running.park_reply(Duration::ZERO);
+    assert!(running.worker.as_ref().unwrap().parked_reply.is_some());
+
     let identity = NativeIdentity::generate(&mut OsEntropy).unwrap();
     let access = ReaderAccess {
         role: ReaderRole::GrantedPeer,

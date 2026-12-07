@@ -173,7 +173,6 @@ async function followerFor(originClient, route, hot, idle) {
   const binding = await route.openFollower({
     follower: control,
     grantor: originClient,
-    id: hot,
     ids: [hot, idle],
   })
   cleanups.push(() => binding.close())
@@ -181,16 +180,6 @@ async function followerFor(originClient, route, hot, idle) {
     (await control.peer.list()).items.find((item) =>
       Buffer.from(item.peerKey).equals(Buffer.from(binding.peerKey)),
     )
-  if (!binding.credentialId) {
-    const credentialId = (await peer())?.credentialId
-    if (!credentialId) throw new Error("The enrolled follower has no read credential")
-    await originClient.conversation.share(idle, credentialId, ["read"])
-    await control.peer.follow({
-      peerKey: binding.peerKey,
-      conversations: [hot, idle],
-      keepBytes: 268435456,
-    })
-  }
   async function checkRoute() {
     await binding.check()
     return (await peer())?.sync ?? null

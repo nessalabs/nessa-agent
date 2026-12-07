@@ -306,19 +306,7 @@ fn native_peer_selecting(
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let address = listener.local_addr().unwrap();
             let thread = Peer::spawn(move || {
-                let (stream, _) = bounded_accept(&listener);
-                let transport = NativeTransport::accept(stream, &gateway).unwrap();
-                let mut selector = EnrollmentChannel::new(transport);
-                let first = selector.receive_envelope().unwrap();
-                expect(decode_request(&first).unwrap());
-                if let Some(reply) = reply {
-                    selector.send_envelope(&reply).unwrap();
-                }
-                let mut socket = PeerSocket {
-                    transport: selector.into_transport(),
-                    frames: FrameReader::new(MAX_PROTECTED_REQUEST_BYTES),
-                };
-                script(&mut socket);
+                script(&mut open_peer_socket(&listener, &gateway, expect, reply));
             });
             (
                 Endpoint {
@@ -332,25 +320,62 @@ fn native_peer_selecting(
     )
     .unwrap()
 }
+fn open_peer_socket(
+    listener: &TcpListener,
+    gateway: &NativeIdentity,
+    expect: impl FnOnce(NativePairingRequest),
+    reply: Option<Vec<u8>>,
+) -> PeerSocket {
+    let (stream, _) = bounded_accept(listener);
+    let transport = NativeTransport::accept(stream, gateway).unwrap();
+    let mut selector = EnrollmentChannel::new(transport);
+    let first = selector.receive_envelope().unwrap();
+    expect(decode_request(&first).unwrap());
+    if let Some(reply) = reply {
+        selector.send_envelope(&reply).unwrap();
+    }
+    PeerSocket {
+        transport: selector.into_transport(),
+        frames: FrameReader::new(MAX_PROTECTED_REQUEST_BYTES),
+    }
+}
+
+fn authenticate_peer(socket: &mut PeerSocket) {
+    challenge(socket);
+    let authentication = request(socket);
+    assert_eq!(authentication.method, product_method::SESSION_AUTHENTICATE);
+    assert_eq!(authentication.params["nonce"], "nonce");
+    assert_eq!(authentication.params["credential"], "credential");
+    assert_eq!(authentication.params["client"]["id"], "example");
+    assert_eq!(authentication.params["surface"]["kind"], "cli");
+    assert_eq!(authentication.params["surface"]["instance"], "example");
+    send(
+        socket,
+        OutgoingMessage::Response(ResponseFrame::success(&authentication.id, &ready()).unwrap()),
+    );
+}
+
 /// A native peer that authenticates the client, then runs `script`.
 pub(crate) fn peer(script: impl FnOnce(&mut PeerSocket) + Send + 'static) -> (Endpoint, Peer) {
     native_peer(move |socket| {
-        challenge(socket);
-        let authentication = request(socket);
-        assert_eq!(authentication.method, product_method::SESSION_AUTHENTICATE);
-        assert_eq!(authentication.params["nonce"], "nonce");
-        assert_eq!(authentication.params["credential"], "credential");
-        assert_eq!(authentication.params["client"]["id"], "example");
-        assert_eq!(authentication.params["surface"]["kind"], "cli");
-        assert_eq!(authentication.params["surface"]["instance"], "example");
-        send(
-            socket,
-            OutgoingMessage::Response(
-                ResponseFrame::success(&authentication.id, &ready()).unwrap(),
-            ),
-        );
+        authenticate_peer(socket);
         script(socket);
     })
+}
+
+fn authenticate_peer(socket: &mut PeerSocket) {
+    challenge(socket);
+    let authentication = request(socket);
+    assert_eq!(authentication.method, product_method::SESSION_AUTHENTICATE);
+    assert_eq!(authentication.params["nonce"], "nonce");
+    assert_eq!(authentication.params["credential"], "credential");
+    assert_eq!(authentication.params["client"]["id"], "example");
+    assert_eq!(authentication.params["surface"]["kind"], "cli");
+    assert_eq!(authentication.params["surface"]["instance"], "example");
+    send(
+        socket,
+        OutgoingMessage::Response(ResponseFrame::success(&authentication.id, &ready()).unwrap()),
+    );
 }
 fn policy() -> GatewayPolicy {
     let budget_ms = u64::try_from(TEST_IO_BUDGET.as_millis()).unwrap();
@@ -1764,4 +1789,110 @@ fn a_frame_an_rpc_finishes_drops_the_poll_deadline() {
     channel.transport.stream_mut().remaining().unwrap();
     drop(channel);
     gateway.join().unwrap();
+}
+
+#[test]
+fn grant_live_page_negotiation_falls_back_once_and_is_fresh_on_each_session() {
+    let gateway = NativeIdentity::generate(&mut OsEntropy).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = Endpoint {
+        address: listener.local_addr().unwrap(),
+        pin: gateway.public_spki(),
+        device: NativeIdentity::generate(&mut OsEntropy).unwrap(),
+    };
+    let thread = Peer::spawn(move || {
+        let expect = |request| assert!(matches!(request, NativePairingRequest::OpenProduct));
+        let mut older = open_peer_socket(&listener, &gateway, expect, None);
+        authenticate_peer(&mut older);
+        let lookup = request(&mut older);
+        assert_eq!(lookup.method, product_method::GRANTS_SUBSCRIBE);
+        assert_eq!(lookup.params, json!({"requestLivePage": true}));
+        send(
+            &mut older,
+            OutgoingMessage::Response(ResponseFrame::failure(
+                &lookup.id,
+                "invalid_request",
+                "unknown option",
+            )),
+        );
+
+        let ordinary = request(&mut older);
+        assert_eq!(ordinary.method, product_method::GRANTS_SUBSCRIBE);
+        assert_eq!(ordinary.params, json!({}));
+        send(
+            &mut older,
+            OutgoingMessage::Response(
+                ResponseFrame::success(&ordinary.id, &json!({"subscriptionId": "1"})).unwrap(),
+            ),
+        );
+        assert!(older.ended());
+
+        let mut current = open_peer_socket(&listener, &gateway, expect, None);
+        authenticate_peer(&mut current);
+        let lookup = request(&mut current);
+        assert_eq!(lookup.method, product_method::GRANTS_SUBSCRIBE);
+        assert_eq!(lookup.params, json!({"requestLivePage": true}));
+        send(
+            &mut current,
+            OutgoingMessage::Response(
+                ResponseFrame::success(
+                    &lookup.id,
+                    &json!({"subscriptionId": "1", "livePage": true}),
+                )
+                .unwrap(),
+            ),
+        );
+        assert!(current.ended());
+    });
+
+    let connection = GatewayConnection::new(connect(&endpoint));
+    assert!(!connection.subscribe_grants(None, true).unwrap());
+    drop(connection);
+
+    let connection = GatewayConnection::new(connect(&endpoint));
+    assert!(connection.subscribe_grants(None, true).unwrap());
+    drop(connection);
+    thread.join().unwrap();
+}
+
+#[test]
+fn grant_live_page_negotiation_respects_local_disable_and_remote_refusal() {
+    let (remote, refused) = peer(|socket| {
+        let lookup = request(socket);
+        assert_eq!(lookup.params, json!({"requestLivePage": true}));
+        send(
+            socket,
+            OutgoingMessage::Response(ResponseFrame::failure(&lookup.id, "forbidden", "refused")),
+        );
+        assert!(socket.ended());
+    });
+    let connection = GatewayConnection::new(connect(&remote));
+    assert!(matches!(
+        connection.subscribe_grants(None, true),
+        Err(GatewayError::Subscription(
+            crate::read_only_sync::application::SubscriptionRefusal::Forbidden
+        ))
+    ));
+    drop(connection);
+    refused.join().unwrap();
+
+    let (remote, disabled) = peer(|socket| {
+        let ordinary = request(socket);
+        assert_eq!(ordinary.params, json!({}));
+        send(
+            socket,
+            OutgoingMessage::Response(
+                ResponseFrame::success(
+                    &ordinary.id,
+                    &json!({"subscriptionId": "1", "livePage": true}),
+                )
+                .unwrap(),
+            ),
+        );
+        assert!(socket.ended());
+    });
+    let connection = GatewayConnection::new(connect(&remote));
+    assert!(!connection.subscribe_grants(None, false).unwrap());
+    drop(connection);
+    disabled.join().unwrap();
 }

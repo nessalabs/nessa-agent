@@ -36,6 +36,22 @@ impl GrantLiveSchedule {
         self.selection.scope.stream().as_str() == conversation
     }
 
+    pub(in crate::retained) fn can_park(&self, selected: &GrantLiveSelection) -> bool {
+        self.selection.scope == selected.scope
+            && Arc::ptr_eq(&self.selection.lifetime, &selected.lifetime)
+            && !selected.lifetime.is_stopped()
+            && self
+                .worker
+                .as_ref()
+                .is_some_and(|worker| worker.accepted && worker.armed)
+    }
+
+    pub(in crate::retained) fn park_reply(&mut self, wait: Duration) {
+        if let Some(worker) = self.worker.as_mut() {
+            worker.park_reply(wait);
+        }
+    }
+
     pub(in crate::retained) fn retire(&mut self) {
         self.worker = None;
         self.retry_at_ms = None;
@@ -180,6 +196,7 @@ struct GrantLiveWorker {
     stop: Arc<ReadStop>,
     requests: SyncSender<PendingPage>,
     replies: Receiver<LiveReadEvent>,
+    parked_reply: Option<LiveReadEvent>,
     armed: bool,
     accepted: bool,
 }
@@ -236,9 +253,22 @@ impl GrantLiveWorker {
             stop,
             requests,
             replies,
+            parked_reply: None,
             armed: false,
             accepted: false,
         })
+    }
+
+    fn park_reply(&mut self, wait: Duration) {
+        if self.parked_reply.is_none() {
+            self.parked_reply = self.replies.recv_timeout(wait).ok();
+        }
+    }
+
+    fn take_reply(&mut self) -> Result<LiveReadEvent, TryRecvError> {
+        self.parked_reply
+            .take()
+            .map_or_else(|| self.replies.try_recv(), Ok)
     }
 
     pub(in crate::retained) fn tick(
@@ -250,7 +280,7 @@ impl GrantLiveWorker {
         if self.stop.is_stopped() || lifetime.is_stopped() {
             return Err(ReadFailure::Stopped);
         }
-        let advanced = match self.replies.try_recv() {
+        let advanced = match self.take_reply() {
             Ok(LiveReadEvent::Accepted) => {
                 self.accepted = true;
                 false

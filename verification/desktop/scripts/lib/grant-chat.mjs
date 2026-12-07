@@ -7,10 +7,14 @@ function samePeerKey(left, right) {
   )
 }
 
-export async function grantChat(
+export function grantChat(follower, grantor, id, enrolled, options) {
+  return grantChats(follower, grantor, [id], enrolled, options)
+}
+
+export async function grantChats(
   follower,
   grantor,
-  id,
+  ids,
   enrolled,
   { afterEnrollment, waitMs = 45_000 } = {},
 ) {
@@ -49,15 +53,17 @@ export async function grantChat(
       `the follower has no credential for the grantor (${found?.phase ?? "absent"})`,
     )
   }
-  await grantor.client.conversation.share(id, peer.credentialId, ["read"])
+  for (const id of ids)
+    await grantor.client.conversation.share(id, peer.credentialId, ["read"])
   await follower.peer.follow({
     peerKey: peer.peerKey,
-    conversations: [id],
+    conversations: ids,
     keepBytes: 268435456,
   })
   const listed = await waitFor(async () => {
     const { conversations } = await follower.conversation.list({})
-    return conversations.some((each) => each.conversationId === id) ? id : null
+    const held = new Set(conversations.map((row) => row.conversationId))
+    return ids.every((id) => held.has(id))
   }, waitMs)
   if (!listed) {
     const current = (await follower.peer.list()).items.find((item) =>

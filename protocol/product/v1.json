@@ -10502,10 +10502,27 @@
         "after": {
           "$ref": "#/$defs/GrantStreamCursor",
           "description": "The cursor of the last complete grant frame this client applied. No record behind it in the same incarnation is sent."
+        },
+        "requestLivePage": {
+          "type": "boolean",
+          "description": "Ask whether this native gateway offers desktop LivePage to this enrolled peer. Absent preserves the ordinary subscription reply."
         }
       },
       "required": [],
       "description": "Follow this receiver's grants. The reply comes after the first read, then grants.changed until grants.subscriptionEnded or grants.unsubscribe. One per connection."
+    },
+    "GrantsSubscribeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
+        "livePage": {
+          "type": "boolean",
+          "description": "When requested, whether the authenticated native peer can attempt desktop LivePage. The selected record binding still requires its own current admission."
+        }
+      },
+      "required": ["subscriptionId"],
+      "description": "The admitted grant subscription on this connection."
     },
     "GrantsPageParams": {
       "type": "object",

@@ -76,6 +76,7 @@ export async function chatLink(port, { rttMs, megabits }) {
       if (!online) for (const socket of sockets) socket.destroy()
     },
     count: () => connections,
+    active: () => sockets.size / 2,
     bytes: () => ({ ...bytes }),
     async close() {
       for (const socket of sockets) socket.destroy()

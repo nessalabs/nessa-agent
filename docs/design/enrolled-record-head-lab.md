@@ -205,11 +205,17 @@ A failure after an earlier commit leaves that commit in the cache. The next
 operation reads the durable position. The existing Direct and Relay selections
 still request an ordinary fixed-target Page.
 
-Desktop grant followers use Product by default. To opt one follower into
-the desktop pilot, set `native.desktopLiveRecord` on the follower and mount
-`native.recordCarrier` on the origin. An admitted conversation view can lease
-its exact retained scope while the same socket's window publication shows
-that conversation in the focused pane.
+A desktop with an existing native peer enrollment asks for LivePage support
+when it opens its authenticated Product grant subscription. By default the
+origin advertises its mounted carrier only to an enrolled peer credential.
+An older origin rejects the new option. The follower opens the ordinary
+grant subscription once on the same connection and keeps copying through
+Product until a later authenticated connection reports support.
+
+An admitted conversation view can lease its exact retained scope while the
+same socket's window publication shows that conversation in the focused
+pane. The follower still needs explicit acceptance for that exact binding
+before taking ownership of record delivery.
 
 The grant-control connection continues processing withdrawals while a worker
 receives a bounded live page. The existing cache writer applies the page with
@@ -218,7 +224,12 @@ wake to refresh the view. Product keeps copying until explicit LivePage
 acceptance. Leaving the focused pane withdraws its lease and resumes Product
 for that scope, even while the ordinary view subscription stays warm.
 
-For the development native app, select its ordinary fixed-target Page route. For desktop, clear the follower's `desktopLiveRecord` setting.
+Set `native.desktopLiveRecord` to `false` on the follower and restart to
+roll back desktop LivePage. Set `native.recordCarrier` to `false` on the origin
+and restart to turn off the carrier there. Omitting the origin flag allows
+LivePage only for enrolled peer gateways and leaves development Head and
+Page modes behind explicit `recordCarrier: true`. The development native
+app can select its ordinary fixed-target Page route independently.
 
 The production Chromium check uses two disposable direct-linked gateways. It
 waits for an accepted native arm, sends a unique follow-up into the focused
