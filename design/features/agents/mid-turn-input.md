@@ -136,3 +136,15 @@ own that no prompt answer ever ends. The statechart and model are
   each derived in a different place. One function (`injected_place` in the
   projection) now decides all three together: target and offset exactly
   while the message is injected.
+- Main CI, 2026-12-07 (third finding after the merge, so the loop stopped
+  and re-read the model): the conversation smoke expected a message sent
+  while a review was open to be steered, and chaos waited for an ending of
+  their own for messages that joined a turn. The product follows the model
+  in both: MIDTURN-002 sends nothing during a review (`queued`, then its own
+  turn), and MIDTURN-003 ends a joined message with its turn, which the view
+  records once on the turn (`injected` + `steeringTarget`). Structural cause:
+  every reader re-derived "has this message ended" and none followed the
+  joined turn. One reader rule now does (`messageEnded` in
+  scripts/mcp-test-server/evidence.mjs), used by chaos and stress, with
+  probes that fail if a stuck joined message reads as ended or a finished
+  one reads as stuck. The smoke asserts `queued` and the later own turn.

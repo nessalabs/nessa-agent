@@ -12,6 +12,23 @@
  */
 export const turnEnded = (status) => ["completed", "failed", "cancelled"].includes(status)
 
+/**
+ * The turn whose ending is `message`'s. A message steered into a running turn
+ * (`injected`) has no ending of its own: the turn it joined answers it, and
+ * its ending is that turn's (MIDTURN-003). Every other message answers itself.
+ * Undefined when the view no longer lists the turn it joined.
+ */
+export function answeringTurn(view, message) {
+  if (message.status !== "injected") return message
+  return view.messages.find((each) => each.executionId === message.steeringTarget)
+}
+
+/** Whether `message` has ended in `view`: its answering turn has ended. */
+export function messageEnded(view, message) {
+  const turn = answeringTurn(view, message)
+  return turn !== undefined && turnEnded(turn.status)
+}
+
 /** Parsed recorder lines, skipping any that are not JSON. */
 export function parseRecording(text) {
   return text

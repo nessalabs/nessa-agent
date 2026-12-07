@@ -86,7 +86,10 @@ import { parseArgs } from "node:util"
 
 import { readWithReviews } from "../../../scripts/conversation-smoke/reviews.mjs"
 import { startLocalGateway } from "../../../scripts/mcp-test-server/local-gateway.mjs"
-import { turnEnded } from "../../../scripts/mcp-test-server/evidence.mjs"
+import {
+  answeringTurn,
+  messageEnded,
+} from "../../../scripts/mcp-test-server/evidence.mjs"
 import {
   STRESS,
   stressScenario,
@@ -260,7 +263,7 @@ class Run {
 const textOf = (run, action) =>
   `${STRESS[action.ask]} c${action.slot} a${action.index} s${run.knobs.seed}`
 
-const ended = (turn) => turnEnded(turn.status)
+const ended = (view) => (message) => messageEnded(view, message)
 
 /** A seeded choice for one action, so the same list picks the same things. */
 const choose = (run, action, list) =>
@@ -349,7 +352,9 @@ const apply = {
     const view = await client.conversation.read(run.slots[action.slot])
     const ids =
       action.which === "running"
-        ? view.messages.filter((each) => !ended(each)).map((each) => each.executionId)
+        ? view.messages
+            .filter((each) => !ended(view)(each))
+            .map((each) => each.executionId)
         : view.pending.map((each) => each.executionId)
     if (!ids.length) return
     const id = choose(run, action, ids)
@@ -562,7 +567,7 @@ async function settle(run) {
             : client.conversation.cancel(targets[index], "settling the chaos check")
         ).catch((error) => log(`settle: answer ${id}: ${explain(error)}`))
       }
-      const running = view.messages.filter((each) => !ended(each))
+      const running = view.messages.filter((each) => !ended(view)(each))
       for (const turn of running) {
         if (STOPPED_ONLY.some((phrase) => turn.userText.includes(phrase))) {
           const target = executionTargets(view).find(
@@ -645,7 +650,7 @@ async function allEvents(client, conversationId, quietMs = 1_500) {
 async function check(run, { views, quiet }) {
   if (!quiet) {
     for (const [id, view] of views) {
-      const running = view.messages.filter((each) => !ended(each))
+      const running = view.messages.filter((each) => !ended(view)(each))
       if (
         !whole(view) ||
         running.length ||
@@ -706,6 +711,7 @@ async function check(run, { views, quiet }) {
     // keeps `turn.ended` for settlements.
     const settled = new Map()
     const cancelled = new Set()
+    const injected = new Set()
     for (const event of events) {
       if (!event.executionId) continue
       if (event.kind === "turn.ended")
@@ -715,16 +721,28 @@ async function check(run, { views, quiet }) {
         ])
       else if (event.kind === "state.changed" && event.status === "cancelled")
         cancelled.add(event.executionId)
+      else if (event.kind === "state.changed" && event.status === "injected")
+        injected.add(event.executionId)
     }
     const view = views.get(conversationId)
     for (const [executionId, entry] of run.sent) {
       if (entry.slot !== slot) continue
-      const end = settled.get(executionId) ?? []
+      const turn = view?.messages.find((each) => each.executionId === executionId)
+      const endOf =
+        turn?.status === "injected"
+          ? (answeringTurn(view, turn)?.executionId ?? turn.steeringTarget)
+          : executionId
+      const joinedUnread = !turn && injected.has(executionId) && !settled.has(executionId)
+      const end = settled.get(endOf) ?? []
       const outcome =
-        end[0] ?? (cancelled.has(executionId) ? "cancelled before settling" : "none")
+        end[0] ??
+        (cancelled.has(endOf)
+          ? "cancelled before settling"
+          : joinedUnread
+            ? "joined a turn the view no longer lists"
+            : "none")
       const key = `${entry.kind} ${entry.ask}: ${entry.taken ? (entry.removed ? "removed" : "taken") : entry.error ? "errored" : "unanswered"} → ${outcome}`
       outcomes.set(key, (outcomes.get(key) ?? 0) + 1)
-      const turn = view?.messages.find((each) => each.executionId === executionId)
       const said = `${JSON.stringify(entry.text)} (${executionId}${turn?.error ? `, ${turn.error}` : ""})`
       if (end.length > 1) run.fail(`${said} settled ${end.length} times: ${end}`)
       if (entry.taken && !entry.removed && outcome === "none") {
