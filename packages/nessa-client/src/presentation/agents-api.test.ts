@@ -4,9 +4,11 @@ import { createAgentsApi } from "./agents-api.js"
 
 const offered = {
   nativeHooks: { claude: "off", codex: "off" },
+  launchSources: [],
   agents: [
     {
       agent: "claude",
+      launchSource: "default",
       defaultModel: "claude-sonnet-5",
       models: [
         {
@@ -107,6 +109,7 @@ it("enforces the schema-owned configured-agent count for unique valid rows", asy
     request: vi.fn().mockResolvedValue({
       agents,
       nativeHooks: offered.nativeHooks,
+      launchSources: offered.launchSources,
     }),
   })
   expect((await api.list()).agents).toHaveLength(bounds.maxConfiguredAgents)

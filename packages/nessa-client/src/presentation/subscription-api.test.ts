@@ -596,6 +596,7 @@ describe("subscription API", () => {
     const catalog = {
       agents: [],
       nativeHooks: { claude: "off", codex: "on" },
+      launchSources: [],
     }
     wire.emit(ProductEvent.AgentsListed, { subscriptionId: "1", catalog })
     expect(handlers.catalog).toHaveBeenCalledExactlyOnceWith(catalog)
