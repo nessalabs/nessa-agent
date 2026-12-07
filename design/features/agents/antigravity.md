@@ -61,6 +61,6 @@ the first commit; seams push their own branches, the lead merges.
 
 | Seam | Owns | Delivers |
 | --- | --- | --- |
-| Wire (lead) | `nessa-sdk` `acp/vendors/antigravity/`, `data/models.json` | `VendorWire` for Antigravity: initialize check, config options for model, thinking level and mode, approval modes, errors (`-32000` signed out, `429` limit), tier read from `session/new`; catalog models under provider `google` |
+| Wire (lead) | `nessa-sdk` `acp/vendors/antigravity/`, `data/models.json` | `VendorWire` for Antigravity: initialize check, config options for model, thinking level and mode, approval modes, errors (`-32000` signed out, `429` limit), tier read from `session/new`; catalog models under provider `gemini` |
 | Launch | `nessa-agent-install` pins, `scripts/agents/*`, composition, gateway sign-in, scripted agent, stress and golden capture | agy 1.5.25 pinned per platform (archive holds `antigravity`), installed launch `agy acp`, terminal sign-in `agy acp --login`, mock launch with `mock-agy`, scripted agent `antigravity` from the recorded frames, `mcp-clients.json` entry, stress `providerConversation` for Antigravity, golden capture |
-| Desktop | `src/`, `protocol/defaults/agents-described*.json` | Antigravity in setup, model picker (provider `google`), Settings; generic mark unless a published one may be used; plan name and upgrade link where agent settings show the account; screenshots |
+| Desktop | `src/`, `protocol/defaults/agents-described*.json` | Antigravity in setup, model picker (provider `gemini`), Settings; generic mark unless a published one may be used; plan name and upgrade link where agent settings show the account; screenshots |

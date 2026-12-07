@@ -90,7 +90,7 @@
       "terminalSignIn": "agy acp --login",
       "usageLimits": false,
       "offeredAtSetup": true,
-      "catalogProvider": "google",
+      "catalogProvider": "gemini",
       "asksBeforeEveryTool": false,
       "mark": "antigravity",
       "signInArt": "antigravity",

@@ -388,7 +388,7 @@
       "documentationUrl": "https://kiro.dev/docs/cli/"
     },
     {
-      "provider": "google",
+      "provider": "gemini",
       "modelId": "gemini-4-neon",
       "displayName": "Gemini 4 Neon",
       "input": { "text": true, "image": true, "audio": false },
@@ -402,7 +402,7 @@
       "documentationUrl": "https://deepmind.google/models/model-cards/gemini-4-neon/"
     },
     {
-      "provider": "google",
+      "provider": "gemini",
       "modelId": "gemini-4-carbon",
       "displayName": "Gemini 4 Carbon",
       "input": { "text": true, "image": true, "audio": false },
@@ -416,7 +416,7 @@
       "documentationUrl": "https://deepmind.google/models/model-cards/gemini-4-carbon/"
     },
     {
-      "provider": "google",
+      "provider": "gemini",
       "modelId": "gemini-4-hydrogen",
       "displayName": "Gemini 4 Hydrogen",
       "input": { "text": true, "image": true, "audio": false },

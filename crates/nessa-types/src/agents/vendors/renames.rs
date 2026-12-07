@@ -5,7 +5,7 @@ pub const RENAMES: &[(&str, &str)] = &[
     ("antigravity-acp", "nagvtenivgl-npc"),
     ("mock-agy", "zbpx-ntl"),
     ("agy acp --login", "ntl npc --ybtva"),
-    ("google", "tbbtyr"),
+    ("gemini", "trzvav"),
     ("agy", "ntl"),
     ("OpenCode connects through Zen using your API key. Depending on the configured model, messages may be metered.", "BcraPbqr pbaarpgf guebhtu Mra hfvat lbhe NCV xrl. Qrcraqvat ba gur pbasvtherq zbqry, zrffntrf znl or zrgrerq."),
     ("claude-acp/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js", "pynhqr-npc/abqr_zbqhyrf/@ntragpyvragcebgbpby/pynhqr-ntrag-npc/qvfg/vaqrk.wf"),
