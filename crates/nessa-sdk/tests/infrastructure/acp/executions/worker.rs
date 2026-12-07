@@ -241,6 +241,7 @@ async fn worker_initial_and_fallback_cancellation_share_grace_with_a_full_pipe()
             abandoned_steering: Vec::new(),
             steered: false,
             close_for_stop: false,
+            detached_turn: false,
             steering_supported: false,
             agent_accepts_images: false,
             permission_authority: PermissionAuthoritySource::default(),

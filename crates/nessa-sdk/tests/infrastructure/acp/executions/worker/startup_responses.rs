@@ -171,6 +171,7 @@ async fn nested_startup_response_writes_observe_remaining_rpc_deadline() {
                     abandoned_steering: Vec::new(),
                     steered: false,
                     close_for_stop: false,
+                    detached_turn: false,
                     steering_supported: false,
                     agent_accepts_images: false,
                     permission_authority: PermissionAuthoritySource::default(),

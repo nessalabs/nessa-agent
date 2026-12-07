@@ -313,6 +313,7 @@ async fn worker_with_ready_frames_boundary(
             abandoned_steering: Vec::new(),
             steered: false,
             close_for_stop: false,
+            detached_turn: false,
             steering_supported: true,
             agent_accepts_images: false,
             permission_authority: PermissionAuthoritySource::default(),

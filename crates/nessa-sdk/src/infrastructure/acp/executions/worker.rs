@@ -496,6 +496,10 @@ struct Worker<P> {
     /// Stop chose to close the agent rather than cancel: the drive loop ends
     /// after the command, and the running turn ends cancelled.
     close_for_stop: bool,
+    /// The agent started a turn of its own for a steer while this runtime
+    /// still holds one: the agent has ended the held turn, and what it writes
+    /// now is the detached turn's, shown in no turn (MIDTURN-004).
+    detached_turn: bool,
     steering_supported: bool,
     /// The connected agent advertised `promptCapabilities.image` at initialize.
     /// Whether an image can actually be delivered also needs a byte source, so
@@ -647,6 +651,7 @@ pub(in crate::infrastructure::acp) async fn run<P: AcpProfile>(
         abandoned_steering: Vec::new(),
         steered: false,
         close_for_stop: false,
+        detached_turn: false,
         steering_supported: false,
         agent_accepts_images: false,
         operation_capabilities,
@@ -2769,7 +2774,10 @@ impl<P: AcpProfile> Worker<P> {
                 Ok(outcome) => {
                     let _ = pending.reply.send(Ok(outcome));
                 }
-                Err(AgentError::SteeringUnconfirmed) => self.end_unconfirmed(pending),
+                Err(AgentError::SteeringUnconfirmed) => {
+                    self.detached_turn = joined_live;
+                    self.end_unconfirmed(pending);
+                }
                 Err(error) => {
                     let _ = pending.reply.send(Err(ProviderOperationFailure::new(
                         AgentError::SteeringUnconfirmed,
@@ -2997,7 +3005,10 @@ impl<P: AcpProfile> Worker<P> {
                 // A stopped turn's updates have no prompt id. While a stop is
                 // unresolved, or its grace has expired and the late reply has
                 // not arrived, they are dropped so they cannot fail the worker.
-                if !self.stopped_prompts.is_empty() || !self.expired_stops.is_empty() {
+                if !self.stopped_prompts.is_empty()
+                    || !self.expired_stops.is_empty()
+                    || self.detached_turn
+                {
                     return Ok(());
                 }
                 if self.active.is_none() {

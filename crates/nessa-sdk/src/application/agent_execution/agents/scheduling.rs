@@ -1742,6 +1742,10 @@ impl Agent {
                 }
             }
         };
+        let outcome = match outcome {
+            Err(error) if activated => Err(handed_over(error)),
+            outcome => outcome,
+        };
         // Nonconsumption changes the owner: B must admit its own new turn
         // before any queue receipt, queue effect, or queue-admission audit.
         let outcome = match outcome {
@@ -2838,3 +2842,15 @@ impl Agent {
 #[cfg(test)]
 #[path = "../../../../tests/application/agent_execution/agents/scheduling.rs"]
 mod tests;
+
+/// How a steer that was handed to the provider ended in error. `Closed`, a
+/// stop that raced the reply, is the one error the host offers again; the
+/// agent may already hold the message, so it ends unconfirmed and is never
+/// sent again (MIDTURN-007). Every other error keeps its own evidence.
+fn handed_over(error: AgentError) -> AgentError {
+    if error == AgentError::Closed {
+        AgentError::SteeringUnconfirmed
+    } else {
+        error
+    }
+}

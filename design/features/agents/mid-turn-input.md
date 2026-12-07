@@ -106,3 +106,15 @@ own that no prompt answer ever ends. The statechart and model are
   agent" with no Send again. Left as is: a mid-turn message that falls back
   to the queue does not pick up waiting notes; Kiro and OpenCode advertise
   no steering, so their cancel answer is unchecked until they do.
+- Code review round 2 (independent, 2026-12-07): the worker side held; one
+  structural gap above it: whether a steer reached the agent was known only
+  inside the worker, while resumption, the stop path and the service's
+  "offer again" rule decided re-sending from the error alone. Now a message
+  steered into a running turn that never ran as a turn of its own is never
+  owed by resumption, and a steer handed to the provider that ends `Closed`
+  (a stop that raced its reply) ends `steering_unconfirmed`. Output Codex
+  writes for a turn it started itself while a turn is held is dropped.
+  Accepted: a steer that fell back to the queue and was cut off by a restart
+  before it ran is not resumed (the person sees it as not sent), and a
+  message typed in the instant between Stop and the window learning of it
+  may be refused once as closed.

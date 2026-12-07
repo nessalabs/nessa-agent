@@ -467,6 +467,12 @@ async fn started_new_turn_while_a_turn_runs_leaves_that_turn_running() {
         .unwrap();
     assert_eq!(active.await.unwrap(), Ok(ExecutionOutcome::Cancelled));
     assert_gone(&root, "pid");
+    let detached = ExecutionUpdate::Message(MessageChunk::text("detached:detached"));
+    while let Ok(Ok(Some(event))) =
+        timeout(Duration::from_millis(200), opened.events.next()).await
+    {
+        assert_ne!(event.into_update(), detached, "the detached turn's output was shown");
+    }
 }
 
 /// A message typed while the agent waits on a review, or after Stop, is the

@@ -882,6 +882,7 @@ while True:
             result(msg["id"], {"outcome": "promptRequired", "reason": "unverified"})
         elif mode == "steering-detached":
             result(msg["id"], {"outcome": "startedNewTurn"})
+            text("detached:" + prompt_text(msg["params"]["prompt"]))
         elif mode == "steering-wrong-id":
             result(msg["id"] + 1, {"outcome": "injected"})
         elif mode == "steering-error":

@@ -15,7 +15,7 @@ import {
 export const plan = {
   knob: "steers",
   default: 1,
-  what: "messages typed into a running turn, then Stop: the turn reads the message, nothing of it runs after Stop, and the next message is answered",
+  what: "messages typed into a running turn, then Stop: on Claude and Codex the turn reads the message, nothing of it runs after Stop, no turn the agent started itself is shown, and the next message is answered",
   after: 372,
 }
 
@@ -43,10 +43,9 @@ export default async function steerStep(run, step, failures) {
   const box = dock(run.page).locator("textarea")
   await box.fill(steer)
   await box.press("Enter")
-  if (STEERS.has(run.stack.agent)) {
-    if (!(await shows(run.page, `Steered: ${steer}`)))
-      failures.push(`the running turn did not read ${JSON.stringify(steer)}`)
-  }
+  const steers = STEERS.has(run.stack.agent)
+  if (steers && !(await shows(run.page, `Steered: ${steer}`)))
+    failures.push(`the running turn did not read ${JSON.stringify(steer)}`)
   await dock(run.page)
     .getByRole(...composerControls.stop)
     .click({ timeout: 10_000 })
@@ -57,4 +56,8 @@ export default async function steerStep(run, step, failures) {
   await expectShown(run.page, `${SAYS.echo}${next}`, failures)
   if ((await pageText(run.page)).includes("After Stop:"))
     failures.push(`a message sent into a stopped turn ran after Stop: ${steer}`)
+  if ((await pageText(run.page)).includes("Detached:"))
+    failures.push(`a turn the agent started on its own was shown: ${steer}`)
+  if (!steers && !(await shows(run.page, steer)))
+    failures.push(`${JSON.stringify(steer)} typed mid-turn is not shown`)
 }
