@@ -124,6 +124,7 @@ import {
   ScriptedUsageLimitError,
 } from "./scripted-scenario.mjs"
 import { SERVER } from "./local-gateway.mjs"
+import { CHILD_OUTLIVES_INPUT } from "./scenarios/stress.mjs"
 import { callModel, codexConfigFile, modelEndpoint, print } from "./scripted-model.mjs"
 
 /** How long an MCP request waits for its stand-in's answer. */
@@ -808,6 +809,8 @@ async function scenarioTurn({ sessionId, prompt: blocks }) {
   // servers, so a turn needs one only when a step calls it (`callTool`).
   if (session.prompt) throw new Error(`session ${sessionId} is already in a prompt`)
   const text = promptText(blocks)
+  if (text.includes(CHILD_OUTLIVES_INPUT))
+    spawn("sleep", ["600"], { stdio: "ignore" }).unref()
   const matched = turnFor(scenario, text, blocks)
   if (!matched) throw new Error("the scenario does not answer this prompt")
   const state = { cancelled: false, waiters: [] }

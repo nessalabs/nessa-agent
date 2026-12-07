@@ -35,3 +35,48 @@ pub enum AccountUseDecision {
 pub trait AgentAccountPolicyEvaluator: Send + Sync {
     fn may_use(&self, chat_owner: &OwnerRef, facts: &AccountUseFacts) -> AccountUseDecision;
 }
+
+/// What a person asks to do to one account through `agentAccount.*`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccountManagement {
+    /// Add it, as its owner.
+    Add,
+    /// List it.
+    See,
+    /// Change its label.
+    Rename,
+    /// Make it their own default for its agent.
+    Choose,
+}
+
+impl AccountManagement {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Add => "add",
+            Self::See => "see",
+            Self::Rename => "rename",
+            Self::Choose => "choose",
+        }
+    }
+}
+
+/// The caller as the management policy reads it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountCaller {
+    pub principal: PrincipalId,
+    /// `admin` or `member`.
+    pub role: String,
+    pub active: bool,
+    /// The credential the caller came on, for the change records.
+    pub surface: String,
+}
+
+/// May `caller` do `what` to the account `facts` describe?
+pub trait AgentAccountManagementPolicyEvaluator: Send + Sync {
+    fn may_manage(
+        &self,
+        caller: &AccountCaller,
+        what: AccountManagement,
+        facts: &AccountUseFacts,
+    ) -> AccountUseDecision;
+}

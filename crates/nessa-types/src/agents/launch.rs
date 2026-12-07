@@ -3,12 +3,13 @@
 //!
 //! ```text
 //! LaunchIdentity { agent, account, model } + LaunchSource ──▶ one provider builder
-//! OpeningGate(identity, purpose) ──▶ admitted | refused, before any process starts
+//! OpeningGate(identity, purpose) ──▶ lease | refused, before each process starts
+//! lease.spawned(group) ──▶ the held child runs ──▶ process ends ──▶ lease dropped
 //! ```
 //!
-//! The provider builder is the only reader of these values; the accounts
-//! work fills `account` and the gate, which in this refactor are the default
-//! account and a gate that admits everything.
+//! The provider builder is the only reader of these values. The account
+//! registry is the gate: each process an opening starts is admitted on its
+//! own, and the lease it gets is held for as long as that process runs.
 
 use super::AgentId;
 
@@ -87,23 +88,47 @@ pub struct OpeningRefusal {
     pub code: &'static str,
 }
 
-/// Decides, before any process starts, whether a launch may open.
+/// One admitted process, held from just before it starts until it ends.
+///
+/// Dropping it says the process has ended: its lease and its record go.
+pub trait OpeningLease: Send + Sync {
+    /// The started child's process group, while the child is still held:
+    /// it runs nothing until this returns. A refusal ends the child unrun.
+    fn spawned(&mut self, group: u32) -> Result<(), OpeningRefusal>;
+}
+
+/// Decides, before each process starts, whether a launch may open it.
 pub trait OpeningGate: Send + Sync {
-    /// Admit or refuse `identity` opening for `purpose`.
+    /// Admit or refuse one process of `identity` opening for `purpose`.
     fn admit(
         &self,
         identity: &LaunchIdentity,
         purpose: OpeningPurpose,
-    ) -> Result<(), OpeningRefusal>;
+    ) -> Result<Box<dyn OpeningLease>, OpeningRefusal>;
 }
 
-/// The gate of this refactor: it admits every opening.
+/// A gate that admits every opening and records nothing: for launches that
+/// touch no account, and for tests.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct AdmitAll;
 
-impl OpeningGate for AdmitAll {
-    fn admit(&self, _: &LaunchIdentity, _: OpeningPurpose) -> Result<(), OpeningRefusal> {
+/// The lease [`AdmitAll`] hands out.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Unrecorded;
+
+impl OpeningLease for Unrecorded {
+    fn spawned(&mut self, _: u32) -> Result<(), OpeningRefusal> {
         Ok(())
+    }
+}
+
+impl OpeningGate for AdmitAll {
+    fn admit(
+        &self,
+        _: &LaunchIdentity,
+        _: OpeningPurpose,
+    ) -> Result<Box<dyn OpeningLease>, OpeningRefusal> {
+        Ok(Box::new(Unrecorded))
     }
 }
 

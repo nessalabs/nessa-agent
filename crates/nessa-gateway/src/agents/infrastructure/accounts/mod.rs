@@ -19,5 +19,12 @@ pub fn open(path: &Path) -> Result<Connection, OpenError> {
     nessa_local_database::open(path, &Schema::new(include_str!("schema.sql"))?)
 }
 
+mod cedar;
+pub use cedar::CedarAgentAccountPolicy;
+mod registry;
+pub use registry::{
+    DiskAccountFolders, RandomAccountIds, SqliteAgentAccounts, SystemProcessGroups,
+};
+
 #[cfg(test)]
 mod tests;

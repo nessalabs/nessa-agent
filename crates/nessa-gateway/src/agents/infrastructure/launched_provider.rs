@@ -4,9 +4,12 @@
 //!
 //! ```text
 //! LaunchIdentity + BindingRequest ──bind──▶ binding (identity, capabilities, context)
-//! open / delete ──▶ OpeningGate::admit(identity, purpose)
-//!               ──▶ kept credential? read it ──▶ bind again with it ──▶ start
+//! open / delete ──▶ kept credential? read it ──▶ bind again with it
+//!               ──▶ each process: OpeningGate::admit(identity, purpose) ──▶ lease ──▶ start
 //! ```
+//!
+//! The binding asks the gate before every local process it starts, and the
+//! process holds the lease it was given until it ends.
 //!
 //! An agent whose descriptor names no kept credential variable starts the
 //! binding built once. One that names some has every start read the
@@ -25,6 +28,7 @@ use std::{
     time::Duration,
 };
 
+use nessa_sdk::application::agent_execution::providers::ProcessAdmission;
 use nessa_sdk::{
     application::agent_execution::{
         agents::AgentError,
@@ -42,7 +46,9 @@ use nessa_sdk::{
     },
     infrastructure::acp::vendors::{bind, BindingRequest, Bound},
 };
-use nessa_types::agents::launch::{LaunchIdentity, OpeningGate, OpeningPurpose, OpeningRefusal};
+use nessa_types::agents::launch::{
+    LaunchIdentity, OpeningGate, OpeningLease, OpeningPurpose, OpeningRefusal,
+};
 
 use crate::agents::application::{
     AgentCredentialFailure, AgentCredentialKind, AgentCredentialSource, LaunchLease,
@@ -56,7 +62,6 @@ const CREDENTIAL_READ_DEADLINE: Duration = Duration::from_secs(3);
 #[derive(Clone)]
 pub struct LaunchedProvider {
     identity: LaunchIdentity,
-    gate: Arc<dyn OpeningGate>,
     request: BindingRequest,
     credentials: Option<Arc<dyn AgentCredentialSource>>,
     built: Arc<dyn AgentProvider>,
@@ -75,6 +80,8 @@ pub struct Launch {
 
 impl LaunchedProvider {
     /// Bind `identity.agent` from `request` without starting a process.
+    /// Every process the binding starts is admitted by `gate` under
+    /// `identity`, whatever admission `request` carries.
     ///
     /// `credentials` is the store an agent with a kept credential reads at
     /// each start; it is ignored for an agent whose descriptor names no kept
@@ -90,6 +97,11 @@ impl LaunchedProvider {
         request: BindingRequest,
         credentials: Option<Arc<dyn AgentCredentialSource>>,
     ) -> Result<Launch, AgentError> {
+        let mut request = request;
+        request.admission = Some(Arc::new(GateAdmission {
+            gate,
+            identity: identity.clone(),
+        }));
         let credentials =
             credentials.filter(|_| !identity.agent.descriptor().kept_environment().is_empty());
         let Bound {
@@ -100,7 +112,6 @@ impl LaunchedProvider {
         Ok(Launch {
             provider: Arc::new(Self {
                 identity,
-                gate,
                 request,
                 credentials,
                 built: provider,
@@ -114,14 +125,6 @@ impl LaunchedProvider {
     /// The identity every opening of this provider is admitted under.
     pub fn launch_identity(&self) -> &LaunchIdentity {
         &self.identity
-    }
-
-    fn admit(&self, purpose: OpeningPurpose) -> Result<(), AgentError> {
-        self.gate
-            .admit(&self.identity, purpose)
-            .map_err(|OpeningRefusal { code }| {
-                AgentError::Configuration(format!("opening refused: {code}"))
-            })
     }
 
     /// A binding launched with the credential current now, configured as
@@ -161,7 +164,6 @@ impl LaunchedProvider {
     }
 
     async fn deleter(&self) -> Result<Arc<dyn ProviderSessionDeleter>, AgentError> {
-        self.admit(OpeningPurpose::Delete)?;
         let Some(credentials) = &self.credentials else {
             return Ok(self.deleter.clone());
         };
@@ -246,7 +248,7 @@ impl AgentProvider for LaunchedProvider {
     fn traces(&self) -> Option<Arc<LocalTraceStore>> {
         self.built.traces()
     }
-    /// Admits the opening, then starts the binding. A kept credential is read
+    /// Starts the binding, which admits each process it spawns. A kept credential is read
     /// for this start: what the process starts with is the one fact a share's
     /// use is asked about while it runs, and a later change of the stored
     /// credential applies from the next start. The launch record's lease
@@ -254,8 +256,6 @@ impl AgentProvider for LaunchedProvider {
     /// process: when it ends, the record is retired.
     fn open(&self, request: ProviderOpenRequest) -> ProviderOpenFuture<'_> {
         Box::pin(async move {
-            self.admit(OpeningPurpose::Turn)
-                .map_err(ProviderOpenError::no_resources)?;
             let Some(credentials) = &self.credentials else {
                 return self.built.open(request).await;
             };
@@ -279,6 +279,19 @@ impl AgentProvider for LaunchedProvider {
     /// is the plain one its host starts.
     fn on_host(&self, host: Arc<dyn HarnessHost>) -> Result<Arc<dyn AgentProvider>, AgentError> {
         self.built.on_host(host)
+    }
+}
+
+/// The gate, asked for one launch identity: what a binding calls before
+/// each process it starts.
+struct GateAdmission {
+    gate: Arc<dyn OpeningGate>,
+    identity: LaunchIdentity,
+}
+
+impl ProcessAdmission for GateAdmission {
+    fn admit(&self, purpose: OpeningPurpose) -> Result<Box<dyn OpeningLease>, OpeningRefusal> {
+        self.gate.admit(&self.identity, purpose)
     }
 }
 

@@ -3297,13 +3297,17 @@ export type AgentAccountSignIn =
   (typeof AgentAccountSignIn)[keyof typeof AgentAccountSignIn]
 /** One agent account on this gateway. default is the sign-in the agent finds on its own and is shared; every other account belongs to the person who added it, and only that person's own chats run on it. */
 export interface AgentAccount {
+  /** The account's id. */
   id: AgentAccountId
   /** The agent, as agents.describe names it. */
   agent: string
   /** What the person calls the account, unique per agent and person; trimmed, no control characters. */
   label: string
+  /** What the account is. */
   kind: AgentAccountKind
+  /** Whether it takes new chats or is being removed. */
   state: AgentAccountState
+  /** Whether the agent says this account is signed in. */
   signIn: AgentAccountSignIn
   /** When the account's login expires, in Unix milliseconds, when the agent's status check says. */
   loginExpiresAt?: number
@@ -3317,7 +3321,7 @@ export interface AgentAccountListResult {
   /** The accounts. */
   accounts: AgentAccount[]
 }
-/** Add an account for an agent. The kind must be one the agent's descriptor lists, other than default. A folder account's folder is made before its row commits. */
+/** Add an account for an agent. The kind must be one the agent's descriptor lists, other than default. A folder account's folder is made before its row commits. A retry with the same requestId answers the account the first attempt made; the same requestId for another agent, label or kind is refused invalid_request. Refused label_taken when the caller already has that label for the agent, account_limit_reached when the caller already has as many accounts as one person may add, and account_store_unavailable when the store or the folder could not be written. */
 export interface AgentAccountAddParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -3327,7 +3331,7 @@ export interface AgentAccountAddParams {
   label: string
   kind: AgentAccountKind
 }
-/** Rename an account, including default, at the revision the person saw. Refused when the revision moved or the label is taken. */
+/** Rename an account, including default, at the revision the person saw. Refused when the revision moved or the label is taken. Only default and the caller's own accounts can be named; any other is refused account_not_found. A moved revision is refused revision_conflict, a taken label label_taken. */
 export interface AgentAccountRenameParams {
   id: AgentAccountId
   /** The agent, as agents.describe names it. */
@@ -3377,7 +3381,7 @@ export interface AgentAccountSetKeyParams {
   /** Moves on every committed change of the account. */
   expectedRevision: number
 }
-/** Make an active account the calling person's default for its agent: their new chats on that agent start on it. Cleared when the account is marked removing. */
+/** Make an active account the calling person's default for its agent: their new chats on that agent start on it. Cleared when the account is marked removing. Only default and the caller's own accounts can be named; any other is refused account_not_found, and an account being removed account_not_active. */
 export interface AgentAccountSetDefaultParams {
   id: AgentAccountId
   /** The agent, as agents.describe names it. */
@@ -7789,7 +7793,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 277,
+  maxReadyMethods: 281,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -8079,6 +8083,10 @@ export const ProductMethod = {
   ArtifactUnpublish: "artifact.unpublish",
   AttachmentBegin: "attachment.begin",
   AttachmentWrite: "attachment.write",
+  AgentAccountList: "agentAccount.list",
+  AgentAccountAdd: "agentAccount.add",
+  AgentAccountRename: "agentAccount.rename",
+  AgentAccountSetDefault: "agentAccount.setDefault",
   AgentsList: "agents.list",
   AgentsDescribe: "agents.describe",
   AgentsApplyLaunchSources: "agents.applyLaunchSources",
@@ -8379,6 +8387,10 @@ export const productReadyMethods = [
   "artifact.unpublish",
   "attachment.begin",
   "attachment.write",
+  "agentAccount.list",
+  "agentAccount.add",
+  "agentAccount.rename",
+  "agentAccount.setDefault",
   "agents.list",
   "agents.describe",
   "agents.applyLaunchSources",
@@ -8660,6 +8672,10 @@ export const productMethodGrants = {
   "artifact.unpublish": "conversation.write",
   "attachment.begin": "conversation.write",
   "attachment.write": "conversation.write",
+  "agentAccount.list": "server.read",
+  "agentAccount.add": "conversation.write",
+  "agentAccount.rename": "conversation.write",
+  "agentAccount.setDefault": "conversation.write",
   "agents.list": "server.read",
   "agents.describe": "server.read",
   "agents.applyLaunchSources": "credential.manage",

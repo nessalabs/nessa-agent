@@ -727,6 +727,7 @@ pub(super) fn providers(
     telemetry: nessa_telemetry::Telemetry,
     agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
     team_homes: Option<PathBuf>,
+    gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
 ) -> Result<ConfiguredAgents, RunError> {
     let configured: HashSet<_> = config
         .agents()
@@ -767,7 +768,7 @@ pub(super) fn providers(
         telemetry,
         agent_clock,
         team_homes,
-        gate: Arc::new(nessa_types::agents::launch::AdmitAll),
+        gate,
         started_sources: started_sources.clone(),
     };
     for (agent, runtime) in config.agents() {
@@ -1639,6 +1640,7 @@ pub(super) mod build {
                 approval_mode,
                 native_hooks: dependencies.native_hooks.switch(agent),
                 state_directory,
+                admission: None,
             },
             (started == StartedSource::Default).then(|| dependencies.credentials.clone()),
         )

@@ -19,7 +19,8 @@ pub mod opencode;
 use crate::application::agent_execution::agents::AgentError;
 use crate::application::agent_execution::executions::ExecutionAudit;
 use crate::application::agent_execution::providers::{
-    AgentProvider, ApprovalMode, ApprovalModeChoice, NativeHooksSwitch, ProviderSessionDeleter,
+    AgentProvider, ApprovalMode, ApprovalModeChoice, NativeHooksSwitch, ProcessAdmission,
+    ProviderSessionDeleter,
 };
 use crate::domain::agent_execution::leases::SandboxProfiles;
 use crate::domain::agent_execution::prompts::SystemPrompt;
@@ -56,6 +57,9 @@ pub struct BindingRequest {
     /// creates: `<gateway directory>/<agent name>`. An agent that keeps
     /// sessions or state outside its process home keeps them here.
     pub state_directory: PathBuf,
+    /// Who admits each local process the binding starts; `None` starts them
+    /// unadmitted, for launches that touch no account.
+    pub admission: Option<Arc<dyn ProcessAdmission>>,
 }
 
 /// A built binding: the provider that runs the agent, the way the agent
@@ -181,9 +185,11 @@ fn bind_with<V: VendorWire>(request: BindingRequest) -> Result<Bound, AgentError
         approval_mode,
         native_hooks,
         state_directory,
+        admission,
     } = request;
     let mut binding = AcpBinding::<V>::new(config, &model, limits, audit)?
         .with_state_directory(state_directory)
+        .with_admission(admission)
         .with_approval_mode(approval_mode)?;
     if V::TAKES_INSTRUCTIONS {
         binding = binding.with_native_hooks(native_hooks);
