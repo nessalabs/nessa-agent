@@ -1,11 +1,11 @@
 //! Derives live-route demand from the existing view and window owners.
+//! A warm subscription outlives pane focus. Window publication releases the
+//! lease even while the view awaits a socket write.
 use crate::conversation::application::WindowFocus;
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_protocol::conversation::domain::ConversationId;
 use tokio::sync::watch;
 
-// A warm subscription can outlive what the window draws, and a blocked view
-// send must not hold a lease for an already closed pane.
 pub(super) async fn follow_visible_route<Lease: Send + 'static>(
     conversation: ConversationId,
     focus: WindowFocus,

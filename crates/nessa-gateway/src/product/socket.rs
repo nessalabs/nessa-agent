@@ -1244,8 +1244,6 @@ async fn serve_authenticated<S>(
     // The socket's one event numbering, continued by its subscription frames
     // and its review notices in the order the writer sends them.
     let sequence = Arc::new(EventSequence::default());
-    // This connection's place for its window (`workspace.publish`), withdrawn
-    // when the socket goes and this is dropped.
     let (window, window_commands) = match state.conversation.service.as_ref() {
         Some(conversations) => {
             let (slot, commands) = conversations.workspace_windows().open(

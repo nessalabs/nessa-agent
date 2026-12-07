@@ -217,7 +217,6 @@ fn an_old_focus_loses_its_lease_before_the_observer_runs() {
         .hold(&previous, || Some(Notice(retired.clone())))
         .unwrap();
 
-    // Neither the observer nor its registration handle has gone away.
     other_slot.publish(B, 1, Some(shown.clone()));
     let other_focus = other_slot.focus();
     let retired_other = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -228,7 +227,10 @@ fn an_old_focus_loses_its_lease_before_the_observer_runs() {
         .unwrap();
 
     slot.publish(A, 2, None);
-    assert!(retired.load(Ordering::SeqCst));
+    assert!(
+        retired.load(Ordering::SeqCst),
+        "the published close released the lease before the observer or handle dropped"
+    );
     assert!(!retired_other.load(Ordering::SeqCst));
     slot.publish(A, 3, Some(shown.clone()));
     let current = focus.current().unwrap();

@@ -283,7 +283,6 @@ impl WorkspaceWindows {
     }
 }
 
-// A window's latest revision is its one publication across connections.
 fn latest_windows(owned: &BTreeMap<u64, Publication>) -> HashMap<&str, (u64, &Said, &Publication)> {
     let mut latest: HashMap<&str, (u64, &Said, &Publication)> = HashMap::new();
     for (&slot, publication) in owned {
@@ -410,6 +409,8 @@ impl WindowFocus {
     /// Installs the view's lease only for the current focus generation. This
     /// slot drops the lease during focus publication, before a close or a
     /// replacement becomes visible. The registration may outlive the lease.
+    /// Its destructor may finish an admitted local commit and must not call
+    /// into the window registry.
     pub fn hold<Lease: Send + 'static>(
         &self,
         focus: &FocusedConversation,
@@ -495,8 +496,6 @@ impl WindowSlot {
         let same_window = publication.said.as_ref().is_some_and(|said| said.id == id);
         if !same_window || focused(publication.window.as_deref()) != focused(window.as_ref()) {
             publication.focus_generation = at;
-            // Dropping the hold may let an already admitted local commit
-            // finish. That commit does not acquire the window registry.
             publication.focus_holds.clear();
         }
         publication.said = Some(Said {

@@ -970,7 +970,6 @@ pub(super) async fn run(mut run: Run) {
     };
     let (routes, mut route) = watch::channel(None);
     tokio::join!(stream(run, Some(routes)), async {
-        // A successful retained read supplies the first route.
         if route.wait_for(Option::is_some).await.is_err() {
             return;
         }
