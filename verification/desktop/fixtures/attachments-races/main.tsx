@@ -603,6 +603,7 @@ function showScope(
                 catalog: {
                   agents: [],
                   nativeHooks: { claude: "off", codex: "off" },
+                  launchSources: [],
                 },
                 chosenAgent: undefined,
               })

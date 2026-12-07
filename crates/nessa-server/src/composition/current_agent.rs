@@ -107,6 +107,7 @@ pub(super) struct CurrentAgentResolverInput {
     pub(super) clock: Arc<dyn Clock>,
     pub(super) images: Arc<dyn UserImageSource>,
     pub(super) native_hooks: Arc<crate::agents::infrastructure::NativeHooksPreferences>,
+    pub(super) started_sources: Arc<super::agent::StartedSources>,
     pub(super) permission_memory: Arc<crate::conversation::infrastructure::PermissionMemory>,
     pub(super) warm_up: CurrentKeyedWarmUp,
     /// Where OpenCode's execution audit is also told as turn spans.
@@ -146,6 +147,7 @@ impl CurrentAgentResolver {
                 agent_clock: input.agent_clock,
                 team_homes: input.team_homes,
                 gate: Arc::new(nessa_types::agents::launch::AdmitAll),
+                started_sources: input.started_sources,
             },
             warm_up: input.warm_up,
             warm_up_resolving: Arc::new(AtomicUsize::new(0)),
@@ -161,7 +163,22 @@ impl CurrentAgentResolver {
             .chain(self.managed_adapters.iter().copied())
             .collect();
         configured.extend(self.configured_keyed());
+        configured.extend(self.mock_missing());
         configured
+    }
+
+    /// Agents started on a mock that was not found. They stay configured so
+    /// a selected one still lets the gateway start and serve the switch back;
+    /// they have no provider, so each launch on one is refused.
+    fn mock_missing(&self) -> impl Iterator<Item = AgentId> + '_ {
+        self.config
+            .agents()
+            .into_iter()
+            .map(|(agent, _)| agent)
+            .filter(|agent| {
+                self.provider.started_sources.get(*agent)
+                    == crate::agents::application::StartedSource::MockMissing
+            })
     }
 
     /// The keyed agents configured here.
@@ -215,6 +232,22 @@ impl CurrentAgentResolver {
         model: &str,
         mode: ApprovalMode,
     ) -> Result<Option<agent::build::ProviderComposition>, ConversationError> {
+        if self.provider.started_sources.get(agent)
+            != crate::agents::application::StartedSource::Default
+        {
+            return agent::provider_for_mocked_adapter(
+                agent,
+                &self.config,
+                model,
+                mode,
+                &self.provider,
+            )
+            .map(Some)
+            .map_err(|error| {
+                tracing::warn!(%error, "mocked agent adapter could not be composed");
+                ConversationError::ModelUnavailable
+            });
+        }
         let Some(native) = self.managed_native(agent)? else {
             return Ok(None);
         };
@@ -233,6 +266,22 @@ impl CurrentAgentResolver {
         })
     }
 
+    /// Readiness of an agent started on its mock, from the started source
+    /// alone: the real install and account are never asked. A keyed agent's
+    /// mock is its runtime, which its own probe already reads.
+    fn mock_evidence(&self, agent: AgentId) -> Option<AgentProbeEvidence> {
+        use crate::agents::application::StartedSource;
+        let installed = match self.provider.started_sources.get(agent) {
+            StartedSource::Default => return None,
+            StartedSource::Mock => true,
+            StartedSource::MockMissing => false,
+        };
+        Some(AgentProbeEvidence {
+            installed: Ok(installed),
+            authenticated: None,
+        })
+    }
+
     fn managed_evidence(&self, agent: AgentId) -> AgentProbeEvidence {
         self.managed_evidence_with(agent, |probe| probe.evidence(agent))
     }
@@ -246,6 +295,9 @@ impl CurrentAgentResolver {
             installed: Err(ProbeFailure::Unanswered),
             authenticated: Some(Err(ProbeFailure::Unanswered)),
         };
+        if let Some(mocked) = self.mock_evidence(agent) {
+            return mocked;
+        }
         let Ok(mut pending) = self.probe_cleanup.lock() else {
             return unavailable();
         };
@@ -474,8 +526,12 @@ impl CurrentAgentResolver {
         }
     }
 
+    fn started(&self, profile: &KeyedProfile) -> crate::agents::application::StartedSource {
+        self.provider.started_sources.get(profile.spec().agent)
+    }
+
     fn keyed_runtime(&self, profile: &KeyedProfile) -> Result<Option<AgentRuntime>, ProbeFailure> {
-        if let Some(runtime) = profile.mock_runtime() {
+        if let Some(runtime) = profile.mock_runtime(self.started(profile)) {
             return Ok(Some(runtime));
         }
         let agent = profile.spec().agent;
@@ -517,7 +573,7 @@ impl CurrentAgentResolver {
     /// The key a keyed launch is handed. A mock is handed an empty one, which
     /// the provider builder drops with every other credential.
     fn keyed_credential(&self, profile: &KeyedProfile) -> Result<Option<OsString>, ProbeFailure> {
-        if profile.mock_runtime().is_some() {
+        if profile.mock_runtime(self.started(profile)).is_some() {
             return Ok(Some(OsString::new()));
         }
         match profile.credential() {
@@ -627,6 +683,11 @@ impl CurrentAgentResolver {
 
 impl AgentProbe for CurrentAgentResolver {
     fn evidence(&self, agent: AgentId) -> Option<AgentProbeEvidence> {
+        if !is_keyed(agent) && self.configured().contains(&agent) {
+            if let Some(mocked) = self.mock_evidence(agent) {
+                return Some(mocked);
+            }
+        }
         if self.managed_adapters.contains(&agent) {
             match supports_installed_launch(agent, &self.host) {
                 Ok(false) => return None,

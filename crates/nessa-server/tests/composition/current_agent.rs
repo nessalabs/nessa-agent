@@ -290,6 +290,14 @@ struct ResolverTestInput {
 }
 
 fn resolver_from(root: &Path, input: ResolverTestInput) -> CurrentAgentResolver {
+    resolver_started(root, input, Arc::default())
+}
+
+fn resolver_started(
+    root: &Path,
+    input: ResolverTestInput,
+    started_sources: Arc<super::super::agent::StartedSources>,
+) -> CurrentAgentResolver {
     let ResolverTestInput {
         config,
         packaged,
@@ -318,6 +326,7 @@ fn resolver_from(root: &Path, input: ResolverTestInput) -> CurrentAgentResolver 
         provider_directory: root.join("providers"),
         clock: Arc::new(SystemClock),
         images: Arc::new(NoImages),
+        started_sources,
         native_hooks: crate::agents::infrastructure::NativeHooksPreferences::open(
             root.join("providers"),
             Arc::new(SystemClock),
@@ -2011,4 +2020,84 @@ async fn managed_model_and_mode_refusals_match_fixed_provider_semantics() {
             "unsupported presets are refused before managed-store lookup"
         );
     }
+}
+
+#[test]
+fn a_selected_agent_whose_mock_is_missing_stays_configured_with_no_provider() {
+    let root = tempfile::tempdir().unwrap();
+    let started = super::super::agent::StartedSources::from(HashMap::from([(
+        AgentId::CLAUDE,
+        crate::agents::application::StartedSource::MockMissing,
+    )]));
+    let resolver = resolver_started(
+        root.path(),
+        ResolverTestInput {
+            config: config(root.path(), AgentId::CLAUDE),
+            packaged: false,
+            host: host_platform(),
+            captured_environment: None,
+            store: Arc::new(Store::new(StoreAnswer::Missing)),
+            credentials: Arc::new(Credentials::new(CredentialAnswer::Missing)),
+            fixed: HashMap::new(),
+        },
+        Arc::new(started),
+    );
+    assert_eq!(resolver.default_agent().unwrap(), AgentId::CLAUDE);
+    assert!(resolver.configured().contains(&AgentId::CLAUDE));
+}
+
+#[test]
+fn a_managed_agent_started_on_its_mock_never_asks_the_real_install_or_account() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::new(StoreAnswer::Missing));
+    let credentials = Arc::new(Credentials::new(CredentialAnswer::Missing));
+    let started = super::super::agent::StartedSources::from(HashMap::from([(
+        AgentId::CLAUDE,
+        crate::agents::application::StartedSource::Mock,
+    )]));
+    let resolver = resolver_started(
+        root.path(),
+        ResolverTestInput {
+            config: config(root.path(), AgentId::CLAUDE),
+            packaged: true,
+            host: host_platform(),
+            captured_environment: None,
+            store: store.clone(),
+            credentials: credentials.clone(),
+            fixed: HashMap::new(),
+        },
+        Arc::new(started),
+    );
+    let evidence = resolver.managed_evidence(AgentId::CLAUDE);
+    assert_eq!(evidence.installed, Ok(true));
+    assert_eq!(evidence.authenticated, None);
+    assert_eq!(store.reads.load(Ordering::SeqCst), 0);
+    assert_eq!(credentials.reads.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn a_fixed_agent_started_on_its_mock_is_ready_without_the_real_install_or_account() {
+    let root = tempfile::tempdir().unwrap();
+    let credentials = Arc::new(Credentials::new(CredentialAnswer::Missing));
+    let started = super::super::agent::StartedSources::from(HashMap::from([(
+        AgentId::CLAUDE,
+        crate::agents::application::StartedSource::Mock,
+    )]));
+    let resolver = resolver_started(
+        root.path(),
+        ResolverTestInput {
+            config: config(root.path(), AgentId::CLAUDE),
+            packaged: false,
+            host: host_platform(),
+            captured_environment: None,
+            store: Arc::new(Store::new(StoreAnswer::Missing)),
+            credentials: credentials.clone(),
+            fixed: HashMap::from([(AgentId::CLAUDE, fixed_agent())]),
+        },
+        Arc::new(started),
+    );
+    let evidence = resolver.evidence(AgentId::CLAUDE).expect("configured");
+    assert_eq!(evidence.installed, Ok(true));
+    assert_eq!(evidence.authenticated, None);
+    assert_eq!(credentials.reads.load(Ordering::SeqCst), 0);
 }

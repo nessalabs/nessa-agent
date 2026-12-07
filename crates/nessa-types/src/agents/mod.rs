@@ -8,6 +8,8 @@
 //! the agent; a new agent is one more module under `vendors/` and one more
 //! entry in the list (design/features/agents/agent-descriptors.md).
 
+/// An agent account's id, presence and the one admission rule.
+pub mod accounts;
 mod agent_id;
 /// One launch's identity, program and opening gate.
 pub mod launch;

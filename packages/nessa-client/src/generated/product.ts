@@ -3128,6 +3128,38 @@ export interface AgentOption {
   defaultModel: string
   /** Models runnable by this agent. */
   models: AgentModelOption[]
+  /** The program this agent's processes start from on this run of the gateway. */
+  launchSource: AgentStartedSource
+}
+/** The program an agent starts from: default is the agent's own program, however Nessa finds it; mock is its descriptor's mock command, found on the agent's search path, run with no account and no credential. */
+export const AgentLaunchSource = { Default: "default", Mock: "mock" } as const
+export type AgentLaunchSource = (typeof AgentLaunchSource)[keyof typeof AgentLaunchSource]
+/** The source an agent's processes start from on this run of the gateway, read once at start. mockMissing: the mock was chosen but its command was not on the agent's search path at start, so the agent is refused rather than started on its own program. */
+export const AgentStartedSource = {
+  Default: "default",
+  Mock: "mock",
+  MockMissing: "mockMissing",
+} as const
+export type AgentStartedSource =
+  (typeof AgentStartedSource)[keyof typeof AgentStartedSource]
+/** One agent's stored launch source. */
+export interface AgentLaunchSourceChoice {
+  /** The agent, as agents.describe names it. */
+  agent: string
+  source: AgentLaunchSource
+}
+/** Store which program an agent starts from. The gateway reads it once when it starts, so the change applies after the gateway restarts; agents.list shows the source the running gateway started with beside the choice stored now. Refused invalid_request for mock on an agent that has no mock, and for a requestId already used for another choice or whose first attempt's choice has since moved. Each change is recorded with its caller before the stored choice moves and again after; audit_unavailable means a record was not written: when the first one was not, nothing changed, and when the second was not, the change stands and agents.list shows it. */
+export interface AgentsSetLaunchSourceParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The agent, as agents.describe names it. */
+  agent: string
+  source: AgentLaunchSource
+}
+/** Whether the stored choice changed. */
+export interface AgentsSetLaunchSourceResult {
+  /** False when the agent already had that source stored. */
+  applied: boolean
 }
 /** Turn this gateway's usage-limit continuation preference on or off. The preference is shared by every conversation on this gateway. Turning it on schedules a continuation for each currently blocked eligible turn. Turning it off cancels open schedules. */
 export interface ConversationSetUsageLimitAutoContinueParams {
@@ -3167,6 +3199,8 @@ export interface AgentsListResult {
   agents: AgentOption[]
   /** The stored choice the next process start of Claude and Codex reads, whether or not that agent is in this catalog. This is the catalog's only copy of it: agent rows do not repeat it. OpenCode has no entry and stays suppressed. agents.subscribe reads the catalog again each time this choice changes. */
   nativeHooks: AgentsNativeHooks
+  /** The launch source stored now for every agent, read again each time it changes. The next start of the gateway reads it; each agent row's launchSource is what this run started with. */
+  launchSources: AgentLaunchSourceChoice[]
 }
 /** The choice in effect for the next process start of each harness. Off keeps Nessa's request to leave that harness's hooks off. On means hooks can approve, deny, or change a tool call and its result without Nessa asking, and can run commands when the agent starts. For Claude, on also applies the repo's .claude settings, including its allow rules and startup hooks, so turn it on only for projects you trust. Applies the next time each conversation's agent starts. */
 export interface AgentsNativeHooks {
@@ -3232,6 +3266,107 @@ export const AgentAccountKind = {
   ApiKey: "apiKey",
 } as const
 export type AgentAccountKind = (typeof AgentAccountKind)[keyof typeof AgentAccountKind]
+/** An agent account's id: default, or acct_ and ten lowercase base32 characters. Ids are never reused. */
+export type AgentAccountId = string
+/** Active accounts can be opened on; a removing account is being removed and only its removal's logout runs on it. */
+export const AgentAccountState = { Active: "active", Removing: "removing" } as const
+export type AgentAccountState = (typeof AgentAccountState)[keyof typeof AgentAccountState]
+/** The registry's cached answer from the agent's own status check for this account, checked again when the account's credential stamp moves. unknown until the first check answers. */
+export const AgentAccountSignIn = {
+  SignedIn: "signedIn",
+  SignedOut: "signedOut",
+  Unknown: "unknown",
+} as const
+export type AgentAccountSignIn =
+  (typeof AgentAccountSignIn)[keyof typeof AgentAccountSignIn]
+/** One agent account on this gateway. default is the sign-in the agent finds on its own and is shared; every other account belongs to the person who added it, and only that person's own chats run on it. */
+export interface AgentAccount {
+  id: AgentAccountId
+  /** The agent, as agents.describe names it. */
+  agent: string
+  /** What the person calls the account, unique per agent and person; trimmed, no control characters. */
+  label: string
+  kind: AgentAccountKind
+  state: AgentAccountState
+  signIn: AgentAccountSignIn
+  /** When the account's login expires, in Unix milliseconds, when the agent's status check says. */
+  loginExpiresAt?: number
+  /** Whether it is the calling person's default for its agent. */
+  isDefault: boolean
+  /** Moves on every committed change of the account. */
+  revision: number
+}
+/** Every account the calling person may run chats on, per agent, in listing order: default first, then their own accounts in the order they were added. */
+export interface AgentAccountListResult {
+  /** The accounts. */
+  accounts: AgentAccount[]
+}
+/** Add an account for an agent. The kind must be one the agent's descriptor lists, other than default. A folder account's folder is made before its row commits. */
+export interface AgentAccountAddParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The agent, as agents.describe names it. */
+  agent: string
+  /** What the person calls the account, unique per agent and person; trimmed, no control characters. */
+  label: string
+  kind: AgentAccountKind
+}
+/** Rename an account, including default, at the revision the person saw. Refused when the revision moved or the label is taken. */
+export interface AgentAccountRenameParams {
+  id: AgentAccountId
+  /** The agent, as agents.describe names it. */
+  agent: string
+  /** What the person calls the account, unique per agent and person; trimmed, no control characters. */
+  label: string
+  /** Moves on every committed change of the account. */
+  expectedRevision: number
+}
+/** Remove an account other than default. It is marked removing at once; idle chats on it are suspended, running turns are waited for, its own logout runs, then its folder or key and its row are deleted. */
+export interface AgentAccountRemoveParams {
+  id: AgentAccountId
+  /** The agent, as agents.describe names it. */
+  agent: string
+  /** Moves on every committed change of the account. */
+  expectedRevision: number
+}
+/** The command that signs a folder account in, for the desktop to run in a terminal. Answered only for an active folder account on the local gateway. */
+export interface AgentAccountSignInCommandParams {
+  id: AgentAccountId
+  /** The agent, as agents.describe names it. */
+  agent: string
+}
+/** The agent's own login program, its arguments, and the environment that points it at the account's folder, spelled byte for byte as the status check and the vendor's keyring use it. The desktop quotes each word. */
+export interface AgentAccountSignInCommandResult {
+  /** Absolute path of the program. */
+  program: string
+  /** Its arguments. */
+  args: string[]
+  /** Variables to set for it. */
+  environment: AgentAccountVariable[]
+}
+/** One environment variable the sign-in command runs with. */
+export interface AgentAccountVariable {
+  /** The variable. */
+  name: string
+  /** Its value. */
+  value: string
+}
+/** Store the key of an apiKey account in Nessa's keychain. The registry is the only writer of that item. */
+export interface AgentAccountSetKeyParams {
+  id: AgentAccountId
+  /** The agent, as agents.describe names it. */
+  agent: string
+  /** The key. Never echoed back or logged. */
+  key: string
+  /** Moves on every committed change of the account. */
+  expectedRevision: number
+}
+/** Make an active account the calling person's default for its agent: their new chats on that agent start on it. Cleared when the account is marked removing. */
+export interface AgentAccountSetDefaultParams {
+  id: AgentAccountId
+  /** The agent, as agents.describe names it. */
+  agent: string
+}
 /** The agent catalog as it is now, read after a paired environment connected, disconnected or was revoked, and sent only when it differs from the last one sent. Replace what was held with it. The subscription ends with conversation.subscriptionEnded, as a conversation subscription does. */
 export interface AgentsListed {
   subscriptionId: ConversationSubscriptionId
@@ -7638,7 +7773,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 275,
+  maxReadyMethods: 276,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -7928,6 +8063,7 @@ export const ProductMethod = {
   AttachmentWrite: "attachment.write",
   AgentsList: "agents.list",
   AgentsDescribe: "agents.describe",
+  AgentsSetLaunchSource: "agents.setLaunchSource",
   AgentsSetNativeHooks: "agents.setNativeHooks",
   AgentsSubscribe: "agents.subscribe",
   AgentsUnsubscribe: "agents.unsubscribe",
@@ -8226,6 +8362,7 @@ export const productReadyMethods = [
   "attachment.write",
   "agents.list",
   "agents.describe",
+  "agents.setLaunchSource",
   "agents.setNativeHooks",
   "agents.subscribe",
   "agents.unsubscribe",
@@ -8505,6 +8642,7 @@ export const productMethodGrants = {
   "attachment.write": "conversation.write",
   "agents.list": "server.read",
   "agents.describe": "server.read",
+  "agents.setLaunchSource": "credential.manage",
   "agents.setNativeHooks": "credential.manage",
   "agents.subscribe": "server.read",
   "agents.unsubscribe": "server.read",

@@ -171,6 +171,7 @@ function Panel() {
             catalog: {
               agents: [],
               nativeHooks: { claude: "off", codex: "off" },
+              launchSources: [],
             },
           })
           return () => undefined

@@ -140,6 +140,7 @@ pub(super) fn catalog_for(model: &str) -> AgentsListResult {
     serde_json::from_value(json!({
         "agents": [{
             "agent": "claude",
+            "launchSource": "default",
             "defaultModel": model,
             "models": [{
                 "modelId": model,
@@ -158,7 +159,8 @@ pub(super) fn catalog_for(model: &str) -> AgentsListResult {
                 }]
             }]
         }],
-        "nativeHooks": {"claude": "off", "codex": "off"}
+        "nativeHooks": {"claude": "off", "codex": "off"},
+        "launchSources": []
     }))
     .unwrap()
 }

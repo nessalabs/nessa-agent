@@ -66,13 +66,32 @@
               }
             ]
           }
-        ]
+        ],
+        "launchSource": "default"
       }
     ],
     "nativeHooks": {
       "claude": "off",
       "codex": "off"
-    }
+    },
+    "launchSources": [
+      {
+        "agent": "claude",
+        "source": "default"
+      },
+      {
+        "agent": "codex",
+        "source": "default"
+      },
+      {
+        "agent": "opencode",
+        "source": "default"
+      },
+      {
+        "agent": "kiro",
+        "source": "default"
+      }
+    ]
   },
   "onboardingAgents": {
     "status": 200,

@@ -89,14 +89,14 @@ it("replaces the choices with each catalog the follow sends, and stops it on unm
   expect(container.textContent).toBe("none")
   act(() =>
     show?.({
-      catalog: { agents: [], nativeHooks: OFF },
+      catalog: { agents: [], nativeHooks: OFF, launchSources: [] },
       chosenAgent: undefined,
     }),
   )
   expect(container.textContent).toBe("off")
   act(() =>
     show?.({
-      catalog: { agents: [], nativeHooks: { ...OFF, claude: "on" } },
+      catalog: { agents: [], nativeHooks: { ...OFF, claude: "on" }, launchSources: [] },
       chosenAgent: undefined,
     }),
   )
@@ -119,7 +119,7 @@ it("stops the follow and offers nothing while the gateway is unavailable", () =>
   act(() => root.render(React.createElement(Choices, { available: true, follow })))
   act(() =>
     show?.({
-      catalog: { agents: [], nativeHooks: OFF },
+      catalog: { agents: [], nativeHooks: OFF, launchSources: [] },
       chosenAgent: undefined,
     }),
   )

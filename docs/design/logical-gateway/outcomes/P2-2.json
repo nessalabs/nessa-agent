@@ -79,6 +79,18 @@
     "note": "Contract 14."
   },
   {
+    "id": "S18n",
+    "item": "`agent-accounts/agent-accounts.sqlite3`",
+    "sites": ["crates/nessa-gateway/src/agents/infrastructure/accounts/mod.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Personal agent accounts (docs/design/agent-accounts.md): chats on a team gateway run on the default account only."
+  },
+  {
     "id": "S18f",
     "item": "`conversations/warm-up/`",
     "sites": ["crates/nessa-server/src/composition/local_auth.rs"],
