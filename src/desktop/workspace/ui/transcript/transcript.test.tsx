@@ -2137,7 +2137,6 @@ it("offers the way back to the latest only half a screen from the end, and retur
     scroller.scrollTop = 650
     await act(async () => scroller.dispatchEvent(new Event("scroll")))
     expect(scroller.scrollTop).toBe(650)
-
   } finally {
     await act(async () => root.unmount())
     root = createRoot(host)

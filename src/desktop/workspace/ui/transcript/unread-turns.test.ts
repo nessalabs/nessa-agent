@@ -54,7 +54,9 @@ describe("unread turns", () => {
 
   it("shows turns held from before a gap once the gap is read", () => {
     const messages = [said(2), reply(2), note, said(5), reply(5)]
-    expect(shownRows(messages, { runs: [{ from: 0, to: 2 }], heads: [] })).toEqual(messages)
+    expect(shownRows(messages, { runs: [{ from: 0, to: 2 }], heads: [] })).toEqual(
+      messages,
+    )
   })
 
   it("leaves messages as they are when nothing is unread", () => {

@@ -139,7 +139,6 @@ const rowKey = (row: TranscriptRow) => row.id
 
 const streamPause = 250
 
-
 const runsAnApp = new WeakMap<MessageValue, boolean>()
 /**
  * Whether a message draws an MCP app in a frame. A frame's page is the app's
