@@ -1397,8 +1397,10 @@ sequenceDiagram
   to four pages. Each page checks the current record authority and comes
   from the saved checkpoint. The retained writer checks the same grant and
   checkpoint again before committing, under the read and view lifetimes.
-  Catalogue metadata, its walk, and grant replay then continue from the
-  current cache. They still own catalogue and grant withdrawal.
+  A scoped refusal on a connection that the Product session keeps ends
+  the focused copy early. Catalogue metadata, its walk, and grant replay then
+  continue from the current cache. They still own catalogue and grant
+  withdrawal.
 - **Whose catalogue.** A device's session principal owns the catalogue it
   reads, so it checks the answered scope names exactly that owner. A peer
   signs in as itself and reads an owner it cannot name, the one A bound its

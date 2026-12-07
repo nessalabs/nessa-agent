@@ -73,6 +73,13 @@ impl GatewayConnection {
     pub(crate) fn new(session: Session) -> Self {
         Self(Rc::new(RefCell::new(session)))
     }
+    #[cfg(feature = "joined-record-pilot")]
+    pub(crate) fn is_connected(&self) -> bool {
+        self.0
+            .try_borrow()
+            .is_ok_and(|session| session.is_connected())
+    }
+
     pub(crate) fn into_session(self) -> Result<Session, GatewayError> {
         Rc::try_unwrap(self.0)
             .map(RefCell::into_inner)

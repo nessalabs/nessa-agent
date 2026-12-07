@@ -228,6 +228,14 @@ pub(in crate::retained) fn recover_focused(
             break;
         };
         let fetched = fetch_held(connection, epoch, &pending);
+        if matches!(
+            &fetched,
+            Err(FetchFailure::Gateway(GatewayError::Record(_)))
+        ) && connection.is_connected()
+        {
+            break;
+        }
+        let fetched = fetched.map_err(FetchFailure::read_failure);
         let _read =
             (!Arc::ptr_eq(&ending.stop, &focus.lifetime)).then(|| ending.stop.publication_lock());
         if ending.cancelled() {
@@ -293,6 +301,20 @@ fn finish_held_page(
     Ok(Some(copied))
 }
 
+enum FetchFailure {
+    Gateway(GatewayError),
+    Read(ReadFailure),
+}
+
+impl FetchFailure {
+    fn read_failure(self) -> ReadFailure {
+        match self {
+            Self::Gateway(error) => failure(error),
+            Self::Read(error) => error,
+        }
+    }
+}
+
 fn fetch(
     connection: &GatewayConnection,
     epoch: u64,
@@ -312,16 +334,17 @@ fn fetch(
             pending.limits,
         ),
     }
+    .map_err(FetchFailure::read_failure)
 }
 
 fn fetch_held(
     connection: &GatewayConnection,
     epoch: u64,
     pending: &PendingPage,
-) -> Result<Fetched, ReadFailure> {
+) -> Result<Fetched, FetchFailure> {
     let scope = &pending.request.scope;
-    let conversation =
-        ConversationId::new(scope.stream().as_str()).map_err(|_| ReadFailure::Protocol)?;
+    let conversation = ConversationId::new(scope.stream().as_str())
+        .map_err(|_| FetchFailure::Read(ReadFailure::Protocol))?;
     fetch_records(
         connection,
         epoch,
@@ -339,20 +362,22 @@ fn fetch_records(
     conversation: ConversationId,
     saved: Option<(&Scope, u64)>,
     limits: Limits,
-) -> Result<Fetched, ReadFailure> {
+) -> Result<Fetched, FetchFailure> {
     let mut source = connection.records(receiver, epoch, conversation);
-    let discovery = connection.run(|| source.discover()).map_err(failure)?;
+    let discovery = connection
+        .run(|| source.discover())
+        .map_err(FetchFailure::Gateway)?;
     let (scope, head) = match (discovery.result, discovery.outcome.failure) {
         (_, Some(GatewayError::Record(RecordReadErrorCode::WrongOwner))) => {
             return Ok(Fetched::Withdrawn)
         }
-        (_, Some(error)) | (Some(Err(error)), None) => return Err(failure(error)),
+        (_, Some(error)) | (Some(Err(error)), None) => return Err(FetchFailure::Gateway(error)),
         (Some(Ok(result)), None) => result,
-        (None, None) => return Err(ReadFailure::Protocol),
+        (None, None) => return Err(FetchFailure::Read(ReadFailure::Protocol)),
     };
     let after = match saved {
         Some((expected, after)) if scope == *expected && head >= after => after,
-        Some(_) => return Err(ReadFailure::ResetRequired),
+        Some(_) => return Err(FetchFailure::Read(ReadFailure::ResetRequired)),
         None => 0,
     };
     if head == after {
@@ -366,11 +391,13 @@ fn fetch_records(
         max_record_bytes: limits.max_record_bytes(),
     }
     .for_target(head);
-    let attempt = connection.run(|| source.page(&request)).map_err(failure)?;
+    let attempt = connection
+        .run(|| source.page(&request))
+        .map_err(FetchFailure::Gateway)?;
     match (attempt.result, attempt.outcome.failure) {
-        (_, Some(error)) => Err(failure(error)),
+        (_, Some(error)) => Err(FetchFailure::Gateway(error)),
         (Some(Ok(page)), None) if page.request == request => Ok(Fetched::Page(page)),
-        _ => Err(ReadFailure::Protocol),
+        _ => Err(FetchFailure::Read(ReadFailure::Protocol)),
     }
 }
 
