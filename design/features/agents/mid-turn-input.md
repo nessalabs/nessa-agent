@@ -44,13 +44,13 @@ own that no prompt answer ever ends. The statechart and model are
 - **MIDTURN-003** [model]: Every message gets exactly one ending: answered with the turn it joined, answered as its own next prompt, cancelled by Stop, or failed (shown as "may not have reached the agent") when the agent may hold it outside any turn Nessa owns. A message the agent took nothing of (`promptRequired`, or still waiting to be steered when the turn ends) goes as the next prompt. A message counted as answered was part of a turn the agent finished.
   Model rules: sdk-mid-turn-input#NothingStranded, sdk-mid-turn-input#AnsweredRan, sdk-mid-turn-input-codex#NothingStranded, sdk-mid-turn-input-codex#AnsweredRan
   Required scenarios: injected-message-answered-with-its-turn, prompt-required-goes-next, unsent-at-turn-end-goes-next
-- **MIDTURN-004** [model]: Output shown in a turn comes only from that turn's prompt or a message that joined it. Output that arrives with no turn open, or after Stop, is dropped and does not end the session.
+- **MIDTURN-004** [model]: Output shown in a turn comes only from that turn's prompt or a message that joined it. Output that arrives with no turn open, or after Stop, is never shown: once a restart is owed it is dropped, and otherwise the binding closes the agent it can no longer trust, which fails no message.
   Model rules: sdk-mid-turn-input#NoLeak, sdk-mid-turn-input-codex#NoLeak
   Required scenarios: stray-output-after-stop-is-dropped, output-of-a-stopped-turn-never-reaches-the-next
-- **MIDTURN-005** [model]: Stop ends the turn and every message that joined it or waits to, including one whose steer still waits for its reply, and reaches a steer still waiting after its turn ended. When the agent may run input past a cancel (a steer waits for its reply, or Claude was steered in this turn) the binding closes the adapter at once instead of sending `session/cancel`.
+- **MIDTURN-005** [model]: Stop ends the turn and every message that joined it or waits to, and reaches a steer still waiting after its turn ended. A message whose steer still waits for its reply ends failed as in MIDTURN-003, since the agent may have taken it; the adapter close makes sure it never runs. When the agent may run input past a cancel (a steer waits for its reply, or Claude was steered in this turn) the binding closes the adapter at once instead of sending `session/cancel`.
   Model rules: sdk-mid-turn-input#NothingStranded, sdk-mid-turn-input#NoLeak, sdk-mid-turn-input#CancelledNeverRuns, sdk-mid-turn-input-codex#CancelledNeverRuns
   Required scenarios: stop-after-steer-cancels-both, stop-while-steer-waits, stop-reaches-a-steer-after-its-turn-ended
-- **MIDTURN-006** [model]: When the agent may still hold input Nessa has ended, the binding restarts it itself, with no backoff, before it sends anything else: the adapter close on Stop in MIDTURN-005, and a steer answered `startedNewTurn`, answered `injected` once the turn had ended, or not answered in time. Reading a question from the agent owes no restart, nor does Stop of a Codex turn whose steers were all answered.
+- **MIDTURN-006** [model]: When the agent may still hold input Nessa has ended, the binding closes it as soon as no turn runs, with no backoff, and the next message opens it again; nothing more is sent to the old one: the adapter close on Stop in MIDTURN-005, and a steer answered `startedNewTurn`, answered `injected` once the turn had ended, or not answered in time. Reading a question from the agent owes no restart, nor does Stop of a Codex turn whose steers were all answered.
   Model rules: sdk-mid-turn-input#NoFold, sdk-mid-turn-input#NoLeak, sdk-mid-turn-input-codex#NoFold
   Required scenarios: codex-started-new-turn-restarts, steer-then-stop-restarts, late-injected-restarts, steer-timeout-restarts
 - **MIDTURN-007** [model]: A failed message is never given to the agent again, since the agent may already hold it in its saved history.
@@ -84,3 +84,12 @@ own that no prompt answer ever ends. The statechart and model are
   control (Codex Stop while a steer waits, with a plain cancel) broke no
   rule: the late reply already owes a restart, so the adapter close there
   only makes Stop read as cancelled on both agents.
+- Implementation (2026-12-07): four choices the model leaves open, each
+  inside its rules. A steer still waiting at Stop ends failed, not
+  cancelled: its reply never came, so the person is told it may not have
+  reached the agent, and it is never sent again (`NoRegive`). A steer with
+  no reply in time leaves its turn running, and the restart comes when that
+  turn ends. An idle binding that owes a restart closes the adapter at once
+  rather than waiting for the next message. Output with no turn open is
+  dropped only once a restart is owed; before that it closes the agent, as
+  output nobody asked for always has.

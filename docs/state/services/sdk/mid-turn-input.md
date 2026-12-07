@@ -85,11 +85,14 @@ Nothing above it sends ACP frames.
    - `startedNewTurn`, `injected` after the turn already ended, or no reply
      in time: the agent may have the message, outside any turn Nessa holds.
      The message ends **failed**, shown as "may not have reached the agent",
-     and a restart is owed.
+     and a restart is owed. A turn still running goes on; the restart comes
+     when it ends.
 4. **A turn that ends normally answers everything that joined it.** A message
    still waiting to be steered when the turn ends goes as the next prompt.
 5. **Stop ends everything sent into the turn.** The turn and every message
-   that joined it, or waits to, end as cancelled. When the agent may run
+   that joined it, or waits to, end as cancelled, except a message whose
+   steer still waits for its reply: the agent may have taken it, so it ends
+   failed as in rule 3, and closing the adapter makes sure it never runs. When the agent may run
    input past a cancel (a steer still waits for its reply, or Claude was
    steered in this turn) the binding closes the adapter at once instead of
    sending `session/cancel`; otherwise it sends the cancel and waits for the
@@ -98,14 +101,15 @@ Nothing above it sends ACP frames.
 6. **A restart is owed only when the agent may hold input Nessa has ended:**
    after the kill in rule 5 (which is the restart) and in the failed cases
    of rule 3. Reading a question from the agent owes none, nor does Stop of
-   a Codex turn whose steers were all answered. The binding restarts the
-   adapter itself, with no backoff, before it sends anything else, and opens
-   the session again from its saved history.
+   a Codex turn whose steers were all answered. The binding closes the
+   adapter as soon as no turn runs, with no backoff, and the next message
+   opens it again from its saved history; nothing is sent to the old one.
 7. **A message that may have reached the agent is never sent again.** The
    agent may already hold it in its saved history, so sending it again
    would answer it twice.
-8. **Output with no turn open is dropped.** It is never shown in a later
-   reply and never treated as a broken session.
+8. **Output with no turn open is never shown in a later reply.** Once a
+   restart is owed it is dropped. Without one, the binding takes it as an
+   agent it cannot trust and closes it, which fails no message.
 
 A restart costs a few seconds, and only follows Stop after a steer or a rare
 race at the end of a turn.

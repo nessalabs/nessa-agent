@@ -1830,6 +1830,16 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       // the agent works, which may be another machine than this one.
       const images = drafts.filter((draft) => draft.kind === "image")
       const files = drafts.filter((draft) => draft.kind === "file")
+      // A message typed while the agent works joins that turn (MIDTURN-002,
+      // design/features/agents/mid-turn-input.md). The gateway decides: an
+      // agent that cannot take it live, or a turn that ended meanwhile,
+      // queues it as before.
+      const mode =
+        !start &&
+        (reads.get(sessionId)?.view?.messages.some((turn) => turn.status === "running") ??
+          false)
+          ? "steering"
+          : "queued"
       const submission = (
         attachments: ImageAttachment[],
         uploads: UploadedFileAttachment[],
@@ -1848,7 +1858,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             attachments,
             ...(uploads.length ? { uploads } : {}),
             ...(message.spoken ? { spoken: true } : {}),
-            mode: "queued",
+            mode,
           })
         } catch (error) {
           if (error instanceof TypeError) throw new WorkspaceSourceError("not-supported")
