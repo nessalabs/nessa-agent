@@ -748,6 +748,16 @@ export const probes = [
   },
   {
     document: "desktop-terminal-record",
+    name: "Replace a person's close audit when the exit lands",
+    expectedRules: ["PersonAuditHeld"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ audit\' = IF title = "owed" THEN audit ELSE IF pending = "person" THEN "person" ELSE "helper"',
+        '/\\ audit\' = IF title = "owed" THEN audit ELSE "helper"',
+      ),
+  },
+  {
+    document: "desktop-terminal-record",
     name: "Owe a title without the person's audit",
     expectedRules: ["TitleIntent"],
     mutate: (spec) =>

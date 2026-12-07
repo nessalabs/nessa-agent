@@ -2402,6 +2402,83 @@ fn an_unknown_close_is_audited_as_the_person_when_the_terminal_ends() {
     assert_eq!(forget.initiator, "gateway");
 }
 
+fn unknown_person_close(store: Arc<MemoryResumeStore>) -> (Arc<TerminalHub>, Arc<FakeEngine>) {
+    let (hub, engine) = resuming(store);
+    assert_eq!(hub.resume_saved(&Here), 1);
+    engine
+        .unknown_close
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        hub.close(&owner("ana"), "t_kept"),
+        Err(TerminalError::Unknown)
+    );
+    (hub, engine)
+}
+
+fn person_forget(store: &MemoryResumeStore) -> ResumeAudit {
+    store
+        .audits()
+        .into_iter()
+        .find(|audit| audit.fact == ResumeFact::Forget)
+        .expect("forget")
+}
+
+#[test]
+fn an_exited_frame_after_a_person_close_keeps_that_person() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = unknown_person_close(store.clone());
+    let events = engine.events.lock().unwrap().clone().expect("started");
+    events.exited("t_kept", Some(0), None);
+    hub.finish_lane();
+    assert!(store.saved().is_empty());
+    assert!(store.record().pending.is_empty());
+    let forget = person_forget(&store);
+    assert_eq!(forget.cause, ResumeCause::Person);
+    assert_eq!(forget.initiator, "org:ana");
+    assert_eq!(forget.target, "t_kept");
+}
+
+#[test]
+fn an_exited_inventory_row_after_a_person_close_keeps_that_person() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (_hub, engine) = unknown_person_close(store.clone());
+    let hook = engine.hook.lock().unwrap().clone().expect("inventory hook");
+    hook(
+        vec![described(
+            "t_kept",
+            ipc::SessionLife::Exited { status: Some(0) },
+        )],
+        Vec::new(),
+    );
+    assert!(store.saved().is_empty());
+    assert!(store.record().pending.is_empty());
+    let forget = person_forget(&store);
+    assert_eq!(forget.cause, ResumeCause::Person);
+    assert_eq!(forget.initiator, "org:ana");
+    assert_eq!(forget.target, "t_kept");
+}
+
+#[test]
+fn a_rename_racing_a_resume_disable_leaves_the_file_gone() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, _engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let disabling = Arc::clone(&hub);
+    hub.arm_before_saved_write(move || {
+        disabling
+            .set_resume_settings(
+                &owner("ana"),
+                ResumeSettings {
+                    enabled: false,
+                    rules: Vec::new(),
+                },
+            )
+            .unwrap();
+    });
+    hub.rename(&owner("ana"), "t_kept", "logs".into()).unwrap();
+    assert!(store.saved().is_empty());
+}
+
 #[test]
 fn a_disable_clears_a_helper_save_the_file_commit_missed() {
     let store = Arc::new(MemoryResumeStore::default());

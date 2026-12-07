@@ -205,6 +205,18 @@ impl TerminalHub {
             None => {
                 if matches!(
                     resume.pending_of(terminal),
+                    Some(ResumePending::Forget {
+                        cause: ResumeCause::Person,
+                        ..
+                    })
+                ) {
+                    if self.settle_saved(terminal).unwrap_or(false) {
+                        self.drop_saved_memory(terminal);
+                    }
+                    return;
+                }
+                if matches!(
+                    resume.pending_of(terminal),
                     Some(ResumePending::Forget { .. })
                 ) {
                     return;
@@ -520,13 +532,9 @@ impl TerminalHub {
         };
         for (id, pending) in entries {
             match pending {
-                ResumePending::Forget {
-                    generation,
-                    cause,
-                    initiator,
-                } => {
+                ResumePending::Forget { generation, .. } => {
                     let _hold = resume.hold();
-                    self.reconcile_forget(resume, &id, generation, cause, &initiator);
+                    self.reconcile_forget(resume, &id, generation);
                 }
                 ResumePending::Title { generation } => self.reconcile_title(&id, generation),
                 ResumePending::Save { generation } => {
@@ -549,32 +557,17 @@ impl TerminalHub {
         });
     }
 
-    fn reconcile_forget(
-        &self,
-        resume: &Resume,
-        id: &str,
-        generation: u64,
-        cause: ResumeCause,
-        initiator: &str,
-    ) {
-        let still = matches!(
-            resume.pending_of(id),
+    fn reconcile_forget(&self, resume: &Resume, id: &str, generation: u64) {
+        let Some((cause, initiator)) = (match resume.pending_of(id) {
             Some(ResumePending::Forget {
-                generation: owed, ..
-            }) if owed == generation
-        );
-        if !still {
+                generation: owed,
+                cause,
+                initiator,
+            }) if owed == generation => Some((cause, initiator)),
+            _ => None,
+        }) else {
             return;
-        }
-        let still = matches!(
-            resume.pending_of(id),
-            Some(ResumePending::Forget {
-                generation: owed, ..
-            }) if owed == generation
-        );
-        if !still {
-            return;
-        }
+        };
         let live = self
             .lock()
             .terminals
@@ -596,7 +589,7 @@ impl TerminalHub {
                 "saved",
                 "gone",
                 cause,
-                initiator,
+                &initiator,
             ),
         );
     }
@@ -609,10 +602,9 @@ impl TerminalHub {
             self.clear_pending(resume, id);
             return;
         }
-        let Some(mut saved) = self.saved_terminal(id, Some(generation)) else {
+        if !resume.settings().enabled || matches!(resume.phase(), ResumePhase::Off) {
             return;
-        };
-        saved.generation = generation;
+        }
         if !matches!(
             resume.pending_of(id),
             Some(ResumePending::Save {
@@ -621,6 +613,10 @@ impl TerminalHub {
         ) {
             return;
         }
+        let Some(mut saved) = self.saved_terminal(id, Some(generation)) else {
+            return;
+        };
+        saved.generation = generation;
         let pending = resume.pending_for_save(id, generation, false);
         let _ = resume.commit(ResumeWrite {
             settings: None,
