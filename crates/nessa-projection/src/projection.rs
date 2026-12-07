@@ -419,6 +419,22 @@ fn steering_point(record: &InvocationRecord) -> Option<(&str, usize)> {
         .find_map(|event| event.target.as_ref())?;
     Some((target.as_str(), record.target_event_offset?))
 }
+/// Where an injected record's reply is: the turn it joined and that turn's
+/// event count when the steer was admitted. Only an injected record has one,
+/// and it always has both, so the view's three fields (`injected`,
+/// `steeringTarget`, `steeringOffset`) are decided here together. A steer
+/// that never joined a turn (it fell back to a turn of its own, or still
+/// waits) keeps its own status and names no target, though its offset was
+/// saved at admission. Admission saves the offset with every target, so an
+/// injected record without one is not written; were one read, its reply is
+/// placed from the start of the turn it joined.
+fn injected_place(record: &InvocationRecord, restarted: bool) -> Option<(&str, usize)> {
+    if record_status(record, restarted) != ConversationMessageStatus::Injected {
+        return None;
+    }
+    let target = record.ending()?.target.as_ref()?;
+    Some((target.as_str(), record.target_event_offset.unwrap_or(0)))
+}
 /// Every steering point in `records`, by target execution.
 fn steering_points(records: &[InvocationRecord]) -> HashMap<String, Vec<usize>> {
     let mut points: HashMap<String, Vec<usize>> = HashMap::new();
@@ -2152,12 +2168,6 @@ impl Projection {
             self.person_turns.remove(id);
         }
         let index = self.ensure_message(id);
-        self.view.messages[index].steering_target = record
-            .scheduling
-            .iter()
-            .find(|event| event.stage == InvocationStage::Injected)
-            .and_then(|event| event.target.as_ref())
-            .map(|target| target.as_str().to_owned());
         let internal = matches!(
             record.request.user_message.sender(),
             MessageSender::Internal
@@ -2210,18 +2220,20 @@ impl Projection {
         self.tool_parts.remove(id);
         self.execution_hooks.remove(id);
         self.view.messages[index].event_count = 0;
-        self.view.messages[index].steering_offset = record.target_event_offset;
+        self.view.messages[index].steering_target = None;
+        self.view.messages[index].steering_offset = None;
         self.view.messages[index].status = ConversationMessageStatus::Running;
         self.view.messages[index].error = None;
         for event in &record.events {
             self.observe(event);
         }
         let index = self.ensure_message(id);
-        self.view.messages[index].status = record_status(record, restarted);
-        if self.view.messages[index].status == ConversationMessageStatus::Injected {
-            if let Some(target) = self.view.messages[index].steering_target.clone() {
-                self.injected(id, &target);
+        match injected_place(record, restarted) {
+            Some((target, offset)) => {
+                self.injected(id, target);
+                self.view.messages[index].steering_offset = Some(offset);
             }
+            None => self.view.messages[index].status = record_status(record, restarted),
         }
         self.view.messages[index].error = failure_notice(record);
         let budget = matches!(
