@@ -145,11 +145,20 @@ test("pair and postgres keep the existing variant shape and name what they provi
   assert.equal(postgres.provides.includes("fault.partition"), false)
 })
 
+function builtBinaries(root: string): { MCP_LIVE_NESSA: string; NESSA_FAKE_KMS: string } {
+  const gatewayBinary = join(root, "nessa")
+  const kmsBinary = join(root, "nessa-fake-kms")
+  writeFileSync(gatewayBinary, "")
+  writeFileSync(kmsBinary, "")
+  return { MCP_LIVE_NESSA: gatewayBinary, NESSA_FAKE_KMS: kmsBinary }
+}
+
 test("a pair's HTTP port and store link are different, and both worlds keep the gateway's processes", async () => {
   const root = mkdtempSync(join(tmpdir(), "nessa-eval-pair-"))
   const host = {
     PATH: process.env.PATH,
     NESSA_EVAL_POSTGRES_URL: "postgres://postgres:postgres@127.0.0.1:1/postgres",
+    ...builtBinaries(root),
   }
   const processes = systemProcesses()
   const run = (
@@ -224,6 +233,7 @@ test("a pair replica stays unready until exactly one log says it leads", async (
   const host = {
     PATH: process.env.PATH,
     NESSA_EVAL_POSTGRES_URL: "postgres://postgres:postgres@127.0.0.1:1/postgres",
+    ...builtBinaries(root),
   }
   const processes = systemProcesses()
   const prepared = await gateway.pair({ host }).prepare({

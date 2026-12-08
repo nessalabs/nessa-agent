@@ -363,6 +363,9 @@ jobs:
       # public launch recipes, so install their real command boundary here
       # before the aggregate runs.
       - uses: taiki-e/install-action@just
+      - name: Fetch the base branch for the old-places comparison
+        shell: bash
+        run: git fetch --no-tags --depth=1 origin "+refs/heads/${GITHUB_BASE_REF:-main}:refs/remotes/origin/${GITHUB_BASE_REF:-main}"
       - run: pnpm frontend:check
       - name: Test cloud startup fixtures
         if: ${{ !cancelled() }}
