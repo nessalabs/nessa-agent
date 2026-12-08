@@ -317,7 +317,7 @@ async fn read_credential_environment(
     deadline: Duration,
 ) -> Result<BTreeMap<OsString, OsString>, ProviderOpenError> {
     let failure = |failure| credential_open_failure(agent, failure);
-    tokio::time::timeout(
+    nessa_timer::clock::timeout(
         deadline,
         tokio::task::spawn_blocking(move || {
             credential_environment(agent, environment, credentials.as_ref())

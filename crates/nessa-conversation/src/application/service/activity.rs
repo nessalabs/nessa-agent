@@ -113,7 +113,8 @@ impl ConversationService {
         if self.drained() {
             return Drain::Drained;
         }
-        let Ok(held) = tokio::time::timeout(wait, self.inner.admission.clone().write_owned()).await
+        let Ok(held) =
+            nessa_timer::clock::timeout(wait, self.inner.admission.clone().write_owned()).await
         else {
             return Drain::Busy(self.activity().await);
         };

@@ -29,7 +29,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use tokio::time::Instant;
+use nessa_timer::clock::Instant;
 
 use nessa_app_package::MAX_ENCODED_BYTES;
 use sha2::{Digest, Sha256};

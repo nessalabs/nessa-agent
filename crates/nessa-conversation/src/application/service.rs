@@ -210,7 +210,6 @@ use tokio::{
         OwnedSemaphorePermit, RwLock, RwLockReadGuard, Semaphore,
     },
     task::JoinHandle,
-    time::Instant,
 };
 use uuid::Uuid;
 
@@ -4591,7 +4590,7 @@ impl ConversationService {
         // again with the message, not reported dropped and then missing
         // from it; should no offer be taken, it is reported dropped unsent
         // as this goes (row C11).
-        let deadline = std::time::Instant::now() + self.inner.deletion_budgets.stop;
+        let deadline = nessa_timer::clock::now() + self.inner.deletion_budgets.stop;
         let carried = Carried::default();
         // Who answers for the turn's span between offers.
         let hand_off = SpanHandOff::default();
@@ -4615,11 +4614,11 @@ impl ConversationService {
                 hand_off.clone(),
             );
             let outcome = tokio::spawn(submission).await;
-            if !matches!(outcome, Ok(Err(Halt::Again(_)))) || std::time::Instant::now() >= deadline
+            if !matches!(outcome, Ok(Err(Halt::Again(_)))) || nessa_timer::clock::now() >= deadline
             {
                 break (asked, outcome);
             }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            nessa_timer::clock::sleep(std::time::Duration::from_millis(10)).await;
         };
         let asked = asked.load(Ordering::SeqCst);
         hand_off.finish(
@@ -7005,7 +7004,7 @@ impl ConversationService {
             let mut failure = None;
             for attempt in 0..DELETION_ATTEMPTS {
                 if attempt > 0 {
-                    tokio::time::sleep(DELETION_RETRY_DELAY * attempt).await;
+                    nessa_timer::clock::sleep(DELETION_RETRY_DELAY * attempt).await;
                 }
                 match self.finish_deletion_in_background(&id).await {
                     // Finished, or being carried by whoever holds it now.
@@ -7474,11 +7473,11 @@ impl ConversationService {
         F: FnMut() -> Fut,
         Fut: Future<Output = Result<T, StorageError>>,
     {
-        let deadline = Instant::now() + self.inner.deletion_budgets.history_lease;
+        let deadline = nessa_timer::clock::now() + self.inner.deletion_budgets.history_lease;
         loop {
             match attempt().await {
-                Err(StorageError::Busy) if Instant::now() < deadline => {
-                    tokio::time::sleep(Duration::from_millis(10)).await;
+                Err(StorageError::Busy) if nessa_timer::clock::now() < deadline => {
+                    nessa_timer::clock::sleep(Duration::from_millis(10)).await;
                 }
                 result => return result,
             }
@@ -7803,7 +7802,7 @@ impl ConversationService {
         // Close can interrupt an admitted provider control. If admission cannot
         // drain, still attempt every owner, but retain that uncertainty and never
         // acknowledge retirement. A later request joins the retained ownership.
-        let admission = tokio::time::timeout(
+        let admission = nessa_timer::clock::timeout(
             std::time::Duration::from_secs(10),
             self.inner.admission.write(),
         )
@@ -7951,7 +7950,7 @@ impl ConversationService {
                 tokio::pin!(stop);
                 let stopped = tokio::select! {
                     stopped = &mut stop => stopped,
-                    () = tokio::time::sleep(RETIRING_PLACE_HELD) => {
+                    () = nessa_timer::clock::sleep(RETIRING_PLACE_HELD) => {
                         drop(place);
                         stop.await
                     }
@@ -7998,7 +7997,7 @@ impl ConversationService {
         by: StopBy<'_>,
         on_confirm: ConfirmedClose,
     ) -> Result<(), StopFailure> {
-        match tokio::time::timeout(
+        match nessa_timer::clock::timeout(
             self.inner.deletion_budgets.stop,
             self.stopping(id, slot, None, by, on_confirm),
         )
@@ -8173,7 +8172,7 @@ impl ConversationService {
             }
             releasing.release_slot(&release_id, &slot_for_release).await;
         });
-        match tokio::time::timeout(self.inner.deletion_budgets.stop, confirmed_rx).await {
+        match nessa_timer::clock::timeout(self.inner.deletion_budgets.stop, confirmed_rx).await {
             Ok(Ok(Ok(()))) => {
                 let uploads = self.release_closed_uploads(id, caller).await;
                 let _ = handoff_tx.send(true);
@@ -8271,7 +8270,7 @@ impl ConversationService {
     /// (`a_stop_that_runs_past_its_budget_carries_on_and_lets_the_agent_go`).
     /// A panic, or the runtime ending the task, is cleanup unconfirmed.
     async fn join_stop(&self, stop: JoinHandle<Result<(), AgentError>>) -> Result<(), StopFailure> {
-        match tokio::time::timeout(self.inner.deletion_budgets.stop, stop).await {
+        match nessa_timer::clock::timeout(self.inner.deletion_budgets.stop, stop).await {
             Ok(Ok(stopped)) => stopped.map_err(StopFailure::Failed),
             Ok(Err(_ended)) => Err(StopFailure::Failed(AgentError::CleanupUncertain)),
             Err(_) => Err(StopFailure::OverBudget),
@@ -8485,7 +8484,7 @@ impl ConversationService {
                     tokio::select! {
                         () = &mut accounted => break,
                         () = service.retired() => return,
-                        () = tokio::time::sleep(KEPT_SLOT_CHECK) => {
+                        () = nessa_timer::clock::sleep(KEPT_SLOT_CHECK) => {
                             if slot.strong_count() == 0 {
                                 return;
                             }
@@ -8531,7 +8530,7 @@ impl ConversationService {
                     return;
                 };
                 accounted = again;
-                tokio::time::sleep(KEPT_SLOT_ASK_AGAIN).await;
+                nessa_timer::clock::sleep(KEPT_SLOT_ASK_AGAIN).await;
             }
         });
     }
@@ -8908,7 +8907,7 @@ fn due_again_after(
     let retries = retries.clone();
     let id = id.clone();
     drop(tokio::spawn(async move {
-        tokio::time::sleep(DELETION_RETRY_DELAY * tries).await;
+        nessa_timer::clock::sleep(DELETION_RETRY_DELAY * tries).await;
         retries.due_again(&id, generation);
     }));
 }
@@ -8959,7 +8958,7 @@ async fn supervise<Worker: Future<Output = ()>>(
         tracing::error!(
             "the worker carrying on unfinished deletions panicked; another starts shortly"
         );
-        tokio::time::sleep(DELETION_RETRY_DELAY).await;
+        nessa_timer::clock::sleep(DELETION_RETRY_DELAY).await;
         if *retired.borrow() || !alive() {
             break;
         }

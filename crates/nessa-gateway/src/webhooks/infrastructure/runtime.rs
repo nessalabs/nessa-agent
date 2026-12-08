@@ -448,7 +448,7 @@ impl WebhookRuntime {
         })
     }
     async fn settled_intents(&self) -> Result<Vec<RegistrationIntent>, CredentialAdminError> {
-        tokio::time::timeout(2 * POST_DEADLINE, self.owner.store.settled_intents())
+        nessa_timer::clock::timeout(2 * POST_DEADLINE, self.owner.store.settled_intents())
             .await
             .map_err(|_| CredentialAdminError::Unavailable)?
             .map_err(store_error)

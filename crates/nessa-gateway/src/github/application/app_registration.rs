@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tokio::time::Instant;
+use nessa_timer::clock::Instant;
 use url::Url;
 
 use nessa_mcp_authorization::application::team_credentials::{

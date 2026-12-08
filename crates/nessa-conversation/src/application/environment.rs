@@ -844,7 +844,7 @@ impl LiveLease {
     /// Join this hold's release owner. Unanswered attempts retain that owner;
     /// confirmed answers are reused without another physical End.
     async fn release(&self, cause: LeaseEndCause, deadline: Duration) -> LeaseRelease {
-        let release = std::panic::AssertUnwindSafe(tokio::time::timeout(deadline, async {
+        let release = std::panic::AssertUnwindSafe(nessa_timer::clock::timeout(deadline, async {
             let mut retained = self.release.lock().await;
             if let Some(release) = *retained {
                 return release;
@@ -1021,7 +1021,7 @@ impl LiveLease {
                 AgentEnd::Close => agent.close_report(actor),
                 AgentEnd::Suspend => agent.suspend_report(actor),
             };
-            if let Ok(retried) = tokio::time::timeout_at(release_deadline, retry).await {
+            if let Ok(retried) = nessa_timer::clock::timeout_at(release_deadline, retry).await {
                 result = match (result, retried) {
                     (Ok(first), Ok(retry)) => Ok(first.after_retry(retry)),
                     (Ok(first), Err(error)) => Err(match first.into_result() {

@@ -110,7 +110,9 @@ async fn receive(State(state): State<Arc<Ingress>>, request: Request<Body>) -> R
         return failure(StatusCode::UNAUTHORIZED, "signature");
     }
     let bytes =
-        match tokio::time::timeout(Duration::from_secs(5), to_bytes(body, MAX_EVENT_BYTES)).await {
+        match nessa_timer::clock::timeout(Duration::from_secs(5), to_bytes(body, MAX_EVENT_BYTES))
+            .await
+        {
             Ok(Ok(bytes)) => bytes,
             Ok(Err(error))
                 if error

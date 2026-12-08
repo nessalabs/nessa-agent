@@ -216,7 +216,7 @@ impl ConversationService {
     async fn agent_thread_admission(
         &self,
     ) -> Result<tokio::sync::OwnedMutexGuard<()>, ConversationError> {
-        tokio::time::timeout(
+        nessa_timer::clock::timeout(
             AGENT_THREAD_ADMISSION_WAIT,
             self.inner.thread_admission.clone().lock_owned(),
         )

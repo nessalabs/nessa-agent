@@ -126,19 +126,9 @@ const PROCESS_ADAPTERS = [
  * code the port.
  */
 const BURN_DOWN = {
-  "crates/nessa-conversation/src/application/mod.rs": ["disallowed_methods"],
   "crates/nessa-gateway/src/core/self_restart.rs": ["disallowed_types"],
   "src-tauri/src/app_launchers.rs": ["disallowed_types"],
   "src-tauri/src/attachments/content_type/linux.rs": ["disallowed_types"],
-}
-
-/**
- * Test support compiled under a `test-support` feature, so outside
- * `cfg(test)`. Each allow sits on the `mod` that brings in one fixture file.
- */
-const TEST_SUPPORT = {
-  "crates/nessa-attachments/src/lib.rs": ["disallowed_methods"],
-  "crates/nessa-webhooks/src/infrastructure/mod.rs": ["disallowed_methods"],
 }
 
 /**
@@ -149,7 +139,6 @@ const TEST_SUPPORT = {
 const OPT_OUTS = {
   // The clock itself.
   "crates/nessa-timer/src/clock.rs": ["disallowed_methods"],
-  ...TEST_SUPPORT,
   ...Object.fromEntries(PROCESS_ADAPTERS.map((file) => [file, ["disallowed_types"]])),
   ...BURN_DOWN,
 }
@@ -285,10 +274,7 @@ test("a process adapter is an infrastructure or platform module", () => {
 // so until they are taken off the list.
 test("no listed opt-out reaches a child module", () => {
   const reaching = Object.keys(OPT_OUTS).filter(
-    (file) =>
-      !Object.hasOwn(BURN_DOWN, file) &&
-      !Object.hasOwn(TEST_SUPPORT, file) &&
-      reachesChildModules(read(file)),
+    (file) => !Object.hasOwn(BURN_DOWN, file) && reachesChildModules(read(file)),
   )
   assert.deepEqual(
     reaching,
