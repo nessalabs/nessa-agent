@@ -7,6 +7,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { it } from "node:test"
+import { fileURLToPath } from "node:url"
 
 import {
   parseScenario,
@@ -192,10 +193,15 @@ it("the stress scenario answers a later long prompt", () => {
   assert.equal(turnFor(loaded, "Alpha stress pane 2").steps[0].do, "text")
 })
 
-it("run-all does not run alpha-perf", () => {
-  const source = readFileSync(new URL("../run-all.mjs", import.meta.url), "utf8")
-  const start = source.indexOf("const functional = [")
-  const end = source.indexOf("]", start)
-  assert.equal(start > 0 && end > start, true)
-  assert.equal(source.slice(start, end).includes("alpha-perf"), false)
+it("run-all does not run alpha-perf", async () => {
+  const { register } = await import("tsx/esm/api")
+  register()
+  const { readLegacyLists, runAllChecks } = await import(
+    new URL("../../../eval/legacy/lists.ts", import.meta.url).href
+  )
+  const checks = runAllChecks(
+    readLegacyLists(fileURLToPath(new URL("../../../eval", import.meta.url))),
+  )
+  assert.ok(checks.includes("perf-budget"))
+  assert.equal(checks.includes("alpha-perf"), false)
 })
