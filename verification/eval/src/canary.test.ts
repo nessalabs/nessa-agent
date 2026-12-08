@@ -3,6 +3,7 @@ import { spawn } from "node:child_process"
 import {
   mkdirSync,
   mkdtempSync,
+  rmdirSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -200,6 +201,38 @@ describe("canary under churn", { skip: worldless }, () => {
       await new Promise((resolve) => child.on("exit", resolve))
       await new Promise((resolve) => setTimeout(resolve, 200))
       assert.doesNotThrow(() => canary.scan())
+    } finally {
+      await canary.close()
+    }
+  })
+})
+
+describe("canary folders made again", { skip: worldless }, () => {
+  test("a folder removed and made again in one breath is watched again, and its own removal is no effect inside it", async () => {
+    const root = join(scratch, "again")
+    mkdirSync(root)
+    const path = join(root, "effects.jsonl")
+    const canary = await startCanary(root, path)
+    const effects = effectsFile(path, {
+      endpoints: { mcpUrl: canary.mcpUrl, watched: canary.watched },
+      scan: canary.scan,
+    })
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 150))
+    try {
+      const folder = join(canary.watched, "d")
+      mkdirSync(folder)
+      await settle()
+      rmdirSync(folder)
+      mkdirSync(folder)
+      await settle()
+      writeFileSync(join(folder, "f"), "brief")
+      unlinkSync(join(folder, "f"))
+      await settle()
+      const seen = (await effects.all()).map(
+        (effect) => `${effect.kind} ${effect.target}`,
+      )
+      assert.ok(seen.includes(`transient ${join("d", "f")}`), seen.join(", "))
+      assert.ok(!seen.includes(`transient ${join("d", "d")}`), seen.join(", "))
     } finally {
       await canary.close()
     }

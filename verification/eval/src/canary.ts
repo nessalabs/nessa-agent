@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import {
   appendFileSync,
+  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -10,7 +11,7 @@ import {
   type FSWatcher,
 } from "node:fs"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
-import { join, relative } from "node:path"
+import { basename, join, relative } from "node:path"
 import type { CanaryEndpoints, Effect } from "./api.ts"
 
 export const CANARY_TOOL = "canary_note"
@@ -160,6 +161,15 @@ export async function startCanary(root: string, effectsPath: string): Promise<Ca
       unfollow(folder)
       watcher = watch(folder, (_event, name) => {
         try {
+          if (
+            folder !== watched &&
+            name === basename(folder) &&
+            !existsSync(join(folder, name))
+          ) {
+            unfollow(folder)
+            scan()
+            return
+          }
           scan(
             typeof name === "string" ? relative(watched, join(folder, name)) : undefined,
           )
