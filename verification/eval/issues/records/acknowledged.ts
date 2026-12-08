@@ -9,6 +9,7 @@ export type Acknowledged = {
   readonly version: number
   readonly status: string
   readonly parentId: string | null
+  readonly reused: readonly number[]
 }
 
 const ledgers = new Map<string, Map<string, Acknowledged>>()
@@ -26,13 +27,17 @@ export function acknowledge(context: CheckContext, issue: Issue): void {
   if (gateway === undefined) throw new Error("an acknowledged write needs a gateway")
   const rows = ledger(gateway.directory)
   const held = rows.get(issue.issueId)
-  if (held !== undefined && held.version > issue.version) return
+  if (held !== undefined && held.version >= issue.version) {
+    rows.set(issue.issueId, { ...held, reused: [...held.reused, issue.version] })
+    return
+  }
   rows.set(issue.issueId, {
     issueId: issue.issueId,
     number: issue.number,
     version: issue.version,
     status: issue.status,
     parentId: issue.parentId ?? null,
+    reused: held?.reused ?? [],
   })
 }
 

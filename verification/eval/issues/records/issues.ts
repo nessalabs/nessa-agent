@@ -8,8 +8,10 @@ export const issueRecords: RecordSourceFactory = (gateway) => ({
   records: [ISSUE_CARDS],
   async rows(record, scope) {
     if (record !== ISSUE_CARDS) return []
-    const cards: readonly IssueCard[] = await ownerConnection(gateway, (client) =>
-      everyIssue(client, scope),
+    const cards: readonly IssueCard[] = await ownerConnection(
+      gateway,
+      "records",
+      (client) => everyIssue(client, scope),
     )
     return cards.map((card) => ({ record, key: [card.number], value: card }))
   },

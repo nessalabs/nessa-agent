@@ -14,11 +14,12 @@ export async function asOwner<T>(
 
 export async function ownerConnection<T>(
   gateway: GatewayEndpoint,
+  instance: string,
   use: (client: PersonClient) => Promise<T>,
 ): Promise<T> {
   const client = await connectPerson(
     gateway,
-    `eval-issues-records-${process.pid}`,
+    `eval-issues-${instance}-${process.pid}`,
     readFileSync(gateway.ownerTokenFile, "utf8").trim(),
   )
   try {
@@ -33,7 +34,7 @@ export async function inAnotherWindow<T>(
   use: (client: PersonClient) => Promise<T>,
 ): Promise<T> {
   if (world.gateway === undefined) throw new Error("another window needs a gateway")
-  return ownerConnection(world.gateway, use)
+  return ownerConnection(world.gateway, "window", use)
 }
 
 export type Refusal = { readonly code: string; readonly details: unknown }

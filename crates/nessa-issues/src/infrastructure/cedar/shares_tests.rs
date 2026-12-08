@@ -7,6 +7,11 @@ use nessa_auth::domain::GroupId;
 const NOW: i64 = 1_000;
 const ISSUE: &str = "iss_shared";
 const PROJECT: &str = "ch_shared";
+const SHARE_POLICIES: [&str; 3] = [
+    "issue.person.share",
+    "issue.share.read",
+    "issue.share.comment",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Subject {
@@ -420,11 +425,11 @@ fn unreadable_rows_or_closure_are_unavailable_never_a_refusal() {
     assert_eq!(broken_teams.use_shared(facts), Err(PolicyUnavailable));
 }
 
-#[test]
-fn only_someone_in_the_owner_shares_an_issue() {
-    let policy = CedarIssuePolicyEvaluator::new()
-        .unwrap()
-        .with_groups(Arc::new(Teams(true)));
+fn share_grants_wrong(policies: &str) -> bool {
+    let policy =
+        CedarIssuePolicyEvaluator::from_sources(include_str!("schema.cedarschema"), policies)
+            .unwrap()
+            .with_groups(Arc::new(Teams(true)));
     let granting = |who: &str, owner: OwnerRef, organization: &str, grantee: Option<&OwnerRef>| {
         matches!(
             policy
@@ -444,14 +449,40 @@ fn only_someone_in_the_owner_shares_an_issue() {
         |who: &str, owner: OwnerRef, organization: &str| granting(who, owner, organization, None);
     let person = |id: &str| OwnerRef::Person(PrincipalId::new(id).unwrap());
     let team = |id: &str| OwnerRef::Group(GroupId::new(id).unwrap());
-    assert!(ask("p", person("p"), "org"));
-    assert!(ask("p", team("g"), "org"));
-    assert!(!ask("p", person("q"), "org"));
-    assert!(!ask("p", team("h"), "org"));
-    assert!(!ask("p", person("p"), "other"));
-    assert!(granting("p", person("p"), "org", Some(&person("q"))));
-    assert!(granting("p", person("p"), "org", Some(&team("g"))));
-    assert!(granting("p", team("g"), "org", Some(&team("g"))));
-    assert!(!granting("p", person("p"), "org", Some(&person("p"))));
-    assert!(!granting("p", team("g"), "org", Some(&person("p"))));
+    ![
+        ask("p", person("p"), "org"),
+        ask("p", team("g"), "org"),
+        !ask("p", person("q"), "org"),
+        !ask("p", team("h"), "org"),
+        !ask("p", person("p"), "other"),
+        granting("p", person("p"), "org", Some(&person("q"))),
+        granting("p", person("p"), "org", Some(&team("g"))),
+        granting("p", team("g"), "org", Some(&team("g"))),
+        !granting("p", person("p"), "org", Some(&person("p"))),
+        !granting("p", team("g"), "org", Some(&person("p"))),
+    ]
+    .iter()
+    .all(|held| *held)
+}
+
+#[test]
+fn only_someone_in_the_owner_shares_an_issue() {
+    assert!(!share_grants_wrong(include_str!("policies.cedar")));
+}
+
+#[test]
+fn every_generated_mutant_of_the_share_policies_is_caught() {
+    let mutants: Vec<_> = nessa_policy_table::mutants(include_str!("policies.cedar"))
+        .into_iter()
+        .filter(|mutant| SHARE_POLICIES.contains(&mutant.policy.as_str()))
+        .collect();
+    assert_eq!(mutants.len(), 9);
+    for mutant in mutants {
+        let caught = if mutant.policy == "issue.person.share" {
+            share_grants_wrong(&mutant.source)
+        } else {
+            first_wrong(&mutant.source).is_some()
+        };
+        assert!(caught, "{mutant} passed every share case");
+    }
 }

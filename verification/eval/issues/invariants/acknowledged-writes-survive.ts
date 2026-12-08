@@ -16,28 +16,20 @@ export const acknowledgedWritesSurvive: Invariant = {
     name: "an acknowledged issue is missing from the list",
     plant: (snapshot) => {
       const first = acknowledged(snapshot)[0]
-      if (first !== undefined)
-        return withCards(snapshot, (all) =>
-          all.filter((card) => card.issueId !== first.issueId),
-        )
-      const planted: Acknowledged = {
-        issueId: "planted",
-        number: 1,
-        version: 1,
-        status: "todo",
-        parentId: null,
-      }
-      return {
-        ...snapshot,
-        [ACKNOWLEDGED]: [
-          { record: ACKNOWLEDGED, key: [planted.issueId], value: planted },
-        ],
-      }
+      if (first === undefined) return snapshot
+      return withCards(snapshot, (all) =>
+        all.filter((card) => card.issueId !== first.issueId),
+      )
     },
   },
   check(snapshot) {
     const listed = new Map(cards(snapshot).map((card) => [card.issueId, card]))
     for (const ack of acknowledged(snapshot)) {
+      if (ack.reused.length > 0)
+        return {
+          holds: false,
+          why: `#${ack.number} acknowledged version ${ack.reused[0]} again after version ${ack.version}`,
+        }
       const card = listed.get(ack.issueId)
       if (card === undefined)
         return { holds: false, why: `#${ack.number} was acknowledged and is not listed` }

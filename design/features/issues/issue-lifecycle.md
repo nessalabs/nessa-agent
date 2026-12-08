@@ -73,7 +73,7 @@ policies' own stated intent; issue-linked-work:
 - **ISSUE-010** [model]: In the model of writers landing while a reader pages and follows, and of the store being recreated once, the reader holds every item between its cursors as it now stands, nothing older turns up once it is told there is no more, and no item shows twice.
   Model rules: gateway-issue-timeline#NoneMissed, gateway-issue-timeline#NothingOlderTurnsUp, gateway-issue-timeline#NoOverlap
   Tier: pr
-- **ISSUE-011** [property]: However people open, nest, move and comment on issues, and whenever the gateway restarts between their writes, every issue the gateway acknowledged is still listed under the same number with its acknowledged status and parent or a later change, every listed issue keeps one number no other issue shows, each parent's sub-issue and done counts equal its listed children, and the issues stay a tree no deeper than 8 levels.
+- **ISSUE-011** [property]: However people open, nest, move and comment on issues, and whenever the gateway restarts between their writes, every issue the gateway acknowledged is still listed under the same number, at the acknowledged version with its acknowledged status and parent or at a later one, and no version is acknowledged twice, every listed issue keeps one number no other issue shows, each parent's sub-issue and done counts equal its listed children, and the issues stay a tree no deeper than 8 levels.
   Required scenarios: acknowledged-writes-survive, numbers-unique, counts-match-children, tree-stays-a-tree
   Tier: full
 
@@ -87,9 +87,9 @@ written from the intents above and cover the seven thread, GitHub and `use`
 policies. The file's three share policies (`issue.person.share`,
 `issue.share.read`, `issue.share.comment`) have no intent in this feature;
 they are the enterprise area's, and `src/infrastructure/cedar/shares_tests.rs`
-already decides every combination of share rows and catches all six mutants
-of the two share permits, so the table leaves them out and its check skips
-their mutants. Of the 20 mutants of the seven policies the table catches 19.
+already decides every combination of share rows and who may share, and
+catches all nine generated mutants of the three policies, so the table
+leaves them out and its check skips their mutants. Of the 20 mutants of the seven policies the table catches 19.
 The one survivor is `issue.thread.readGithub` dropped: the only permit for
 reading linked GitHub work names a person, so default deny already refuses a
 thread, and the forbid changes no decision. No row found the intent and the
