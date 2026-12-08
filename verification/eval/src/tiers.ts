@@ -51,7 +51,9 @@ export function parseAreaPlan(text: string, source: string): AreaPlan {
   const value: unknown = JSON.parse(text)
   if (!isObject(value) || !isArea(value.area))
     throw new Error(`${source}: "area" must be one of ${AREAS.join(", ")}`)
-  const tiers = isObject(value.tiers) ? value.tiers : {}
+  if (!isObject(value.tiers))
+    throw new Error(`${source}: "tiers" must be an object naming each tier the area runs`)
+  const tiers = value.tiers
   const budgets = isObject(value.budgetMinutes) ? value.budgetMinutes : {}
   const parsed: Partial<Record<Tier, TierPlan>> = {}
   for (const [name, plan] of Object.entries(tiers)) {

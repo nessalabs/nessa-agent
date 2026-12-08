@@ -88,6 +88,26 @@ function linuxLeft(entry: string, root: string | undefined): readonly TaggedProc
   return found
 }
 
+export function workingFolders(listing: string): ReadonlyMap<number, string> {
+  const folders = new Map<number, string>()
+  let pid: number | undefined
+  for (const line of listing.split("\n")) {
+    if (line.startsWith("p")) pid = Number(line.slice(1))
+    else if (line.startsWith("n") && pid !== undefined) folders.set(pid, line.slice(1))
+  }
+  return folders
+}
+
+function macWorkingFolders(root: string | undefined): ReadonlyMap<number, string> {
+  if (root === undefined) return new Map()
+  const listed = spawnSync("lsof", ["-nP", "-w", "-d", "cwd", "-Fpn"], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  })
+  if (listed.error) throw listed.error
+  return workingFolders(listed.stdout)
+}
+
 function macLeft(entry: string, root: string | undefined): readonly TaggedProcess[] {
   const listed = spawnSync("ps", ["-axeww", "-o", "pid=,stat=,command="], {
     encoding: "utf8",
@@ -96,13 +116,19 @@ function macLeft(entry: string, root: string | undefined): readonly TaggedProces
   if (listed.error) throw listed.error
   if (listed.status !== 0)
     throw new Error(`ps exited with ${listed.status}: ${listed.stderr}`)
+  const folders = macWorkingFolders(root)
   const found: TaggedProcess[] = []
   for (const line of listed.stdout.split("\n")) {
     const match = /^\s*(\d+)\s+(\S+)\s+(.*)$/.exec(line)
     if (!match) continue
     const pid = Number(match[1])
     if (pid === process.pid || match[2].startsWith("Z")) continue
-    if (!match[3].split(/\s+/).includes(entry) && !under(root, match[3])) continue
+    if (
+      !match[3].split(/\s+/).includes(entry) &&
+      !under(root, match[3]) &&
+      !under(root, folders.get(pid) ?? "")
+    )
+      continue
     found.push({ pid, command: match[3] })
   }
   return found

@@ -135,6 +135,23 @@ describe("eval world", { skip: worldless }, () => {
       } finally {
         await world.stop()
       }
+      const plain = await startWorld(
+        {
+          needs: [],
+          gateway: variant([], disposed, url),
+          people: { owner: { admin: false } },
+        },
+        dependencies,
+      )
+      try {
+        await assert.rejects(plain.person("owner").request("/health"), (error) => {
+          assert.ok(error instanceof NotReachedError)
+          assert.deepEqual(error.missing, ["people.many"])
+          return true
+        })
+      } finally {
+        await plain.stop()
+      }
       assert.equal(seen.length, 1)
     } finally {
       server.close()

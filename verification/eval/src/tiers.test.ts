@@ -59,6 +59,14 @@ describe("tier matrix", () => {
   test("an unknown area, an unknown tier or a tier without a profile is refused", () => {
     assert.throws(() => parseAreaPlan(JSON.stringify({ area: "apps" }), "inline"), /area/)
     assert.throws(
+      () => parseAreaPlan(JSON.stringify({ area: "turns", tier: {} }), "inline"),
+      /"tiers" must be an object/,
+    )
+    assert.throws(
+      () => parseAreaPlan(JSON.stringify({ area: "turns", tiers: [] }), "inline"),
+      /"tiers" must be an object/,
+    )
+    assert.throws(
       () =>
         parseAreaPlan(
           JSON.stringify({ area: "turns", tiers: { weekly: { profile: "quiet" } } }),

@@ -113,7 +113,8 @@ function person(
     admin: spec.admin,
     async request(path, init = {}) {
       if (!prepared) throw new NotReachedError(["world.local"])
-      if (name !== "owner") throw new NotReachedError(["people.many"])
+      if (name !== "owner" || spec.admin !== true)
+        throw new NotReachedError(["people.many"])
       const token = readFileSync(prepared.gateway.ownerTokenFile, "utf8").trim()
       const headers = new Headers(init.headers)
       headers.set("authorization", `Bearer ${token}`)
