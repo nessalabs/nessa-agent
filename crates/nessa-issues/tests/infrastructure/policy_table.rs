@@ -327,6 +327,7 @@ fn spec_issue_007_every_issue_policy_mutant_is_caught() {
         decide,
     );
     assert!(report.unnamed.is_empty(), "{:?}", report.unnamed);
+    assert!(report.repeated.is_empty(), "{:?}", report.repeated);
     assert!(
         report.original_failures.is_empty(),
         "{:?}",

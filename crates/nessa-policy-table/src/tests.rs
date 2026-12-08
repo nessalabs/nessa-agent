@@ -143,6 +143,7 @@ fn a_repeated_id_is_reported() {
     let src = format!("{TOY}\n@id(\"alice.reads\")\nforbid (principal, action, resource) when {{ principal == \"eve\" }};");
     let report = check(&src, build, &rows(), decide);
     assert_eq!(report.repeated, ["alice.reads"]);
+    assert!(std::panic::catch_unwind(|| report.assert_every_policy_caught(&INVALID)).is_err());
 }
 
 const INVALID: [(&str, Change); 2] = [

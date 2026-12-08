@@ -478,16 +478,26 @@ fn every_generated_mutant_of_the_share_policies_is_caught() {
         .filter(|mutant| SHARE_POLICIES.contains(&mutant.policy.as_str()))
         .collect();
     assert_eq!(mutants.len(), 20);
-    let every_role_reads = [ShareRole::Read, ShareRole::Comment, ShareRole::Use]
-        .iter()
-        .all(|role| role.capabilities().contains(&"read"));
-    assert!(every_role_reads);
+    let reads = |role: ShareRole| match role {
+        ShareRole::Read | ShareRole::Comment | ShareRole::Use => {
+            role.capabilities().contains(&"read")
+        }
+    };
+    assert!([ShareRole::Read, ShareRole::Comment, ShareRole::Use]
+        .into_iter()
+        .all(reads));
     let read_operand = Change::OperandDropped(
         0,
         r#"context.share.capabilities.contains("read")"#.to_owned(),
     );
+    let mut skipped = 0;
     for mutant in mutants {
         if mutant.policy == "issue.share.read" && mutant.change == read_operand {
+            assert!(
+                first_wrong(&mutant.source).is_none(),
+                "{mutant} is caught now; stop skipping it"
+            );
+            skipped += 1;
             continue;
         }
         let caught = if mutant.policy == "issue.person.share" {
@@ -497,4 +507,5 @@ fn every_generated_mutant_of_the_share_policies_is_caught() {
         };
         assert!(caught, "{mutant} passed every share case");
     }
+    assert_eq!(skipped, 1);
 }

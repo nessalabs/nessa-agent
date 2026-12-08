@@ -47,7 +47,7 @@ Sources, each quoted where a rule below rests on it:
 - **AUTHZ-003**: A credential holds only what its holder and path allow:
   - people hold the person actions, but administration never on the product path;
   - a stored integration holds app authoring;
-  - the app path holds only an integration's app identity;
+  - an app identity is held only by an integration on the app path, and the app path holds nothing else;
   - a peer gateway holds only conversation reads and environment serving;
   - a webhook holds only an integration's conversation reads.
   Required scenarios: person-holds, administration-not-product, app-author-stored, app-identity-only, peer-holds, webhook-reads-only

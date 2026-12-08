@@ -331,6 +331,7 @@ pub fn check<E, Err: fmt::Debug, T, D: PartialEq + fmt::Debug>(
                 .then(|| id.clone())
         })
         .collect();
+    repeated.sort();
     repeated.dedup();
     let mut report = Report {
         unnamed: found
