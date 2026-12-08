@@ -118,11 +118,31 @@ fn a_declared_equivalent_passes_only_while_it_survives() {
         "no principal is named mallory;",
     );
     report.assert_caught_but_equivalent(&INVALID, std::slice::from_ref(&unless));
-    let caught = ("alice.reads", Change::Dropped, "claimed but caught");
-    let result = std::panic::catch_unwind(|| {
-        report.assert_caught_but_equivalent(&INVALID, &[unless.clone(), caught.clone()])
-    });
-    assert!(result.is_err());
+    let refused = |extra: (&str, Change, &str)| {
+        std::panic::catch_unwind(|| {
+            report.assert_caught_but_equivalent(&INVALID, &[unless.clone(), extra])
+        })
+        .is_err()
+    };
+    assert!(refused(("alice.reads", Change::Dropped, "caught")));
+    assert!(refused(("carol.reads", Change::Dropped, "no such policy")));
+    assert!(refused(("bob.refused", Change::Dropped, "did not build")));
+    assert!(refused(unless.clone()));
+    let unreasoned = ("alice.reads", Change::ConditionDropped(1), " ");
+    assert!(std::panic::catch_unwind(|| {
+        report.assert_caught_but_equivalent(&INVALID, std::slice::from_ref(&unreasoned))
+    })
+    .is_err());
+    assert!(
+        std::panic::catch_unwind(|| report.assert_caught_but_equivalent(&INVALID, &[])).is_err()
+    );
+}
+
+#[test]
+fn a_repeated_id_is_reported() {
+    let src = format!("{TOY}\n@id(\"alice.reads\")\nforbid (principal, action, resource) when {{ principal == \"eve\" }};");
+    let report = check(&src, build, &rows(), decide);
+    assert_eq!(report.repeated, ["alice.reads"]);
 }
 
 const INVALID: [(&str, Change); 2] = [

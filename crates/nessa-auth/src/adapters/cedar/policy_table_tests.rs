@@ -303,13 +303,16 @@ fn app_issue_rows(rows: &mut Vec<Row<Ask>>) {
         (Some("membership-2"), None),
         (Some("membership-2"), Some("membership-3")),
         (None, None),
-        (None, Some(MEMBERSHIP)),
     ] {
         rows.push(deny(
             "other-admin-refused-app",
             issue(admin(), with(owner, panel)),
         ));
     }
+    rows.push(deny(
+        "ownerless-app-refused",
+        issue(admin(), with(None, Some(MEMBERSHIP))),
+    ));
     rows.push(deny(
         "member-cannot-issue-app",
         issue(
@@ -318,7 +321,7 @@ fn app_issue_rows(rows: &mut Vec<Row<Ask>>) {
         ),
     ));
     rows.push(deny(
-        "member-cannot-issue-app",
+        "ungranted-admin-cannot-issue-app",
         issue(actor(Admin, &["server.read"]), with(Some(MEMBERSHIP), None)),
     ));
 }
@@ -352,7 +355,7 @@ fn hold_rows(rows: &mut Vec<Row<Ask>>) {
     for action in PERSON_HOLDS {
         rows.push(allow("person-holds", Ask::Hold(Human, action, Bootstrap)));
         if action != "conversation.read" {
-            rows.push(deny("person-holds", Ask::Hold(Gateway, action, Bootstrap)));
+            rows.push(deny("peer-holds", Ask::Hold(Gateway, action, Bootstrap)));
         }
     }
     rows.push(deny(
@@ -376,7 +379,7 @@ fn hold_rows(rows: &mut Vec<Row<Ask>>) {
         Ask::Hold(Integration, "app.author", ProductIssue),
     ));
     rows.push(deny(
-        "app-author-stored",
+        "app-identity-only",
         Ask::Hold(Integration, "app.identity", StoredOnLoad),
     ));
     rows.push(allow(
@@ -734,6 +737,16 @@ fn spec_authz_002_member_cannot_issue_app() {
 }
 
 #[test]
+fn spec_authz_002_ungranted_admin_cannot_issue_app() {
+    holds("ungranted-admin-cannot-issue-app");
+}
+
+#[test]
+fn spec_authz_002_ownerless_app_refused() {
+    holds("ownerless-app-refused");
+}
+
+#[test]
 fn spec_authz_003_person_holds() {
     holds("person-holds");
 }
@@ -812,7 +825,8 @@ const ROLE_CLOSED: &str =
     "MembershipRole has only member and admin, so no request reaches a third role";
 const APP_PATH_FENCED: &str =
     "hold.app_only forbids all on the app path but an integration's app.identity";
-const MEMBER_ISSUED_ANYWHERE: &str = "issue.member already issues a member on every path";
+const MEMBER_ISSUED_ANYWHERE: &str =
+    "MembershipRole has only member and admin, and issue.member issues a member on every admin path";
 
 #[test]
 fn every_access_policy_mutant_breaks_a_row() {

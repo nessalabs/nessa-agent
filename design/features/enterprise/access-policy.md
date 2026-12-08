@@ -25,7 +25,7 @@ Sources, each quoted where a rule below rests on it:
   provisioning and owner recovery can".
 - [Scoped authentication](../../../docs/design/auth/scoped-authentication.md):
   "An administrator is an active member with the admin role", roles are
-  "`admin | member` initially", and "custom roles are deferred".
+  "`admin | member` initially", and "Teams and custom roles are deferred".
 
 ## Observations and assumptions
 
@@ -42,8 +42,8 @@ Sources, each quoted where a rule below rests on it:
 
 - **AUTHZ-001**: A gateway action is allowed only to an active member of the resource's organization whose role takes it and whose credential grants it on that resource.
   Required scenarios: granted-role-allowed, other-role-refused, inactive-refused, ungranted-refused, other-organization-refused
-- **AUTHZ-002**: An app credential is issued only by an admin whose credential manages credentials and who owns the app or holds its panel.
-  Required scenarios: app-owner-issues, other-admin-refused-app, member-cannot-issue-app
+- **AUTHZ-002**: An app credential is issued only for an app with a recorded owner, by an admin whose credential manages credentials and who is that owner or holds the owner's panel.
+  Required scenarios: app-owner-issues, other-admin-refused-app, ownerless-app-refused, member-cannot-issue-app, ungranted-admin-cannot-issue-app
 - **AUTHZ-003**: A credential holds only what its holder and path allow:
   - people hold the person actions, but administration never on the product path;
   - a stored integration holds app authoring;
@@ -86,7 +86,7 @@ declared equivalent:
 
 - **The role conjuncts** of `server.read`, `conversation.read`,
   `conversation.write` and `issue.admin`. `MembershipRole` has no third role,
-  and `issue.member` already issues a member on every path.
+  and `issue.member` already issues a member on every admin path.
 - **The kind and action operands of `hold.app_identity`**, which repeat
   `hold.app_only`. That forbid refuses everything on the app path except an
   integration's app identity.

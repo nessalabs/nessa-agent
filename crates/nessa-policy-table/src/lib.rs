@@ -165,6 +165,9 @@ pub struct Outcome {
 pub struct Report {
     /// Policies without an `@id`, by their first line.
     pub unnamed: Vec<String>,
+    /// `@id`s more than one policy carries, so a mutant's policy and change
+    /// would not name it alone.
+    pub repeated: Vec<String>,
     /// Why the original failed: a build error, or the rows it decided wrongly.
     pub original_failures: Vec<String>,
     /// Every mutant's verdict.
@@ -213,7 +216,33 @@ impl Report {
     ) {
         let mut problems = Vec::new();
         problems.extend(self.unnamed.iter().map(|first| format!("no @id: {first}")));
+        problems.extend(
+            self.repeated
+                .iter()
+                .map(|id| format!("@id on more than one policy: {id}")),
+        );
         problems.extend(self.original_failures.iter().cloned());
+        problems.extend(
+            equivalent
+                .iter()
+                .filter(|(_, _, reason)| reason.trim().is_empty())
+                .map(|(policy, change, _)| {
+                    format!("declared equivalent without a reason: {policy} {change:?}")
+                }),
+        );
+        problems.extend(
+            equivalent
+                .iter()
+                .enumerate()
+                .filter(|(at, (policy, change, _))| {
+                    equivalent[..*at]
+                        .iter()
+                        .any(|(earlier, same, _)| earlier == policy && same == change)
+                })
+                .map(|(_, (policy, change, _))| {
+                    format!("declared equivalent twice: {policy} {change:?}")
+                }),
+        );
         let declared = |mutant: &Mutant| {
             equivalent
                 .iter()
@@ -234,8 +263,10 @@ impl Report {
                         .iter()
                         .any(|mutant| mutant.policy == *policy && mutant.change == *change)
                 })
-                .map(|(policy, change, _)| {
-                    format!("declared equivalent, but caught or no mutant: {policy} {change:?}")
+                .map(|(policy, change, reason)| {
+                    format!(
+                        "declared equivalent ({reason}), but caught or no mutant: {policy} {change:?}"
+                    )
                 }),
         );
         let expected = |mutant: &Mutant| {
@@ -288,12 +319,26 @@ pub fn check<E, Err: fmt::Debug, T, D: PartialEq + fmt::Debug>(
     rows: &[Row<T, D>],
     decide: impl Fn(&E, &Row<T, D>) -> D,
 ) -> Report {
+    let found = policies(src);
+    let mut repeated: Vec<String> = found
+        .iter()
+        .enumerate()
+        .filter_map(|(at, policy)| {
+            let id = policy.id.as_ref()?;
+            found[..at]
+                .iter()
+                .any(|earlier| earlier.id.as_ref() == Some(id))
+                .then(|| id.clone())
+        })
+        .collect();
+    repeated.dedup();
     let mut report = Report {
-        unnamed: policies(src)
+        unnamed: found
             .iter()
             .filter(|policy| policy.id.is_none())
             .map(|policy| first_line(&src[policy.span.clone()]))
             .collect(),
+        repeated,
         ..Report::default()
     };
     let original = match build(src) {

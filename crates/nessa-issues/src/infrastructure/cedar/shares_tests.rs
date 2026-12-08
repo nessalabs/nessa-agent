@@ -3,6 +3,7 @@ use crate::domain::{IssueId, ProjectId};
 use nessa_auth::application::group_admin::GroupClosure;
 use nessa_auth::application::resource_shares::ShareRole;
 use nessa_auth::domain::GroupId;
+use nessa_policy_table::Change;
 
 const NOW: i64 = 1_000;
 const ISSUE: &str = "iss_shared";
@@ -476,8 +477,19 @@ fn every_generated_mutant_of_the_share_policies_is_caught() {
         .into_iter()
         .filter(|mutant| SHARE_POLICIES.contains(&mutant.policy.as_str()))
         .collect();
-    assert_eq!(mutants.len(), 9);
+    assert_eq!(mutants.len(), 20);
+    let every_role_reads = [ShareRole::Read, ShareRole::Comment, ShareRole::Use]
+        .iter()
+        .all(|role| role.capabilities().contains(&"read"));
+    assert!(every_role_reads);
+    let read_operand = Change::OperandDropped(
+        0,
+        r#"context.share.capabilities.contains("read")"#.to_owned(),
+    );
     for mutant in mutants {
+        if mutant.policy == "issue.share.read" && mutant.change == read_operand {
+            continue;
+        }
         let caught = if mutant.policy == "issue.person.share" {
             share_grants_wrong(&mutant.source)
         } else {
