@@ -342,7 +342,7 @@ alone leaves them absent.
 | `provider.fake` | E2a | the fake model provider |
 | `clock.real` | E0 | the real clock |
 | `clock.warp.monotonic` | E3 | warps of `now()` and every sleep |
-| `clock.warp.wall` | E3 | warps of the wall clock (no egress, no sandboxes) |
+| `clock.warp.wall` | E3 | warps of the wall clock |
 | `clock.jitter` | E3 | seeded stretch of each sleep |
 | `clock.window` | E3 | the window's clock follows the sim clock |
 | `fault.kill` | E0 | kill and restart a process the world owns |
@@ -357,8 +357,15 @@ alone leaves them absent.
 
 `clock.warp.*` is present only when every workspace crate `nessa-server`
 links (its normal dependencies, read from `cargo metadata`) is marked in
-`clock-clean/` and the `sim-clock` feature of `nessa-timer` is no longer
-empty. A T0 pull request adds an empty file named after its crate. Until T0 turns the clippy
+`clock-clean/` or bound in `CLOCK_BOUND` (`src/capabilities.ts`), and the
+`sim-clock` feature of `nessa-timer` is no longer empty. A bound crate reads a
+time no warp can move; its `CLOCK_BOUND` entry says what, which warps that
+breaks, and which capabilities run the code, or that every world does. A warp
+a bound crate breaks in every world is absent; one it breaks only beside some
+capabilities makes a check that needs both "not reached" with the crate as its
+reason (`warpClash`). A world warps only the kinds it named in its needs, so
+that check covers every warp it can make. A test holds the table to the time scanner: a bound crate must
+still have a read the scanner reports and no clean marker. A T0 pull request adds an empty file named after its crate. Until T0 turns the clippy
 `disallowed-methods` list to deny, `census/time-sources.mjs` holds each marker;
 once it does, the lint is the one authority and the scanner goes.
 

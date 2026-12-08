@@ -20,6 +20,7 @@ import {
   absences,
   evalRoot,
   missing,
+  warpClash,
   presence,
   repoRoot,
   systemCapabilityEnv,
@@ -368,6 +369,13 @@ async function runOne(
     return everyCase(check, { status: "notReached", missing: absent }).map(
       tagged(dependencies.seconds() - started),
     )
+  const clash = warpClash(needsOf(check))
+  if (clash !== undefined)
+    return everyCase(check, {
+      status: "notReached",
+      missing: clash.warps,
+      reason: clash.reason,
+    }).map(tagged(dependencies.seconds() - started))
   const limit = deadline(entry, spent, dependencies.sleep)
   const run = {
     chaos: chaos.named(entry.profile),

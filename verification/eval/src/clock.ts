@@ -34,6 +34,7 @@ export function simClock(control: Control): ClockHandle {
   }
   return {
     kind: "sim",
+    warps: ["monotonic", "wall"],
     warp: (kind: WarpKind, ms: number) =>
       serial(async () => {
         const clock = control.warp(kind, ms)

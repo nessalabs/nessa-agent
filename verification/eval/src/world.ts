@@ -13,6 +13,7 @@ import type {
   PersonSpec,
   PreparedHarness,
   World as WorldApi,
+  WarpKind,
   WorldOptions,
   WorldReport,
 } from "./api.ts"
@@ -27,6 +28,7 @@ import {
   detect,
   type EvalFeature,
   missing,
+  warpClash,
   registry,
   systemCapabilityEnv,
   type CapabilityEnv,
@@ -173,15 +175,26 @@ function without(name: string) {
     Object.fromEntries(Object.entries(current).filter(([key]) => key !== name))
 }
 
-function gatedClock(
+const WARP_NEED: Readonly<Record<WarpKind, Capability>> = {
+  monotonic: "clock.warp.monotonic",
+  wall: "clock.warp.wall",
+}
+
+export function gatedClock(
   clock: ClockHandle,
+  needs: readonly Capability[],
   present: (capability: Capability) => boolean,
 ): ClockHandle {
+  const warps = clock.warps.filter((kind) => needs.includes(WARP_NEED[kind]))
   return {
     kind: clock.kind,
+    warps,
     warp: async (kind, ms) => {
-      const capability = kind === "wall" ? "clock.warp.wall" : "clock.warp.monotonic"
-      if (!present(capability)) throw new NotReachedError([capability])
+      if (!warps.includes(kind))
+        throw new NotReachedError(
+          [WARP_NEED[kind]],
+          `the world did not name ${WARP_NEED[kind]} among its needs`,
+        )
       await clock.warp(kind, ms)
     },
     bridge: async (page) => {
@@ -194,6 +207,7 @@ function gatedClock(
 function realClock(): ClockHandle {
   return {
     kind: "real",
+    warps: [],
     warp: async (kind) => {
       throw new NotReachedError([
         kind === "wall" ? "clock.warp.wall" : "clock.warp.monotonic",
@@ -214,6 +228,8 @@ export async function startWorld(
   const present = detect(builtAs(dependencies.capabilities, build))
   const absent = missing(needs, present)
   if (absent.length > 0) throw new NotReachedError(absent)
+  const clash = warpClash(needs)
+  if (clash !== undefined) throw new NotReachedError(clash.warps, clash.reason)
   const id = `eval-${process.pid}-${randomBytes(6).toString("hex")}`
   const root = realpathSync(mkdtempSync(join(tmpdir(), "nessa-eval-")))
   const controlDir = join(root, "control")
@@ -351,7 +367,7 @@ export async function startWorld(
     clock: needs.some(
       (need) => need === "clock.warp.monotonic" || need === "clock.warp.wall",
     )
-      ? gatedClock(simClock(control), present)
+      ? gatedClock(simClock(control), needs, present)
       : realClock(),
     chaos: options.chaos ?? chaos.quiet(),
     person(name) {

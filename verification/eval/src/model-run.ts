@@ -178,7 +178,7 @@ export async function applyFault(
       return `slowStore ${seed} ${maxMs}`
     }
     case "clockWarp": {
-      const kind = pick(["monotonic", "wall"] as const)
+      const kind = pick(context.world.clock.warps)
       const ms = pick([1_000, 60_000, 3_600_000])
       await clock.warp(kind, ms)
       return `clockWarp ${kind} ${ms}`

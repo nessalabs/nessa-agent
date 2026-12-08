@@ -53,7 +53,7 @@ Clean: nessa-agent-credentials, nessa-agent-install, nessa-agent-launch, nessa-a
 | Sandbox certificate validity | `nessa-sandbox/src/infrastructure/secret_workload.rs:229-236` checks against the `now` it is given; `workload_signing.rs:23-24,60-61,90-91` dates certificates | wall warps only where no sandbox or egress runs | short TTLs |
 | Egress server certificate | `SERVER_CERTIFICATE_TTL`, `nessa-server/src/composition/egress.rs` (24 h default) | no | `NESSA_EGRESS_CERTIFICATE_TTL_SECS` (60 s to 7 days) |
 | Local namespace lease | `DEFAULT_LOCAL_LEASE_TTL`, `nessa-gateway/src/env/namespace_lock.rs` (1 h default) | no | `NESSA_LOCAL_LEASE_TTL_MS` (100 ms to 24 h) |
-| Pairing TLS | `nessa-auth/src/adapters/pairing/tls.rs:362` (`verify_server_cert`) | wall warps would date-check certificates | no wall warps in pairing worlds |
+| Pairing TLS | `nessa-auth/src/adapters/pairing/tls.rs` (`verify_server_cert`, `verify_client_cert`) | not a time read: raw public keys carry no dates and both verifiers ignore rustls's `UnixTime` (`_`); the scanner counts only a named `UnixTime` | nessa-auth is clock-clean |
 | Real agent CLIs, sandbox runners, MCP servers | child processes | no | durations set per run; real CLIs only in the nightly live tier |
 | mock-agents and fake providers | child processes | yes, through `clock.jsonl` in their control folder (E2a, E3) | |
 | Desktop window | Chromium and WebKit pages | yes, through `page.clock` (`clock.window`, E3); used today by `usage-limit.mjs:67` and `gateway-states.mjs:414` | |

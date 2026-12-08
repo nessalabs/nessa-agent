@@ -5,6 +5,7 @@ import { createServer } from "node:http"
 import { dirname, join } from "node:path"
 import { after, describe, test } from "node:test"
 import type {
+  ClockHandle,
   GatewayEndpoint,
   HarnessVariant,
   ProcessContext,
@@ -16,7 +17,7 @@ import { NotReachedError } from "./api.ts"
 import { systemCapabilityEnv } from "./capabilities.ts"
 import { systemProcesses } from "./process.ts"
 import { realTimer } from "./time.ts"
-import { activeWorlds, startWorld } from "./world.ts"
+import { activeWorlds, gatedClock, startWorld } from "./world.ts"
 
 const worldless = process.platform === "win32" && "the world runs on Linux and macOS"
 
@@ -284,5 +285,34 @@ describe("eval build selection", () => {
       path: "stress",
       found: false,
     })
+  })
+})
+
+describe("the world's clock", () => {
+  test("[EVALWORLD-015|test|warp-refused-where-a-bound-crate-runs] a world warps only the kinds it named, so the start's clash check covers every warp it can make", async () => {
+    const warped: string[] = []
+    const sim: ClockHandle = {
+      kind: "sim",
+      warps: ["monotonic", "wall"],
+      warp: async (kind, ms) => {
+        warped.push(`${kind} ${ms}`)
+      },
+      bridge: async () => {},
+    }
+    const clock = gatedClock(
+      sim,
+      ["world.sandbox.root", "clock.warp.monotonic"],
+      () => true,
+    )
+    assert.deepEqual(clock.warps, ["monotonic"])
+    await clock.warp("monotonic", 1_000)
+    await assert.rejects(
+      clock.warp("wall", 1_000),
+      (error: unknown) =>
+        error instanceof NotReachedError &&
+        error.missing.join() === "clock.warp.wall" &&
+        error.reason === "the world did not name clock.warp.wall among its needs",
+    )
+    assert.deepEqual(warped, ["monotonic 1000"])
   })
 })

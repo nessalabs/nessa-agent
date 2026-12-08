@@ -266,7 +266,7 @@ describe("model runs", () => {
           },
           slowStore: { set: record("slowStore"), clear: record("clear") },
         },
-        clock: { warp: record("warp") },
+        clock: { warps: ["monotonic"], warp: record("warp") },
       },
     } as unknown as Parameters<typeof applyFault>[1]
     const first = <T>(items: readonly T[]) => items[0]

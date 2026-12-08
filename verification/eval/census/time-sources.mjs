@@ -265,7 +265,8 @@ function scanRust(file, src) {
     [/\bOffsetDateTime::now_(?:utc|local)\s*\(/g, "time now"],
     [/\bthread::sleep\s*\(/g, "std::thread::sleep"],
     [/\bUnixTime::now\s*\(/g, "certificate time"],
-    [/\b(?:not_after|not_before|verify_server_cert)\b/g, "certificate validity"],
+    [/\b(?:not_after|not_before)\b/g, "certificate validity"],
+    [/\b[a-z][a-z0-9_]*\s*:\s*(?:[\w]+::)*UnixTime\b/g, "certificate validity"],
   ]
   for (const [pattern, kind] of direct) {
     while ((match = pattern.exec(code))) if (!inUse(match.index)) add(match.index, kind)
@@ -277,7 +278,8 @@ function scanRust(file, src) {
   }
   const allow = /#!?\[(?:allow|expect)\([^\]]*clippy::disallowed_methods[^\]]*\)\]/g
   while ((match = allow.exec(code))) add(match.index, "allow disallowed_methods")
-  const sql = /\b(?:clock_timestamp|now)\s*\(\s*\)/gi
+  const sql =
+    /\b(?:clock_timestamp|now)\s*\(\s*\)|\b(?:unixepoch|julianday)\s*\(|\b(?:current_timestamp|localtimestamp)\b|\b(?:statement|transaction)_timestamp\s*\(|'now'/gi
   while ((match = sql.exec(strings))) add(match.index, "sql time")
   return { findings, testModules }
 }
@@ -286,7 +288,11 @@ function scanSql(file, src) {
   const findings = []
   src.split("\n").forEach((text, index) => {
     const code = text.replace(/--.*$/, "")
-    if (/\b(?:clock_timestamp|now)\s*\(\s*\)/i.test(code)) {
+    if (
+      /\b(?:clock_timestamp|now)\s*\(\s*\)|\b(?:unixepoch|julianday)\s*\(|\b(?:current_timestamp|localtimestamp)\b|\b(?:statement|transaction)_timestamp\s*\(|'now'/i.test(
+        code,
+      )
+    ) {
       findings.push({
         file: relative(ROOT, file),
         line: index + 1,

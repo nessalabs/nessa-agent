@@ -52,6 +52,9 @@ and the TLA+ models.
 - **EVALWORLD-014**: A bridged window's clock follows the world's warps: each warp fast-forwards every bridged page by its amount after the gateway applied it, and a page bridged later first catches up with every warp before it.
   Required scenarios: bridged-page-follows-warp, late-bridge-catches-up
   Tier: pr
+- **EVALWORLD-015**: A world gets a warp only when every crate its gateway links reads time through `nessa_timer::clock`, or is bound: it reads a time no warp can move (a database's clock, a peer's certificate check) only in code that the capabilities it names as reaching it run. A world that needs a warp that bound crate's time breaks, beside a capability that reaches it, is "not reached", naming the crate.
+  Required scenarios: warp-refused-where-a-bound-crate-runs
+  Tier: pr
 
 ## Plan
 

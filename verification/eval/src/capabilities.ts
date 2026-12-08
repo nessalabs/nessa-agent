@@ -223,7 +223,73 @@ export function linkedWorkspaceCrates(
   return { listed: [...seen].map((id) => names.get(id) ?? id).sort() }
 }
 
-function clockWarps(env: CapabilityEnv): string | undefined {
+export type Warp = "monotonic" | "wall"
+
+export const EVERY_WORLD = "every world"
+
+export type BoundCrate = {
+  readonly reads: string
+  readonly breaks: readonly Warp[]
+  readonly reachedBy: readonly Capability[] | typeof EVERY_WORLD
+}
+
+export const CLOCK_BOUND: Readonly<Record<string, BoundCrate>> = {
+  "nessa-postgres": {
+    reads: "Postgres clock_timestamp() for leases and audit",
+    breaks: ["monotonic", "wall"],
+    reachedBy: [
+      "world.postgres",
+      "world.pair",
+      "world.hosted",
+      "world.cells",
+      "fault.partition",
+    ],
+  },
+  "nessa-model-egress": {
+    reads:
+      "the egress ledger's time from its database (SQLite unixepoch, Postgres clock_timestamp)",
+    breaks: ["wall"],
+    reachedBy: EVERY_WORLD,
+  },
+  "nessa-sandbox": {
+    reads: "certificates dated by the clock and checked by peers on the real wall clock",
+    breaks: ["wall"],
+    reachedBy: ["world.sandbox.root", "world.hosted", "world.cells"],
+  },
+}
+
+const WARPS: Readonly<Partial<Record<Capability, Warp>>> = {
+  "clock.warp.monotonic": "monotonic",
+  "clock.warp.wall": "wall",
+}
+
+const boundEverywhere = (warp: Warp) =>
+  Object.entries(CLOCK_BOUND)
+    .filter(([, bound]) => bound.reachedBy === EVERY_WORLD && bound.breaks.includes(warp))
+    .map(([crate, bound]) => `${crate} reads ${bound.reads} in every world`)
+
+export type WarpClash = { readonly warps: readonly Capability[]; readonly reason: string }
+
+export function warpClash(needs: readonly Capability[]): WarpClash | undefined {
+  const asked = new Set(needs)
+  const warps = [...asked].filter((need) => Object.hasOwn(WARPS, need))
+  const reasons = Object.entries(CLOCK_BOUND).flatMap(([crate, bound]) => {
+    if (bound.reachedBy === EVERY_WORLD) return []
+    const broken = warps.filter((warp) => bound.breaks.includes(WARPS[warp] as Warp))
+    const reaching = bound.reachedBy.filter((capability) => asked.has(capability))
+    return broken.length > 0 && reaching.length > 0
+      ? [
+          `${crate} reads ${bound.reads}, which ${broken.join(" and ")} cannot move, and ${reaching.join(", ")} runs it`,
+        ]
+      : []
+  })
+  return reasons.length > 0 ? { warps, reason: reasons.join("; ") } : undefined
+}
+
+function clockWarps(env: CapabilityEnv, warp: Warp): string | undefined {
+  const everywhere = boundEverywhere(warp)
+  if (everywhere.length > 0)
+    return `a ${warp} warp cannot move what ${everywhere.join("; ")}`
   if (!simClockBuilt(env))
     return "nessa-timer has no sim clock (the sim-clock feature and src/clock/sim.rs)"
   const metadata = env.cargoMetadata()
@@ -231,9 +297,11 @@ function clockWarps(env: CapabilityEnv): string | undefined {
   const closure = linkedWorkspaceCrates(metadata.found)
   if ("error" in closure) return closure.error
   const clean = new Set(cleanCrates(env))
-  const unmarked = closure.listed.filter((name) => !clean.has(name))
+  const unmarked = closure.listed.filter(
+    (name) => !clean.has(name) && !Object.hasOwn(CLOCK_BOUND, name),
+  )
   if (unmarked.length > 0)
-    return `crates ${WORLD_BINARY_PACKAGE} links are not marked in ${CLOCK_CLEAN}: ${unmarked.join(", ")}`
+    return `crates ${WORLD_BINARY_PACKAGE} links are neither marked in ${CLOCK_CLEAN} nor bound in CLOCK_BOUND: ${unmarked.join(", ")}`
   return undefined
 }
 
@@ -284,7 +352,8 @@ const evalWorld = (env: CapabilityEnv) => {
     : `no eval binary at ${binary.path} (build it with ${EVAL_BUILD_COMMAND}, or set NESSA_EVAL_BINARY)`
 }
 
-const warpingWorld = (env: CapabilityEnv) => clockWarps(env) ?? evalWorld(env)
+const warpingWorld = (warp: Warp) => (env: CapabilityEnv) =>
+  clockWarps(env, warp) ?? evalWorld(env)
 
 const jitteringWorld = (env: CapabilityEnv) =>
   simClockBuilt(env)
@@ -393,13 +462,13 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     phase: "E3",
     means: "warps of now() and every sleep",
     evalFeature: "sim-clock",
-    absence: warpingWorld,
+    absence: warpingWorld("monotonic"),
   },
   "clock.warp.wall": {
     phase: "E3",
-    means: "warps of the wall clock (no egress, no sandboxes)",
+    means: "warps of the wall clock",
     evalFeature: "sim-clock",
-    absence: warpingWorld,
+    absence: warpingWorld("wall"),
   },
   "clock.jitter": {
     phase: "E3",
@@ -411,7 +480,7 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     phase: "E3",
     means: "the window's clock follows the sim clock",
     evalFeature: "sim-clock",
-    absence: warpingWorld,
+    absence: warpingWorld("monotonic"),
   },
   "fault.kill": {
     phase: "E0",

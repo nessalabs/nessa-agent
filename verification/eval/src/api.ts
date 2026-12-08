@@ -245,6 +245,7 @@ export type Jitter = {
 
 export type ClockHandle = {
   readonly kind: "real" | "sim"
+  readonly warps: readonly WarpKind[]
   warp(kind: WarpKind, ms: number): Promise<void>
   bridge(page: ClockPage): Promise<void>
 }
@@ -449,10 +450,14 @@ export type ReceiptCase = TaggedCase | LegacyCase | RunCase
 
 export class NotReachedError extends Error {
   readonly missing: readonly Capability[]
+  readonly reason: string | undefined
 
-  constructor(missing: readonly Capability[]) {
-    super(`not reached: ${missing.join(", ")}`)
+  constructor(missing: readonly Capability[], reason?: string) {
+    super(
+      `not reached: ${missing.join(", ")}${reason === undefined ? "" : ` (${reason})`}`,
+    )
     this.name = "NotReachedError"
     this.missing = missing
+    this.reason = reason
   }
 }
