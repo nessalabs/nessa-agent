@@ -1,16 +1,14 @@
-use cedar_policy::{Context, Entities, EntityId, EntityTypeName, EntityUid, Request};
 use nessa_policy_table::{check, Change, Decision, Row};
 use nessa_protocol::product::generated::action_for_method;
 use serde_json::{json, Value};
-use std::str::FromStr;
 
 use super::{CedarOwnerPhonePolicyEvaluator, POLICIES, SCHEMA};
+use crate::application::{OwnerPhoneDecision, OwnerPhoneOperation};
 
 #[derive(Clone)]
 struct Ask {
     scenario: &'static str,
-    action: &'static str,
-    context: Value,
+    operation: OwnerPhoneOperation<'static>,
     phone: Value,
     organization: &'static str,
 }
@@ -26,255 +24,169 @@ fn linked() -> Value {
     })
 }
 
-fn with(field: &str, value: Value) -> Value {
+fn with(changes: &[(&str, Value)]) -> Value {
     let mut phone = linked();
-    phone[field] = value;
+    for (field, value) in changes {
+        phone[*field] = value.clone();
+    }
     phone
 }
 
-fn ask(scenario: &'static str, action: &'static str, context: Value) -> Ask {
+fn ask(scenario: &'static str, operation: OwnerPhoneOperation<'static>) -> Ask {
     Ask {
         scenario,
-        action,
-        context,
+        operation,
         phone: linked(),
         organization: "org",
     }
 }
 
-fn method(scenario: &'static str, method: &str, published: Option<&str>) -> Ask {
-    let mut context = json!({ "method": method });
-    if let Some(action) = published {
-        context["publishedAction"] = action.into();
-    }
-    ask(scenario, "product.request", context)
+fn method(
+    scenario: &'static str,
+    method: &'static str,
+    published_action: Option<&'static str>,
+) -> Ask {
+    ask(
+        scenario,
+        OwnerPhoneOperation::ProductMethod {
+            method,
+            published_action,
+        },
+    )
 }
 
-fn published(scenario: &'static str, name: &str) -> Ask {
+fn published(scenario: &'static str, name: &'static str) -> Ask {
     method(scenario, name, action_for_method(name))
 }
 
 fn rows() -> Vec<Row<Ask>> {
     use Decision::{Allow, Deny};
-    let context = || ask("current-linkage", "phone.context", json!({}));
-    let mut rows = vec![(context(), Allow)];
-    for (field, value) in [
-        ("owner", json!("bo")),
-        ("organization", json!("other")),
-        ("membership", json!("m2")),
-        ("audience", json!("gw2")),
-        ("credential", json!("stolen")),
-        ("purposeAudience", json!("gw2")),
-        ("receiverId", json!("r2")),
-        ("receiverOwner", json!("bo")),
-        ("receiverOrganization", json!("other")),
-        ("receiverCredential", json!("stolen")),
-    ] {
+    let context = || ask("current-linkage", OwnerPhoneOperation::Linkage);
+    let send = || published("current-linkage", "conversation.send");
+    let mut rows = vec![(context(), Allow), (send(), Allow)];
+    let broken: [&[(&str, Value)]; 12] = [
+        &[("owner", json!("bo"))],
+        &[("organization", json!("other"))],
+        &[("membership", json!("m2"))],
+        &[("audience", json!("gw2"))],
+        &[("credential", json!("stolen"))],
+        &[("purposeAudience", json!("gw2"))],
+        &[
+            ("audience", json!("gw2")),
+            ("purposeAudience", json!("gw2")),
+        ],
+        &[("receiverId", json!("r2"))],
+        &[("receiverOwner", json!("bo"))],
+        &[("receiverOrganization", json!("other"))],
+        &[("receiverCredential", json!("stolen"))],
+        &[
+            ("purposeOwner", json!("bo")),
+            ("receiverOwner", json!("bo")),
+        ],
+    ];
+    for changes in broken {
+        for each in [context(), send()] {
+            rows.push((
+                Ask {
+                    scenario: "broken-linkage",
+                    phone: with(changes),
+                    ..each
+                },
+                Deny,
+            ));
+        }
+    }
+    rows.push((
+        Ask {
+            scenario: "inactive-receiver",
+            phone: with(&[("receiverActive", json!(false))]),
+            ..context()
+        },
+        Deny,
+    ));
+    for each in [context(), send()] {
         rows.push((
             Ask {
-                scenario: "broken-linkage",
-                phone: with(field, value),
-                ..context()
+                scenario: "foreign-organization",
+                organization: "elsewhere",
+                ..each
             },
             Deny,
         ));
     }
-    rows.push((
-        Ask {
-            scenario: "broken-linkage",
-            ..method(
-                "broken-linkage",
-                "conversation.send",
-                Some("conversation.write"),
-            )
-        }
-        .with_phone(with("receiverOwner", json!("bo"))),
-        Deny,
-    ));
-    let mut elsewhere = linked();
-    elsewhere["audience"] = json!("gw2");
-    elsewhere["purposeAudience"] = json!("gw2");
-    rows.push((
-        Ask {
-            scenario: "broken-linkage",
-            phone: elsewhere,
-            ..context()
-        },
-        Deny,
-    ));
-    rows.push((
-        Ask {
-            scenario: "inactive-receiver",
-            phone: with("receiverActive", json!(false)),
-            ..context()
-        },
-        Deny,
-    ));
-    rows.push((
-        Ask {
-            scenario: "foreign-organization",
-            organization: "elsewhere",
-            ..context()
-        },
-        Deny,
-    ));
-    rows.push((
-        Ask {
-            scenario: "foreign-organization",
-            organization: "elsewhere",
-            ..method(
-                "foreign-organization",
-                "conversation.send",
-                Some("conversation.write"),
-            )
-        },
-        Deny,
-    ));
     for name in [
         "conversation.send",
         "conversation.create",
         "attachment.write",
         "conversation.answer",
+        "conversation.subscribe",
+        "channel.list",
     ] {
-        rows.push((
-            method("chat-methods", name, Some("conversation.write")),
-            Allow,
-        ));
+        rows.push((published("chat-methods", name), Allow));
     }
-    rows.push((
-        method("chat-methods", "channel.list", Some("conversation.write")),
-        Allow,
-    ));
     for name in ["conversation.recordsPage", "artifact.read"] {
-        rows.push((
-            method("read-methods", name, Some("conversation.read")),
-            Allow,
-        ));
+        rows.push((published("read-methods", name), Allow));
     }
-    rows.push((
-        method(
-            "read-methods",
-            "conversation.send",
-            Some("conversation.read"),
-        ),
-        Deny,
-    ));
-    rows.push((published("session-and-agents", "auth.session"), Allow));
-    rows.push((
-        method("session-and-agents", "auth.session", Some("server.read")),
-        Deny,
-    ));
-    for name in ["agents.list", "server.health"] {
-        rows.push((
-            method("session-and-agents", name, Some("server.read")),
-            Allow,
-        ));
+    for name in ["auth.session", "agents.list", "server.health"] {
+        rows.push((published("session-and-agents", name), Allow));
     }
-    rows.push((
-        method(
-            "session-and-agents",
-            "agents.list",
-            Some("conversation.write"),
-        ),
-        Deny,
-    ));
-    for name in ["channel.create", "apps.install", "credentials.issue"] {
+    for name in ["channel.create", "apps.install", "apps.installed"] {
         rows.push((published("administration-refused", name), Deny));
     }
-    for (name, published) in [
-        ("conversation.recordsPage", "conversation.write"),
-        ("conversation.send", "server.read"),
+    for (name, published_action) in [
+        ("conversation.recordsPage", Some("conversation.write")),
+        ("conversation.send", Some("conversation.read")),
+        ("conversation.send", Some("server.read")),
+        ("conversation.send", None),
+        ("agents.list", Some("conversation.write")),
+        ("auth.session", Some("server.read")),
     ] {
         rows.push((
-            method("administration-refused", name, Some(published)),
+            method("administration-refused", name, published_action),
             Deny,
         ));
     }
-    rows.push((
-        method("administration-refused", "conversation.send", None),
-        Deny,
-    ));
-    rows.push((
-        method(
-            "administration-refused",
-            "auth.session",
-            Some("conversation.write"),
-        ),
-        Deny,
-    ));
-    let create = |context| ask("starts-in-ask", "conversation.create", context);
-    rows.push((
-        create(json!({"requestedMode": "ask", "defaultMode": "auto"})),
-        Allow,
-    ));
-    rows.push((create(json!({"defaultMode": "ask"})), Allow));
-    rows.push((
-        create(json!({"requestedMode": "auto", "defaultMode": "ask"})),
-        Deny,
-    ));
-    rows.push((create(json!({"defaultMode": "auto"})), Deny));
-    let input = |files: i64| {
+    let create = |requested_mode, default_mode| {
+        ask(
+            "starts-in-ask",
+            OwnerPhoneOperation::Creation {
+                requested_mode,
+                default_mode,
+            },
+        )
+    };
+    rows.push((create(Some("ask"), "auto"), Allow));
+    rows.push((create(None, "ask"), Allow));
+    rows.push((create(Some("auto"), "ask"), Deny));
+    rows.push((create(None, "auto"), Deny));
+    let input = |linked_files| {
         ask(
             "no-linked-files",
-            "conversation.input",
-            json!({ "linkedFiles": files }),
+            OwnerPhoneOperation::SubmissionInput { linked_files },
         )
     };
     rows.push((input(0), Allow));
     rows.push((input(1), Deny));
-    rows.push((
-        ask("never-remembers", "conversation.remember", json!({})),
-        Deny,
-    ));
+    rows.push((ask("never-remembers", OwnerPhoneOperation::Remember), Deny));
     rows.into_iter()
         .enumerate()
         .map(|(at, (ask, expected))| Row::new(format!("{} {at}", ask.scenario), ask, expected))
         .collect()
 }
 
-impl Ask {
-    fn with_phone(self, phone: Value) -> Self {
-        Self { phone, ..self }
-    }
-}
-
-fn uid(kind: &str, id: &str) -> EntityUid {
-    EntityUid::from_type_name_and_id(EntityTypeName::from_str(kind).unwrap(), EntityId::new(id))
-}
-
 fn decide(bundle: &CedarOwnerPhonePolicyEvaluator, row: &Row<Ask>) -> Decision {
     let ask = &row.request;
-    let entities = Entities::from_json_value(
-        json!([
-            {"uid": {"type": "NessaPhone::Phone", "id": "phone"}, "attrs": ask.phone, "parents": []},
-            {"uid": {"type": "NessaPhone::Scope", "id": "gw"},
-             "attrs": {"gatewayId": "gw", "organization": ask.organization}, "parents": []}
-        ]),
-        Some(&bundle.schema),
-    )
-    .unwrap();
-    let action = uid("NessaPhone::Action", ask.action);
-    let context =
-        Context::from_json_value(ask.context.clone(), Some((&bundle.schema, &action))).unwrap();
-    let request = Request::new(
-        uid("NessaPhone::Phone", "phone"),
-        action,
-        uid("NessaPhone::Scope", "gw"),
-        context,
-        Some(&bundle.schema),
-    )
-    .unwrap();
-    let response = bundle
-        .authorizer
-        .is_authorized(&request, &bundle.policies, &entities);
-    assert!(
-        response.diagnostics().errors().next().is_none(),
-        "{}",
-        row.name
-    );
-    match response.decision() {
-        cedar_policy::Decision::Allow => Decision::Allow,
-        cedar_policy::Decision::Deny => Decision::Deny,
+    let credential = ask.phone["credential"].as_str().unwrap();
+    match bundle.decide(
+        credential,
+        ask.phone.clone(),
+        "gw",
+        ask.organization,
+        ask.operation,
+    ) {
+        Ok(OwnerPhoneDecision::Allow { .. }) => Decision::Allow,
+        Ok(OwnerPhoneDecision::Deny { .. }) => Decision::Deny,
+        Err(error) => panic!("{} could not be evaluated: {error:?}", row.name),
     }
 }
 

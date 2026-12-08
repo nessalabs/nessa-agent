@@ -52,8 +52,11 @@ fn rows() -> Vec<Row<Ask>> {
 fn build(
     apps: &str,
 ) -> Result<CedarAppCallPolicyEvaluator, crate::application::ToolPolicyUnavailable> {
-    Bundle::from_sources(SCHEMA, &[POLICY_FILES[0], apps])
-        .map(CedarAppCallPolicyEvaluator::with_bundle)
+    let files: Vec<&str> = POLICY_FILES
+        .iter()
+        .map(|file| if *file == APPS { apps } else { file })
+        .collect();
+    Bundle::from_sources(SCHEMA, &files).map(CedarAppCallPolicyEvaluator::with_bundle)
 }
 
 fn decide(evaluator: &CedarAppCallPolicyEvaluator, row: &Row<Ask>) -> Decision {

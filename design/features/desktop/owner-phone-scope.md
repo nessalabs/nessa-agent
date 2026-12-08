@@ -34,10 +34,11 @@ Sources, each quoted where a rule below rests on it:
   `owner-phone.remember` changes no answer today; ADR 811 states the refusal
   (":79 Cedar forbid `owner-phone.remember`"). The table pins it as the one
   accepted survivor.
-- The table builds the phone's facts directly, because the evaluator takes
-  them only from a signed Auth purpose; the schema refuses an unknown or
-  mistyped attribute. Each allowed method's action comes from
-  `action_for_method`, the protocol's own map.
+- The table hands the evaluator's own request builder
+  (`CedarOwnerPhonePolicyEvaluator::decide`) the phone's attributes directly,
+  because `evaluate` takes them only from a signed Auth purpose. Each
+  method's published action comes from `action_for_method`, the protocol's
+  own map, except in the rows that pair a method with a wrong one on purpose.
 - Which methods the phone may call beyond chats, reads, its session and the
   agent list is not in a source above: rows D1 and D2 hold the policy's
   answer until they are signed.

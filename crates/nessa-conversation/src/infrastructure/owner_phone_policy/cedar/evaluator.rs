@@ -74,9 +74,40 @@ impl OwnerPhonePolicyEvaluator for CedarOwnerPhonePolicyEvaluator {
         let context = facts.context;
         let purpose = facts.purpose;
         let receiver = facts.receiver;
-        let principal = uid("NessaPhone::Phone", context.credential_id().as_str())?;
-        let scope = uid("NessaPhone::Scope", facts.gateway.id().as_str())?;
-        let (action_name, request_context) = match facts.operation {
+        let phone = serde_json::json!({
+            "owner":context.principal_id().as_str(), "organization":context.organization_id().as_str(),
+            "membership":context.membership_id().as_str(), "audience":context.audience_id().as_str(),
+            "credential":context.credential_id().as_str(),
+            "purposeOwner":purpose.owner().as_str(), "purposeOrganization":purpose.organization().as_str(),
+            "purposeMembership":purpose.membership().as_str(), "purposeAudience":purpose.audience().as_str(),
+            "purposeCredential":purpose.credential().as_str(), "purposeReceiver":purpose.receiver().as_str(),
+            "pairedEpoch":purpose.paired_epoch().to_string(),
+            "receiverId":receiver.receiver_id, "receiverOwner":receiver.owner_id.as_str(),
+            "receiverOrganization":receiver.organization_id.as_str(), "receiverCredential":receiver.credential_id.as_str(),
+            "receiverActive":receiver.active, "receiverEpoch":receiver.access_epoch.to_string()
+        });
+        self.decide(
+            context.credential_id().as_str(),
+            phone,
+            facts.gateway.id().as_str(),
+            facts.gateway.organization_id().as_str(),
+            facts.operation,
+        )
+    }
+}
+
+impl CedarOwnerPhonePolicyEvaluator {
+    fn decide(
+        &self,
+        credential: &str,
+        phone: serde_json::Value,
+        gateway: &str,
+        organization: &str,
+        operation: OwnerPhoneOperation<'_>,
+    ) -> Result<OwnerPhoneDecision, AccessError> {
+        let principal = uid("NessaPhone::Phone", credential)?;
+        let scope = uid("NessaPhone::Scope", gateway)?;
+        let (action_name, request_context) = match operation {
             OwnerPhoneOperation::Linkage => ("phone.context", serde_json::json!({})),
             OwnerPhoneOperation::ProductMethod {
                 method,
@@ -107,27 +138,15 @@ impl OwnerPhonePolicyEvaluator for CedarOwnerPhonePolicyEvaluator {
             }
             OwnerPhoneOperation::Remember => ("conversation.remember", serde_json::json!({})),
         };
-        let resource = serde_json::json!({
-            "gatewayId": facts.gateway.id().as_str(),
-            "organization": facts.gateway.organization_id().as_str()
-        });
-        let entities = Entities::from_json_value(serde_json::json!([
-            {"uid": {"type":"NessaPhone::Phone", "id":context.credential_id().as_str()}, "attrs": {
-                "owner":context.principal_id().as_str(), "organization":context.organization_id().as_str(),
-                "membership":context.membership_id().as_str(), "audience":context.audience_id().as_str(),
-                "credential":context.credential_id().as_str(),
-                "purposeOwner":purpose.owner().as_str(), "purposeOrganization":purpose.organization().as_str(),
-                "purposeMembership":purpose.membership().as_str(), "purposeAudience":purpose.audience().as_str(),
-                "purposeCredential":purpose.credential().as_str(), "purposeReceiver":purpose.receiver().as_str(),
-                // Full u64 progress is retained as data. Current holding and epoch
-                // correlation belong to the receiver join before this policy port.
-                "pairedEpoch":purpose.paired_epoch().to_string(),
-                "receiverId":receiver.receiver_id, "receiverOwner":receiver.owner_id.as_str(),
-                "receiverOrganization":receiver.organization_id.as_str(), "receiverCredential":receiver.credential_id.as_str(),
-                "receiverActive":receiver.active, "receiverEpoch":receiver.access_epoch.to_string()
-            }, "parents":[]},
-            {"uid":{"type":"NessaPhone::Scope", "id":facts.gateway.id().as_str()}, "attrs":resource, "parents":[]}
-        ]), Some(&self.schema)).map_err(|_| AccessError::Unavailable)?;
+        let entities = Entities::from_json_value(
+            serde_json::json!([
+                {"uid": {"type": "NessaPhone::Phone", "id": credential}, "attrs": phone, "parents": []},
+                {"uid": {"type": "NessaPhone::Scope", "id": gateway},
+                 "attrs": {"gatewayId": gateway, "organization": organization}, "parents": []}
+            ]),
+            Some(&self.schema),
+        )
+        .map_err(|_| AccessError::Unavailable)?;
         let action = uid("NessaPhone::Action", action_name)?;
         let context = Context::from_json_value(request_context, Some((&self.schema, &action)))
             .map_err(|_| AccessError::Unavailable)?;

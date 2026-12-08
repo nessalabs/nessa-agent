@@ -21,8 +21,8 @@ Sources, each quoted where a rule below rests on it:
 
 ## Observations and assumptions
 
-- The facts are read by `CedarAppDesktopPolicy::ask` from the manifest, the
-  launcher's `grants.json` and the digest of the running bytes, and handed to
+- The facts `CedarAppDesktopPolicy::ask` is handed (the manifest's asks,
+  the launcher's `grants.json` and the digest of the running bytes) go to
   Cedar; these rules hold for those facts as read.
 - The product always asks with the app as both principal and resource
   (`CedarAppDesktopPolicy::ask`). Whether one app's grants could ever act on
