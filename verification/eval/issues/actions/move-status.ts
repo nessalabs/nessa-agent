@@ -1,5 +1,5 @@
 import type { Action } from "../../src/api.ts"
-import { asOwner, endpoint, everyIssue, refusal } from "../client.ts"
+import { asOwner, everyIssue, refusal } from "../client.ts"
 
 type Move = "close" | "cancel" | "reopen" | "park" | "unpark"
 
@@ -14,8 +14,8 @@ const MOVES: Readonly<Record<string, readonly Move[]>> = {
 
 export const moveStatus: Action = {
   name: "move-status",
-  async run({ world }, random) {
-    await asOwner(endpoint(world), async (client) => {
+  async run({ people }, random) {
+    await asOwner(people, async (client) => {
       const all = await everyIssue(client)
       if (all.length === 0) return
       const card = random.pick(all)

@@ -1,10 +1,10 @@
 import type { Action } from "../../src/api.ts"
-import { asOwner, endpoint, everyIssue } from "../client.ts"
+import { asOwner, everyIssue } from "../client.ts"
 
 export const comment: Action = {
   name: "comment",
-  async run({ world }, random) {
-    await asOwner(endpoint(world), async (client) => {
+  async run({ people }, random) {
+    await asOwner(people, async (client) => {
       const all = await everyIssue(client)
       if (all.length === 0) return
       const issue = random.pick(all)

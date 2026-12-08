@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { story } from "../../src/index.ts"
-import { asOwner, endpoint, refusal } from "../client.ts"
+import { asOwner, refusal } from "../client.ts"
 import { GATEWAY_ONLY, gatewayWorld } from "../world.ts"
 
 export default story(
@@ -10,9 +10,9 @@ export default story(
     needs: GATEWAY_ONLY,
     world: gatewayWorld(),
   },
-  async ({ world }) => {
-    await asOwner(endpoint(world), (first) =>
-      asOwner(endpoint(world), async (second) => {
+  async ({ people }) => {
+    await asOwner(people, (first) =>
+      asOwner(people, async (second) => {
         const opened = await first.issues.create({
           projectId: "default",
           title: "Two windows",

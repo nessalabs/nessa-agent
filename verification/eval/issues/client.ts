@@ -1,48 +1,26 @@
 import { readFileSync } from "node:fs"
 import type { IssueCard, IssueCursor, NessaClient } from "@nessa/client"
-import type { GatewayEndpoint, World } from "../src/api.ts"
-import { NotReachedError } from "../src/api.ts"
-
-type ClientModule = typeof import("@nessa/client")
-
-let loaded: Promise<ClientModule> | undefined
-
-async function clientModule(): Promise<ClientModule> {
-  loaded ??= (async () => {
-    const { register } = await import("tsx/esm/api")
-    register()
-    return import("@nessa/client")
-  })()
-  return loaded
-}
-
-let instances = 0
-
-export async function connectOwner(gateway: GatewayEndpoint): Promise<NessaClient> {
-  const { NessaClient } = await clientModule()
-  instances += 1
-  const instance = `eval-issues-${process.pid}-${instances}`
-  return NessaClient.connect({
-    stage: "ci",
-    url: gateway.url.replace(/^http/, "ws"),
-    role: "surface",
-    surface: { kind: "panel", instance },
-    client: { id: instance, version: "0.1.0", platform: "node" },
-    profile: "product",
-    auth: { credential: readFileSync(gateway.ownerTokenFile, "utf8").trim() },
-  })
-}
-
-export function endpoint(world: World): GatewayEndpoint {
-  if (world.gateway === undefined) throw new NotReachedError(["world.local"])
-  return world.gateway
-}
+import type { GatewayEndpoint, Person, PersonClient } from "../src/api.ts"
+import { connectPerson } from "../src/person.ts"
 
 export async function asOwner<T>(
-  gateway: GatewayEndpoint,
-  use: (client: NessaClient) => Promise<T>,
+  people: Readonly<Record<string, Person>>,
+  use: (client: PersonClient) => Promise<T>,
 ): Promise<T> {
-  const client = await connectOwner(gateway)
+  const owner = people.owner
+  if (owner === undefined) throw new Error("the world has no person named owner")
+  return use(await owner.client())
+}
+
+export async function readAsOwner<T>(
+  gateway: GatewayEndpoint,
+  use: (client: PersonClient) => Promise<T>,
+): Promise<T> {
+  const client = await connectPerson(
+    gateway,
+    `eval-issues-records-${process.pid}`,
+    readFileSync(gateway.ownerTokenFile, "utf8").trim(),
+  )
   try {
     return await use(client)
   } finally {

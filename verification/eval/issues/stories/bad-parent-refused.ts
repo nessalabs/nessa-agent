@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { story } from "../../src/index.ts"
-import { asOwner, endpoint, everyIssue, refusal } from "../client.ts"
+import { asOwner, everyIssue, refusal } from "../client.ts"
 import { GATEWAY_ONLY, gatewayWorld } from "../world.ts"
 
 const MAX_DEPTH = 8
@@ -12,8 +12,8 @@ export default story(
     needs: GATEWAY_ONLY,
     world: gatewayWorld(),
   },
-  async ({ world }) => {
-    await asOwner(endpoint(world), async (client) => {
+  async ({ people }) => {
+    await asOwner(people, async (client) => {
       const chain = [
         await client.issues.create({ projectId: "default", title: "Level 1" }),
       ]

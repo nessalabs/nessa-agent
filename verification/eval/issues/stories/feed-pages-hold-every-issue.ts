@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import type { IssueCard } from "@nessa/client"
 import { story } from "../../src/index.ts"
-import { asOwner, endpoint, everyIssue } from "../client.ts"
+import { asOwner, everyIssue } from "../client.ts"
 import { follow } from "../feed.ts"
 import { GATEWAY_ONLY, gatewayWorld } from "../world.ts"
 
@@ -14,9 +14,9 @@ export default story(
     needs: GATEWAY_ONLY,
     world: gatewayWorld(),
   },
-  async ({ world, seed, abort }) => {
-    await asOwner(endpoint(world), (reader) =>
-      asOwner(endpoint(world), async (writer) => {
+  async ({ people, seed, abort }) => {
+    await asOwner(people, (reader) =>
+      asOwner(people, async (writer) => {
         for (let index = 0; index < 270 + (seed % 9); index += 1)
           await writer.issues.create({ projectId: "default", title: `Before ${index}` })
         const feed = await follow(reader, "default")

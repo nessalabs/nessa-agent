@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { story } from "../../src/index.ts"
-import { asOwner, endpoint } from "../client.ts"
+import { asOwner } from "../client.ts"
 import { GATEWAY_ONLY, gatewayWorld } from "../world.ts"
 
 export default story(
@@ -10,8 +10,8 @@ export default story(
     needs: GATEWAY_ONLY,
     world: gatewayWorld(),
   },
-  async ({ world, seed }) => {
-    await asOwner(endpoint(world), async (client) => {
+  async ({ people, seed }) => {
+    await asOwner(people, async (client) => {
       const issue = await client.issues.create({
         projectId: "default",
         title: "Timeline",

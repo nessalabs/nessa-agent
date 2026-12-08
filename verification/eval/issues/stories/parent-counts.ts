@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import type { Issue } from "@nessa/client"
 import { story } from "../../src/index.ts"
-import { asOwner, endpoint, everyIssue } from "../client.ts"
+import { asOwner, everyIssue } from "../client.ts"
 import { GATEWAY_ONLY, gatewayWorld } from "../world.ts"
 
 export default story(
@@ -11,8 +11,8 @@ export default story(
     needs: GATEWAY_ONLY,
     world: gatewayWorld(),
   },
-  async ({ world }) => {
-    await asOwner(endpoint(world), async (client) => {
+  async ({ people }) => {
+    await asOwner(people, async (client) => {
       const parent = await client.issues.create({ projectId: "default", title: "Parent" })
       const children: Issue[] = []
       for (const name of ["one", "two", "three"])

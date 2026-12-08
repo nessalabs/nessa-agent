@@ -1,5 +1,5 @@
 import type { Action } from "../../src/api.ts"
-import { asOwner, endpoint, everyIssue, refusal } from "../client.ts"
+import { asOwner, everyIssue, refusal } from "../client.ts"
 
 const TREE_REFUSALS = new Set([
   "issue_parent_cycle",
@@ -10,8 +10,8 @@ const TREE_REFUSALS = new Set([
 
 export const reparent: Action = {
   name: "reparent",
-  async run({ world }, random) {
-    await asOwner(endpoint(world), async (client) => {
+  async run({ people }, random) {
+    await asOwner(people, async (client) => {
       const all = await everyIssue(client)
       if (all.length < 2) return
       const card = random.pick(all)

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { story } from "../../src/index.ts"
-import { asOwner, endpoint } from "../client.ts"
+import { asOwner } from "../client.ts"
 import { follow } from "../feed.ts"
 import { secondProject } from "../projects.ts"
 import { WITH_PROJECTS, gatewayWorld } from "../world.ts"
@@ -12,9 +12,9 @@ export default story(
     needs: WITH_PROJECTS,
     world: gatewayWorld(),
   },
-  async ({ world, abort }) => {
-    await asOwner(endpoint(world), (watcher) =>
-      asOwner(endpoint(world), async (writer) => {
+  async ({ people, abort }) => {
+    await asOwner(people, (watcher) =>
+      asOwner(people, async (writer) => {
         const other = await secondProject(writer)
         await writer.issues.create({ projectId: "default", title: "Default one" })
         const feed = await follow(watcher, null)

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { story } from "../../src/index.ts"
-import { asOwner, endpoint, everyIssue, refusal } from "../client.ts"
+import { asOwner, everyIssue, refusal } from "../client.ts"
 import { WITH_PROJECTS, gatewayWorld } from "../world.ts"
 
 const NO_SUCH_PARENT = "iss_00000000000000000000000000000000"
@@ -12,8 +12,8 @@ export default story(
     needs: WITH_PROJECTS,
     world: gatewayWorld(),
   },
-  async ({ world }) => {
-    await asOwner(endpoint(world), async (client) => {
+  async ({ people }) => {
+    await asOwner(people, async (client) => {
       const threads = async () => (await client.conversation.list({})).conversations
       const parent = await client.issues.create({
         projectId: "default",
