@@ -134,7 +134,7 @@ async fn exchange(
         });
     }
     let Ok(Ok(mut response)) =
-        tokio::time::timeout(Duration::from_secs(30), sender.send_request(request)).await
+        nessa_timer::clock::timeout(Duration::from_secs(30), sender.send_request(request)).await
     else {
         return empty(StatusCode::BAD_GATEWAY);
     };

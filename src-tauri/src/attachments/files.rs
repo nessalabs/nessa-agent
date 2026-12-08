@@ -283,7 +283,7 @@ pub async fn answered_within<T: Send + 'static>(
         });
     }
 
-    match tokio::time::timeout(wait, answer.recv()).await {
+    match nessa_timer::clock::timeout(wait, answer.recv()).await {
         Ok(Some(answered)) => Ok(answered),
         // The sender was dropped without sending, which means the thread
         // unwound. Reported rather than swallowed: a panic inside a filesystem
