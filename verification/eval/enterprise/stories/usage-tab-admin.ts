@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
-import { gateway, story } from "../../src/index.ts"
-import { advanced, openUsage, usage } from "../usage-window.ts"
+import { advancedMode, gateway, story } from "../../src/index.ts"
+import { openUsage, usage } from "../usage-window.ts"
 
 export default story(
   {
@@ -11,7 +11,7 @@ export default story(
   },
   async ({ people, abort }) => {
     const { page } = await people.owner.window("chromium")
-    await advanced(page, abort)
+    await advancedMode(page, abort)
     await openUsage(page, abort)
     await page.locator(usage.cap).waitFor({ timeout: 15_000 })
     assert.equal((await page.locator(usage.period).textContent())?.trim(), "This month")
