@@ -15,14 +15,12 @@ import { evalRoot, repoRoot } from "./capabilities.ts"
 import type { LocalGatewayOptions } from "./gateway.ts"
 import {
   EVAL_BUILD_COMMAND,
-  appTokenOf,
   fakeKmsExecutable,
   freePort,
   gatewayEnvironment,
   gatewayExecutable,
   keptByGateway,
   postgresUrl,
-  provisionOwner,
   STOP_GRACE_MS,
   writeAgentConfig,
 } from "./gateway-env.ts"
@@ -133,6 +131,27 @@ export function kmsEnvironment(line: string): string {
     `AWS_SECRET_ACCESS_KEY=${token("secretKey")}`,
     "",
   ].join("\n")
+}
+
+export function authEnvironment(
+  base: Readonly<Record<string, string>>,
+  deployment: Readonly<Record<string, string>>,
+  database: string,
+  kmsLine: string,
+): Record<string, string> {
+  const kms: Record<string, string> = {}
+  for (const entry of kmsEnvironment(kmsLine).split("\n")) {
+    if (entry === "") continue
+    const split = entry.indexOf("=")
+    kms[entry.slice(0, split)] = entry.slice(split + 1)
+  }
+  return {
+    ...base,
+    ...deployment,
+    ...kms,
+    NESSA_REPLICA_SLOT: "a",
+    NESSA_DEPLOYMENT_DATABASE_URL: database,
+  }
 }
 
 function ran(result: RunResult, what: string) {
@@ -330,9 +349,9 @@ async function prepare(
       NESSA_LEASE_TTL_MS: LEASE_TTL_MS,
       NESSA_RELAY_LISTEN: "127.0.0.1:0",
     }
-    const ownerTokenFile = provisionOwner(executable, base, directory, context.run)
+    const ownerTokenFile = join(directory, "owner.token")
     const namespace = join(directory, base.NESSA_STAGE, "instances", base.NESSA_INSTANCE)
-    const appTokenFile = appTokenOf(namespace)
+    const appTokenFile = join(namespace, "auth", "surfaces", "nessa-panel.token")
     if (context.agents !== undefined && context.agents.length > 0)
       writeAgentConfig(
         join(namespace, "config.json"),
@@ -360,7 +379,7 @@ async function prepare(
         args: kms.args,
         env: { PATH: host.PATH ?? "" },
         holdStdin: true,
-        startTimeoutMs: 30_000,
+        startTimeoutMs: 60_000,
         graceMs: STOP_GRACE_MS,
         ready: async (child, abort) => {
           const timer = realTimer()
@@ -368,6 +387,13 @@ async function prepare(
             const line = jsonLine(child.output())
             if (line !== undefined) {
               writeFileSync(envFile, kmsEnvironment(line))
+              const init = context.run(
+                executable,
+                ["auth", "init", "--local", "--owner-token-file", ownerTokenFile],
+                authEnvironment(base, deploymentEnv, database, line),
+              )
+              if (init.status !== 0)
+                throw new Error(`provisioning failed: ${init.stderr}`)
               return
             }
             await timer.sleep(20, abort)

@@ -7,6 +7,7 @@ import { NotReachedError } from "./api.ts"
 import { repoRoot } from "./capabilities.ts"
 import { gateway } from "./gateway.ts"
 import {
+  authEnvironment,
   databaseUrl,
   jsonLine,
   kmsEnvironment,
@@ -106,6 +107,28 @@ test("workload identity is a certificate the deployment name can present", () =>
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
+})
+
+test("deployment auth init uses the Postgres URL and the fake key service", () => {
+  const env = authEnvironment(
+    { NESSA_DATA_DIR: "/data", PATH: "/bin" },
+    { NESSA_DEPLOYMENT_ID: "evalabc" },
+    "postgres://postgres:postgres@localhost:5432/postgres",
+    JSON.stringify({
+      endpoint: "http://127.0.0.1:9",
+      region: "us-east-1",
+      accessKey: "key",
+      secretKey: "secret",
+    }),
+  )
+  assert.equal(
+    env.NESSA_DEPLOYMENT_DATABASE_URL,
+    "postgres://postgres:postgres@localhost:5432/postgres",
+  )
+  assert.equal(env.NESSA_REPLICA_SLOT, "a")
+  assert.equal(env.NESSA_DEPLOYMENT_ID, "evalabc")
+  assert.equal(env.NESSA_KMS_ENDPOINT, "http://127.0.0.1:9")
+  assert.equal(env.NESSA_DATA_DIR, "/data")
 })
 
 test("pair and postgres keep the existing variant shape and name what they provide", () => {

@@ -272,7 +272,10 @@ const world = await World.start({
   event-stream fence, catalog and feed live in the Postgres named by
   `NESSA_EVAL_POSTGRES_URL` or `NESSA_STRESS_POSTGRES_URL`. Postgres is a CI
   service, not a process the world starts. Its variant name is `postgres`.
-  `gateway.pair()` is two replicas on that database. The pair is ready, and
+  Before a replica starts, `nessa auth init --local` runs against that same
+  database, with the fake key service already up, so the owner exists in the
+  registry the replica opens. `gateway.pair()` is two replicas on that
+  database. The pair is ready, and
   the check starts, only once exactly one replica is observed leading.
   Each replica reaches
   Postgres through a store link the world owns (`link-<slot>`).

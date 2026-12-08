@@ -54,7 +54,8 @@ Postgres itself is not one of those processes. It is the CI service behind
 it through a store link the world starts, so a partition is killing that
 link. The fake KMS is a process too: a shared deployment seals its secrets
 with a key service, and the replicas do not start until it has printed its
-endpoint.
+endpoint. Auth init runs then, against that database, so the owner is in
+the registry the replicas open.
 
 ## Who leads
 
