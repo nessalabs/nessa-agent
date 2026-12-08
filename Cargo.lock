@@ -4190,6 +4190,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-eval-control"
+version = "0.1.0"
+dependencies = [
+ "nessa-timer",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "nessa-gateway"
 version = "0.1.0"
 dependencies = [
@@ -4629,6 +4640,7 @@ dependencies = [
  "libc",
  "markdown",
  "nessa-agent-launch",
+ "nessa-eval-control",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-sync",
@@ -4688,6 +4700,7 @@ dependencies = [
  "nessa-deployment",
  "nessa-device-client",
  "nessa-device-pairing",
+ "nessa-eval-control",
  "nessa-gateway",
  "nessa-gateway-endpoint",
  "nessa-host-core",
@@ -4739,9 +4752,11 @@ dependencies = [
  "async-trait",
  "bytes",
  "nessa-deployment",
+ "nessa-eval-control",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-postgres",
+ "nessa-timer",
  "tempfile",
  "tokio",
  "tokio-postgres",
@@ -4791,6 +4806,7 @@ dependencies = [
 name = "nessa-timer"
 version = "0.1.0"
 dependencies = [
+ "pin-project-lite",
  "tokio",
 ]
 

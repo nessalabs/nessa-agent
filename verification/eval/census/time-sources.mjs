@@ -13,7 +13,12 @@ const TOKIO_TIME = new Set([
   "sleep",
   "sleep_until",
   "Instant",
+  "Sleep",
+  "Interval",
+  "Timeout",
+  "error::Elapsed",
 ])
+const TOKIO_TYPES = new Set(["Instant", "Sleep", "Interval", "Timeout", "error::Elapsed"])
 const SKIPPED_DIRS = new Set([
   "tests",
   "benches",
@@ -230,24 +235,24 @@ function scanRust(file, src) {
       : null
     if (name && TOKIO_TIME.has(name)) {
       timeNames.set(local, name)
-      if (name === "Instant") add(index, "tokio::time::Instant")
+      if (TOKIO_TYPES.has(name)) add(index, `tokio::time::${name}`)
     }
     if (path === "std::thread::sleep") threadSleep.add(local)
   }
   const full =
-    /\btokio::time::(timeout_at|timeout|interval_at|interval|sleep_until|sleep|Instant)\b/g
+    /\btokio::time::(timeout_at|timeout|interval_at|interval|sleep_until|sleep|Instant|Sleep|Interval|Timeout|error::Elapsed)\b/g
   while ((match = full.exec(code)))
     if (!inUse(match.index)) add(match.index, `tokio::time::${match[1]}`)
   for (const module of timeModules) {
     const viaModule = new RegExp(
-      `(?<![:\\w])${module}::(timeout_at|timeout|interval_at|interval|sleep_until|sleep|Instant)\\b`,
+      `(?<![:\\w])${module}::(timeout_at|timeout|interval_at|interval|sleep_until|sleep|Instant|Sleep|Interval|Timeout|error::Elapsed)\\b`,
       "g",
     )
     while ((match = viaModule.exec(code)))
       if (!inUse(match.index)) add(match.index, `tokio::time::${match[1]}`)
   }
   for (const [local, name] of timeNames) {
-    if (name === "Instant") continue
+    if (TOKIO_TYPES.has(name)) continue
     const bare = new RegExp(`(?<![:.\\w]|fn\\s)\\b${local}\\s*\\(`, "g")
     while ((match = bare.exec(code)))
       if (!inUse(match.index)) add(match.index, `tokio::time::${name}`)

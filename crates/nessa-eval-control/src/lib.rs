@@ -1,0 +1,89 @@
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
+#![deny(missing_docs)]
+//! The one reader of an eval world's control folder in a Rust process
+//! (docs/design/eval-suite.md, Eval binary). Without the `active` feature every
+//! hook here is a no-op the compiler removes.
+
+#[cfg(all(feature = "active", not(debug_assertions)))]
+compile_error!("nessa-eval-control/active is for eval builds only, never a release");
+
+#[cfg(feature = "active")]
+mod control;
+#[cfg(feature = "active")]
+pub use control::{read_clock, read_faults, start, Ack, ClockLine, Faults, Running, StartError};
+
+use std::ffi::OsString;
+
+/// A guard an eval world can turn off, to show a check catches it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Flag {
+    /// A `nessa_sql` write at a deposed epoch goes through.
+    StoreFenceOff,
+}
+
+impl Flag {
+    /// Every flag.
+    pub const ALL: [Flag; 1] = [Flag::StoreFenceOff];
+
+    /// The flag's name in `faults.json`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Flag::StoreFenceOff => "store-fence-off",
+        }
+    }
+
+    /// The flag with this name.
+    pub fn named(name: &str) -> Option<Flag> {
+        Flag::ALL.into_iter().find(|flag| flag.name() == name)
+    }
+}
+
+/// Whether the world has turned `flag`'s guard off. Always `false` outside an
+/// eval build.
+#[inline(always)]
+pub fn flag(flag: Flag) -> bool {
+    #[cfg(feature = "active")]
+    {
+        control::flag(flag)
+    }
+    #[cfg(not(feature = "active"))]
+    {
+        let _ = flag;
+        false
+    }
+}
+
+/// Waits the slow store's next delay before a store statement runs. Does
+/// nothing outside an eval build or while the world has not set one.
+#[inline(always)]
+pub fn before_statement() {
+    #[cfg(feature = "active")]
+    control::before_statement();
+}
+
+/// The variables every agent this gateway launches gets, so mock agents read
+/// the same control folder. Empty outside an eval build.
+pub fn agent_environment() -> Vec<(OsString, OsString)> {
+    #[cfg(feature = "active")]
+    {
+        control::agent_environment()
+    }
+    #[cfg(not(feature = "active"))]
+    Vec::new()
+}
+
+/// Whether this build carries the eval hooks.
+pub const ACTIVE: bool = cfg!(feature = "active");
+
+#[cfg(all(test, not(feature = "active")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spec_evalworld_010_no_flag_without_eval_build() {
+        assert!(!ACTIVE);
+        assert!(Flag::ALL.into_iter().all(|guard| !flag(guard)));
+        assert!(agent_environment().is_empty());
+        before_statement();
+    }
+}

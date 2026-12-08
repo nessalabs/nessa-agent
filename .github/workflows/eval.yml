@@ -67,6 +67,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/eval-world
+        with:
+          eval-binary: ${{ matrix.tier == 'nightly' || matrix.tier == 'chaos' }}
       - name: Run the area's checks
         run: pnpm eval --tier "${{ matrix.tier }}" --only "${{ matrix.area }}" --shard "${{ matrix.shard }}" --profile "${{ matrix.profile }}" ${{ matrix.engine && format('--engine {0}', matrix.engine) || '' }} --out target/eval
         timeout-minutes: ${{ matrix.timeoutMinutes }}

@@ -12,6 +12,13 @@ inputs:
     description: restore reads the shared Rust cache; cold compiles without it.
     required: false
     default: restore
+  eval-binary:
+    description: >-
+      true also builds the eval binary (docs/design/eval-suite.md, Eval binary)
+      into target/eval-binary, with its own Rust cache under the key
+      eval-binary, saved only from main.
+    required: false
+    default: "false"
 
 runs:
   using: composite
@@ -43,3 +50,19 @@ runs:
         scripts/terminal/assert-server-omits-ghostty.sh
         cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
         echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
+    - uses: Swatinem/rust-cache@v2
+      if: inputs.eval-binary == 'true'
+      with:
+        shared-key: eval-binary
+        workspaces: ". -> target/eval-binary"
+        save-if: ${{ github.ref == 'refs/heads/main' }}
+        cache-on-failure: true
+    - name: Build the eval binary
+      if: inputs.eval-binary == 'true'
+      shell: bash
+      run: |
+        ghostty="$(scripts/terminal/ghostty.sh)"
+        eval "$ghostty"
+        CARGO_TARGET_DIR=target/eval-binary cargo build -p nessa-server --features nessa-server/terminals,nessa-server/eval -p nessa-mcp -p nessa-eval-control
+        echo "NESSA_EVAL_BINARY=$PWD/target/eval-binary/debug/nessa" >> "$GITHUB_ENV"
+        echo "NESSA_EVAL_FIXTURE=$PWD/target/eval-binary/debug/eval-clock-fixture" >> "$GITHUB_ENV"

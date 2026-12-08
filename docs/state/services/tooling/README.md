@@ -15,6 +15,8 @@ diagramLinks:
   DemoRun: "tooling-demo-run"
   EvalWorld: "tooling-eval-world"
   SimClock: "tooling-sim-clock"
+  SimClockControl: "tooling-sim-clock-control"
+  FaultProxy: "tooling-fault-proxy"
 ---
 
 # Build and release tooling
@@ -35,6 +37,8 @@ flowchart TB
     DemoRun["Demo gateway"]
     EvalWorld["Eval world"]
     SimClock["Sim clock"]
+    SimClockControl["Sim clock control"]
+    FaultProxy["Fault proxy"]
 ```
 
 ## Browse this area
@@ -45,6 +49,8 @@ flowchart TB
 - [Demo gateway](demo-run.md)
 - [Eval world](eval-world.md)
 - [Sim clock](sim-clock.md)
+- [Sim clock control](sim-clock-control.md)
+- [Fault proxy](fault-proxy.md)
 
 ## Model coverage
 

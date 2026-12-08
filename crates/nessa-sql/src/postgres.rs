@@ -163,6 +163,13 @@ impl PostgresEngine {
     }
 }
 
+fn written(answer: Fenced) -> Result<(), SqlError> {
+    if nessa_eval_control::flag(nessa_eval_control::Flag::StoreFenceOff) {
+        return Ok(());
+    }
+    admitted(answer)
+}
+
 fn admitted(answer: Fenced) -> Result<(), SqlError> {
     match answer {
         Fenced::Holds => Ok(()),
@@ -214,7 +221,7 @@ impl Engine for PostgresEngine {
                 }
                 transaction.batch_execute(&search_path).await?;
                 if let Some(epoch) = fenced {
-                    admitted(fence.check(&transaction, epoch).await?)?;
+                    written(fence.check(&transaction, epoch).await?)?;
                 }
                 Ok::<_, SqlError>(())
             }

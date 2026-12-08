@@ -204,6 +204,29 @@ pub(crate) fn selects(sql: &str) -> Result<(), SqlError> {
     }
 }
 
+struct Paced<'a>(&'a mut dyn Tx);
+
+impl Tx for Paced<'_> {
+    fn execute(&mut self, sql: &str, params: &[&dyn ToSql]) -> Result<u64, SqlError> {
+        nessa_eval_control::before_statement();
+        self.0.execute(sql, params)
+    }
+
+    fn query(&mut self, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<Row>, SqlError> {
+        nessa_eval_control::before_statement();
+        self.0.query(sql, params)
+    }
+
+    fn execute_batch(&mut self, sql: &str) -> Result<(), SqlError> {
+        nessa_eval_control::before_statement();
+        self.0.execute_batch(sql)
+    }
+
+    fn dialect(&self) -> Dialect {
+        self.0.dialect()
+    }
+}
+
 fn run<T, E: From<SqlError>>(
     engine: &dyn Engine,
     fenced: Option<Epoch>,
@@ -215,7 +238,7 @@ fn run<T, E: From<SqlError>>(
         let work = work
             .take()
             .ok_or_else(|| SqlError::Invalid("a transaction body ran twice".into()))?;
-        let result = work(tx);
+        let result = work(&mut Paced(tx));
         let commit = result.is_ok();
         answer = Some(result);
         Ok(commit)

@@ -32,6 +32,7 @@ function fakeEnv(
   files: Files = {},
   options: {
     gateway?: boolean
+    evalGateway?: boolean
     mockAgents?: string
     metadata?: Lookup
     onMetadata?: () => void
@@ -42,10 +43,10 @@ function fakeEnv(
   return {
     repoRoot: root,
     platform: "linux",
-    gatewayBinary: () => ({
-      path: "/repo/target/debug/nessa",
-      found: options.gateway === true,
-    }),
+    gatewayBinary: (build = "stress") =>
+      build === "eval"
+        ? { path: "/repo/target/eval-binary/debug/nessa", found: options.evalGateway === true }
+        : { path: "/repo/target/debug/nessa", found: options.gateway === true },
     exists: (path: string) =>
       has(path) || Object.keys(files).some((file) => file.startsWith(`${path}/`)),
     readText: (path) => (has(path) ? files[path] : undefined),
@@ -241,10 +242,24 @@ describe("capability registry", () => {
       absences(
         fakeEnv(
           { ...filled, ...marked(names), ...extra },
-          { metadata: found, onMetadata: () => (runs += 1) },
+          {
+            metadata: found,
+            onMetadata: () => (runs += 1),
+            gateway: true,
+            evalGateway: true,
+          },
         ),
       )
     assert.equal(why(["nessa-timer", "nessa-server"])("clock.warp.monotonic"), undefined)
+    assert.match(
+      absences(
+        fakeEnv(
+          { ...filled, ...marked(["nessa-timer", "nessa-server"]) },
+          { metadata: graph, gateway: true },
+        ),
+      )("clock.warp.monotonic") ?? "",
+      /^no eval binary at \/repo\/target\/eval\/debug\/nessa/,
+    )
     assert.equal(
       why(["nessa-server"])("clock.warp.monotonic"),
       "crates nessa-server links are not marked in verification/eval/clock-clean: nessa-timer",

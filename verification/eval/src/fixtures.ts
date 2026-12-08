@@ -1,4 +1,4 @@
-import type { AgentKind, AgentSpec, ClockSpec, PersonSpec } from "./api.ts"
+import type { AgentKind, AgentSpec, ClockSpec, Jitter, PersonSpec } from "./api.ts"
 
 export function person(options: { readonly admin?: boolean } = {}): PersonSpec {
   return { admin: options.admin ?? false }
@@ -22,8 +22,10 @@ export const clock = {
   real: (): ClockSpec => ({ kind: "real" }),
   sim: (options: {
     readonly reaches: "gateway" | "gateway+agents" | "gateway+agents+window"
+    readonly jitter?: Jitter
   }): ClockSpec => ({
     kind: "sim",
     reaches: options.reaches,
+    ...(options.jitter ? { jitter: options.jitter } : {}),
   }),
 }

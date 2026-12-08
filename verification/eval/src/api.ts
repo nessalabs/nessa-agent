@@ -55,15 +55,22 @@ export type GatewayEndpoint = {
   readonly directory: string
 }
 
+export type ClientGateway = GatewayEndpoint & {
+  readonly clientUrl: string
+}
+
 export type RunResult = {
   readonly status: number | null
   readonly stdout: string
   readonly stderr: string
 }
 
+export type Build = "stress" | "eval"
+
 export type ProcessContext = {
   readonly worldId: string
   readonly controlDir: string
+  readonly build: Build
   run(
     command: string,
     args: readonly string[],
@@ -88,6 +95,7 @@ export type ProcessSpec = {
   readonly stopSignal?: NodeJS.Signals
   readonly graceMs?: number
   readonly startTimeoutMs?: number
+  readonly acknowledges?: boolean
   ready(child: ChildProcessHandle, abort: AbortSignal): Promise<void>
 }
 
@@ -190,9 +198,15 @@ export type Effect = {
   readonly detail: Readonly<Record<string, unknown>>
 }
 
+export type CanaryEndpoints = {
+  readonly mcpUrl: string
+  readonly watched: string
+}
+
 export type EffectLog = {
   all(): Promise<readonly Effect[]>
   since(seq: number): Promise<readonly Effect[]>
+  canary(): CanaryEndpoints
 }
 
 export type MetricSample = {
@@ -221,7 +235,13 @@ export type ClockSpec =
   | {
       readonly kind: "sim"
       readonly reaches: "gateway" | "gateway+agents" | "gateway+agents+window"
+      readonly jitter?: Jitter
     }
+
+export type Jitter = {
+  readonly seed: number
+  readonly maxMs: number
+}
 
 export type ClockHandle = {
   readonly kind: "real" | "sim"
@@ -301,7 +321,7 @@ export type WorldReport = {
 export type World = {
   readonly id: string
   readonly controlDir: string
-  readonly gateway: GatewayEndpoint | undefined
+  readonly gateway: ClientGateway | undefined
   readonly records: RecordReader
   readonly effects: EffectLog
   readonly metrics: Metrics

@@ -3,8 +3,8 @@ import { createRequire } from "node:module"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { AGENT_HANDLES } from "./agents.ts"
-import type { Capability, Phase } from "./api.ts"
-import { gatewayExecutable, type HostEnvironment } from "./gateway-env.ts"
+import type { Build, Capability, Phase } from "./api.ts"
+import { EVAL_BUILD_COMMAND, gatewayExecutable, type HostEnvironment } from "./gateway-env.ts"
 import {
   bridgePresent,
   CLOCK_CLEAN,
@@ -24,7 +24,7 @@ export type Lookup = { readonly found: string } | { readonly error: string }
 export type CapabilityEnv = {
   readonly repoRoot: string
   readonly platform: NodeJS.Platform
-  gatewayBinary(): GatewayBinary
+  gatewayBinary(build?: Build): GatewayBinary
   exists(path: string): boolean
   readText(path: string): string | undefined
   listEntries(path: string): readonly string[]
@@ -86,8 +86,8 @@ export function systemCapabilityEnv(): CapabilityEnv {
   return {
     repoRoot,
     platform: process.platform,
-    gatewayBinary: () => {
-      const path = gatewayExecutable(undefined, process.env, repoRoot)
+    gatewayBinary: (build = "stress") => {
+      const path = gatewayExecutable(undefined, process.env, repoRoot, build)
       return { path, found: existsSync(path) }
     },
     exists: existsSync,
@@ -265,6 +265,20 @@ const localWorld = (env: CapabilityEnv) => {
     : `no gateway binary at ${binary.path} (build it with cargo build -p nessa-server, or set MCP_LIVE_NESSA)`
 }
 
+const evalWorld = (env: CapabilityEnv) => {
+  const local = localWorld(env)
+  if (local !== undefined) return local
+  const binary = env.gatewayBinary("eval")
+  return binary.found
+    ? undefined
+    : `no eval binary at ${binary.path} (build it with ${EVAL_BUILD_COMMAND}, or set NESSA_EVAL_BINARY)`
+}
+
+const warpingWorld = (env: CapabilityEnv) => clockWarps(env) ?? evalWorld(env)
+
+const jitteringWorld = (env: CapabilityEnv) =>
+  simClockBuilt(env) ? evalWorld(env) : "the sim-clock feature of nessa-timer is empty"
+
 const legacyBridge = (env: CapabilityEnv) =>
   bridgePresent(env.repoRoot, env.exists, env.listEntries)
     ? undefined
@@ -366,22 +380,22 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "clock.warp.monotonic": {
     phase: "E3",
     means: "warps of now() and every sleep",
-    absence: clockWarps,
+    absence: warpingWorld,
   },
   "clock.warp.wall": {
     phase: "E3",
     means: "warps of the wall clock (no egress, no sandboxes)",
-    absence: clockWarps,
+    absence: warpingWorld,
   },
   "clock.jitter": {
     phase: "E3",
     means: "seeded stretch of each sleep",
-    absence: notShipped,
+    absence: jitteringWorld,
   },
   "clock.window": {
     phase: "E3",
     means: "the window's clock follows the sim clock",
-    absence: notShipped,
+    absence: warpingWorld,
   },
   "fault.kill": {
     phase: "E0",
@@ -391,14 +405,14 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "fault.proxy": {
     phase: "E3",
     means: "delay, stall or drop client connections",
-    absence: notShipped,
+    absence: localWorld,
   },
   "fault.slowStore": {
     phase: "E3",
     means: "seeded delay at store statements",
-    absence: notShipped,
+    absence: evalWorld,
   },
-  "fault.flags": { phase: "E3", means: "runtime guard mutations", absence: notShipped },
+  "fault.flags": { phase: "E3", means: "runtime guard mutations", absence: evalWorld },
   "fault.partition": {
     phase: "E4",
     means: "cut a replica off Postgres",
@@ -407,7 +421,7 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "effects.canary": {
     phase: "E3",
     means: "canary MCP server and filesystem sentinel",
-    absence: notShipped,
+    absence: onSupportedPlatform,
   },
   metrics: {
     phase: "E4",

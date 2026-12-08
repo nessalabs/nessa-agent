@@ -81,6 +81,7 @@ verification/             scripts that drive real browsers against the running a
   eval/                   the evaluation suite: every e2e-like check (src/ core, census/, legacy/ bridge, one folder per area)
   desktop/                the desktop window: CHECKLIST.md, scripts/, scripts/lib/ (old place, moving into eval/)
 crates/nessa-policy-table/ test-only: row tables and @id mutations over a Cedar policy string
+crates/nessa-eval-control/ eval builds only: the one reader of an eval world's control folder (sim clock, faults, acknowledgements)
 ```
 
 Every e2e-like check lives in `verification/eval/`; its contract, census and

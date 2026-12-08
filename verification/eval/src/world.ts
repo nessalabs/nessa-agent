@@ -4,7 +4,9 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type {
   AgentHandle,
+  Build,
   Capability,
+  ClientGateway,
   ClockHandle,
   Faults,
   Person,
@@ -16,6 +18,10 @@ import type {
 } from "./api.ts"
 import { NotReachedError } from "./api.ts"
 import { agentHandle } from "./agents.ts"
+import { startCanary, type Canary } from "./canary.ts"
+import { acknowledging, simClock } from "./clock.ts"
+import { createControl, type Control } from "./control.ts"
+import { startFaultProxy, type RunningProxy } from "./fault-proxy.ts"
 import { chaos } from "./chaos.ts"
 import {
   detect,
@@ -99,11 +105,42 @@ export function impliedNeeds(options: WorldOptions): readonly Capability[] {
     needs.push("agent.mock.native")
   if (options.people && Object.keys(options.people).length > 1) needs.push("people.many")
   if (options.clock?.kind === "sim") needs.push("clock.warp.monotonic")
+  if (options.clock?.kind === "sim" && options.clock.jitter) needs.push("clock.jitter")
   if (options.metrics) needs.push("metrics")
   if (options.records && options.records.length > 0) needs.push("records.read")
   if (options.gateway)
     needs.push(...options.gateway.provides.filter((name) => name.startsWith("world.")))
   return [...new Set(needs)]
+}
+
+const EVAL_BUILD: readonly Capability[] = [
+  "clock.warp.monotonic",
+  "clock.warp.wall",
+  "clock.jitter",
+  "clock.window",
+  "fault.slowStore",
+  "fault.flags",
+]
+
+export function buildFor(needs: readonly Capability[]): Build {
+  return needs.some((need) => EVAL_BUILD.includes(need)) ? "eval" : "stress"
+}
+
+export function evalFeatures(needs: readonly Capability[]): readonly string[] {
+  const features: string[] = []
+  if (needs.some((need) => need.startsWith("clock.") && need !== "clock.real"))
+    features.push("sim-clock")
+  if (needs.includes("fault.slowStore")) features.push("slow-store")
+  if (needs.includes("fault.flags")) features.push("flags")
+  return features
+}
+
+async function changeFaults(
+  control: Control,
+  change: (current: Readonly<Record<string, unknown>>) => Record<string, unknown>,
+): Promise<void> {
+  const faults = control.faults(change)
+  await control.everyone({ clock: control.applied().clock, faults })
 }
 
 const notReached = (capability: Capability) => async (): Promise<never> => {
@@ -113,19 +150,39 @@ const notReached = (capability: Capability) => async (): Promise<never> => {
 function person(
   name: string,
   spec: PersonSpec,
-  prepared: PreparedHarness | undefined,
+  gateway: ClientGateway | undefined,
 ): Person {
   return {
     name,
     admin: spec.admin,
     async request(path, init = {}) {
-      if (!prepared) throw new NotReachedError(["world.local"])
+      if (!gateway) throw new NotReachedError(["world.local"])
       if (name !== "owner" || spec.admin !== true)
         throw new NotReachedError(["people.many"])
-      const token = readFileSync(prepared.gateway.ownerTokenFile, "utf8").trim()
+      const token = readFileSync(gateway.ownerTokenFile, "utf8").trim()
       const headers = new Headers(init.headers)
       headers.set("authorization", `Bearer ${token}`)
-      return fetch(`${prepared.gateway.url}${path}`, { ...init, headers })
+      return fetch(`${gateway.clientUrl}${path}`, { ...init, headers })
+    },
+  }
+}
+
+function without(name: string) {
+  return (current: Readonly<Record<string, unknown>>) =>
+    Object.fromEntries(Object.entries(current).filter(([key]) => key !== name))
+}
+
+function gatedClock(clock: ClockHandle, present: (capability: Capability) => boolean): ClockHandle {
+  return {
+    kind: clock.kind,
+    warp: async (kind, ms) => {
+      const capability = kind === "wall" ? "clock.warp.wall" : "clock.warp.monotonic"
+      if (!present(capability)) throw new NotReachedError([capability])
+      await clock.warp(kind, ms)
+    },
+    bridge: async (page) => {
+      if (!present("clock.window")) throw new NotReachedError(["clock.window"])
+      await clock.bridge(page)
     },
   }
 }
@@ -149,8 +206,10 @@ export async function startWorld(
   const present = detect(dependencies.capabilities)
   if (options.records && options.records.length > 0 && !options.gateway)
     throw new Error("record sources read a gateway, and the world starts none")
-  const absent = missing(impliedNeeds(options), present)
+  const needs = impliedNeeds(options)
+  const absent = missing(needs, present)
   if (absent.length > 0) throw new NotReachedError(absent)
+  const build = buildFor(needs)
   const id = `eval-${process.pid}-${randomBytes(6).toString("hex")}`
   const root = realpathSync(mkdtempSync(join(tmpdir(), "nessa-eval-")))
   const controlDir = join(root, "control")
@@ -162,9 +221,18 @@ export async function startWorld(
     graceMs: dependencies.graceMs,
     root,
   })
+  const control = createControl(controlDir, dependencies.timer)
+  if (options.clock?.kind === "sim" && options.clock.jitter) {
+    const jitter = options.clock.jitter
+    control.faults((current) => ({ ...current, jitter }))
+  }
   let prepared: PreparedHarness | undefined
+  let proxy: RunningProxy | undefined
+  let canary: Canary | undefined
   const release = async () => {
     try {
+      await proxy?.close()
+      await canary?.close()
       await prepared?.dispose()
     } finally {
       rmSync(root, { recursive: true, force: true })
@@ -174,12 +242,30 @@ export async function startWorld(
     prepared = await options.gateway?.prepare({
       worldId: id,
       controlDir,
+      build,
       run: (command, args, env) => dependencies.processes.run(command, args, env, id),
     })
+    if (prepared && needs.includes("fault.proxy")) {
+      const target = new URL(prepared.gateway.url)
+      proxy = await startFaultProxy(
+        { host: target.hostname, port: Number(target.port) },
+        dependencies.timer,
+      )
+    }
+    if (needs.includes("effects.canary"))
+      canary = await startCanary(root, join(controlDir, "effects.jsonl"))
   } catch (error) {
     await release()
     throw error
   }
+  const gateway: ClientGateway | undefined = prepared && {
+    ...prepared.gateway,
+    clientUrl: proxy?.url ?? prepared.gateway.url,
+  }
+  const features = evalFeatures(needs)
+  const processes = (prepared?.processes ?? []).map((spec) =>
+    spec.acknowledges ? acknowledging(spec, control, features) : spec,
+  )
   let records = noRecords
   try {
     const harness = prepared
@@ -197,21 +283,41 @@ export async function startWorld(
   const people = Object.fromEntries(
     Object.entries(peopleSpecs).map(([name, spec]) => [
       name,
-      person(name, spec, prepared),
+      person(name, spec, gateway),
     ]),
   )
+  let flagsSet: readonly string[] = []
   const faults: Faults = {
-    proxy: {
+    proxy: proxy?.controls ?? {
       delay: notReached("fault.proxy"),
       stall: notReached("fault.proxy"),
       drop: notReached("fault.proxy"),
       heal: notReached("fault.proxy"),
     },
-    slowStore: {
-      set: notReached("fault.slowStore"),
-      clear: notReached("fault.slowStore"),
-    },
-    flags: { set: notReached("fault.flags"), clear: notReached("fault.flags") },
+    slowStore: needs.includes("fault.slowStore")
+      ? {
+          set: ({ seed, maxMs }) =>
+            changeFaults(control, (current) => ({ ...current, slowStore: { seed, maxMs } })),
+          clear: () => changeFaults(control, without("slowStore")),
+        }
+      : { set: notReached("fault.slowStore"), clear: notReached("fault.slowStore") },
+    flags: needs.includes("fault.flags")
+      ? {
+          set: async (flags) => {
+            try {
+              await changeFaults(control, (current) => ({ ...current, flags: [...flags] }))
+              flagsSet = [...flags]
+            } catch (error) {
+              control.faults((current) => ({ ...current, flags: flagsSet }))
+              throw error
+            }
+          },
+          clear: async () => {
+            await changeFaults(control, without("flags"))
+            flagsSet = []
+          },
+        }
+      : { set: notReached("fault.flags"), clear: notReached("fault.flags") },
     processes: () => supervisor.names(),
     kill: (name, signal) => supervisor.kill(name, signal),
     restart: (name) => supervisor.restart(name),
@@ -222,14 +328,17 @@ export async function startWorld(
     controlDir,
     root,
     supervisor,
-    gateway: prepared?.gateway,
+    gateway,
     records: createRecordReader(records),
-    effects: present("effects.canary")
-      ? effectsFile(join(controlDir, "effects.jsonl"))
+    effects: canary
+      ? effectsFile(join(controlDir, "effects.jsonl"), {
+          endpoints: { mcpUrl: canary.mcpUrl, watched: canary.watched },
+          scan: canary.scan,
+        })
       : NO_EFFECTS,
     metrics: { sample: notReached("metrics") },
     faults,
-    clock: realClock(),
+    clock: options.clock?.kind === "sim" ? gatedClock(simClock(control), present) : realClock(),
     chaos: options.chaos ?? chaos.quiet(),
     person(name) {
       if (!Object.hasOwn(people, name))
@@ -256,7 +365,7 @@ export async function startWorld(
   active.add(world)
   let started: boolean
   try {
-    started = await supervisor.start(prepared?.processes ?? [])
+    started = await supervisor.start(processes)
   } catch (error) {
     await world.stop()
     throw error

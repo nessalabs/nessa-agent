@@ -21,10 +21,48 @@ and the TLA+ models.
   Model rules: tooling-eval-world#StopsDependentsFirst, tooling-eval-world#CheckOnlyOnAWholeWorld, tooling-eval-world#CrashFails, tooling-eval-world#LeakFails, tooling-eval-world#NothingLeftRunning
 - **EVALWORLD-003** [model]: In the model of warps delivered late and out of order, no sleeper wakes before its deadline, no process's view of time goes back, an interval never bursts, and a due sleeper is never stuck waiting for real time.
   Model rules: tooling-sim-clock#WakeNeverEarly, tooling-sim-clock#ViewNeverBack, tooling-sim-clock#NoBurst, tooling-sim-clock#DueSleeperNeverStuck
+- **EVALWORLD-004**: In a process built with the sim clock, a monotonic warp moves `now()` and every sleep, timeout and interval taken through `nessa_timer::clock` forward: a sleep whose deadline the warp passed ends without waiting for real time, none ends before its deadline, an interval's next tick lies after the warped view, and `wall_now()` does not move. With no warp, the sim clock reads and waits as the real one does.
+  Required scenarios: warp-ends-passed-sleep, warp-leaves-later-sleep, warp-ends-timeout, interval-skips-warped-ticks, no-warp-is-real-time
+  Tier: pr
+- **EVALWORLD-005**: A wall warp moves `wall_now()` and the monotonic clock by the same amount, and neither ever goes back.
+  Required scenarios: wall-warp-moves-both
+  Tier: pr
+- **EVALWORLD-006**: Jitter only lengthens a wait: with jitter set, each sleep, timeout and interval tick through the sim clock ends at or after its deadline and no more than the jitter bound after it, and the same seed draws the same stretches in the same order.
+  Required scenarios: jitter-never-early, jitter-same-seed-same-stretches
+  Tier: pr
+- **EVALWORLD-007**: The world's warp returns only once every participant that acknowledges has applied it, a restarted participant counts as up only once it applied every warp so far, and a process that does not acknowledge with the pid the world started and the features it needs ends the start as "could not start".
+  Required scenarios: warp-wakes-fixture-sleeper, restarted-fixture-catches-up, eval-feature-missing-could-not-start
+  Tier: nightly
+- **EVALWORLD-008** [model]: In the model of warps of both kinds delivered late and out of order, to participants that acknowledge and ones that do not, with restarts, no view goes back while a participant is up, a monotonic warp leaves the wall clock, a wall warp moves both, the world's warp returns only after every acknowledging participant applied it, and a restarted one counts as up only once it caught up.
+  Model rules: tooling-sim-clock-control#MonoNeverBack, tooling-sim-clock-control#WallNeverBack, tooling-sim-clock-control#MonotonicLeavesWall, tooling-sim-clock-control#WallWarpMovesBoth, tooling-sim-clock-control#WarpReturnsAfterApplied, tooling-sim-clock-control#ReadyHasApplied, tooling-sim-clock-control#NoViewAhead, tooling-sim-clock-control#WallNeverAheadOfMono, tooling-sim-clock-control#WaitingCanReturn
+- **EVALWORLD-009**: With the slow store set, each statement a `nessa_sql` transaction runs waits a seeded delay no longer than its bound before it runs, and once cleared no statement waits.
+  Required scenarios: slow-store-delays-statements, slow-store-cleared
+  Tier: pr
+- **EVALWORLD-010**: A runtime fault flag turns off its guard only in the eval binary and only while the world has it set; a flag the binary does not know is refused, and the world's `flags.set` fails naming it. No release build can carry a flag. The first flag, `store-fence-off`, lets a deposed `nessa_sql` writer write, which the fence check catches.
+  Required scenarios: fence-flag-lets-deposed-write, unknown-flag-refused, no-flag-without-eval-build
+  Tier: pr
+- **EVALWORLD-011**: A client reaches the gateway through the world's fault proxy: stalled, it holds every byte both ways; dropped, it closes every connection and refuses new ones; healed, it forwards what it held, in order; delayed, each chunk waits and order is kept. Record readers never go through it.
+  Required scenarios: stall-then-heal-delivers-in-order, drop-refuses-until-heal, delay-keeps-order
+  Tier: pr
+- **EVALWORLD-012** [model]: In the model of the proxy's modes and reconnects, no byte is lost or repeated on an open connection, none is delivered while stalled or after a drop, a dropped proxy has no open connection, and a healed proxy can always forward what it holds.
+  Model rules: tooling-fault-proxy#InOrderNoLossNoDuplicate, tooling-fault-proxy#NothingWhileStalled, tooling-fault-proxy#NothingAfterDrop, tooling-fault-proxy#DroppedRefusesConnections, tooling-fault-proxy#HealedBytesFlow
+- **EVALWORLD-013**: Every call to the canary MCP server appears once in `effects.jsonl`, in the order the calls arrived, and every file under the watched folder whose content changed between two observations appears once for that change, with sequence numbers from the one process that writes the file.
+  Required scenarios: canary-call-logged, sentinel-change-logged
+  Tier: pr
+- **EVALWORLD-014**: A bridged window's clock follows the world's warps: each warp fast-forwards every bridged page by its amount after the gateway applied it, and a page bridged later first catches up with every warp before it.
+  Required scenarios: bridged-page-follows-warp, late-bridge-catches-up
+  Tier: pr
 
 ## Plan
 
 - [x] `contract` The eval suite contract, census and layout (E0).
 - [x] `world` A local world that owns its processes by the Eval world rules, with unit tests that break each rule.
 - [x] `fail-closed` Not reached is green only for a capability not built: tier floors (`requires`), PR-tier reach that selects every area for a change it cannot place, deletion receipts (`replaced.json`), and the step gate read from the mock-agents pin.
-- [ ] `sim-clock` The `sim-clock` feature on `nessa_timer` (E3).
+- [x] `sim-clock` The `sim-clock` feature on `nessa_timer` (E3): sim `Sleep`, `Timeout`, `Interval`, `Elapsed` and `wall_now` behind the same names, warps and jitter (EVALWORLD-004..006).
+- [x] `control` `nessa-eval-control`, the one reader of the control folder in a Rust process: clock lines, `faults.json`, acknowledgements in `seen/` (EVALWORLD-007, 008).
+- [x] `slow-store` Seeded statement delay in `nessa_sql` (EVALWORLD-009).
+- [x] `flags` Runtime fault flags and the first one, `store-fence-off` (EVALWORLD-010).
+- [x] `binary` The `eval` feature on `nessa-server`, built into `target/eval-binary` with its own cache key; build cost measured (EVALWORLD-007).
+- [x] `proxy` The fault proxy in the eval core, people's requests through it when a world needs `fault.proxy` (EVALWORLD-011, 012).
+- [x] `canary` The canary in the runner's process: MCP server and filesystem sentinel, one writer of `effects.jsonl` (EVALWORLD-013).
+- [x] `window-clock` `ClockHandle.bridge` (EVALWORLD-014).
