@@ -49,7 +49,7 @@ policies' own stated intent; issue-linked-work:
 - **ISSUE-002**: Handing the lead to a thread on a Todo or Backlog issue moves it to Working; handing it on while Working or in Review keeps the status and the old lead is off the issue; closing it (Done or Canceled) leaves nobody on it.
   Required scenarios: hand-off-starts-the-work, hand-on-keeps-the-status, closing-leaves-nobody-on-it
   Tier: pr
-- **ISSUE-003**: A person's edit or move based on a version that has since moved is refused as stale, and the issue does not change.
+- **ISSUE-003**: A person's edit or move based on a version that has since moved is refused as stale with nothing but the code, so the writer reads the issue again, and the issue does not change.
   Required scenarios: second-window-edit-is-refused-stale
   Tier: pr
 - **ISSUE-004**: Opening an issue that is refused (a parent that does not exist) leaves no issue and no thread behind, and a new lead thread the agent refuses to start leaves no issue.
@@ -135,8 +135,3 @@ code disagreeing, so nothing is waiting to be signed.
   (issue-lead-brief), and Working always has a lead (issue-lifecycle). No
   source says which status the issue then shows (back to Todo, or something
   else), so ILEAD-006 checks only that the lead is gone.
-- The lifecycle page says a stale write is answered `issue_stale` "with the
-  issue as it stands", but the refusal reaches the client with no details,
-  so a window must read the issue again. ISSUE-003 checks only that the
-  write is refused and changes nothing. Should the refusal carry the issue,
-  or should the page say "read it again"?
