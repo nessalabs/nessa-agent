@@ -1,11 +1,10 @@
 import assert from "node:assert/strict"
 import type { IssueCard } from "@nessa/client"
 import { story } from "../../src/index.ts"
-import { asOwner, everyIssue } from "../client.ts"
+import { asOwner, everyIssue, inAnotherWindow } from "../client.ts"
 import { follow } from "../feed.ts"
+import { CLOSED } from "../invariants/cards.ts"
 import { GATEWAY_ONLY, gatewayWorld } from "../world.ts"
-
-const CLOSED = new Set(["done", "canceled"])
 
 export default story(
   {
@@ -14,8 +13,8 @@ export default story(
     needs: GATEWAY_ONLY,
     world: gatewayWorld(),
   },
-  async ({ people, seed, abort }) => {
-    await asOwner(people, (reader) =>
+  async ({ people, world, seed, abort }) => {
+    await inAnotherWindow(world, (reader) =>
       asOwner(people, async (writer) => {
         for (let index = 0; index < 270 + (seed % 9); index += 1)
           await writer.issues.create({ projectId: "default", title: `Before ${index}` })

@@ -1,19 +1,19 @@
 import assert from "node:assert/strict"
 import { story } from "../../src/index.ts"
-import { asOwner } from "../client.ts"
+import { asOwner, inAnotherWindow } from "../client.ts"
 import { follow } from "../feed.ts"
 import { secondProject } from "../projects.ts"
-import { WITH_PROJECTS, gatewayWorld } from "../world.ts"
+import { WITH_PROJECTS, agentWorld } from "../world.ts"
 
 export default story(
   {
     rule: "IFEED-004",
     scenario: "new-issue-is-counted-in-its-project",
     needs: WITH_PROJECTS,
-    world: gatewayWorld(),
+    world: agentWorld(),
   },
-  async ({ people, abort }) => {
-    await asOwner(people, (watcher) =>
+  async ({ people, world, abort }) => {
+    await inAnotherWindow(world, (watcher) =>
       asOwner(people, async (writer) => {
         const other = await secondProject(writer)
         await writer.issues.create({ projectId: "default", title: "Default one" })

@@ -1,5 +1,6 @@
 import type { Action } from "../../src/api.ts"
 import { asOwner, everyIssue, refusal } from "../client.ts"
+import { acknowledge } from "../records/acknowledged.ts"
 
 type Move = "close" | "cancel" | "reopen" | "park" | "unpark"
 
@@ -14,19 +15,21 @@ const MOVES: Readonly<Record<string, readonly Move[]>> = {
 
 export const moveStatus: Action = {
   name: "move-status",
-  async run({ people }, random) {
-    await asOwner(people, async (client) => {
+  async run(context, random) {
+    await asOwner(context.people, async (client) => {
       const all = await everyIssue(client)
       if (all.length === 0) return
       const card = random.pick(all)
       const stale = random.next() < 0.2
-      const refused = await refusal(
-        client.issues.setStatus({
-          issue: card.issueId,
-          version: stale ? card.version + 1 : card.version,
-          action: random.pick(MOVES[card.status] ?? ["close"]),
-        }),
-      )
+      const moving = client.issues.setStatus({
+        issue: card.issueId,
+        version: stale ? card.version + 1 : card.version,
+        action: random.pick(
+          Object.hasOwn(MOVES, card.status) ? MOVES[card.status] : ["close"],
+        ),
+      })
+      const refused = await refusal(moving)
+      if (refused === undefined) acknowledge(context, await moving)
       const expected = stale ? "issue_stale" : undefined
       if (refused?.code !== expected)
         throw new Error(

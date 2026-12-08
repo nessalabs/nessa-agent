@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { story } from "../../src/index.ts"
 import { asOwner, everyIssue, refusal } from "../client.ts"
-import { WITH_PROJECTS, gatewayWorld } from "../world.ts"
+import { LEAD_AGENT, WITH_PROJECTS, agentWorld } from "../world.ts"
 
 const NO_SUCH_PARENT = "iss_00000000000000000000000000000000"
 
@@ -10,7 +10,7 @@ export default story(
     rule: "ISSUE-004",
     scenario: "refused-open-leaves-no-thread",
     needs: WITH_PROJECTS,
-    world: gatewayWorld(),
+    world: agentWorld(),
   },
   async ({ people }) => {
     await asOwner(people, async (client) => {
@@ -24,7 +24,7 @@ export default story(
         projectId: "default",
         title: "Under a real parent",
         parent: parent.issueId,
-        startLead: { agent: "claude" },
+        startLead: { agent: LEAD_AGENT },
       })
       assert.equal((await threads()).length, before + 1, "a lead thread was started")
       const title = "Under no parent"
@@ -33,7 +33,7 @@ export default story(
           projectId: "default",
           title,
           parent: NO_SUCH_PARENT,
-          startLead: { agent: "claude" },
+          startLead: { agent: LEAD_AGENT },
         }),
       )
       assert.equal(opened?.code, "issue_not_found")

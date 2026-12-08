@@ -56,12 +56,12 @@ policies' own stated intent; issue-linked-work:
   Required scenarios: refused-open-leaves-no-thread, refused-thread-leaves-no-issue
   Tier: pr
 - **ISSUE-005**: A lead's split opens a sub-issue in Todo with nobody on it in the parent's project, the parent's timeline shows an entry naming it, and the parent's sub-issue count and done count follow its children; a parent link that would make a loop, go past 8 levels or cross projects is refused and nothing changes.
-  Required scenarios: split-opens-an-unassigned-child, parent-counts-follow-children, bad-parent-link-is-refused
+  Required scenarios: split-opens-an-unassigned-child, parent-counts-follow-children, bad-parent-link-is-refused, cross-project-parent-is-refused
   Tier: pr
 - **ISSUE-006**: A reader who pages an issue's timeline back from the newest sees every entry exactly once, in the order written, and a comment that does not fit on a page beside newer ones shows as a cut preview with its full size and reads back whole.
   Required scenarios: paged-timeline-shows-each-entry-once, long-comment-reads-back-whole
   Tier: pr
-- **ISSUE-007**: Each issue Cedar policy's decision holds for every row of the signed-off table: a thread on an issue reads it, posts only while it is open, and only the lead moves or splits an open issue; a person in the issue's owner and organization uses it and nobody else does; a person reads linked GitHub work only in the owner and holding the sign-in, and a thread never does. Dropping any policy, flipping it, or dropping any of its conditions is caught by the table, except dropping the thread's GitHub forbid, which default deny already covers.
+- **ISSUE-007**: Each issue Cedar policy's decision holds for every row of the table: a thread on an issue reads it, posts only while it is open, and only the lead moves or splits an open issue; a person in the issue's owner and organization uses it and nobody else does; a person reads linked GitHub work only in the owner and holding the sign-in, and a thread never does. Dropping any of these policies, flipping it, or dropping any of its conditions is caught by the table, except dropping the thread's GitHub forbid, which default deny already covers.
   Required scenarios: every-issue-policy-mutant-is-caught
   Tier: pr
 - **ISSUE-008** [model]: In the model of hand-offs, closes, reopens and splits racing a thread's writes, the lead is never a helper, Working and Review always have a lead, a closed issue has nobody on it, and no write or split from an old version or a thread no longer leading is taken.
@@ -73,8 +73,8 @@ policies' own stated intent; issue-linked-work:
 - **ISSUE-010** [model]: In the model of writers landing while a reader pages and follows, and of the store being recreated once, the reader holds every item between its cursors as it now stands, nothing older turns up once it is told there is no more, and no item shows twice.
   Model rules: gateway-issue-timeline#NoneMissed, gateway-issue-timeline#NothingOlderTurnsUp, gateway-issue-timeline#NoOverlap
   Tier: pr
-- **ISSUE-011** [property]: However people open, nest, move and comment on issues, and whenever the gateway restarts between their writes, every listed issue keeps one number no other issue shows, each parent's sub-issue and done counts equal its listed children, the issues stay a tree in one project no deeper than 8 levels, and no closed issue has a thread on it.
-  Required scenarios: numbers-unique, counts-match-children, tree-stays-a-tree, closed-has-nobody
+- **ISSUE-011** [property]: However people open, nest, move and comment on issues, and whenever the gateway restarts between their writes, every issue the gateway acknowledged is still listed under the same number with its acknowledged status and parent or a later change, every listed issue keeps one number no other issue shows, each parent's sub-issue and done counts equal its listed children, and the issues stay a tree no deeper than 8 levels.
+  Required scenarios: acknowledged-writes-survive, numbers-unique, counts-match-children, tree-stays-a-tree
   Tier: full
 
 ## Cedar divergence rows
@@ -82,13 +82,18 @@ policies' own stated intent; issue-linked-work:
 ISSUE-007 is a `nessa-policy-table` table over
 `crates/nessa-issues/src/infrastructure/cedar/policies.cedar`
 (`docs/design/eval-suite.md`, Cedar table tests), in
-`crates/nessa-issues/tests/infrastructure/policy_table.rs`. It covers all ten
-policies, the three issue share policies included because they live in this
-file; the sharing rules themselves are the enterprise area's. 63 rows, written
-from the intents above, catch 28 of the 29 mutants. The one survivor is
-`issue.thread.readGithub` dropped: the only permit for reading linked GitHub
-work names a person, so default deny already refuses a thread, and the forbid
-changes no decision. No row found the intent and the code disagreeing.
+`crates/nessa-issues/tests/infrastructure/policy_table.rs`. Its rows are
+written from the intents above and cover the seven thread, GitHub and `use`
+policies. The file's three share policies (`issue.person.share`,
+`issue.share.read`, `issue.share.comment`) have no intent in this feature;
+they are the enterprise area's, and `src/infrastructure/cedar/shares_tests.rs`
+already decides every combination of share rows and catches all six mutants
+of the two share permits, so the table leaves them out and its check skips
+their mutants. Of the 20 mutants of the seven policies the table catches 19.
+The one survivor is `issue.thread.readGithub` dropped: the only permit for
+reading linked GitHub work names a person, so default deny already refuses a
+thread, and the forbid changes no decision. No row found the intent and the
+code disagreeing, so nothing is waiting to be signed.
 
 | Row | Principal | Action | Resource | Context | Intent says | Code says | Source | Signed |
 |---|---|---|---|---|---|---|---|---|
@@ -106,15 +111,19 @@ changes no decision. No row found the intent and the code disagreeing.
   (issue-lifecycle: every write is one store transaction, so a restart
   lands before or after it). Its model run draws restarts at the default
   rate on the merge and full tiers and the brutal rate on the chaos tier.
+  The run works in the default project only, because a second project
+  needs `agent.mock`; links across projects are ISSUE-005's
+  `cross-project-parent-is-refused`, and a closed issue with nobody on it
+  is ISSUE-008's model.
 
 ## Old checks mapped
 
 | Old file | Outcome it asserted | Replaced by | Needs |
 |---|---|---|---|
-| stress-steps/issue.mjs | a refused issue (parent that does not exist) leaves no thread | ISSUE-004 refused-open-leaves-no-thread | gateway only |
+| stress-steps/issue.mjs | a refused issue (parent that does not exist) leaves no thread | ISSUE-004 refused-open-leaves-no-thread | agent.mock (a lead thread to compare) |
 | stress-steps/issue.mjs | a split from the lead at the version it read; the card counts its one child; the child's opening is on the parent's timeline | ISSUE-005 split-opens-an-unassigned-child, parent-counts-follow-children | agent turn |
 | stress-steps/issue.mjs | each person comment lands, answered by an acknowledgement; a cut body reads whole | ISSUE-006 long-comment-reads-back-whole | gateway only |
-| stress-steps/issueOwner.mjs | numbers only go up per owner, each reads back by number, the owner-wide list holds both with the same numbers | ISSUE-001 number-reads-back-to-its-issue, owner-wide-list-shows-the-same-numbers | gateway only (window half: IBOARD-003) |
+| stress-steps/issueOwner.mjs | numbers only go up per owner, each reads back by number, the owner-wide list holds both with the same numbers | ISSUE-001 number-reads-back-to-its-issue (gateway only), owner-wide-list-shows-the-same-numbers (agent.mock, for a second project) | window half: IBOARD-003 |
 
 ## Assumptions for Saurav
 

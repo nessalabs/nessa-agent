@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { story } from "../../src/index.ts"
 import { asOwner } from "../client.ts"
 import { ISSUE_CARDS } from "../records/issues.ts"
-import { WITH_PROJECTS, gatewayWorld } from "../world.ts"
+import { WITH_PROJECTS, agentWorld } from "../world.ts"
 import { secondProject } from "../projects.ts"
 
 export default story(
@@ -10,7 +10,7 @@ export default story(
     rule: "ISSUE-001",
     scenario: "owner-wide-list-shows-the-same-numbers",
     needs: WITH_PROJECTS,
-    world: gatewayWorld(),
+    world: agentWorld(),
   },
   async ({ world, people }) => {
     const opened = await asOwner(people, async (client) => {

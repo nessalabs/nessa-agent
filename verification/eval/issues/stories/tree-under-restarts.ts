@@ -3,6 +3,7 @@ import { comment } from "../actions/comment.ts"
 import { moveStatus } from "../actions/move-status.ts"
 import { openIssue } from "../actions/open-issue.ts"
 import { reparent } from "../actions/reparent.ts"
+import { acknowledgedWritesSurvive } from "../invariants/acknowledged-writes-survive.ts"
 import { countsMatchChildren } from "../invariants/counts-match-children.ts"
 import { numbersUnique } from "../invariants/numbers-unique.ts"
 import { treeStaysATree } from "../invariants/tree-stays-a-tree.ts"
@@ -14,7 +15,12 @@ export default modelRun({
   needs: GATEWAY_ONLY,
   world: gatewayWorld(),
   actions: [openIssue, comment, moveStatus, reparent],
-  invariants: [numbersUnique, countsMatchChildren, treeStaysATree],
+  invariants: [
+    numbersUnique,
+    countsMatchChildren,
+    treeStaysATree,
+    acknowledgedWritesSurvive,
+  ],
   envelope: { faults: ["restart"] },
   steps: 60,
 })

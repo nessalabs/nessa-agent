@@ -1,9 +1,8 @@
 import assert from "node:assert/strict"
 import { story } from "../../src/index.ts"
 import { asOwner, everyIssue, refusal } from "../client.ts"
+import { MAX_DEPTH } from "../invariants/tree-stays-a-tree.ts"
 import { GATEWAY_ONLY, gatewayWorld } from "../world.ts"
-
-const MAX_DEPTH = 8
 
 export default story(
   {

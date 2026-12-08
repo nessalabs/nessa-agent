@@ -57,8 +57,8 @@ is refused, and a list never cut to fit (issues-counts:
 
 | Old file | Outcome it asserted | Replaced by | Needs |
 |---|---|---|---|
-| stress-steps/issue.mjs | the project's feed, followed from before the hand-off, sends the issue again led by the new thread with the comments counted, each frame starting where the last ended | IFEED-001 frames-start-where-the-last-one-ended, pages-and-frames-hold-every-issue | gateway only |
-| stress-steps/issueSidebar.mjs | a task made in a project is counted in Tasks and in its project from the owner-wide feed | IFEED-004 new-issue-is-counted-in-its-project (the drawn count is IBOARD-007) | gateway only |
+| stress-steps/issue.mjs | the project's feed, followed from before the hand-off, sends the issue again led by the new thread with the comments counted, each frame starting where the last ended | IFEED-001 pages-and-frames-hold-every-issue (frame contiguity is checked inside it) | gateway only |
+| stress-steps/issueSidebar.mjs | a task made in a project is counted in Tasks and in its project from the owner-wide feed | IFEED-004 new-issue-is-counted-in-its-project (the drawn count is IBOARD-007) | agent.mock (a second project) |
 | stress-steps/issueBoard.mjs | the board goes live | IFEED-001 pages-and-frames-hold-every-issue (Live itself is IFEED-005) | gateway only |
 
 ## Assumptions for Saurav
