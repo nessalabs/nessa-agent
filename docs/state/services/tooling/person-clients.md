@@ -3,7 +3,7 @@ id: tooling-person-clients
 title: Eval person clients
 kind: statechart
 status: proposed
-sourceRevision: "aa6cda1a9d20054f7acb3dc8ca5f79c3c87dc9ff"
+sourceRevision: "2c0c74505baa006e1196c8d4ec0ab913c89a7839"
 summary: "Each person in an eval world holds at most one cached gateway client
   per gateway run (connections the check opens itself are its own); a gateway exit closes every client, a connect that lands after an
   exit or after the stop is closed and never handed out, and a stopped world
@@ -19,7 +19,7 @@ model:
   spec: tla/services/tooling/PersonClients.tla
   config: tla/services/tooling/PersonClients.cfg
 modelCheck:
-  sourceRevision: "aa6cda1a9d20054f7acb3dc8ca5f79c3c87dc9ff"
+  sourceRevision: "2c0c74505baa006e1196c8d4ec0ab913c89a7839"
   checker: tlc-1.7.4
   date: 2026-12-08T05:11:11.582Z
   config: tla/services/tooling/PersonClients.cfg
