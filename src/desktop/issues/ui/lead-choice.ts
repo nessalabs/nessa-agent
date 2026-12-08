@@ -28,11 +28,16 @@ export function leadChoices(
   return choices
 }
 
+export const nobody = ""
+
 export function choiceOrDefault(
   choices: readonly LeadChoice[],
   picked: string | null,
 ): string {
+  if (picked === nobody) return nobody
   return (
-    choices.find((choice) => choice.agent === picked)?.agent ?? choices[0]?.agent ?? ""
+    choices.find((choice) => choice.agent === picked)?.agent ??
+    choices[0]?.agent ??
+    nobody
   )
 }

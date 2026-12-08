@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { ComposerModel } from "../../model/composer-options"
-import { choiceOrDefault, leadChoices } from "./lead-choice"
+import { choiceOrDefault, leadChoices, nobody } from "./lead-choice"
 
 const model = (provider: string, modelId: string) =>
   ({ provider, modelId, displayName: modelId }) as ComposerModel
@@ -47,7 +47,8 @@ describe("leadChoices", () => {
     expect(choiceOrDefault(choices, null)).toBe("codex")
     expect(choiceOrDefault(choices, "claude")).toBe("claude")
     expect(choiceOrDefault(choices, "kiro")).toBe("codex")
-    expect(choiceOrDefault([], null)).toBe("")
+    expect(choiceOrDefault([], null)).toBe(nobody)
+    expect(choiceOrDefault(choices, nobody)).toBe(nobody)
   })
 
   it("offers nothing when the catalogue runs no agent", () => {

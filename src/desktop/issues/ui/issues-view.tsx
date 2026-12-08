@@ -30,7 +30,7 @@ import {
 } from "../model/issue-list"
 import { issueText, issueTitle, tooLongText } from "../model/issue-text"
 import { channelStartsOn } from "../../workspace/application/workspace-state"
-import { choiceOrDefault, leadChoices } from "./lead-choice"
+import { choiceOrDefault, leadChoices, nobody } from "./lead-choice"
 import {
   issuesActions,
   selectCreating,
@@ -580,7 +580,7 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
                   {agentName(choice.agent)}
                 </option>
               ))}
-              <option value="">Nobody yet</option>
+              <option value={nobody}>Nobody yet</option>
             </select>
             <DesktopIcon name="chevronDown" className="issues-chip-caret" />
           </label>

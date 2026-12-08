@@ -125,23 +125,26 @@ function catalogueModel(agent: string, modelId: string): ModelRef | undefined {
 }
 
 /**
- * The model a new conversation in the gateway's default channel starts on:
- * its default agent's default model, as the catalogue lists it, else the
- * first other model that agent runs which the catalogue lists. None when the
- * catalogue lists no model the default agent runs.
+ * The model a new conversation on `agent` starts on, named `modelId` by the
+ * gateway: that model as the catalogue lists it for `agent`, else the first
+ * other model the gateway says `agent` runs that the catalogue lists. None
+ * when the catalogue lists no model `agent` runs.
  */
+export function agentStartsOn(
+  catalog: AgentsListResult | undefined,
+  agent: string,
+  modelId: string,
+): ModelRef | undefined {
+  const entry = catalog?.agents.find((option) => option.agent === agent)
+  return [modelId, ...(entry?.models.map((option) => option.modelId) ?? [])]
+    .map((id) => catalogueModel(agent, id))
+    .find((model) => model !== undefined)
+}
+
+/** The model a new conversation in the gateway's default channel starts on: its default agent's (`agentStartsOn`). */
 export function gatewayDefaultModel(catalog: AgentsListResult): ModelRef | undefined {
   const agent = catalog.agents.find((entry) => entry.agent === catalog.defaultAgent)
-  if (!agent) return undefined
-  const named = composerModels.filter((model) => model.modelId === agent.defaultModel)
-  const runs = (modelId: string) => catalogueModel(agent.agent, modelId)
-  return (
-    runs(agent.defaultModel) ??
-    (named.length === 1
-      ? { provider: named[0].provider, modelId: named[0].modelId }
-      : undefined) ??
-    agent.models.map((option) => runs(option.modelId)).find((model) => model)
-  )
+  return agent && agentStartsOn(catalog, agent.agent, agent.defaultModel)
 }
 
 /** The gateway's default channel starting on `startsOn`, or on nothing of its own when it is unknown. */
@@ -160,7 +163,7 @@ export function startingOn(channel: Channel, startsOn: ModelRef | undefined): Ch
  * channel whose model the catalogue does not list has no defaults: its new
  * sessions start as any other.
  */
-export function channelFrom(wire: WireChannel, gatewayDefault?: ModelRef): Channel {
+export function channelFrom(wire: WireChannel, catalog?: AgentsListResult): Channel {
   const coordinator = {
     ...(wire.coordinatorConversationId
       ? { coordinatorConversationId: wire.coordinatorConversationId }
@@ -196,10 +199,10 @@ export function channelFrom(wire: WireChannel, gatewayDefault?: ModelRef): Chann
         ...(wire.coordinatorConversationId ? coordinator : {}),
         ...place,
       },
-      gatewayDefault,
+      catalog && gatewayDefaultModel(catalog),
     )
   const model =
-    wire.agent && wire.model ? catalogueModel(wire.agent, wire.model) : undefined
+    wire.agent && wire.model ? agentStartsOn(catalog, wire.agent, wire.model) : undefined
   return {
     id: wire.channelId,
     name: wire.name,

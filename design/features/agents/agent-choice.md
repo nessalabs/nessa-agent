@@ -30,7 +30,8 @@ when the agent cannot work (not signed in, out of usage). The sources:
   its one configured agent. `agents.list` names it (`defaultAgent`), and the
   window starts the default channel's new sessions on that agent's default
   model rather than on the agent first-run setup offers (eval E4 found
-  Claude chosen on a Codex-only gateway, 2026-12-08).
+  Claude chosen on a Codex-only gateway, 2026-12-08). Handing an issue to an
+  agent offers first the agent its project starts on.
 - A sign-in failure is final: the turn fails once and is not retried, the chat
   shows one card that signs this computer's agent in and sends the message
   again; Try again or any new message takes the card away
@@ -56,10 +57,11 @@ when the agent cannot work (not signed in, out of usage). The sources:
 ## Observations and assumptions
 
 - AGENTSEL-011 holds when the window's catalogue lists at least one model
-  the gateway's default agent runs. The window shows no gateway index before
-  it has read that gateway's `agents.list` once. When the catalogue lists no
-  model the default agent runs, a new chat starts on the window's own
-  default.
+  the gateway's default agent runs. Until the window has read a gateway's
+  `agents.list` once, that gateway's index read fails and is asked again on
+  the retry clock, so no new chat starts there on a guess. When the catalogue
+  lists no model the default agent runs, a new chat starts on the window's
+  own default.
 
 - The real CLIs' sign-in and usage-limit frames are recorded fixtures; the
   mocks replay them. A pin change re-records them (AGENT-008).
@@ -96,7 +98,7 @@ when the agent cannot work (not signed in, out of usage). The sources:
 - **AGENTSEL-010**: An agent missing from this computer is downloaded on demand at the pinned version and then answers a turn; `nessa install-agent` puts its report, and only its report, on stdout.
   Required scenarios: download-then-answer, install-report-on-stdout
   Tier: full
-- **AGENTSEL-011**: A chat typed into the default channel with no model picked runs on the gateway's default agent (`agents.list` `defaultAgent`) and that agent's default model, and an issue's lead choices list the agent its project starts on first.
+- **AGENTSEL-011**: A chat typed into the default channel with no model picked runs on the gateway's default agent (`agents.list` `defaultAgent`) and that agent's default model.
   Required scenarios: home-composer-runs-on-gateway-default
   Tier: pr
 

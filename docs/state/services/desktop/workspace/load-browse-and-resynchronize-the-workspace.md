@@ -17,6 +17,8 @@ sources:
   - "src/desktop/workspace/application/usecases/updates.ts"
   - "src/desktop/workspace/adapters/gateway/gateway-source.ts"
   - "src/desktop/workspace/adapters/gateway/gateway-views.ts"
+  - "src/desktop/workspace/application/workspace-state.ts"
+  - "src/desktop/issues/ui/lead-choice.ts"
   - "src/desktop/workspace/model/retention.ts"
   - "src/desktop/workspace/application/usecases/updates.test.ts"
   - "src/desktop/workspace/adapters/store/commands.test.ts"
@@ -83,17 +85,22 @@ which agent first-run setup offers while the gateway's answer is known.
   gateway it is made on.
 - An `agents.list` answer that arrives after its read was let go is dropped.
 - The window has no index from a gateway until it has read that gateway's
-  `agents.list` once: a first read that fails fails the index read, which the
-  window shows and retries as any other, so no draft starts before the
-  gateway's default is known. A later `agents.list` that fails keeps the
-  default last read; the channels are still listed.
-- When the window's catalogue lacks the default agent's default model, the
-  default channel starts on the first other model that agent runs which the
-  catalogue lists. The window's own default (`defaultModel`) is the fallback
-  only when the catalogue lists no model the default agent runs.
+  `agents.list` once: a first read that fails fails the index read and marks
+  a gap, and the retry clock says resync, so the window reads the index again
+  with no one asking. No draft starts there before the gateway's default is
+  known. A later `agents.list` that fails keeps the catalog last read; the
+  channels are still listed.
+- A channel starts on the model the gateway names for it (for the default
+  channel, its default agent's default model) as the window's catalogue lists
+  it for that agent, else on the first other model the gateway says that
+  agent runs that the catalogue lists (`agentStartsOn`). A model id matched
+  under another agent never counts. The window's own default (`defaultModel`)
+  is the fallback only for a channel whose agent runs no model the catalogue
+  lists.
 - The issue lead choices (New issue, Hand it to an agent) list first the
-  agent the project's channel starts on (`channelStartsOn`), on that model,
-  and the New issue choice follows it until the person picks another.
+  agent the project's channel starts on (`channelStartsOn`), on that model.
+  The New issue choice follows it until the person picks an agent or
+  "Nobody yet".
 - New projects start on the model the gateway's default channel starts on,
   and a row the window has not read yet is labelled with it.
 

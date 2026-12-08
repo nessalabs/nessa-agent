@@ -118,6 +118,7 @@ import {
   type ConversationApi,
   conversationTitle,
   conversationWorkspaceTimeoutMs,
+  type AgentsListResult,
   type ConversationListResult,
   type ConversationQuestionEntry,
   type ConversationSummary,
@@ -534,7 +535,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   // for a read that did not answer.
   let channels: readonly Channel[] = [gatewayChannel]
   let gatewayDefault: ModelRef | undefined
-  let defaultRead = false
+  let gatewayAgents: AgentsListResult | undefined
   // Each conversation's counter, and its latest frame.
   const transcriptCounts = new Map<string, number>()
   const reads = new Map<string, Read>()
@@ -1280,20 +1281,21 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     scheduleRetry()
   }
 
-  const readDefaultModel = async (live: () => boolean) => {
+  const readAgents = async (live: () => boolean) => {
     try {
       const catalog = await dispatch(live, (connected) => connected.agents.list())
       if (!live()) throw new WorkspaceSourceError("unavailable")
+      gatewayAgents = catalog
       gatewayDefault = gatewayDefaultModel(catalog)
     } catch (error) {
-      if (!live() || !defaultRead) throw error
+      if (!live() || !gatewayAgents) throw error
       console.warn(
         "The gateway's default agent was not read; the last one is kept",
         error,
       )
     }
-    defaultRead = true
-    return gatewayDefault
+    if (!gatewayAgents) throw new WorkspaceSourceError("unavailable")
+    return gatewayAgents
   }
 
   /**
@@ -1303,10 +1305,11 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const listChannels = async (live: () => boolean): Promise<readonly Channel[]> => {
     const read = dispatch(live, (connected) => connected.channels.list())
     read.catch(noop)
-    const startsOn = await readDefaultModel(live)
+    const catalog = await readAgents(live)
+    const startsOn = gatewayDefaultModel(catalog)
     try {
       const listed = await read
-      const made = listed.channels.map((wire) => channelFrom(wire, startsOn))
+      const made = listed.channels.map((wire) => channelFrom(wire, catalog))
       return made.some((channel) => channel.id === gatewayChannel.id)
         ? made
         : [startingOn(gatewayChannel, startsOn), ...made]
@@ -1738,6 +1741,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     const wait = Math.max(timing.retryMs, waitUntil - clock.now())
     cancelRetry = clock.after(wait, () => {
       cancelRetry = undefined
+      if (gap && listWhole) resync()
       restore()
     })
   }
@@ -1816,7 +1820,11 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           throw error
         })
         gap = false
-        channels = await channelsRead
+        channels = await channelsRead.catch((error: unknown) => {
+          gap = true
+          scheduleRetry()
+          throw error
+        })
         if (!indexAnswered) {
           indexAnswered = true
           for (const summary of summaries.values())

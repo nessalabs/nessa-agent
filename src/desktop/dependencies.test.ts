@@ -50,7 +50,9 @@ const settingsParts = {
   apps: {} as import("@nessa/client").AppsApi,
   // Read back only for a file a view names; none here does.
   attachments: {} as AttachmentApi,
-  agents: {} as AgentsApi,
+  agents: {
+    list: () => Promise.resolve(fakeGateway().agentsCatalog),
+  } as unknown as AgentsApi,
   // Settings › Teams is not opened here.
   groups: {} as import("@nessa/client").GroupApi,
   people: {} as import("@nessa/client").PeopleApi,
@@ -556,7 +558,10 @@ describe("the window's workspace", () => {
           ...gateway.client,
           mcpApps: {} as McpAppsApi,
           ...settingsParts,
-          agents: { describe: () => Promise.resolve(answer) } as unknown as AgentsApi,
+          agents: {
+            list: () => Promise.resolve(gateway.agentsCatalog),
+            describe: () => Promise.resolve(answer),
+          } as unknown as AgentsApi,
         }),
     })
     expect(agentChoices()).toEqual([])
