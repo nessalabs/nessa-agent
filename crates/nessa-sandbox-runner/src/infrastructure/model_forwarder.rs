@@ -110,7 +110,7 @@ impl ModelForwarder {
             .await?
             .next()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "egress host"))?;
-        let upstream = tokio::time::timeout(CONNECT_TIMEOUT, self.dialer.connect(address))
+        let upstream = nessa_timer::clock::timeout(CONNECT_TIMEOUT, self.dialer.connect(address))
             .await
             .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
         let mut upstream = TlsConnector::from(target.config)
