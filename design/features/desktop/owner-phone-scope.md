@@ -38,11 +38,22 @@ Sources, each quoted where a rule below rests on it:
   `owner-phone.remember` changes no answer today; ADR 811 states the refusal
   (":79 Cedar forbid `owner-phone.remember`"). The table pins it as the one
   accepted survivor.
-- The table hands the evaluator's own request builder
-  (`CedarOwnerPhonePolicyEvaluator::decide`) the phone's attributes directly,
-  because `evaluate` takes them only from a signed Auth purpose. Each
-  method's published action comes from `action_for_method`, the protocol's
-  own map, except in the rows that pair a method with a wrong one on purpose.
+- The table starts from the attributes the evaluator's one mapping
+  (`phone`, which `evaluate` uses) makes from a really paired phone's facts
+  (`owner_phone_test_support::fixture`), and changes single attributes for
+  the broken rows, because a signed purpose cannot be built with one fact
+  wrong. The Cedar principal is read from that same `credential` attribute,
+  so the two cannot disagree. Which fact feeds which attribute is checked
+  through `evaluate` by `owner_phone_policy.rs` (receiver fields, a bootstrap
+  context in place of the delegated one, another gateway), not by the table.
+- Rows expect allow or deny, because that is all the product reads:
+  `OwnerPhoneReader` refuses any deny the same way, whatever rule made it.
+  Each method's published action comes from `action_for_method`, the
+  protocol's own map, except in the rows that pair a method with a wrong one
+  on purpose. Every method the policy lists has a row.
+- Mutants are per policy, per `when` clause, per top-level operand and per
+  string member of a set. Dropping a `context has` guard does not build
+  under strict validation; the table pins those nine as not building.
 - Which methods the phone may call beyond chats, reads, its session and the
   agent list is not in a source above: rows D1 to D3 hold the policy's
   answer until they are signed.
@@ -51,7 +62,7 @@ Sources, each quoted where a rule below rests on it:
 
 - **OPHONE-001**: A phone acts only while its credential and its signed purpose agree on owner, organization, membership, gateway and credential, its remembered receiver is the purpose's and agrees on owner, organization and credential and is active, the purpose names this gateway, and the gateway is in the purpose's organization.
   Required scenarios: current-linkage, broken-linkage, inactive-receiver, foreign-organization
-- **OPHONE-002**: A phone calls only the chat, chat-reading, session and agent list methods, each under the action its method publishes; administration and a method under another action are refused, listing and making projects follow rows D1 and D2, and the gateway's health and reach follow D3.
+- **OPHONE-002**: A phone calls only the chat, chat-reading, session and agent list methods, each under the action its method publishes; administration and a method under another action are refused, listing and making projects follow rows D1 and D2, and the gateway's health and reach and the agent list's subscription follow D3.
   Required scenarios: chat-methods, read-methods, session-and-agents, administration-refused
 - **OPHONE-003**: A chat a phone starts runs in Ask, as asked or by default; a phone's message links no file from the owner's computer; a phone never remembers a permission answer.
   Required scenarios: starts-in-ask, no-linked-files, never-remembers
@@ -65,12 +76,12 @@ Saurav's sign-off.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D1 | the owner's phone | `channel.list` | the owner's gateway | `conversation.write` | nothing | allowed (`owner-phone.channel-list`) | the policy's comment only | no |
 | D2 | the owner's phone | `channel.create` | the owner's gateway | its published action | nothing | refused: a project names a folder on the owner's computer | the policy's comment only | no |
-| D3 | the owner's phone | `server.health`, `server.reach` | the owner's gateway | `server.read` | nothing | allowed (`owner-phone.configured-runtimes`) | the policy only | no |
+| D3 | the owner's phone | `server.health`, `server.reach`, `agents.subscribe`, `agents.unsubscribe` | the owner's gateway | `server.read` | nothing | allowed (`owner-phone.configured-runtimes`) | the policy only | no |
 
 ## Plan
 
 - [x] `policy-table` Table tests over `CedarOwnerPhonePolicyEvaluator::from_sources`,
-  one per scenario, and a mutation test that every mutant but the dropped `owner-phone.remember` breaks a row.
+  one per scenario, starting from a paired phone's real attributes, and a mutation test that every mutant but the dropped `owner-phone.remember` breaks a row or does not build.
 
 ## Verification
 

@@ -27,8 +27,10 @@ Sources, each quoted where a rule below rests on it:
 - The product always asks with the app as both principal and resource
   (`CedarAppDesktopPolicy::ask`). Whether one app's grants could ever act on
   another app is a question no source above answers: row D1 holds the
-  policy's answer until it is signed. The table asks it through the same
-  entity builder, with another app as the resource.
+  policy's answer until it is signed. The table asks it in the test only,
+  through the same entity builder (`app`) and request (`authorize`) that
+  `ask` uses, with another app as the resource; `ask` stays the one product
+  path.
 - A missing grants file reaches Cedar as nothing granted for an empty digest.
 
 ## Requirements
@@ -55,6 +57,6 @@ Saurav's sign-off.
 
 ## Verification
 
-- `crates/nessa-app-package/tests/cedar/app_desktop_table.rs`, through `CedarAppDesktopPolicy::ask_of`, the builder `ask` uses.
+- `crates/nessa-app-package/tests/cedar/app_desktop_table.rs`, through `CedarAppDesktopPolicy::ask`, and through `app` and `authorize` for the D1 rows.
 - Model: `docs/state/tla/services/host/apps/AppDesktopGrants.tla` and
   `AppLocalCode.tla`.

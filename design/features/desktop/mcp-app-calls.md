@@ -25,12 +25,21 @@ Sources, each quoted where a rule below rests on it:
 - Whether the app is one at all, whether its server listed the tool and the
   size of its arguments are decided outside this policy (mcp-app-calls.md);
   these rules hold for the server, tool and mode the gateway hands Cedar.
-- Three mutants change no answer, and the table pins them as the accepted
-  survivors: dropping `app.other_server` or `app.other_server_tool` (no
-  permit reaches another server's tool or another server anyway), and
-  `app.own_server` without its condition (`app.other_server` still refuses
-  every other server). Removing both halves of the reach rule at once would
-  open every server; no single mutant does that.
+- Rows expect what the product reads from the policy, not only allow or
+  deny: for a reach or a tool call, the refusal `admit_app_question` sends
+  (`mcp_server_mismatch` or `mcp_tool_not_for_app`, chosen by which rule
+  refused); for a message, whether `message_skips_review` lets it go
+  unasked.
+- Mutants are per policy (dropped, flipped), per `when` clause, per
+  top-level operand of a clause and per string member of a set. Three change
+  no answer the product sends, and the table pins them as the accepted
+  survivors, each because a forbid already decides every request it touches:
+  `app.own_server` without its condition and `app.other_server` dropped
+  (`app.other_server` refuses every other server, and a refused reach is
+  always `mcp_server_mismatch`), and `app.visible_tool` without
+  `resource.server == principal.server` (`app.other_server_tool` refuses
+  every other server's tool). Dropping `app.other_server_tool` is caught: the
+  refusal turns into `mcp_tool_not_for_app`.
 
 ## Requirements
 
@@ -42,8 +51,9 @@ Sources, each quoted where a rule below rests on it:
 ## Plan
 
 - [x] `policy-table` Table tests over the tool bundle built with a changed
-  `apps.cedar`, one per scenario, and a mutation test that every mutant but
-  the three above breaks a row.
+  `apps.cedar`, asked through `admit_app_question` and
+  `message_skips_review`, one per scenario, and a mutation test that every
+  mutant but the three above breaks a row.
 
 ## Verification
 
