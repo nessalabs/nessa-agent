@@ -3,6 +3,7 @@ use crate::domain::{IssueId, ProjectId};
 use nessa_auth::application::group_admin::GroupClosure;
 use nessa_auth::application::resource_shares::ShareRole;
 use nessa_auth::domain::GroupId;
+use nessa_policy_table::Change;
 
 const NOW: i64 = 1_000;
 const ISSUE: &str = "iss_shared";
@@ -476,8 +477,29 @@ fn every_generated_mutant_of_the_share_policies_is_caught() {
         .into_iter()
         .filter(|mutant| SHARE_POLICIES.contains(&mutant.policy.as_str()))
         .collect();
-    assert_eq!(mutants.len(), 9);
+    assert_eq!(mutants.len(), 20);
+    let reads = |role: ShareRole| match role {
+        ShareRole::Read | ShareRole::Comment | ShareRole::Use => {
+            role.capabilities().contains(&"read")
+        }
+    };
+    assert!([ShareRole::Read, ShareRole::Comment, ShareRole::Use]
+        .into_iter()
+        .all(reads));
+    let read_operand = Change::OperandDropped(
+        0,
+        r#"context.share.capabilities.contains("read")"#.to_owned(),
+    );
+    let mut skipped = 0;
     for mutant in mutants {
+        if mutant.policy == "issue.share.read" && mutant.change == read_operand {
+            assert!(
+                first_wrong(&mutant.source).is_none(),
+                "{mutant} is caught now; stop skipping it"
+            );
+            skipped += 1;
+            continue;
+        }
         let caught = if mutant.policy == "issue.person.share" {
             share_grants_wrong(&mutant.source)
         } else {
@@ -485,4 +507,5 @@ fn every_generated_mutant_of_the_share_policies_is_caught() {
         };
         assert!(caught, "{mutant} passed every share case");
     }
+    assert_eq!(skipped, 1);
 }

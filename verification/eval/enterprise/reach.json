@@ -17,6 +17,13 @@
   ],
   "paths": [
     "src/desktop/teams/**",
+    "src/desktop/usage/**",
+    "src/desktop/settings/ui/usage-tab.tsx",
+    "src/desktop/settings/ui/use-limits.ts",
+    "src/desktop/settings/ui/use-settings-surface.ts",
+    "src/desktop/settings/ui/teams-context.tsx",
+    "src/desktop/settings/ui/teams-tab.tsx",
+    "src/desktop/settings/adapters/usage-gateway.ts",
     "src/desktop/shares/**",
     "src/desktop/org-link/**",
     "src/desktop/clouds/**",
