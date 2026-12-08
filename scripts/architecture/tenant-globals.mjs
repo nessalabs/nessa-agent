@@ -71,13 +71,9 @@ export const TENANT_GLOBALS = {
     ),
   },
   "crates/nessa-conversation/src/infrastructure/permission_rules/cedar/evaluator.rs": {
-    BUNDLE: fixed(
-      "LazyLock<Result<Bundle, PermissionRuleUnavailable>>",
-      "the permission policy bundle, compiled in",
-    ),
-    RULE_SETS: cache(
-      "LazyLock<RuleSets>",
-      "the last validated rule set, handed back only for rules equal to the ones it was built from; deployments with different rules rebuild it in turn",
+    SHIPPED: cache(
+      "LazyLock<Result<Arc<Loaded>, PermissionRuleUnavailable>>",
+      "the permission policy bundle, compiled in, with the last validated rule set, handed back only for rules equal to the ones it was built from; deployments with different rules rebuild it in turn",
     ),
   },
   "crates/nessa-conversation/src/infrastructure/store/grant_database.rs": {
