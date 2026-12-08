@@ -34,7 +34,7 @@ import {
 } from "./records.ts"
 import { STOP_GRACE_MS } from "./gateway-env.ts"
 import { WorldStopping } from "./people.ts"
-import { createPeople, defaultPeople, roleOf } from "./person.ts"
+import { createPeople, defaultPeople, ownerOf, roleOf } from "./person.ts"
 import { createSupervisor, type Supervisor } from "./supervisor.ts"
 import { realTimer, type Timer } from "./time.ts"
 import { browserProcess, WINDOW_ENGINES, windows as openWindows } from "./window.ts"
@@ -164,6 +164,21 @@ export async function startWorld(
     throw new Error("record sources read a gateway, and the world starts none")
   const absent = missing(impliedNeeds(options), present)
   if (absent.length > 0) throw new NotReachedError(absent)
+  const needs = impliedNeeds(options)
+  const engines = WINDOW_ENGINES.filter((engine) =>
+    needs.includes(`world.window.${engine}`),
+  )
+  if (engines.length > 0 && !options.gateway)
+    throw new Error("a window opens on a gateway, and the world starts none")
+  const specs = options.gateway ? defaultPeople(options.people) : (options.people ?? {})
+  if (options.gateway) ownerOf(specs)
+  const executables = new Map(
+    engines.map((engine): [WindowEngine, string] => {
+      const found = dependencies.capabilities.browserExecutable(engine)
+      if ("error" in found) throw new NotReachedError([`world.window.${engine}`])
+      return [engine, found.found]
+    }),
+  )
   const id = `eval-${process.pid}-${randomBytes(6).toString("hex")}`
   const root = realpathSync(mkdtempSync(join(tmpdir(), "nessa-eval-")))
   const controlDir = join(root, "control")
@@ -175,12 +190,6 @@ export async function startWorld(
     graceMs: dependencies.graceMs,
     root,
   })
-  const needs = impliedNeeds(options)
-  const engines = WINDOW_ENGINES.filter((engine) =>
-    needs.includes(`world.window.${engine}`),
-  )
-  if (engines.length > 0 && !options.gateway)
-    throw new Error("a window opens on a gateway, and the world starts none")
   let prepared: PreparedHarness | undefined
   const release = async () => {
     try {
@@ -216,6 +225,7 @@ export async function startWorld(
   const windowSpecs: ProcessSpec[] = engines.map((engine: WindowEngine) =>
     browserProcess({
       engine,
+      executable: executables.get(engine) as string,
       root,
       controlDir,
       needs: gatewayProcess === undefined ? [] : [gatewayProcess],
@@ -227,9 +237,22 @@ export async function startWorld(
   const crowd = createPeople({
     worldId: id,
     gateway: prepared?.gateway,
-    specs: prepared ? defaultPeople(options.people) : (options.people ?? {}),
+    specs,
     windows: opened,
     engines,
+    loginLink: async () => {
+      const gateway = prepared?.gateway
+      if (gateway === undefined) throw new NotReachedError(["world.local"])
+      const printed = await server.run([
+        "web",
+        "link",
+        "--credential-file",
+        gateway.ownerTokenFile,
+      ])
+      if (printed.status !== 0)
+        throw new Error(`nessa web link failed: ${printed.stderr.trim()}`)
+      return printed.stdout.trim()
+    },
     timer: dependencies.timer,
   })
   const people = crowd.people

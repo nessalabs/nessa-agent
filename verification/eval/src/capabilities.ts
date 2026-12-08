@@ -59,8 +59,6 @@ function systemPackageRoot(name: string): Lookup {
 
 export const WEB_WINDOW_VARIABLE = "NESSA_EVAL_WEB"
 
-export const WINDOW_PAGE = "desktop.html"
-
 export function webWindowDirectory(
   host: Readonly<Record<string, string | undefined>>,
   root: string,
@@ -301,10 +299,10 @@ export const windowAbsence = (engine: WindowEngine) => (env: CapabilityEnv) => {
   if (world !== undefined) return world
   const browser = env.browserExecutable(engine)
   if ("error" in browser) return browser.error
-  const page = join(env.webWindow(), WINDOW_PAGE)
-  return env.exists(page)
+  const built = env.webWindow()
+  return env.exists(built)
     ? undefined
-    : `no web window at ${page} (build it with pnpm eval:web, or set ${WEB_WINDOW_VARIABLE})`
+    : `no web window at ${built} (build it with pnpm eval:web, or set ${WEB_WINDOW_VARIABLE})`
 }
 
 const legacyBridge = (env: CapabilityEnv) =>

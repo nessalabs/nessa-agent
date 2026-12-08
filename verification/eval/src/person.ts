@@ -108,14 +108,8 @@ export async function issueCredential(
   return { principalId, membershipId, secret: result.secret }
 }
 
-export async function signInPage(
-  page: Page,
-  gateway: GatewayEndpoint,
-  client: PersonClient,
-  timer: Timer,
-): Promise<void> {
-  const minted = await client.credentials.loginCode()
-  await page.goto(`${gateway.url}/#login=${minted.code}`, {
+export async function signInPage(page: Page, link: string, timer: Timer): Promise<void> {
+  await page.goto(link, {
     waitUntil: "domcontentloaded",
     timeout: 60_000,
   })
@@ -143,6 +137,7 @@ export type PeopleOptions = {
   readonly specs: Readonly<Record<string, PersonSpec>>
   readonly windows: Windows
   readonly engines: readonly WindowEngine[]
+  readonly loginLink: () => Promise<string>
   readonly timer: Timer
 }
 
@@ -177,11 +172,16 @@ export function createPeople(options: PeopleOptions): People {
   const engineFor = (engine: WindowEngine | undefined): WindowEngine => {
     if (engine !== undefined) {
       if (!options.engines.includes(engine))
-        throw new NotReachedError([`world.window.${engine}`])
+        throw new Error(
+          `the world has no ${engine} window: declare needs: ["world.window.${engine}"] to open one`,
+        )
       return engine
     }
     if (options.engines.length === 1) return options.engines[0]
-    if (options.engines.length === 0) throw new NotReachedError(["world.window.chromium"])
+    if (options.engines.length === 0)
+      throw new Error(
+        'the world has no window: declare needs: ["world.window.chromium"] (or webkit) to open one',
+      )
     throw new Error(
       `the world has windows on ${options.engines.join(" and ")}: name the engine`,
     )
@@ -195,7 +195,6 @@ export function createPeople(options: PeopleOptions): People {
         {
           name,
           role,
-          admin: role !== "member",
           get principalId() {
             const held = issued.get(name)
             if (held === undefined)
@@ -218,9 +217,8 @@ export function createPeople(options: PeopleOptions): People {
             if (gateway === undefined) throw new NotReachedError(["world.local"])
             const chosen = engineFor(engine)
             if (name !== owner) throw new NotReachedError(["people.window"])
-            const signedIn = await client()
-            return options.windows.open(chosen, (page) =>
-              signInPage(page, gateway, signedIn, options.timer),
+            return options.windows.open(chosen, async (page) =>
+              signInPage(page, await options.loginLink(), options.timer),
             )
           },
         },

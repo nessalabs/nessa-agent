@@ -145,7 +145,6 @@ export type Window = {
 
 export type Person = {
   readonly name: string
-  readonly admin: boolean
   readonly role: PersonRole
   readonly principalId: string
   readonly membershipId: string | undefined

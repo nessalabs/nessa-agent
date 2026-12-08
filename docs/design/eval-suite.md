@@ -265,7 +265,8 @@ const world = await World.start({
   including a non-zero exit after SIGTERM. Processes start only through
   `src/process.ts`, and the core reads time only through `src/time.ts`.
 - **People.** `person({ role })` names a person: `owner`, `admin` or
-  `member`. A world has exactly one owner, signed in with the gateway's owner
+  `member`. E4 changed this signature from E0's `person({ admin })`, because
+  a world needs to name its one owner; `Person` carries `role` only. A world has exactly one owner, signed in with the gateway's owner
   token; an admin other than the owner exists only on a hosted gateway, so a
   check that names one needs `world.hosted`; a world that names no people has `{ owner }`. When a check names its
   people, the world signs them in at start: the owner's client issues each
@@ -280,11 +281,16 @@ const world = await World.start({
   out ([Eval person clients](../state/services/tooling/person-clients.md)).
 - **Windows.** `person.window(engine?)` opens the desktop window the gateway
   serves (`--web`, the build `pnpm eval:web` makes) in a Playwright page of
-  its own browser context, signed in as that person through a one-time login
-  code their client mints. Only the owner may mint one, so a window for any
-  other person is not reached (`people.window`). It needs `world.window.chromium` or
-  `world.window.webkit`; the world starts one Playwright browser server per
-  engine as a process it owns, stopped before the gateway. A window gives
+  its own browser context, signed in through the one-time link
+  `nessa web link` prints with the owner's credential, so the gateway owns
+  the link's form and the page it opens. Only the owner may mint one, so a
+  window for any other person is not reached (`people.window`). It needs
+  `world.window.chromium` or `world.window.webkit`, and a check that asks for
+  a window it did not declare fails as a mistake, not as not reached; the
+  world starts one Playwright browser server per engine as a process it owns,
+  stopped before the gateway, launching the browser the capability check
+  found. The eval-world action builds the web window and installs both
+  browsers, and the desktop area's tiers require the engines they run. A window gives
   `page`, `errors()` (page errors and console errors) and `close()`. Picking a
   layout or a place is app state, so an area does it through the page or the
   client. Behaviour that only the native host has (the vault, the tray, the

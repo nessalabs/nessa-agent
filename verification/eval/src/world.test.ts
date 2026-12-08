@@ -233,6 +233,42 @@ describe("eval world", { skip: worldless }, () => {
     )
   })
 
+  test("people without exactly one owner are refused before the world creates anything", async () => {
+    const disposed = { count: 0, contexts: [] as ProcessContext[] }
+    const before = activeWorlds().length
+    await assert.rejects(
+      startWorld(
+        {
+          needs: [],
+          gateway: variant([], disposed),
+          people: { guest: { role: "member" } },
+        },
+        withLocal,
+      ),
+      /exactly one owner/,
+    )
+    assert.equal(disposed.contexts.length, 0)
+    assert.equal(disposed.count, 0)
+    assert.equal(activeWorlds().length, before)
+  })
+
+  test("a window asked of a world that declared none is a mistake in the check, not a capability not reached", async () => {
+    const world = await startWorld(
+      { needs: [], gateway: variant([], { count: 0 }) },
+      dependencies,
+    )
+    try {
+      for (const engine of [undefined, "webkit" as const])
+        await assert.rejects(world.person("owner").window(engine), (error) => {
+          assert.ok(!(error instanceof NotReachedError))
+          assert.match(String(error), /declare needs/)
+          return true
+        })
+    } finally {
+      await world.stop()
+    }
+  })
+
   test("effects are not reached until effects.canary is present", async () => {
     const world = await startWorld({ needs: [] }, dependencies)
     try {
