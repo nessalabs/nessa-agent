@@ -71,6 +71,7 @@ pub const RENAMES: &[(&str, &str)] = &[
     ("QUOKKA_HOME", "DHBXXN_UBZR"),
     ("quokka-acp", "dhbxxn-npc"),
     ("QUOKKA_KEY", "DHBXXN_XRL"),
+    ("QUOKKA_API_KEY", "DHBXXN_NCV_XRL"),
     ("quokka-one", "dhbxxn-bar"),
     ("quokka cli", "dhbxxn pyv"),
     ("serve-acp", "freir-npc"),

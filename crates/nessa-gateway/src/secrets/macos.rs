@@ -85,6 +85,16 @@ fn read_query(mut query: Query) -> Result<Option<Vec<u8>>, SecretReadFailure> {
 pub fn read(service: &str, account: &str) -> Result<Option<Vec<u8>>, SecretReadFailure> {
     read_query(query(service, account))
 }
+/// Write one generic password in the person's default keychain, never
+/// asking: a locked keychain answers unavailable.
+pub fn write(service: &str, account: &str, bytes: &[u8]) -> Result<(), SecretUnavailable> {
+    write_in(&default_keychain()?, service, account, bytes)
+}
+/// Delete one generic password from the person's default keychain; one
+/// already gone is done.
+pub fn delete(service: &str, account: &str) -> Result<(), SecretUnavailable> {
+    delete_in(&default_keychain()?, service, account)
+}
 pub(super) fn default_keychain() -> Result<SecKeychain, SecretUnavailable> {
     SecKeychain::default_for_domain(SecPreferencesDomain::User)
         .map_err(|_| SecretUnavailable::Unavailable)

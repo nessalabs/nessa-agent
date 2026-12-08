@@ -322,7 +322,11 @@ test("scenario templates say back the sign-in variables the harness was handed",
   writeFileSync(
     scenario,
     JSON.stringify({
-      turns: [{ steps: [{ do: "text", chunks: ["${session.signIns}"] }] }],
+      turns: [
+        {
+          steps: [{ do: "text", chunks: ["${session.signIns}|${session.signInTails}"] }],
+        },
+      ],
     }),
   )
   const agent = start(
@@ -340,9 +344,15 @@ test("scenario templates say back the sign-in variables the harness was handed",
     sessionId: opened.sessionId,
     prompt: [],
   })
-  const said = notes.at(-1).params.update.content.text.split(",")
+  const [names, tailed] = notes.at(-1).params.update.content.text.split("|")
+  const said = names.split(",")
   assert.ok(said.includes("SOME_TOKEN") && said.includes("OTHER_KEY"), said.join(","))
   assert.ok(!said.includes("EMPTY_KEY") && !said.includes("NOT_A_SECRET"), said.join(","))
+  const tails = tailed.split(",")
+  assert.ok(
+    tails.includes("SOME_TOKEN:t") && tails.includes("OTHER_KEY:k"),
+    tails.join(","),
+  )
   agent.child.stdin.end()
   assert.equal(await exited(agent.child, 5000), true)
 })

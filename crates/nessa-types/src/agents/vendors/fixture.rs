@@ -11,9 +11,16 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     display_name: named("Quokka"),
     provider_name: named("quokka-acp"),
     needs_sign_in: true,
-    account_kinds: &[AccountKind::Default, AccountKind::Folder],
+    account_kinds: &[
+        AccountKind::Default,
+        AccountKind::Folder,
+        AccountKind::ApiKey,
+    ],
     credential: Credential::Kept {
-        environment: &[(named("QUOKKA_TOKEN"), AgentCredentialKind::OAuthToken)],
+        environment: &[
+            (named("QUOKKA_TOKEN"), AgentCredentialKind::OAuthToken),
+            (named("QUOKKA_API_KEY"), AgentCredentialKind::ApiKey),
+        ],
     },
     mock_command: Some(named("mock-quokka")),
     native_hooks: false,
@@ -44,7 +51,11 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
             name: named("quokka cli"),
         }),
         account_home: Some(named("QUOKKA_HOME")),
-        login_variables: &[named("QUOKKA_TOKEN"), named("QUOKKA_KEY")],
+        login_variables: &[
+            named("QUOKKA_TOKEN"),
+            named("QUOKKA_API_KEY"),
+            named("QUOKKA_KEY"),
+        ],
     },
     mark: named("quokka"),
     figure: None,
