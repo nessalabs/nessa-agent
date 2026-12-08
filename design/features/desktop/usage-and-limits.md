@@ -25,12 +25,14 @@ window's own chart is
   Required scenarios: names-revision-and-one-request-id, rereads-after-refusal
 - **USAGE-003**: A limit shows only its share as a percent, with no meter, in a row, on the team page and under the total ("64% of $2,000"); the amount, what was spent and the reset day show in the editor. A scope with a day and a month limit shows the fuller one.
   Required scenarios: quiet-limit-cell, editor-shows-detail
+  Tier: pr
 - **USAGE-004**: The period and the grouping are each one button that names the current choice and opens the others; picking one reads that window or grouping, and an answer to an older pick is not shown.
   Required scenarios: one-button-filters, older-read-dropped
 - **USAGE-005**: Rows are the gateway's: the cost and the limit of each team or person, sorted by cost, with no counts of chats or tasks, a team row opening its people; the days of the period are drawn as bars from one organization total per UTC day.
   Required scenarios: rows-as-answered, team-opens-people, bars-per-day
 - **USAGE-006** [property]: The gateway decides who sees usage and limits, and the window keeps no copy of who is an admin. Settings shows the Usage & limits tab, and finds it in search, only once the gateway has answered a limits read with anything but forbidden. The window asks when it connects and again each time Settings opens, and keeps showing the last answer while it asks, so the tab strip does not move under an admin. It is the same limits read the pages show, so the tab and its page never disagree; a read that fails for another reason still shows the tab, which offers Try again. When the gateway refuses the reads as forbidden the tab is not shown, an open tab says only an admin sees usage, and the team page shows no cost limit section and no cost limit item.
   Required scenarios: tab-follows-refusal, member-sees-no-tab, admin-sees-tab, asked-again-on-open, one-limits-read, member-sees-no-amounts
+  Tier: pr
 - **USAGE-007**: A turn the gateway ended as `budgetExhausted` shows one line naming whose limit it was, with Change limit only where the window may open Usage & limits.
   Required scenarios: chat-line, chat-wire, chat-line-in-transcript
 - **USAGE-008**: A read the tab or the team page's cost limit section depends on that fails for any reason but forbidden shows one line with Try again, which asks again for every read that failed; limits cannot be changed until the limits read answers. Limits that could not be read again after a change are treated as unread, not shown as they were.
@@ -44,10 +46,10 @@ window's own chart is
 - [x] `team-page` Cost limit section and the person menu item.
 - [x] `chat-line` `costLimitWords`, the words a chat shows.
 - [x] `chat-wire` A turn with `ConversationMessage.budgetExhausted` ends on the line in the transcript, drawn like the other turn endings, with no Send again and no Failed mark; Change limit opens Usage & limits only when the gateway answered the limits read. Checked by `turn-outcomes.mjs` (`terminals`) and stress step `budgetExhausted`.
-- [x] `stress` Step `usageTab`.
+- [x] `eval` Stories `usage-tab-admin.ts` and `usage-limits-set.ts` in `verification/eval/enterprise/stories/`.
 
 ## Verification
 
 - `src/desktop/usage/model/*.test.ts`, `src/desktop/usage/ui/usage-ui.test.tsx`, `src/desktop/settings/ui/usage-tab.test.tsx`, `src/desktop/settings/adapters/usage-gateway.test.ts`.
-- Stress step `usageTab` (`verification/desktop/scripts/stress-steps/usageTab.mjs`).
+- Eval stories in `verification/eval/enterprise/stories/`, an owner's window on a running gateway: `usage-tab-admin.ts` (USAGE-006 `admin-sees-tab`: the tab opens, the period is one button, and the total is the gateway's `usage.summary`, or Try again where the gateway answers `budget_store_unavailable`, as a local gateway does until the egress runs in process) and `usage-limits-set.ts` (USAGE-003 `quiet-limit-cell`: the organization's monthly limit set and removed from the tab, a team's daily limit set from its page, each checked on the gateway's `budget.list`).
 - The window over a fake gateway for screenshots: `verification/desktop/fixtures/cost-limits/`.
