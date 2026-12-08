@@ -447,14 +447,23 @@ describe("eval build selection", () => {
 })
 
 describe("the world's clock", () => {
-  test("a warp asked to reach agents or windows is not reached, since only the gateway acknowledges", async () => {
+  test("a warp asked to reach agents or windows is not reached, since only the gateway acknowledges, whatever is built", async () => {
+    const nothingBuilt = {
+      ...dependencies,
+      capabilities: {
+        ...systemCapabilityEnv(),
+        gatewayBinary: () => ({ path: "/nonexistent/nessa", found: false }),
+        exists: () => false,
+      },
+    }
     await assert.rejects(
       startWorld(
         { needs: [], clock: { kind: "sim", reaches: "gateway+agents" } },
-        dependencies,
+        nothingBuilt,
       ),
       (error: unknown) =>
         error instanceof NotReachedError &&
+        error.missing.length === 0 &&
         /agents and windows do not acknowledge it yet/.test(error.reason ?? ""),
     )
   })

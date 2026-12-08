@@ -97,6 +97,11 @@ describe("a live world", { skip: noGateway }, () => {
           (error) =>
             error instanceof NotReachedError && error.missing.includes("people.window"),
         )
+        await assert.rejects(
+          world.person("ada").app(),
+          (error) =>
+            error instanceof NotReachedError && error.missing.includes("people.window"),
+        )
       } finally {
         const report = await world.stop()
         assert.deepEqual(report.problems, [])

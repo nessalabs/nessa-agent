@@ -62,8 +62,6 @@ export async function connectPerson(
   })
 }
 
-const APP = "app:"
-
 export const displayNameOf = (name: string) =>
   `${name.charAt(0).toUpperCase()}${name.slice(1)}`
 
@@ -168,17 +166,22 @@ export function createPeople(options: PeopleOptions): People {
     if (held === undefined) throw new Error(`${name} has no credential yet`)
     return held.secret
   }
-  const clients: PersonClients<PersonClient> = personClients((key, connection) => {
+  const clients: PersonClients<PersonClient> = personClients((name, connection) => {
     if (gateway === undefined) throw new NotReachedError(["world.local"])
-    const instance = `${options.worldId}-${key.replace(":", "-")}-${connection}`
-    if (key.startsWith(APP))
-      return connectPerson(
-        gateway,
-        instance,
-        readFileSync(gateway.appTokenFile, "utf8").trim(),
-        "desktop",
-      )
-    return connectPerson(gateway, instance, secretOf(key))
+    return connectPerson(
+      gateway,
+      `${options.worldId}-${name}-${connection}`,
+      secretOf(name),
+    )
+  })
+  const apps: PersonClients<PersonClient> = personClients((name, connection) => {
+    if (gateway === undefined) throw new NotReachedError(["world.local"])
+    return connectPerson(
+      gateway,
+      `${options.worldId}-${name}-app-${connection}`,
+      readFileSync(gateway.appTokenFile, "utf8").trim(),
+      "desktop",
+    )
   })
   const engineFor = (engine: WindowEngine | undefined): WindowEngine => {
     if (engine !== undefined) {
@@ -228,7 +231,7 @@ export function createPeople(options: PeopleOptions): People {
           async app() {
             if (gateway === undefined) throw new NotReachedError(["world.local"])
             if (name !== owner) throw new NotReachedError(["people.window"])
-            return clients.client(`${APP}${name}`)
+            return apps.client(name)
           },
           async window(engine): Promise<Window> {
             if (gateway === undefined) throw new NotReachedError(["world.local"])
@@ -260,8 +263,16 @@ export function createPeople(options: PeopleOptions): People {
         issued.set(name, await issueCredential(ownerClient, session, name, role))
       }
     },
-    gatewayExited: () => clients.gatewayExited(),
-    stop: () => clients.stop(),
-    drained: () => clients.drained(),
+    gatewayExited: () => {
+      clients.gatewayExited()
+      apps.gatewayExited()
+    },
+    stop: () => {
+      clients.stop()
+      apps.stop()
+    },
+    drained: async () => {
+      await Promise.all([clients.drained(), apps.drained()])
+    },
   }
 }

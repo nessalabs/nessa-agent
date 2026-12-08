@@ -40,7 +40,10 @@ modelCheck:
 
 A check reaches the gateway as a person: `person.client()` gives it a product
 client signed in as that person. The world keeps one client per person and
-hands the same one to every caller until the gateway exits. A gateway exits
+hands the same one to every caller until the gateway exits. The owner's
+`app()` is a second cached client, signed in as the app rather than with the
+owner credential; it is kept by a holder of its own that follows the same
+machine below, so the model of one person's client covers each. A gateway exits
 when a check restarts it, when a fault kills it, or when it crashes; the world
 learns of each exit from the supervisor. The contract is in the
 [evaluation suite design](../../../design/eval-suite.md).

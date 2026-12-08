@@ -16,7 +16,7 @@ import {
   gatewayEnvironment,
   gatewayExecutable,
   type HostEnvironment,
-  provisionApp,
+  appTokenOf,
   provisionOwner,
   STOP_GRACE_MS,
 } from "./gateway-env.ts"
@@ -112,7 +112,7 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
           "instances",
           env.NESSA_INSTANCE,
         )
-        const appTokenFile = provisionApp(executable, env, namespace, context.run)
+        const appTokenFile = appTokenOf(namespace)
         if (context.agents !== undefined && context.agents.length > 0)
           writeAgents(
             join(namespace, "config.json"),
