@@ -102,7 +102,7 @@ pub async fn retire(
     } else {
         None
     };
-    let audit_error = tokio::time::timeout(
+    let audit_error = nessa_timer::clock::timeout(
         Duration::from_secs(10),
         audit.record(RetirementRecord {
             request: request.clone(),

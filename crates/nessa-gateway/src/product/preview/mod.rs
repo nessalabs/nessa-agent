@@ -136,7 +136,7 @@ pub(super) async fn open(
         stream.read_exact(&mut prefix).await.ok()?;
         (prefix == *b"HTTP/1.").then_some(())
     };
-    if tokio::time::timeout(Duration::from_secs(5), probe)
+    if nessa_timer::clock::timeout(Duration::from_secs(5), probe)
         .await
         .ok()
         .flatten()
@@ -167,7 +167,7 @@ pub(super) async fn open(
     tokio::spawn(async move {
         let deadline = nessa_timer::clock::sleep(Duration::from_secs(15));
         tokio::pin!(deadline);
-        let mut check = tokio::time::interval(Duration::from_secs(1));
+        let mut check = nessa_timer::clock::interval(Duration::from_secs(1));
         let mut shutdown = monitored.closing.subscribe();
         let cause = loop {
             tokio::select! {
@@ -225,10 +225,10 @@ pub(crate) async fn upgrade(
                 let mut closed = grant.closed.subscribe();
                 loop {
                     tokio::select! {
-                        frame = tokio::time::timeout(Duration::from_secs(25),socket.recv()) => match frame {
+                        frame = nessa_timer::clock::timeout(Duration::from_secs(25),socket.recv()) => match frame {
                             // Axum queues the matching Pong when a Ping is read.
                             Ok(Some(Ok(Message::Ping(_)))) => {
-                                if tokio::time::timeout(Duration::from_secs(3), futures_util::SinkExt::flush(&mut socket)).await.ok().and_then(Result::ok).is_none() { break }
+                                if nessa_timer::clock::timeout(Duration::from_secs(3), futures_util::SinkExt::flush(&mut socket)).await.ok().and_then(Result::ok).is_none() { break }
                             }
                             _ => break,
                         },

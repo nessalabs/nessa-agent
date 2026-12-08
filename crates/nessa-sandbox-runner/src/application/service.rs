@@ -52,7 +52,7 @@ impl Service {
                 return code;
             }
         }
-        let mut ticks = tokio::time::interval(TICK);
+        let mut ticks = nessa_timer::clock::interval(TICK);
         loop {
             let event = tokio::select! {
                 event = self.events.recv() => match event {

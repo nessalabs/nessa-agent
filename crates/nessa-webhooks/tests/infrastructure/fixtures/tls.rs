@@ -14,7 +14,7 @@ pub struct RecipientTls {
 
 impl RecipientTls {
     pub fn generate() -> Self {
-        let now = OffsetDateTime::now_utc();
+        let now = OffsetDateTime::from(nessa_timer::clock::wall_now());
         let mut authority = CertificateParams::default();
         authority.not_before = now - Duration::days(1);
         authority.not_after = now + Duration::days(7);

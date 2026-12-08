@@ -67,7 +67,7 @@ impl SourceReads {
         work: impl FnOnce(&Files) -> Result<T, ArtifactReadError> + Send + 'static,
     ) -> Result<T, ArtifactReadError> {
         self.workers.admit().map_err(worker_error)?;
-        let permit = tokio::time::timeout(wait, self.slot.clone().acquire_owned())
+        let permit = nessa_timer::clock::timeout(wait, self.slot.clone().acquire_owned())
             .await
             .map_err(|_| ArtifactReadError::Busy)?
             .map_err(|_| ArtifactReadError::Unavailable)?;

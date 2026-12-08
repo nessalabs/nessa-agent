@@ -64,7 +64,7 @@ pub(in crate::product) fn serve(
         return selection.refuse();
     };
     let Ok(Ok(session)) = runtime.block_on(async {
-        tokio::time::timeout(
+        nessa_timer::clock::timeout(
             AUTH_BUDGET,
             AuthenticateSession {
                 policy: state.policy.as_ref(),
@@ -86,7 +86,7 @@ pub(in crate::product) fn serve(
         let admitted = live
             && runtime
                 .block_on(async {
-                    tokio::time::timeout(AUTH_BUDGET, mounted.eligible_peer(&session)).await
+                    nessa_timer::clock::timeout(AUTH_BUDGET, mounted.eligible_peer(&session)).await
                 })
                 .unwrap_or(false);
         if !admitted {
@@ -259,7 +259,7 @@ impl View<'_> {
             .clone();
         let use_case = use_case(probe.state).map_err(|_| SourceError::Unavailable)?;
         let result = probe.runtime.block_on(async {
-            tokio::time::timeout(
+            nessa_timer::clock::timeout(
                 AUTH_BUDGET,
                 use_case.execute(
                     probe.session,
@@ -291,7 +291,7 @@ impl ScopeAuthorizer for Probe<'_> {
             return Access::IdentityChanged;
         }
         match self.runtime.block_on(async {
-            tokio::time::timeout(
+            nessa_timer::clock::timeout(
                 AUTH_BUDGET,
                 ReadCurrentSession {
                     access: self.state.access.as_ref(),
@@ -333,7 +333,7 @@ impl RecordOperationAuthorizer for Probe<'_> {
             return Access::Unverifiable;
         };
         match self.runtime.block_on(async {
-            tokio::time::timeout(AUTH_BUDGET, async {
+            nessa_timer::clock::timeout(AUTH_BUDGET, async {
                 crate::product::owner_phone::admit_method(self.state, self.session, method)
                     .await
                     .map_err(|_| ReadRefusal::Forbidden)?;

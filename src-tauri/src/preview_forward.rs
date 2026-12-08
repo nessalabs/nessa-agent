@@ -70,7 +70,7 @@ async fn channel(endpoint: &Url, ticket: &str, kind: &str) -> Result<Socket, Str
             .parse()
             .map_err(|_| "Invalid preview ticket")?,
     );
-    tokio::time::timeout(Duration::from_secs(8), connect_async(request))
+    nessa_timer::clock::timeout(Duration::from_secs(8), connect_async(request))
         .await
         .map_err(|_| "Gateway preview timed out")?
         .map(|(s, _)| s)
@@ -189,12 +189,12 @@ async fn serve(
     local: u16,
 ) {
     let mut clients = JoinSet::new();
-    let mut heartbeat = tokio::time::interval(Duration::from_secs(10));
+    let mut heartbeat = nessa_timer::clock::interval(Duration::from_secs(10));
     let mut waiting = false;
     loop {
         tokio::select! {
             _ = heartbeat.tick() => {
-                if waiting || tokio::time::timeout(Duration::from_secs(3), control.send(Message::Ping(vec![1].into()))).await.ok().and_then(Result::ok).is_none() { break }
+                if waiting || nessa_timer::clock::timeout(Duration::from_secs(3), control.send(Message::Ping(vec![1].into()))).await.ok().and_then(Result::ok).is_none() { break }
                 waiting = true;
             }
             frame = control.next() => match frame {

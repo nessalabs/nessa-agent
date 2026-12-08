@@ -71,7 +71,7 @@ async fn operation_result<T>(
     deadline: std::time::Duration,
     result: oneshot::Receiver<Result<T, AccessError>>,
 ) -> Result<T, AccessError> {
-    tokio::time::timeout(deadline, result)
+    nessa_timer::clock::timeout(deadline, result)
         .await
         .map_err(|_| AccessError::Unavailable)?
         .map_err(|_| AccessError::Unavailable)?

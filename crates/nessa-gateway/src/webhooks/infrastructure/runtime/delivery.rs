@@ -23,6 +23,7 @@ use nessa_protocol::{
     },
 };
 use nessa_sync::replication::domain::{Limits, PageRequest};
+use nessa_timer::clock::Instant;
 use nessa_webhooks::application::{
     observation, DeliveryCause, ExpiryObserver, Message, ObserveRegistrationStop, Outbox,
     OutboxError, PendingDelivery, PrepareFailure, QueueInitiator, QueuedRecord, Registration,
@@ -40,7 +41,7 @@ use std::{
     sync::{Arc, PoisonError},
     time::Duration,
 };
-use tokio::{sync::Semaphore, time::Instant};
+use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 #[derive(Clone)]
@@ -133,7 +134,7 @@ impl WebhookRuntime {
         &self,
         dependencies: DeliveryDependencies,
     ) -> Result<(), CredentialAdminError> {
-        let mut interval = tokio::time::interval(Duration::from_millis(250));
+        let mut interval = nessa_timer::clock::interval(Duration::from_millis(250));
         let mut initiator = QueueInitiator::Restart;
         loop {
             if !self.accepting_delivery() {
